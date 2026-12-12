@@ -7,6 +7,7 @@ import InspectorMovedConditions from '@/widgets/work-item-inspector/components/I
 import RelatedWorkPicker from '@/widgets/work-item-inspector/components/RelatedWorkPicker.vue'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
+import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
 
 import { linkWorkItems, planningRefusal } from '@/shared/api/planningApi.ts'
 import { LINK_KINDS } from '@/shared/api/planningModel.ts'
@@ -43,14 +44,6 @@ function linkState(link: Link): string {
   return stateName({ name: link.state_name ?? '', category: link.state_category ?? undefined })
 }
 
-/**
- * Kinds whose two directions mean the same thing. A link is stored once, from
- * the item its author was looking at, so "relates to" arrived as two groups
- * under one heading each — the same words twice, the rows split by an accident
- * of who wrote them.
- */
-const SYMMETRIC: ReadonlySet<Link['kind']> = new Set(['relates-to'])
-
 const pickerOpen = ref(false)
 const busy = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -68,7 +61,7 @@ useFocusThroughWait(
 const error = ref('')
 const groups = computed(() =>
   LINK_KINDS.flatMap((kind) => {
-    const directions = SYMMETRIC.has(kind)
+    const directions = isSymmetricLink(kind)
       ? [{ key: kind, label: t(`workItem.relation.${kind}.outgoing`), match: () => true }]
       : (['outgoing', 'incoming'] as const).map((direction) => ({
           key: `${kind}-${direction}`,
@@ -83,6 +76,9 @@ const groups = computed(() =>
       }))
       .filter((group) => group.links.length)
   }),
+)
+const linkCount = computed(() =>
+  groups.value.reduce((total, group) => total + group.links.length, 0),
 )
 
 /**
@@ -142,7 +138,7 @@ async function remove(link: Link) {
     <section class="relation-section">
       <SectionHeader
         :title="t('workItem.links')"
-        :count="item.links.length || ''"
+        :count="linkCount || ''"
       >
         <template
           v-if="writable"

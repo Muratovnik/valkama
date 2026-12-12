@@ -765,6 +765,7 @@ export const en = {
       title: 'Task title',
       createLink: 'Create and link',
       retryLink: 'Retry link',
+      linking: 'Created {reference}. Linking it to this task…',
       partial: 'Created {reference}; linking failed. Retry to link this task.',
       openCreated: 'Open {reference}',
       selected: 'Selected: {reference}',

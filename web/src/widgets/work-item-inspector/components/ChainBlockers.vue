@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { openBlocks } from '@/entities/work-item/utils/waiting.ts'
 
 import type { ChainMember, WorkItemChain } from '@/shared/api/planningChainApi.ts'
@@ -12,7 +13,7 @@ const props = defineProps<{ chain: WorkItemChain }>()
 const emit = defineEmits<{ open: [reference: string] }>()
 const { t } = useI18n()
 
-type Block = { reference: string; member?: ChainMember }
+type Block = { reference: string; member?: ChainMember; title?: string }
 
 /** Read in the server's work order. A holding lease alone describes ongoing work. */
 const nextWait = computed(() => {
@@ -22,7 +23,8 @@ const nextWait = computed(() => {
   const incoming = new Map<string, Block[]>()
   for (const link of openBlocks(edges, members)) {
     const list = incoming.get(link.to) ?? []
-    list.push({ reference: link.reference, member: byId.get(link.from) })
+    const member = byId.get(link.from)
+    list.push({ reference: link.reference, member, title: link.title ?? member?.title })
     incoming.set(link.to, list)
   }
   function addAncestors(item: ChainMember, blockers: Map<string, Block>) {
@@ -77,6 +79,7 @@ function holder(block: Block) {
         @click="emit('open', nextWait.item.reference)"
         >{{ nextWait.item.reference }}</VButton
       >
+      <span v-work-item-title="nextWait.item.title" />
     </div>
     <ul
       v-if="nextWait"
@@ -92,6 +95,7 @@ function holder(block: Block) {
           @click="emit('open', block.reference)"
           >{{ block.reference }}</VButton
         >
+        <template v-if="block.title"> · <span v-work-item-title="block.title" /> </template>
         · {{ holder(block) }}
       </li>
       <li

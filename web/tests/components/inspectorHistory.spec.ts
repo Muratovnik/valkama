@@ -21,8 +21,9 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 
 import { executionHistory } from '../browser/executionFixtures.ts'
 import { boardWorkflow } from '../fixtures/board.ts'
-import { workItemFixture } from '../fixtures/workItem.ts'
+import { getButton, showTab, workItemFixture } from '../fixtures/workItem.ts'
 import { textBefore } from '../support/documentOrder.ts'
+import { mountInspector, useInspectorHarness } from '../support/inspectorHarness.ts'
 import { present } from '../support/present.ts'
 import { requestUrl } from '../support/request.ts'
 import { root } from '../support/threadCard.ts'
@@ -31,11 +32,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function plugins() {
+vi.mock('@/shared/api/planningApi.ts', async (load) => ({
+  ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
+  fetchWorkItem: vi.fn(),
+}))
+vi.mock('@/shared/api/executionApi.ts', async (load) => ({
+  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
+  fetchExecutionHistory: vi.fn(),
+}))
+
+function plugins(locale = 'en') {
   return [
     createI18n({
       legacy: false,
-      locale: 'en',
+      locale,
       messages,
     }),
   ]
@@ -130,10 +140,50 @@ describe('recorded history', () => {
     expect(page.text()).toContain('exact original')
     await page.setProps({ eventId: 72 })
     await flushPromises()
-    expect(page.text()).toContain('This event is unavailable')
+    expect(page.text()).toContain('The event could not be loaded.')
     expect(page.text()).not.toContain('exact original')
     page.unmount()
   })
+
+  it.each([
+    {
+      locale: 'en',
+      failed: 'The event could not be loaded.',
+      retry: 'Retry',
+      missing: 'This event is unavailable',
+      readOnly: 'primary store',
+    },
+    {
+      locale: 'ru',
+      failed: 'Не удалось загрузить событие.',
+      retry: 'Повторить',
+      missing: 'Это событие недоступно',
+      readOnly: 'основном хранилище',
+    },
+  ])(
+    'only offers a retry for an exact-event read failure in $locale',
+    async ({ locale, failed, retry, missing, readOnly }) => {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(Response.json({ error: 'offline' }, { status: 503 }))
+        .mockResolvedValueOnce(Response.json({ error: 'not found' }, { status: 404 }))
+      vi.stubGlobal('fetch', fetch)
+      const page = mount(InspectorActivity, {
+        props: { item: activityItem(), eventId: 61, exactReadable: true },
+        global: { plugins: plugins(locale) },
+      })
+      await flushPromises()
+      expect(page.text()).toContain(failed)
+      await getButton(page, retry).trigger('click')
+      await flushPromises()
+      expect(page.text()).toContain(missing)
+      expect(page.findAll('button').map((button) => button.text())).not.toContain(retry)
+      await page.setProps({ exactReadable: false })
+      expect(page.text()).toContain(readOnly)
+      expect(fetch).toHaveBeenCalledTimes(2)
+      page.unmount()
+    },
+  )
 
   it('orders dates newest first, preserves ties and puts unknown times last', () => {
     const records = [
@@ -305,5 +355,33 @@ describe('recorded history', () => {
     expect(executions.text()).not.toContain('Searches only')
     expect(executions.text()).not.toContain('Every attempt at this item')
     executions.unmount()
+  })
+})
+
+describe('the card’s history filters', () => {
+  useInspectorHarness()
+
+  it('restores independent activity and execution filters on tab return', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.error()))
+    const wrapper = mountInspector(workItemFixture('History task', 1))
+    await showTab(wrapper, 'System events')
+    await wrapper.getComponent(HistoryFilterBar).getComponent(VTextInput).setValue('needle')
+    wrapper.getComponent(HistoryFilterBar).vm.$emit('update:selected', { author: 'B' })
+    await showTab(wrapper, 'Execution')
+    const execution = wrapper.getComponent(InspectorExecution)
+    execution.vm.$emit('update:query', 'agent attempt')
+    execution.vm.$emit('update:selected', { status: 'failed' })
+
+    await showTab(wrapper, 'System events')
+    expect(wrapper.getComponent(HistoryFilterBar).props()).toMatchObject({
+      query: 'needle',
+      selected: { author: 'B' },
+    })
+    await showTab(wrapper, 'Execution')
+    expect(wrapper.getComponent(InspectorExecution).props()).toMatchObject({
+      query: 'agent attempt',
+      selected: { status: 'failed' },
+    })
+    wrapper.unmount()
   })
 })

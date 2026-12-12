@@ -1614,7 +1614,9 @@ def events_part(
             raise model.PlanningError("event_id must be a positive integer")
         found = _events(conn, identity, None, event_id=event_id)
         if not found:
-            raise model.PlanningError(f"event {event_id} is not on {reference(conn, row)}")
+            raise model.WorkItemEventNotFoundError(
+                f"event {event_id} is not on {reference(conn, row)}"
+            )
     total = _events_total(conn, identity)
     return {"events": found, "events_total": total, "events_truncated": len(found) < total}
 

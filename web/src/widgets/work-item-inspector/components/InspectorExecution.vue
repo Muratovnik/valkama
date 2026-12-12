@@ -12,7 +12,7 @@
  * here derives a rate or a trend, because Analytics owns that and a second
  * answer computed in a drawer is the kind that disagrees.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import HistoryFilterBar from '@/widgets/work-item-inspector/components/HistoryFilterBar.vue'
@@ -66,11 +66,11 @@ const { shown: waitShown, held: waitHeld } = useLoadingPresence(() => props.load
 const waitWord = computed(() => (waitShown.value ? t('platform.states.loading') : ''))
 /** Busy only while the first read runs; absent otherwise rather than a claim of `false`. */
 const busyMark = computed(() => props.loading || undefined)
-const query = ref('')
-const selected = ref<Record<string, string>>({ status: '', client: '' })
+const query = defineModel<string>('query', { default: '' })
+const selected = defineModel<Record<string, string>>('selected', { default: () => ({}) })
 function reset() {
   query.value = ''
-  selected.value = { status: '', client: '' }
+  selected.value = {}
 }
 watch(() => props.identity ?? props.executions[0]?.work_item_id, reset)
 const choices = computed(() => [

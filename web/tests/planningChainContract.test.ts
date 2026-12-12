@@ -38,9 +38,10 @@ const block = (extra: Record<string, unknown>) => ({
 })
 
 describe('a chain edge names its source', () => {
-  it('reads a block from outside the chain with its source’s reference and state', async () => {
+  it('reads a block from outside the chain with its source’s reference, title and state', async () => {
     serve([
       block({
+        title: 'Review the account migration',
         state_name: 'Review',
         state_category: 'review',
         is_terminal: false,
@@ -56,6 +57,7 @@ describe('a chain edge names its source', () => {
       }),
     ])
     const { edges } = await fetchWorkItemChain(ROOT, 'chain')
+    expect(edges[0].title).toBe('Review the account migration')
     expect(edges.map((edge) => [edge.reference, edge.is_terminal])).toEqual([
       ['OTH-7', false],
       ['OTH-8', true],
@@ -91,7 +93,7 @@ describe('a chain edge names its source', () => {
         state_category: 'review',
         is_terminal: false,
         state_unavailable: null,
-        title: 'not part of an edge',
+        note: 'not part of an edge',
       }),
     ])
     await expect(fetchWorkItemChain(ROOT, 'chain')).rejects.toThrow()

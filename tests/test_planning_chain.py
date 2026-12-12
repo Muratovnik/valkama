@@ -548,6 +548,12 @@ class ChainBlockerSourceTests(ChainFixture):
     def test_a_member_blocked_from_another_space_names_its_blocker_open_or_finished(self) -> None:
         service.link_work_items(self.conn, self.refs["Z"], self.refs["D0"], "blocks")
         self.assertEqual("OTH-1", self.refs["Z"])
+        blocker = next(
+            edge
+            for edge in self.read(id=self.refs["R"], blocker_titles="true")["edges"]
+            if edge["reference"] == "OTH-1" and edge["kind"] == "blocks"
+        )
+        self.assertEqual(service.get_work_item(self.conn, "OTH-1")["title"], blocker["title"])
         self.assertEqual([("OTH-1", "Triage", "triage", False, None)], self.blockers_of("D0"))
         self.assertFalse(self.ready("D0"))
         # Its discovery link into the chain still does not widen it.

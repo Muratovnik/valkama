@@ -37,7 +37,7 @@ it('keeps every open dependency of the first obstructed step, holds and outside 
     edges: [
       edge(b.work_item_id, b.reference, false),
       edge(c.work_item_id, c.reference, false),
-      edge('outside', 'OUT-9', false),
+      { ...edge('outside', 'OUT-9', false), title: 'Review the account migration' },
       edge('former', 'OUT-10', true),
       edge('unknown', 'OUT-11', null),
       edge(b.work_item_id, b.reference, false),
@@ -51,6 +51,8 @@ it('keeps every open dependency of the first obstructed step, holds and outside 
     'OUT-9',
   ])
   expect(wrapper.text()).toContain('codex')
+  expect(wrapper.text()).toContain(a.title)
+  expect(wrapper.text()).toContain('Review the account migration')
   expect(wrapper.text()).not.toContain('former-private-holder')
   expect(wrapper.text()).toContain(i18n.global.t('workItem.withheld.question'))
   expect(wrapper.text()).toContain('53')

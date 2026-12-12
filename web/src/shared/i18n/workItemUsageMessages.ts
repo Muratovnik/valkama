@@ -54,6 +54,9 @@ export const workItemUsageMessages = {
       classNone: 'no launch class',
       classUnknown: 'launch class unknown',
       sessions: 'Sessions',
+      sessionsTree: 'Sessions in this item and its contents',
+      sessionsTreeNote:
+        'Each session counts once across the item and its children. The list shows runs on the item itself.',
       sessionsNote:
         'Every session that spent on the work or wrote to it, each once. Sessions that only spent on it count too, so this can be more than the sessions the card lists.',
       quota: 'Weekly quota',
@@ -132,6 +135,9 @@ export const workItemUsageMessages = {
       classNone: 'без класса запуска',
       classUnknown: 'класс запуска неизвестен',
       sessions: 'Сессии',
+      sessionsTree: 'Сессии задачи и её дочерних задач',
+      sessionsTreeNote:
+        'Каждая сессия учитывается один раз по всему составу. В списке показаны запуски самой задачи.',
       sessionsNote:
         'Учтены все сессии, в которых были расходы по задаче или записи в ней. Сессии без записей могут отсутствовать в списке.',
       quota: 'Недельная квота',

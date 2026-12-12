@@ -51,6 +51,16 @@ const weeks = () =>
   })
 
 describe('the sessions and the quota of an item’s work', () => {
+  it('states that a tree’s session total covers the item and its contents', async () => {
+    mountSummary({ ...usage, scope: 'tree' })
+    await flushPromises()
+    const figure = [...document.querySelectorAll('.work-usage-figure')].find((one) =>
+      one.textContent.startsWith('Sessions'),
+    )
+    expect(figure?.textContent).toContain('Sessions in this item and its contents 3')
+    expect(figure?.textContent).toContain('The list shows runs on the item itself.')
+  })
+
   it('counts the sessions, saying they can be more than the card lists', async () => {
     mountSummary(usage)
     await flushPromises()

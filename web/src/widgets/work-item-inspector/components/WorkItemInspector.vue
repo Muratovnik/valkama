@@ -209,6 +209,17 @@ const {
 // the primary store only, so an attached store's item asks it nothing. It is read
 // ahead of the sections, which offer its tab only where there is a chain.
 const chain = useWorkItemChain(item, props)
+const activityQuery = ref('')
+const activityFilters = ref<Record<string, string>>({})
+const executionQuery = ref('')
+const executionFilters = ref<Record<string, string>>({})
+
+watch([() => props.projectId, () => props.resourceRef.resource_id, () => props.reference], () => {
+  activityQuery.value = ''
+  activityFilters.value = {}
+  executionQuery.value = ''
+  executionFilters.value = {}
+})
 
 const { offersExecution, section, sections, shownSection, tabs } = useInspectorSections({
   writable: () => props.writable,
@@ -600,6 +611,7 @@ defineExpose({ close, openFrom })
               ref="chainSection"
               :chain="chain.chain.value"
               :failed="chain.failed.value"
+              :last-root="chain.lastRoot.value"
               :loading="chain.loading.value"
               :readable="writable"
               :scope="chain.scope.value"
@@ -624,6 +636,8 @@ defineExpose({ close, openFrom })
             />
             <InspectorExecution
               v-else-if="section === 'execution'"
+              v-model:query="executionQuery"
+              v-model:selected="executionFilters"
               :busy="busy"
               :error="running.error.value"
               :executions="running.executions.value"
@@ -646,6 +660,8 @@ defineExpose({ close, openFrom })
             />
             <InspectorActivity
               v-else-if="section === 'activity'"
+              v-model:query="activityQuery"
+              v-model:selected="activityFilters"
               :item="payload"
               :event-id="historyEvent"
               :exact-readable="writable"

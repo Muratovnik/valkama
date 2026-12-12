@@ -333,6 +333,10 @@ class WorkItemNotFoundError(PlanningError):
     """
 
 
+class WorkItemEventNotFoundError(PlanningError):
+    """A well-formed exact event selector matched no event on the item."""
+
+
 class StoreSchemaError(PlanningError):
     """A store this build reads as it is cannot answer: it lacks what the read names.
 

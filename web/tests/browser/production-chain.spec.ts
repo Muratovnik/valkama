@@ -51,7 +51,9 @@ for (const width of [1440, 390]) {
     const line = await section.locator('.chain-summary-line').boundingBox()
     expect((map?.y ?? Infinity) < (line?.y ?? 0)).toBe(true)
     await expect(section.locator('.branch-key-entry').first()).toHaveText(/Done\s*483/u)
-    await expect(section.locator('.chain-summary-line')).toContainText('Under the root')
+    await expect(section.locator('.chain-summary-line')).toContainText(
+      'Child and discovered work items',
+    )
     await expect(section.locator('.chain-forecast')).toHaveText(
       'New work arrives faster than it closes: to converge, more than 7.6 a day must close',
     )

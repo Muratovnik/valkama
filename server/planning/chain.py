@@ -73,6 +73,7 @@ def chain(
     scope: str = "chain",
     *,
     member_reasons: bool = False,
+    blocker_titles: bool = False,
 ) -> dict:
     """The chain rooted at the named item, in the named scope."""
 
@@ -99,7 +100,7 @@ def chain(
         )
     }
     links = conn.execute(
-        "SELECT l.from_id, l.to_id, l.kind, f.number, p.key AS space_key,"
+        "SELECT l.from_id, l.to_id, l.kind, f.number, f.title, p.key AS space_key,"
         " s.name AS state_name, s.category AS state_category, s.is_terminal"
         " FROM work_item_links l"
         " JOIN work_items f ON f.work_item_id = l.from_id"
@@ -189,6 +190,7 @@ def chain(
                 "to": str(link["to_id"]),
                 "kind": str(link["kind"]),
                 "reference": model.human_id(str(link["space_key"]), int(link["number"])),
+                **({"title": link["title"]} if blocker_titles and link["kind"] == "blocks" else {}),
                 **read_model.end_state(link, sources.container_state(str(link["from_id"]))),
             }
             for link in links

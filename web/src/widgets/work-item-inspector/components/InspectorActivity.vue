@@ -46,11 +46,11 @@ const props = withDefaults(
 
 const [DefineRecord, DrawRecord] = createReusableTemplate<{ entry: ActivityEntry }>()
 const { t, te, locale } = useI18n()
-const query = ref('')
-const selected = ref<Record<string, string>>({ category: '', author: '' })
+const query = defineModel<string>('query', { default: '' })
+const selected = defineModel<Record<string, string>>('selected', { default: () => ({}) })
 function reset() {
   query.value = ''
-  selected.value = { category: '', author: '' }
+  selected.value = {}
 }
 watch(() => props.item.work_item_id, reset)
 
@@ -125,27 +125,34 @@ const groups = computed(() => {
   }))
 })
 const source = ref<ActivityEntry | null>(null)
-const sourceStatus = ref<'loading' | 'ready' | 'unavailable'>('loading')
+const sourceStatus = ref<'loading' | 'ready' | 'missing' | 'readOnly' | 'failed'>('loading')
 const sourceHead = ref<HTMLElement | null>(null)
+const retry = ref(0)
 watch(
-  [() => props.eventId, () => props.item.work_item_id, () => props.exactReadable],
-  async ([id, item, readable], _, onCleanup) => {
+  [() => props.eventId, () => props.item.work_item_id, () => props.exactReadable, retry],
+  async ([id, item, readable], [previousId, previousItem], onCleanup) => {
     const controller = new AbortController()
     onCleanup(() => controller.abort())
     source.value = null
     sourceStatus.value = 'loading'
     if (!id) return
     if (!readable) {
-      sourceStatus.value = 'unavailable'
+      sourceStatus.value = 'readOnly'
       return
     }
     // Focus once at entry. A slow read never takes it back from someone already typing.
-    void nextTick(() => {
-      if (!controller.signal.aborted && sourceHead.value) placeFocus(sourceHead.value)
-    })
+    if (id !== previousId || item !== previousItem) {
+      void nextTick(() => {
+        if (!controller.signal.aborted && sourceHead.value) placeFocus(sourceHead.value)
+      })
+    }
     try {
       const row = await fetchHistoryEvent(item, props.item.reference, id, controller.signal)
       if (controller.signal.aborted) return
+      if (!row) {
+        sourceStatus.value = 'missing'
+        return
+      }
       source.value = {
         ...row,
         key: `source-${id}`,
@@ -154,7 +161,7 @@ watch(
       }
       sourceStatus.value = 'ready'
     } catch {
-      if (!controller.signal.aborted) sourceStatus.value = 'unavailable'
+      if (!controller.signal.aborted) sourceStatus.value = 'failed'
     }
   },
   { immediate: true },
@@ -176,9 +183,13 @@ function referenceValue(entry: ActivityEntry) {
   const value = entry.reference?.value ?? ''
   return value && value !== entry.detail ? value : ''
 }
-const eventStatus = computed(() =>
-  t(sourceStatus.value === 'loading' ? 'requests.hub.changesLoading' : 'requests.hub.originGone'),
-)
+const sourceMessages = {
+  loading: 'requests.hub.changesLoading',
+  ready: '',
+  missing: 'requests.hub.originGone',
+  readOnly: 'history.eventReadOnly',
+  failed: 'history.eventLoadFailed',
+}
 </script>
 
 <template>
@@ -252,8 +263,16 @@ const eventStatus = computed(() =>
         v-else
         role="status"
       >
-        {{ eventStatus }}
+        {{ t(sourceMessages[sourceStatus]) }}
       </p>
+      <VButton
+        v-if="sourceStatus === 'failed'"
+        size="inline"
+        variant="ghost"
+        @click="retry += 1"
+      >
+        {{ t('platform.actions.retry') }}
+      </VButton>
     </section>
     <HistoryFilterBar
       v-model:query="query"

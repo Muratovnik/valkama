@@ -11,7 +11,7 @@ import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 /** A link as the rule reads it: its ends and kind, and the source's state when the read carries it. */
 export type WaitingLink = Pick<PlanningEdge, 'from' | 'to' | 'kind'> &
-  Partial<Pick<PlanningEdge, 'reference' | 'is_terminal'>>
+  Partial<Pick<PlanningEdge, 'reference' | 'is_terminal'>> & { title?: string }
 
 /** An item as the rule reads it: its id, its reference and whether it has finished. */
 export type WaitingItem = Pick<WorkItemBrief, 'work_item_id' | 'reference' | 'open'>
@@ -49,6 +49,6 @@ export function* openBlocks(links: readonly WaitingLink[], items: readonly Waiti
         ? source !== undefined && source.open
         : link.is_terminal === false
     const reference = link.reference ?? source?.reference
-    if (open && reference) yield { from: link.from, to: link.to, reference }
+    if (open && reference) yield { from: link.from, to: link.to, reference, title: link.title }
   }
 }

@@ -65,7 +65,7 @@ async function open(item = ROOT, overrides: { writable?: boolean } = {}) {
 /** Open the goal, which reads its contents first, and turn to what its work grew into. */
 async function openChain(item = ROOT) {
   const wrapper = await open(item)
-  await chooseScope(wrapper, 'Chain')
+  await chooseScope(wrapper, 'With discoveries')
   return wrapper
 }
 
@@ -111,7 +111,7 @@ describe('the chain section of a card', () => {
     expect(asked[0].get('id')).toBe(ROOT.work_item_id)
     expect(section(wrapper).find('.contents').exists()).toBe(true)
     expect(section(wrapper).find('.branch-map').exists()).toBe(false)
-    await chooseScope(wrapper, 'Chain')
+    await chooseScope(wrapper, 'With discoveries')
     expect(asked.map((query) => query.get('scope'))).toEqual(['tree', 'chain'])
     const chain = section(wrapper)
     expect(chain.find('.contents').exists()).toBe(false)
@@ -130,7 +130,7 @@ describe('the chain section of a card', () => {
     ]
     expect(documentOrder(chain.element, order)).toEqual(order)
     expect(chain.text().indexOf(chain.get('.chain-actions').text())).toBe(0)
-    expect(chain.get('.chain-actions').text()).toBe('ContentsChainOn graph')
+    expect(chain.get('.chain-actions').text()).toBe('ContentsWith discoveriesOn graph')
     expect(chain.find('h3, .section-header').exists()).toBe(false)
     expect(getButton(wrapper, 'On graph').attributes('aria-label')).toBe('Show on graph')
     // The map's key says what stands where, in the board's own state names —
@@ -143,8 +143,8 @@ describe('the chain section of a card', () => {
     // included, which the board's chain chip does include. Workable counts the
     // backlog too, so it outnumbers the 14 to do, and it says so.
     const line = chain.get('.chain-summary-line').text()
-    for (const word of ['Under the root', 'Open', 'Workable', 'untriaged work included'])
-      expect(line).toContain(word)
+    expect(line).toContain('Child and discovered work items')
+    for (const word of ['Open', 'Workable', 'untriaged work included']) expect(line).toContain(word)
     expect(stats(wrapper)).toEqual(['616', '133', '115'])
     // 53 added against 42 done: the open part grows unless more than
     // 53 ÷ 7 ≈ 7.57 close a day, said to a tenth and rounded up.

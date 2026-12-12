@@ -163,6 +163,14 @@ class PlanningApiTests(unittest.TestCase):
         by_id = self.get("/api/planning/work-item", id=created["work_item_id"])["work_item"]
         self.assertEqual(by_reference["work_item_id"], by_id["work_item_id"])
 
+    def test_a_missing_exact_event_returns_not_found(self) -> None:
+        created = self.post("/api/planning/work-items", space="QA", title="First")
+        with self.assertRaises(model.WorkItemEventNotFoundError) as caught:
+            self.get("/api/planning/work-item", id=created["reference"], event_id="999")
+        status, response = planning_api.error_response(caught.exception)
+        self.assertEqual(404, status)
+        self.assertEqual("not_found", response["error"]["code"])
+
     def test_an_exact_read_without_parts_is_the_full_record_it_always_was(self) -> None:
         """What a screen reads: the record before reads by part, field for field."""
 

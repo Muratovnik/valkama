@@ -20,9 +20,8 @@ interface ChainCard {
  * the inspector itself takes (`refreshToken`), so the card's composition is never
  * older than the card.
  *
- * A refresh keeps the last answer on screen while it runs: the section is a
- * summary a reader is in the middle of, and blanking it on every live update of
- * the space would make it flicker.
+ * A refresh keeps the last answer for the requested item and scope on screen.
+ * The last root's totals also keep the scope control available across a scope change.
  *
  * The chain is keyed by the item's own id, which only the loaded record carries,
  * so the root is empty until the card has its item, and stays empty for an item
@@ -37,7 +36,8 @@ interface ChainCard {
 export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: ChainCard) {
   const item = () => (card.writable ? record.value : null)
   const root = () => item()?.work_item_id ?? ''
-  const chain = shallowRef<WorkItemChain | null>(null)
+  const answer = shallowRef<{ chain: WorkItemChain; id: string; scope: ChainScope } | null>(null)
+  let identity = ''
   const chosen = ref<ChainScope | null>(null)
   const scope = computed<ChainScope>({
     get: () => {
@@ -52,19 +52,25 @@ export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: 
   const space = computed(() => item()?.planning_space_id ?? '')
   const loading = ref(false)
   const failed = ref(false)
+  const sameItem = computed(() => (answer.value?.id === root() ? answer.value : null))
+  const chain = computed(() =>
+    sameItem.value?.scope === scope.value ? sameItem.value.chain : null,
+  )
+  const lastRoot = computed(() => sameItem.value?.chain.root ?? null)
+  let lastRequestedScope: ChainScope | undefined
   /** Nothing more is coming: the section stands as tall as it will. */
   const answered = computed(
     () => !loading.value && (root() === '' || chain.value !== null || failed.value),
   )
   /**
-   * The read found work grown from the root; null until the first answer for it. A refresh
-   * keeps the last answer, so the card's Chain tab does not leave and come back on each one.
+   * Offer the tab for known work or a failure the reader can retry.
+   * A refresh keeps the last answer, so the tab stays in place during the read.
    */
   const grown = computed(() => {
-    if (chain.value) return chain.value.total > 0
+    if (failed.value) return true
+    if (lastRoot.value) return lastRoot.value.totals.chain > 0
     return answered.value ? false : null
   })
-  let identity = ''
   let generation = 0
   let controller: AbortController | undefined
 
@@ -74,10 +80,14 @@ export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: 
     controller = undefined
   }
 
-  async function load(id = identity) {
+  async function load() {
+    const id = root()
+    const requestedScope = scope.value
+    if (id !== identity || requestedScope !== lastRequestedScope) failed.value = false
+    lastRequestedScope = requestedScope
     if (id !== identity) {
       identity = id
-      chain.value = null
+      answer.value = null
     }
     cancel()
     if (!id) {
@@ -88,9 +98,9 @@ export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: 
     controller = new AbortController()
     loading.value = true
     try {
-      const next = await fetchWorkItemChain(id, scope.value, controller.signal)
+      const next = await fetchWorkItemChain(id, requestedScope, controller.signal)
       if (current !== generation) return
-      chain.value = next
+      answer.value = { chain: next, id, scope: requestedScope }
       failed.value = false
     } catch {
       if (current === generation) failed.value = true
@@ -103,15 +113,10 @@ export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: 
   function setScope(next: ChainScope) {
     if (next === scope.value) return
     scope.value = next
-    void load()
   }
 
-  watch(
-    () => `${root()}:${card.refreshToken}`,
-    () => void load(root()),
-    { immediate: true },
-  )
+  watch([root, scope, () => card.refreshToken], () => void load(), { immediate: true })
 
   onBeforeUnmount(cancel)
-  return { answered, chain, failed, grown, load, loading, scope, setScope, space }
+  return { answered, chain, failed, grown, lastRoot, load, loading, scope, setScope, space }
 }
