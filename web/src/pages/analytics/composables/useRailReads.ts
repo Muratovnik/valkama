@@ -122,8 +122,7 @@ export function useRailReads(options: {
     reads.value = Object.fromEntries(dimensions.map((one) => [one, waiting(held[one])]))
     const asking = filters.value
     let kept = false
-    let anyFailed = false
-    await Promise.all(
+    const results = await Promise.all(
       dimensions.map(async (dimension) => {
         const keeping = keeps(dimension)
         try {
@@ -131,22 +130,23 @@ export function useRailReads(options: {
             { ...period, groupBy: [dimension], filters: asking, compare: false, step },
             signal,
           )
-          if (signal.aborted) return
+          if (signal.aborted) return null
           options.places.take([dimension], usage, asking)
           shownFor[dimension] = key
           settle(dimension, { status: 'ready', usage, refreshing: false })
+          return true
         } catch {
-          if (signal.aborted) return
-          anyFailed = true
+          if (signal.aborted) return null
           kept ||= Boolean(keeping)
           settle(dimension, keeping ? { ...keeping, refreshing: false } : { status: 'failed' })
+          return false
         }
       }),
     )
     if (signal.aborted) return null
     anew.value = false
     failed.value = kept
-    return !anyFailed
+    return results.every(Boolean)
   }
 
   watch(asked, () => void read(), { immediate: true })

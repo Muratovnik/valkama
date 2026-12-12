@@ -104,8 +104,12 @@ const answer = strictObject({
 
 export type TimelineRead = z.infer<typeof timeline>
 
-/** The service refused the scope; repeating the same query cannot correct it. */
-export class TimelineSelectionRejected extends Error {}
+/** A structured refusal the caller can correct by changing the request. */
+export class TimelineSelectionRejected extends Error {
+  constructor(readonly reason: 'scope' | 'request') {
+    super('The service rejected the timeline request')
+  }
+}
 
 function validateTimelineAnswer(payload: unknown): TimelineRead {
   return parseContract(answer, payload, 'analytics.timeline', invalid).timeline
@@ -144,8 +148,13 @@ export async function fetchTimeline(
     if (focus.callId) parameters.set('call', focus.callId)
   }
   const { response, payload } = await readJsonResponse(`${path}?${parameters}`, { signal })
-  if (response.status === 400 && readRefusal(payload)?.error.code === 'invalid_request')
-    throw new TimelineSelectionRejected()
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
+  if (!response.ok) {
+    const code = readRefusal(payload)?.error.code
+    if (response.status === 404 && code === 'not_found')
+      throw new TimelineSelectionRejected('scope')
+    if (response.status === 400 && code === 'invalid_request')
+      throw new TimelineSelectionRejected('request')
+    throw new Error(`${path}: HTTP ${response.status}`)
+  }
   return validateTimelineAnswer(payload)
 }

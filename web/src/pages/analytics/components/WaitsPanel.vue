@@ -19,6 +19,7 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RankedBars from '@/shared/ui/RankedBars.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
+import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
@@ -94,12 +95,18 @@ function chooseGroup(value: string) {
   if (group) grouping.value = group
 }
 
-const exactSeconds = ref(false)
+const durationUnit = ref<'compact' | 'seconds'>('compact')
+const durationUnits = computed(() =>
+  (['compact', 'seconds'] as const).map((value) => ({
+    value,
+    label: t(`analytics.waits.durationUnits.${value}`),
+  })),
+)
 const seconds = (value: number) =>
   t('analytics.waits.seconds', { value: n(value, { maximumFractionDigits: 6 }) })
 function elapsedWords(value: number | null) {
   if (value === null) return '—'
-  return value >= 60 && !exactSeconds.value ? words.duration(value) : seconds(value)
+  return value >= 60 && durationUnit.value === 'compact' ? words.duration(value) : seconds(value)
 }
 const stateName = (state: string) => t(`analytics.timeline.states.${state}`)
 const stateRows = computed(() =>
@@ -191,14 +198,13 @@ function exampleHref(example: WaitExample) {
         >
           {{ t('analytics.waits.coverage', data.coverage) }}
         </p>
-        <VButton
+        <SegmentedControl
           v-if="stateRows.length || data.groups.length"
-          variant="text"
+          v-model="durationUnit"
           size="compact"
-          :aria-pressed="exactSeconds"
-          @click="exactSeconds = !exactSeconds"
-          >{{ t('analytics.waits.exactSeconds') }}</VButton
-        >
+          :label="t('analytics.waits.durationUnits.label')"
+          :options="durationUnits"
+        />
         <PanelLevel
           v-if="stateRows.length"
           level="group"

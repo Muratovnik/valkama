@@ -8,5 +8,5 @@ import { shallowRef } from 'vue'
 import type { useRailReads as realRailReads } from '@/pages/analytics/composables/useRailReads.ts'
 
 export function useRailReads(): ReturnType<typeof realRailReads> {
-  return { askedAt: shallowRef(new Date()), reads: shallowRef({}), refresh: async () => {} }
+  return { askedAt: shallowRef(new Date()), reads: shallowRef({}), refresh: async () => true }
 }
