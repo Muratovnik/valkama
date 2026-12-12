@@ -17,6 +17,28 @@ def example(which: str, second: int = 0) -> Example:
     return Example("session", None, "item", f"2030-03-04T10:00:{second:02}Z", which)
 
 
+class WaitScopeTests(unittest.TestCase):
+    def test_only_a_single_named_project_in_a_space_restricts_the_timeline(self) -> None:
+        for space, projects, missing, expected in (
+            ("one", ["app"], False, "app"),
+            ("one", [], True, None),
+            ("one", ["app"], True, None),
+            ("one", ["app", "api"], False, None),
+            (None, ["app"], False, None),
+        ):
+            with self.subTest(space=space, projects=projects, missing=missing):
+                period = usage.query(
+                    start=stamp(0),
+                    end=stamp(10),
+                    space=space,
+                    filters={usage.PROJECT: projects},
+                    none=[usage.PROJECT] if missing else [],
+                )
+                request = waits.query(period)
+                self.assertEqual(request.track.project, expected)
+                self.assertEqual(None in request.period.filters[usage.PROJECT], missing)
+
+
 class WaitQuantileTests(unittest.TestCase):
     def test_partial_measure_keeps_its_count_and_runtime_but_not_its_holding_quantiles(
         self,

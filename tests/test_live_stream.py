@@ -174,7 +174,7 @@ class LiveStreamTests(unittest.TestCase):
         self.assertIn(self.reference, json.dumps(events[1][1]))
 
     def test_only_readers_asking_for_turns_receive_the_extended_frame(self) -> None:
-        old = {"spaces": [], "elsewhere": []}
+        old: dict[str, object] = {"spaces": [], "elsewhere": []}
         extended = {**old, "turns": {"one": {"state": "working"}}}
         with mock.patch.object(http_surface.live_frame, "frame", return_value=extended):
             for view in ("live", "planning&space=LIVE"):

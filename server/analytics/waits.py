@@ -58,7 +58,7 @@ def query(
         timeline.period_window(period.start, period.end),
         timeline.DEFAULT_WIDTH,
         period.space,
-        project,
+        project if isinstance(project, str) else None,
     )
     return WaitsQuery(period, track, by, limit, frozenset(clients))
 

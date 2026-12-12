@@ -62,7 +62,7 @@ class PinCase(unittest.TestCase):
 class WriteTests(PinCase):
     def test_a_pin_answers_in_the_format_of_the_requesting_page(self) -> None:
         item = self.item()
-        old = {"spaces": [], "elsewhere": []}
+        old: dict[str, object] = {"spaces": [], "elsewhere": []}
         extended = {**old, "turns": {"one": {"state": "working"}}}
         payload = {"id": item, "pinned": True}
         with mock.patch.object(api.live_frame, "frame", return_value=extended):
