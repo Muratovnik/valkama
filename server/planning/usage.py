@@ -8,8 +8,8 @@ always adds up.
 
 Tokens and cost are sums: a request sits in exactly one row, so what a session's items
 and its row with no item add up to is what the session spent. A kind no request reported
-reads `null` rather than 0, and a model with no known price adds nothing to the cost and
-stands in `unpriced_models`, so a cost is as complete as that list says. Beside every cost,
+reads `null` rather than 0. A model with no known price adds nothing to the cost.
+`unpriced_models` lists those models the client could name. Beside every cost,
 `unpriced_tokens` counts the tokens of the rows with no cost, so a surface can say so
 instead of showing an undercount as the cost. A row holds one model, so that is every
 token of a model with no price, but not an unpriced request among priced ones in a row,
@@ -152,12 +152,26 @@ def _time(rows: Sequence[sqlite3.Row], tally: Tally) -> dict:
     }
 
 
+def model_name(value: object) -> str | None:
+    """Keep the ledger's missing-model key private and expose only usable names.
+
+    The web contract bounds a name in UTF-16 code units. Truncating could join two models.
+    """
+
+    if not isinstance(value, str) or len(value) > 200 or not value.strip() or "\x00" in value:
+        return None
+    if len(value) > 100 and len(value.encode("utf-16-le")) > 400:
+        return None
+    return value
+
+
 def _breakdown(rows: Sequence[sqlite3.Row], name: str) -> list[tuple[object, Tally]]:
     """These rows added up by one column, the most time first."""
 
     tallies: dict[object, Tally] = {}
     for row in rows:
-        tallies.setdefault(row[name], Tally()).add(row)
+        key = model_name(row[name]) if name == "model" else row[name]
+        tallies.setdefault(key, Tally()).add(row)
     return sorted(tallies.items(), key=lambda entry: -entry[1].seconds)
 
 
@@ -188,10 +202,10 @@ def _summary(rows: Sequence[sqlite3.Row]) -> dict:
         "cost_basis": COST_BASIS,
         "unpriced_models": sorted(
             {
-                str(row["model"])
+                name
                 for row in rows
                 if row["estimated_api_cost_usd"] is None
-                and row["model"] is not None
+                and (name := model_name(row["model"])) is not None
                 and any(row[column] for _, column in TOKEN_KINDS)
             }
         ),

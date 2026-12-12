@@ -99,6 +99,38 @@ class TotalsTests(UsageStore):
         self.assertEqual(stamp(2 * DAY), read["last_event_at"])
         self.assertNotIn("elapsed_seconds", total)
 
+    def test_a_missing_model_keeps_its_spend_without_breaking_the_account_report(self) -> None:
+        reference, item = self.item()
+        self.session("s-1")
+        # A client may report the token count before the model. The ledger uses "".
+        missing = (None, "", "   ", "a\x00b", "x" * 201, "\U0001f600" * 101)
+        named = "claude-unknown-9[1m]"
+        for i, model in enumerate((*missing, named)):
+            self.segment(
+                "s-1", i, i + 1, model=model, item=item, tokens=(2, 0, 0, 0, 0, 0), cost=None
+            )
+        self.segment("s-1", 10, 11, model=None, item=item, tokens=(3, 0, 0, 0, 0, 0), cost=0.25)
+        period = {"from": day(0), "to": day(1)}
+        accounts = self.read(**period, group_by="seat")
+        by_model = self.read(**period, group_by="model")
+        for total in (
+            accounts["total"],
+            by_model["total"],
+            item_usage.for_item(self.conn, reference),
+            item_usage.for_session(self.conn, "s-1"),
+        ):
+            self.assertEqual([named], total["unpriced_models"])
+            self.assertEqual(14, total["unpriced_tokens"])
+            self.assertEqual(17, total["tokens"]["input"])
+            self.assertEqual(0.25, total["estimated_api_cost_usd"])
+            if "models" in total:
+                self.assertCountEqual([None, named], [row["model"] for row in total["models"]])
+        unknown, known = by_model["rows"]
+        self.assertIsNone(unknown["group"]["model"]["id"])
+        self.assertTrue(unknown["group"]["model"]["unknown"])
+        self.assertEqual(15, unknown["tokens"]["input"])
+        self.assertEqual(named, known["group"]["model"]["id"])
+
     def test_a_stretch_across_the_callers_midnight_lands_in_two_days_in_proportion(self) -> None:
         self.session("s-1")
         # 20:00 to 23:00 UTC is 23:00 to 02:00 at UTC+3: one hour before midnight, two after.

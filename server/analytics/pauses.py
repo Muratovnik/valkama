@@ -61,6 +61,7 @@ from concurrent import futures
 from dataclasses import dataclass
 
 from .. import transcripts
+from ..planning import usage as item_usage
 from ..telemetry import usage_collect, usage_ledger, usage_pauses
 from ..telemetry.usage_targets import CODEX, Finder, Target
 from . import usage
@@ -509,7 +510,7 @@ def read(
             if not first <= hour < last:
                 continue
             auth = SUBSCRIPTION if organization in subscriptions else None
-            key = (client, role, model, auth, wait, bucket)
+            key = (client, role, item_usage.model_name(model) or "", auth, wait, bucket)
             into = totals.setdefault(key, [0.0] * _MEASURES)
             for index, value in enumerate(sums):
                 into[index] += value

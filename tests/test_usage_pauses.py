@@ -353,6 +353,18 @@ class MeasureTests(PausesCase):
         run.end_turn(2)
         self.assertEqual([], self.report()["rows"])
 
+    def test_unusable_model_names_count_together_as_unknown(self) -> None:
+        run = self.session(SESSION)
+        run.prompt(0)
+        run.end_turn(2)
+        for i, model in enumerate((" ", "x" * 201), start=1):
+            run.prompt(i * MINUTE)
+            run.end_turn(i * MINUTE + 2, model=model)
+        (row,) = self.report()["rows"]
+        self.assertEqual("", row["model"])
+        self.assertEqual(2, row["requests"])
+        self.assertEqual(2, row["unpriced_requests"])
+
     def test_a_price_known_and_unknown(self) -> None:
         run = self.session(SESSION)
         run.prompt(0)

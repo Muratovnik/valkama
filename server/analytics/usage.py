@@ -177,7 +177,6 @@ _COLUMN_OF = {
     ACCOUNT: _ORGANIZATION,
     WORK_ITEM: _ITEM,
     EXECUTOR: _SESSION,
-    MODEL: _MODEL,
     EFFORT: _EFFORT,
     ENVIRONMENT: _ENVIRONMENT,
     SEAT: _SEAT,
@@ -803,6 +802,10 @@ class _ProjectReads:
         return not held.isdisjoint(admitted) if held else None in admitted
 
 
+def _model_name(row: Sequence) -> str | None:
+    return item_usage.model_name(row[_MODEL])
+
+
 def _readers(
     project_reads: _ProjectReads | None, needed: set[str]
 ) -> dict[str, Callable[[Sequence], Value]]:
@@ -812,6 +815,8 @@ def _readers(
     for dimension in needed:
         if dimension in _COLUMN_OF:
             readers[dimension] = operator.itemgetter(_COLUMN_OF[dimension])
+    if MODEL in needed:
+        readers[MODEL] = _model_name
     if LAUNCH_CLASS in needed:
         readers[LAUNCH_CLASS] = _launch_class
     if ROLE in needed:
@@ -1334,10 +1339,8 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
         # Only a group of what the context held says its turn is still running.
         running = cuts is not None and bool(row[_PROVISIONAL])
         unpriced_model = (
-            row[_MODEL]
-            if row[_COST] is None
-            and row[_MODEL] is not None
-            and any(row[_FIRST_TOKEN:_ORGANIZATION])
+            _model_name(row)
+            if row[_COST] is None and any(row[_FIRST_TOKEN:_ORGANIZATION])
             else None
         )
         for at, (interval, part) in enumerate(parts):
