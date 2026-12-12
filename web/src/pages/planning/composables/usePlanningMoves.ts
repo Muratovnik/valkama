@@ -14,9 +14,9 @@ interface MoveOptions {
   model: Ref<PlanningReadModel | null>
   /** Tell the operator, in the server's words, why a move was refused. */
   notice: (message: string) => void
-  requestMove: (move: BoardMove) => void
   /** Read the space again; resolves once the read has landed or failed. */
   reload: () => Promise<void>
+  requestMove: (move: BoardMove) => void
   /** Why no move can be sent from here at all, or null when one can. */
   unwritable: () => string | null
 }
@@ -81,14 +81,14 @@ export function usePlanningMoves(options: MoveOptions) {
       options.notice(refusal)
       return
     }
-    const workflow = options.model.value?.workflow
-    const item = options.model.value?.work_items.find((entry) => entry.reference === move.reference)
-    const previous = pending.value.findLast((entry) => entry.reference === move.reference)
-    const from = previous
-      ? workflow?.states.find((state) => state.key === previous.state)
-      : item?.state
-    const target = workflow?.states.find((state) => state.key === move.state)
-    if (item && from?.key !== target?.key && stateMovePrompt(from?.category, target?.category)) {
+    const current = model.value
+    const item = current?.work_items.find((entry) => entry.reference === move.reference)
+    const target = current?.workflow?.states.find((state) => state.key === move.state)
+    if (
+      item &&
+      item.state?.key !== target?.key &&
+      stateMovePrompt(item.state?.category, target?.category)
+    ) {
       options.requestMove(move)
       return
     }

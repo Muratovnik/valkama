@@ -22,6 +22,7 @@ import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
+import type { ClosingAction } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
@@ -31,7 +32,6 @@ import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
@@ -135,7 +135,7 @@ const movable = computed(
 
 type MoveField = 'to_check' | 'reason'
 const prompt = shallowRef<{ field: MoveField; key: string; name: string } | null>(null)
-const row = useTemplateRef<HTMLDivElement>('row')
+const choice = useTemplateRef<InstanceType<typeof ChoiceSelect>>('choice')
 
 function dismissPrompt() {
   prompt.value = null
@@ -144,7 +144,7 @@ function dismissPrompt() {
 function cancelPrompt() {
   if (props.busy) return
   dismissPrompt()
-  void nextTick(() => placeFocus(row.value?.querySelector<HTMLElement>('[role="combobox"]')))
+  void nextTick(() => choice.value?.focusTrigger?.())
 }
 
 watch(
@@ -185,8 +185,6 @@ function requestMove(value: string) {
   )
 }
 
-defineExpose({ requestMove })
-
 /**
  * The chip stays enabled while a write is in flight: disabling the control
  * that has focus drops focus to the page, which is where a keyboard move left
@@ -202,11 +200,12 @@ function move(value: string) {
   }
   if (!askMove(value)) emit('fact', { state: value })
 }
+
+defineExpose({ requestMove })
 </script>
 
 <template>
   <div
-    ref="row"
     class="card-row card-facts"
     data-fact="state"
   >
@@ -214,6 +213,7 @@ function move(value: string) {
     <div class="card-row-value">
       <ChoiceSelect
         v-if="movable"
+        ref="choice"
         class="card-state"
         size="compact"
         :model-value="item.state?.key ?? HERE"
