@@ -3804,9 +3804,10 @@ the window, a section once stacked three scrolls in one column — the panel, it
 table — and left the table eight rows of a 44-row list; held at its full height instead, the
 table's heading row was moved along the panel's scroll and shook behind its rows.
 
-The bar, the rail and the panel stand on one grid of columns. The edge of the rail's entry
-boxes, the bar's first control and the page's heading share one left line, the bar's next
-group stands on the panel's line, and the bar and the panel end on one right edge. Each part
+The bar, the rail and the panel share the page's outer grid. The edge of the rail's entry
+boxes, the bar's first control and the page's heading share one left line. Entry names sit
+inside their boxes. Within the bar, the filters follow the period controls when they share a
+row. The bar and the panel end on one right edge. Each part
 kept an inset of its own, which put four left edges within 20px — the chosen entry's box, the
 heading, the entry's words and the bar's period switch — and the one entry drawn as a box
 stood out past the bar over it. The rail is as wide as its entries need, within a range rather

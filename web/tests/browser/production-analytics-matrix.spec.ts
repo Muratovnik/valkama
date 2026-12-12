@@ -22,6 +22,7 @@ interface Cell {
 }
 
 interface Matrix {
+  data: { path: string }
   height: number
   launch: { ignoreDefaultArgs: string[] }
   measure: Cell['measure']
@@ -29,11 +30,7 @@ interface Matrix {
   widths: number[]
 }
 
-const matrix = matrixFile as Matrix
-
 test.describe.configure({ timeout: 30_000 })
-
-test.use({ locale: 'ru-RU', launchOptions: matrix.launch })
 
 const EMPTY = 'За этот период ничего не потрачено'
 const KINDS = ['Запись в кэш, 5 мин', 'Выход', 'Запись в кэш, 1 ч', 'Вход']
@@ -237,6 +234,76 @@ async function quotaTable(page: Page, info: TestInfo) {
 
 const measures = { overview, empty, filter, ring, kindTable, dense, detail, quotaChart, quotaTable }
 
+function nonemptyUnique<T>(values: T[], label: string) {
+  if (!Array.isArray(values) || values.length === 0 || new Set(values).size !== values.length)
+    throw new Error(`${label}: expected a nonempty list without duplicates`)
+}
+
+function checkCell(cell: Cell, supportedWidths: number[]) {
+  if (!cell.name.trim()) throw new Error('each cell needs a name')
+  const widths = cell.widths ?? supportedWidths
+  nonemptyUnique(widths, `${cell.name} widths`)
+  if (!widths.every((width) => supportedWidths.includes(width)))
+    throw new Error(`${cell.name}: a width is not declared by the matrix`)
+  nonemptyUnique(cell.measure, `${cell.name} measures`)
+  for (const name of cell.measure)
+    if (!Object.hasOwn(measures, name)) throw new Error(`${cell.name}: unknown measure ${name}`)
+  if (cell.usage !== undefined && !Object.hasOwn(WORST_USAGE, cell.usage))
+    throw new Error(`${cell.name}: unknown fixture ${cell.usage}`)
+  if (
+    !Array.isArray(cell.enter) ||
+    cell.enter.some(
+      ({ action, selector }) => !['click', 'wait'].includes(action) || !selector.trim(),
+    )
+  )
+    throw new Error(`${cell.name}: an entry action needs a supported action and selector`)
+}
+
+function checkedMatrix(file: Matrix) {
+  if (file.data?.path !== 'web/tests/fixtures/analyticsWorst.ts')
+    throw new Error('data.path must name the fixture this spec serves')
+  if (!Number.isSafeInteger(file.height) || file.height <= 0)
+    throw new Error('height must be a positive whole number')
+  if (!file.launch?.ignoreDefaultArgs.includes('--hide-scrollbars'))
+    throw new Error('the matrix must launch with visible scrollbars')
+  nonemptyUnique(file.widths, 'widths')
+  if (!file.widths.every((width) => Number.isSafeInteger(width) && width > 0))
+    throw new Error('widths must be positive whole numbers')
+  nonemptyUnique(
+    file.states?.map(({ name }) => name),
+    'states',
+  )
+  const cells: Cell[] = [{ name: 'default', enter: [], measure: file.measure }, ...file.states]
+  nonemptyUnique(
+    cells.map(({ name }) => name),
+    'cell names',
+  )
+  for (const cell of cells) checkCell(cell, file.widths)
+  return cells
+}
+
+const matrix = matrixFile as Matrix
+const cells = checkedMatrix(matrix)
+test.use({ locale: 'ru-RU', launchOptions: matrix.launch })
+
+test('the matrix rejects a declaration that would silently omit a measurement', () => {
+  const [state] = matrix.states
+  expect(() => checkedMatrix({ ...matrix, widths: [] })).toThrow(/widths/u)
+  expect(() => checkedMatrix({ ...matrix, measure: [] })).toThrow(/default measures/u)
+  expect(() => checkedMatrix({ ...matrix, states: [{ ...state, widths: [] }] })).toThrow(/widths/u)
+  expect(() => checkedMatrix({ ...matrix, states: [{ ...state, measure: [] }] })).toThrow(
+    /measures/u,
+  )
+  expect(() =>
+    checkedMatrix({ ...matrix, states: [{ ...state, usage: 'missing' as Cell['usage'] }] }),
+  ).toThrow(/unknown fixture/u)
+  expect(() => checkedMatrix({ ...matrix, data: { path: 'wrong.ts' } })).toThrow(/data.path/u)
+  expect(checkedMatrix(matrix).map(({ name }) => name)).toEqual([
+    'default',
+    ...matrix.states.map(({ name }) => name),
+  ])
+})
+
 async function runCell(page: Page, info: TestInfo, cell: Cell, width: number) {
   await page.setViewportSize({ width, height: matrix.height })
   await serve(page, WORST_USAGE[cell.usage ?? 'focused'])
@@ -251,7 +318,6 @@ async function runCell(page: Page, info: TestInfo, cell: Cell, width: number) {
   for (const measurement of cell.measure) await measures[measurement](page, info)
 }
 
-const cells: Cell[] = [{ name: 'default', enter: [], measure: matrix.measure }, ...matrix.states]
 for (const cell of cells)
   for (const width of cell.widths ?? matrix.widths)
     test(`${cell.name} at ${width}px`, async ({ page }, info) => {

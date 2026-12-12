@@ -26,6 +26,13 @@ import { test } from './test.ts'
 
 /** The room between a hint and what it stands against (`OFFSET` in `hintPlacement.ts`). */
 const OFFSET = 6
+const ZERO_READING = /(?:^|[^\d.])0\s*%/u
+const SHARES = /\d+(?:[.,]\d+)?\s?%/gu
+
+function saysShare(hint: string | undefined, words: string) {
+  const wanted = shareOf(words).replaceAll(/\s/gu, '')
+  return (hint?.match(SHARES) ?? []).some((share) => share.replaceAll(/\s/gu, '') === wanted)
+}
 
 interface Box {
   bottom: number
@@ -152,10 +159,10 @@ async function reachOf(page: Page, line: Locator, index: number) {
   ] as const) {
     const hint = await pointAt(page, x, y).catch(() => null)
     // Beside a place, the place's hint, which says the reading's share.
-    const found = nearPlace ? hint?.text.includes(shareOf(words)) : hint?.text === words
+    const found = nearPlace ? saysShare(hint?.text, words) : hint?.text === words
     if (!found) missed.push(`${words}: ${part} showed ${hint?.text ?? 'none'}`)
   }
-  return { outside: inside ? [] : [`${words}: ${JSON.stringify({ mark, field })}`], missed }
+  return { outside: inside ? [] : [`${words}: ${JSON.stringify({ mark, field })}`], missed, words }
 }
 
 for (const width of [1440, 1280, 360])
@@ -181,7 +188,9 @@ for (const width of [1440, 1280, 360])
         const at = middleOf(mark)
         const hint = await pointAt(page, at.x, at.y)
         beside.push({ words, hint: hint?.text })
-        expect(hint?.text, `${words}: the place beside it says its share`).toContain(shareOf(words))
+        expect(saysShare(hint?.text, words), `${words}: the place beside it says its share`).toBe(
+          true,
+        )
       }
       for (const { index } of readings.filter(({ nearPlace }) => !nearPlace)) {
         const before = await readingAt(line, index)
@@ -228,12 +237,14 @@ test('every part of a mark takes the pointer for its reading, and the marks stan
   const lines = page.locator('[data-window] [data-chart="steps"]')
   await expect(lines).toHaveCount(3)
   const readings: number[] = []
+  const readingWords: string[] = []
   for (const line of await lines.all()) {
     await line.evaluate((figure) => figure.scrollIntoView({ block: 'center' }))
     const count = await line.locator('[data-reading]').count()
     readings.push(count)
     for (let index = 0; index < count; index += 1) {
       const reading = await reachOf(page, line, index)
+      readingWords.push(reading.words)
       outside.push(...reading.outside)
       missed.push(...reading.missed)
     }
@@ -247,7 +258,18 @@ test('every part of a mark takes the pointer for its reading, and the marks stan
       }),
     )
   }
-  await record(info, 'reading-reach', { missed, outside, floors, readings })
+  const zeroReadings = readingWords.filter((words) => ZERO_READING.test(words))
+  const nonzeroReadings = readingWords.filter((words) => !ZERO_READING.test(words))
+  await record(info, 'reading-reach', {
+    missed,
+    outside,
+    floors,
+    readings,
+    zeroReadings,
+    nonzeroReadings,
+  })
+  expect(zeroReadings, 'the samples include a reading of exactly zero').not.toHaveLength(0)
+  expect(nonzeroReadings, 'the samples include an ordinary reading above zero').not.toHaveLength(0)
   // Every line has its readings to point at.
   expect(
     readings.filter((count) => count === 0),
@@ -286,12 +308,12 @@ test("a reading's hint takes its side by the mark as it is drawn pointed at, at 
   // Across these widths a reading's room on the right passes zero: the side was once taken by
   // the mark before the pointer drew it larger and by a width measured without the tabular
   // figures the hint is drawn in, and a hint stood 2.4px out of its line's frame on the right.
-  // The walk points at every reading at 36 widths: about 21 s alone, and a full suite on a busy
-  // machine pushed it past the default 30 s.
+  // Sample the phone widths through 480px to include the fitting boundary. A busy machine can
+  // push the reading walk past the default timeout.
   test.setTimeout(90_000)
-  await openFiveHours(page, 400)
+  await openFiveHours(page, 480)
   const read: (Awaited<ReturnType<typeof sidesOn>>[number] & { width: number })[] = []
-  for (let width = 400; width >= 330; width -= 2) {
+  for (let width = 480; width >= 320; width -= 4) {
     await page.setViewportSize({ width, height: 1000 })
     for (const line of await page.locator('.quota-window .step-line').all()) {
       await line.evaluate((figure) => figure.scrollIntoView({ block: 'center' }))
@@ -300,9 +322,18 @@ test("a reading's hint takes its side by the mark as it is drawn pointed at, at 
     }
   }
   const wrong = read.filter(({ side, asked }) => side !== asked)
-  const near = Math.min(...read.map(({ room }) => Math.abs(room)))
-  await record(info, 'reading-hint-phones', { wrong, near })
+  expect(read.length, 'the walk has readings to compare').toBeGreaterThan(0)
+  const nearest = read.toSorted((one, other) => Math.abs(one.room) - Math.abs(other.room))[0]
+  const rooms = read.map(({ room }) => room)
+  await record(info, 'reading-hint-phones', {
+    wrong,
+    nearest,
+    roomRange: [Math.min(...rooms), Math.max(...rooms)],
+  })
   // The widths hold a reading whose room is within the few pixels the side once missed by.
-  expect(near, 'the least room to spare').toBeLessThan(3)
+  expect(
+    Math.abs(nearest?.room ?? Number.POSITIVE_INFINITY),
+    'the least room to spare',
+  ).toBeLessThan(3)
   expect(wrong, 'readings on the wrong side').toEqual([])
 })
