@@ -226,12 +226,11 @@ function open(target: VolumesTarget) {
 }
 
 /** Read the view again as of now. */
-defineExpose({ refresh })
-
 function refresh() {
   now.value = new Date()
   return read.refresh()
 }
+defineExpose({ refresh })
 </script>
 
 <template>

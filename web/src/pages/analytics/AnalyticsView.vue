@@ -119,9 +119,9 @@ const props = withDefaults(
     projectId?: string | null
     /** That project's name, as the shell names it; its id where it has none. */
     projectTitle?: string | null
+    routeScope?: OperatingScope
     /** The module's part of the address: what `writeAddress` wrote, or nothing. */
     routeState?: Readonly<Record<string, string | number | boolean>>
-    routeScope?: OperatingScope
     /** The space the page is scoped to, by its key; every figure is of the work its board holds. */
     space?: string | null
     /** That space's name, as the app names it; its key where it has none. */
@@ -351,8 +351,6 @@ function refresh() {
  * on the step running (`live`).
  */
 const live = computed(() => view.value.period === 'now' || view.value.period === 'today')
-defineExpose({ refresh })
-
 const liveRefresh = useLiveRefresh({ live: () => live.value, refresh: readAgain })
 watch(
   () => read.askedAt.value,
@@ -365,6 +363,8 @@ const emptyDescription = computed(() => {
   const filtered = Object.values(view.value.filters).some((values) => values?.length)
   return filtered ? t('analytics.empty.description') : t('analytics.empty.unfiltered')
 })
+
+defineExpose({ refresh })
 </script>
 
 <template>

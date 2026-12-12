@@ -43,8 +43,6 @@ export const scopeFilters = (scope: UsageScope): UsageFilters =>
 export interface SharedUsage {
   /** The exact request, including the space supplied by the page. */
   key: (query: UsageQuery) => string
-  /** The period selection, filters and operating scope, independent of the live clock. */
-  viewKey: () => string | null
   /** The moment the view on show is read as of: the one its first read took. */
   now: () => Date
   /** The answer to `query` already in hand for the view on show; undefined while it is not. */
@@ -52,6 +50,8 @@ export interface SharedUsage {
   read: (query: UsageQuery, signal?: AbortSignal) => Promise<Usage>
   /** Forget every answer and the moment, as a refresh does: what is asked next is asked anew. */
   renew: () => void
+  /** The period selection, filters and operating scope, independent of the live clock. */
+  viewKey: () => string | null
 }
 
 /** A request and how many readers wait for it; `settled` once it was answered or failed. */

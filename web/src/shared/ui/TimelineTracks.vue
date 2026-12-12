@@ -435,6 +435,7 @@ function rowAttrs(line: Line) {
     ...treeRowAttrs(line.row),
     'data-id': line.id,
     'data-kind': line.row.item.kind,
+    'data-selected': line.id === selectedTrack.value ? '' : undefined,
     'role': 'row',
     'tabindex': keys.tabStop(line.id),
   }
@@ -560,7 +561,6 @@ const { height: headHeight } = useElementSize(head)
             v-tooltip.clipped="line.name"
             class="timeline-row row-state"
             v-bind="rowAttrs(line)"
-            :data-selected="line.id === selectedTrack ? '' : undefined"
           >
             <!-- A cell drawn as a grid loses its role in some browsers, so the role stays said. -->
             <!-- eslint-disable-next-line vuejs-accessibility/no-redundant-roles -->

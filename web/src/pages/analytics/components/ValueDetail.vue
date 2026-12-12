@@ -108,20 +108,20 @@ const props = defineProps<{
   page: Usage | null
   /** Whether the page's period spent nothing, so the value has nothing to read. */
   pageEmpty: boolean
-  pageFailed?: boolean
   /** When the page's answer was asked for, which says which step is not over yet. */
   readAt: Date
   /** The value's id, or null for work with no value in the dimension. */
   value: string | null
   /** Whether the period is live, «Now» or «Today». */
   live?: boolean
+  pageFailed?: boolean
 }>()
 /** The panel closed; the value added to the page's filter, by its name; the name it heads it by. */
 const emit = defineEmits<{
-  add: [label: string]
-  close: []
-  named: [title: string]
-  retryPage: []
+  'add': [label: string]
+  'close': []
+  'named': [title: string]
+  'retry-page': []
 }>()
 
 const { t } = useI18n()
@@ -151,7 +151,7 @@ const beforeFailed = computed(() => state.value.status === 'ready' && state.valu
  * no value, while none has named it.
  */
 const matched = computed(() => {
-  if (anew.value) return undefined
+  if (anew.value) return null
   const matching = (rows: Usage['rows'] | undefined) =>
     rows?.map((row) => row.group[props.by]).find((value) => value?.id === props.value)
   return (
@@ -184,6 +184,11 @@ const addWords = computed(() =>
 )
 /** A read again that failed, said beside the actions while what it replaced stays. */
 const failedAgain = computed(() => state.value.status === 'ready' && state.value.failedAgain)
+
+function retryDetails() {
+  if (props.pageFailed) emit('retry-page')
+  else void retry()
+}
 
 /** The first read's wait, shown once it has lasted and held for the minimum. */
 const { shown: waiting } = useLoadingPresence(
@@ -412,7 +417,7 @@ const lists = computed(() =>
         />
         <VButton
           size="compact"
-          @click="pageFailed ? emit('retryPage') : retry()"
+          @click="retryDetails"
         >
           {{ t('platform.actions.retry') }}
         </VButton>

@@ -110,15 +110,17 @@ const stateRows = computed(() =>
 )
 const displaysNumber = (column: (typeof columns)[number]) => column !== 'name'
 const groupName = (key: string) => (data.value?.by === 'state' ? stateName(key) : key)
-const emptyRanking = computed(() => ({
-  empty: t(
-    data.value?.coverage.current !== data.value?.coverage.total
-      ? 'analytics.waits.emptyIncomplete'
-      : Object.keys(data.value?.seconds_by_state ?? {}).length
-        ? 'analytics.waits.emptyGroup'
-        : 'analytics.waits.empty',
-  ),
-}))
+const emptyRanking = computed(() => {
+  const report = data.value
+  if (report && report.coverage.current < report.coverage.total)
+    return { empty: t('analytics.waits.emptyIncomplete') }
+  const hasStates = Object.keys(report?.seconds_by_state ?? {}).length > 0
+  return { empty: t(hasStates ? 'analytics.waits.emptyGroup' : 'analytics.waits.empty') }
+})
+const measuredCount = (group: WaitReport['groups'][number]) =>
+  group.holding_measured === group.count
+    ? n(group.count)
+    : t('analytics.waits.measured', { measured: n(group.holding_measured), total: n(group.count) })
 const exampleLabel = (example: WaitExample) =>
   `${seconds(example.held)} · ${d(new Date(example.at), 'clock')}`
 
@@ -267,14 +269,7 @@ function exampleHref(example: WaitExample) {
                 class="chart-cell"
                 data-numeric="true"
               >
-                {{
-                  group.holding_measured === group.count
-                    ? n(group.count)
-                    : t('analytics.waits.measured', {
-                        measured: n(group.holding_measured),
-                        total: n(group.count),
-                      })
-                }}
+                {{ measuredCount(group) }}
               </td>
               <td
                 class="chart-cell"

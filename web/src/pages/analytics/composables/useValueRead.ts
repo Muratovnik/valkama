@@ -24,7 +24,7 @@ import { usePanelStanding } from '@/pages/analytics/composables/useReadStanding.
 import { useSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
 import type { PeriodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
-import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import type { Usage, UsageDimension, UsageFilters, UsageQuery } from '@/shared/api/analyticsApi.ts'
 
 /** The dimensions a value's panel breaks it down by, each read apart. */
 const VALUE_BREAKDOWNS = ['model', 'seat'] as const
@@ -77,8 +77,18 @@ export function useValueRead(options: {
   const { anew } = usePanelStanding()
   const state = shallowRef<ValueRead>({ status: 'loading' })
   /** The selection and request for the previous series the displayed answers belong to. */
-  let shownFor: { view: string; previous: string | null } | null = null
+  let shownFor: { previous: string | null; view: string } | null = null
   let reading: AbortController | null = null
+
+  async function readPrevious(query: UsageQuery | null, signal: AbortSignal) {
+    if (!query) return { series: null, failed: false }
+    try {
+      const answer = await shared.read(query, signal)
+      return { series: answer.series, failed: false }
+    } catch {
+      return { series: null, failed: true }
+    }
+  }
 
   async function read() {
     reading?.abort()
@@ -110,29 +120,24 @@ export function useValueRead(options: {
     const shown = state.value
     const kept = shown.status === 'ready' && shownFor?.view === view ? shown : null
     state.value = kept ? { ...kept, refreshing: true, failedAgain: false } : { status: 'loading' }
-    const askingBefore = previousQuery
-      ? shared.read(previousQuery, controller.signal).then(
-          (before) => before.series,
-          () => null,
-        )
-      : null
+    const askingBefore = readPrevious(previousQuery, controller.signal)
+    const historical = shownFor?.previous === previousKey ? kept?.before : null
     try {
       const read = await Promise.all(queries.map((query) => shared.read(query, controller.signal)))
-      const before = askingBefore ? await askingBefore : null
+      const comparison = await askingBefore
       if (controller.signal.aborted) return
-      const beforeFailed = askingBefore !== null && before === null
-      const historical = beforeFailed && shownFor?.previous === previousKey ? kept?.before : null
+      const before = comparison.series ?? historical ?? null
       const answers: ValueAnswers = Object.fromEntries(
         breakdowns.map((breakdown, index) => [breakdown, read[index]]),
       )
-      shownFor = { view, previous: historical || !beforeFailed ? previousKey : null }
+      shownFor = { view, previous: before ? previousKey : null }
       state.value = {
         status: 'ready',
         answers,
-        before: before ?? historical ?? null,
-        beforeFailed: beforeFailed && !historical,
+        before,
+        beforeFailed: comparison.failed && !before,
         refreshing: false,
-        failedAgain: beforeFailed,
+        failedAgain: comparison.failed,
       }
     } catch {
       if (controller.signal.aborted) return

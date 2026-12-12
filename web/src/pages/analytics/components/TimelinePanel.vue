@@ -22,8 +22,8 @@ import VButton from '@/shared/ui/VButton.vue'
 const props = defineProps<{
   refreshes: number
   view: AnalyticsView
-  space?: string | null
   projectId?: string | null
+  space?: string | null
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
 const { d, n, t } = useI18n()

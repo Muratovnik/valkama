@@ -90,7 +90,7 @@ describe('what a value’s panel shows', () => {
     const detail = detailOf('work_item', task(1, '').id)
     const host = await mountPage({ by: 'work_item', detail })
     const panel = panelOf(host)
-    expect(panel.get('[data-part="actions"] a[href="/open/MAIN-1"]').exists()).toBe(true)
+    expect(panel.get('[data-part="actions"] a[href="/open/MAIN-1"]').text()).toBe('Open the card')
     expect(addButton(host).attributes('disabled')).toBeUndefined()
 
     refused = true
@@ -118,7 +118,7 @@ describe('what a value’s panel shows', () => {
     const panel = panelOf(host)
     expect(panel.text()).toContain('MAIN-8 Earlier work')
     expect(panel.get('a[href="/open/MAIN-8"]').text()).toBe('Open the card')
-    expect(panel.get('[data-part="days"]').exists()).toBe(true)
+    expect(panel.find('[data-part="days"]').exists()).toBe(true)
   })
 
   it('says a task’s figures, its share of the whole and the models and accounts it ran on', async () => {

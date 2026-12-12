@@ -95,9 +95,9 @@ interface TimelineFocus {
 }
 
 export interface TimelineSelection {
-  focus?: TimelineFocus
   references: readonly string[]
   scope: TimelineScope
+  focus?: TimelineFocus
 }
 
 /**
@@ -402,13 +402,14 @@ function readTimeline(text: unknown): TimelineSelection | null {
   }
 }
 
+const timelineIdentifier = (id: unknown): id is string | null =>
+  id === null || (typeof id === 'string' && id.length > 0 && id.length <= 512)
+
 function readTimelineFocus(value: unknown): TimelineFocus | null {
   if (!value || typeof value !== 'object' || !('agentId' in value) || !('callId' in value))
     return null
   const { agentId, callId } = value
-  const valid = (id: unknown): id is string | null =>
-    id === null || (typeof id === 'string' && id.length > 0 && id.length <= 512)
-  return valid(agentId) && valid(callId) ? { agentId, callId } : null
+  return timelineIdentifier(agentId) && timelineIdentifier(callId) ? { agentId, callId } : null
 }
 
 /**

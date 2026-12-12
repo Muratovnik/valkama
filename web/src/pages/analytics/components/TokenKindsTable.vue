@@ -53,6 +53,9 @@ const rows = computed(() =>
   props.lines.map((line) => {
     const before = line.before ?? null
     const now = spent(line.count)
+    const previous = spent(before)
+    const missing = line.count === null ? 'now' : 'before'
+    const unplaced = line.unplaced === undefined ? undefined : spent(line.unplaced)
     return {
       key: line.kind,
       counted: line.counted,
@@ -62,15 +65,10 @@ const rows = computed(() =>
       change: words.lineChange(
         'tokens',
         line.count === null || before === null
-          ? { direction: 'absent', missing: line.count === null ? 'now' : 'before' }
-          : lineChangeOf(
-              'tokens',
-              now,
-              spent(before),
-              line.unplaced === undefined ? undefined : spent(line.unplaced),
-            ),
+          ? { direction: 'absent', missing }
+          : lineChangeOf('tokens', now, previous, unplaced),
         now,
-        spent(before),
+        previous,
       ),
     }
   }),

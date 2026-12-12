@@ -83,7 +83,15 @@ function cannotCompare(line: ComparedLine) {
     (props.measure === 'cost' && line.now.unpriced + (line.before?.unpriced ?? 0) > 0)
   )
 }
-const incomplete = computed(() => lines.value.some(cannotCompare))
+const incomplete = computed(() => lines.value.some((line) => cannotCompare(line)))
+const noMovements = computed(() =>
+  t(
+    incomplete.value ? 'analytics.overview.changes.incomplete' : 'analytics.overview.changes.still',
+    {
+      period: period.value,
+    },
+  ),
+)
 const most = computed(() =>
   mostMoved(
     lines.value.filter((line) => !cannotCompare(line)),
@@ -197,12 +205,7 @@ function pressAside(key: string, event: MouseEvent) {
     </div>
     <DataEmptyState
       v-else-if="!groups.length"
-      :title="
-        t(
-          incomplete ? 'analytics.overview.changes.incomplete' : 'analytics.overview.changes.still',
-          { period },
-        )
-      "
+      :title="noMovements"
       inline
     />
     <div

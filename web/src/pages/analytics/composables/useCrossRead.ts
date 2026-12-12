@@ -47,7 +47,7 @@ export function useCrossRead(options: {
   const failedAgain = computed(() => state.value.status === 'failed' && state.value.usage !== null)
   usePanelPartFailed(() => failedAgain.value)
   let reading: AbortController | null = null
-  let shownFor: { key: string; basis: Usage } | null = null
+  let shownFor: { basis: Usage; key: string } | null = null
 
   async function read() {
     reading?.abort()

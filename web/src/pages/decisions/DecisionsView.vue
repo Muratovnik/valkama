@@ -103,12 +103,11 @@ const read = useDecisionsRead({
 })
 
 /** Read the view again as of now. */
-defineExpose({ refresh })
-
 function refresh() {
   now.value = new Date()
   return read.refresh()
 }
+defineExpose({ refresh })
 </script>
 
 <template>

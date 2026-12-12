@@ -46,10 +46,10 @@ export interface LaneMark {
 /** The catalogue's words the marks are told with. */
 export interface MarkWords {
   calls: {
-    background?: string
     held: string
     ran: string
     unnamed: string
+    background?: string
     hook: (event: string) => string
   }
   /** What a pixel that shows one look for several stretches says over them, and under them. */
@@ -117,17 +117,18 @@ function callName(call: TimelineCall, words: MarkWords) {
 
 /** A track's calls and hooks: how long each held its agent and how long it ran. */
 export function callMarks(track: TimelineTrack, now: number, words: MarkWords): LaneMark[] {
+  const duration = (seconds: number) => words.length(seconds * 1000)
   return track.calls.map((call) => {
     const look = call.kind
     const paint = paintOf(call.kind === 'hook' ? 'hook' : 'tool')
     const title = callName(call, words)
     const program = call.matcher ?? call.program ?? words.calls.unnamed
     const span = words.span(call.start, call.end)
-    const held = words.length(call.held)
-    const ran = call.ran === null || call.ran === undefined ? words.running : words.length(call.ran)
+    const held = duration(call.held)
+    const ran = call.ran === null || call.ran === undefined ? words.running : duration(call.ran)
     const background =
       call.heldBackground && words.calls.background
-        ? [{ name: words.calls.background, figure: words.length(call.heldBackground) }]
+        ? [{ name: words.calls.background, figure: duration(call.heldBackground) }]
         : []
     const rows = [
       { name: words.calls.held, figure: held },

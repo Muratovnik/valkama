@@ -107,6 +107,8 @@ const displays = computed(() =>
   (['chart', 'table'] as const).map((value) => ({ value, label: t(`analytics.shown.${value}`) })),
 )
 const wait = ref<PauseWait>('machine')
+const noRequests = (pauses: Pauses) =>
+  t(pauses.runs.missing ? 'analytics.pauses.incomplete' : `analytics.pauses.noneFor.${wait.value}`)
 const waits = computed(() =>
   PAUSE_WAITS.map((value) => ({ value, label: t(`analytics.pauses.waits.${value}`) })),
 )
@@ -274,13 +276,7 @@ const tables = (pauses: Pauses) =>
         <DataEmptyState
           v-if="!tables(payload).length"
           data-note="no-requests"
-          :title="
-            t(
-              payload.runs.missing
-                ? 'analytics.pauses.incomplete'
-                : `analytics.pauses.noneFor.${wait}`,
-            )
-          "
+          :title="noRequests(payload)"
           compact
         />
         <div

@@ -113,8 +113,8 @@ interface TimelineQuery {
   to: string
   utcOffset: number
   width: number
-  space?: string | null
   projectId?: string | null
+  space?: string | null
 }
 
 export async function fetchTimeline(

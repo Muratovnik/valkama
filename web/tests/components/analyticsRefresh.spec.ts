@@ -65,17 +65,17 @@ afterEach(() => {
 describe('a read again that fails', () => {
   it('withdraws the project chart when its new answer fails but the overview updates', async () => {
     let updated = false
-    stubAnalyticsReads((query) =>
-      updated && query.get('group_by') === 'project'
-        ? { status: 500 }
-        : serveUsage(
-            (updated ? MORE : WORLD).map((stretch) => ({
-              ...stretch,
-              group: { ...stretch.group, project: value('sample-project') },
-            })),
-            query,
-          ),
-    )
+    stubAnalyticsReads((query) => {
+      if (updated && query.get('group_by') === 'project') return { status: 500 }
+      const stretches = updated ? MORE : WORLD
+      return serveUsage(
+        stretches.map((stretch) => ({
+          ...stretch,
+          group: { ...stretch.group, project: value('sample-project') },
+        })),
+        query,
+      )
+    })
     const page = await mountAnalytics()
     const projectChart = () => page.find('[data-region="field"]')
     expect(projectChart().exists()).toBe(true)

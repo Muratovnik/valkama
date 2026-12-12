@@ -17,9 +17,6 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
-import VButton from '@/shared/ui/VButton.vue'
-
 import RefreshFailed from '@/pages/analytics/components/RefreshFailed.vue'
 import SpendingTable from '@/pages/analytics/components/SpendingTable.vue'
 import { useCrossRead } from '@/pages/analytics/composables/useCrossRead.ts'
@@ -28,7 +25,9 @@ import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import { pageDimensionOf } from '@/shared/api/analyticsApi.ts'
 import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
+import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
@@ -43,15 +42,15 @@ const props = defineProps<{
   notice: string
   /** The page's answer, by the section's dimension once it stands; null while there is none. */
   page: Usage | null
-  pageFailed?: boolean
   pageEmpty?: boolean
+  pageFailed?: boolean
 }>()
 /** The panel closed; a value pressed to open its panel in place of the table; its name. */
 const emit = defineEmits<{
-  close: []
-  retryPage: []
-  inspect: [value: string | null, label: string]
-  named: [title: string]
+  'close': []
+  'inspect': [value: string | null, label: string]
+  'named': [title: string]
+  'retry-page': []
 }>()
 
 const { t } = useI18n()
@@ -116,7 +115,7 @@ const split = computed(() => cross.state.value.status !== 'off')
         />
         <VButton
           size="compact"
-          @click="emit('retryPage')"
+          @click="emit('retry-page')"
           >{{ t('platform.actions.retry') }}</VButton
         >
       </div>
