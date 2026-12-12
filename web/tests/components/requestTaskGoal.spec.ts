@@ -153,6 +153,7 @@ it('keeps the review decision available with the full outcome folded', async () 
   const task = taskQuestion()
   const summary = 'The export includes each field.\n\nThe verification log records the result.'
   const condition = 'A failed export preserves the previous file'
+  const title = 'Check ready/loading/permission-denied/unavailable'
   vi.mocked(fetchWorkItem).mockResolvedValue({
     ...taskCard(null),
     summary: { done: summary, next: '' },
@@ -162,6 +163,7 @@ it('keeps the review decision available with the full outcome folded', async () 
     ...task,
     request: {
       ...task.request,
+      title,
       prompt: 'Can the export be accepted?',
       prompt_message: null,
       purpose: 'review',
@@ -181,6 +183,13 @@ it('keeps the review decision available with the full outcome folded', async () 
   })
   await flushPromises()
 
+  const heading = wrapper.get('h3')
+  expect(heading.text()).toBe(title)
+  expect(heading.findAll('.slash-break').map((piece) => piece.text())).toEqual([
+    'Check ready/',
+    'loading/',
+    'permission-denied/',
+  ])
   const outcome = wrapper.get('[data-kind-part="outcome"]')
   const toggle = outcome.get('button[aria-expanded]')
   const details = outcome.get(`#${toggle.attributes('aria-controls')}`)

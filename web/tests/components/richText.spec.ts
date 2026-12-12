@@ -46,6 +46,17 @@ function underLayer(source: string, resolve: Resolve) {
 }
 
 describe('RichText', () => {
+  it('holds a command flag together in prose and code without changing selectable text', () => {
+    const wrapper = drawn('Use `tool --max-count=20` or --space, then open the report.')
+    expect(wrapper.findAll('.whole-word').map((flag) => flag.text())).toEqual([
+      '--max-count',
+      '--space',
+    ])
+    expect(wrapper.get('p').element.textContent).toBe(
+      'Use tool --max-count=20 or --space, then open the report.',
+    )
+  })
+
   it('leaves a link with no preview as it was, and gives one with a preview no title', () => {
     const preview = { describe: () => 'Described', render: () => null }
     const wrapper = underLayer('See MAIN-12 and MAIN-13.', (reference) =>

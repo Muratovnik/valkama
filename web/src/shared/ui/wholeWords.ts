@@ -16,7 +16,7 @@
 import type { Directive } from 'vue'
 
 /** The class of a word no line breaks inside (`base.css`). */
-const WHOLE_WORD = 'whole-word'
+export const WHOLE_WORD = 'whole-word'
 
 /** The text cut into its words and the runs of space between them, in order. */
 const wordPieces = (text: string) => text.split(/(\s+)/u).filter((piece) => piece !== '')

@@ -41,6 +41,7 @@ import { spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
+import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 
 const props = withDefaults(
   defineProps<{
@@ -113,8 +114,8 @@ defineExpose({ height })
       class="request-title"
       as="h3"
       level="panel"
-      >{{ request.title }}</SectionHeading
-    >
+      ><span v-slash-breaks="request.title"
+    /></SectionHeading>
   </header>
   <div
     v-if="request.execution_id || request.session_id"
