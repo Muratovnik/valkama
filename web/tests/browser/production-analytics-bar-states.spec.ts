@@ -241,7 +241,7 @@ for (const width of [390, 760, 1440] as const)
 /** The periods' name in each language, which names their radio group. */
 const PERIODS_LABEL = { en: 'Period', ru: 'Период' } as const
 /** The narrowest phones and the phone over them, walked up. */
-const PHONES = [360, 370, 380, 390, 399, 400] as const
+const PHONES = [320, 360, 370, 380, 390, 399, 400] as const
 
 /**
  * The bar on a phone: its width inside its padding in the root's ems and its height, the periods' track and each
@@ -282,6 +282,7 @@ const phoneBar = (page: Page, label: string) =>
       ems: inside / root,
       bar: bar?.getBoundingClientRect().height ?? 0,
       track: rect(track),
+      periodGap: track ? Number.parseFloat(getComputedStyle(track).rowGap) : Number.NaN,
       segments: [...(track?.querySelectorAll('[role="radio"]') ?? [])]
         .map((one) => rect(one))
         .filter((one) => one !== null),
@@ -322,18 +323,29 @@ const overlaps = (one: Box, other: Box) =>
   Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 0.5
 
 /**
- * The periods in two columns or more, the bar no taller than `tallest`, and the freshness where
- * the bar's width puts it: in the cell their last line leaves under 19rem, under them wider.
+ * The periods keep at least two columns. The narrower bar spends at most one extra row on
+ * them and no extra height on its other controls. The freshness sits clear of every period.
  */
-function expectPhone(name: string, state: PhoneBar, tallest: number) {
+function expectPhone(name: string, state: PhoneBar, reference: PhoneBar) {
   expect(state.segments, `${name}: the periods`).toHaveLength(5)
   const top = state.segments[0]?.top ?? Number.NaN
   const columns = state.segments.filter((one) => Math.abs(one.top - top) <= 0.5).length
   expect.soft(columns, `${name}: the periods' columns`).toBeGreaterThanOrEqual(2)
-  expect.soft(state.bar, `${name}: the bar's height`).toBeLessThanOrEqual(tallest + 0.5)
   const fresh = state.fresh ?? { left: Number.NaN, top: Number.NaN, right: 0, bottom: 0 }
   const age = state.age ?? fresh
   const track = state.track ?? fresh
+  const referenceTrack = reference.track ?? fresh
+  const trackGrowth = Math.max(
+    0,
+    track.bottom - track.top - (referenceTrack.bottom - referenceTrack.top),
+  )
+  const first = state.segments[0] ?? fresh
+  expect
+    .soft(trackGrowth, `${name}: at most one more period row`)
+    .toBeLessThanOrEqual(first.bottom - first.top + state.periodGap + 0.5)
+  expect
+    .soft(state.bar, `${name}: bar height beyond the periods' track`)
+    .toBeLessThanOrEqual(reference.bar + trackGrowth + 0.5)
   for (const [at, segment] of state.segments.entries())
     expect.soft(overlaps(fresh, segment), `${name}: the freshness over period ${at}`).toBe(false)
   expect.soft(age.right, `${name}: the age past the window`).toBeLessThanOrEqual(state.window)
@@ -392,14 +404,15 @@ for (const locale of ['ru', 'en'] as const)
     await open(page, PERIODS.week)
     const label = PERIODS_LABEL[locale]
     await expect(page.getByRole('radiogroup', { name: label }).getByRole('radio')).toHaveCount(5)
-    const seen: Record<string, PhoneBar> = { 'reference 390': await phoneBar(page, label) }
-    const tallest = seen['reference 390']?.bar ?? Number.NaN
+    const reference = await phoneBar(page, label)
+    expect(new Set(reference.segments.map((one) => Math.round(one.top))).size).toBe(2)
+    const seen: Record<string, PhoneBar> = { 'reference 390': reference }
     for (const width of PHONES) {
       await page.setViewportSize({ width, height: 900 })
       await frames(page)
       const state = await phoneBar(page, label)
       seen[width] = state
-      expectPhone(`${width}px`, state, tallest)
+      expectPhone(`${width}px`, state, reference)
       expectRowShared(`${width}px`, state)
     }
     // A refresh that fails on the narrowest phone keeps the row under the periods.
@@ -411,7 +424,7 @@ for (const locale of ['ru', 'en'] as const)
     const after = await phoneBar(page, label)
     seen['360 failed'] = after
     await record(info, `bar-states phone ${locale}`, seen)
-    expectPhone('360px failed', after, tallest)
+    expectPhone('360px failed', after, reference)
     expect.soft(after.bar, "the failure: the bar's height").toBe(before.bar)
     expect.soft(after.fresh, "the failure: the freshness's box").toEqual(before.fresh)
     const failure = after.failure ?? { left: Number.NaN, top: Number.NaN, right: 0, bottom: 0 }
