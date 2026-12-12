@@ -370,13 +370,10 @@ describe("a tile's executor", () => {
     expect(shapes(glyph)).toEqual(shapes(mount(Asterisk).get('svg')))
     expect([glyph.attributes('width'), glyph.attributes('height')]).toEqual(['14', '14'])
     expect(signOf(wrapper)).toBe(sign)
-    if (sign === 'session-sign-waiting') {
-      expect(holder.find('.lucide-clock').exists()).toBe(true)
-      expect(holder.find('.lucide-circle-check').exists()).toBe(false)
-    }
     // The sign is the shared one: its size and stroke, after the glyph, hidden from a reader.
     const svg = holder.get('.facet-session')
     expect(svg.classes()).toContain('session-sign')
+    expect(svg.classes().includes('session-sign-idle')).toBe(sign === 'session-sign-waiting')
     expect(holder.findComponent(SessionSign).props('size')).toBe(14)
     expect(svg.attributes('aria-hidden')).toBe('true')
     expect(holder.get('.facet-word-hidden').text()).toBe(words)

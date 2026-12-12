@@ -8,6 +8,7 @@ import TranscriptConversation from '@/features/session-open/TranscriptConversati
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import { i18n } from '@/shared/i18n/index.ts'
 import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
+import SessionSign from '@/shared/ui/SessionSign.vue'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -75,7 +76,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     turn.value = { state: 'waiting', since, wait_reason: 'permission' }
     await nextTick()
     expect(status().text()).toBe('awaiting permission')
-    expect(status().find('.lucide-circle-check').exists()).toBe(false)
+    expect(status().getComponent(SessionSign).props('turnComplete')).toBe(false)
     turn.value = { state: 'working', since: '2026-11-01T09:00:01Z' }
     await nextTick()
     expect(status().text()).toBe('Working on the request')
@@ -87,7 +88,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     turn.value = { state: 'waiting', since }
     await nextTick()
     expect(status().text()).toBe('Turn complete')
-    expect(status().find('.lucide-circle-check').exists()).toBe(true)
+    expect(status().getComponent(SessionSign).props('turnComplete')).toBe(true)
     live = false
     await vi.advanceTimersByTimeAsync(3000)
     expect(status().exists()).toBe(false)
