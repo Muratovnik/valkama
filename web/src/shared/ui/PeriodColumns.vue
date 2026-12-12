@@ -43,7 +43,9 @@
  * press where the series leads somewhere (`href`). A press lands on what it lands on: on a
  * segment it is the segment's, above the stack the period's. The rest only show.
  * Every period is a place for the keyboard, one stop for Tab (`useChartCursor`); the arrows move
- * between periods, and up and down between a period and its segments that act.
+ * between periods, and up and down between a period and its segments that act. A share smaller
+ * than a screen pixel can have no pixel of its own. Its action is available from the table's
+ * figure and the same keyboard route in the chart.
  *
  * A period is never narrower than a pointer can hit, and no wider than that forces a span to be:
  * one that fits the chart at that width never scrolls, and one short of the chart's room by less
@@ -269,12 +271,6 @@ function columnAttrs(one: StackedColumn, index: number) {
   }
 }
 
-/** Where a segment stands in its stack (`segmentPlace`); a layout, never a paint. */
-function segmentStyle(one: StackedColumn, at: number) {
-  const place = segmentPlace(one, at)
-  return { insetBlockEnd: place.insetBlockEnd, blockSize: place.blockSize }
-}
-
 /** A segment's own element: a link or button of its series where that acts, else a hue only. */
 function segmentAttrs(one: StackedColumn, index: number, at: number) {
   const segment = one.segments[at]
@@ -430,7 +426,7 @@ function focus(event: FocusEvent, index: number, at: number | null) {
                     :data-slot="segment.series.slot"
                     :data-series="segment.series.key"
                     :data-tooltip-row="segment.series.key"
-                    :style="segmentStyle(one, at)"
+                    :style="segmentPlace(one, at)"
                     v-bind="segmentAttrs(one, index, at)"
                     @click="(event: MouseEvent) => pressSeries(segment.series, event)"
                     @auxclick="(event: MouseEvent) => pressSeriesAside(segment.series, event)"
@@ -563,7 +559,7 @@ function focus(event: FocusEvent, index: number, at: number | null) {
   pointer-events: none;
 }
 
-/* Each series a block of its own hue, a 2px gap of ground between them; the top of the stack
+/* Each series a block of its own hue, up to 2px of ground between them; the top of the stack
    is rounded and its foot square on the baseline. Every segment of the period under the pointer
    or the keyboard lifts, as every mark lifts (`seriesFill.css`), and so does a segment pointed at
    or focused on its own: the period and the segment are each a place the pointer stands. */

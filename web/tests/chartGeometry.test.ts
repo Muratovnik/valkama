@@ -92,14 +92,14 @@ describe('stacked columns', () => {
     assert.equal(columnSummary(first, words, String), 'd1: total 2; Account A 2')
   })
 
-  test('a segment above the lowest leaves a gap of ground under it', () => {
+  test('a segment above the lowest leaves ground only if its share has room', () => {
     const { columns } = stackColumns([column('d1', { a: 1, b: 3 })], series)
     const [one] = columns
     assert.ok(one)
     assert.deepEqual(segmentPlace(one, 0), { insetBlockEnd: '0%', blockSize: '25%' })
     assert.deepEqual(segmentPlace(one, 1), {
-      insetBlockEnd: 'calc(25% + var(--space-half))',
-      blockSize: 'max(0px, calc(75% - var(--space-half)))',
+      insetBlockEnd: 'calc(25% + clamp(0px, 75% - var(--space-half), var(--space-half)))',
+      blockSize: 'calc(75% - clamp(0px, 75% - var(--space-half), var(--space-half)))',
     })
   })
 })

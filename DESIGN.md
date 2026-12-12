@@ -1494,6 +1494,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   same period asks for it again. Crossing a period keeps its one hint, its words and its place; the next period's stands
   beside its own column at the same height, so moving along the plot moves the hint sideways
   only. Keep the period clear except for the narrow-window fallback under Hints.
+  The ground between two segments can take up to 2px from the upper segment, and only from
+  the part of its height above 2px. A smaller share takes its full height on the common scale.
+  A share smaller than a screen pixel may have no pixel of its own. Its series action remains
+  available from its figure in the period table and through the chart's arrow keys.
   Segments still lift under the pointer and
   act when pressed. Every series mark lifts one way under the pointer or the keyboard — a ring's
   sector, a ranked row's bar, a small chart's column, a period's stack and a segment of it: its
