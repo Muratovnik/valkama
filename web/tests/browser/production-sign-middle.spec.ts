@@ -126,13 +126,13 @@ for (const locale of ['ru', 'en'] as const) {
       // The hover and a screen reader say who and what the session is doing.
       await expect(holder(492).locator('.facet-word-hidden')).toHaveText(
         locale === 'ru'
-          ? 'Держит codex · 019a2b3c-4d5e — ждёт человека'
-          : 'Held by codex · 019a2b3c-4d5e — waiting for a person',
+          ? 'Держит codex · 019a2b3c-4d5e — нет признаков работы'
+          : 'Held by codex · 019a2b3c-4d5e — no work detected',
       )
       await expect(holder(495).locator('.facet-word-hidden')).toHaveText(
         locale === 'ru'
-          ? 'Держит claude · 3c4d5e6f-7081 — спрашивает человека: ждёт разрешения или ответа'
-          : 'Held by claude · 3c4d5e6f-7081 — asking a person for a permission or an answer',
+          ? 'Держит claude · 3c4d5e6f-7081 · по задаче нужно разрешение или ответ'
+          : 'Held by claude · 3c4d5e6f-7081 · permission or an answer requested on this card',
       )
       // A claim no session proved, with no session at work on it, is no executor.
       await expect(holder(493)).toHaveCount(0)

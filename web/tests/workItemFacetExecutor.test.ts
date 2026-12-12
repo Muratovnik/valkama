@@ -63,6 +63,10 @@ describe('the executor on a tile', () => {
       const words = messages[locale].workItem.facet
       assert.ok(words.heldAsking.includes('{holder}'), locale)
       assert.notEqual(words.heldAsking, words.heldWaiting, locale)
+      assert.match(
+        words.heldWaiting,
+        locale === 'ru' ? /нет признаков работы/u : /no work detected/u,
+      )
     }
   })
 
@@ -71,6 +75,7 @@ describe('the executor on a tile', () => {
       live: { state: 'quiet', quiet_since: '2026-11-01T10:00:00Z' },
     })
     assert.equal(quiet.session, undefined)
+    assert.deepEqual(quiet.text, { key: 'workItem.facet.heldQuiet', params })
     assert.equal(tileMark(held()).session, undefined)
   })
 

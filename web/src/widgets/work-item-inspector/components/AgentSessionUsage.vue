@@ -29,6 +29,7 @@ import type { SessionUsage, UsageLine } from '@/shared/api/planningUsageApi.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 
 const props = defineProps<{
+  failed: boolean
   session: SessionUsage | null
   /** Its read has not answered yet. */
   waiting: boolean
@@ -85,14 +86,38 @@ const rows = computed(() => {
       : []),
   ]
 })
+const problem = computed(() =>
+  t(rows.value.length ? 'workItem.usage.staleSession' : 'workItem.usage.failedSession'),
+)
+// There is no live read for a finished row.
+const busyMark = computed(() => props.waiting || undefined)
 </script>
 
 <template>
   <div
-    v-if="waiting || rows.length"
+    v-if="waiting || failed || rows.length"
     class="session-usage"
     :class="{ 'is-waiting': waiting && !rows.length }"
+    :aria-busy="busyMark"
   >
+    <div
+      v-if="waiting && !rows.length"
+      class="session-progress"
+    >
+      <span>{{ t('workItem.usage.readingSession') }}</span>
+      <span
+        v-for="line in 3"
+        :key="line"
+        aria-hidden="true"
+        class="session-placeholder"
+      />
+    </div>
+    <span
+      v-if="failed"
+      class="session-problem"
+    >
+      {{ problem }}
+    </span>
     <p
       v-for="row in rows"
       :key="row.key"
@@ -127,13 +152,44 @@ const rows = computed(() => {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: var(--space-half);
+  row-gap: var(--space-1);
   color: var(--color-text-muted);
   font: var(--font-detail);
+}
 
-  &.is-waiting {
-    /* The three totals and the timeline link arrive with the same read. */
-    min-height: calc(4lh + 3 * var(--space-half));
+.session-progress,
+.session-problem {
+  grid-column: 1 / -1;
+}
+
+.session-progress {
+  display: grid;
+  grid-template-rows: repeat(4, 1lh);
+  row-gap: var(--space-1);
+  align-items: center;
+}
+
+.session-placeholder {
+  height: 0.5lh;
+  background: var(--color-surface-active);
+  border-radius: var(--radius-control);
+
+  &:nth-child(3) {
+    width: 72%;
+  }
+
+  &:last-child {
+    width: 38%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: reading-session 1.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes reading-session {
+  from {
+    opacity: 0.4;
   }
 }
 

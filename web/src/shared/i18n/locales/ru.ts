@@ -40,6 +40,7 @@ import { transcriptMessages } from '@/shared/i18n/transcriptMessages.ts'
 import { treeRowMessages } from '@/shared/i18n/treeRowMessages.ts'
 import { viewMenuMessages } from '@/shared/i18n/viewMenuMessages.ts'
 import { volumesMessages } from '@/shared/i18n/volumesMessages.ts'
+import { workBriefMessages } from '@/shared/i18n/workBriefMessages.ts'
 import { workFilterMessages } from '@/shared/i18n/workFilterMessages.ts'
 import { workItemAgentMessages } from '@/shared/i18n/workItemAgentMessages.ts'
 import { workItemChainMessages } from '@/shared/i18n/workItemChainMessages.ts'
@@ -68,24 +69,7 @@ export const ru = {
     project: 'Прежний проект недоступен. Открыто его пространство.',
     filter: 'Сохранённый фильтр прочитать не удалось. Открыта доска без фильтра.',
   },
-  workBrief: {
-    title: 'Краткое задание',
-    destination: 'Связанная сессия: {session}',
-    preview: 'Текст для ручной передачи',
-    copy: 'Скопировать задание',
-    conditions: 'Открытые условия',
-    none: 'Открытых условий нет.',
-    more: 'Остальные условия — в карточке ({count}).',
-    next: 'Следующий шаг из выбранного отчёта: {next}',
-    check: 'Перед продолжением перечитайте актуальную карточку.',
-    copied: 'Задание скопировано.',
-    refused: 'Не удалось скопировать. Выделите текст и скопируйте вручную.',
-    changed: 'Пока черновик был открыт, карточка изменилась.',
-    refresh: 'Собрать заново из карточки',
-    emptySpace: 'В пространстве пока нет задач.',
-    emptyScope: 'В этой области пока нет задач.',
-    hidden: 'Условия скрыли все задачи ({count}).',
-  },
+  workBrief: workBriefMessages.ru,
   listVisit: {
     previous: 'Предыдущая задача списка',
     next: 'Следующая задача списка',
@@ -626,6 +610,9 @@ export const ru = {
     searchHint: 'собственные документы проекта',
     searchDefault: 'документы проекта пространства по умолчанию',
     searchIn: 'Ищет в {root}',
+    scope:
+      'Поиск ограничен документами в этой папке. Источники задачи и коммиты находятся во вкладке «Связи».',
+    searching: 'Ищем в документах проекта…',
     searchAction: 'Найти',
     noProject: 'У пространства нет проекта, по знаниям которого можно искать.',
     technicalDetails: 'Технические сведения',

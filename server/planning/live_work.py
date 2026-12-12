@@ -41,8 +41,8 @@ file's time is within `TURN_SILENT`. After a notice the turn runs again once the
 transcript is written later than the notice, which is the person's answer arriving:
 of 156 recorded notices in the middle of a turn, the next line the client wrote to the
 transcript was the person's answer in 154, and the client's own record of a hook or a
-request in two. With no such file to read, as for a client that keeps none there or
-one that never wrote it, when the session was last heard from stands in for the file's
+request in two. With no file written during this turn, including a file left by an
+earlier turn, when the session was last heard from stands in for the file's
 time: its own hooks, a launch of a subagent among them, its subagents' hooks and every
 call to Planning move that, and no other tool does. A notice then stops the
 turn until the next prompt, or a tool call that ends after it. A session whose open
@@ -528,6 +528,11 @@ def _turn(read: _Lifecycle, transcript: str, heard: str, now: datetime) -> str:
     written = agents.session_transcript_moment(transcript)
     if noticed and written <= read.last_at:
         return _ASKS
+    # A previous turn's file tells us nothing about this one. A file written
+    # in the prompt's second may already belong to this turn. A later hook
+    # from a child should not overrule it or answer a pending notice.
+    if written < read.turn_at:
+        written = ""
     return _RUNS if max(written or heard, read.last_at) >= limit else ""
 
 

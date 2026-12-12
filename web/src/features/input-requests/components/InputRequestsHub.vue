@@ -132,13 +132,6 @@ watch(
       :exit-label="words.exit"
       @exit="emit('all')"
     />
-    <ToggleChip
-      v-if="waiting.size || sequence"
-      class="requests-scope"
-      :pressed="sequence"
-      @toggle="sequence = !sequence"
-      >{{ t('requests.kinds.sequence') }}</ToggleChip
-    >
     <RequestList
       ref="list"
       :sequence="sequence"
@@ -157,7 +150,16 @@ watch(
       @draft="(key, value) => (drafts[key] = value)"
       @select="emit('select', $event)"
       @open="emit('open', $event)"
-    />
+    >
+      <template #mode>
+        <ToggleChip
+          v-if="waiting.size > 1 || sequence"
+          :pressed="sequence"
+          @toggle="sequence = !sequence"
+          >{{ t('requests.kinds.sequence') }}</ToggleChip
+        >
+      </template>
+    </RequestList>
     <slot name="results" />
     <template #actions="{ scroller }">
       <RequestNavigator

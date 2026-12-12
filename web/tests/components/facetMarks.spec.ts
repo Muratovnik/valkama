@@ -347,22 +347,22 @@ describe("a tile's executor", () => {
     [
       { state: 'working' },
       'session-sign-working',
-      'Held by claude · 5937aa01-1234 — working on it',
+      'Held by claude · 5937aa01-1234 · work detected on this card',
     ],
     [
       { state: 'waiting', long: false, asks: true },
       'session-sign-asks',
-      'Held by claude · 5937aa01-1234 — asking a person for a permission or an answer',
+      'Held by claude · 5937aa01-1234 · permission or an answer requested on this card',
     ],
     [
       { state: 'waiting', long: false, asks: false },
       'session-sign-waiting',
-      'Held by claude · 5937aa01-1234 — waiting for a person',
+      'Held by claude · 5937aa01-1234 — no work detected',
     ],
     [
       { state: 'held' },
       'session-sign-held',
-      'Held by claude · 5937aa01-1234 — working on other items',
+      'Held by claude · 5937aa01-1234 · work detected on other cards',
     ],
   ])('draws %o as its client and the session’s sign, named in words', (live, sign, words) => {
     const wrapper = executor(live)
@@ -389,11 +389,11 @@ describe("a tile's executor", () => {
   it('says a session asks in Russian apart from one that waits', () => {
     const asks = executor({ state: 'waiting', long: true, asks: true }, {}, 'ru')
     expect(asks.get('.facet-word-hidden').text()).toBe(
-      'Держит claude · 5937aa01-1234 — спрашивает человека: ждёт разрешения или ответа',
+      'Держит claude · 5937aa01-1234 · по задаче нужно разрешение или ответ',
     )
     const waits = executor({ state: 'waiting', long: true, asks: false }, {}, 'ru')
     expect(waits.get('.facet-word-hidden').text()).toBe(
-      'Держит claude · 5937aa01-1234 — ждёт человека',
+      'Держит claude · 5937aa01-1234 — нет признаков работы',
     )
   })
 

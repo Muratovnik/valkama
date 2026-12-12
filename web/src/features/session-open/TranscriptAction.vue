@@ -12,9 +12,11 @@ const props = defineProps<{
   agent?: string | null
   client?: string | null
   label?: string
+  shortId?: string
 }>()
 const { t } = useI18n()
 const { open, local } = useTranscriptOpening()
+const weight = computed(() => (props.shortId ? 'text' : 'ghost'))
 const words = computed(() =>
   t('transcript.readFor', { name: props.label || props.agent || props.session }),
 )
@@ -32,15 +34,33 @@ function show() {
   <VButton
     v-if="open && local() && session && client !== 'other'"
     v-tooltip.name="words"
-    variant="ghost"
     size="inline"
+    :variant="weight"
     :aria-label="words"
-    icon
+    :icon="!shortId"
     @click="show"
   >
     <VIcon
       name="message-square"
       :size="16"
     />
+    <span
+      v-if="shortId"
+      class="transcript-id"
+      >{{ shortId }}</span
+    >
   </VButton>
+  <span
+    v-else-if="shortId"
+    v-tooltip.detail="agent || session"
+    >{{ shortId }}</span
+  >
 </template>
+
+<style scoped>
+.transcript-id {
+  color: var(--color-accent);
+  font-family: var(--font-family-mono);
+  overflow-wrap: anywhere;
+}
+</style>

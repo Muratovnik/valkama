@@ -33,7 +33,13 @@ import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import VMenu from '@/shared/ui/VMenu.vue'
 
-const props = defineProps<{ reference: string; takeover?: MenuEntry | null }>()
+const props = defineProps<{
+  reference: string
+  brief?: boolean
+  readOnly?: boolean
+  takeover?: MenuEntry | null
+}>()
+const emit = defineEmits<{ brief: [] }>()
 
 const { t } = useI18n()
 const store = useLiveWorkStore()
@@ -84,11 +90,20 @@ const pinEntries = computed<MenuEntry[]>(() =>
         },
       ],
 )
-const entries = computed(() => [
-  ...dividing.value,
-  ...(props.takeover ? [props.takeover] : []),
-  ...pinEntries.value,
-])
+const entries = computed<MenuEntry[]>(() => {
+  const actions: MenuEntry[] = props.readOnly
+    ? []
+    : [...dividing.value, ...(props.takeover ? [props.takeover] : []), ...pinEntries.value]
+  if (props.brief)
+    actions.push({
+      kind: 'action',
+      key: 'brief',
+      label: t('workBrief.title'),
+      opens: true,
+      select: () => emit('brief'),
+    })
+  return actions
+})
 </script>
 
 <template>

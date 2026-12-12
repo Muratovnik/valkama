@@ -40,6 +40,7 @@ import { transcriptMessages } from '@/shared/i18n/transcriptMessages.ts'
 import { treeRowMessages } from '@/shared/i18n/treeRowMessages.ts'
 import { viewMenuMessages } from '@/shared/i18n/viewMenuMessages.ts'
 import { volumesMessages } from '@/shared/i18n/volumesMessages.ts'
+import { workBriefMessages } from '@/shared/i18n/workBriefMessages.ts'
 import { workFilterMessages } from '@/shared/i18n/workFilterMessages.ts'
 import { workItemAgentMessages } from '@/shared/i18n/workItemAgentMessages.ts'
 import { workItemChainMessages } from '@/shared/i18n/workItemChainMessages.ts'
@@ -68,24 +69,7 @@ export const en = {
     project: 'The previous project is unavailable. Showing its space.',
     filter: 'The saved filter could not be restored. Showing the unfiltered board.',
   },
-  workBrief: {
-    title: 'Task brief',
-    destination: 'Linked session: {session}',
-    preview: 'Text for manual handoff',
-    copy: 'Copy task brief',
-    conditions: 'Open conditions',
-    none: 'No open conditions.',
-    more: 'See the card for the remaining conditions ({count}).',
-    next: 'Next step from the selected report: {next}',
-    check: 'Read the current card before continuing.',
-    copied: 'Task brief copied.',
-    refused: 'Copy failed. Select and copy the text manually.',
-    changed: 'The card changed while this draft was open.',
-    refresh: 'Rebuild from the current card',
-    emptySpace: 'No tasks in this space yet.',
-    emptyScope: 'No tasks in this scope yet.',
-    hidden: 'The filter hides all {count} tasks.',
-  },
+  workBrief: workBriefMessages.en,
   listVisit: {
     previous: 'Previous list item',
     next: 'Next list item',
@@ -626,6 +610,9 @@ export const en = {
     searchHint: "the project's own documents",
     searchDefault: "the documents of the space's default project",
     searchIn: 'Searches {root}',
+    scope:
+      'Only project documents in this folder are searched. See Links for task sources and commits.',
+    searching: 'Searching project documents…',
     searchAction: 'Search',
     noProject: 'This space has no project whose knowledge could be searched.',
     technicalDetails: 'Technical details',

@@ -104,6 +104,8 @@ for (const { width, locale, under } of CASES) {
       },
     })
     const lines = dialog.locator('[data-triage-due]')
+    await expect(lines.first()).toBeHidden()
+    await dialog.locator('.due-fold .disclosure-toggle').click()
     await expect(lines.locator('[data-triage-due-words]')).toHaveText([...WORDS[locale]])
     await expect(lines.getByRole('button')).toHaveText([SHOW[locale], SHOW[locale]])
     const records = dialog.locator('[data-request-waiting]')
@@ -172,6 +174,7 @@ for (const { width, locale } of [
     await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
     const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
     const main = dialog.locator('[data-triage-due="MAIN"]')
+    await dialog.locator('.due-fold .disclosure-toggle').click()
     await expect(main.getByRole('button')).toHaveText(SHOW[locale])
     await dialog.screenshot({ path: testInfo.outputPath(`triage-show-${width}-${locale}.png`) })
 

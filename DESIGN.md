@@ -3034,7 +3034,7 @@ Live work is what the read model's `live_work` says an agent's session is doing 
 an item now. A card says it at its foot as the session's sign (`SessionSign`), the one
 the side panel and a tile draw, in one 14px box for every state, and a word: «работает»
 (`working`), «спрашивает» (waiting with a question to a person in the middle of a turn),
-«ждёт» (`waiting`, its turn over), «у сессии» (`held`) or «молчит с <date>» (`quiet`).
+«ждёт» (`waiting`, no current work detected), «у сессии» (`held`) or «молчит с <date>» (`quiet`).
 The sign and the word stand as one line of text, the sign on the middle of the word's
 capitals. The word is the one mark of the state that is not a colour, so it never
 gives way: the holder's name beside it is cut first, and the card's accessible name
@@ -3050,7 +3050,7 @@ of its links is a live line: it keeps its stroke as it is drawn, solid or dashed
 wider and in the hue of work under way, its arrowhead in that hue with it, lit or not. An item the session holds while it works on
 others says «у сессии» beside its own sign, so a coordinator holding many items does
 not mark them all as worked on at every turn, and the items of a session whose turn
-ended and that waits for a person say «ждёт», and those of one that asks a person in
+ended or whose signals stopped say «ждёт», and those of one that asks a person in
 the middle of a turn «спрашивает»: a sign that also meant holding or waiting would no
 longer tell work from rest. The words say what the session's events show, as a card's
 «Agents» tab does, and never that a process was seen alive. A frame counts the items
@@ -3058,6 +3058,13 @@ under it being worked on, so a folded one still shows the work going on inside i
 key names the live line only while something on the field is worked on: a drawn card
 being worked on, or a frame, folded or open, that counts work going on under it. Work
 the filter or the chain leaves off the field draws nothing there.
+
+An active column on the board counts all matching cards at that stage, including
+those beyond the first page. Beside that total it shows how many carry a current
+`working` signal. The same count spans the lanes on a grouped board. One session
+can hold several cards. One card can have several contributors. No signal means
+there is no current evidence of work. Only an explicit request calls for an answer.
+
 A card being worked on is ringed besides in the hue of work under way, 2px off its edge
 and 2px wide, close up and zoomed out past reading alike: as a block, held work is already
 that hue, so the ring is what tells work going on from a session's hold there. Zoomed out
@@ -3448,7 +3455,7 @@ would move from under them. Selecting does nothing but select, and nothing is ch
 the person but at their own press: Send is what sends. Accepting what the agent recommends is
 that press, in one block of a review or in all the blocks of a choice that wait, and it fills
 only what the person has not chosen and sends nothing by itself. Across blocks, «Needs my answer»
-offers «Accept recommended in all» over the blocks of a choice that wait in the tab shown, the
+offers «Review recommendations» when several blocks of a choice wait in the tab shown, the
 one press that chooses for the person in several blocks, and still only on that press: it opens
 in place the list of what would go, a line per block with its task's number, its title and what
 would be chosen in it, says how many blocks it leaves out because their recommendation does not
@@ -3565,7 +3572,9 @@ how many of it wait; a kind it holds none of has no tab, and All alone would onl
 kind, so a list of one kind has none. A tab shows only its kind's questions, the answered ones
 put aside among them, and «Question N of M» counts what it shows. When the kind shown empties, as
 its last question is answered elsewhere, the tab goes and the list falls back to All.
-Over All and the triage tab stands the line «time to triage», one for each space whose stack of
+The mode switch shares the queue toolbar and only appears with several waiting questions.
+All and the triage tab hold the reminders in one initially folded group. Opening it shows
+the line «time to triage» for each space whose stack of
 work waiting for a triage review has grown past the owner's thresholds: «Пора разобрать · Main:
 ждут разбора 120, старшая — 3 дн. 4 ч», how many of the stack's cards no review has marked and
 how long the oldest has waited, counted from when it entered, since the read carries no clock of
@@ -3699,7 +3708,8 @@ Overview as any other does, and Back returns to it if it is still offered. On th
 screen a parent's dozens of rows stood between the next step and the description. Every row
 stands at once, newest first, under the parent session it opens: that session's way back
 stands once at the head of its rows, because in each row it was the same button down the
-whole list, and two parents' heads, which can read alike, say which session each is. A row is one record held together by air: what the agent was
+whole list. Its short identifier opens the local conversation when available.
+Opening the external client is a separate action. A row is one record held together by air: what the agent was
 started for (or, for an agent named before that was recorded, its type or its short
 id), the step it holds, its times, then its type, id and how it is known to be here.
 It says what the record shows and never that an agent is working, because a session

@@ -1004,6 +1004,29 @@ class TurnTests(LiveWorkCase):
         self.seen(self.session, second(minutes=15, seconds=1))
         self.assertEqual(WAITING, self.state())
 
+    def test_a_file_from_an_earlier_turn_cannot_hide_recent_session_activity(self) -> None:
+        self.hook(self.session, "user-prompt-submit", ago(hours=2))
+        self.written(timedelta(hours=3))
+        self.seen(self.session, second(minutes=15))
+        self.assertEqual(WORKING, self.state())
+        self.seen(self.session, second(minutes=15, seconds=1))
+        self.assertEqual(WAITING, self.state())
+
+    def test_a_file_from_this_turn_still_outweighs_a_later_heartbeat(self) -> None:
+        self.hook(self.session, "user-prompt-submit", ago(hours=2))
+        self.seen(self.session, second(minutes=1))
+        for delta in (timedelta(hours=2), timedelta(hours=1)):
+            with self.subTest(written=delta):
+                self.written(delta)
+                self.assertEqual(WAITING, self.state())
+
+    def test_a_heartbeat_with_an_earlier_file_does_not_answer_a_notice(self) -> None:
+        self.written(timedelta(hours=3))
+        self.hook(self.session, "user-prompt-submit", ago(hours=2))
+        self.hook(self.session, "notification", ago(minutes=5))
+        self.seen(self.session, second(minutes=1))
+        self.assertEqual(ask_state("unknown", second(minutes=5)), self.state())
+
     def test_a_notice_stops_the_turn_until_the_transcript_is_written_after_it(self) -> None:
         self.hook(self.session, "user-prompt-submit", ago(minutes=10))
         self.written(timedelta(minutes=5, seconds=6))

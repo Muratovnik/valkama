@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { workBrief } from '@/entities/work-item/utils/workBrief.ts'
@@ -7,14 +7,14 @@ import { workBrief } from '@/entities/work-item/utils/workBrief.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { useCopyNote } from '@/shared/lib/copyNote.ts'
+import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{ item: WorkItem; target?: PlanningTarget }>()
+const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const { clear, copy, note } = useCopyNote()
-const open = ref(false)
 const draft = ref('')
 const revision = ref(0)
 function prepare() {
@@ -22,9 +22,7 @@ function prepare() {
   revision.value = props.item.revision
   clear()
 }
-watch(open, (shown) => {
-  if (shown) prepare()
-})
+prepare()
 function copyDraft() {
   if (!draft.value.trim() || revision.value !== props.item.revision) return
   void copy(draft.value, t('workBrief.copied'), t('workBrief.refused'))
@@ -33,12 +31,13 @@ const emptyDraft = computed(() => !draft.value.trim())
 </script>
 
 <template>
-  <VDisclosure v-model:open="open">
-    <template #summary>{{ t('workBrief.title') }}</template>
-    <div
-      v-if="open"
-      class="work-brief"
-    >
+  <DialogFrame
+    :open="true"
+    :title="t('workBrief.title')"
+    :close-label="t('drawer.close')"
+    @close="emit('close')"
+  >
+    <div class="work-brief">
       <slot name="destination" />
       <VTextInput
         v-model="draft"
@@ -70,7 +69,7 @@ const emptyDraft = computed(() => !draft.value.trim())
         {{ note }}
       </p>
     </div>
-  </VDisclosure>
+  </DialogFrame>
 </template>
 
 <style scoped>

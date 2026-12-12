@@ -194,12 +194,8 @@ export function openView(t: Translate, facts: OpenFacts): OpenView {
 }
 
 /** One thing a button says beside its name, as a glyph named by its words. */
-export interface OpenMark {
-  glyph: IconName
-  key: 'client' | 'live' | 'setting'
-  /** What the glyph stands for: its accessible name and its hover hint. */
-  label: string
-}
+export type OpenMark =
+  { glyph: IconName; key: 'client' | 'setting'; label: string } | { key: 'live'; label: string }
 
 /**
  * What stands beside a button's name: whose session it is, by its client's sign as a tile draws
@@ -216,7 +212,7 @@ export function openMarks(t: Translate, view: OpenView, client?: SessionFamily):
       label: t(`workItem.facet.client.${client}`),
       glyph: clientGlyph(client),
     })
-  if (view.state) marks.push({ key: 'live', label: view.state, glyph: 'activity' })
+  if (view.state) marks.push({ key: 'live', label: view.state })
   if (view.setting) marks.push({ key: 'setting', label: t('open.mark.setting'), glyph: 'settings' })
   return marks
 }

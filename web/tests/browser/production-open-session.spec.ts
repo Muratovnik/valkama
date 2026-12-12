@@ -14,6 +14,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
+import { frames, motionsEnded } from './frames.ts'
 import {
   CRASHED,
   DESKTOP_LINK,
@@ -59,10 +60,8 @@ test('the keyboard reaches the holder, the steps and the agents, in reading orde
       .getByRole('button', { name: /Read transcript for/ })
       .first(),
   ).toBeFocused()
-  const id = page
-    .locator('.drawer .agents .agent-group-id[data-tooltip-stop][tabindex="0"]')
-    .first()
-  await tabTo(page, id)
+  // The id and its transcript action are a single stop.
+  const id = page.locator('.drawer .agents button.agent-group-id').first()
   await expect(id).toBeFocused()
   await tabTo(page, agents.nth(1))
   await expect(agents.nth(1)).toBeFocused()
@@ -326,10 +325,9 @@ for (const colorScheme of ['dark', 'light'] as const)
  * the document a frame before its fade starts, and a shot in that frame has no overlay.
  */
 async function settled(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-    await Promise.all(document.getAnimations().map((animation) => animation.finished))
-  })
+  const body = page.locator('body')
+  await frames(body)
+  await motionsEnded(body)
 }
 
 /**

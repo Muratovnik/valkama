@@ -108,6 +108,7 @@ const space = [
 ]
 const links = [{ from: identity(610), to: identity(609), kind: 'blocks' }]
 
+const activity = { ru: 'Активно 1', en: 'Active now 1' }
 const WORDS = {
   en: {
     open: 'Open',
@@ -146,6 +147,7 @@ async function serve(page: Page, locale: 'en' | 'ru', width: number): Promise<Mo
       response.body.work_items = space as never[]
       response.body.links = links as never[]
       response.body.stale_claims = []
+      Object.assign(response.body, { live_work: { [identity(610)]: { state: 'working' } } })
     }
     await route.fulfill({
       status: response.status,
@@ -183,12 +185,15 @@ for (const locale of ['en', 'ru'] as const)
       const strip = board(page).locator('.column-fold')
       await expect(strip).toHaveCount(1)
       await expect(board(page).locator('.work-item-column')).toHaveCount(7)
+      const active = board(page).locator('[data-state="dev"] > .column-head')
+      await expect(active.locator('.column-count')).toHaveText('1')
+      await expect(active.locator('.column-working')).toHaveText(activity[locale])
+      expect(await active.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       const unfold = toggle(page, words.unfold)
       await expect(unfold).toHaveAttribute('aria-expanded', 'false')
       await expect(strip).toContainText('2')
       // Folded, the strip is narrow, and nothing of what it holds is drawn.
-      const narrow = await strip.evaluate((node) => node.getBoundingClientRect().width)
-      expect(narrow).toBeLessThanOrEqual(48)
+      expect(await strip.evaluate((node) => node.getBoundingClientRect().width <= 48)).toBe(true)
       await expect(tile(page, 'MAIN-611')).toHaveCount(0)
       await page.screenshot(shot(info, `kanban-${width}-deferred-folded-${locale}.png`))
 

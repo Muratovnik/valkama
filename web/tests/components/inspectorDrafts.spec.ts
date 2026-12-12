@@ -89,7 +89,7 @@ describe('inspector drafts and the ways of leaving them', () => {
     ).toBe('Half a thought')
     expect(wrapper.emitted('close')).toHaveLength(1)
 
-    await wrapper.get('.description-heading button').trigger('click')
+    await wrapper.get('.description-heading button:not([aria-expanded])').trigger('click')
     await wrapper.get('textarea[aria-label="Description"]').setValue('A new goal')
     await getButton(wrapper, 'Back').trigger('click')
     expect(wrapper.emitted('back')).toBeUndefined()

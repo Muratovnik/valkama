@@ -110,14 +110,16 @@ test('a parent’s way back stands once, over its rows, and in no row', async ({
   await expect(open).toHaveCount(1)
   await expect(section.locator('.agent button.open-action')).toHaveCount(0)
   await expect(section.locator('.agent-group')).toHaveCount(1)
-  // It stands over the list, and one parent needs no name to tell it from another.
+  // The parent stands over its rows. Its identifier opens the in-app reader.
   const below = await section.evaluate((node) => {
     const button = node.querySelector('button.open-action')?.getBoundingClientRect()
     const row = node.querySelector('.agent')?.getBoundingClientRect()
     return (row?.top ?? 0) - (button?.bottom ?? 0)
   })
   expect(below).toBeGreaterThan(0)
-  await expect(section.locator('.agent-group-id')).toHaveCount(0)
+  await expect(section.locator('button.agent-group-id')).toHaveCount(1)
+  await section.locator('button.agent-group-id').click()
+  await expect(page.locator('.transcript-pages')).toBeVisible()
 })
 
 test('rows of two parents stand under two heads, the parent of the newest first', async ({

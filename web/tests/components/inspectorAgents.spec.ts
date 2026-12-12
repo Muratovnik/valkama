@@ -312,11 +312,12 @@ describe('rows of one parent', () => {
 
   // Two sessions started within a minute share their id's first group: printed to 8 characters
   // they read as one parent, where every other surface prints a session's first two groups.
-  it('have nothing to tell apart when there is one parent, and say which when there are two', () => {
+  it('keeps the parent id readable without a local reader for one or several sessions', () => {
     const first = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
     const second = '019a2b3c-4d6f-7f00-8a9b-0c1d2e3f4a5b'
     const one = mountAgents([ofParent('a', first, executorOf(first))])
-    expect(one.find('.agent-group-id').exists()).toBe(false)
+    expect(one.get('.agent-group-id').text()).toBe('019a2b3c-4d5e')
+    expect(one.find('button.agent-group-id').exists()).toBe(false)
     const two = mountAgents([
       ofParent('a', first, executorOf(first)),
       ofParent('b', second, executorOf(second)),

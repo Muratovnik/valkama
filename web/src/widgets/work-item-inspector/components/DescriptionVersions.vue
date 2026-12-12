@@ -11,11 +11,10 @@ import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ item: WorkItem; reread: () => Promise<unknown> }>()
 const { t, d } = useI18n()
-const open = ref(false)
+const open = defineModel<boolean>('open', { required: true })
 const loading = ref(false)
 const failed = ref(false)
 const history = ref<DescriptionHistory>()
@@ -76,83 +75,82 @@ const cannotRestore = (description: string) =>
 </script>
 
 <template>
-  <VDisclosure v-model:open="open">
-    <template #summary>{{ t('workItem.versions.heading') }}</template>
-    <div
-      v-if="open"
-      class="version-list"
+  <div
+    v-if="open"
+    role="region"
+    class="version-list"
+    :aria-label="t('workItem.versions.heading')"
+  >
+    <p
+      class="version-note"
+      role="status"
     >
-      <p
-        class="version-note"
-        role="status"
+      <template v-if="held">{{ loadingLabel }}</template>
+      <template v-else-if="failed">{{ t('workItem.versions.unavailable') }}</template>
+      <template v-else-if="history?.revision !== item.revision">{{
+        t('workItem.versions.stale')
+      }}</template>
+      <template v-else-if="!history?.description_versions.length">{{
+        t('workItem.versions.empty')
+      }}</template>
+      <template v-else>{{ t('workItem.versions.limit') }}</template>
+    </p>
+    <VButton
+      v-if="error || (history && history.revision !== item.revision)"
+      size="compact"
+      @click="reread()"
+      >{{ t('workItem.refreshDraft') }}</VButton
+    >
+    <p
+      v-if="error"
+      role="alert"
+      class="version-note"
+    >
+      {{ error }}
+    </p>
+    <template v-if="!held && history && history.revision === item.revision">
+      <div
+        v-for="version in history.description_versions"
+        :key="version.revision"
+        class="version-entry"
       >
-        <template v-if="held">{{ loadingLabel }}</template>
-        <template v-else-if="failed">{{ t('workItem.versions.unavailable') }}</template>
-        <template v-else-if="history?.revision !== item.revision">{{
-          t('workItem.versions.stale')
-        }}</template>
-        <template v-else-if="!history?.description_versions.length">{{
-          t('workItem.versions.empty')
-        }}</template>
-        <template v-else>{{ t('workItem.versions.limit') }}</template>
-      </p>
-      <VButton
-        v-if="error || (history && history.revision !== item.revision)"
-        size="compact"
-        @click="reread()"
-        >{{ t('workItem.refreshDraft') }}</VButton
-      >
-      <p
-        v-if="error"
-        role="alert"
-        class="version-note"
-      >
-        {{ error }}
-      </p>
-      <template v-if="!held && history && history.revision === item.revision">
-        <div
-          v-for="version in history.description_versions"
-          :key="version.revision"
-          class="version-entry"
+        <VButton
+          size="compact"
+          variant="text"
+          :aria-expanded="expanded(version.revision)"
+          :disabled="pending"
+          @click="toggleRevision(version.revision)"
         >
+          {{ t('workItem.versions.number', { revision: version.revision }) }}
+        </VButton>
+        <span class="version-note">{{
+          t('workItem.versions.replaced', {
+            author: version.replaced_by,
+            date: changedAt(version.replaced_at),
+          })
+        }}</span>
+        <template v-if="selected === version.revision">
+          <p class="version-note">{{ t('workItem.versions.current') }}</p>
+          <pre
+            tabindex="0"
+            class="version-text"
+            >{{ item.description || t('workItem.noDescription') }}</pre>
+          <p class="version-note">{{ t('workItem.versions.previous') }}</p>
+          <pre
+            tabindex="0"
+            class="version-text"
+            >{{ version.description || t('workItem.noDescription') }}</pre>
           <VButton
+            variant="secondary"
             size="compact"
-            variant="text"
-            :aria-expanded="expanded(version.revision)"
-            :disabled="pending"
-            @click="toggleRevision(version.revision)"
+            :disabled="cannotRestore(version.description)"
+            @click="restore"
+            >{{ t('workItem.versions.restore') }}</VButton
           >
-            {{ t('workItem.versions.number', { revision: version.revision }) }}
-          </VButton>
-          <span class="version-note">{{
-            t('workItem.versions.replaced', {
-              author: version.replaced_by,
-              date: changedAt(version.replaced_at),
-            })
-          }}</span>
-          <template v-if="selected === version.revision">
-            <p class="version-note">{{ t('workItem.versions.current') }}</p>
-            <pre
-              tabindex="0"
-              class="version-text"
-              >{{ item.description || t('workItem.noDescription') }}</pre>
-            <p class="version-note">{{ t('workItem.versions.previous') }}</p>
-            <pre
-              tabindex="0"
-              class="version-text"
-              >{{ version.description || t('workItem.noDescription') }}</pre>
-            <VButton
-              variant="secondary"
-              size="compact"
-              :disabled="cannotRestore(version.description)"
-              @click="restore"
-              >{{ t('workItem.versions.restore') }}</VButton
-            >
-          </template>
-        </div>
-      </template>
-    </div>
-  </VDisclosure>
+        </template>
+      </div>
+    </template>
+  </div>
 </template>
 
 <style scoped>

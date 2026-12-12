@@ -353,6 +353,7 @@ defineExpose({ holdsFocus, holdsReader })
       >
         {{ statusText }}
       </p>
+      <slot name="mode" />
       <!-- Not disabled while a read runs: the focused button would drop focus to
            the page, and a second press while one is running starts nothing. -->
       <VButton
@@ -395,11 +396,18 @@ defineExpose({ holdsFocus, holdsReader })
         :value="kinds.tab.value"
         data-hint-walk
       >
-        <RequestTriageDue
+        <VDisclosure
           v-if="dueLines.length"
-          :lines="dueLines"
-          @open="emit('open', $event)"
-        />
+          class="due-fold"
+        >
+          <template #summary>{{
+            t('requests.kinds.reviewSpaces', { count: dueLines.length })
+          }}</template>
+          <RequestTriageDue
+            :lines="dueLines"
+            @open="emit('open', $event)"
+          />
+        </VDisclosure>
         <div
           v-if="sequence && queue.length"
           class="sequence-nav"
@@ -509,14 +517,15 @@ defineExpose({ holdsFocus, holdsReader })
    its size and the sentence takes the rest. */
 .request-toolbar {
   display: flex;
-  gap: var(--space-3);
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
   align-items: center;
 }
 
 .request-status,
 .request-error {
-  min-width: 0;
+  flex: 1 1 10ch;
+  min-width: min(10ch, 100%);
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-note);
@@ -525,7 +534,6 @@ defineExpose({ holdsFocus, holdsReader })
 /* Across the line up to the refresh, so that the ring focus brings stands round the line as it
    does round a failed send, and not round the words alone like a chip. */
 .request-error {
-  flex: 1 1 auto;
   color: var(--color-danger);
 }
 </style>

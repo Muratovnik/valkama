@@ -84,8 +84,11 @@ describe('local work brief', () => {
         get: (target, key) => (key === 'clipboard' ? { writeText } : Reflect.get(target, key)),
       }),
     )
-    const panel = mount(WorkBrief, { props: { item }, global: { plugins: [locale()] } })
-    await panel.get('button').trigger('click')
+    const panel = mount(WorkBrief, {
+      props: { item },
+      global: { plugins: [locale()], stubs: { teleport: true } },
+    })
+    expect(panel.text()).toContain('Prepare handoff text')
     expect(writeText).not.toHaveBeenCalled()
     await panel.get('textarea').setValue('QA-320 · redacted')
     await present(panel.findAll('button').at(-1), 'copy preview').trigger('click')

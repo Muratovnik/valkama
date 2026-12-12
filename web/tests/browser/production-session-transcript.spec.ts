@@ -224,7 +224,8 @@ for (const setup of conversations.flatMap((labels) =>
     await page.clock.install()
     await page.getByRole('tab', { name: setup.agents }).click()
     const entry = page.locator('.drawer .agents').getByRole('button', { name: setup.read }).first()
-    await expect(entry).toHaveText('')
+    await expect(entry).toHaveClass(/agent-group-id/u)
+    await expect(entry).not.toHaveText('')
     await entry.click()
     const panel = page.getByRole('dialog', { name: setup.panel })
     const viewport = page.viewportSize()
@@ -239,6 +240,20 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(navigate).toBeFocused()
     const open = panel.getByRole('button', { name: setup.destination, exact: true })
     await expect(open).toHaveText('')
+    const close = panel.locator('.overlay-header-close')
+    const surfaces = []
+    for (const button of [open, close]) {
+      await button.hover()
+      surfaces.push(
+        await button.evaluate((element) => {
+          const { width, height } = element.getBoundingClientRect()
+          const style = getComputedStyle(element)
+          return { width, height, background: style.backgroundColor, border: style.borderColor }
+        }),
+      )
+    }
+    expect(surfaces[0]).toEqual(surfaces[1])
+    await page.mouse.move(1, 1)
     const heading = panel.getByRole('heading', { name: setup.panel })
     const centers = await Promise.all(
       [heading, open].map((part) =>
