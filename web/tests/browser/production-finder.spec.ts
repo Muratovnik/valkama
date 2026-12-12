@@ -182,6 +182,19 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     await expect(status).toContainText('Store not attached: AWAY')
     await shot(`partial-empty-${width}`)
 
+    const typedReference = workItemRef.reference.toLowerCase()
+    await search.fill(typedReference)
+    await expect(status).toContainText(
+      `Task ${workItemRef.reference} was not found in the projects searched.`,
+    )
+    const retryIncomplete = dialog.getByRole('button', { name: 'Retry search', exact: true })
+    await retryIncomplete.focus()
+    mode = 'results'
+    await page.keyboard.press('Enter')
+    await expect(first).toContainText(LONG_TITLE)
+    await expect(search).toHaveValue(typedReference)
+    await expect(search).toBeFocused()
+
     mode = 'failed'
     await search.fill('a failing search')
     await expect(status).toContainText('The project list could not be read')

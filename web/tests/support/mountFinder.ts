@@ -8,17 +8,17 @@ import GlobalWorkFinder from '@/features/global-find/GlobalWorkFinder.vue'
 import { messages } from '@/shared/i18n/index.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 
-const i18n = () => createI18n({ legacy: false, locale: 'en', messages })
+const i18n = (locale = 'en') => createI18n({ legacy: false, locale, messages })
 
 /** Run one mounted picker at a time with its debounce driven by the test clock. */
 export function setupFinder() {
   const wrappers: ReturnType<typeof mount>[] = []
 
-  function finder(spaces: SpaceName[] = []) {
+  function finder(spaces: SpaceName[] = [], locale = 'en') {
     const wrapper = mount(GlobalWorkFinder, {
       props: { open: true, spaces },
       attachTo: document.body,
-      global: { plugins: [i18n()], stubs: { teleport: true } },
+      global: { plugins: [i18n(locale)], stubs: { teleport: true } },
     })
     wrappers.push(wrapper)
     return wrapper

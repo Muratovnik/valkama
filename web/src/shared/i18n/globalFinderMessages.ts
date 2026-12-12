@@ -39,6 +39,9 @@ export const globalFinderMessages = {
       empty: 'No matching tasks.',
       missing: 'Task {reference} not found.',
       missingWithMatches: 'Task {reference} not found. Below are tasks that mention it.',
+      partialMissing: 'Task {reference} was not found in the projects searched.',
+      partialMissingWithMatches:
+        'Task {reference} was not found in the projects searched. The results below mention it.',
       partialEmpty: 'No matching tasks in the projects that were searched.',
       partial: 'Not every project was searched',
       more: 'and {count} more',
@@ -68,6 +71,7 @@ export const globalFinderMessages = {
       moreFailed: 'Could not load more matches. The matches already shown are still available.',
       retryMore: 'Retry loading more matches',
       matchesShown: '{count} match shown. | {count} matches shown.',
+      resultsShifted: 'Results may have changed. Retry the search to see the current list.',
       readonly: 'Read only',
       results: 'Matching tasks',
       close: 'Close task finder',
@@ -114,6 +118,9 @@ export const globalFinderMessages = {
       empty: 'Подходящих задач нет.',
       missing: 'Задача {reference} не найдена.',
       missingWithMatches: 'Задача {reference} не найдена. Ниже — задачи, где она упоминается.',
+      partialMissing: 'В проверенных проектах задача {reference} не найдена.',
+      partialMissingWithMatches:
+        'В проверенных проектах задача {reference} не найдена. Ниже задачи, где она упоминается.',
       partialEmpty: 'В проверенных проектах подходящих задач нет.',
       partial: 'Проверены не все проекты',
       more: 'и ещё {count}',
@@ -143,6 +150,7 @@ export const globalFinderMessages = {
       retryMore: 'Повторить загрузку совпадений',
       matchesShown:
         'Показано {count} совпадение. | Показано {count} совпадения. | Показано {count} совпадений.',
+      resultsShifted: 'Результаты могли измениться. Повторите поиск, чтобы увидеть текущий список.',
       readonly: 'Только чтение',
       results: 'Найденные задачи',
       close: 'Закрыть поиск задач',
