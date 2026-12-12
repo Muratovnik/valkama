@@ -13,6 +13,7 @@ export const spaceWindowMessages = {
       configureEntry: 'Configure space…',
       addEntry: 'Add project…',
       editTitle: 'Space {key}',
+      addTitle: 'Add a project to {key}',
       name: 'Name',
       key: 'Key',
       keyHint: 'Part of every work item’s number: {key}‑1, {key}‑2 …',
@@ -24,6 +25,8 @@ export const spaceWindowMessages = {
       projects: 'Projects',
       noProjects: 'No projects yet: a space may have none.',
       defaultGroup: 'Default project',
+      defaultHint:
+        'The default project sets the space’s working folder. New tasks start with it unless you filter by project.',
       default: 'Default',
       fresh: 'new',
       removeProject: 'Remove {name} from the space',
@@ -104,6 +107,7 @@ export const spaceWindowMessages = {
       configureEntry: 'Настроить пространство…',
       addEntry: 'Добавить проект…',
       editTitle: 'Пространство {key}',
+      addTitle: 'Добавить проект в {key}',
       name: 'Название',
       key: 'Ключ',
       keyHint: 'Входит в номер каждой задачи: {key}‑1, {key}‑2 …',
@@ -115,6 +119,8 @@ export const spaceWindowMessages = {
       projects: 'Проекты',
       noProjects: 'Проектов пока нет: пространство может быть и без них.',
       defaultGroup: 'Основной проект',
+      defaultHint:
+        'Папка основного проекта служит рабочей папкой пространства. Он выбран для новых задач, если нет фильтра по проекту.',
       default: 'Основной',
       fresh: 'новый',
       removeProject: 'Убрать {name} из пространства',

@@ -132,6 +132,7 @@ async function choose(trigger: ReturnType<typeof spaceChoice>, page: Page, name:
 for (const lang of ['en', 'ru']) {
   const all = lang === 'ru' ? 'В MAIN' : 'In MAIN'
   const from = lang === 'ru' ? 'Из SIDE' : 'From SIDE'
+  const across = lang === 'ru' ? 'В MAIN · из SIDE' : 'In MAIN · from SIDE'
   const create = lang === 'ru' ? 'Новая работа' : 'New work item'
 
   for (const width of [1440, 1024, 720, 390]) {
@@ -147,10 +148,11 @@ for (const lang of ['en', 'ru']) {
       await expect(projectChoice(page)).toContainText(all)
       await projectChoice(page).click()
       const side = page.getByRole('option', { name: /Side project/u })
-      await expect(side).toContainText(from)
+      await expect(side).toContainText(across)
       await requestedShot(page, `project-origin-${lang}-${width}`)
       await side.click()
-      await expect(projectChoice(page)).toContainText(from)
+      await expect(projectChoice(page)).toContainText(across)
+      await expect(spaceChoice(page)).toContainText('MAIN')
       const reset = page.getByRole('button', {
         name: lang === 'ru' ? 'Все проекты' : 'All projects',
         exact: true,

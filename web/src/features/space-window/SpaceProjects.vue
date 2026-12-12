@@ -235,12 +235,20 @@ const headLeast = (project: string) => {
     >
       {{ t('spaceWindow.noProjects') }}
     </p>
-    <div
+    <p
       v-else
+      :id="`${group}-purpose`"
+      class="project-purpose"
+    >
+      {{ t('spaceWindow.defaultHint') }}
+    </p>
+    <div
+      v-if="draft.projects.length"
       ref="rowsBox"
       class="project-rows"
       role="radiogroup"
       :aria-label="t('spaceWindow.defaultGroup')"
+      :aria-describedby="`${group}-purpose`"
     >
       <div
         v-for="project in rows"
@@ -339,10 +347,11 @@ const headLeast = (project: string) => {
   font: var(--font-label);
 }
 
-.projects-none {
+.projects-none,
+.project-purpose {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-dense);
+  font: var(--font-note);
 }
 
 /* The radio, the name, the folder, the marks and the remove on one line. The rows borrow the

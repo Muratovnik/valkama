@@ -182,20 +182,35 @@ for (const size of SIZES) {
       await page
         .getByRole('menuitem', { name: size.lang === 'ru' ? 'Добавить проект…' : 'Add project…' })
         .click()
-      const search = edited.getByRole('combobox', { name: words.add })
+      const adding = page.getByRole('dialog', {
+        name: size.lang === 'ru' ? 'Добавить проект в ATL' : 'Add a project to ATL',
+      })
+      const search = adding.getByRole('combobox', { name: words.add })
       await expect(search).toBeFocused()
       await expect(search).toBeInViewport()
-      await edited.getByLabel(words.name, { exact: true }).fill('Atlas renamed')
-      const fromFolder = edited.locator('[data-part="from-folder"]')
+      await expect(adding.getByLabel(words.name, { exact: true })).toHaveCount(0)
+      await expect(
+        adding.locator('[data-part="key-locked"], [data-part="workflow"], .space-remove'),
+      ).toHaveCount(0)
+      await expect(adding.getByRole('radiogroup')).toHaveAccessibleDescription(
+        size.lang === 'ru'
+          ? /рабочей папкой пространства.*для новых задач/u
+          : /working folder.*New tasks/u,
+      )
+      // An edit could already be saved when the user starts a second project.
+      await search.fill('lighthouse')
+      await page.getByRole('option', { name: /lighthouse/u }).click()
+      await expect(adding.getByRole('button', { name: words.save })).toBeEnabled()
+      const fromFolder = adding.locator('[data-part="from-folder"]')
       await fromFolder.click()
-      const folder = edited.locator('[data-part="folder"] input').first()
+      const folder = adding.locator('[data-part="folder"] input').first()
       await expect(folder).toBeFocused()
-      await expect(edited.getByRole('button', { name: words.save })).toBeDisabled()
+      await expect(adding.getByRole('button', { name: words.save })).toBeDisabled()
       await folder.fill('/work/cobalt')
       await page.keyboard.press('Enter')
-      await expect(edited.locator('[data-project="cobalt"]')).toHaveCount(1)
+      await expect(adding.locator('[data-project="cobalt"]')).toHaveCount(1)
       await expect(fromFolder).toBeFocused()
-      await expect(edited.getByRole('button', { name: words.save })).toBeEnabled()
+      await expect(adding.getByRole('button', { name: words.save })).toBeEnabled()
       expect(state.saves).toEqual([])
     })
 

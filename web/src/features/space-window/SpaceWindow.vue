@@ -66,7 +66,9 @@ const {
   if (closes) close()
 })
 
-const focusAdd = computed(() => target.value?.kind === 'edit' && target.value.focus === 'projects')
+const addingProjects = computed(
+  () => target.value?.kind === 'edit' && target.value.focus === 'projects',
+)
 const folderOpen = ref(false)
 const asking = ref(false)
 watch(target, () => {
@@ -80,11 +82,11 @@ const editingKey = computed(() => {
   if (ready.value) return origin.value?.key ?? null
   return target.value?.kind === 'edit' ? target.value.space.space_key : null
 })
-const title = computed(() =>
-  editingKey.value === null
-    ? t('spaceWindow.create')
-    : t('spaceWindow.editTitle', { key: editingKey.value }),
-)
+const title = computed(() => {
+  const key = editingKey.value
+  if (key === null) return t('spaceWindow.create')
+  return t(addingProjects.value ? 'spaceWindow.addTitle' : 'spaceWindow.editTitle', { key })
+})
 const renamed = computed(
   () => ready.value && origin.value !== null && draft.value.name.trim() !== origin.value.name,
 )
@@ -123,7 +125,9 @@ const choices = computed(() =>
   projectChoices(draft.value, registered.value, origin.value?.ref ?? null, locale.value),
 )
 const takenIds = computed(() => registered.value.map((project) => project.project_id))
-const removable = computed(() => origin.value !== null && origin.value.workItems === 0)
+const removable = computed(
+  () => !addingProjects.value && origin.value !== null && origin.value.workItems === 0,
+)
 /** Saved as it stands, the edit would change nothing: its button waits for a change. */
 const unchanged = computed(
   () => origin.value !== null && !notice.value && !draftChanged(draft.value, origin.value),
@@ -212,44 +216,46 @@ const submitLabel = computed(() => {
       <VButton @click="retry">{{ t('spaceWindow.retry') }}</VButton>
     </div>
     <template v-else>
-      <VTextInput
-        ref="nameField"
-        v-model="draft.name"
-        autocomplete="off"
-        :disabled="saving"
-        :label="t('spaceWindow.name')"
-        :maxlength="200"
-        :describedby="nameDescribedBy"
-      />
-      <div
-        v-if="keyLocked && origin"
-        class="space-key-locked"
-        data-part="key-locked"
-      >
-        <span class="space-key-label">{{ t('spaceWindow.key') }}</span>
-        <span
-          ><strong class="space-key-value">{{ origin.key }}</strong> —
-          {{ t('spaceWindow.keyLocked') }}</span
+      <template v-if="!addingProjects">
+        <VTextInput
+          ref="nameField"
+          v-model="draft.name"
+          autocomplete="off"
+          :disabled="saving"
+          :label="t('spaceWindow.name')"
+          :maxlength="200"
+          :describedby="nameDescribedBy"
+        />
+        <div
+          v-if="keyLocked && origin"
+          class="space-key-locked"
+          data-part="key-locked"
         >
-      </div>
-      <VTextInput
-        v-else
-        autocomplete="off"
-        :model-value="draft.key"
-        :disabled="saving"
-        :label="t('spaceWindow.key')"
-        :maxlength="8"
-        :spellcheck="false"
-        :hint="keyHint"
-        :error="keyError"
-        :held-words="keyWords"
-        @update:model-value="typeKey"
-      />
+          <span class="space-key-label">{{ t('spaceWindow.key') }}</span>
+          <span
+            ><strong class="space-key-value">{{ origin.key }}</strong> —
+            {{ t('spaceWindow.keyLocked') }}</span
+          >
+        </div>
+        <VTextInput
+          v-else
+          autocomplete="off"
+          :model-value="draft.key"
+          :disabled="saving"
+          :label="t('spaceWindow.key')"
+          :maxlength="8"
+          :spellcheck="false"
+          :hint="keyHint"
+          :error="keyError"
+          :held-words="keyWords"
+          @update:model-value="typeKey"
+        />
+      </template>
       <SpaceProjects
         v-if="registryKnown"
         v-model="draft"
         v-model:folder-open="folderOpen"
-        :focus-add="focusAdd"
+        :focus-add="addingProjects"
         :choices="choices"
         :disabled="saving || asking"
         :taken-ids="takenIds"
@@ -262,7 +268,7 @@ const submitLabel = computed(() => {
         {{ registryLine }}
       </p>
       <p
-        v-if="workflow"
+        v-if="workflow && !addingProjects"
         class="space-workflow"
         data-part="workflow"
       >

@@ -146,10 +146,11 @@ const projectChoices = computed<ChoiceOption[]>(() => {
       value: projectValue(project.project_id),
       label: project.display_name,
       icon: 'client' as const,
+      title: t('platform.scope.filteredScope', { key: space.space_key }),
       description:
         project.space_key === null
-          ? t('platform.scope.otherSpace')
-          : t('platform.scope.fromSpace', { key: project.space_key }),
+          ? t('platform.scope.externalUnknown', { key: space.space_key })
+          : t('platform.scope.externalFilter', { key: space.space_key, source: project.space_key }),
     })),
   ]
 })
