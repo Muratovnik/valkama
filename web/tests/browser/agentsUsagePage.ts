@@ -5,7 +5,7 @@
  */
 import type { Page } from '@playwright/test'
 
-import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
+import type { ItemUsage, SessionUsage } from '@/shared/api/planningUsageApi.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
@@ -33,16 +33,24 @@ const named = {
   coordinator_items: null,
 }
 
-export async function serve(page: Page, item: ItemUsage | null, session = sessionUsage()) {
+export async function serve(
+  page: Page,
+  item: ItemUsage | null,
+  session: SessionUsage | SessionUsage[] = sessionUsage(),
+) {
   await installBackend(page, { agents: () => [named] })
   await page.route('**/api/planning/work-item/usage?*', (route) =>
     item
       ? route.fulfill({ contentType: 'application/json', body: JSON.stringify(usageAnswer(item)) })
       : route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
   )
-  await page.route('**/api/planning/session/usage?*', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify(usageAnswer(session)) }),
-  )
+  await page.route('**/api/planning/session/usage?*', (route) => {
+    const id = new URL(route.request().url()).searchParams.get('session_id')
+    const usage = Array.isArray(session) ? session.find((row) => row.session_id === id) : session
+    return usage
+      ? route.fulfill({ json: usageAnswer(usage) })
+      : route.fulfill({ status: 404, json: {} })
+  })
 }
 
 export async function openAgents(page: Page) {

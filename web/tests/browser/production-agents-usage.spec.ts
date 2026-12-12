@@ -8,7 +8,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
-import { NO_TOKENS, noUsage, richUsage, sessionUsage, usageAnswer } from '../fixtures/usage.ts'
+import { agentsUsageExample, noUsage, richUsage, usageAnswer } from '../fixtures/usage.ts'
 import { CARD, openAgents, serve, serveGoal } from './agentsUsagePage.ts'
 import { record } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
@@ -24,7 +24,8 @@ import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
 
 test('the tab counts the session’s own run with the agents the record names', async ({ page }) => {
-  await serve(page, richUsage())
+  const { item, sessions } = agentsUsageExample()
+  await serve(page, item, sessions)
   await page.goto(CARD)
   await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').nth(1)).toHaveText(
     'Agents 2',
@@ -37,11 +38,12 @@ test('the tab counts the session’s own run with the agents the record names', 
   await expect(rows.nth(0)).toContainText('≈\u{A0}8\u{A0}h\u{A0}20\u{A0}min')
   await expect(rows.nth(0)).toContainText('≈\u{A0}$180.00')
   await expect(rows.nth(1)).toContainText('Main agent')
-  await expect(rows.nth(1)).toContainText('1.5K\u{A0}tokens')
+  await expect(rows.nth(1)).toContainText('3.7M\u{A0}tokens')
 })
 
 test('the head says the whole, and each figure says what it counts', async ({ page }) => {
-  await serve(page, noCacheWriteUsage())
+  const { item, sessions } = noCacheWriteUsage()
+  await serve(page, item, sessions)
   await page.goto(CARD)
   const section = await openAgents(page)
   const sessions = section.locator('.work-usage-figures').getByRole('button')
@@ -54,7 +56,7 @@ test('the head says the whole, and each figure says what it counts', async ({ pa
     .click()
   const figure = (name: RegExp) => head.getByRole('button', { name })
   await expect(head.getByRole('button')).toHaveText([
-    'Time spent ≈\u{A0}7\u{A0}h\u{A0}38\u{A0}min',
+    'Time spent ≈\u{A0}9\u{A0}h',
     'Agent time ≈\u{A0}11\u{A0}h\u{A0}14\u{A0}min',
     'Cost ≈\u{A0}$240.67',
     // A kind nobody reported adds nothing, and the cached reads stay apart.
@@ -91,10 +93,20 @@ test('a cost that leaves models out says which, and is marked incomplete', async
 /** What the session's agents left out of work, two hours and three minutes of it background. */
 const LEFT_OUT = { human: 10, subagent: 20, parent: 25, background: 7380, external: 30, gap: 40 }
 
+function usageWithExcluded(excluded: typeof LEFT_OUT) {
+  const {
+    item,
+    sessions: [session],
+  } = agentsUsageExample()
+  const [main, ...subagents] = session.runs
+  return { item, session: { ...session, excluded, runs: [{ ...main, excluded }, ...subagents] } }
+}
+
 test('the session’s head says its whole, its background beside its work and what bound to no item', async ({
   page,
 }) => {
-  await serve(page, richUsage(), sessionUsage({ excluded: LEFT_OUT }))
+  const { item, session } = usageWithExcluded(LEFT_OUT)
+  await serve(page, item, session)
   await page.goto(CARD)
   const section = await openAgents(page)
   const totals = section.locator('.session-usage-row')
@@ -102,8 +114,9 @@ test('the session’s head says its whole, its background beside its work and wh
   await expect(totals.nth(0)).toContainText('Whole session')
   // The work on the clock is the session's alone: the background adds nothing to it.
   const time = totals.nth(0).locator('[data-fact="time"]')
-  await expect(time).toHaveText('≈\u{A0}3\u{A0}d\u{A0}23\u{A0}h')
-  await expect(totals.nth(0)).toContainText('≈\u{A0}$4,888.76')
+  await expect(time).toHaveText('≈\u{A0}1\u{A0}d\u{A0}20\u{A0}h')
+  await expect(totals.nth(0)).toContainText('54.3M\u{A0}tokens')
+  await expect(totals.nth(0)).toContainText('≈\u{A0}$1,875.16')
   // Right under it, under its own word and in the column of the session's time.
   await expect(totals.nth(1).locator('.session-usage-label')).toHaveText('Background')
   const background = totals.nth(1).locator('[data-fact="background"]')
@@ -123,13 +136,15 @@ test('the session’s head says its whole, its background beside its work and wh
   await expect(why).toContainText('It is not work')
   await expect(totals.nth(2)).toContainText('No task')
   await expect(totals.nth(2)).toContainText('≈\u{A0}1\u{A0}d\u{A0}17\u{A0}h')
+  await expect(totals.nth(2)).toContainText('36M\u{A0}tokens')
   await expect(totals.nth(2)).toContainText('≈\u{A0}$1,634.49')
 })
 
 test('a session that waited for no background work says so in the background’s row', async ({
   page,
 }) => {
-  await serve(page, richUsage(), sessionUsage({ excluded: { ...LEFT_OUT, background: 0 } }))
+  const { item, session } = usageWithExcluded({ ...LEFT_OUT, background: 0 })
+  await serve(page, item, session)
   await page.goto(CARD)
   const section = await openAgents(page)
   const totals = section.locator('.session-usage-row')
@@ -166,34 +181,8 @@ for (const [width, checkReadings] of [
     page,
   }, info) => {
     await page.setViewportSize({ width, height: 900 })
-    const other = '8a546cc1-1000-4000-8000-000000000022'
-    const usage = richUsage()
-    const extra = {
-      session_id: other,
-      seconds: 45,
-      agent_id: null,
-      tokens: NO_TOKENS,
-      estimated_api_cost_usd: null,
-      unpriced_tokens: 0,
-    }
-    await serve(page, richUsage({ sessions: 2, agents: [...usage.agents, extra] }))
-    await page.route('**/api/planning/session/usage?*', (route) => {
-      const session = new URL(route.request().url()).searchParams.get('session_id')
-      return route.fulfill({
-        json: usageAnswer(
-          session === other
-            ? sessionUsage({
-                session_id: other,
-                elapsed_seconds: 45,
-                tokens: { ...NO_TOKENS, output: 0 },
-                estimated_api_cost_usd: 2.15,
-                unpriced_tokens: 42,
-                by_item: [],
-              })
-            : sessionUsage(),
-        ),
-      })
-    })
+    const { item, sessions } = agentsUsageExample({ twoSessions: true })
+    await serve(page, item, sessions)
     await page.goto(CARD)
     const section = await openAgents(page)
     const groups = section.locator('.agent-group')
@@ -229,14 +218,15 @@ for (const width of [620, 760, 1024, 1280])
       page,
     }, info) => {
       await page.setViewportSize({ width, height: 900 })
-      await serve(page, richUsage())
+      const { item, session } = usageWithExcluded(left)
+      await serve(page, item, session)
       let answer: () => void = UNANSWERED
       const held = new Promise<void>((resolve) => (answer = resolve))
       await page.route('**/api/planning/session/usage?*', async (route) => {
         await held
         await route.fulfill({
           contentType: 'application/json',
-          body: JSON.stringify(usageAnswer(sessionUsage({ excluded: left }))),
+          body: JSON.stringify(usageAnswer(session)),
         })
       })
       await page.goto(CARD)
@@ -254,7 +244,7 @@ for (const width of [620, 760, 1024, 1280])
     })
 
 test('a session nothing was read for has no totals and no zeros', async ({ page }) => {
-  await serve(page, richUsage(), emptySession())
+  await serve(page, agentsUsageExample().item, emptySession())
   await page.goto(CARD)
   const section = await openAgents(page)
   await expect(section.locator('.agent')).toHaveCount(2)
@@ -272,7 +262,8 @@ test('an item nobody’s work reached has the tab it had and no numbers in it', 
 })
 
 test('a failed read says so on the tab and reads again on request', async ({ page }) => {
-  await serve(page, null)
+  const { item, sessions } = agentsUsageExample()
+  await serve(page, null, sessions)
   await page.goto(CARD)
   const section = await openAgents(page)
   await expect(section.locator('.agent')).toHaveCount(1)
@@ -282,7 +273,7 @@ test('a failed read says so on the tab and reads again on request', async ({ pag
   await page.route('**/api/planning/work-item/usage?*', (route) =>
     route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(usageAnswer(richUsage())),
+      body: JSON.stringify(usageAnswer(item)),
     }),
   )
   await failure.getByRole('button', { name: 'Retry' }).click()
@@ -293,7 +284,8 @@ test('a failed read says so on the tab and reads again on request', async ({ pag
 test('a later read that fails keeps the numbers, says so and reads again on request', async ({
   page,
 }) => {
-  await serve(page, richUsage())
+  const { item, sessions } = agentsUsageExample()
+  await serve(page, item, sessions)
   const stream = await installStreamDouble(page)
   await page.clock.install()
   await page.goto(CARD)
@@ -314,7 +306,7 @@ test('a later read that fails keeps the numbers, says so and reads again on requ
   await page.route('**/api/planning/work-item/usage?*', (route) =>
     route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(usageAnswer(richUsage())),
+      body: JSON.stringify(usageAnswer(item)),
     }),
   )
   await failure.getByRole('button', { name: 'Retry' }).click()
