@@ -148,7 +148,7 @@ function inspect() {
         v-if="line.detail"
         class="chart-detail"
         :class="{ 'one-line': wraps }"
-        >{{ line.detail }}</span
+        >{{ ` ${line.detail}` }}</span
       >
     </span>
   </th>

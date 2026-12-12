@@ -234,6 +234,20 @@ const seat = (tail: string, weekly_reset: string | null, shared = false) => ({
 })
 const UUID = 'a1a1a1a1-2222-4333-8444-555566667777'
 
+it('explains the unassigned total separately from unknown, deleted and specific tasks', () => {
+  const words = wordsIn('en')
+  const empty = { id: null, unknown: false }
+  expect(words.valueDetail('work_item', empty)).toBe('Combined total')
+  expect(words.valueDetail('work_item', { ...empty, unknown: true })).toBeUndefined()
+  expect(words.valueDetail('work_item', { ...empty, id: 'deleted' })).toBeUndefined()
+  expect(
+    words.valueDetail('work_item', { ...empty, id: 'id', reference: 'MAIN-8' }),
+  ).toBeUndefined()
+  expect(words.valueDetail('work_item', null)).toBeUndefined()
+  expect(words.valueDetail('project', empty)).toBeUndefined()
+  expect(wordsIn('ru').valueDetail('work_item', empty)).toBe('Сумма по выборке')
+})
+
 describe('the name of an executor and an account', () => {
   afterEach(() => localStorage.clear())
 

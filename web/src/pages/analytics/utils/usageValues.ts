@@ -13,14 +13,15 @@ const SESSION_PREFIX = 8
 export const sessionPlace = (value: UsageGroupValue & { id: string }) =>
   [value.family, value.id.slice(0, SESSION_PREFIX)].filter(Boolean).join(' · ')
 
-/** A titled session has its client and short id as detail. Never expose a full account id. */
-export function valueDetail(
-  name: UsageDimension,
-  value: UsageGroupValue | null,
-): string | undefined {
-  const id = value?.id
-  if (!value || !id) return
-  if (name === 'executor') return value.title ? sessionPlace({ ...value, id }) : undefined
+/** Explain aggregate rows and identify titled sessions. Keep full account ids private. */
+export function valueDetails(t: (key: string) => string) {
+  return (name: UsageDimension, value: UsageGroupValue | null): string | undefined => {
+    if (!value) return
+    if (name === 'work_item' && valueKind(value) === 'none')
+      return t('analytics.values.noTaskDetail')
+    if (name === 'executor' && value.id && value.title)
+      return sessionPlace({ ...value, id: value.id })
+  }
 }
 
 export type ValueKind = 'category' | 'none' | 'unknown'

@@ -288,9 +288,11 @@ describe('the row headings of the page’s tables', () => {
     const byTask = await mountPage({ by: 'work_item' })
     await showTable(byTask, '.spending-bars')
     for (const section of ['.spending-table', '.spending-bars'])
-      expect(headingsOf(byTask, section, ['MAIN-1 Task 1', 'No task', 'Unknown'])).toEqual([
+      expect(
+        headingsOf(byTask, section, ['MAIN-1 Task 1', 'No task Combined total', 'Unknown']),
+      ).toEqual([
         inspects('MAIN-1 Task 1', 'link'),
-        inspects('No task'),
+        { ...inspects('No task'), name: 'No task Combined total' },
         plain('Unknown'),
       ])
   })

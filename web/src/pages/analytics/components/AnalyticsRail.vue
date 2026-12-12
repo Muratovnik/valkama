@@ -417,6 +417,7 @@ defineExpose({ focusSelected })
 
 .analytics-rail-name {
   grid-area: 1 / 1;
+  color: var(--color-text);
 }
 
 /* The count keeps the room of its placeholder (`countRoom`) and stands at its end. */

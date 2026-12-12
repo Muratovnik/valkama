@@ -125,7 +125,7 @@ const empty = computed(() => !props.rows.length)
             <span
               v-if="row.detail"
               class="chart-detail one-line"
-              >{{ row.detail }}</span
+              >{{ ` ${row.detail}` }}</span
             >
           </span>
         </th>

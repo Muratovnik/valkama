@@ -136,7 +136,7 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
 .rail-tile-lead {
   flex: 1 1 auto;
   min-inline-size: 0;
-  color: var(--color-text);
+  color: var(--color-text-muted);
 
   &.quiet {
     color: var(--color-text-tertiary);

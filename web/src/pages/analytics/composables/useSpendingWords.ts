@@ -27,7 +27,7 @@ import type { LineChange, SpendingLine, Spent } from '@/pages/analytics/utils/us
 import {
   isSeveral,
   sessionPlace,
-  valueDetail,
+  valueDetails,
   valueKind,
 } from '@/pages/analytics/utils/usageValues.ts'
 
@@ -651,7 +651,7 @@ export function useSpendingWords() {
     pairRuns,
     tokenKinds,
     unpriced,
-    valueDetail,
+    valueDetail: valueDetails(t),
     valueLabel,
     valueRuns,
     withShare,
