@@ -26,6 +26,7 @@ export const workItemClosingMessages = {
         reasonMissing: 'Say why it is cancelled.',
         confirm: 'Cancel task',
         keep: 'Keep',
+        reopen: 'The card changed. Reopen it before trying again.',
       },
       cancelGoal: {
         title: 'Cancel goal',
@@ -109,6 +110,7 @@ export const workItemClosingMessages = {
         reasonMissing: 'Скажите, почему задача отменяется.',
         confirm: 'Отменить задачу',
         keep: 'Отмена',
+        reopen: 'Карточка изменилась. Откройте её заново и повторите попытку.',
       },
       cancelGoal: {
         title: 'Отменить цель',

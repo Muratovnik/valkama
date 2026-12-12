@@ -28,7 +28,7 @@ import {
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
-import { workItemFixture } from '../fixtures/workItem.ts'
+import { deferred, workItemFixture } from '../fixtures/workItem.ts'
 import { withSecurityBootstrap } from '../support/request.ts'
 
 vi.mock('@/shared/api/planningClosingApi.ts', () => ({
@@ -238,7 +238,7 @@ describe("a goal's cancel", () => {
 
   it('asks again with the new list marked when it changed, and closes only the one confirmed', async () => {
     vi.mocked(fetchCancelPreview).mockResolvedValue(listOf('t1', [row(2), row(3, ['worker-a'])]))
-    const response = Promise.withResolvers<void>()
+    const response = deferred<void>()
     vi.mocked(cancelWorkItem).mockReturnValueOnce(response.promise).mockResolvedValueOnce()
     const wrapper = cancelGoal()
     await flushPromises()

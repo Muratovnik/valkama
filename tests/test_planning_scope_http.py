@@ -260,6 +260,43 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 self.assertEqual(400, status, body)
                 self.assertEqual("invalid_request", body["error"]["code"])
 
+    def test_a_stale_in_place_goal_cancel_cannot_overwrite_the_first_reason(self) -> None:
+        status, goal = self.request(
+            "/api/planning/work-items", {"space": "SAME", "title": "Release", "kind": "goal"}
+        )
+        self.assertEqual(200, status, goal)
+        reference, revision = goal["reference"], goal["revision"]
+        apply = "/api/planning/work-item/apply"
+        reason = "The plan changed"
+        status, result = self.request(
+            apply,
+            {
+                "id": reference,
+                "expected_revision": revision,
+                "summary": {"done": "Cancelled", "next": "Nothing", "why": reason},
+                "transition": {"state": "cancelled", "reason": reason},
+            },
+        )
+        self.assertEqual(200, status, result)
+        self.assertEqual(reason, result["summary"]["why"])
+
+        with contextlib.closing(store.connect()) as reader:
+            version = reader.execute("PRAGMA data_version").fetchone()[0]
+            accepted = service.get_work_item(reader, reference)
+            status, refusal = self.request(
+                apply,
+                {
+                    "id": reference,
+                    "expected_revision": revision,
+                    "summary": {"done": "Cancelled again", "next": "Nothing", "why": "Duplicate"},
+                    "transition": {"state": "cancelled", "reason": "Duplicate"},
+                },
+            )
+            self.assertEqual(409, status, refusal)
+            self.assertEqual("revision_conflict", refusal["error"]["code"])
+            self.assertEqual(version, reader.execute("PRAGMA data_version").fetchone()[0])
+            self.assertEqual(accepted, service.get_work_item(reader, reference))
+
     def test_cancel_preview_does_not_create_a_missing_store(self) -> None:
         missing = self.root / "missing.sqlite3"
         with mock.patch.dict(os.environ, {"VALKAMA_DB": str(missing)}):

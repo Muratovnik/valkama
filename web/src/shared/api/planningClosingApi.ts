@@ -53,10 +53,16 @@ export async function cancelWorkItem(input: {
   state: string
   summary: ClosingSummary
   cancels?: string
+  expectedRevision?: number
   reason?: string
 }): Promise<void> {
-  const { id, summary, ...transition } = input
-  await write('/api/planning/work-item/apply', { id, summary, transition })
+  const { id, summary, expectedRevision, ...transition } = input
+  await write('/api/planning/work-item/apply', {
+    id,
+    summary,
+    expected_revision: expectedRevision,
+    transition,
+  })
 }
 
 /**

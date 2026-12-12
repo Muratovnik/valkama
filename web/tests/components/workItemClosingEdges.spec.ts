@@ -12,6 +12,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import CancelGoalDialog from '@/features/work-item-closing/CancelGoalDialog.vue'
+import CancelReasonStrip from '@/features/work-item-closing/CancelReasonStrip.vue'
 import ConfirmCloseDialog from '@/features/work-item-closing/ConfirmCloseDialog.vue'
 import DeferDialog from '@/features/work-item-closing/DeferDialog.vue'
 
@@ -195,14 +196,17 @@ describe("a goal's cancel whose list could not be read", () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
     expect(sent).toHaveLength(2)
 
-    await wrapper.setProps({ open: false, given: undefined })
-    await wrapper.setProps({ open: true })
+    wrapper.unmount()
+    const reopened = mountOf(CancelGoalDialog, {
+      item: goal({ container_state: 'in_progress' }),
+      state: 'dropped',
+    })
     await flushPromises()
-    await wrapper.get('form').trigger('submit')
-    expect(wrapper.get('[role="alert"]').text()).toContain('Say why it is cancelled')
+    await reopened.get('form').trigger('submit')
+    expect(reopened.get('[role="alert"]').text()).toContain('Say why it is cancelled')
     expect(sent.map(({ path }) => path)).toEqual([PREVIEW, PREVIEW, PREVIEW])
-    await wrapper.get('textarea').setValue('The plan changed')
-    await wrapper.get('form').trigger('submit')
+    await reopened.get('textarea').setValue('The plan changed')
+    await reopened.get('form').trigger('submit')
     await flushPromises()
     expect(sent[3]).toMatchObject({
       path: APPLY,
@@ -210,7 +214,7 @@ describe("a goal's cancel whose list could not be read", () => {
         transition: { state: 'dropped', reason: 'The plan changed', cancels: empty.list_token },
       },
     })
-    expect(wrapper.emitted('done')).toHaveLength(1)
+    expect(reopened.emitted('done')).toHaveLength(1)
   })
 
   it('says an answer it cannot read is one this build cannot read, and what to do', async () => {
@@ -297,6 +301,45 @@ describe("a goal's cancel as the real server refuses it", () => {
     })
     expect(wrapper.emitted('done')).toHaveLength(1)
   })
+})
+
+it('submits the revision shown before asking why an empty goal is cancelled', async () => {
+  const sent = serve({
+    [APPLY]: () =>
+      json(
+        {
+          error: {
+            code: 'revision_conflict',
+            message: 'work item is at revision 8, not 7',
+            expected: 7,
+            actual: 8,
+          },
+        },
+        409,
+      ),
+  })
+  const wrapper = mount(CancelReasonStrip, {
+    props: { item: goal({ revision: 7 }), state: { key: 'dropped', name: 'Dropped' } },
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+  })
+  await wrapper.get('textarea').setValue('No longer needed')
+  await wrapper.setProps({ item: goal({ revision: 8 }) })
+  await wrapper.get('button.confirm-go').trigger('click')
+  await flushPromises()
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({
+    path: APPLY,
+    body: {
+      id: 'QA-1',
+      expected_revision: 7,
+      transition: { state: 'dropped', reason: 'No longer needed' },
+    },
+  })
+  expect(wrapper.get('[role="alert"]').text()).toBe(
+    'The card changed. Reopen it before trying again.',
+  )
+  expect(wrapper.emitted('done')).toBeUndefined()
 })
 
 /** The space the card waits in, which the search answers for. */
