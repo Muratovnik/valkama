@@ -12,6 +12,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
+import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
 import { answerInputRequest, fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
@@ -174,13 +175,7 @@ describe('the line «time to triage»', () => {
     expect(chosenId).not.toBe(firstId)
     const finding = () =>
       wrapper.get('[data-findings]').get<HTMLInputElement>('input[type="checkbox"]')
-    const decision = () =>
-      present(
-        wrapper
-          .findAllComponents(ChoiceSelect)
-          .find((choice) => choice.props('label') === 'Choose an answer'),
-        'Choose an answer',
-      )
+    const decision = () => wrapper.getComponent(SequenceDecision).getComponent(ChoiceSelect)
     expect(finding().element.checked).toBe(true)
     await finding().setValue(false)
     await decision().vm.$emit('update:modelValue', 'later')
