@@ -13,6 +13,19 @@ const SESSION_PREFIX = 8
 export const sessionPlace = (value: UsageGroupValue & { id: string }) =>
   [value.family, value.id.slice(0, SESSION_PREFIX)].filter(Boolean).join(' · ')
 
+/** Explain recognised codes where their own spelling does not convey their role. */
+export function usageCodeLabel(
+  name: UsageDimension,
+  id: string,
+  t: (key: string, values: { code: string }) => string,
+): string {
+  if (name === 'launch_class' && id === 'build')
+    return t('analytics.values.buildLaunch', { code: id })
+  if (name === 'effort' && id === 'xhigh')
+    return t('analytics.values.extraHighEffort', { code: id })
+  return id
+}
+
 /** Explain aggregate rows and identify titled sessions. Keep full account ids private. */
 export function valueDetails(t: (key: string) => string) {
   return (name: UsageDimension, value: UsageGroupValue | null): string | undefined => {

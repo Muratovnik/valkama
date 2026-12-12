@@ -82,6 +82,8 @@ export interface RankedRow extends MarkAction {
   value: number
   /** The value as the reader reads it: formatted by the caller, units and all. */
   valueText: string
+  /** A qualification shown in the ranked list, such as a combined total. */
+  caption?: string
   /**
    * What the label leaves out, said in its hint: the client and the start of the id of a session
    * the label names by its title.

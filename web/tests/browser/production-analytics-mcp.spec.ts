@@ -1,10 +1,25 @@
 import { expect } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 
 import { filterParts, openDimension } from './analyticsFilter.ts'
 import { openPanel, pageAt, serve, WORLD } from './analyticsPage.ts'
 import { test } from './test.ts'
+
+async function expectPairLayout(pair: Locator, width: number) {
+  await expect(pair).toHaveCSS('display', width === 390 ? 'grid' : 'table-row')
+  if (width === 390) {
+    await expect
+      .poll(() =>
+        pair.evaluate((row) => {
+          const frame = row.closest('[data-region="table-frame"]')
+          return frame ? frame.scrollWidth - frame.clientWidth : Infinity
+        }),
+      )
+      .toBeLessThanOrEqual(1)
+  }
+}
 
 for (const [locale, width] of [
   ['ru', 360],
@@ -142,8 +157,14 @@ for (const [locale, width, dimension, search, filter, id] of [
     await expect(choice).toBeInViewport()
     await choice.click()
     await expect.poll(() => seen.at(-1)?.searchParams.get(filter)).toBe(id)
-    await expect(page.locator('.mcp-report tbody').last().locator('tr')).toHaveCount(1)
-    await expect(page.locator('.mcp-report')).toContainText('SPACE-101')
+    const activity = page.getByRole('table', { name: mcpActivityMessages[locale].activity })
+    await expect(activity.getByRole('columnheader')).toHaveCount(7)
+    await expect(activity.getByRole('row')).toHaveCount(2)
+    const pair = activity.getByRole('row').filter({ hasText: 'SPACE-101' })
+    await expect(pair.getByRole('rowheader')).toContainText('remote-101')
+    await expect(pair.getByRole('cell')).toHaveCount(6)
+    await expect(pair.locator('time')).toHaveAttribute('datetime', from)
+    await expectPairLayout(pair, width)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1)
