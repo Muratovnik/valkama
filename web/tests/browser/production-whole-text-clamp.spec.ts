@@ -338,7 +338,7 @@ test.describe('a clamp off the graph', () => {
   }) => {
     // Scrolling a clipped preview into view can centre it. Give the expanded
     // text enough lines to cross the lower edge even from there.
-    const outcome = new Array<string>(7).fill(DONE)
+    const outcome = Array.from({ length: 7 }, () => DONE)
     const preview = await outcomePreview(page, outcome.join(' '))
     await expect(preview).toContainText('Shipped the reader for')
     const point = await markClamp(preview)
