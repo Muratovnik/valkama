@@ -277,7 +277,7 @@ const distributionHeading = computed(() =>
       :wait-detail="progress"
       @retry="refresh"
     >
-      <template #default>
+      <template #default="{ payload }">
         <p
           v-if="failedAgain"
           class="pauses-panel-note"

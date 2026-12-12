@@ -38,8 +38,9 @@ const { rows } = useGoalVolumes({
 
 const figures = computed(() => {
   const row = usage ? rows.value.get(usage.reference()) : undefined
-  if (!row || !usage?.isContainer.value) return []
-  return words.summary(row)
+  const parts = row && usage?.isContainer.value ? words.summary(row) : []
+  // Leave the description absent when there is no measurement caveat.
+  return parts.map((part) => ({ ...part, description: part.figure.hint || undefined }))
 })
 </script>
 
@@ -57,7 +58,7 @@ const figures = computed(() => {
         v-tooltip.detail="part.figure.hint"
         class="metric"
         :data-spend="part.key"
-        :aria-description="part.figure.hint || undefined"
+        :aria-description="part.description"
       >
         <dt class="metric-label">{{ `${part.label} ` }}</dt>
         <dd class="metric-value">{{ part.figure.text }}</dd>

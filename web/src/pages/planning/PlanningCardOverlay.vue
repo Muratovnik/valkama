@@ -30,6 +30,7 @@ import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
 import type { PlanningCardProps } from '@/pages/planning/PlanningCardPanel.vue'
 
 import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
+import type { InspectorSection } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
 
 import {
   EMPTY_WORK_FILTER,
@@ -61,9 +62,9 @@ const props = defineProps<{
   entity: EntityRef | undefined
   primaryWriteScopeId: string | null
   scope: OperatingScope
+  embedded?: boolean
   /** The item reference and event id named by the page's address. */
   historySelection?: string | number | boolean
-  embedded?: boolean
   /** The section a card the page opened shows first; null for the card's own first. */
   opensOn?: InspectorSection | null
   /** An address asked the open card to go to its waiting question. */

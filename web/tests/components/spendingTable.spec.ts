@@ -26,6 +26,7 @@ import { noTask, task, unknownTask, usageAnswer, value } from '../fixtures/analy
 import type { Stretch } from '../fixtures/analytics.ts'
 import { analyticsI18n } from '../support/analyticsReads.ts'
 
+const NO_TASK = 'No task Combined total'
 const ALPHA = task(1, 'Alpha')
 const BETA = task(2, 'Beta')
 const GAMMA = task(3, 'Gamma')
@@ -97,7 +98,7 @@ describe('the breakdown beside the period before', () => {
       ['MAIN-1 Alpha', '2 h', '2K', '≈ $1.50', '1 h', '↑ 100%'],
       // Only now, tied with work on no task at an hour and named first.
       ['MAIN-2 Beta', '1 h', '500', '500 tokens without a price', '0 min', 'Nothing before'],
-      ['No task Combined total', '1 h', '100', '≈ $0.10', '1 h', 'The same'],
+      [NO_TASK, '1 h', '100', '≈ $0.10', '1 h', 'The same'],
       // Spent with no token and no price: both said absent, never zero.
       ['Unknown', '15 min', 'No tokens', 'No price', '0 min', 'Nothing before'],
       // Only before: this period's figures are nothing.
@@ -147,20 +148,7 @@ describe('the breakdown beside the period before', () => {
         '150',
         '50',
       ],
-      [
-        'No task Combined total',
-        '1 h',
-        '100',
-        '≈ $0.10',
-        '100',
-        'The same',
-        '50',
-        '1K',
-        '20',
-        '—',
-        '30',
-        '10',
-      ],
+      [NO_TASK, '1 h', '100', '≈ $0.10', '100', 'The same', '50', '1K', '20', '—', '30', '10'],
       ['MAIN-3 Gamma', '0 min', '0', '≈ $0.00', '300', '↓ 100%', '—', '—', '—', '—', '—', '—'],
       [
         'Unknown',
@@ -228,22 +216,10 @@ describe('the breakdown beside the period before', () => {
     // The time before: Alpha, no task, Gamma, then the two that spent nothing before, in the
     // order the table had them.
     await wrapper.get('thead th:nth-child(5) button').trigger('click')
-    expect(names()).toEqual([
-      'MAIN-1 Alpha',
-      'No task Combined total',
-      'MAIN-3 Gamma',
-      'MAIN-2 Beta',
-      'Unknown',
-    ])
+    expect(names()).toEqual(['MAIN-1 Alpha', NO_TASK, 'MAIN-3 Gamma', 'MAIN-2 Beta', 'Unknown'])
     expect(summary()).toMatch(/, sorted by «Before, Nov 6 – 8», largest first$/u)
     await wrapper.get('thead th:nth-child(5) button').trigger('click')
-    expect(names()).toEqual([
-      'MAIN-2 Beta',
-      'Unknown',
-      'MAIN-3 Gamma',
-      'MAIN-1 Alpha',
-      'No task Combined total',
-    ])
+    expect(names()).toEqual(['MAIN-2 Beta', 'Unknown', 'MAIN-3 Gamma', 'MAIN-1 Alpha', NO_TASK])
     expect(wrapper.get('thead th:nth-child(5)').attributes('aria-sort')).toBe('ascending')
     expect(wrapper.get('thead th:nth-child(2)').attributes('aria-sort')).toBeUndefined()
 
@@ -255,20 +231,14 @@ describe('the breakdown beside the period before', () => {
 
     // The names from A, then from Z.
     await wrapper.get('thead th:nth-child(1) button').trigger('click')
-    expect(names()).toEqual([
-      'MAIN-1 Alpha',
-      'MAIN-2 Beta',
-      'MAIN-3 Gamma',
-      'No task Combined total',
-      'Unknown',
-    ])
+    expect(names()).toEqual(['MAIN-1 Alpha', 'MAIN-2 Beta', 'MAIN-3 Gamma', NO_TASK, 'Unknown'])
     expect(summary()).toMatch(/^2 in the period · 1 only before · .*, sorted by «Task», A to Z$/u)
   })
 
   it('sorts by cost, with the values that have no price last and in the order of their names', () => {
     expect(rows(table('cost'))).toEqual([
       ['MAIN-1 Alpha', '2 h', '2K', '≈ $1.50', '≈ $1.00', '↑ 50%'],
-      ['No task Combined total', '1 h', '100', '≈ $0.10', '≈ $0.10', 'The same'],
+      [NO_TASK, '1 h', '100', '≈ $0.10', '≈ $0.10', 'The same'],
       ['MAIN-3 Gamma', '0 min', '0', '≈ $0.00', '≈ $0.20', '↓ 100%'],
       ['MAIN-2 Beta', '1 h', '500', '500 tokens without a price', '≈ $0.00', 'No price now'],
       ['Unknown', '15 min', 'No tokens', 'No price', '≈ $0.00', 'No price now'],
@@ -367,7 +337,7 @@ describe('the breakdown beside the period before', () => {
     expect(rows(wrapper)).toEqual([
       ['MAIN-1 Alpha', '2 h', '2K', '≈ $1.50'],
       ['MAIN-2 Beta', '1 h', '500', '500 tokens without a price'],
-      ['No task Combined total', '1 h', '100', '≈ $0.10'],
+      [NO_TASK, '1 h', '100', '≈ $0.10'],
       ['Unknown', '15 min', 'No tokens', 'No price'],
     ])
   })
