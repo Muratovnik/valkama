@@ -67,7 +67,15 @@ const words = computed(() => {
       :sign="sign"
       :size="16"
     />
-    <span class="turn-words">{{ words }}</span>
+    <span class="turn-words">
+      {{ words }}
+      <span
+        v-if="sign === 'working'"
+        class="turn-light"
+        aria-hidden="true"
+        :data-words="words"
+      />
+    </span>
   </span>
 </template>
 
@@ -82,30 +90,32 @@ const words = computed(() => {
   overflow-wrap: anywhere;
 }
 
+/* Only a narrow strip of lighter letters travels. The words beneath stay legible. */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  @supports (background-clip: text) {
-    .session-activity[data-session-activity='working'] .turn-words {
-      color: transparent;
-      background-image: linear-gradient(
-        105deg,
-        var(--color-text-muted) 35%,
-        var(--color-text) 50%,
-        var(--color-text-muted) 65%
-      );
-      background-clip: text;
-      background-size: 250% 100%;
-      animation: turn-light 2.4s linear infinite;
+  .turn-words {
+    position: relative;
+  }
+
+  .turn-light {
+    position: absolute;
+    inset: 0;
+    color: var(--color-text);
+    animation: turn-light 2.4s linear infinite;
+    pointer-events: none;
+
+    &::before {
+      content: attr(data-words);
     }
   }
 }
 
 @keyframes turn-light {
   from {
-    background-position: 100% 0;
+    clip-path: polygon(-35% 0, 0 0, -6% 100%, -41% 100%);
   }
 
   to {
-    background-position: 0 0;
+    clip-path: polygon(106% 0, 141% 0, 135% 100%, 100% 100%);
   }
 }
 </style>

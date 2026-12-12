@@ -61,7 +61,7 @@ function press() {
 
 <template>
   <button
-    v-tooltip.name="t('session.open') + ' · ' + clientName"
+    v-tooltip.name="`${t('session.open')} · ${clientName}`"
     class="nav-row-open reveal"
     type="button"
     :class="sized"
