@@ -83,6 +83,7 @@ async function transcriptFixture(page: Page, navigation = false) {
     }
     if (params.get('agent_id'))
       entries = [
+        ...(navigation ? [{ id: 'check', kind: 'user', text: 'Which files changed?' }] : []),
         { id: 'review', kind: 'assistant', text: '**Fictional child response** with `code`.' },
       ]
     else if (params.has('before'))
@@ -168,8 +169,12 @@ for (const setup of conversations) {
     const row = (text: string) => panel.getByRole('listitem').filter({ hasText: text })
     const tail = panel.getByRole('button', { name: setup.child })
     await expect(tail).toBeInViewport()
-    const tailTop = () => tail.evaluate((button) => button.getBoundingClientRect().top)
-    const start = await settledBox(tail)
+    const reading = row('Fictional message 12')
+    await reading.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    const start = await settledBox(reading)
+    const distance = () =>
+      reading.evaluate((entry, y) => Math.abs(entry.getBoundingClientRect().top - y), start.y)
+    await expect(tail).not.toBeInViewport()
     await trigger.press('Enter')
     await expect(page.getByText(setup.loaded, { exact: true })).toBeVisible()
     await expect(item(setup.back)).toBeDisabled()
@@ -189,11 +194,16 @@ for (const setup of conversations) {
     await expect(row('Fictional message 26')).toBeFocused()
     await tail.click()
     await expect(panel.getByText('Fictional child response')).toBeVisible()
-    await expect(trigger).toHaveCount(0)
+    await trigger.click()
+    await expect(item(setup.error)).toBeDisabled()
+    await expect(item(setup.back)).toBeDisabled()
+    await item(setup.user).click()
+    await expect(row('Which files changed?')).toBeFocused()
     await panel.getByRole('button', { name: setup.parent }).click()
+    await expect.poll(distance).toBeGreaterThan(100)
     await trigger.press('Enter')
     await item(setup.back).press('Enter')
-    await expect.poll(async () => Math.abs((await tailTop()) - start.y)).toBeLessThan(2)
+    await expect.poll(distance).toBeLessThan(2)
     await trigger.click()
     await expect(item(setup.back)).toBeDisabled()
     await page.keyboard.press('Escape')

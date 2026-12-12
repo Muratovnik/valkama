@@ -53,7 +53,7 @@ function followsCall(entry: TranscriptEntry, index: number) {
   return entry.kind === 'result' && previous?.kind === 'tool' && previous.pair_id === entry.pair_id
 }
 
-defineExpose({ jumps, isActive: () => props.active })
+defineExpose({ jumps })
 </script>
 <template>
   <div class="transcript-conversation">

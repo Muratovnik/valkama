@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
@@ -31,8 +31,9 @@ const family = computed(() => {
   return client ? sessionFamilyOf(client) : undefined
 })
 const panel = useTemplateRef<HTMLElement>('panel')
-const pages = useTemplateRef<InstanceType<typeof TranscriptConversation>[]>('pages')
-const jumps = computed(() => pages.value?.find((page) => page.isActive())?.jumps ?? [])
+type Conversation = InstanceType<typeof TranscriptConversation>
+const pages = shallowReactive<Record<number, Conversation | null>>({})
+const jumps = computed(() => (props.active ? (pages[trail.value.length - 1]?.jumps ?? []) : []))
 const triggers: (HTMLElement | null)[] = []
 function same(a: TranscriptTarget, b: TranscriptTarget) {
   return (
@@ -101,7 +102,7 @@ async function back(index: number) {
       <TranscriptConversation
         v-for="(at, index) in trail"
         v-show="activePage(index)"
-        ref="pages"
+        :ref="(page) => (pages[index] = page as Conversation | null)"
         :key="index"
         :data-transcript-active="activePage(index)"
         :target="at"
