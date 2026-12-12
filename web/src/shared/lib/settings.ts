@@ -46,6 +46,7 @@ export interface PlatformSettings {
    * move there; empty after that, and on a device that never gave one.
    */
   accountAliases: AccountAliases
+  agentProgress: boolean
   /** The names of saved views taken out as unread, by place, until that place has named them. */
   droppedViews: DroppedViews
   editor: Editor
@@ -77,6 +78,7 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   droppedViews: {},
   editor: 'vscode',
   executionTab: false,
+  agentProgress: true,
   kindColors: {},
   sessions: {
     claude: { ...DEFAULT_OPENING },
@@ -158,6 +160,7 @@ export function mergeSettings(raw: unknown): PlatformSettings {
     droppedViews: readDroppedViews(source.droppedViews),
     editor,
     executionTab: source.executionTab === true,
+    agentProgress: source.agentProgress !== false,
     kindColors: readKindColors(source.kindColors),
     sessions,
     stateNames: STATE_NAMINGS.includes(source.stateNames as StateNaming)

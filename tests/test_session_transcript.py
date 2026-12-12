@@ -335,6 +335,187 @@ class TranscriptTests(unittest.TestCase):
         self.conn.execute("UPDATE sessions SET client='claude' WHERE id=?", (child,))
         self.assertEqual("nested", self.read(agent_id="worker")["entries"][0]["text"])
 
+    def child_row(self, agent: str, *, session: str = SID, client: str = "claude") -> str:
+        key = sessions.subagent_session_id(session, agent)
+        sessions.touch(
+            self.conn,
+            key,
+            client=client,
+            at="2026-11-01T10:12:10Z",
+            parent_session_id=session,
+            agent_id=agent,
+        )
+        self.conn.commit()
+        return key
+
+    def test_parent_lists_its_own_children_even_when_their_launch_has_scrolled_out(self) -> None:
+        one = self.child_row("worker")
+        self.child_row("worker-2")
+        self.child_row("other", session=OTHER)
+        self.child_row("foreign", client="codex")
+        self.child_row("unsafe.id")
+        conflicting = self.child_row("unrelated")
+        self.conn.execute("UPDATE sessions SET agent_id='wrong' WHERE id=?", (conflicting,))
+        self.conn.execute("UPDATE sessions SET label='Check copy' WHERE id=?", (one,))
+        before = self.conn.total_changes
+        with mock.patch("server.session_transcript.open", wraps=open) as opener:
+            page = self.read()
+        opener.assert_called_once_with(str(self.path), "rb")
+        self.assertEqual(before, self.conn.total_changes)
+        children = {c["target"]["agent_id"]: c for c in page["children"]}
+        self.assertEqual({"worker", "worker-2"}, set(children))
+        self.assertEqual("Check copy", children["worker"]["label"])
+        self.assertIsNone(children["worker"]["ended_at"])
+        self.assertEqual(
+            {"session_id": SID, "agent_id": "worker", "client": "claude"},
+            children["worker"]["target"],
+        )
+        self.conn.execute(
+            "UPDATE sessions SET status='ended', ended_at='2026-11-01T10:32:10Z' WHERE id=?", (one,)
+        )
+        changed = self.read(after=page["after"])
+        self.assertEqual([], changed["entries"])
+        ended = [c["target"]["agent_id"] for c in changed["children"] if c["ended_at"]]
+        self.assertEqual(["worker"], ended)
+
+    def test_progress_requires_a_known_live_child_and_projects_only_tool_names_and_descriptions(
+        self,
+    ) -> None:
+        path = self.root / SID / "subagents" / "agent-worker.jsonl"
+        path.parent.mkdir(parents=True)
+        allowed = {
+            "type": "tool_use",
+            "name": "Bash",
+            "input": {
+                "description": "Check the changes",
+                "command": "private command",
+                "token": "private token",
+            },
+        }
+        row = {**message("ignored", role="assistant"), "agentId": "worker"}
+        row["message"]["content"] = [{"type": "text", "text": "private body"}, allowed]
+        result = {**message("ignored"), "agentId": "worker"}
+        result["message"]["content"] = [{"type": "tool_result", "content": "private result"}]
+        path.write_bytes(
+            encoded(
+                row,
+                result,
+                {
+                    **row,
+                    "agentId": "sibling",
+                    "message": {"content": [{**allowed, "name": "Other"}]},
+                },
+            )
+        )
+        query = {"progress": "tools", "agent_id": "worker"}
+        with mock.patch("server.session_transcript.open", side_effect=AssertionError):
+            self.assertEqual("unavailable", self.read(**query)["state"])
+            self.assertEqual(400, self.request(progress="tools")[0])
+            self.assertEqual(400, self.request(**query, detail="token")[0])
+            self.assertEqual(403, self.request(origin="cross-site", **query)[0])
+        key = self.child_row("worker")
+        before = self.conn.total_changes
+        status, body, headers = self.request(**query)
+        self.assertEqual(200, status)
+        self.assertEqual("no-store", headers["Cache-Control"])
+        self.assertEqual(
+            {"state": "ready", "tools": [{"name": "Bash", "description": "Check the changes"}]},
+            body,
+        )
+        self.assertEqual(before, self.conn.total_changes)
+        path.write_bytes(encoded({**row, "message": {"content": [{"type": "unknown"}]}}))
+        self.assertEqual({"state": "unrecognized", "tools": []}, self.read(**query))
+        path.write_bytes(encoded({**row, "agentId": "wrong"}))
+        self.assertEqual({"state": "unavailable", "tools": []}, self.read(**query))
+        self.conn.execute("UPDATE sessions SET status='ended' WHERE id=?", (key,))
+        with mock.patch("server.session_transcript.open", side_effect=AssertionError):
+            self.assertEqual("unavailable", self.read(**query)["state"])
+
+    def test_live_progress_stops_at_three_complete_calls_within_the_tail(self) -> None:
+        self.child_row("worker")
+        path = self.root / SID / "subagents" / "agent-worker.jsonl"
+        path.parent.mkdir(parents=True)
+
+        def call(name: str) -> dict:
+            return {
+                **message("ignored", role="assistant"),
+                "agentId": "worker",
+                "message": {"content": [{"type": "tool_use", "name": name, "input": {}}]},
+            }
+
+        path.write_bytes(
+            encoded(*(call(name) for name in ("One", "Two", "Three", "Four", "Five")))[:-1]
+        )
+        query = {"progress": "tools", "agent_id": "worker"}
+        self.assertEqual(
+            [{"name": "Two"}, {"name": "Three"}, {"name": "Four"}],
+            self.read(**query)["tools"],
+        )
+        path.write_bytes(
+            encoded(call("Old")) + b"x" * WINDOW + encoded(call("Suffix"), call("Fresh"))
+        )
+        self.assertEqual([{"name": "Fresh"}], self.read(**query)["tools"])
+
+    def test_codex_progress_excludes_copied_history_results_and_mismatched_threads(self) -> None:
+        child = "00000000-0000-4000-8000-000000000022"
+        parent = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
+        parent.write_bytes(encoded({"type": "session_meta", "payload": {"id": OTHER}}))
+        self.add(OTHER, "codex", parent)
+        self.child_row(child, session=OTHER, client="codex")
+        path = self.root / f"rollout-2026-11-01T10-10-10-{child}.jsonl"
+        header = {
+            "type": "session_meta",
+            "payload": {
+                "id": child,
+                "parent_thread_id": OTHER,
+                "history_mode": "paginated",
+                "subagent_history_start_ordinal": 7,
+            },
+        }
+        tool = {
+            "type": "response_item",
+            "payload": {
+                "type": "function_call",
+                "name": "inspect",
+                "arguments": json.dumps({"description": "Inspect labels", "cmd": "private input"}),
+            },
+        }
+        path.write_bytes(
+            encoded(
+                header,
+                {**tool, "ordinal": 6},
+                {**tool, "ordinal": 7},
+                {**tool, "ordinal": 8, "thread_id": SID},
+                {
+                    "type": "response_item",
+                    "ordinal": 9,
+                    "payload": {
+                        "type": "custom_tool_call",
+                        "name": "apply_patch",
+                        "input": "private patch",
+                    },
+                },
+                {
+                    "type": "response_item",
+                    "ordinal": 10,
+                    "payload": {
+                        "type": "function_call_output",
+                        "output": "private result",
+                    },
+                },
+            )
+        )
+        self.assertEqual(
+            {
+                "state": "ready",
+                "tools": [
+                    {"name": "inspect", "description": "Inspect labels"},
+                    {"name": "apply_patch"},
+                ],
+            },
+            self.read(session_id=OTHER, agent_id=child, progress="tools"),
+        )
+
     def test_subagent_never_falls_back_to_its_parent(self) -> None:
         self.assertEqual("unavailable", self.read(agent_id="worker")["state"])
         path = self.root / SID / "subagents" / "agent-worker.jsonl"

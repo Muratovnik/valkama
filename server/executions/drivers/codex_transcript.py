@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from ... import transcript_roots
-from .transcript_text import block, command_text, text_parts, thread_uuid
+from .transcript_text import block, command_text, text_parts, thread_uuid, tool_summary
 
 _ROLLOUT_TIME = re.compile(r"rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-")
 _DIRECTORY_LIMIT = 1024
@@ -190,6 +190,7 @@ def read_transcript_record(
     agent_id: str | None = None,
     thread_only: bool = False,
     first_owned_ordinal: int | None = None,
+    tools_only: bool = False,
 ) -> list[dict]:
     payload = row.get("payload")
     if not isinstance(payload, dict) or not thread_uuid(session_id):
@@ -206,6 +207,17 @@ def read_transcript_record(
                 return []
             thread_only = False
     if thread_only and row.get("thread_id") != thread and payload.get("thread_id") != thread:
+        return []
+    if tools_only:
+        if row.get("type") != "response_item":
+            return []
+        match payload.get("type"):
+            case "function_call":
+                return tool_summary(payload.get("name"), _arguments(payload.get("arguments")))
+            case "custom_tool_call":
+                return tool_summary(payload.get("name"), None)
+            case "local_shell_call":
+                return tool_summary("local_shell", payload.get("action"))
         return []
     if row.get("type") == "event_msg":
         return _event(row, payload, thread, thread_only)

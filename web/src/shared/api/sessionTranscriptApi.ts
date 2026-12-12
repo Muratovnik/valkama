@@ -2,12 +2,13 @@ import { strictObject, z } from '@/shared/api/contract.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 
 const key = z.string().min(1)
-const target = strictObject({
+const targetFields = {
   session_id: key,
   client: key.optional(),
   agent_id: key.optional(),
   via: key.optional(),
-})
+}
+const target = strictObject(targetFields)
 const entry = strictObject({
   id: key,
   kind: z.enum(['user', 'assistant', 'tool', 'result', 'subagent']),
@@ -23,9 +24,20 @@ const entry = strictObject({
   child: target.optional(),
   truncated: z.boolean().optional(),
 })
+const child = strictObject({
+  target: strictObject({ ...targetFields, agent_id: key }),
+  label: z.string(),
+  last_activity_at: key.nullable(),
+  ended_at: key.nullable(),
+})
+const progress = strictObject({
+  state: z.enum(['ready', 'unavailable', 'unrecognized']),
+  tools: z.array(strictObject({ name: key, description: key.optional() })).max(3),
+})
 const page = strictObject({
   state: z.enum(['ready', 'unavailable', 'reset']),
   entries: z.array(entry),
+  children: z.array(child).optional(),
   visibility: z.literal('verified_thread_only').optional(),
   before: key.nullable(),
   after: z.string(),
@@ -37,9 +49,14 @@ const detail = strictObject({ text: z.string(), truncated: z.boolean() })
 
 export type TranscriptTarget = z.infer<typeof target>
 export type TranscriptEntry = z.infer<typeof entry>
+export type TranscriptChild = z.infer<typeof child>
 type Cursor = { before: string } | { after: string } | { detail: string }
 
-async function read(target: TranscriptTarget, cursor: Cursor | null, signal: AbortSignal) {
+async function read(
+  target: TranscriptTarget,
+  cursor: Cursor | { progress: string } | null,
+  signal: AbortSignal,
+) {
   const params = new URLSearchParams({ session_id: target.session_id })
   if (target.client) params.set('client', target.client)
   if (target.agent_id) params.set('agent_id', target.agent_id)
@@ -51,6 +68,13 @@ async function read(target: TranscriptTarget, cursor: Cursor | null, signal: Abo
   })
   if (!response.ok) throw new Error('Transcript unavailable')
   return payload
+}
+
+export async function agentProgress(
+  target: TranscriptTarget & { agent_id: string },
+  signal: AbortSignal,
+) {
+  return progress.parse(await read(target, { progress: 'tools' }, signal))
 }
 
 export async function transcriptPage(

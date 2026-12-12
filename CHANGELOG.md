@@ -13,6 +13,12 @@ checkouts are therefore distinguishable even at the same version.
 
 ## [Unreleased]
 
+### Highlights
+
+- Choose a subagent in a conversation and return to the same reading position.
+  The Agents tab previews recent tool names and descriptions by default. To hide
+  private descriptions, turn off **Settings → General → Subagent tool activity**.
+
 ## [3.2.0](https://github.com/Muratovnik/valkama/compare/v3.1.0...v3.2.0) (2026-12-11)
 
 ### Highlights

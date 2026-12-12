@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .transcript_text import block, command_text, file_token, text_parts
+from .transcript_text import block, command_text, file_token, text_parts, tool_summary
 
 _REMINDER = re.compile(r"<system-reminder>.*?(?:</system-reminder>|$)", re.DOTALL)
 
@@ -53,6 +53,7 @@ def read_transcript_record(
     agent_id: str | None = None,
     thread_only: bool = False,
     first_owned_ordinal: int | None = None,
+    tools_only: bool = False,
 ) -> list[dict]:
     if (
         thread_only
@@ -66,6 +67,15 @@ def read_transcript_record(
     if message.get("role", role) != role or row.get("isMeta") or row.get("isCompactSummary"):
         return []
     content = message.get("content")
+    if tools_only:
+        if role != "assistant" or not isinstance(content, list):
+            return []
+        return [
+            tool
+            for part in content
+            if isinstance(part, dict) and part.get("type") in ("tool_use", "server_tool_use")
+            for tool in tool_summary(part.get("name"), part.get("input"))
+        ]
     origin = row.get("origin")
     human = not isinstance(origin, dict) or origin.get("kind") == "human"
     if isinstance(content, str):

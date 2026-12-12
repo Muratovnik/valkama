@@ -15,11 +15,12 @@ from typing import BinaryIO
 from . import sessions, transcript_roots
 from .executions import drivers
 from .hooks.normalize import normalize_path
+from .planning import agents
 from .transcript_window import MAX_ANCESTORS, MAX_LINE, Source, StaleError, Window, record
 
 _MAX_HEADER = 2 * 1024 * 1024
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
-_FIELDS = {"session_id", "agent_id", "client", "before", "after", "detail", "via"}
+_FIELDS = {"session_id", "agent_id", "client", "before", "after", "detail", "via", "progress"}
 _SESSION = (
     "SELECT id, client, status, transcript_path, parent_session_id, agent_id"
     " FROM sessions WHERE id = ?"
@@ -41,6 +42,12 @@ def _query(parameters: Mapping[str, list[str]]) -> dict[str, str]:
     if "client" in fields and not _ID.fullmatch(fields["client"]):
         raise InvalidQueryError
     if len(fields.keys() & {"before", "after", "detail"}) > 1:
+        raise InvalidQueryError
+    if "progress" in fields and (
+        fields["progress"] != "tools"
+        or "agent_id" not in fields
+        or fields.keys() & {"before", "after", "detail", "via"}
+    ):
         raise InvalidQueryError
     if "via" in fields:
         if "agent_id" not in fields or len(fields["via"]) > MAX_ANCESTORS * 129:
@@ -111,8 +118,6 @@ def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
     for index, (parent, agent) in enumerate(zip(parents, children, strict=True)):
         # A browser's list of ids is only a route. Reopen each native source
         # and verify identity at every hop, including after process restart.
-        with _verified(source):
-            pass
         key = sessions.subagent_session_id(parent, agent)
         child = conn.execute(_SESSION, (key,)).fetchone()
         if child and (
@@ -121,6 +126,10 @@ def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
             or sessions.client_family(child["client"]) != client
         ):
             raise ValueError
+        if "progress" in fields and (not child or child["status"] != "active" or not source.live):
+            raise ValueError
+        with _verified(source):
+            pass
         saved = child["transcript_path"] if child else ""
         candidate = saved or driver.subagent_transcript_path(
             source.path, session_id=parent, agent_id=agent
@@ -195,6 +204,29 @@ def _verified(source: Source) -> Iterator[tuple[Source, BinaryIO]]:
         )
 
 
+def _children(conn: sqlite3.Connection, source: Source) -> list[dict]:
+    """The conversation may start many pages after an agent was launched."""
+    client = source.driver.capabilities().client
+    # A per-record agent id is local to the root session. It cannot identify
+    # another session to look up, even when its spelling happens to match.
+    if source.agent and source.driver.transcript_scope({})[0] == "record":
+        return []
+    parent = source.agent or source.session
+    chain = (*source.ancestors, source.session) if source.agent else ()
+    if len(chain) > MAX_ANCESTORS:
+        return []
+    children = []
+    for row in agents.session_children(conn, parent, client):
+        agent = row.pop("agent_id")
+        if not _ID.fullmatch(agent) or agent == parent or agent in chain:
+            continue
+        target = {"session_id": parent, "agent_id": agent, "client": client}
+        if chain:
+            target["via"] = ",".join(chain)
+        children.append({"target": target, **row})
+    return children
+
+
 def _empty(state: str) -> dict:
     return {
         "state": state,
@@ -216,15 +248,22 @@ def read(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> tuple
         if "detail" in fields
         else (200, _empty("unavailable"))
     )
+    if "progress" in fields:
+        missing = 200, {"state": "unavailable", "tools": []}
     try:
         source = _resolve(conn, fields)
         with _verified(source) as (verified, handle):
             window = Window(verified, handle)
+            if "progress" in fields:
+                return 200, window.progress()
             if "detail" in fields:
                 return 200, window.detail(fields["detail"])
-            return 200, window.page(fields.get("before", ""), fields.get("after", ""))
+            page = window.page(fields.get("before", ""), fields.get("after", ""))
+            if "before" not in fields:
+                page["children"] = _children(conn, verified)
+            return 200, page
     except StaleError:
-        return missing if "detail" in fields else (200, _empty("reset"))
+        return missing if "detail" in fields or "progress" in fields else (200, _empty("reset"))
     except OSError, ValueError, TypeError, RecursionError, OverflowError:
         # An inaccessible source and a path that was never known look alike.
         return missing

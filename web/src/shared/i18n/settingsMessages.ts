@@ -24,6 +24,12 @@ export const settingsMessages = {
         on: 'On',
         off: 'Off',
       },
+      agentProgress: {
+        label: 'Subagent tool activity',
+        hint: 'Show recent tool names and descriptions from local journals on the Agents tab. Descriptions can contain private information.',
+        on: 'On',
+        off: 'Off',
+      },
       stateNames: {
         label: 'State names',
         hint: 'Only default state names are translated. Agents and the API use the original names.',
@@ -70,6 +76,12 @@ export const settingsMessages = {
         hint: 'Позволяет запускать агента из задачи. Если скрыть вкладку, запущенные агенты продолжат работу.',
         on: 'Включена',
         off: 'Выключена',
+      },
+      agentProgress: {
+        label: 'Действия субагентов',
+        hint: 'Показывать на вкладке «Агенты» названия и описания последних вызовов инструментов из локальных журналов. Описания могут содержать личные данные.',
+        on: 'Включены',
+        off: 'Выключены',
       },
       stateNames: {
         label: 'Названия состояний',

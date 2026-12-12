@@ -127,7 +127,7 @@ class Window:
             raise StaleError
         return pos, part
 
-    def _blocks(self, raw: bytes) -> list[dict] | None:
+    def _blocks(self, raw: bytes, *, tools_only: bool = False) -> list[dict] | None:
         row = record(raw)
         if row is None:
             return None
@@ -138,9 +138,34 @@ class Window:
                 agent_id=self.source.agent,
                 thread_only=self.source.thread_only,
                 first_owned_ordinal=self.source.first_owned_ordinal,
+                tools_only=tools_only,
             )
         except KeyError, ValueError, TypeError, IndexError, RecursionError, OverflowError:
             return None
+
+    def progress(self) -> dict:
+        """Read only complete lines of the live tail. Do not produce detail tokens or results."""
+        start = max(0, self.size - MAX_LINE)
+        data = self._read(start, self.size - start)
+        low = 0 if not start or self._read(start - 1, 1) == b"\n" else data.find(b"\n") + 1
+        high = data.rfind(b"\n")
+        tools: list[dict] = []
+        for _ in range(MAX_ROWS):
+            if high <= low:
+                break
+            pos = max(low, data.rfind(b"\n", low, high) + 1)
+            blocks = self._blocks(data[pos:high], tools_only=True)
+            for block in reversed(blocks or []):
+                if "name" not in block:
+                    continue
+                tool = {"name": block["name"]}
+                if "description" in block:
+                    tool["description"] = block["description"].encode("utf-8", "replace").decode()
+                tools.append(tool)
+                if len(tools) == 3:
+                    return {"state": "ready", "tools": tools[::-1]}
+            high = pos - 1
+        return {"state": "ready" if tools else "unrecognized", "tools": tools[::-1]}
 
     def detail(self, token: str) -> dict:
         pos, part = self._unpack(token, "detail")

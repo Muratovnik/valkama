@@ -15,8 +15,8 @@
  *
  * This is what the card's Agents tab shows. The tab names and counts them, so this has no
  * heading of its own, and every row stands at once, newest first: a parent can leave dozens on
- * one item, and they are what the tab is opened for. The rows stand under the parent session they all open, whose way
- * back stands once at their head. The session id opens the conversation here,
+ * one item, and they are what the tab is opened for. Each row opens the selected
+ * agent's transcript. The parent session id opens its own conversation here,
  * beside the separate action for the external client.
  *
  * It is also where a card says how much work the item took. The whole of it stands at the head,
@@ -28,6 +28,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
 import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
 import AgentsUsageSummary from '@/widgets/work-item-inspector/components/AgentsUsageSummary.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
@@ -42,6 +43,7 @@ import OpenAction from '@/features/session-open/OpenAction.vue'
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
+import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -52,6 +54,7 @@ const { t, d } = useI18n()
 const inspector = injectInspectorUsage()
 const usage = inspector?.read
 const { figures } = useUsageWords()
+const { local, open } = useTranscriptOpening()
 
 /**
  * What «3 minutes ago» is measured from. It moves on its own only while a row
@@ -130,6 +133,7 @@ const groups = computed(() =>
       agent,
       /** The run's short id, where the record names no agent to call it by. */
       runId: agentIdStart(run?.agent_id ?? ''),
+      childId: agent?.agent_id || run?.agent_id,
       figures: run ? figures({ ...run }, estimated.value) : [],
       ...(agent
         ? {
@@ -205,6 +209,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
         <li
           v-for="{
             agent,
+            childId,
             ambiguous,
             facts,
             figures: spentFigures,
@@ -238,11 +243,11 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
               >{{ runId || t('workItem.usage.ownRun') }}</span
             >
             <TranscriptAction
-              v-if="agent"
-              :session="agent.session_id"
-              :client="agent.executor?.family"
-              :agent="agent.agent_id"
-              :label="agent.label || agent.agent_type || agent.agent_id"
+              v-if="childId"
+              :session="agent?.session_id || group.usageSession"
+              :client="agent?.executor?.family"
+              :agent="childId"
+              :label="agent?.label || agent?.agent_type || childId"
             />
           </div>
           <UsageFacts
@@ -263,6 +268,12 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
                 inline
               />
             </p>
+            <AgentProgress
+              v-if="open && local() && !agent.ended_at && agent.executor?.family !== 'other'"
+              :session="agent.session_id"
+              :agent="agent.agent_id"
+              :client="agent.executor?.family"
+            />
             <p class="agent-times">
               <span class="agent-fact">
                 {{ t('workItem.agents.started') }}

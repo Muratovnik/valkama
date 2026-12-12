@@ -14,7 +14,8 @@ under NDA. Three rules follow, and nothing here bends them:
   owner-only where the OS supports it; the export never reads it;
 - retention is explicit (`RETENTION_DAYS`, `sweep`), not "until the disk fills";
 - the content never enters the database, a log line or a diagnostic. Rows carry
-  paths, hashes and reasons only.
+  paths, hashes and reasons only. The local viewer and agent tool previews
+  read the original journals through session_transcript, never the archive.
 
 A copy is made in a hook only when it fits the hook's time budget; anything
 larger, or anything the hook could not finish, stays pending -- an ended session

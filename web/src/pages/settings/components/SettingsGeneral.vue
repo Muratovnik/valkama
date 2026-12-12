@@ -95,6 +95,18 @@ function emitLocale(value: string) {
             @update:model-value="settings.executionTab = $event"
           />
         </SettingsRow>
+        <SettingsRow
+          :label="t('settings.agentProgress.label')"
+          :hint="t('settings.agentProgress.hint')"
+        >
+          <ToggleSwitch
+            v-model="settings.agentProgress"
+            class="settings-general-switch"
+            :label="t('settings.agentProgress.label')"
+            :on-label="t('settings.agentProgress.on')"
+            :off-label="t('settings.agentProgress.off')"
+          />
+        </SettingsRow>
       </SettingsGroup>
 
       <SettingsKindColors class="settings-general-group" />

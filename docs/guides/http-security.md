@@ -81,6 +81,14 @@ fetch. The server resolves the file and checks its identity on each read.
 A page cursor or detail token does not grant access to a different session.
 The endpoint accepts no file path. Responses are marked `no-store`.
 
+The Agents tab requests `progress=tools` for visible subagents when **Subagent
+tool activity** is on. This local preference defaults to on. The server requires
+active records for the child and its parent. It checks the source identities,
+reads a bounded tail of the child's journal and returns at most three tool
+names with optional descriptions. Tool results, commands and message bodies
+stay out of the preview. Descriptions themselves can contain secrets. Switching
+off previews leaves explicit conversation reads available.
+
 The viewer reads bounded windows of the original JSONL file. It does not
 import the journal into the planning store or log message bodies. The
 existing transcript archive and its retention policy are separate. Visible

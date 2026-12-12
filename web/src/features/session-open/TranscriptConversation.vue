@@ -7,6 +7,7 @@
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import TranscriptChildren from '@/features/session-open/TranscriptChildren.vue'
 import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
 import { transcriptRows } from '@/features/session-open/transcriptRows.ts'
 import { useTranscriptHistory } from '@/features/session-open/useTranscriptHistory.ts'
@@ -20,6 +21,7 @@ const { t } = useI18n()
 const feed = useTemplateRef<HTMLElement>('feed')
 const {
   entries,
+  children,
   state,
   verifiedOnly,
   prepending,
@@ -44,6 +46,11 @@ defineExpose({ jumps })
 </script>
 <template>
   <div class="transcript-conversation">
+    <TranscriptChildren
+      :children="children"
+      :entries="entries"
+      @child="(target, trigger) => emit('child', target, trigger)"
+    />
     <div
       ref="feed"
       class="transcript-feed"
@@ -136,13 +143,14 @@ defineExpose({ jumps })
 .transcript-conversation {
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: fit-content(32%) minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
 
 .transcript-feed {
+  grid-row: 2;
   min-width: 0;
   min-height: 0;
   padding: var(--space-4) var(--space-dialog-inset);
@@ -177,6 +185,7 @@ defineExpose({ jumps })
 .transcript-status {
   display: flex;
   flex-wrap: wrap;
+  grid-row: 3;
   gap: var(--space-2);
   align-items: center;
   padding: var(--space-2) var(--space-dialog-inset) var(--space-3);

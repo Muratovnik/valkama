@@ -1,0 +1,136 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import type {
+  TranscriptChild,
+  TranscriptEntry,
+  TranscriptTarget,
+} from '@/shared/api/sessionTranscriptApi.ts'
+import { sessionStart } from '@/shared/lib/actor.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
+
+const props = defineProps<{
+  children: readonly TranscriptChild[]
+  entries: readonly TranscriptEntry[]
+}>()
+const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
+const { t, d } = useI18n()
+const expanded = ref(true)
+
+// A journal can name a child that never sent a hook. Preserve the verified route
+// from that entry, including every ancestor, until the page leaves the reader.
+const rows = computed(() => {
+  const found = new Map(props.children.map((child) => [child.target.agent_id, child]))
+  for (const { child, name = '', at = null } of props.entries) {
+    if (!child?.agent_id || found.has(child.agent_id)) continue
+    found.set(child.agent_id, {
+      target: { ...child, agent_id: child.agent_id },
+      label: name,
+      last_activity_at: at,
+      ended_at: null,
+    })
+  }
+  const starts = new Map<string, number>()
+  for (const id of found.keys()) {
+    const prefix = sessionStart(id)
+    starts.set(prefix, (starts.get(prefix) ?? 0) + 1)
+  }
+  return [...found.values()].map((row) => {
+    const id = row.target.agent_id
+    const prefix = sessionStart(id)
+    return { ...row, visibleId: starts.get(prefix) === 1 ? prefix : id }
+  })
+})
+
+function when(row: TranscriptChild) {
+  const at = Date.parse(row.ended_at ?? row.last_activity_at ?? '')
+  if (!Number.isFinite(at)) return t('transcript.unknown')
+  return t(row.ended_at ? 'transcript.ended' : 'transcript.lastSeen', { time: d(at, 'activity') })
+}
+function show(target: TranscriptTarget, event: MouseEvent) {
+  if (event.currentTarget instanceof HTMLElement) emit('child', target, event.currentTarget)
+}
+</script>
+
+<template>
+  <VDisclosure
+    v-if="rows.length"
+    v-model:open="expanded"
+    class="transcript-children"
+  >
+    <template #summary>{{ t('transcript.children', { count: rows.length }) }}</template>
+    <nav
+      class="child-list"
+      :aria-label="t('transcript.children', { count: rows.length })"
+    >
+      <VButton
+        v-for="row in rows"
+        :key="row.target.agent_id"
+        v-tooltip.detail="row.target.agent_id"
+        class="child-row"
+        variant="text"
+        size="compact"
+        flush
+        @click="show(row.target, $event)"
+      >
+        <VIcon
+          name="message-square"
+          :size="16"
+        />
+        <span class="child-description">
+          <span class="child-label">{{ row.label || t('transcript.subagent') }}</span>
+          <span class="child-id">{{ row.visibleId }}</span>
+          <span class="child-time">{{ when(row) }}</span>
+        </span>
+      </VButton>
+    </nav>
+  </VDisclosure>
+</template>
+
+<style scoped>
+.transcript-children {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  padding: var(--space-2) var(--space-dialog-inset);
+  border-bottom: 1px solid var(--color-rule);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.child-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.child-row {
+  justify-content: start;
+}
+
+.child-description {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+  padding-block: var(--space-1);
+  font: var(--font-detail);
+}
+
+.child-label {
+  color: var(--color-text);
+  font: var(--font-field-label);
+}
+
+.child-id {
+  font-family: var(--font-family-mono);
+}
+
+.child-time {
+  margin-inline-start: auto;
+}
+</style>

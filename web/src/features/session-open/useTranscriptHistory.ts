@@ -4,7 +4,11 @@ import type { Ref } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
 import { transcriptPage } from '@/shared/api/sessionTranscriptApi.ts'
-import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import type {
+  TranscriptChild,
+  TranscriptEntry,
+  TranscriptTarget,
+} from '@/shared/api/sessionTranscriptApi.ts'
 
 type Page = Awaited<ReturnType<typeof transcriptPage>>
 type Read = 'latest' | 'earlier' | 'newer'
@@ -19,6 +23,7 @@ export function useTranscriptHistory(
   feed: Readonly<Ref<HTMLElement | null>>,
 ) {
   const entries = shallowRef<TranscriptEntry[]>([])
+  const children = shallowRef<TranscriptChild[]>([])
   const state = ref<State>('loading')
   let before: string | null = null
   const prepending = ref(false)
@@ -105,6 +110,8 @@ export function useTranscriptHistory(
       live.value = page.live
     }
     state.value = page.state
+    if (page.state !== 'ready') children.value = []
+    else if (direction !== 'earlier') children.value = page.children ?? []
     if (direction === 'latest' || page.state !== 'ready') verifiedOnly.value = false
     if (page.visibility === 'verified_thread_only') verifiedOnly.value = true
     if (page.state !== 'ready') {
@@ -221,6 +228,7 @@ export function useTranscriptHistory(
   })
   return {
     entries,
+    children,
     state,
     verifiedOnly,
     prepending,

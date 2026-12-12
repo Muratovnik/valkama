@@ -121,6 +121,16 @@ describe('SettingsGeneral opening sessions and files', () => {
     )
   })
 
+  it('enables recent subagent tools by default and remembers when they are hidden', async () => {
+    const wrapper = mountGeneral()
+    const toggle = wrapper.get('[role="switch"][aria-label="Subagent tool activity"]')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    await wrapper.vm.$nextTick()
+    expect(JSON.parse(localStorage.getItem('valkama-settings') ?? '{}').agentProgress).toBe(false)
+  })
+
   it('keeps the Execution tab off until the switch turns it on, and saves that at once', async () => {
     const wrapper = mountGeneral()
     const toggle = wrapper.get('[role="switch"]')
