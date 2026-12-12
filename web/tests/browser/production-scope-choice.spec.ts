@@ -174,7 +174,12 @@ for (const lang of ['en', 'ru']) {
       await dialog
         .getByRole('textbox', { name: lang === 'ru' ? 'Название' : 'Title', exact: true })
         .fill('External work')
-      await dialog.getByRole('button', { name: create, exact: true }).click()
+      await dialog
+        .getByRole('button', {
+          name: lang === 'ru' ? 'Создать работу' : 'Create work item',
+          exact: true,
+        })
+        .click()
       await expect.poll(() => sent.length).toBe(1)
       expect(sent[0]).toMatchObject({
         space: 'SIDE',

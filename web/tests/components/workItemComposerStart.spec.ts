@@ -134,6 +134,47 @@ afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount()
 })
 
+it.each([
+  {
+    locale: 'en',
+    kind: 'Kind',
+    priority: 'Priority',
+    action: 'Create work item',
+    instruction: 'Enter a title to create the work item.',
+  },
+  {
+    locale: 'ru',
+    kind: 'Тип',
+    priority: 'Приоритет',
+    action: 'Создать работу',
+    instruction: 'Чтобы создать работу, укажите название.',
+  },
+])(
+  'names the fields and explains why an empty title prevents creation in $locale',
+  async ({ locale, kind, priority, action, instruction }) => {
+    const wrapper = mountComposer({}, locale)
+    const title = wrapper.get('input')
+    const submit = wrapper.get('button[type="submit"]')
+    const visibleLabels = wrapper
+      .findAll('.field-label')
+      .filter((label) => !label.classes().includes('visually-hidden'))
+      .map((label) => label.text())
+    expect(visibleLabels).toEqual(expect.arrayContaining([kind, priority]))
+    expect(submit.text()).toBe(action)
+    const note = wrapper.get('.dialog-frame-note')
+    const noteId = note.attributes('id')
+    expect(note.text()).toBe(instruction)
+    expect(title.attributes('aria-describedby')).toBe(noteId)
+    expect(submit.attributes('aria-describedby')).toBe(noteId)
+    await title.setValue('   ')
+    expect(submit.attributes('disabled')).toBeDefined()
+    await title.setValue('Ship it')
+    expect(submit.attributes('disabled')).toBeUndefined()
+    expect(submit.attributes('aria-describedby')).toBeUndefined()
+    expect(wrapper.find('.dialog-frame-note').exists()).toBe(false)
+  },
+)
+
 describe('the kind of new work', () => {
   it('offers no stage of its own: a stage is a goal with a parent', async () => {
     mountComposer()

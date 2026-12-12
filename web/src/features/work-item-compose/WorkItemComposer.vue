@@ -142,13 +142,16 @@ const kindOptions = computed(() =>
   ),
 )
 const priorityOptions = computed(() => facetChoices(PRIORITY_CHOICES))
+const choiceFields = {
+  kind: { label: 'workItem.kindLabel', options: kindOptions, model: kind },
+  priority: { label: 'workItem.priority', options: priorityOptions, model: priority },
+} as const
 
 const standingName = useStandingName()
 const parentOptions = computed(() => parentChoices(props.items, t('compose.noGoal'), standingName))
 const parentUnavailable = computed(
   () => parent.value !== '' && !parentOptions.value.some((option) => option.value === parent.value),
 )
-const parentNote = computed(() => (parentUnavailable.value ? t('compose.chooseOpenParent') : ''))
 const labelOptions = computed(() => labelChoices(props.items))
 /** The rows a parent's title or the labels' chips stand in, which need more than a phone's half. */
 const holdsTitles = (row: readonly ComposerField[]) =>
@@ -206,9 +209,20 @@ const triageLabel = computed(() =>
 const addLabel = (label: string) => t('compose.addLabel', { label })
 const removeLabel = (label: string) => t('compose.removeLabel', { label })
 
+const titleNeeded = computed(() => !title.value.trim())
+const submitNote = computed(() =>
+  [
+    titleNeeded.value ? t('compose.titleRequired') : '',
+    parentUnavailable.value ? t('compose.chooseOpenParent') : '',
+  ]
+    .filter(Boolean)
+    .join(' '),
+)
+const noteId = useId()
+const titleDescription = computed(() => (titleNeeded.value ? noteId : undefined))
+const submitDescription = computed(() => (submitNote.value ? noteId : undefined))
 const submittable = computed(
-  () =>
-    title.value.trim().length > 0 && !parentUnavailable.value && !busy.value && !unconfirmed.value,
+  () => !titleNeeded.value && !parentUnavailable.value && !busy.value && !unconfirmed.value,
 )
 
 async function submit() {
@@ -242,7 +256,8 @@ async function submit() {
     :writing="busy"
     :write-unconfirmed="unconfirmed"
     :error="error"
-    :note="parentNote"
+    :note="submitNote"
+    :note-id="noteId"
     :title="dialogTitle"
     :close-label="t('workItem.cancel')"
     @acknowledge-write="acknowledge"
@@ -253,6 +268,7 @@ async function submit() {
       <VTextInput
         v-model="title"
         :label="t('workItem.title')"
+        :describedby="titleDescription"
         :maxlength="200"
         focus-on-open
       />
@@ -266,38 +282,27 @@ async function submit() {
           v-for="facet in row"
           :key="facet"
         >
-          <ChoiceSelect
-            v-if="facet === 'kind'"
-            v-model="kind"
-            :label="t('workItem.kindLabel')"
-            :options="kindOptions"
+          <VField
+            v-if="facet === 'kind' || facet === 'priority'"
+            as="div"
+            :label="t(choiceFields[facet].label)"
           >
-            <template #value="{ selected }">
-              <FacetChoiceMark
-                v-if="selected"
-                :mark="selected.mark"
-              />
-            </template>
-            <template #option="{ option }">
-              <FacetChoiceMark :mark="option.mark" />
-            </template>
-          </ChoiceSelect>
-          <ChoiceSelect
-            v-else-if="facet === 'priority'"
-            v-model="priority"
-            :label="t('workItem.priority')"
-            :options="priorityOptions"
-          >
-            <template #value="{ selected }">
-              <FacetChoiceMark
-                v-if="selected"
-                :mark="selected.mark"
-              />
-            </template>
-            <template #option="{ option }">
-              <FacetChoiceMark :mark="option.mark" />
-            </template>
-          </ChoiceSelect>
+            <ChoiceSelect
+              v-model="choiceFields[facet].model.value"
+              :label="t(choiceFields[facet].label)"
+              :options="choiceFields[facet].options.value"
+            >
+              <template #value="{ selected }">
+                <FacetChoiceMark
+                  v-if="selected"
+                  :mark="selected.mark"
+                />
+              </template>
+              <template #option="{ option }">
+                <FacetChoiceMark :mark="option.mark" />
+              </template>
+            </ChoiceSelect>
+          </VField>
           <SearchCombobox
             v-else-if="facet === 'labels'"
             v-model="labels"
@@ -362,6 +367,9 @@ async function submit() {
         @click="insertExample"
         >{{ t('compose.insertBugExample') }}</VButton
       >
+    </div>
+
+    <template #footer>
       <ToggleSwitch
         v-if="destinationTriage"
         v-model="triaged"
@@ -371,9 +379,6 @@ async function submit() {
         :off-label="triageLabel"
         :disabled="busy"
       />
-    </div>
-
-    <template #footer>
       <VButton
         :disabled="busy"
         @click="emit('close')"
@@ -383,8 +388,9 @@ async function submit() {
         variant="primary"
         type="submit"
         :disabled="!submittable"
+        :aria-describedby="submitDescription"
       >
-        {{ t('workItem.create') }}
+        {{ t('compose.createAction') }}
       </VButton>
     </template>
   </DialogFrame>
@@ -396,10 +402,14 @@ async function submit() {
   gap: var(--space-3);
 }
 
-/* The switch is as wide as its words, under the description it follows. */
-.composer-example,
-.composer-triage {
+.composer-example {
   justify-self: start;
+}
+
+.composer-triage {
+  max-inline-size: 100%;
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
 }
 
 .composer-pair {

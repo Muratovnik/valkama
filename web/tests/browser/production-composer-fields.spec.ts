@@ -27,8 +27,8 @@ async function measured(box: Locator) {
 }
 
 /** The space as the board reads it, with a goal and a label more. */
-async function openComposer(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 900 })
+async function openComposer(page: Page, width: number, height = 900) {
+  await page.setViewportSize({ width, height })
   await installBackend(page, {
     space: (model) => {
       const items = model.work_items as Record<string, unknown>[]
@@ -93,7 +93,7 @@ test('an item is created with a goal found by search, a label the space has and 
   await expect(offered).toHaveCount(0)
   await expect(dialog).toBeVisible()
 
-  await dialog.getByRole('button', { name: 'New work item', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Create work item', exact: true }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toMatchObject({
     title: 'Ship the parser',
@@ -101,6 +101,43 @@ test('an item is created with a goal found by search, a label the space has and 
     parent: 'MAIN-12',
   })
 })
+
+for (const { width, height } of [
+  { width: 1280, height: 720 },
+  { width: 390, height: 480 },
+]) {
+  test(`required title and destination stay clear at ${String(width)} × ${String(height)}`, async ({
+    page,
+  }) => {
+    const { dialog, sent } = await openComposer(page, width, height)
+    const title = dialog.getByRole('textbox', { name: 'Title' })
+    const create = dialog.getByRole('button', { name: 'Create work item' })
+    const destination = dialog.getByRole('switch', { name: 'Into “Backlog”' })
+    const instruction = 'Enter a title to create the work item.'
+    await expect(title).toBeFocused()
+    await expect(title).toHaveAccessibleDescription(instruction)
+    await expect(create).toHaveAccessibleDescription(instruction)
+    await expect(create).toBeDisabled()
+    await expect(dialog.getByText(instruction, { exact: true })).toBeInViewport()
+    for (const label of ['Kind', 'Priority'])
+      await expect(dialog.getByText(label, { exact: true })).toBeInViewport()
+    await expect(destination).toBeInViewport({ ratio: 1 })
+
+    await title.fill('Ship the parser')
+    await expect(create).toBeEnabled()
+    const description = dialog.getByRole('textbox', { name: 'Description', exact: true })
+    const draft = Array.from({ length: 30 }, () => 'A step in the parser rollout.').join('\n')
+    await description.fill(draft)
+    await description.press('End')
+    await expect(description).toBeFocused()
+    await expect(destination).toBeInViewport({ ratio: 1 })
+    await destination.press('Space')
+    await expect(destination).toHaveAttribute('aria-checked', 'true')
+    await create.click()
+    await expect.poll(() => sent.length).toBe(1)
+    expect(sent[0]).toMatchObject({ description: draft, state: 'backlog' })
+  })
+}
 
 // The labels stand beside the project on a desktop and under it on a phone, where a chip and
 // the input took two lines in half the dialog; the parent has a row of its own, where half the
