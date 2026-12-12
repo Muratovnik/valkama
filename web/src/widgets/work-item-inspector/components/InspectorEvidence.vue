@@ -182,8 +182,8 @@ const sectionStatus = computed(() =>
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
 }
 
 .ref-meta:empty {

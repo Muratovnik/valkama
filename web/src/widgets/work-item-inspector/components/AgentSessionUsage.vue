@@ -181,10 +181,8 @@ const busyMark = computed(() => props.waiting || undefined)
   &:last-child {
     width: 38%;
   }
-}
 
-@media (prefers-reduced-motion: no-preference) {
-  .session-placeholder {
+  @media (prefers-reduced-motion: no-preference) {
     animation: reading-session 1.4s ease-in-out infinite alternate;
   }
 }

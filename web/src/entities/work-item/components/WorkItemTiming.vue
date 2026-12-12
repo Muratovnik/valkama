@@ -49,8 +49,8 @@ const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), '
 <style scoped>
 .activity-age {
   display: inline-flex;
-  align-items: center;
   gap: var(--space-1);
+  align-items: center;
 }
 
 .work-timing {

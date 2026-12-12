@@ -214,7 +214,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
   /* A reader with only the open and details icons can keep them beside its title. */
   .overlay-header.has-actions:not(:has(.overlay-header-actions [data-header-inline])) {
     flex-wrap: wrap;
-    row-gap: var(--space-2);
+    row-gap: var(--space-3);
 
     /* From nothing, so that a path longer than the row does not push the way out to a row
        of its own: the title takes what the first row leaves and gives up its words. */
@@ -233,8 +233,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
 }
 
 /* Reader actions and the way out have the same visible surface and target. */
-.overlay-header-close,
-.overlay-header-actions:has([data-header-inline]) :deep(.icon-only) {
+.overlay-header-close {
   flex: 0 0 auto;
   width: var(--size-control-target);
   height: var(--size-control-target);

@@ -231,8 +231,16 @@ export const DETAIL_TOOLTIPS = new Map([
     'the title of the item a lane branches from; the lane is named by its reference',
   ],
   [
-    'widgets/work-item-inspector/components/InspectorAgents.vue <span> v-tooltip.detail="group.session"',
-    'the whole session id, of which the group prints the start',
+    'features/session-open/TranscriptAction.vue <span> v-tooltip.detail="agent || session"',
+    'the complete identifier behind the abbreviated text when the conversation cannot be opened',
+  ],
+  [
+    'entities/work-item/components/WorkItemTiming.vue <time> v-tooltip.detail="lastActivity"',
+    'the date and clock time of the last event behind its relative age',
+  ],
+  [
+    'widgets/work-item-views/components/ColumnActivity.vue <span> v-tooltip.detail="hint"',
+    'the difference between cards with recent work, cards at a stage and sessions that hold several cards',
   ],
   [
     'widgets/work-item-inspector/components/InspectorAgents.vue <RichText> v-tooltip.detail="hint"',

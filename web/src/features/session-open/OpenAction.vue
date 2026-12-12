@@ -348,6 +348,11 @@ watch(
 }
 
 .open-action {
+  &[data-header-inline] {
+    width: var(--size-control-target);
+    height: var(--size-control-target);
+  }
+
   &:not(.icon-only) {
     justify-content: flex-start;
   }

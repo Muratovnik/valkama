@@ -524,8 +524,8 @@ defineExpose({ holdsFocus, holdsReader })
 
 .request-status,
 .request-error {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 10ch;
+  min-width: min(10ch, 100%);
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-note);

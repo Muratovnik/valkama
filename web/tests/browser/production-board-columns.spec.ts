@@ -108,7 +108,7 @@ const space = [
 ]
 const links = [{ from: identity(610), to: identity(609), kind: 'blocks' }]
 
-const activity = { ru: 'Сейчас 1', en: 'Active now 1' }
+const activity = { ru: 'Активно 1', en: 'Active now 1' }
 const WORDS = {
   en: {
     open: 'Open',

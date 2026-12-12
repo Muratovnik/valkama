@@ -342,8 +342,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 
 /* Separate sessions without interrupting the rows of agents within one session. */
 .agent-group + .agent-group {
-  padding-block-start: var(--space-4);
-  border-block-start: 1px solid var(--color-rule);
+  padding-block-start: var(--space-2);
 }
 
 /* Where the group's figures stand in columns they are the grid's, so that they compare down the

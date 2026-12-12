@@ -18,13 +18,18 @@ const working = computed(
 const hint = computed(() =>
   t('workItem.columnActivity', { working: working.value, total: props.items.length }),
 )
+const label = computed(() =>
+  working.value
+    ? t('workItem.columnWorking', { count: working.value })
+    : t('workItem.columnNoSignal'),
+)
 </script>
 
 <template>
   <span
-    v-tooltip="hint"
+    v-tooltip.detail="hint"
     class="column-working"
-    >{{ t('workItem.columnWorking', { count: working }) }}</span
+    >{{ label }}</span
   >
   <span class="visually-hidden">{{ hint }}</span>
 </template>
@@ -32,6 +37,7 @@ const hint = computed(() =>
 <style scoped>
 .column-working {
   flex: none;
+  margin-inline-start: auto;
   color: var(--color-text-muted);
   font: var(--font-count);
   font-variant-numeric: tabular-nums;

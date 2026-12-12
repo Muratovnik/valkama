@@ -11,6 +11,7 @@
 export const boardMessages = {
   en: {
     columnWorking: 'Active now {count}',
+    columnNoSignal: 'No signal',
     columnActivity:
       'Work detected on {working} of {total} cards in this stage. One session can hold several cards.',
     columnEmpty: 'Nothing here',
@@ -65,7 +66,8 @@ export const boardMessages = {
     },
   },
   ru: {
-    columnWorking: 'Сейчас {count}',
+    columnWorking: 'Активно {count}',
+    columnNoSignal: 'Нет сигнала',
     columnActivity:
       'Признаки работы есть у {working} из {total} карточек на этом этапе. Одна сессия может держать несколько карточек.',
     columnEmpty: 'Пусто',

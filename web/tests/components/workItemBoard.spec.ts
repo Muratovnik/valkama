@@ -211,7 +211,7 @@ describe('a tile on the board is never placed by hand', () => {
     expect(wrapper.find('[data-state="todo"] .column-working').exists()).toBe(false)
     await wrapper.setProps({ items: items.slice(0, 4), filtered: true })
     expect(head().get('.column-count').text()).toBe('4')
-    expect(head().get('.column-working').text()).toBe('Active now 0')
+    expect(head().get('.column-working').text()).toBe('No signal')
     await wrapper.setProps({ live: { [boardId(100)]: { state: 'working' } } })
     expect(head().get('.column-working').text()).toBe('Active now 1')
     await wrapper.setProps({ grouping: 'goal' })
