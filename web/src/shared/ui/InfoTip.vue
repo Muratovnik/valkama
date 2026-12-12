@@ -1,5 +1,11 @@
+<script lang="ts">
+// Hover can linger until after another control is tapped. A document has one reading panel.
+// Interactive dialogs keep their own focus and dismissal rules.
+const reading = new WeakMap<Document, () => void>()
+</script>
+
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
 import { useEventListener } from '@vueuse/core'
 
@@ -56,11 +62,23 @@ function toggle(event?: Event) {
   anchor.value =
     (event?.currentTarget as HTMLElement | null | undefined) ??
     (document.activeElement as HTMLElement | null)
+  const owner = root.value?.ownerDocument
+  if (owner && !props.interactive) {
+    reading.get(owner)?.()
+    reading.set(owner, close)
+  }
   isOpen.value = true
 }
 
+function release() {
+  const owner = root.value?.ownerDocument
+  if (owner && reading.get(owner) === close) reading.delete(owner)
+}
+onBeforeUnmount(release)
+
 /** Closes the panel; focus goes back to the control that opened it when asked. */
 function close(restoreFocus = false) {
+  release()
   isOpen.value = false
   if (restoreFocus) placeFocus(anchor.value)
 }
