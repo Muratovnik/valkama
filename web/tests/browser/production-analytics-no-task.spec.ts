@@ -31,6 +31,14 @@ test('work with no task on the card of tasks is added to the filter from its pan
     .getByRole('button', { name: 'Details of No task' })
   await expect(row.locator('.ranked-label')).toHaveText('No task')
   await expect(row.locator('.ranked-value')).toHaveText(`${hours} · 30%`)
+  const aggregate = row.locator('[data-part="aggregate"]')
+  await expect(aggregate).toBeVisible()
+  await expect(aggregate).toHaveText('Combined total')
+  const task = page.locator('[data-card="work_item"]').getByRole('button', {
+    name: /Details of .*Import the planning documents/u,
+  })
+  await expect(task).toBeVisible()
+  await expect(task.locator('[data-part="aggregate"]')).toHaveCount(0)
 
   await row.click()
   const opened = pageAt({ detail: '{"by":"work_item","value":null}' })

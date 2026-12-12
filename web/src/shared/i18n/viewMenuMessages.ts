@@ -43,6 +43,9 @@ export const viewMenuMessages = {
       groupStage: 'By stage',
       groupProject: 'By project',
       sorting: 'Sort',
+      changeOrder: 'Sort: {order}…',
+      orderField: 'Sort by',
+      closeOrdering: 'Close sorting',
       sortBy: {
         queue: 'Queue order',
         waiting: 'Time in state',
@@ -127,6 +130,9 @@ export const viewMenuMessages = {
       groupStage: 'По этапу',
       groupProject: 'По проекту',
       sorting: 'Сортировка',
+      changeOrder: 'Сортировка: {order}…',
+      orderField: 'Сортировать по',
+      closeOrdering: 'Закрыть сортировку',
       sortBy: {
         queue: 'Порядок очереди',
         waiting: 'Время в состоянии',

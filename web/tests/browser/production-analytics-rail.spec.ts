@@ -209,7 +209,7 @@ for (const [width, height] of [
     await expect(tile.locator('.analytics-rail-count')).toHaveText('3 kinds')
     await expect(tile.locator('[role="img"]')).toHaveAttribute(
       'aria-label',
-      'Shares of Tokens: Input 50%, Output 30%, Cache write, 5 min 20%',
+      'Shares of Newly processed tokens: Input 50%, Output 30%, Cache write, 5 min 20%',
     )
 
     const fit = await page.evaluate(() => {

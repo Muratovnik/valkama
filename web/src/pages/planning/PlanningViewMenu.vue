@@ -12,8 +12,8 @@
  * The board and list can sort by queue position, time in state, last change,
  * filing time or priority. The direction says what comes first. A column of the
  * list sorted from its header is offered too, while it is the order, so the menu
- * always shows the order in force. The graph has none. Every view offers
- * the keyboard shortcut guide.
+ * shows the order in force. One command opens both ordering controls, with
+ * the current order named in the menu. The graph has no ordering command.
  *
  * A saved view keeps the address options and the full filter under a name. Choosing one
  * restores that state. Among equal views the one most recently chosen or saved is checked. Saving
@@ -37,6 +37,8 @@ import SaveViewDialog from '@/features/saved-views/SaveViewDialog.vue'
 import { useSavedViews } from '@/features/saved-views/useSavedViews.ts'
 
 import type { ViewState } from '@/shared/lib/savedViews.ts'
+import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import VMenu from '@/shared/ui/VMenu.vue'
 
@@ -71,6 +73,7 @@ const saved = useSavedViews(
   readsSavedView,
 )
 const naming = ref(false)
+const sorting = ref(false)
 
 const GROUPING_WORDS: Record<ViewGrouping, string> = {
   goal: 'workItem.viewMenu.groupGoal',
@@ -96,36 +99,29 @@ function directionWord(key: ViewSortKey, descending: boolean): string {
   return t(`workItem.viewMenu.${descending ? 'descending' : 'ascending'}.${which}`)
 }
 
-/** The order and its direction, as two choices; none for a view with no order. */
-function sortEntries(sort: ViewSort | null): MenuEntry[] {
-  if (sort === null) return []
-  const keys = MENU_SORTS.has(sort.key) ? SORTS : [...SORTS, sort.key]
+const sortKeys = computed(() => {
+  const key = props.sort?.key
+  return key && !MENU_SORTS.has(key) ? [...SORTS, key] : SORTS
+})
+const orders = computed(() => sortKeys.value.map((key) => ({ value: key, label: sortWord(key) })))
+const directions = computed(() => {
+  const sort = props.sort
+  if (!sort) return []
   const first = firstDirection(sort.key)
-  return [
-    {
-      kind: 'choice',
-      key: 'sort',
-      label: t('workItem.viewMenu.sorting'),
-      value: sort.key,
-      options: keys.map((key) => ({ value: key, label: sortWord(key) })),
-      select: (value: string) => {
-        const key = keys.find((option) => option === value) ?? 'queue'
-        emit('sort', { key, descending: key === sort.key ? sort.descending : firstDirection(key) })
-      },
-    },
-    {
-      kind: 'choice',
-      key: 'direction',
-      label: t('workItem.viewMenu.direction'),
-      value: String(sort.descending),
-      // The end the key reads first leads.
-      options: [first, !first].map((descending) => ({
-        value: String(descending),
-        label: directionWord(sort.key, descending),
-      })),
-      select: (value: string) => emit('sort', { key: sort.key, descending: value === 'true' }),
-    },
-  ]
+  return [first, !first].map((descending) => ({
+    value: String(descending),
+    label: directionWord(sort.key, descending),
+  }))
+})
+
+function chooseOrder(value: string) {
+  const sort = props.sort
+  const key = sortKeys.value.find((option) => option === value)
+  if (sort && key && key !== sort.key) emit('sort', { key, descending: firstDirection(key) })
+}
+
+function chooseDirection(value: string) {
+  if (props.sort) emit('sort', { key: props.sort.key, descending: value === 'true' })
 }
 
 function apply(name: string) {
@@ -174,7 +170,19 @@ const entries = computed<MenuEntry[]>(() => {
               emit('group', props.groupings.find((option) => option === value) ?? 'none'),
           },
         ]),
-    ...sortEntries(props.sort),
+    ...(props.sort
+      ? [
+          {
+            kind: 'action' as const,
+            key: 'sort',
+            label: t('workItem.viewMenu.changeOrder', { order: sortWord(props.sort.key) }),
+            opens: true,
+            select: () => {
+              sorting.value = true
+            },
+          },
+        ]
+      : []),
     ...(names.length
       ? [
           {
@@ -240,6 +248,35 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
       />
     </span>
   </span>
+  <DialogFrame
+    v-if="sort"
+    :open="sorting"
+    :title="t('workItem.viewMenu.sorting')"
+    :close-label="t('workItem.viewMenu.closeOrdering')"
+    :as-form="false"
+    @close="sorting = false"
+  >
+    <div class="view-sort-fields">
+      <div class="view-sort-field">
+        <span>{{ t('workItem.viewMenu.orderField') }}</span>
+        <ChoiceSelect
+          :label="t('workItem.viewMenu.orderField')"
+          :model-value="sort.key"
+          :options="orders"
+          @update:model-value="chooseOrder"
+        />
+      </div>
+      <div class="view-sort-field">
+        <span>{{ t('workItem.viewMenu.direction') }}</span>
+        <ChoiceSelect
+          :label="t('workItem.viewMenu.direction')"
+          :model-value="String(sort.descending)"
+          :options="directions"
+          @update:model-value="chooseDirection"
+        />
+      </div>
+    </div>
+  </DialogFrame>
   <SaveViewDialog
     :open="naming"
     :taken="taken"
@@ -257,6 +294,19 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 
 .view-menu-sign {
   display: none;
+}
+
+.view-sort-fields,
+.view-sort-field {
+  display: grid;
+}
+
+.view-sort-fields {
+  gap: var(--space-4);
+}
+
+.view-sort-field {
+  gap: var(--space-label-value);
 }
 
 @container workspace (width <= 624px) {

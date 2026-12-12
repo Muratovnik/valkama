@@ -27,6 +27,7 @@ import type { LineChange, SpendingLine, Spent } from '@/pages/analytics/utils/us
 import {
   isSeveral,
   sessionPlace,
+  usageCodeLabel,
   valueDetails,
   valueKind,
 } from '@/pages/analytics/utils/usageValues.ts'
@@ -312,7 +313,7 @@ export function useSpendingWords() {
       const said = seatLabel(value.id, value.weekly_reset ?? null)
       return value.shared ? `${said} · ${t('analytics.values.seat.shared')}` : said
     }
-    return value.id
+    return usageCodeLabel(name, value.id, t)
   }
 
   /** A value's name from its id alone, where no read is in hand; null where a read names it. */

@@ -144,6 +144,7 @@ for (const locale of ['en', 'ru'] as const)
   }) => {
     const words = WORDS[locale]
     await seed(page, locale, 1280)
+    await page.setViewportSize({ width: 1280, height: 720 })
     await openSpace(page, spaceRef, { group: 'goal' })
     await expect(page.locator('.board-lane').first()).toBeVisible()
     // The state a view keeps: the board grouped, and narrowed to a word.
@@ -168,6 +169,9 @@ for (const locale of ['en', 'ru'] as const)
       'aria-checked',
       'true',
     )
+    await expect
+      .poll(() => page.getByRole('menu').evaluate((menu) => menu.scrollHeight - menu.clientHeight))
+      .toBeLessThanOrEqual(1)
     await page.keyboard.press('Escape')
 
     await page.reload()

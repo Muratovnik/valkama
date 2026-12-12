@@ -1,7 +1,7 @@
 /**
  * The pauses answer as the section's tables: for one wait, a table per environment — the client,
  * the role, the model and the sign-in — with a line per bucket of the answer its requests fell
- * in, in the answer's order, and a line of their sum. A bucket none of its requests fell in has no
+ * in, by increasing pause duration, and a line of their sum. A bucket none of its requests fell in has no
  * line: an environment of a few requests had most of its lines empty, and the section ran to four
  * thousand pixels of them. The sum's shares are of the sum's tokens, as each line's are of its own; a share with no tokens
  * is null.
@@ -80,6 +80,7 @@ function figuresOf(rows: readonly PauseRow[], backgroundKnown: boolean): PauseFi
 
 /** The tables of one wait, an environment each, in the answer's order; none without a request. */
 export function pauseTables(pauses: Pauses, wait: PauseWait): PauseTable[] {
+  const buckets = [...pauses.buckets].sort((left, right) => left.from_seconds - right.from_seconds)
   const grouped = new Map<string, PauseRow[]>()
   for (const row of pauses.rows) {
     if (row.wait !== wait) continue
@@ -96,7 +97,7 @@ export function pauseTables(pauses: Pauses, wait: PauseWait): PauseTable[] {
       model: first.model,
       auth: first.auth,
       backgroundKnown,
-      lines: pauses.buckets.flatMap(({ key: bucket }) => {
+      lines: buckets.flatMap(({ key: bucket }) => {
         const inBucket = rows.filter((row) => row.bucket === bucket)
         return inBucket.length ? [{ bucket, figures: figuresOf(inBucket, backgroundKnown) }] : []
       }),

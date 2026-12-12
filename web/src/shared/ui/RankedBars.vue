@@ -108,6 +108,7 @@ const ids = useId()
 const valueId = (row: PlacedRow) => markPartId(ids, row.key, 'value')
 /** The id of a row's name, which describes the row too where its action says a part of it. */
 const labelId = (row: PlacedRow) => markPartId(ids, row.key, 'label')
+const captionId = (row: PlacedRow) => markPartId(ids, row.key, 'caption')
 
 /**
  * A row that acts is named by what it does, or by its name, and described by its value; one
@@ -116,6 +117,7 @@ const labelId = (row: PlacedRow) => markPartId(ids, row.key, 'label')
 function lineAttrs(row: PlacedRow) {
   if (!row.href && !row.actionable) return {}
   const describedBy = row.action && row.actsOnPart ? [labelId(row), valueId(row)] : [valueId(row)]
+  if (row.caption) describedBy.push(captionId(row))
   return {
     'href': row.href,
     'type': row.href ? undefined : 'button',
@@ -223,6 +225,14 @@ function pressAside(row: PlacedRow, event: MouseEvent) {
               class="ranked-value"
               >{{ row.valueText }}</span
             >
+            <span
+              v-if="row.caption"
+              :id="captionId(row)"
+              class="ranked-caption"
+              data-part="aggregate"
+            >
+              {{ row.caption }}
+            </span>
           </component>
         </li>
       </component>
@@ -343,6 +353,12 @@ function pressAside(row: PlacedRow, event: MouseEvent) {
   font-variant-numeric: tabular-nums;
   text-align: end;
   white-space: nowrap;
+}
+
+.ranked-caption {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 /* A narrow container gives the name its own line over the bar and the value. */

@@ -13,6 +13,7 @@ import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 
 export const SESSION = '6f1c2a8e-0000-4000-8000-000000000001'
 export const FOLDER_LINK = 'vscode://file/C:/work/example-project'
@@ -70,12 +71,17 @@ export function answerPlans(...bodies: unknown[]) {
   return reads
 }
 
-export function mountAction(props: Record<string, unknown>, locale: 'en' | 'ru' = 'en') {
+export function mountAction(
+  props: Record<string, unknown>,
+  locale: 'en' | 'ru' = 'en',
+  withTranscript = false,
+) {
   const i18n = createAppI18n(locale)
   const render = () => h(OpenAction, { session: SESSION, name: NAME, ...props })
   const Host = defineComponent({
     setup() {
       provideOpenNotice(say)
+      if (withTranscript) provideTranscriptOpening(vi.fn(), () => 'Open session')
       return render
     },
   })

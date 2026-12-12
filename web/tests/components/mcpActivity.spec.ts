@@ -115,6 +115,14 @@ describe('MCP activity', () => {
         expect(part.text()).toContain(messages[locale].mcpActivity.noSession)
         expect(part.text()).toContain(messages[locale].mcpActivity.noItem)
         expect(part.text()).toContain(messages[locale].mcpActivity.noUsage)
+        const [observed, unattributed] = part.findAll('tr.mcp-pair')
+        expect(observed.get('[data-activity-field="session"]').text()).toBe('fiction-sessi')
+        expect(observed.get('[data-activity-field="item"]').text()).toBe('DEMO-4')
+        expect(observed.get('[data-activity-field="client"]').text()).toBe('MCP')
+        expect(observed.get('[data-activity-field="last"] time').attributes('datetime')).toBe(at)
+        expect(unattributed.get('[data-activity-field="item"]').text()).toBe(
+          messages[locale].mcpActivity.noItem,
+        )
         const help = part.get('button[aria-controls]')
         const tip = () => document.querySelector('[role="tooltip"]')
         expect(part.text()).not.toContain(messages[locale].mcpActivity.tunnelNote)

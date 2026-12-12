@@ -291,6 +291,7 @@ const ICONS: Record<string, Component> = {
   'session-working': WORKING_RING,
   'session-asks': CircleQuestionMark,
   'session-waiting': CircleCheck,
+  'session-idle': Clock,
   'session-held': CirclePause,
   'session-quiet': CircleDashed,
   'session-registered': CircleDot,

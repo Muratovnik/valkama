@@ -252,8 +252,9 @@ const placeOptions = computed(() =>
 
 <style scoped>
 .settings-participation {
-  /* The scope, preset and launch place share the wider control track with the shorter choices. */
-  --settings-row-columns: minmax(0, 2fr) minmax(0, 3fr);
+  /* The four Russian preset names need more than three fifths of the row at 1280px.
+     Give every control the same wider track, including the scope and launch choices. */
+  --settings-row-columns: minmax(0, 1fr) minmax(0, 2fr);
 
   width: 100%;
   min-width: 0;

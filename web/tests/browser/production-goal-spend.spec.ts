@@ -38,7 +38,7 @@ const WORDS = {
   en: {
     goal: [`Spent 2${NB}h · 30K tokens`, `Including cancelled 4${NB}h · 50K tokens`],
     stage: [`Spent 1${NB}h · 10K tokens`],
-    sessions: 'Sessions',
+    sessions: 'Sessions in this item and its contents',
     timeline: 'Timeline',
     quota: 'Weekly quota',
     breakdown: 'Usage breakdown',
@@ -50,7 +50,7 @@ const WORDS = {
       `С отменёнными 4${NB}ч · 50${NB}тыс. токенов`,
     ],
     stage: [`Потрачено 1${NB}ч · 10${NB}тыс. токенов`],
-    sessions: 'Сессии',
+    sessions: 'Сессии задачи и её дочерних задач',
     timeline: 'Шкала',
     quota: 'Недельная квота',
     breakdown: 'Разбивка расходов',
@@ -214,7 +214,10 @@ for (const size of SIZES) {
       await drawer.getByRole('button', { name: words.breakdown }).click()
       await expect(drawer.getByText(words.quota, { exact: true })).toBeVisible()
       await expect(drawer.locator('[data-week] [data-part="percent"]')).toHaveText(words.percent)
-      await expect(drawer.locator('.work-usage-figures')).toContainText(`${words.sessions} 3`)
+      const sessionTotal = drawer.locator('.work-usage-figure')
+      await expect(sessionTotal).toContainText(`${words.sessions} 3`)
+      await expect(sessionTotal.locator('.work-usage-value')).toHaveText('3')
+      await expect(sessionTotal.locator('.work-usage-value')).toBeVisible()
       const parts = await shortfalls(page, '.drawer [data-week] > span')
       expect(parts).toHaveLength(3)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])

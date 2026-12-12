@@ -315,7 +315,7 @@ for (const { locale, words } of [
     locale: 'en-US',
     words: {
       held: '1 more held by a session',
-      long: '1 more waiting for hours',
+      long: '4 h+ · 1 without detected activity',
       quiet: '1 more silent for over a day',
       pinned: 'Pinned',
       elsewhere: 'Sessions outside any space',
@@ -325,7 +325,7 @@ for (const { locale, words } of [
     locale: 'ru-RU',
     words: {
       held: 'ещё 1\u{A0}у сессии',
-      long: 'ещё 1\u{A0}давно ждёт',
+      long: '4 ч+ · 1 без признаков работы',
       quiet: 'ещё 1\u{A0}молчит больше суток',
       pinned: 'Закреплённые',
       elsewhere: 'Сессии вне пространств',

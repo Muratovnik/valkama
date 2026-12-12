@@ -234,6 +234,20 @@ const seat = (tail: string, weekly_reset: string | null, shared = false) => ({
 })
 const UUID = 'a1a1a1a1-2222-4333-8444-555566667777'
 
+it.each([
+  ['en', 'Implementation run (build)', 'Very high effort (xhigh)', 'Unknown'],
+  ['ru', 'Запуск на реализацию (build)', 'Очень высокое усилие (xhigh)', 'Неизвестно'],
+] as const)(
+  'explains launch and effort codes in %s while preserving other values',
+  (locale, launch, effort, unknown) => {
+    const words = wordsIn(locale)
+    expect(words.valueLabel('launch_class', { id: 'build', unknown: false })).toBe(launch)
+    expect(words.valueLabel('effort', { id: 'xhigh', unknown: false })).toBe(effort)
+    expect(words.valueLabel('launch_class', { id: 'custom', unknown: false })).toBe('custom')
+    expect(words.valueLabel('effort', { id: null, unknown: true })).toBe(unknown)
+  },
+)
+
 it('explains the unassigned total separately from unknown, deleted and specific tasks', () => {
   const words = wordsIn('en')
   const empty = { id: null, unknown: false }

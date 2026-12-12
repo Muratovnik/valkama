@@ -207,11 +207,12 @@ const marks = computed(() =>
   openMarks(t, view.value, client.value).filter((mark) => !ownTurn.value || mark.key !== 'live'),
 )
 /** What a press does, and under it what the signs beside the name say, for the keyboard too. */
-const tooltip = computed(() =>
-  copies.value
+const tooltip = computed(() => {
+  const detail = copies.value
     ? { text: t('open.action.copy'), note: '' }
-    : openTip(t, view.value, { action: props.action, client: client.value }),
-)
+    : openTip(t, view.value, { action: props.action, client: client.value })
+  return { ...detail, words: props.destination ? undefined : caption.value }
+})
 /** Where it opens or why it does not, as the words a session that cannot be opened says. */
 const markWords = computed(() => openWords(t, view.value))
 
@@ -249,7 +250,7 @@ watch(
   >
     <VButton
       v-if="view.pressable"
-      v-tooltip.detail="{ ...tooltip, words: name }"
+      v-tooltip.detail="tooltip"
       class="open-action"
       :icon="destination"
       :data-header-inline="inlineHeader"

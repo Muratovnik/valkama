@@ -44,21 +44,22 @@ export function useGoalSpendWords(withTokenUnit = false) {
   const span = (seconds: number) => spanWords(seconds * 1000, spanWordsOf(t))
 
   /** Time and tokens of a spend, joined; empty where nothing was counted. */
-  function amount(seconds: number, tokens: UsageTokens): string {
+  function amount(seconds: number, tokens: UsageTokens, exactTokens = false): string {
     const anew = tokensAnew(tokens) ?? 0
-    const value = anew ? compact(anew) : ''
-    const tokenForms = anew >= 1000 ? 5 : anew
-    const tokensWord =
-      value && withTokenUnit ? t('volumes.goals.tokensUnit', { value }, tokenForms) : value
-    return [seconds > 0 ? span(seconds) : '', tokensWord].filter(Boolean).join(PARTS)
+    const time = seconds > 0 ? span(seconds) : ''
+    if (!anew) return time
+    const value = exactTokens ? new Intl.NumberFormat(locale.value).format(anew) : compact(anew)
+    const tokenForms = anew >= 1000 && !exactTokens ? 5 : anew
+    const tokensWord = withTokenUnit ? t('volumes.goals.tokensUnit', { value }, tokenForms) : value
+    return [time, tokensWord].filter(Boolean).join(PARTS)
   }
 
   /**
    * What a goal spent. `measured` is false where no usage was ever counted to a card, which the
    * Volumes read says; a read that does not say it counts on the goal's own `partly_measured`.
    */
-  function spent(line: GoalSpent, measured = true): Figure {
-    const said = amount(line.agent_seconds, line.tokens)
+  function spent(line: GoalSpent, measured = true, exactTokens = false): Figure {
+    const said = amount(line.agent_seconds, line.tokens, exactTokens)
     if (!measured) return { text: UNKNOWN, hint: t('volumes.goals.neverMeasured') }
     const partly = line.partly_measured
     if (!said && partly > 0) return { text: UNKNOWN, hint: t('volumes.goals.spentUnknown') }
@@ -76,13 +77,26 @@ export function useGoalSpendWords(withTokenUnit = false) {
     spent: GoalSpent
     spent_with_cancelled: GoalSpent
   }) {
-    const figures = [{ key: 'spent', label: t('volumes.goals.spent'), figure: spent(base) }]
+    const baseTokens = tokensAnew(base.tokens)
+    const allTokens = tokensAnew(all.tokens)
+    const exactTokens =
+      baseTokens !== null &&
+      allTokens !== null &&
+      baseTokens !== allTokens &&
+      compact(baseTokens) === compact(allTokens)
+    const figures = [
+      { key: 'spent', label: t('volumes.goals.spent'), figure: spent(base, true, exactTokens) },
+    ]
     if (
       base.agent_seconds !== all.agent_seconds ||
       base.partly_measured !== all.partly_measured ||
-      tokensAnew(base.tokens) !== tokensAnew(all.tokens)
+      baseTokens !== allTokens
     ) {
-      figures.push({ key: 'spent-all', label: t('volumes.goals.spentAll'), figure: spent(all) })
+      figures.push({
+        key: 'spent-all',
+        label: t('volumes.goals.spentAll'),
+        figure: spent(all, true, exactTokens),
+      })
     }
     return figures
   }

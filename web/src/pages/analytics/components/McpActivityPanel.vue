@@ -297,7 +297,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
               :label="t('mcpActivity.activity')"
               :words="{ empty: t('mcpActivity.empty') }"
             >
-              <thead>
+              <thead class="mcp-pairs-head">
                 <tr>
                   <th
                     v-for="col in [
@@ -318,21 +318,36 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <!-- The compact layout changes the row group's and rows' display. Explicit roles preserve their table semantics and the cells' associations. -->
+              <!-- eslint-disable vuejs-accessibility/no-redundant-roles -->
+              <tbody
+                class="mcp-pairs-body"
+                role="rowgroup"
+              >
                 <tr
                   v-for="row in data.rows"
                   :key="keyOf(row)"
+                  class="mcp-pair"
+                  role="row"
                 >
                   <th
                     scope="row"
-                    class="chart-cell chart-name"
+                    class="chart-cell chart-name mcp-pair-cell"
+                    data-activity-field="session"
+                    role="rowheader"
+                    :data-label="t('mcpActivity.session')"
                   >
                     <SessionStart
                       v-if="row.session_id"
                       :session="row.session_id"
                     /><template v-else>{{ t('mcpActivity.noSession') }}</template>
                   </th>
-                  <td class="chart-cell">
+                  <td
+                    class="chart-cell mcp-pair-cell"
+                    data-activity-field="item"
+                    role="cell"
+                    :data-label="t('mcpActivity.item')"
+                  >
                     <RichInlines
                       v-if="row.work_item_id && row.reference"
                       :nodes="[
@@ -344,23 +359,46 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                       ]"
                     /><template v-else>{{ missingTask(row) }}</template>
                   </td>
-                  <td class="chart-cell">{{ row.client || t('mcpActivity.unknown') }}</td>
                   <td
-                    class="chart-cell"
+                    class="chart-cell mcp-pair-cell"
+                    data-activity-field="client"
+                    role="cell"
+                    :data-label="t('mcpActivity.client')"
+                  >
+                    {{ row.client || t('mcpActivity.unknown') }}
+                  </td>
+                  <td
+                    class="chart-cell mcp-pair-cell"
+                    data-activity-field="writes"
+                    role="cell"
                     data-numeric="true"
+                    :data-label="t('mcpActivity.writes')"
                   >
                     {{ n(row.writes) }}
                   </td>
                   <td
-                    class="chart-cell"
+                    class="chart-cell mcp-pair-cell"
+                    data-activity-field="tunnel"
+                    role="cell"
                     data-numeric="true"
+                    :data-label="t('mcpActivity.tunnel')"
                   >
                     {{ n(row.tunnel_writes) }}
                   </td>
-                  <td class="chart-cell">
+                  <td
+                    class="chart-cell mcp-pair-cell"
+                    data-activity-field="coverage"
+                    role="cell"
+                    :data-label="t('mcpActivity.coverage')"
+                  >
                     {{ measurement(row) }}
                   </td>
-                  <td class="chart-cell">
+                  <td
+                    class="chart-cell mcp-pair-cell mcp-pair-last"
+                    data-activity-field="last"
+                    role="cell"
+                    :data-label="t('mcpActivity.last')"
+                  >
                     <time
                       v-if="row.last_at"
                       :datetime="row.last_at"
@@ -370,6 +408,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                   </td>
                 </tr>
               </tbody>
+              <!-- eslint-enable vuejs-accessibility/no-redundant-roles -->
             </ChartTable>
             <p
               v-if="data.truncated"
@@ -393,6 +432,53 @@ defineExpose({ choices: computed(() => data.value?.choices) })
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   min-width: 0;
+}
+
+.mcp-report {
+  container-type: inline-size;
+}
+
+/* The same table reads in two columns per pair when the full columns would separate its links. */
+@container (width < 44rem) {
+  .mcp-pairs-head {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .mcp-pairs-body {
+    display: block;
+  }
+
+  .mcp-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+    padding-block: var(--space-3);
+
+    & > .mcp-pair-cell {
+      position: static;
+      min-inline-size: 0;
+      padding: 0;
+      text-align: start;
+      overflow-wrap: anywhere;
+      white-space: normal;
+
+      &::before {
+        content: attr(data-label) / '';
+        display: block;
+        color: var(--color-text-muted);
+        font: var(--font-detail);
+      }
+    }
+  }
+
+  .mcp-pair-last {
+    grid-area: 2 / 2;
+  }
 }
 
 .mcp-filter-note {

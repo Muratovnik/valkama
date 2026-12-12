@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Quota, QuotaAccount, QuotaShareWindow } from '@/shared/api/analyticsApi.ts'
 
 import { serveUsage } from '../fixtures/analytics.ts'
-import { quotaAnswer, quotaAt, share } from '../fixtures/quota.ts'
+import { quotaAnswer, quotaAt, share, workName } from '../fixtures/quota.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 import { says } from '../support/quotaPanel.ts'
 
@@ -64,9 +64,9 @@ function quotaWith(work: QuotaShareWindow[]): Quota {
   return { ...quota, accounts: [{ ...first, windows: work }, night] }
 }
 
-async function open(quota: Quota, by?: string) {
+async function open(quota: Quota, by?: string, locale: 'en' | 'ru' = 'en') {
   stubAnalyticsReads(usage, () => quotaAnswer(quota))
-  return mountAnalytics(by ? { routeState: { by } } : {})
+  return mountAnalytics(by ? { routeState: { by } } : {}, locale)
 }
 
 const NOTE = '[data-note="no-five-hours"]'
@@ -83,7 +83,11 @@ describe('the five hours of an account in use with no five-hour window', () => {
   it('say on the tile and over the section that the current account has none', async () => {
     const quota = quotaWith([week(2 * MINUTE)])
     const page = await open(quota)
-    expect(says(page, 'quota_five_hour')).toEqual({ lead: 'Work', aside: '', count: 'no window' })
+    expect(says(page, 'quota_five_hour')).toEqual({
+      lead: 'Account Work',
+      aside: '',
+      count: 'no window',
+    })
     // The week is not touched: it names the window nearest its limit as before.
     expect(says(page, 'quota_week').lead).not.toContain('five-hour')
     page.unmount()
@@ -103,6 +107,26 @@ describe('the five hours of an account in use with no five-hour window', () => {
     const weekPanel = await open(quota, 'quota_week')
     expect(weekPanel.findAll(NOTE)).toHaveLength(0)
   })
+
+  it.each([
+    { locale: 'en', account: 'Account', count: 'no window' },
+    { locale: 'ru', account: 'Аккаунт', count: 'нет окна' },
+  ] as const)(
+    'labels an unnamed account with no five-hour window in $locale',
+    async ({ locale, account, count }) => {
+      const quota = quotaWith([week(2 * MINUTE)])
+      const current = quota.accounts[0]
+      if (!current) throw new Error('missing account in use')
+      current.name = null
+      const page = await open(quota, undefined, locale)
+      expect(says(page, 'quota_five_hour')).toEqual({
+        lead: `${account} ${workName(locale)}`,
+        aside: '',
+        count,
+      })
+      page.unmount()
+    },
+  )
 
   it('name the five hours of the account in use where they stand, as before', async () => {
     const quota = quotaWith([fiveHours(2 * MINUTE, 2 * HOUR), week(2 * MINUTE)])
@@ -128,6 +152,10 @@ describe('the five hours of an account in use with no five-hour window', () => {
     // Five hours read five days ago, before the week that started four days ago.
     const quota = quotaWith([fiveHours(5 * DAY, -5 * DAY + 5 * HOUR), week(2 * MINUTE)])
     const page = await open(quota)
-    expect(says(page, 'quota_five_hour')).toEqual({ lead: 'Work', aside: '', count: 'no window' })
+    expect(says(page, 'quota_five_hour')).toEqual({
+      lead: 'Account Work',
+      aside: '',
+      count: 'no window',
+    })
   })
 })

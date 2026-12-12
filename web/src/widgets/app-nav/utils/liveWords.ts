@@ -15,12 +15,15 @@
  */
 import type { ItemEntry, LiveEntry, SessionEntry } from '@/widgets/app-nav/utils/liveList.ts'
 
+import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import type { LiveState, WaitReason } from '@/shared/api/liveWorkModel.ts'
 import { liveSign, noticeTimeFormat } from '@/shared/lib/liveSign.ts'
+import type { LiveSign } from '@/shared/lib/liveSign.ts'
 import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 
 /** The catalog's words through a component's own `t` and `d`, handed in so this stays pure. */
 export interface Words {
+  turns?: TurnReads
   d: (value: Date, format: Record<string, string>) => string
   /** The item's workflow state as the owner names it (`useStateName`). */
   stateName: (row: ItemEntry['row']) => string
@@ -46,9 +49,22 @@ interface Live {
 
 const liveOf = (entry: LiveEntry): Live => (entry.kind === 'item' ? entry.row : entry.session)
 
-/** What a session on view is doing, in one word: working, asking or waiting. */
-function doing(t: Words['t'], live: Live): string {
+type TurnReads = Readonly<Record<string, SessionTurn>> | undefined
+type RowStatus = LiveSign | 'turnComplete'
+
+/** A completed turn is confirmed by the matching session's own turn and timestamp. */
+export function rowStatus(entry: LiveEntry, turns: TurnReads): RowStatus | null {
+  const live = liveOf(entry)
   const sign = liveSign(live.state, live.asks)
+  if (sign !== 'waiting') return sign
+  const session = entry.kind === 'item' ? entry.row.executor?.session : entry.session.session
+  const turn = session ? turns?.[session] : undefined
+  return turn?.state === 'waiting' && !turn.wait_reason && turn.since === live.since
+    ? 'turnComplete'
+    : sign
+}
+
+function doing(t: Words['t'], live: Live, sign: RowStatus | null): string {
   if (sign === 'asks' && live.wait_reason) return t(`liveWork.waitReason.${live.wait_reason}`)
   return sign === null ? '' : t(`liveWork.doing.${sign}`)
 }
@@ -64,12 +80,19 @@ function context(entry: LiveEntry): string {
  * keeps its last state only to keep its place while it fades; its line says that the work
  * ended, as its hint does, and never a state or a time that no longer runs.
  */
-export function secondLine(t: Words['t'], entry: LiveEntry, now: number): string {
+export function secondLine(
+  t: Words['t'],
+  entry: LiveEntry,
+  now: number,
+  turns?: TurnReads,
+): string {
   const live = liveOf(entry)
+  const sign = rowStatus(entry, turns)
+  const separator = sign === 'turnComplete' ? ' · ' : ' '
   const state =
     entry.kind === 'item' && entry.row.fading
       ? t('liveWork.ended')
-      : [doing(t, live), spanSince(t, live.since, now)].filter(Boolean).join(' ')
+      : [doing(t, live, sign), spanSince(t, live.since, now)].filter(Boolean).join(separator)
   return [state, context(entry)].filter(Boolean).join(' · ')
 }
 
@@ -123,9 +146,10 @@ function stateSentence(words: Words, entry: LiveEntry, now: number): string {
   if (standing !== null) return standing
   const { t } = words
   const live = liveOf(entry)
-  const sign = liveSign(live.state, live.asks)
+  const sign = rowStatus(entry, words.turns)
   const span = spanSince(t, live.since, now)
-  const label = doing(t, live)
+  const label = doing(t, live, sign)
+  if (sign === 'turnComplete' && span) return t('liveWork.turnCompletedAgo', { span })
   const state = span ? t('liveWork.during', { state: label, span }) : label
   if (sign === 'asks' && live.wait_reason && live.since) {
     const time = words.d(new Date(live.since), noticeTimeFormat)
@@ -150,7 +174,9 @@ function stateLine(words: Words, entry: LiveEntry, now: number): string {
   const standing = standingWords(words, entry)
   if (standing !== null) return standing
   const live = liveOf(entry)
-  return [doing(t, live), spanSince(t, live.since, now)].filter(Boolean).join(' · ')
+  return [doing(t, live, rowStatus(entry, words.turns)), spanSince(t, live.since, now)]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** How many agents are on a row, in words; none for a row the frame dropped. */
@@ -186,4 +212,17 @@ export function rowSentence(words: Words, entry: LiveEntry, now: number): string
     .filter(Boolean)
     .join(', ')
   return state ? `${subject(words, entry)}: ${state}` : subject(words, entry)
+}
+
+/** A single fold keeps its place and explains why its rows have been quiet for hours. */
+export function longFoldLabel(t: Words['t'], entries: readonly LiveEntry[], turns: TurnReads) {
+  const counts = { asks: 0, turnComplete: 0, waiting: 0 }
+  for (const entry of entries) {
+    const status = rowStatus(entry, turns)
+    if (status === 'asks' || status === 'turnComplete' || status === 'waiting') counts[status] += 1
+  }
+  const named = Object.entries(counts).flatMap(([status, count]) =>
+    count ? [t(`liveWork.long.${status}`, { count }, count)] : [],
+  )
+  return t('liveWork.longMore', { groups: named.join(' · ') })
 }

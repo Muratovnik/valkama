@@ -36,13 +36,17 @@ export function useRankedLines(options: {
 
   const rows = computed<RankedRow[]>(() =>
     options.lines().map((line) => {
-      const label = words.lineLabel(options.by(), line)
+      const by = options.by()
+      const label = words.lineLabel(by, line)
+      const splitTask = line.second?.dimension === 'work_item' ? line.second.value : null
+      const task = by === 'work_item' ? line.value : splitTask
       return {
         key: line.key,
         label,
         labelEnd: words.lineEnd(line),
-        labelRuns: words.lineRuns(options.by(), line),
-        detail: words.valueDetail(options.by(), line.value),
+        labelRuns: words.lineRuns(by, line),
+        detail: words.valueDetail(by, line.value),
+        caption: words.valueDetail('work_item', task),
         value: measureOf(options.measure(), line.spent) ?? 0,
         valueText: words.lineFigure(options.measure(), line.spent),
         ...options.more?.(line),

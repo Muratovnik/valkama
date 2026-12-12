@@ -63,11 +63,17 @@ const searchSchema = strictObject({
   query: z.string().max(200),
   limit: z.number().int().min(1).max(100),
   has_more: z.boolean(),
+  next_cursor: z.string().min(1).max(67).nullable().optional(),
   items: z.array(resultSchema).max(100),
   coverage: z.array(planningCoverageSchema),
-}).refine((result) => result.items.length <= result.limit, {
-  message: 'Search result exceeds its requested limit',
 })
+  .refine((result) => result.items.length <= result.limit, {
+    message: 'Search result exceeds its requested limit',
+  })
+  .refine(
+    ({ has_more, next_cursor }) => next_cursor === undefined || has_more === (next_cursor !== null),
+    { message: 'Search continuation does not match the page' },
+  )
 
 export type GlobalPlanningSearch = z.infer<typeof searchSchema>
 
@@ -95,8 +101,10 @@ export async function searchGlobalPlanningWorkItems(
   query: string,
   signal: AbortSignal,
   limit = 50,
+  after?: string,
 ): Promise<GlobalPlanningSearch> {
   const parameters = new URLSearchParams({ q: query, limit: String(limit) })
+  if (after !== undefined) parameters.set('after', after)
   const { response, payload } = await readJsonResponse(
     `/api/modules/planning/search?${parameters}`,
     {
@@ -106,6 +114,11 @@ export async function searchGlobalPlanningWorkItems(
   signal.throwIfAborted()
   if (!response.ok) throw refusal(response, payload)
   const result = validateGlobalPlanningSearch(payload)
-  if (result.query !== query || result.limit !== limit) throw new Error('Search response mismatch')
+  if (
+    result.query !== query ||
+    result.limit !== limit ||
+    (after !== undefined && result.next_cursor === after)
+  )
+    throw new Error('Search response mismatch')
   return result
 }

@@ -41,6 +41,7 @@ test('root keyboard finder opens the exact attached result with partial coverage
         query: 'MAIN-264',
         limit: 50,
         has_more: true,
+        next_cursor: 'test-next-page',
         items: [
           {
             target: {
