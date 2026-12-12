@@ -147,12 +147,18 @@ const cells = computed(() => {
 })
 
 /** What each column holds across the lanes drawn, for the header that names it. */
-const stateCounts = computed(() => {
-  const counts = new Map<string, number>()
-  for (const lane of props.lanes)
-    for (const { state } of lane.items)
-      if (state) counts.set(state.state_id, (counts.get(state.state_id) ?? 0) + 1)
-  return counts
+const stateItems = computed(() => {
+  const items = new Map<string, WorkItemBrief[]>()
+  for (const lane of props.lanes) {
+    for (const item of lane.items) {
+      if (!item.state) continue
+      const id = item.state.state_id
+      const column = items.get(id)
+      if (column) column.push(item)
+      else items.set(id, [item])
+    }
+  }
+  return items
 })
 
 function isFolded(lane: BoardLane): boolean {
@@ -244,7 +250,8 @@ function laneGroup(lane: BoardLane): string {
     >
       <WorkItemLanesHead
         :states="props.states"
-        :counts="stateCounts"
+        :items="stateItems"
+        :live="props.live"
         :foldable="props.foldable"
         :folded="props.folded"
         @fold="emit('fold', $event)"

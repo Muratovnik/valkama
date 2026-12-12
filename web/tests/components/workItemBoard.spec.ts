@@ -189,6 +189,34 @@ describe('a tile on the board is never placed by hand', () => {
     expect(wrapper.findAll('[data-state="backlog"] li[data-reference]')).toHaveLength(30)
     expect(wrapper.get('[data-state="backlog"] .column-count').text()).toBe('35')
   })
+
+  it('counts current work among the matching cards, including the ones beyond the first page', async () => {
+    const same = { claim_ref: 'codex (session same)', claim_state: 'live' } as const
+    const items = Array.from({ length: 35 }, (_, at) => boardItem(100 + at, 'dev', same))
+    const wrapper = board({
+      items,
+      spaceItems: items,
+      live: {
+        [boardId(100)]: { state: 'held' },
+        [boardId(101)]: { state: 'waiting', long: true, asks: false },
+        [boardId(102)]: { state: 'quiet', quiet_since: '2026-11-01T10:00:00Z' },
+        [boardId(103)]: { state: 'waiting', long: false, asks: true },
+        [boardId(134)]: { state: 'working' },
+        [boardId(999)]: { state: 'working' },
+      },
+    })
+    const head = () => wrapper.get('[data-state="dev"] .column-head')
+    expect(head().get('.column-count').text()).toBe('35')
+    expect(head().get('.column-working').text()).toBe('Active now 1')
+    expect(wrapper.find('[data-state="todo"] .column-working').exists()).toBe(false)
+    await wrapper.setProps({ items: items.slice(0, 4), filtered: true })
+    expect(head().get('.column-count').text()).toBe('4')
+    expect(head().get('.column-working').text()).toBe('Active now 0')
+    await wrapper.setProps({ live: { [boardId(100)]: { state: 'working' } } })
+    expect(head().get('.column-working').text()).toBe('Active now 1')
+    await wrapper.setProps({ grouping: 'goal' })
+    expect(wrapper.get('.lanes-state .column-working').text()).toBe('Active now 1')
+  })
 })
 
 const stops = (wrapper: ReturnType<typeof board>) =>

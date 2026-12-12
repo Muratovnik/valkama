@@ -25,6 +25,7 @@ export interface Executor {
   client: SessionFamily
   session: SessionDoing | null
   stale: boolean
+  quiet?: boolean
   waitReason?: WaitReason
 }
 
@@ -50,6 +51,7 @@ export function executorOf(item: Claim, live: LiveWork | null | undefined): Exec
         client: sessionFamilyOf(actorName(holder)),
         session,
         stale,
+        ...(doing === 'quiet' ? { quiet: true } : {}),
         ...(session === 'asks' && live?.state === 'waiting' && live.wait_reason
           ? { waitReason: live.wait_reason }
           : {}),
@@ -80,6 +82,7 @@ export function holderGlyph(holder: string, executor: Executor | null): IconName
 /** The words after the holder's name on a tile, by the executor's state. */
 export function executorWords(executor: Executor | null): string {
   if (executor?.stale) return 'workItem.facet.heldStale'
+  if (executor?.quiet) return 'workItem.facet.heldQuiet'
   if (executor?.session === 'asks' && executor.waitReason)
     return `workItem.facet.waitReason.${executor.waitReason}`
   if (executor?.session) return EXECUTOR_WORDS[executor.session]

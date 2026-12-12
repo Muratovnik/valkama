@@ -23,6 +23,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useIntersectionObserver } from '@vueuse/core'
 
+import ColumnActivity from '@/widgets/work-item-views/components/ColumnActivity.vue'
 import WorkItemStack from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
@@ -99,6 +100,11 @@ useIntersectionObserver(
         <span class="visually-hidden">{{ name }}</span>
       </h2>
       <span class="column-count">{{ props.items.length }}</span>
+      <ColumnActivity
+        v-if="props.state.category === 'active' && props.items.length"
+        :items="props.items"
+        :live="props.live"
+      />
       <VButton
         v-if="props.foldable"
         v-tooltip.name="foldLabel"
@@ -189,6 +195,7 @@ useIntersectionObserver(
   }
 
   .column-name {
+    min-width: 0;
     margin: 0;
   }
 

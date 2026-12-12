@@ -7,9 +7,11 @@ import { useI18n } from 'vue-i18n'
  * their own. A column that folds offers it after its count, and a folded one stands here
  * as its narrow strip (`WorkItemColumnFold`), its chevron and its count.
  */
+import ColumnActivity from '@/widgets/work-item-views/components/ColumnActivity.vue'
 import WorkItemColumnFold from '@/widgets/work-item-views/components/WorkItemColumnFold.vue'
 
-import type { WorkflowState } from '@/shared/api/planningModel.ts'
+import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
+import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -17,11 +19,12 @@ import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
-  /** What each state's column holds across the lanes drawn, by state id. */
-  counts: ReadonlyMap<string, number>
   /** The states whose column folds, and those folded now, by state id. */
   foldable: ReadonlySet<string>
   folded: ReadonlySet<string>
+  /** What each state's column holds across the lanes drawn, by state id. */
+  items: ReadonlyMap<string, WorkItemBrief[]>
+  live: Readonly<Record<string, LiveWork>>
   states: WorkflowState[]
 }>()
 
@@ -29,7 +32,8 @@ const emit = defineEmits<{ fold: [state: WorkflowState] }>()
 
 const { t } = useI18n()
 const stateName = useStateName()
-const countOf = (state: WorkflowState) => props.counts.get(state.state_id) ?? 0
+const itemsOf = (state: WorkflowState) => props.items.get(state.state_id) ?? []
+const countOf = (state: WorkflowState) => itemsOf(state).length
 const isFoldedState = (state: WorkflowState) => props.folded.has(state.state_id)
 const canFold = (state: WorkflowState) => props.foldable.has(state.state_id)
 const foldLabel = (state: WorkflowState) =>
@@ -54,10 +58,7 @@ const foldLabel = (state: WorkflowState) =>
         class="lanes-state"
         :data-column-track="state.state_id"
       >
-        <span
-          class="lanes-state-words"
-          aria-hidden="true"
-        >
+        <span class="lanes-state-words">
           <SemanticState
             dimension="work-item-state"
             :state="state.category"
@@ -65,6 +66,11 @@ const foldLabel = (state: WorkflowState) =>
           />
           <span class="lanes-state-count">{{ countOf(state) }}</span>
         </span>
+        <ColumnActivity
+          v-if="state.category === 'active' && countOf(state)"
+          :items="itemsOf(state)"
+          :live="props.live"
+        />
         <VButton
           v-if="canFold(state)"
           v-tooltip.name="foldLabel(state)"
