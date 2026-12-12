@@ -65,7 +65,7 @@ export function useContextTile(read: () => ContextRead) {
       busy: shown.refreshing,
       shares: {
         label: t('analytics.rail.shares', {
-          measure: words.measure('tokens'),
+          measure: t('analytics.context.tokens'),
           parts: said.join(', '),
         }),
         parts,

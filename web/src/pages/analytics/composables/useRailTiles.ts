@@ -194,7 +194,7 @@ export function useRailTiles(options: {
       busy: shown.status === 'degraded',
       shares: {
         label: t('analytics.rail.shares', {
-          measure: words.measure('tokens'),
+          measure: t('analytics.figures.newTokens'),
           parts: counted
             .map((line) => `${kindWords.name(line)} ${share(shareOf(line.count))}`)
             .join(', '),

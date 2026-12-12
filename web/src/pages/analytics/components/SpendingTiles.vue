@@ -99,10 +99,17 @@ const tiles = computed(() =>
   MEASURES.map((value) => {
     const { total } = figures.value
     const change = moved(value)
+    const unpriced = words.unpriced(total)
     const notes = {
       time: backgroundNote.value,
       tokens: words.tokenKinds(props.usage.total.tokens),
-      cost: [words.unpriced(total)].filter(Boolean),
+      cost: unpriced
+        ? [
+            total.cost === null
+              ? unpriced
+              : t('analytics.figures.costExcluded', { tokens: unpriced }),
+          ]
+        : [],
     }[value]
     const label = tileLabel(value)
     const figure = words.figure(value, total)

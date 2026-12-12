@@ -226,7 +226,11 @@ describe('the tiles', () => {
     expect(cost.text).not.toMatch(/\$\s*0/)
     const partly = mountTiles({ ...NOW, unpriced: 1 }, null)
     expect(tile(partly, 'cost').text).toMatch(/^Partial cost ≈/u)
-    expect(tile(partly, 'cost').text).toContain('1 token without a price')
+    expect(tile(partly, 'cost').text).toContain(
+      'Excluded from the estimate: 1 token without a price',
+    )
+    const russian = mountTiles({ ...NOW, unpriced: 57 }, null, 'cost', 'ru')
+    expect(tile(russian, 'cost').text).toContain('В оценку не входят: 57 токенов без цены')
     expect(tile(mountTiles(NOW, null), 'cost').text).not.toContain('without a price')
   })
 
@@ -266,6 +270,32 @@ describe('the tiles on the page', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
+
+  it.each([
+    {
+      locale: 'en',
+      kinds: 'Shares of Newly processed tokens:',
+      context: 'Shares of Tokens including cache reads:',
+    },
+    {
+      locale: 'ru',
+      kinds: 'Доли, Новые токены:',
+      context: 'Доли, Токены с чтением кэша:',
+    },
+  ] as const)(
+    'names the distinct bases of the token shares in $locale',
+    async ({ locale, kinds, context }) => {
+      serve([
+        { at: on(9), group: { work_item: task(1, 'One') }, spend: { seconds: 3600, tokens: 500 } },
+      ])
+      const page = await mountAnalytics({}, locale)
+      const shares = (section: string) =>
+        page.get(`[data-section="${section}"] [role="img"]`).attributes('aria-label')
+      expect(shares('token_kind')).toContain(kinds)
+      expect(shares('context_composition')).toContain(context)
+      page.unmount()
+    },
+  )
 
   it('read their figures from the total and the period before, and write the measure chosen', async () => {
     serve([
