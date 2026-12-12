@@ -191,22 +191,28 @@ def run(words: Sequence[str], environment: Mapping[str, str], say: Callable[[str
 
     observation = Observation(windows.sequence())
     with subprocess.Popen(words, env=environment) as child:
-        root_start = windows.started(child.pid)
+        try:
+            root_start = windows.started(child.pid)
 
-        def sample() -> None:
-            observation.sample(
-                windows.sequence(),
-                lambda sequence: identify(windows, child.pid, root_start, sequence),
-            )
+            def sample() -> None:
+                observation.sample(
+                    windows.sequence(),
+                    lambda sequence: identify(windows, child.pid, root_start, sequence),
+                )
 
-        while True:
-            try:
-                code = child.wait(timeout=_POLL_SECONDS)
-            except subprocess.TimeoutExpired:
-                sample()
-            else:
-                sample()
-                break
+            while True:
+                try:
+                    code = child.wait(timeout=_POLL_SECONDS)
+                except subprocess.TimeoutExpired:
+                    sample()
+                else:
+                    break
+            sample()
+        except BaseException:
+            # Match subprocess.call: Popen's context must reap the child after cancellation,
+            # rather than wait for a long test run to complete after an observer failure.
+            child.kill()
+            raise
     observation.report(say)
     if not observation.first or not observation.last:
         say(

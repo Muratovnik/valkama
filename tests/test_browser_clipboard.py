@@ -100,6 +100,27 @@ class ClipboardObservationTests(unittest.TestCase):
                 if before == 0:
                     self.assertIn("check it manually", said[1])
 
+    def test_interrupt_and_observation_failure_kill_the_child_before_context_exit(self) -> None:
+        for fault in (KeyboardInterrupt(), OSError("read failure")):
+            with (
+                self.subTest(fault=type(fault)),
+                mock.patch.object(browser_clipboard, "WindowsClipboard") as clipboard,
+                mock.patch.object(browser_clipboard.subprocess, "Popen") as launch,
+            ):
+                process = launch.return_value
+                child = process.__enter__.return_value
+                if isinstance(fault, KeyboardInterrupt):
+                    child.wait.side_effect = fault
+                    clipboard.return_value.sequence.return_value = 100
+                else:
+                    child.wait.side_effect = subprocess.TimeoutExpired("test", 0.05)
+                    clipboard.return_value.sequence.side_effect = [100, fault]
+                said: list[str] = []
+                with self.assertRaises(type(fault)):
+                    browser_clipboard.run(["playwright", "test"], {}, said.append)
+                self.assertEqual(process.mock_calls[-2], mock.call.__enter__().kill())
+                self.assertFalse(said)
+
 
 if __name__ == "__main__":
     unittest.main()
