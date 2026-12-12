@@ -574,9 +574,7 @@ defineExpose({ focusField })
 /* Preserve the counts and their reset when the second row has little room. */
 @container workspace (width <= 420px) {
   .workspace-command {
-    min-width: var(--size-control-target);
-    min-height: var(--size-control-target);
-    padding-inline: var(--space-1);
+    --size-button-target: var(--size-control-target);
   }
 
   .workspace-command-label {

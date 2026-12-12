@@ -78,6 +78,7 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
    half strength, a grey slab. A state rule that declares no colour of its own
    has nothing to outrank a variant with. */
 .button {
+  --size-button-row: var(--size-control-height);
   --color-button-fill: var(--color-control-surface);
   --color-button-ink: var(--color-text);
   --color-button-fill-hover: var(--color-surface-active);
@@ -96,10 +97,10 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
   justify-content: center;
   align-items: center;
 
-  /* The row a button stands in. It named the 44px pointer target instead, which
-     is why a button never matched the tab track beside it: the two numbers were
-     the same token answering two different questions. */
-  min-height: var(--size-control-height);
+  /* The size variant defaults to its row height. A host whose controls have
+     no spare room around them can assign a physical target in both axes. */
+  min-width: var(--size-button-target, auto);
+  min-height: max(var(--size-button-row), var(--size-button-target, 0px));
   padding: 0 var(--space-4);
   border: 0;
   color: var(--color-button-ink);
@@ -179,13 +180,15 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
   }
 
   &.size-compact {
-    min-height: var(--size-control-height-compact);
+    --size-button-row: var(--size-control-height-compact);
+
     padding: 0 var(--space-3);
   }
 
   &.size-inline {
+    --size-button-row: var(--size-control-inline);
+
     gap: var(--space-1);
-    min-height: var(--size-control-inline);
     padding: 0 var(--space-fill-inset);
     font-size: var(--font-size-dense);
   }
@@ -203,16 +206,8 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
   /* Square at whichever height the size gives it, so an icon sits centred
      rather than on a label's padding. */
   &.icon-only {
-    min-width: var(--size-control-height);
+    min-width: max(var(--size-button-row), var(--size-button-target, 0px));
     padding: 0;
-  }
-
-  &.icon-only.size-compact {
-    min-width: var(--size-control-height-compact);
-  }
-
-  &.icon-only.size-inline {
-    min-width: var(--size-control-inline);
   }
 }
 
