@@ -45,15 +45,17 @@ export function useWorkItemExecutions(
   const executions = ref<readonly Execution[]>([])
   const error = ref('')
   const loading = ref(false)
+  const historyStale = ref(false)
   const capabilities = ref<ExecutionCapabilities | null>(null)
   const launchOpen = ref(false)
   const launchError = ref('')
   /**
    * What the last stop said when it did not end the launch: refused, or not
-   * confirmed. Empty once a stop ends it, another item is shown, or no attempt is
-   * live any more, since a launch that ended is no longer still being watched.
+   * confirmed. A refusal stays visible after the refresh; an unconfirmed stop
+   * needs no notice once its own attempt has ended.
    */
   const stopNotice = ref('')
+  let unconfirmedAttempt = ''
 
   // A serial rather than a cancellation: a slow answer for the item that was
   // open a moment ago must not overwrite the one that is open now.
@@ -74,34 +76,59 @@ export function useWorkItemExecutions(
     const asked = reference()
     const first = asked !== shown
     if (first) {
+      shown = ''
+      executions.value = []
       loading.value = true
+      historyStale.value = false
       error.value = ''
       stopNotice.value = ''
+      unconfirmedAttempt = ''
     }
     try {
       const payload = await fetchExecutionHistory(asked)
-      if (mine !== serial) return
+      if (mine !== serial || asked !== reference()) return
       executions.value = payload.executions
       error.value = ''
+      historyStale.value = false
       shown = asked
-      if (!payload.executions.some((attempt) => isLiveAttempt(attempt))) stopNotice.value = ''
+      if (
+        unconfirmedAttempt &&
+        !payload.executions.some(
+          (attempt) => attempt.execution_id === unconfirmedAttempt && isLiveAttempt(attempt),
+        )
+      ) {
+        stopNotice.value = ''
+        unconfirmedAttempt = ''
+      }
     } catch (error_) {
-      if (mine !== serial || !first) return
-      executions.value = []
-      error.value = error_ instanceof Error ? error_.message : String(error_)
+      if (mine !== serial || asked !== reference()) return
+      if (first) error.value = error_ instanceof Error ? error_.message : String(error_)
+      else historyStale.value = true
     } finally {
       if (mine === serial) loading.value = false
     }
   }
 
-  /** Read when the dialog opens: what a client accepts does not change while it is. */
+  let launchRead = 0
+
+  watch(reference, () => {
+    launchOpen.value = false
+    launchRead += 1
+  })
+
+  /** Each dialog uses the capabilities read for its own opening and work item. */
   async function openLaunch() {
+    const mine = ++launchRead
+    const asked = reference()
+    const stillOpen = () => mine === launchRead && asked === reference() && launchOpen.value
+    capabilities.value = null
     launchError.value = ''
     launchOpen.value = true
     try {
-      capabilities.value = await fetchExecutionCapabilities(reference())
+      const answer = await fetchExecutionCapabilities(asked)
+      if (stillOpen()) capabilities.value = answer
     } catch (error_) {
-      launchError.value = error_ instanceof Error ? error_.message : String(error_)
+      if (stillOpen()) launchError.value = error_ instanceof Error ? error_.message : String(error_)
     }
   }
 
@@ -133,19 +160,24 @@ export function useWorkItemExecutions(
    * says nothing more: the attempt's record says how it ended. An answer that
    * lands after the card moved to another item says nothing there.
    */
-  async function stop(words: StopWords) {
+  async function stop(executionId: string, words: StopWords) {
     if (busy.value) return
+    const asked = reference()
     busy.value = true
     stopNotice.value = ''
+    unconfirmedAttempt = ''
     try {
-      const asked = reference()
-      const answer = await stopLaunch(asked)
+      const answer = await stopLaunch(asked, executionId)
       if (asked !== reference()) return
       if ('error' in answer) stopNotice.value = words.refused(answer.message)
-      else if (!answer.stopped && answer.exit_code == null) stopNotice.value = words.unconfirmed
+      else if (!answer.stopped && answer.exit_code == null) {
+        stopNotice.value = words.unconfirmed
+        unconfirmedAttempt = executionId
+      }
       await Promise.all([load(), onChanged()])
     } catch (error_) {
-      error.value = error_ instanceof Error ? error_.message : String(error_)
+      if (asked === reference())
+        stopNotice.value = error_ instanceof Error ? error_.message : String(error_)
     } finally {
       busy.value = false
     }
@@ -163,6 +195,7 @@ export function useWorkItemExecutions(
     capabilities,
     error,
     executions,
+    historyStale,
     launchError,
     launchOpen,
     loading,

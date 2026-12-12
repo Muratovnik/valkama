@@ -240,6 +240,46 @@ class LaunchLifecycleTests(LaunchHarness):
         row = sessions.session_context(self.conn, started["client_session_id"])
         self.assertEqual("ended", row["status"])
 
+    def test_http_stop_refuses_an_ended_attempt_after_its_session_resumes(self) -> None:
+        reference = self.item("stop the displayed attempt")
+        first = executions.launch_work_item(self.conn, self.packet(reference))
+        self.processes[0].code = 0
+        executions.reap_launches(self.conn)
+        second = executions.launch_work_item(self.conn, self.packet(reference, resume=True))
+        self.assertEqual(first["client_session_id"], second["client_session_id"])
+        self.assertNotEqual(first["execution_id"], second["execution_id"])
+
+        path = "/api/execution/stop"
+        boundary = http_surface._boundary(http_surface._POST_BOUNDARIES, path)
+        assert boundary is not None
+
+        def stop(payload: dict) -> tuple[int, dict]:
+            call = http_surface._Call(self.conn, path, "", {}, {"work_item": reference, **payload})
+            try:
+                answer = boundary.handler(call)
+            except runner.LaunchError as refusal:
+                answer = boundary.errors(refusal)
+            assert isinstance(answer, http_surface._Raw)
+            return answer.status, json.loads(answer.body)
+
+        for payload, reason in (
+            ({"execution_id": first["execution_id"]}, "no longer the current attempt"),
+            ({}, "execution_id is required"),
+        ):
+            with self.subTest(payload=payload):
+                status, result = stop(payload)
+                self.assertEqual(422, status)
+                self.assertEqual("launch_refused", result["error"])
+                self.assertIn(reason, result["message"])
+                self.assertEqual([], self.stopped, "a refusal must not call the process stopper")
+                self.assertIsNone(self.processes[1].poll())
+
+        status, result = stop({"execution_id": second["execution_id"]})
+        self.assertEqual(200, status)
+        self.assertEqual(second["execution_id"], result["execution_id"])
+        self.assertTrue(result["stopped"])
+        self.assertEqual([self.processes[1]], self.stopped)
+
     def test_a_stop_that_ends_the_client_but_not_its_tree_says_so(self) -> None:
         def client_only(process, *, wait_timeout: float) -> bool:  # noqa: ARG001
             process.kill()

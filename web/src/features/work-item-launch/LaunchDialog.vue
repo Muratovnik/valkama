@@ -44,7 +44,13 @@ const modelListId = `launch-models-${useId()}`
 const client = ref('')
 const role = ref('executor')
 const environment = ref('workdir')
-const repo = ref('')
+const enteredRepo = ref<string | null>(null)
+const repo = computed({
+  get: () => enteredRepo.value ?? props.repo,
+  set: (value: string) => {
+    enteredRepo.value = value
+  },
+})
 const branch = ref('')
 const distro = ref('')
 const model = ref('')
@@ -60,15 +66,14 @@ const driver = computed(() => drivers.value.find((entry) => entry.client === cli
 // Opening is what resets the form: a dialog that kept the last attempt's prompt
 // would hand the next work item a task description written for another one.
 watch(
-  [() => props.open, () => props.capabilities],
-  ([isOpen, capabilities]) => {
+  [() => props.open, () => props.reference],
+  ([isOpen]) => {
     if (!isOpen) return
-    const ready = capabilities?.drivers.find((entry) => entry.health === 'ready')
-    client.value = ready?.client ?? capabilities?.drivers[0]?.client ?? ''
-    role.value = capabilities?.roles[0] ?? 'executor'
-    environment.value = capabilities?.environments[0] ?? 'workdir'
-    expectedEffect.value = capabilities?.expected_effects[0] ?? 'change_required'
-    repo.value = props.repo
+    client.value = ''
+    role.value = ''
+    environment.value = ''
+    expectedEffect.value = ''
+    enteredRepo.value = null
     branch.value = ''
     distro.value = ''
     model.value = ''
@@ -79,12 +84,30 @@ watch(
   { immediate: true },
 )
 
-// An effort chosen for one client is not a value another client has. Clearing it
-// on the switch is what stops the form submitting a packet the server refuses.
-watch(client, () => {
+watch(
+  [() => props.open, () => props.reference, () => props.capabilities],
+  ([isOpen, , capabilities]) => {
+    if (!isOpen || !capabilities) return
+    if (!driver.value) {
+      const ready = capabilities.drivers.find((entry) => entry.health === 'ready')
+      const next = ready?.client ?? capabilities.drivers[0]?.client ?? ''
+      if (client.value) selectClient(next)
+      else client.value = next
+    }
+    if (!capabilities.roles.includes(role.value)) role.value = capabilities.roles[0] ?? 'executor'
+    if (!capabilities.environments.includes(environment.value))
+      environment.value = capabilities.environments[0] ?? 'workdir'
+    if (!capabilities.expected_effects.includes(expectedEffect.value))
+      expectedEffect.value = capabilities.expected_effects[0] ?? 'change_required'
+  },
+  { immediate: true },
+)
+
+function selectClient(next: string) {
+  client.value = next
   effort.value = ''
   model.value = ''
-})
+}
 
 const clientOptions = computed<ChoiceOption[]>(() =>
   drivers.value.map((entry) => ({
@@ -193,10 +216,11 @@ function submit() {
         :label="t('launch.client')"
       >
         <SelectionControl
-          v-model="client"
           mode="combobox"
           :options="clientOptions"
           :label="t('launch.client')"
+          :model-value="client"
+          @update:model-value="selectClient"
         />
       </VField>
       <VField

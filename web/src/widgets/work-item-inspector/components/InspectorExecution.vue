@@ -41,6 +41,7 @@ const props = defineProps<{
   executions: readonly Execution[]
   loading: boolean
   writable: boolean
+  historyStale?: boolean
   identity?: string
   /** What the last stop said when it did not end the launch, under the button pressed. */
   stopNotice?: string
@@ -48,7 +49,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   launch: []
-  stop: [reference: string]
+  stop: [executionId: string]
 }>()
 
 const { t, d, locale } = useI18n()
@@ -187,6 +188,14 @@ function evidence(attempt: Execution): string {
       role="alert"
     >
       {{ stopNotice }}
+    </p>
+
+    <p
+      v-if="historyStale"
+      class="execution-error"
+      role="alert"
+    >
+      {{ t('execution.historyStale') }}
     </p>
 
     <p

@@ -11,7 +11,7 @@ import OpenAction from '@/features/session-open/OpenAction.vue'
 
 import { fetchExecutionHistory, stopLaunch } from '@/shared/api/executionApi.ts'
 import { validateHistory } from '@/shared/api/executionModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { i18n, messages } from '@/shared/i18n/index.ts'
 import type { LaunchRefused, LaunchStopped } from '@/shared/types/launch.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -36,6 +36,7 @@ function plugins() {
       legacy: false,
       locale: 'en',
       messages,
+      datetimeFormats: { en: i18n.global.getDateTimeFormat('en') },
     }),
   ]
 }
@@ -130,9 +131,10 @@ describe('recorded executions', () => {
         return () =>
           h(InspectorExecution, {
             busy: false,
-            error: '',
+            error: running.error.value,
             executions: running.executions.value,
-            loading: false,
+            historyStale: running.historyStale.value,
+            loading: running.loading.value,
             stopNotice: running.stopNotice.value,
             writable: true,
             onStop: submitStop,
@@ -158,8 +160,32 @@ describe('recorded executions', () => {
     )
     await pressStop({ error: 'launch_refused', message: 'work item MAIN-12 is being stopped' })
     expect(notice().text()).toBe('The stop was refused: work item MAIN-12 is being stopped')
+
+    vi.mocked(fetchExecutionHistory).mockRejectedValueOnce(new Error('history unavailable'))
+    await pressStop({
+      error: 'launch_refused',
+      message: 'the selected attempt is no longer current',
+    })
+    expect(stopLaunch).toHaveBeenLastCalledWith('MAIN-12', attempt.execution_id)
+    expect(wrapper.findAll('[role="alert"]').map((alert) => alert.text())).toEqual([
+      'The stop was refused: the selected attempt is no longer current',
+      messages.en.execution.historyStale,
+    ])
+    expect(wrapper.findAll('.attempt')).toHaveLength(1)
+
+    const replacement = {
+      ...live,
+      executions: [{ ...attempt, execution_id: 'exec-new', presence: 'live' as const }],
+    }
+    vi.mocked(fetchExecutionHistory).mockResolvedValueOnce(replacement)
+    token.value += 1
+    await flushPromises()
+    expect(wrapper.findAll('[role="alert"]').map((alert) => alert.text())).toEqual([
+      'The stop was refused: the selected attempt is no longer current',
+    ])
     // A stop that ended the launch, or found it ended, says nothing beside the record.
     await pressStop({ reference: 'MAIN-12', stopped: true, exit_code: -9, tree: true })
+    expect(stopLaunch).toHaveBeenLastCalledWith('MAIN-12', 'exec-new')
     expect(notice().exists()).toBe(false)
     await pressStop({ reference: 'MAIN-12', stopped: false, exit_code: 0 })
     expect(notice().exists()).toBe(false)

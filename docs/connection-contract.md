@@ -3627,12 +3627,13 @@ once per tab: a space stream that drops and reconnects does not open it again.
 
 ### Stopping a launch
 
-`POST /api/execution/stop` with `{"work_item": "MAIN-12"}` asks to end the agent
-client this server launched on that item, with every process it started. The item
-keeps its claim and its history. A refused stop is a 422 with `"error":
-"launch_refused"` and a `message` that says why, and changes nothing: the item has no
-launch in this process, its launch is still starting, or another stop of it is under
-way. Anything else is a 200 with the launch's `reference`, `launch_id`,
+`POST /api/execution/stop` requires `work_item` and the selected attempt's
+`execution_id` from execution history. It asks to end that attempt's agent
+client along with every process it started. The item keeps its claim and history.
+A refused stop returns 422 with `"error": "launch_refused"` and a `message`
+explaining the refusal. No process is stopped if the attempt ID is missing,
+the selected attempt is no longer current, or the launch is still starting
+or already being stopped. Otherwise the response is 200 with the launch's `reference`, `launch_id`,
 `execution_id`, `session_id` and `client_session_id`, and the fields that say what
 came of it:
 

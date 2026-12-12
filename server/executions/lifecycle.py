@@ -282,10 +282,12 @@ def _correlation(conn: sqlite3.Connection, execution_id: str, record: dict) -> d
     }
 
 
-def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
+def stop_work_item(
+    conn: sqlite3.Connection, reference: str, *, execution_id: str | None = None
+) -> dict:
     """Stop a launch this platform owns; the item keeps its claim and history."""
 
-    stopped = runner.RUNNER.stop(reference)
+    stopped = runner.RUNNER.stop(reference, execution_id=execution_id)
     ending = stopped.pop("ending", None)
     if ending is not None:
         # Its process ended, before the stop came or under it, and the runner handed the

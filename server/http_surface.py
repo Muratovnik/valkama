@@ -708,7 +708,12 @@ def _execution_lifecycle_write(call: _Call) -> _Answer | None:
     if call.path == "/api/execution/launch":
         result = execution_lifecycle.launch_work_item(conn, call.payload)
     else:
-        result = execution_lifecycle.stop_work_item(conn, str(call.payload.get("work_item") or ""))
+        execution_id = call.payload.get("execution_id")
+        if not isinstance(execution_id, str) or not execution_id.strip():
+            raise runner.LaunchError("execution_id is required to stop an attempt")
+        result = execution_lifecycle.stop_work_item(
+            conn, str(call.payload.get("work_item") or ""), execution_id=execution_id
+        )
     return _Raw(200, json.dumps(result, ensure_ascii=False).encode("utf-8"), "application/json")
 
 

@@ -609,6 +609,7 @@ defineExpose({ close, openFrom })
               :busy="busy"
               :error="running.error.value"
               :executions="running.executions.value"
+              :history-stale="running.historyStale.value"
               :identity="`${projectId}:${resourceRef.resource_id}:${reference}`"
               :loading="running.loading.value"
               :stop-notice="running.stopNotice.value"

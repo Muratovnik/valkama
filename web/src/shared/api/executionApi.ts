@@ -66,8 +66,14 @@ export async function launchWorkItem(packet: LaunchPacket): Promise<LaunchStarte
 }
 
 /** Stop a launch this process owns; the item keeps its claim and its history. */
-export async function stopLaunch(reference: string): Promise<LaunchStopped | LaunchRefused> {
-  const response = await write('/api/execution/stop', { work_item: reference })
+export async function stopLaunch(
+  reference: string,
+  executionId: string,
+): Promise<LaunchStopped | LaunchRefused> {
+  const response = await write('/api/execution/stop', {
+    work_item: reference,
+    execution_id: executionId,
+  })
   if (response.status === 422) return (await response.json()) as LaunchRefused
   if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
   return (await response.json()) as LaunchStopped

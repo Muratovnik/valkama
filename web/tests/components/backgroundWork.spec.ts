@@ -156,6 +156,7 @@ describe('background work leaves what is drawn in place', () => {
     await flushPromises()
     expect(reads.executions.value).toHaveLength(history.executions.length)
     expect(reads.error.value).toBe('')
+    expect(reads.historyStale.value).toBe(true)
   })
 
   it('keeps the space directory drawn while it is refreshed and says when the refresh failed', async () => {
