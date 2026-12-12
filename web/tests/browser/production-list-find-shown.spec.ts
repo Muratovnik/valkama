@@ -19,6 +19,9 @@ import { serveSpace, stillFrames } from './longSpace.ts'
 import { short, SHORT_STATES, shortLinks, shortWithoutL } from './served/listFind.ts'
 import { test } from './test.ts'
 
+// Exercise the real viewport width when filtering removes the scrollbar.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+
 /** The matches a reader sees: a term in the text the rows draw where it has room to show. */
 const shownCount = (page: Page, term: string) =>
   listOf(page).evaluate((list, wanted) => {
@@ -174,8 +177,6 @@ test('a sort and a filter move the list no more with the find open than with it 
 })
 
 test.describe('the Work list with scrollbars shown', () => {
-  test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
-
   test('removing the need to scroll keeps the same room and columns', async ({ page }) => {
     const { field } = await openShort(page, 'en', 1440)
     await field.press('Escape')
