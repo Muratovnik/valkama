@@ -68,6 +68,25 @@ const transitions = (writes: ReturnType<typeof serveWrites>) =>
 describe('manual inspector transitions', () => {
   useInspectorHarness()
 
+  it('focuses a requested move field and lets Escape keep the original state', async () => {
+    const item = workItemFixture('Review this', 4)
+    const writes = serveWrites({})
+    const wrapper = mountInspector(item, {
+      transitionRequest: REVIEW.key,
+      workflow: transitionWorkflow(item),
+    })
+    await flushPromises()
+    const selector = 'textarea[aria-label="What should the owner check?"]'
+    const input = wrapper.get(selector)
+    expect(document.activeElement).toBe(input.element)
+    expect(wrapper.emitted('transition-request-taken')).toHaveLength(1)
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find(selector).exists()).toBe(false)
+    expect(wrapper.emitted('close')).toBeUndefined()
+    expect(writes).toHaveLength(0)
+    wrapper.unmount()
+  })
+
   it.each([
     {
       target: REVIEW,

@@ -18,19 +18,20 @@
  * Until its space is read the state is the menu it will be, naming only where the item is, so
  * nothing moves when the space answers.
  */
-import { computed, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
-import type { ClosingAction } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
 import type { FacetChoiceOption } from '@/entities/work-item/composables/useFacetChoices.ts'
+import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
@@ -134,9 +135,16 @@ const movable = computed(
 
 type MoveField = 'to_check' | 'reason'
 const prompt = shallowRef<{ field: MoveField; key: string; name: string } | null>(null)
+const row = useTemplateRef<HTMLDivElement>('row')
 
 function dismissPrompt() {
   prompt.value = null
+}
+
+function cancelPrompt() {
+  if (props.busy) return
+  dismissPrompt()
+  void nextTick(() => placeFocus(row.value?.querySelector<HTMLElement>('[role="combobox"]')))
 }
 
 watch(
@@ -156,12 +164,28 @@ function confirmClose() {
   closing?.start('confirm')
 }
 
-/** Where a state of the workflow leads: putting off and cancelling ask first. */
-function closingOf(key: string): ClosingAction | null {
-  const category = props.workflow?.states.find((state) => state.key === key)?.category
-  if (category === 'deferred') return 'defer'
-  return category === 'cancelled' ? 'cancel' : null
+function askMove(value: string) {
+  const target = props.workflow?.states.find((state) => state.key === value)
+  const field = stateMovePrompt(props.item.state?.category, target?.category)
+  if (!target || !field || !props.writable || props.busy) return false
+  if (field === 'cancel' || field === 'defer') {
+    if (!closing) return false
+    closing.start(field, value)
+  } else {
+    closing?.dismiss()
+    prompt.value = { key: target.key, name: stateName(target), field }
+  }
+  return true
 }
+
+function requestMove(value: string) {
+  return (
+    value === props.item.state?.key ||
+    (moves.value.some(({ value: allowed }) => allowed === value) && askMove(value))
+  )
+}
+
+defineExpose({ requestMove })
 
 /**
  * The chip stays enabled while a write is in flight: disabling the control
@@ -176,24 +200,13 @@ function move(value: string) {
     closing?.start(value.slice(ACTION.length) as ClosingAction)
     return
   }
-  const action = closing ? closingOf(value) : null
-  if (action) {
-    closing?.start(action, value)
-    return
-  }
-  const target = props.workflow?.states.find((state) => state.key === value)
-  const enteringReview = target?.category === 'review' && props.item.state?.category !== 'review'
-  const question = enteringReview ? 'to_check' : null
-  const field = target?.category === 'blocked' ? 'reason' : question
-  if (target && field) {
-    closing?.dismiss()
-    prompt.value = { key: target.key, name: stateName(target), field }
-  } else emit('fact', { state: value })
+  if (!askMove(value)) emit('fact', { state: value })
 }
 </script>
 
 <template>
   <div
+    ref="row"
     class="card-row card-facts"
     data-fact="state"
   >
@@ -288,7 +301,7 @@ function move(value: string) {
       :confirm-label="t('workItem.stateMove.submit')"
       :cancel-label="t('workItem.cancel')"
       @confirm="submitPrompt"
-      @cancel="!busy && dismissPrompt()"
+      @cancel="cancelPrompt"
     />
   </div>
 </template>

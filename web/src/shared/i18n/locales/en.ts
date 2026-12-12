@@ -863,7 +863,7 @@ export const en = {
         summary: 'There is no closing summary: say what was done and what comes next.',
         checklist: 'Some conditions are still open.',
         executor: 'The work has no executor.',
-        blocker: 'Blocking needs a blocking task or a reason.',
+        blocker: 'Moving to Blocked requires an external reason.',
         transition: 'The workflow has no such transition.',
       },
       action: {
