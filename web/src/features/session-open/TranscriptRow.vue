@@ -225,7 +225,7 @@ function openChild(event: MouseEvent) {
 }
 
 .transcript-disclosure {
-  --font-disclosure: var(--font-detail);
+  --font-disclosure: var(--font-control);
 }
 
 .transcript-call-meta {
