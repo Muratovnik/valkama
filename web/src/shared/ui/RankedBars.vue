@@ -73,7 +73,7 @@ const props = defineProps<{
   /** Rank work with no value and unknown work by their figures, with a bar (`rankRows`). */
   rankAll?: boolean
   /** The denominator of the share next to each bar, including unlisted values. */
-  whole?: number
+  whole?: number | null
 }>()
 
 const emit = defineEmits<{ follow: [key: string, press: MouseEvent]; select: [key: string] }>()
@@ -81,12 +81,7 @@ const emit = defineEmits<{ follow: [key: string, press: MouseEvent]; select: [ke
 const placed = computed(() => {
   const { distributionMax, whole } = props
   const scale = distributionMax === undefined ? undefined : { distributionMax }
-  return rankRows(
-    props.rows,
-    props.rankAll,
-    props.freeText,
-    whole === undefined ? scale : { whole },
-  )
+  return rankRows(props.rows, props.rankAll, props.freeText, whole == null ? scale : { whole })
 })
 /** Whether the rows are pairs, whose names take a line of their own; a dense chart keeps its. */
 const pairs = computed(() => !props.dense && props.rows.some((row) => row.labelEnd))
