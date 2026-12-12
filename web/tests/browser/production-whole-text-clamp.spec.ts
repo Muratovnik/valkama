@@ -336,12 +336,15 @@ test.describe('a clamp off the graph', () => {
   test("an outcome's preview cut at its two lines shows its whole words, raised to stay in the window", async ({
     page,
   }) => {
-    const preview = await outcomePreview(page, DONE)
+    // Scrolling a clipped preview into view can centre it. Give the expanded
+    // text enough lines to cross the lower edge even from there.
+    const outcome = new Array<string>(7).fill(DONE)
+    const preview = await outcomePreview(page, outcome.join(' '))
     await expect(preview).toContainText('Shipped the reader for')
     const point = await markClamp(preview)
     expect(point, 'a text its clamp cuts, in sight').not.toBeNull()
     await restAt(page, point ?? { x: 0, y: 0 })
-    await expect(whole(page)).toHaveText(DONE_WORDS)
+    await expect(whole(page)).toHaveText(outcome.map(() => DONE_WORDS).join(' '))
     // At the width the clamp cut them the words take more lines than the 900px window leaves
     // under the preview: they stand higher, their bottom 8px short of the window's, their first
     // letter still level with the cut text's start.
@@ -359,6 +362,7 @@ test.describe('a clamp off the graph', () => {
     expect(laid.top).toBeGreaterThanOrEqual(8)
     expect(laid.left).toBeGreaterThanOrEqual(0)
     expect(laid.right).toBeLessThanOrEqual(laid.width)
+    expect(laid.top).toBeLessThan(point?.y ?? 0)
     expect(laid.bottom).toBeCloseTo(laid.height - 8, 0)
     await expect.poll(() => standing(page)).toMatch(/^off by -?0\.0, -\d/u)
   })
