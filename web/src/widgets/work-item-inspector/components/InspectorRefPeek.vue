@@ -1,23 +1,48 @@
 <script setup lang="ts">
 /**
- * The record behind a memory id written in a card's text.
- *
- * Valkama holds one record of it: the ref on this card, with who attached it, when and under
- * what label. A memory id is a pointer into AgentMemory, which this process cannot read, so
- * the dialog says so rather than pretending to have looked. A commit opens its own dialog
- * (`InspectorCommitPeek`).
+ * Opening the dialog is the only thing that starts a private read. A new
+ * attachment or a close discards the old text, even if its answer is still in flight.
  */
-import { computed } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { fetchMemoryRecord } from '@/shared/api/memoryApi.ts'
+import type { MemoryRecord } from '@/shared/api/memoryApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
+import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import RichText from '@/shared/ui/RichText.vue'
 
-const props = defineProps<{ record: WorkItem['refs'][number] }>()
+const props = defineProps<{ itemId: string; record: WorkItem['refs'][number] }>()
 const emit = defineEmits<{ close: [] }>()
 const { t, d } = useI18n()
+const attempt = ref(0)
+const state = shallowRef<PlatformUiState<MemoryRecord>>(uiLoading())
+const reason = {
+  memory_missing: 'textLinks.memoryMissing',
+  memory_disconnected: 'textLinks.memoryDisconnected',
+  memory_unavailable: 'textLinks.memoryUnavailable',
+}
+
+watch(
+  [() => props.itemId, () => props.record.value, attempt],
+  async ([itemId, id], _, cleanup) => {
+    const controller = new AbortController()
+    cleanup(() => controller.abort())
+    state.value = uiLoading()
+    try {
+      const answer = await fetchMemoryRecord(itemId, id, controller.signal)
+      if (!controller.signal.aborted)
+        state.value = typeof answer === 'string' ? uiError(reason[answer]) : uiReady(answer)
+    } catch {
+      if (!controller.signal.aborted) state.value = uiError(reason.memory_unavailable)
+    }
+  },
+  { immediate: true },
+)
 
 const attached = computed(() => {
   const date = new Date(props.record.at)
@@ -30,10 +55,12 @@ const attached = computed(() => {
 
 <template>
   <DialogFrame
+    placement="top"
     :open="true"
     :title="t(`reference.${record.kind}`)"
     :context="record.value"
     :close-label="t('drawer.close')"
+    steady-scroll
     @close="emit('close')"
   >
     <div class="peek">
@@ -43,8 +70,22 @@ const attached = computed(() => {
         :source="record.label"
         inline
       />
+      <PlatformStatePanel
+        v-slot="{ payload }"
+        :state="state"
+        reason-as-title
+        compact
+        @retry="attempt++"
+      >
+        <p class="peek-text">{{ payload.text }}</p>
+        <p
+          v-if="payload.truncated"
+          class="peek-meta"
+        >
+          {{ t('textLinks.memoryTruncated') }}
+        </p>
+      </PlatformStatePanel>
       <p class="peek-meta">{{ attached }}</p>
-      <p class="peek-meta">{{ t('textLinks.memoryPointer') }}</p>
     </div>
   </DialogFrame>
 </template>
@@ -58,6 +99,14 @@ const attached = computed(() => {
 
 .peek-label {
   font: var(--font-editor);
+}
+
+.peek-text {
+  min-width: 0;
+  margin: 0;
+  font: var(--font-line);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .peek-meta {

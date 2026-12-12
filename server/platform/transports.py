@@ -67,6 +67,7 @@ import sys
 import tempfile
 import threading
 from dataclasses import dataclass, field
+from http.client import HTTPException
 from urllib import error, parse, request
 
 from .. import processes
@@ -96,10 +97,11 @@ class TransportError(Exception):
     health contract already speaks.
     """
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, *, status: int | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.message = message[:512]
+        self.status = status
 
 
 class _NoRedirect(request.HTTPRedirectHandler):
@@ -177,6 +179,8 @@ class HttpTransport:
     #: `{"Authorization": "Bearer ${PHOENIX_TOKEN}"}` — values are references
     #: resolved per call, never stored resolved.
     headers: dict[str, str] = field(default_factory=dict)
+    #: A local credential may belong only to the loopback service, never to a system proxy.
+    direct: bool = False
 
     def __post_init__(self) -> None:
         check_url(self.base_url)
@@ -242,13 +246,14 @@ class HttpTransport:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
         probe = request.Request(url, data=data, headers=headers, method=method)  # noqa: S310
+        handlers = (request.ProxyHandler({}),) if self.direct else ()
         # The address is configured rather than literal, which is the whole
         # point of the module, so the scheme audit cannot be satisfied by
         # inspection. It is satisfied by `check_url` instead: the scheme is an
         # allowlist of two, plaintext is refused off loopback, and redirects
         # are refused, so nothing here can be steered to `file:` or elsewhere.
         # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-        build = opener or request.build_opener(_NoRedirect)
+        build = opener or request.build_opener(_NoRedirect, *handlers)
         try:
             with build.open(probe, timeout=self.timeout_ms / 1000) as response:
                 raw = response.read(self.max_payload_bytes + 1)
@@ -258,9 +263,9 @@ class HttpTransport:
             # sweep against a down adapter is exactly a stream of those.
             failure.close()
             raise TransportError(
-                "transport_http_error", f"{failure.code} from the adapter"
+                "transport_http_error", f"{failure.code} from the adapter", status=failure.code
             ) from failure
-        except (error.URLError, TimeoutError, OSError) as failure:
+        except (HTTPException, OSError) as failure:
             raise TransportError("transport_unreachable", "the adapter did not answer") from failure
         if len(raw) > self.max_payload_bytes:
             raise TransportError(
@@ -269,7 +274,7 @@ class HttpTransport:
             )
         try:
             payload = json.loads(raw.decode("utf-8", errors="strict"))
-        except (UnicodeError, json.JSONDecodeError) as failure:
+        except (ValueError, RecursionError) as failure:
             raise TransportError(
                 "transport_body_unreadable", "the answer was not UTF-8 JSON"
             ) from failure

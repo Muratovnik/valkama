@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { provideCommitPeek } from '@/widgets/work-item-inspector/utils/commitPeek.ts'
@@ -25,8 +25,7 @@ type Ref = WorkItem['refs'][number]
  * - A commit hash is a link when it names one commit the card carries
  *   (`writtenCommit`): opening it shows that commit and what git says of it, the
  *   same as its row in «Связи», which opens it through `provideCommitPeek`.
- * - A memory id is a link when the card carries it as a ref, the one record
- *   Valkama holds of it: opening it shows who attached it, when, under what label.
+ * - A memory id opens its text only while this card carries the attachment.
  * - Anything the card does not carry is text.
  * - A path is taken from the root of the card's space, by the document layer.
  *   It is composed here because one component holds one layer.
@@ -37,6 +36,7 @@ export function useInspectorReferenceLinks(options: {
   space: () => string | undefined
 }) {
   const { t } = useI18n()
+  const { local } = useTranscriptOpening()
   /** The memory ref whose record is open over the card, if any. */
   const peeked = ref<Ref | null>(null)
   /** The attached commit open over the card, if any. */
@@ -56,10 +56,25 @@ export function useInspectorReferenceLinks(options: {
     return { ...above, open: () => options.openFrom(value) }
   }
 
+  function attachment(value: string) {
+    return options.item()?.refs.find((entry) => entry.kind === 'memory' && entry.value === value)
+  }
+
+  watch(
+    [
+      () => options.item()?.work_item_id,
+      local,
+      () => peeked.value && attachment(peeked.value.value),
+    ],
+    ([item, primary, current], [previous]) => {
+      if (!peeked.value) return
+      peeked.value =
+        primary && current && current.at === peeked.value.at && item === previous ? current : null
+    },
+  )
+
   function memory(value: string): ReferenceLink | null {
-    const found = options
-      .item()
-      ?.refs.find((entry) => entry.kind === 'memory' && entry.value === value)
+    const found = attachment(value)
     if (!found) return null
     return {
       title: t('textLinks.showMemory'),
@@ -80,9 +95,8 @@ export function useInspectorReferenceLinks(options: {
     }
   }
 
-  const { local } = useTranscriptOpening()
   provideReferenceLinks((reference, parent) => {
-    if (reference.kind === 'session' && !local()) return null
+    if ((reference.kind === 'session' || reference.kind === 'memory') && !local()) return null
     if (reference.kind === 'document') return documents(reference)
     if (reference.kind === 'work-item' && !reference.written)
       return workItem(reference.value, parent(reference))

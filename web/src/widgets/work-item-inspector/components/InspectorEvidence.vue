@@ -8,6 +8,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorCommits from '@/widgets/work-item-inspector/components/InspectorCommits.vue'
+import InspectorMemoryLink from '@/widgets/work-item-inspector/components/InspectorMemoryLink.vue'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
 
@@ -126,7 +127,14 @@ const sectionStatus = computed(() =>
           :session="reference.value"
           :name="reference.label || reference.value"
           :detail="reference.value"
-        /><RichText
+        />
+        <InspectorMemoryLink
+          v-else-if="reference.kind === 'memory'"
+          :label="reference.label"
+          :value="reference.value"
+          attached
+        />
+        <RichText
           v-else
           class="ref-value"
           :source="reference.label || reference.value"

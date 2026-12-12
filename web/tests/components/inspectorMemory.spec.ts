@@ -169,7 +169,7 @@ describe('InspectorMemory source identity', () => {
     wrapper.unmount()
   })
 
-  it('lists an attached memory pointer by label and id without offering to open it', async () => {
+  it('keeps label and id readable outside a card with no reference resolver', async () => {
     const wrapper = mountMemory({
       ...workItem,
       refs: [

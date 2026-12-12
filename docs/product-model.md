@@ -288,5 +288,10 @@ the app runs as set, neither the page nor the app decides where a session goes.
 Memory reads through its own provider API. A work item keeps a typed `memory`
 pointer and its stored label, including when the provider is unavailable. The
 pointers Memory lists for a project are those of the work items that name it, in
-whichever space they lie, and of the goals and stages above them. Retiring
-the Skills catalogue does not alter installed skill files or client enablement.
+whichever space they lie, and of the goals and stages above them. Opening
+an attached AgentMemory id in the primary store permits a private, bounded
+read for that dialog alone under the
+[owner amendment](decisions/0009-agent-hub-integration-and-interface-boundaries.md#owner-amendment-for-reading-an-attached-record-2026-12-12).
+
+Retiring the Skills catalogue does not alter installed skill files or client
+enablement.

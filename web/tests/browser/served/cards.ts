@@ -44,6 +44,25 @@ export const PARAGRAPHS = Array.from({ length: 40 }, (_, index) => `Paragraph ${
 export const cardAnswer = (change: object = {}) =>
   itemAnswer(spaceScope, workItemRef, { ...workItem, ...change })
 
+export const memoryRecord = {
+  interface_version: 'valkama-memory-api',
+  work_item_id: workItem.work_item_id,
+  id: 'mem_change_202612',
+  text: `Keep the previous copy until verification finishes.\n\n${PARAGRAPHS}\n${'x'.repeat(240)}`,
+  truncated: false,
+}
+export const memoryCard = cardAnswer({
+  refs: [
+    {
+      kind: 'memory',
+      value: memoryRecord.id,
+      label: 'Release decision',
+      author: 'writer',
+      at: workItem.updated_at,
+    },
+  ],
+})
+
 /** The long card whose claim `holder` holds, as its claims leave it. */
 export const heldBy = (holder: string) => ({
   ...workItem,
@@ -112,4 +131,6 @@ export const served: Served[] = [
   })),
   questions('no questions', questionsAnswer([])),
   questions('aQuestion()', questionsAnswer([aQuestion()])),
+  card('memoryCard', memoryCard),
+  { name: 'served/cards.ts memoryRecord', url: '/api/memory/record', body: memoryRecord },
 ]

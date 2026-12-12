@@ -21,6 +21,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import InspectorMemoryLink from '@/widgets/work-item-inspector/components/InspectorMemoryLink.vue'
 import {
   memorySourceGap,
   useDefaultProject,
@@ -198,8 +199,11 @@ function when(value: string): string {
         :key="`${entry.value}-${entry.at}`"
         class="memory-row"
       >
-        <span class="memory-label">{{ entry.label || entry.value }}</span>
-        <span class="memory-id">{{ entry.value }}</span>
+        <InspectorMemoryLink
+          :label="entry.label"
+          :value="entry.value"
+          attached
+        />
         <span class="memory-meta">{{
           t('workItem.refAttached', { author: actorName(entry.author), at: when(entry.at) })
         }}</span>
@@ -309,8 +313,10 @@ function when(value: string): string {
           :key="entry.external_id"
           class="memory-result"
         >
-          <span class="memory-label">{{ entry.label }}</span>
-          <span class="memory-id">{{ entry.external_id }}</span>
+          <InspectorMemoryLink
+            :label="entry.label"
+            :value="entry.external_id"
+          />
           <span
             v-if="entry.snippet"
             class="memory-snippet"
@@ -372,18 +378,6 @@ function when(value: string): string {
   display: grid;
   gap: var(--space-label-value);
   min-width: 0;
-}
-
-.memory-label {
-  color: var(--color-text);
-  font: var(--font-line);
-  overflow-wrap: anywhere;
-}
-
-.memory-id {
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  overflow-wrap: anywhere;
 }
 
 .memory-snippet {
