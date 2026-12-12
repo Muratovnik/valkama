@@ -1373,6 +1373,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send_image(url.path.removeprefix(planning_images.PATH_PREFIX))
             return
         parameters = parse_qs(url.query, keep_blank_values=True)
+        if url.path == analytics_api.SKILL_PROFILE_PATH:
+            self._send_private_read(analytics_api.read_skill_profile, parameters)
+            return
         if url.path == "/api/session-transcript":
             self._send_private_read(session_transcript.read, parameters)
             return
@@ -1555,6 +1558,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             status, result = read(conn, parameters)
+        except analytics_api.AnalyticsHttpError as error:
+            status, result = analytics_api.error_response(error)
         except session_transcript.InvalidQueryError:
             status, result = 400, {"error": {"code": "invalid_transcript_query"}}
         finally:

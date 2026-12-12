@@ -477,6 +477,7 @@ const emptyDescription = computed(() => {
         />
         <ContextPanel
           v-else-if="view.by === CONTEXT_SECTION"
+          :project-id="projectId"
           :read="context.read.value"
           :anew="context.anew.value"
           :empty-description="emptyDescription"

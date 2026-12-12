@@ -2460,6 +2460,44 @@ answer takes. A longer one leaves out its last skill windows first, counting the
 `truncated: true`. The command and the HTTP read give every source and window the limit
 allows, so their answer is the tool's whenever the tool's needs no cutting. The store is only read.
 
+### Project skill profile
+
+`GET /api/analytics/skill-profile?project=<id>` reads the current local skill settings for
+one registered project bound to this store. The browser requests it when someone opens
+**Project skill profile** in **Context composition**. It requires a same-origin fetch and
+returns `Cache-Control: no-store`. Missing or repeated project ids and extra parameters
+give 400. A project with no accessible registered root gives 404. The request accepts no
+filesystem path. There is no write operation.
+
+The answer carries `interface_version` `valkama-analytics-api` and a `profile` with
+`project` and `clients`. Each client (`claude`, `codex`) has a `status` and `entries`.
+`absent` means the client folder was not found. `unavailable` means its settings could
+not be read. `partial` means discovery skipped sources. `ready` means the local scan
+completed. These states describe a read, not a running session.
+
+| Entry | Meaning |
+| --- | --- |
+| `name` | Skill name, qualified by plugin where applicable. Session usage groups by name and cannot identify the installation. |
+| `source`, `location` | A path relative to the project root (`project`), user home (`agents`) or client directory (`user`, `bundled`, `plugin`). Together with the client they distinguish installations. |
+| `plugin` | Plugin key or `null`. A plugin switch can affect all its skills and tools. |
+| `state` | `on`, `off`, `name-only`, `user-invocable-only`, `model-only`, `shadowed` by a personal skill or `unknown` when the effective setting cannot be determined. |
+| `rule` | `default`, `user`, `project`, `local`, skill `metadata`, a user selector by `name` or `path`, precedence of a `personal` copy, or `unknown`. |
+
+Claude Code reads `skillOverrides` and `enabledPlugins` from local project, shared
+project and user settings in that order. The plugin index is restricted to that
+project and user installations in the client cache. Codex reads user
+`[[skills.config]]` selectors in order, with the last match winning. Trusted project
+settings can override user switches for plugins and bundled skills. Cached plugin
+files alone do not establish activation.
+
+The profile covers direct `SKILL.md` folders in the clients' standard skill locations
+and conventional plugin `skills/` directories. It skips linked paths and unsupported
+metadata. Each client scan examines up to 512 directory entries, reads up to 16 KiB
+of each skill header and accepts settings files up to 2 MiB. Managed policies, session
+flags, extra directories and permission rules can affect what a client actually offers.
+The profile starts no client. A preview describes a possible change in the browser
+and leaves client settings and the store untouched.
+
 ### How much work stands and what it took
 
 The Volumes read counts the work of a scope by where it stands: how much waits in each

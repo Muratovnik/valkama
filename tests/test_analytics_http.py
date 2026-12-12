@@ -5,13 +5,17 @@ from __future__ import annotations
 import datetime as dt
 import http.client
 import json
+import os
 import sqlite3
 import threading
+from unittest import mock
 from urllib.parse import urlencode
 
 from server import http_surface, mcp_surface, store, store_lock
 from server.analytics import api
+from server.projects import project_registry
 from tests.analytics_fixtures import HOUR, UsageStore, day
+from tests.registry_fixtures import registry_bytes, space_entry
 
 ITEM_USAGE = "/api/planning/work-item/usage"
 #: What differs between two answers for reasons that are not the route's.
@@ -192,6 +196,33 @@ class AnalyticsHttpTests(UsageStore):
         self.assertEqual(200, usage[0])
         self.assertEqual(2 * HOUR, usage[2]["usage"]["total"]["agent_seconds"])
         self.assertEqual(200, item[0])
+
+    def test_skill_profile_reads_one_registered_root_for_the_browser_only(self) -> None:
+        path = api.SKILL_PROFILE_PATH
+        request = path + "?project=alpha"
+        self.assertEqual(403, self.get(request)[0])
+        self.assertEqual(403, self.get(request, {"Sec-Fetch-Site": "cross-site"})[0])
+        for query in ("", "?project=", "?project=alpha&root=beta", "?project=alpha&project=beta"):
+            with self.subTest(query=query):
+                self.assertEqual(400, self.get(path + query, self.browser())[0])
+        self.assertEqual(404, self.get(request, self.browser())[0])
+        registry = registry_bytes([space_entry(self.conn, "alpha", self.alpha_root, "MAIN")])
+        self.alpha_root.mkdir(parents=True)
+        client = self.root / "example-client"
+        client.mkdir()
+        with (
+            mock.patch.object(project_registry, "_read_registry_bytes", return_value=registry),
+            mock.patch.dict(
+                os.environ, {"CODEX_HOME": str(client), "CLAUDE_CONFIG_DIR": str(client)}
+            ),
+        ):
+            status, headers, body = self.get(request, self.browser())
+            self.assertEqual(404, self.get(path + "?project=beta", self.browser())[0])
+        self.assertEqual(200, status)
+        self.assertEqual("no-store", headers["cache-control"])
+        self.assertEqual(api.ANALYTICS_API_INTERFACE, body["interface_version"])
+        self.assertEqual("alpha", body["profile"]["project"])
+        self.assertEqual(["claude", "codex"], [row["client"] for row in body["profile"]["clients"]])
 
     def test_another_path_under_it_is_not_found(self) -> None:
         self.assertEqual(404, self.get("/api/analytics/usage/extra")[0])
