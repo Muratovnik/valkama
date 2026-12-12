@@ -21,6 +21,9 @@ from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from .. import query_params
+from ..store_identity.metadata import read_store_metadata
+from ..store_identity.primitives import ContractError
+from ..store_identity.refs import validate_planning_space_ref
 from . import (
     calls,
     chain,
@@ -1462,10 +1465,23 @@ def _space(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     return shown
 
 
+def _settings_space(conn: sqlite3.Connection, space: object) -> str:
+    if isinstance(space, str):
+        return space
+    try:
+        ref = validate_planning_space_ref(space)
+    except ContractError as error:
+        raise PlanningHttpError(400, "invalid_request", str(error)) from error
+    if ref["data_scope_id"] != read_store_metadata(conn)["data_scope_id"]:
+        raise PlanningHttpError(409, "not_main_store", "An attached planning store is read-only")
+    return str(ref["space_key"])
+
+
 def _space_settings(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     """The owner's settings of one space, answered with the space record."""
 
-    changed = service.set_launch_place(conn, _text(payload, "space"), payload.get("launch_place"))
+    space = _settings_space(conn, _field(payload, "space"))
+    changed = service.set_launch_place(conn, space, payload.get("launch_place"))
     (shown,) = item_projects.spaces_shown(conn, [changed])
     return shown
 
@@ -1494,7 +1510,7 @@ def _write_participation(conn: sqlite3.Connection, payload: Mapping[str, object]
     if unknown:
         raise PlanningHttpError(400, "invalid_request", f"unknown field: {', '.join(unknown)}")
     named = _field(payload, "space")
-    space = None if named is None else read_model.space_identity(conn, named)
+    space = None if named is None else read_model.space_identity(conn, _settings_space(conn, named))
     if form == "key":
         participation.write_value(conn, space, payload["key"], _field(payload, "value"))
     elif form == "set":

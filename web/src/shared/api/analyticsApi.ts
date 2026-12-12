@@ -14,6 +14,7 @@
 import { accountIdIssue, WEEKLY_RESET } from '@/shared/api/accountIds.ts'
 import { boundedText, parseContract, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { TITLE, WORK_ITEM_KINDS, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
+import { readRefusal } from '@/shared/api/planningRefusal.ts'
 import { tokensSchema } from '@/shared/api/planningUsageApi.ts'
 import { enumField, invalid } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
@@ -246,13 +247,21 @@ export function validateUsageAnswer(payload: unknown): Usage {
   return parseContract(answerSchema, payload, 'analytics.usage', invalid).usage
 }
 
-export async function fetchUsage(query: UsageQuery, signal?: AbortSignal): Promise<Usage> {
-  const path = '/api/analytics/usage'
-  const { response, payload } = await readJsonResponse(`${path}?${usageParameters(query)}`, {
-    signal,
+async function readAnalytics(path: string, signal?: AbortSignal): Promise<unknown> {
+  const { response, payload } = await readJsonResponse(path, { signal })
+  if (response.ok) return payload
+  const refusal = readRefusal(payload)?.error
+  throw Object.assign(new Error(`HTTP ${response.status}`), {
+    code: refusal?.code ?? 'request_failed',
+    detail: refusal?.message,
+    status: response.status,
   })
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
-  return validateUsageAnswer(payload)
+}
+
+export async function fetchUsage(query: UsageQuery, signal?: AbortSignal): Promise<Usage> {
+  return validateUsageAnswer(
+    await readAnalytics(`/api/analytics/usage?${usageParameters(query)}`, signal),
+  )
 }
 
 /** Who read a quota window: the status line, the mod, the poll of the usage endpoint, an import. */
@@ -480,9 +489,7 @@ export async function fetchQuota(
   const path = '/api/analytics/quota'
   const query = new URLSearchParams({ utc_offset: String(utcOffset) })
   if (from !== null) query.set('from', from)
-  const { response, payload } = await readJsonResponse(`${path}?${query}`, { signal })
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
-  return validateQuotaAnswer(payload)
+  return validateQuotaAnswer(await readAnalytics(`${path}?${query}`, signal))
 }
 
 /** The past window's answer, or a refusal naming what does not fit the contract. */

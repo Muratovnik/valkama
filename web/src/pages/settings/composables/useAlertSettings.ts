@@ -38,6 +38,8 @@ export function useAlertSettings(locale: () => string) {
     failureText: useAlertFailureText(),
   })
   const settings = stored.record
+  const language = () => (locale() === 'ru' ? 'ru' : 'en')
+  let localeChangedWhileLoading = false
 
   const panelState = computed<PlatformUiState<true>>(() => {
     if (settings.value !== null) return uiReady(PANEL_PAYLOAD)
@@ -47,8 +49,7 @@ export function useAlertSettings(locale: () => string) {
   /** Change one row of the record; a language always comes along from the interface. */
   function update(row: AlertSettingsRow, change: Partial<AlertSettings>) {
     if (settings.value === null) return
-    const language = locale() === 'ru' ? 'ru' : 'en'
-    stored.put(row, { ...settings.value, ...change, locale: language })
+    stored.put(row, { ...settings.value, ...change, locale: language() })
   }
 
   function failureOf(row: AlertSettingsRow): string {
@@ -57,9 +58,19 @@ export function useAlertSettings(locale: () => string) {
   }
 
   // Toasts are written in the interface's language, so changing it here changes theirs.
-  watch(locale, () => update('locale', {}))
+  watch(locale, () => {
+    if (settings.value === null) localeChangedWhileLoading = true
+    else update('locale', {})
+  })
 
-  onMounted(stored.load)
+  async function load() {
+    await stored.load()
+    if (settings.value === null || !localeChangedWhileLoading) return
+    localeChangedWhileLoading = false
+    if (settings.value.locale !== language()) update('locale', {})
+  }
 
-  return { settings, panelState, load: stored.load, update, failureOf }
+  onMounted(load)
+
+  return { settings, panelState, load, update, failureOf }
 }

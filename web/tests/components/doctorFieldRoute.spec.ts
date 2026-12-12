@@ -93,6 +93,7 @@ describe('settings field named by the doctor', () => {
             h(SettingsView, {
               locale,
               space: null,
+              primaryWriteScopeId: null,
               section: String(route.value.section),
               query: String(route.value.query ?? ''),
               onState: navigate,

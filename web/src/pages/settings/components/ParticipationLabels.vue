@@ -30,6 +30,7 @@ import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
+  failedLabels: readonly Extract<ParticipationEdit, { label: string }>[]
   /** The labels the space's work carries, the most used first. */
   known: readonly string[]
   rules: readonly ParticipationLabel[]
@@ -65,6 +66,14 @@ watch(
 // Already configured labels must participate in matching. Otherwise typing
 // one by hand offers to create it and overwrites its description.
 const ruled = computed(() => new Set(props.rules.map((rule) => rule.label)))
+const failedAdds = computed(() =>
+  props.failedLabels
+    .filter(({ label }) => !ruled.value.has(label))
+    .map((edit) => ({
+      ...edit,
+      hint: drafts.value.get(edit.label) ?? edit.description ?? '',
+    })),
+)
 const options = computed(() =>
   [...new Set([...props.known, ...ruled.value])].map((label) => ({
     value: label,
@@ -150,7 +159,15 @@ function remove(rule: ParticipationLabel) {
 function add(values: string[]) {
   const label = values.at(-1)?.trim()
   picked.value = []
-  if (label && !ruled.value.has(label)) write(label, true, null)
+  if (!label || ruled.value.has(label)) return
+  const failed = failedAdds.value.find((edit) => edit.label === label)
+  if (failed) retryAdd(failed)
+  else write(label, true, null)
+}
+
+function retryAdd(edit: Extract<ParticipationEdit, { label: string }>) {
+  const typed = drafts.value.get(edit.label)
+  write(edit.label, edit.ready, typed === undefined ? edit.description : typed.trim() || null)
 }
 </script>
 
@@ -203,8 +220,24 @@ function add(values: string[]) {
         </VButton>
       </template>
     </SettingsScopedRow>
+    <SettingsRow
+      v-for="edit in failedAdds"
+      :key="edit.label"
+      :data-participation-label="edit.label"
+      :label="edit.label"
+      :hint="edit.hint"
+      :failure="failureOf(edit.label)"
+    >
+      <VButton
+        variant="secondary"
+        size="compact"
+        @click="retryAdd(edit)"
+      >
+        {{ t('platform.actions.retry') }}
+      </VButton>
+    </SettingsRow>
     <p
-      v-if="rules.length === 0"
+      v-if="rules.length === 0 && failedAdds.length === 0"
       class="participation-labels-empty"
     >
       {{ t('settings.participation.labels.empty') }}

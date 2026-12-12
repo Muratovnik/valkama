@@ -88,6 +88,22 @@ describe('the scope choice in the context bar', () => {
     expect(choice(mountBar({ kind: 'global' }), 'project')).toBeNull()
   })
 
+  it('distinguishes spaces with the same key and name by their stores', async () => {
+    const attached = { ...main, data_scope_id: '123e4567-e89b-42d3-a456-426614174001' }
+    const wrapper = mountBar({ kind: 'global' }, [main, attached])
+    const space = choice(wrapper, 'space')
+    expect(space?.options.map(({ label }) => label)).toEqual([
+      'All spaces',
+      'MAIN · …174000',
+      'MAIN · …174001',
+    ])
+    space?.select.vm.$emit('update:modelValue', space.options[2]?.value)
+    await nextTick()
+    expect(wrapper.emitted('scope')).toEqual([
+      [{ kind: 'space', space_ref: { data_scope_id: attached.data_scope_id, space_key: 'MAIN' } }],
+    ])
+  })
+
   it('offers the projects of a space with several, a project of another space with its key', () => {
     const project = choice(mountBar(inMain), 'project')
     expect(

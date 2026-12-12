@@ -118,24 +118,22 @@ export function useSpaceWindowForm(
 
   // The server's key for a new space's name, while the reader has not typed one.
   watch(
-    [() => draft.value.name, () => draft.value.keyTyped, origin, phase, target],
+    [() => draft.value.name.trim(), () => draft.value.keyTyped, origin, phase, target],
     ([name, typed, edited, state, open], _previous, onCleanup) => {
       if (!open || edited !== null || typed || state !== 'ready') return
-      if (!name.trim()) {
-        draft.value.key = ''
-        keyRefusal.value = null
-        return
-      }
+      draft.value.key = ''
+      keyRefusal.value = null
+      if (!name) return
       const controller = new AbortController()
       const keyTimer = setTimeout(() => {
-        fetchDerivedKey(name.trim(), controller.signal)
+        fetchDerivedKey(name, controller.signal)
           .then((answer) => {
             if (controller.signal.aborted || draft.value.keyTyped) return
             draft.value.key = answer.key ?? ''
             keyRefusal.value = answer.refusal?.code ?? null
           })
           .catch(() => {
-            if (!controller.signal.aborted) keyRefusal.value = null
+            if (!controller.signal.aborted) keyRefusal.value = 'request_failed'
           })
       }, KEY_PAUSE_MS)
       onCleanup(() => {
@@ -143,6 +141,7 @@ export function useSpaceWindowForm(
         controller.abort()
       })
     },
+    { flush: 'sync' },
   )
 
   /** The reader typed the key: it is theirs from now on, unless they clear it. */
@@ -171,7 +170,11 @@ export function useSpaceWindowForm(
   const keyReasons = computed(() => [
     t('spaceWindow.reasons.key_invalid'),
     ...(origin.value === null
-      ? [t('spaceWindow.reasons.key_underivable'), t('spaceWindow.keyForm')]
+      ? [
+          t('spaceWindow.reasons.key_underivable'),
+          t('spaceWindow.reasons.request_failed'),
+          t('spaceWindow.keyForm'),
+        ]
       : []),
   ])
 

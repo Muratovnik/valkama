@@ -36,6 +36,7 @@ import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 import type { ShellSpace } from '@/shared/api/platformApiTypes.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
+import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
@@ -106,7 +107,7 @@ const spaceOptions = computed<ChoiceOption[]>(() => [
   { value: GLOBAL, label: t('platform.scope.global'), icon: 'client' },
   ...(props.spaces ?? []).map((space) => ({
     value: spaceValue(space.data_scope_id, space.space_key),
-    label: space.space_key,
+    label: spaceKeyLabel(props.spaces ?? [], space),
     description: space.name,
     icon: 'board' as const,
   })),
