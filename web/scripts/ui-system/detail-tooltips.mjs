@@ -183,7 +183,7 @@ export const DETAIL_TOOLTIPS = new Map([
     'what a press on a link does, and the whole value a link shows the start of',
   ],
   [
-    'shared/ui/SessionStart.vue <span> v-tooltip.detail="session"',
+    'shared/ui/SessionStart.vue <span> v-tooltip.detail="hiddenId"',
     'the whole session id, of which the line prints the start',
   ],
   [
@@ -223,11 +223,15 @@ export const DETAIL_TOOLTIPS = new Map([
     'the title of the item a lane branches from; the lane is named by its reference',
   ],
   [
-    'features/session-open/TranscriptAction.vue <span> v-tooltip.detail="agent || session"',
+    'features/session-open/TranscriptAction.vue <VButton> v-tooltip.detail="readHint"',
+    'what pressing the identifier does, with the full identifier only where the button abbreviates it',
+  ],
+  [
+    'features/session-open/TranscriptAction.vue <span> v-tooltip.detail="hiddenId"',
     'the complete identifier behind the abbreviated text when the conversation cannot be opened',
   ],
   [
-    'features/session-open/TranscriptChildren.vue <VButton> v-tooltip.detail="row.target.agent_id"',
+    'features/session-open/TranscriptChildren.vue <VButton> v-tooltip.detail="row.hiddenId"',
     'the full subagent identifier behind its short form in the parent conversation',
   ],
   [

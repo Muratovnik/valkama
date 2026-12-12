@@ -16,12 +16,21 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const { open, available } = useTranscriptOpening()
-const weight = computed(() => (props.shortId ? 'text' : 'ghost'))
+const canRead = computed(() => available(props.session, props.client))
 const words = computed(() =>
   t('transcript.readFor', { name: props.label || props.agent || props.session }),
 )
+const hiddenId = computed(() => {
+  const identity = props.agent || props.session
+  return identity === props.shortId ? undefined : identity
+})
+const readHint = computed(() => ({
+  text: t('transcript.read'),
+  note: hiddenId.value,
+  words: props.shortId,
+}))
 function show() {
-  if (available(props.session, props.client))
+  if (canRead.value)
     open?.({
       session_id: props.session,
       ...(props.client ? { client: props.client } : {}),
@@ -32,27 +41,36 @@ function show() {
 
 <template>
   <VButton
-    v-if="available(session, client)"
-    v-tooltip.name="words"
+    v-if="canRead && shortId"
+    v-tooltip.detail="readHint"
     size="inline"
-    :variant="weight"
+    variant="text"
     :aria-label="words"
-    :icon="!shortId"
     @click="show"
   >
     <VIcon
       name="message-square"
       :size="16"
     />
-    <span
-      v-if="shortId"
-      class="transcript-id"
-      >{{ shortId }}</span
-    >
+    <span class="transcript-id">{{ shortId }}</span>
+  </VButton>
+  <VButton
+    v-else-if="canRead"
+    v-tooltip.name="words"
+    size="inline"
+    variant="ghost"
+    :aria-label="words"
+    icon
+    @click="show"
+  >
+    <VIcon
+      name="message-square"
+      :size="16"
+    />
   </VButton>
   <span
     v-else-if="shortId"
-    v-tooltip.detail="agent || session"
+    v-tooltip.detail="hiddenId"
     >{{ shortId }}</span
   >
 </template>

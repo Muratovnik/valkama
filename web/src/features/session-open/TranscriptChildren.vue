@@ -42,7 +42,8 @@ const rows = computed(() => {
   return [...found.values()].map((row) => {
     const id = row.target.agent_id
     const prefix = sessionStart(id)
-    return { ...row, visibleId: starts.get(prefix) === 1 ? prefix : id }
+    const visibleId = starts.get(prefix) === 1 ? prefix : id
+    return { ...row, visibleId, hiddenId: visibleId === id ? undefined : id }
   })
 })
 
@@ -70,7 +71,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
       <VButton
         v-for="row in rows"
         :key="row.target.agent_id"
-        v-tooltip.detail="row.target.agent_id"
+        v-tooltip.detail="row.hiddenId"
         class="child-row"
         variant="text"
         size="compact"

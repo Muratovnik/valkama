@@ -36,6 +36,7 @@ const props = withDefaults(
 const { author, local } = useTranscriptOpening()
 
 const start = computed(() => sessionStart(props.session))
+const hiddenId = computed(() => (start.value === props.session ? undefined : props.session))
 /** The start as a reference of its own, which the layers above answer for as the whole id. */
 const words = computed(() => (props.label ? `${props.label}\u{A0}${start.value}` : start.value))
 const drawn = computed((): RichInline[] => [
@@ -47,13 +48,13 @@ provideReferenceLinks((reference, parent) => {
   const identity = props.identity
   if (identity && author) return { title: author.label(), open: () => author.open(identity) }
   const link = parent({ kind: 'session', value: props.session })
-  return link && { ...link, title: `${link.title}\n${props.session}` }
+  return link && { ...link, title: [link.title, hiddenId.value].filter(Boolean).join('\n') }
 })
 </script>
 
 <template>
   <span
-    v-tooltip.detail="session"
+    v-tooltip.detail="hiddenId"
     class="session-start"
     :class="{ 'session-author': label }"
     ><RichInlines :nodes="drawn"
