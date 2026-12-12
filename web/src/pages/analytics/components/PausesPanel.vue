@@ -217,10 +217,14 @@ function costLabel(figures: PauseFigures, total: boolean) {
   })
 }
 
-const tables = computed(() => {
+const reportTables = computed(() => {
   const read = pausesRead.value
-  if (read.status !== 'ready') return []
-  return pauseTables(read.pauses, wait.value).map((table) => {
+  return read.status === 'ready'
+    ? new Map(PAUSE_WAITS.map((kind) => [kind, pauseTables(read.pauses, kind)]))
+    : new Map<PauseWait, PauseTable[]>()
+})
+const tables = computed(() =>
+  (reportTables.value.get(wait.value) ?? []).map((table) => {
     const name = environment(table)
     return {
       key: table.key,
@@ -239,12 +243,16 @@ const tables = computed(() => {
       })),
       total: cells(table.total, table.backgroundKnown, true),
     }
-  })
-})
-
-const distributionMax = computed(() =>
-  Math.max(0, ...tables.value.flatMap((table) => table.rows.map((row) => row.value))),
+  }),
 )
+
+const distributionMax = computed(() => {
+  let max = 0
+  for (const tables of reportTables.value.values())
+    for (const table of tables)
+      for (const line of table.lines) max = Math.max(max, line.figures.requests)
+  return max
+})
 const distributionHeading = computed(() =>
   shown.value === 'chart'
     ? t('analytics.pauses.distributionScale', { max: count(distributionMax.value) })
@@ -324,6 +332,7 @@ const distributionHeading = computed(() =>
                 value: t('analytics.pauses.heads.requests'),
                 empty: t('analytics.pauses.none'),
               }"
+              dense
             />
             <ChartTable
               v-else

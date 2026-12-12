@@ -27,7 +27,7 @@ import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPrese
 
 import { serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
-import { PAUSES, pausesAnswer, pausesOf } from '../fixtures/pauses.ts'
+import { PAUSES, pausesAnswer, pausesOf, row } from '../fixtures/pauses.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 
 const NOW = new Date(2026, 10, 11, 14, 30)
@@ -213,7 +213,7 @@ describe('the pauses section', () => {
       chart?.findAll('.ranked-bar').map((bar) => (bar.element as HTMLElement).style.inlineSize),
     ).toEqual(['100%', '40%'])
     expect(block(page, 'codex')?.get('.ranked-bar').element.getAttribute('style')).toContain('30%')
-    expect(page.text()).toContain('all charts from 0 to 10')
+    expect(page.text()).toContain('shared scale for all wait types, 0 to 10')
     await chooseWait(page, 'Table')
     const claude = block(page, 'claude')
     expect(claude?.findAll('tbody tr').map((one) => one.attributes('data-bucket'))).toEqual([
@@ -234,6 +234,41 @@ describe('the pauses section', () => {
     expect(cost).toContain('1.75')
     expect(cost).toContain('14 of 14 priced')
     expect(line(page, 'codex', 'total').slice(0, 5)).toEqual(['3', '75%', '0%', '0', '—'])
+  })
+
+  it('keeps one count scale and duration order across Machine, Person and Wakes', async () => {
+    const sample = pausesOf([
+      row({ bucket: '6-30m', requests: 4, context: 100, read: 10 }),
+      row({ bucket: '5-6m', requests: 1, context: 100, read: 10 }),
+      row({ bucket: '60-70m', wait: 'person', requests: 600, context: 100, read: 10 }),
+      row({ bucket: '60-70m', wait: 'person', requests: 400, context: 100, read: 10 }),
+      row({ bucket: '6-30m', wait: 'wake', requests: 4, context: 100, read: 10 }),
+    ])
+    sample.buckets.reverse()
+    stubAnalyticsReads(usage, undefined, () => pausesAnswer(sample))
+    const page = await mountAnalytics({ routeState: { by: 'pauses' } })
+    const bars = () =>
+      page
+        .get('[data-environment] figure')
+        .findAll('[data-key]')
+        .map((item) => ({
+          bucket: item.attributes('data-key'),
+          width: (item.get('.ranked-bar').element as HTMLElement).style.inlineSize,
+          count: item.get('.ranked-value').text(),
+        }))
+    const caption = () => page.get('.pauses-chart-caption').text()
+    const scale = 'Requests by pause length · shared scale for all wait types, 0 to 1,000'
+    expect(bars()).toEqual([
+      { bucket: '5-6m', width: '0.1%', count: '1' },
+      { bucket: '6-30m', width: '0.4%', count: '4' },
+    ])
+    expect(caption()).toBe(scale)
+    await chooseWait(page, 'Person')
+    expect(bars()).toEqual([{ bucket: '60-70m', width: '100%', count: '1,000' }])
+    expect(caption()).toBe(scale)
+    await chooseWait(page, 'Wakes')
+    expect(bars()).toEqual([{ bucket: '6-30m', width: '0.4%', count: '4' }])
+    expect(caption()).toBe(scale)
   })
 
   it('separates a known zero, an unknown price and a subtotal across buckets', async () => {
