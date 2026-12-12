@@ -17,6 +17,7 @@ import {
   DOCUMENT_PANE_STORAGE_KEY,
   DRAWER_MIN_WIDTH,
 } from '@/shared/lib/shellLayout.ts'
+import type { OverlayPaneNames } from '@/shared/ui/overlayPanes.ts'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
 
@@ -29,6 +30,7 @@ const props = defineProps<{
   variant: 'dialog' | 'drawer'
   /** The most the window leaves it. */
   widest: number
+  split?: OverlayPaneNames['split']
 }>()
 const emit = defineEmits<{ close: []; resizing: [moving: boolean] }>()
 
@@ -48,28 +50,39 @@ const {
 } = useDrawerWidth({
   active: () => props.active,
   collapsible: true,
+  edge: () => (props.split?.leading ? 'end' : 'start'),
   defaultWidth: () => DOCUMENT_PANE_DEFAULT_WIDTH,
   maxWidth: () => props.widest,
   minWidth: () => DRAWER_MIN_WIDTH,
   resizable: () => true,
-  storageKey: () => DOCUMENT_PANE_STORAGE_KEY,
+  storageKey: () => (props.split ? 'valkama-reader-pane-width' : DOCUMENT_PANE_STORAGE_KEY),
 })
 restoreDrawerWidth()
+watch([() => props.split?.selection, () => props.split?.stacked], () => {
+  collapsed.value = false
+})
 watch(resizing, (moving) => emit('resizing', moving))
 
 /** Folded it keeps a strip, its edge, with its name on it and a press to bring it back. */
-const paneSize = computed(() => ({
-  inlineSize: collapsed.value ? 'var(--space-8)' : `${drawerWidth.value}px`,
-}))
+const paneSize = computed(() =>
+  props.split?.stacked
+    ? undefined
+    : {
+        inlineSize: collapsed.value ? 'var(--space-8)' : `${drawerWidth.value}px`,
+      },
+)
 const folded = computed(() =>
   collapsed.value ? { name: props.label, state: props.foldedLabel } : undefined,
 )
-const regionSize = computed(() => ({ inlineSize: `${drawerWidth.value}px` }))
+const regionSize = computed(() =>
+  props.split?.stacked ? undefined : { inlineSize: `${drawerWidth.value}px` },
+)
 /** Folded it has no width at all, and a range that says so. */
 const edgeMinimum = computed(() => (collapsed.value ? 0 : drawerMinimum.value))
 const edgeNow = computed(() => (collapsed.value ? 0 : drawerWidth.value))
 const resizerPlace = computed(() => {
   if (collapsed.value) return 'end'
+  if (props.split?.leading) return 'gap-after'
   return props.variant === 'dialog' ? 'gap' : 'inside'
 })
 
@@ -87,9 +100,12 @@ function dismiss(event: KeyboardEvent) {
     class="overlay-pane"
     :class="[`overlay-pane-${variant}`, { 'is-collapsed': collapsed }]"
     :style="paneSize"
+    :data-leading="split?.leading"
+    :data-stacked="split?.stacked"
     @keydown="dismiss"
   >
     <OverlayResizer
+      v-if="!split?.stacked"
       :at="resizerPlace"
       :label="resizeLabel"
       :controls="regionId"
@@ -143,6 +159,21 @@ function dismiss(event: KeyboardEvent) {
    edge that sizes it. */
 .overlay-pane-dialog {
   margin-inline-start: var(--space-3);
+
+  &[data-leading='true'] {
+    order: -1;
+    margin-inline: 0 var(--space-3);
+  }
+
+  &[data-stacked='true'] {
+    width: 100%;
+    margin: 0;
+
+    & .overlay-pane-region {
+      width: 100%;
+      border-radius: var(--radius-dialog);
+    }
+  }
 
   /* The room above brings what it holds level with the head of the dialog beside it. */
   & .overlay-pane-region {

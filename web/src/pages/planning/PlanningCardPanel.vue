@@ -65,6 +65,7 @@ const props = defineProps<{
   /** The panel's name: the card's title, or its reference until the title is read. */
   label: string
   trail: PlanningCardTrail
+  embedded?: boolean
 }>()
 
 /** The card, once its code is resident: before that it exposes nothing. */
@@ -93,11 +94,13 @@ function openFrom(reference: string): boolean {
   return true
 }
 
-defineExpose({ close, openFrom })
+const dirty = computed(() => inspector.value?.dirty ?? false)
+defineExpose({ close, openFrom, dirty })
 </script>
 
 <template>
   <PlanningCardDrawer
+    :embedded="embedded"
     :content-key="identity"
     :open="shown"
     :label="label"

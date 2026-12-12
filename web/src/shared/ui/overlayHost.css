@@ -127,6 +127,27 @@
   }
 }
 
+/* Reader panes share the available width. When stacked the conversation keeps its box
+   and scroll position behind the linked reader. */
+.overlay-surface-dialog.has-pane.is-split {
+  width: calc(100vw - 2 * var(--space-dialog-gutter));
+
+  & .overlay-pane-main {
+    flex: 1 1 auto;
+  }
+
+  &.is-stacked {
+    width: min(58rem, calc(100vw - 2 * var(--space-dialog-gutter)));
+
+    & .overlay-pane-main[inert] {
+      position: absolute;
+      inset: 0;
+      width: auto;
+      visibility: hidden;
+    }
+  }
+}
+
 /* The drawer's ground is `--color-surface`, so the default sheet — one step
    above it — is already the right tone for an object lying on the drawer. It
    used to be re-pointed to the drawer's own tone, which made every comment

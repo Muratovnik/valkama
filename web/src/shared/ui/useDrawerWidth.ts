@@ -20,7 +20,7 @@ export function useDrawerWidth(options: {
   /** Enter folds what this edge sizes away and brings it back at the width it had. */
   collapsible?: boolean
   /** Which edge of what it sizes the grip stands on; the start unless said. */
-  edge?: 'start' | 'end'
+  edge?: 'start' | 'end' | (() => 'start' | 'end')
   active: () => boolean
   defaultWidth: () => number
   /** The widest it may stand, given how wide the window is. */
@@ -34,7 +34,10 @@ export function useDrawerWidth(options: {
   const resizing = ref(false)
   const collapsed = ref(false)
   /** +1 when moving the edge right widens, -1 when moving it left does. */
-  const outward = options.edge === 'end' ? 1 : -1
+  const outward = computed(() => {
+    const edge = typeof options.edge === 'function' ? options.edge() : options.edge
+    return edge === 'end' ? 1 : -1
+  })
   let resizeStartX = 0
   let resizeStartWidth = options.defaultWidth()
 
@@ -82,7 +85,10 @@ export function useDrawerWidth(options: {
   function resizeFromPointer(event: PointerEvent) {
     preferredDrawerWidth.value = Math.min(
       drawerMaximum.value,
-      Math.max(drawerMinimum.value, resizeStartWidth + outward * (event.clientX - resizeStartX)),
+      Math.max(
+        drawerMinimum.value,
+        resizeStartWidth + outward.value * (event.clientX - resizeStartX),
+      ),
     )
   }
 
@@ -95,7 +101,7 @@ export function useDrawerWidth(options: {
   useEventListener(window, 'pointermove', (event: PointerEvent) => {
     if (resizing.value) resizeFromPointer(event)
   })
-  useEventListener(window, 'pointerup', () => {
+  useEventListener(window, ['pointerup', 'pointercancel', 'blur'], () => {
     if (resizing.value) endResize()
   })
 
@@ -108,8 +114,8 @@ export function useDrawerWidth(options: {
     const requested = new Map([
       ['Home', drawerMinimum.value],
       ['End', drawerMaximum.value],
-      ['ArrowLeft', drawerWidth.value - outward * INSPECTOR_KEYBOARD_STEP],
-      ['ArrowRight', drawerWidth.value + outward * INSPECTOR_KEYBOARD_STEP],
+      ['ArrowLeft', drawerWidth.value - outward.value * INSPECTOR_KEYBOARD_STEP],
+      ['ArrowRight', drawerWidth.value + outward.value * INSPECTOR_KEYBOARD_STEP],
     ])
     const target = requested.get(event.key)
     if (!options.active() || target === undefined) return

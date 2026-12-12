@@ -14,6 +14,8 @@ export interface OverlayPaneNames {
   main: string
   /** The name of the edge that sizes the pane. */
   resize: string
+  /** A movable reader pane stays mounted when the room only fits one view. */
+  split?: { hidden: boolean; leading: boolean; selection: string; stacked: boolean }
 }
 
 /** What a surface says of itself to whoever would put a pane in it. */
