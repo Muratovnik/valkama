@@ -48,14 +48,16 @@ const BETWEEN_UNITS = '\u{A0}'
 const units = (larger: string, smaller: string) =>
   [larger, smaller].filter(Boolean).join(BETWEEN_UNITS)
 
-/** A span in its two largest units: `2 h 5 min`, `3 d 1 h`, `29 min`. */
-export function spanWords(milliseconds: number, words: SpanWords): string {
+/** A span in its two largest units, or just the largest on a compact mark or status line. */
+export function spanWords(milliseconds: number, words: SpanWords, unitCount: 1 | 2 = 2): string {
   if (milliseconds < MINUTE) return `<${words.minutes(1)}`
   const days = Math.floor(milliseconds / DAY)
   const hours = Math.floor((milliseconds % DAY) / HOUR)
   const minutes = Math.floor((milliseconds % HOUR) / MINUTE)
-  if (days > 0) return units(words.days(days), hours > 0 ? words.hours(hours) : '')
-  if (hours > 0) return units(words.hours(hours), minutes > 0 ? words.minutes(minutes) : '')
+  if (days > 0)
+    return units(words.days(days), unitCount === 2 && hours > 0 ? words.hours(hours) : '')
+  if (hours > 0)
+    return units(words.hours(hours), unitCount === 2 && minutes > 0 ? words.minutes(minutes) : '')
   return words.minutes(minutes)
 }
 

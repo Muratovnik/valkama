@@ -90,8 +90,6 @@ const emit = defineEmits<{ open: [reference: string] }>()
 
 const { d, n, t } = useI18n()
 
-const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
 const clock = (at: number) =>
   view.value.perMs * MINUTE >= 144 ? d(at, { key: 'clock', second: '2-digit' }) : d(at, 'clock')
 const length = (milliseconds: number) =>
@@ -99,11 +97,7 @@ const length = (milliseconds: number) =>
     ? t('analytics.time.seconds', { count: Math.max(1, Math.round(milliseconds / 1000)) })
     : spanWords(milliseconds, spanWordsOf(t))
 /** A fold's length on its mark: its largest unit alone, which the mark's width holds. */
-function foldLength(milliseconds: number) {
-  if (milliseconds >= DAY) return t('time.days', { count: Math.floor(milliseconds / DAY) })
-  if (milliseconds >= HOUR) return t('time.hours', { count: Math.floor(milliseconds / HOUR) })
-  return t('time.minutes', { count: Math.floor(milliseconds / MINUTE) })
-}
+const foldLength = (milliseconds: number) => spanWords(milliseconds, spanWordsOf(t), 1)
 /** Whether two moments fall on one day of the reader's calendar. */
 const oneDay = (from: number, to: number) =>
   new Date(from).toDateString() === new Date(to).toDateString()

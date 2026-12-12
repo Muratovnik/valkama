@@ -19,14 +19,12 @@ import {
 import type { Figure } from '@/entities/work-item/composables/useGoalSpendWords.ts'
 
 import type { Volumes, VolumesGoal, VolumesSpent } from '@/shared/api/volumesReadApi.ts'
+import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 
 type ProjectGroup = Volumes['outside']['by_project'][number]['project']
 
 const HOUR = 3600
-const DAY_MS = 86_400_000
-const HOUR_MS = 3_600_000
-const MINUTE_MS = 60_000
 
 export function useVolumesWords() {
   const { t, locale } = useI18n()
@@ -36,7 +34,7 @@ export function useVolumesWords() {
   /** The inclusive dates pictured by the read, in the caller's calendar. */
   function dateRange(period: Volumes['period']): string {
     const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeZone: 'UTC' })
-    const offset = period.utc_offset * MINUTE_MS
+    const offset = period.utc_offset * MINUTE
     return format.formatRange(
       new Date(Date.parse(period.from) + offset),
       new Date(Date.parse(period.to) + offset - 1),
@@ -46,10 +44,7 @@ export function useVolumesWords() {
   /** How long ago a moment was, in its largest unit: «74 d», «5 h», «12 min». */
   function age(since: string, now: Date): string {
     const gone = Math.max(0, now.getTime() - Date.parse(since))
-    if (gone >= DAY_MS) return t('time.days', { count: Math.floor(gone / DAY_MS) })
-    if (gone >= HOUR_MS) return t('time.hours', { count: Math.floor(gone / HOUR_MS) })
-    if (gone >= MINUTE_MS) return t('time.minutes', { count: Math.floor(gone / MINUTE_MS) })
-    return span(gone / 1000)
+    return spanWords(gone, spanWordsOf(t), 1)
   }
 
   /** What a goal spent, as every place says it; «—» while no usage was counted to a card. */

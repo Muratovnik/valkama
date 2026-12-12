@@ -5,7 +5,7 @@
  * The second line is what the session is doing, `working`, `asking` or `waiting`, then how
  * long, then after « · » where it belongs: the goal of an item, the folder of a session that
  * has a title of its own. How long counts from when the session began what it does now, in
- * whole minutes under an hour and whole hours from one, and says nothing under a minute. A
+ * the largest whole unit of days, hours and minutes, and says nothing under a minute. A
  * row that left the frame says that its work ended instead.
  *
  * The sentence says what the row is, where it belongs, the state with what it means, how long
@@ -17,8 +17,7 @@ import type { ItemEntry, LiveEntry, SessionEntry } from '@/widgets/app-nav/utils
 
 import type { LiveState, WaitReason } from '@/shared/api/liveWorkModel.ts'
 import { liveSign, noticeTimeFormat } from '@/shared/lib/liveSign.ts'
-
-const MINUTE = 60_000
+import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 
 /** The catalog's words through a component's own `t` and `d`, handed in so this stays pure. */
 export interface Words {
@@ -33,10 +32,8 @@ const QUIET_DAY = { month: 'short', day: '2-digit' } as const
 /** How long since `since`, as the row says it; empty under a minute or with no time. */
 function spanSince(t: Words['t'], since: string | null, now: number): string {
   if (since === null) return ''
-  const minutes = Math.floor((now - Date.parse(since)) / MINUTE)
-  if (Number.isNaN(minutes) || minutes < 1) return ''
-  if (minutes < 60) return t('time.minutes', { count: minutes })
-  return t('time.hours', { count: Math.floor(minutes / 60) })
+  const elapsed = now - Date.parse(since)
+  return elapsed >= MINUTE ? spanWords(elapsed, spanWordsOf(t), 1) : ''
 }
 
 interface Live {

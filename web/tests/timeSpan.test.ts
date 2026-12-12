@@ -46,6 +46,18 @@ describe('a span in its two largest units', () => {
   })
 })
 
+describe('a compact span in its largest whole unit', () => {
+  it.each([
+    [MINUTE - 1, '<1 min'],
+    [HOUR - 1, '59 min'],
+    [DAY - 1, '23 h'],
+    [DAY, '1 d'],
+    [995 * HOUR, '41 d'],
+  ])('%i ms reads %s', (span, expected) => {
+    expect(spanWords(span, words, 1)).toBe(expected)
+  })
+})
+
 describe('a span holds together on a narrow line', () => {
   // The catalog's own unit words keep a number with its unit; the space the rule puts
   // between two units has to hold as well, or «2 дн.» ends one line and «23 ч» starts

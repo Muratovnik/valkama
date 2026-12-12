@@ -269,8 +269,12 @@ test('a live title uses two lines and is read whole from the keyboard without mo
 /** Opening a fold moves nothing down to it and widens nothing; its rows hang under it on
  * one line each, and every fold opened keeps the grid. */
 async function opensInPlace(list: Locator, rowHeight: number) {
-  const before = await measure(list)
   const held = list.locator('.nav-fold-toggle').first()
+  // A fold can straddle the scroll edge. Separate bringing its button into view
+  // from the press, which must keep every row above it still.
+  await held.scrollIntoViewIfNeeded()
+  await expect(held).toBeInViewport({ ratio: 1 })
+  const before = await measure(list)
   await held.click()
   await expect(held).toHaveAttribute('aria-expanded', 'true')
   const after = await measure(list)

@@ -131,14 +131,15 @@ describe('the second line', () => {
     ])
   })
 
-  it('counts whole minutes under an hour and whole hours from one, and nothing under a minute', () => {
+  it('counts the largest unit of days, hours or minutes, and nothing under a minute', () => {
     const { wrapper } = rail(
       space([
         waitingSince('MAIN-1', ago(59_000)),
         waitingSince('MAIN-2', ago(60_000)),
         waitingSince('MAIN-3', ago(59 * MINUTE)),
         waitingSince('MAIN-4', ago(60 * MINUTE)),
-        waitingSince('MAIN-5', null),
+        waitingSince('MAIN-5', ago(995 * 60 * MINUTE)),
+        waitingSince('MAIN-6', null),
       ]),
       'ru',
     )
@@ -147,6 +148,7 @@ describe('the second line', () => {
       'ждёт 1\u{A0}мин',
       'ждёт 59\u{A0}мин',
       'ждёт 1\u{A0}ч',
+      'ждёт 41\u{A0}дн.',
       'ждёт',
     ])
   })

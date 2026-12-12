@@ -1011,7 +1011,7 @@ An active row allows two lines for the title beside the state icon and task numb
 status sits below the title. All active rows reserve the same height so that a live update
 or revealing the actions never moves the next link. Session titles break after slashes.
 The smaller status line starts under the title and says the state in a word, «работает», «спрашивает» or
-«ждёт», then how long, «N мин» under an hour and «N ч» from one and nothing under a minute,
+«ждёт», then how long in the largest whole unit («N мин», «N ч», «N дн.») or nothing under a minute,
 then after « · » the goal's title for an item or the folder for a session that has a title
 of its own. How long counts from the session's `since` and moves on once a minute, from one
 clock for the whole list; it changes words only and never the order. A row in a fold and a
