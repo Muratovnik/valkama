@@ -4,7 +4,6 @@
  * through `GET /api/commit`, from its row or from its hash in the card's text.
  */
 import { h } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +13,7 @@ import InspectorReferenceScope from '@/widgets/work-item-inspector/components/In
 import { writtenCommit } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import RichText from '@/shared/ui/RichText.vue'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
@@ -87,7 +86,7 @@ function card(item: WorkItem, text = '') {
       default: () => [h(InspectorEvidence, { item }), h(RichText, { source: text })],
     },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      plugins: [createAppI18n('en')],
       stubs: { VIcon: true },
     },
   })

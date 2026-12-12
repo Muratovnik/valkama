@@ -6,7 +6,6 @@
  * option's control hears the why with the word, through what describes the control.
  */
 import { h } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,10 +14,10 @@ import RequestOption from '@/features/input-requests/components/RequestOption.vu
 import RequestVerdictRow from '@/features/input-requests/components/RequestVerdictRow.vue'
 
 import type { InputRequestField, InputRequestOption } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 const WHY = 'Nothing to migrate.'
-const plugins = () => ({ plugins: [createI18n({ legacy: false, locale: 'en', messages })] })
+const plugins = () => ({ plugins: [createAppI18n('en')] })
 const tooltip = () => document.body.querySelector('[role="tooltip"]')
 
 /** An option as a form's row shows it, its radio in the slot as `RequestField` places it. */

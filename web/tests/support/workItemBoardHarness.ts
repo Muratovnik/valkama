@@ -1,16 +1,15 @@
 /** The board's component-test harness: a mounted board over one small space, and the reads the specs share. */
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 
 import type { WorkItemRow } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { boardGoal, boardItem, boardWorkflow } from '../fixtures/board.ts'
 
-export const i18n = () => createI18n({ legacy: false, locale: 'en', messages })
+export const i18n = () => createAppI18n('en')
 
 export const goal = boardGoal(1)
 export const closedGoal = boardGoal(2, 'done')

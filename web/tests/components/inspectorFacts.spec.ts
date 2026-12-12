@@ -3,7 +3,6 @@
  * one action — or the reason there is none — decided by who holds the item.
  */
 import { defineComponent } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
@@ -16,7 +15,7 @@ import type { FacetChoiceOption } from '@/entities/work-item/composables/useFace
 import { FACET_ORDER } from '@/entities/work-item/utils/facets.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
@@ -78,7 +77,7 @@ function facts(record: WorkItem, props: { busy?: boolean; writable?: boolean } =
   return mount(InspectorFacts, {
     props: { item: record, workflow, busy: false, writable: true, ...props },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      plugins: [createAppI18n('en')],
       stubs: { ChoiceSelect: choiceStub, VIcon: true },
     },
   })
@@ -110,7 +109,7 @@ function linkedFacts(record: WorkItem, parent: Pick<WorkItem, 'kind' | 'referenc
     }),
     {
       global: {
-        plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+        plugins: [createAppI18n('en')],
         stubs: { ChoiceSelect: choiceStub, VIcon: true },
       },
     },
@@ -224,7 +223,7 @@ describe('the state as the menu that moves it', () => {
     const asked = mount(InspectorFacts, {
       props: { item: item(), workflow, busy: false, writable: true, asking: true },
       global: {
-        plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+        plugins: [createAppI18n('en')],
         stubs: { ChoiceSelect: choiceStub },
       },
     })
@@ -307,7 +306,7 @@ describe('each fact in a row that says what it is', () => {
         parent: { reference: 'MAIN-9', kind: 'goal' },
       },
       global: {
-        plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+        plugins: [createAppI18n('en')],
         stubs: { ChoiceSelect: choiceStub, VIcon: true },
       },
     })

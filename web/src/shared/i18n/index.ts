@@ -46,50 +46,54 @@ export const pluralRules = {
     choicesLength === 3 ? RUSSIAN_FORMS[RUSSIAN.select(Math.abs(choice))] : Number(choice !== 1),
 }
 
-export const i18n = createI18n({
-  legacy: false,
-  locale: initialLocale(),
-  fallbackLocale: 'en',
-  messages,
-  pluralRules,
-  datetimeFormats: {
-    en: {
-      clock: {
-        hour: '2-digit',
-        minute: '2-digit',
+export function createAppI18n(locale: AppLocale) {
+  return createI18n({
+    legacy: false,
+    locale,
+    fallbackLocale: 'en',
+    messages,
+    pluralRules,
+    datetimeFormats: {
+      en: {
+        clock: {
+          hour: '2-digit',
+          minute: '2-digit',
+        },
+        activity: {
+          year: 'numeric',
+          month: 'short',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        },
+        day: {
+          month: 'short',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        },
       },
-      activity: {
-        year: 'numeric',
-        month: 'short',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      },
-      day: {
-        month: 'short',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
+      ru: {
+        clock: {
+          hour: '2-digit',
+          minute: '2-digit',
+        },
+        activity: {
+          year: 'numeric',
+          month: 'short',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        },
+        day: {
+          month: 'short',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        },
       },
     },
-    ru: {
-      clock: {
-        hour: '2-digit',
-        minute: '2-digit',
-      },
-      activity: {
-        year: 'numeric',
-        month: 'short',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      },
-      day: {
-        month: 'short',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      },
-    },
-  },
-})
+  })
+}
+
+export const i18n = createAppI18n(initialLocale())

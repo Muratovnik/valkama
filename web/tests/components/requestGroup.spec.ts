@@ -5,7 +5,6 @@
  * open work the question did not ask about confirms the list the server's refusal hands back, by
  * that refusal's token and never by the one the question was asked with.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -19,7 +18,7 @@ import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { answerInputRequest, InputRequestError } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import asked from '../fixtures/server/request-triage-group.json'
 import { firstAnswer, requestList } from '../support/inputRequests.ts'
@@ -86,7 +85,7 @@ function list(entry: InputRequestEntry) {
       },
     },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
   wrappers.push(wrapper)
   return wrapper

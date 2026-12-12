@@ -6,7 +6,6 @@
  * because vitest hoists a mock per test file; this module only uses them.
  */
 import { createPinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -18,7 +17,7 @@ import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspec
 import { fetchExecutionHistory } from '@/shared/api/executionApi.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { inspectorResourceRef as resourceRef, stateOf } from '../fixtures/workItem.ts'
 import { requestBody, requestUrl, withSecurityBootstrap } from './request.ts'
@@ -106,10 +105,7 @@ export function mountInspector(
       ...overrides,
     },
     global: {
-      plugins: [
-        createPinia(),
-        createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages, pluralRules }),
-      ],
+      plugins: [createPinia(), createAppI18n('en')],
       stubs: {
         ChoiceSelect: choiceStub,
         DrawerFrame: drawerFrameStub,

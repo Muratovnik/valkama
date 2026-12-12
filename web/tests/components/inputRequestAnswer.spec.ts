@@ -4,7 +4,6 @@
  * `inputRequestChange.spec.ts`; the real keyboard is `production-question-answer.spec.ts`.
  */
 import { nextTick } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -15,7 +14,7 @@ import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import { answerInputRequest } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
 import { firstAnswer, requestEntry } from '../support/inputRequests.ts'
@@ -86,7 +85,7 @@ function given(
 }
 type Wrapper = VueWrapper
 const wrappers: Wrapper[] = []
-const plugins = () => [createI18n({ legacy: false, locale: 'en', messages })]
+const plugins = () => [createAppI18n('en')]
 function card(entry: InputRequestEntry, props: Record<string, unknown> = {}) {
   const wrapper: Wrapper = mount(RequestCard, {
     props: {

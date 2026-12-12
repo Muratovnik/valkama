@@ -4,7 +4,6 @@
  * it is who a card names, what it opens, and that what stood around the holder stayed.
  */
 import { createPinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +15,7 @@ import OpenAction from '@/features/session-open/OpenAction.vue'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
 import type { WorkItem, WorkItemAgent } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { stateOf, workItemFixture } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
@@ -51,7 +50,7 @@ const claim = {
 } as const
 
 function plugins() {
-  const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })
+  const i18n = createAppI18n('en')
   return [createPinia(), i18n]
 }
 

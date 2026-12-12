@@ -6,14 +6,13 @@
  * composition's read is answered from the test's answer to the same query with a made-up store's
  * (`contextServed`), held or refused as that answer is, and kept apart from the page's reads.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { vi } from 'vitest'
 
 import AnalyticsView from '@/pages/analytics/AnalyticsView.vue'
 
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { asksContext, contextServed } from '../fixtures/contextSection.ts'
 
@@ -88,7 +87,7 @@ export function stubAnalyticsReads(
 }
 
 export function analyticsI18n(locale: 'en' | 'ru' = 'en') {
-  return createI18n({ legacy: false, locale, fallbackLocale: 'en', messages, pluralRules })
+  return createAppI18n(locale)
 }
 
 export async function mountAnalytics(

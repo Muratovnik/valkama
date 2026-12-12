@@ -6,7 +6,6 @@
  * one that changed meanwhile is refused again and confirmed again by its own token. What a listed
  * row waits on stands as one piece, so its reference never splits at the hyphen.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -21,7 +20,7 @@ import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { answerInputRequest, InputRequestError } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import proposed from '../fixtures/server/request-proposed-goal.json'
 import { firstAnswer, requestList } from '../support/inputRequests.ts'
@@ -119,7 +118,7 @@ function list(entry: InputRequestEntry) {
       },
     },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
   wrappers.push(wrapper)
   return wrapper
@@ -208,7 +207,7 @@ describe('a row of the list that waits on work the answer cancels', () => {
           ],
         },
       },
-      global: { plugins: [createI18n({ legacy: false, locale: 'ru', messages })] },
+      global: { plugins: [createAppI18n('ru')] },
     })
     wrappers.push(wrapper)
     const row = wrapper.get('[data-cancel-part="waiting"]').get('li')

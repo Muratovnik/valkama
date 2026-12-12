@@ -6,7 +6,6 @@
  * The real 25-field form in a browser is `production-question-review.spec.ts`.
  */
 import { nextTick } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
@@ -17,7 +16,7 @@ import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import { answerInputRequest } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { requestEntry } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
@@ -57,7 +56,7 @@ function card(entry = asked()) {
       },
     },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
   wrappers.push(wrapper)
   return wrapper

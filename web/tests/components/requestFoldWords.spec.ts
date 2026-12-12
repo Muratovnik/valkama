@@ -7,7 +7,6 @@
  * had chosen when the question closed some other way reads in the form's words. A question an
  * agent composed keeps every word it was written in.
  */
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -21,7 +20,7 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import agentAsked from '../fixtures/server/request-answered.json'
 import proposed from '../fixtures/server/request-proposed-goal.json'
@@ -34,7 +33,7 @@ const entryOf = (answer: unknown): InputRequestEntry =>
 const read = (answer: unknown): Request => entryOf(answer).request
 
 function i18n(locale: 'en' | 'ru') {
-  return createI18n({ legacy: false, locale, messages, pluralRules })
+  return createAppI18n(locale)
 }
 
 function spoken(request: Request, locale: 'en' | 'ru') {

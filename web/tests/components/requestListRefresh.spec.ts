@@ -3,7 +3,6 @@
  * leave every question once, the answered one answered where it stood and waiting nowhere, what
  * is still out as the person filled it, and what the read brought new in the list.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -22,7 +21,7 @@ import type {
   InputRequestField,
   InputRequestList,
 } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
@@ -90,7 +89,7 @@ function hub() {
     props: { open: true },
     attachTo: document.body,
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      plugins: [createAppI18n('en')],
       stubs: { teleport: true },
     },
   })

@@ -1,6 +1,5 @@
 import { defineComponent } from 'vue'
 import type { PropType } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +19,7 @@ import {
 } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { inAnotherStore } from '../support/anotherStore.ts'
 import {
@@ -44,7 +43,7 @@ vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
 const extrasNone = { own: {}, field_notes: {} }
 type Wrapper = ReturnType<typeof mount>
 const wrappers: Wrapper[] = []
-const plugins = (locale: 'en' | 'ru' = 'en') => [createI18n({ legacy: false, locale, messages })]
+const plugins = (locale: 'en' | 'ru' = 'en') => [createAppI18n(locale)]
 const buttons = (wrapper: Wrapper, name: string) =>
   wrapper.findAll('button').filter((b) => (b.attributes('aria-label') ?? b.text()) === name)
 const button = (wrapper: Wrapper, name: string) => present(buttons(wrapper, name)[0], name)

@@ -5,7 +5,6 @@
  * with (`decisionPointMessages`), and an event with no point carries no mark; the history's
  * search finds the event by those words too.
  */
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -14,7 +13,7 @@ import InspectorActivity from '@/widgets/work-item-inspector/components/Inspecto
 
 import { validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 import { decisionPointMessages } from '@/shared/i18n/decisionPointMessages.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
@@ -47,7 +46,7 @@ function markedItem() {
 }
 
 function mountActivity(locale: 'en' | 'ru') {
-  const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
+  const i18n = createAppI18n(locale)
   return mount(InspectorActivity, { props: { item: markedItem() }, global: { plugins: [i18n] } })
 }
 

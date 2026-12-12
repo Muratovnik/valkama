@@ -1,5 +1,4 @@
 import { defineComponent, ref } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +7,7 @@ import InputRequestsHub from '@/features/input-requests/components/InputRequests
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
 
 import { requestEntry, requestList, unavailableSource } from '../support/inputRequests.ts'
@@ -41,7 +40,7 @@ function hub(locale: 'en' | 'ru') {
   const wrapper = mount(Root, {
     attachTo: document.body,
     global: {
-      plugins: [createI18n({ legacy: false, locale, messages })],
+      plugins: [createAppI18n(locale)],
       stubs: { teleport: true },
     },
   })

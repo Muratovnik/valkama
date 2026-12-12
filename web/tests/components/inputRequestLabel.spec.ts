@@ -2,7 +2,6 @@
  * An option's label is markdown as its description is: code in it reads as code, with no
  * backticks left, in the form, in what is chosen under it and in the answered question.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -11,7 +10,7 @@ import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { firstAnswer, requestEntry } from '../support/inputRequests.ts'
 
@@ -48,7 +47,7 @@ function card(change: Partial<InputRequestEntry['request']>, draft = EMPTY_DRAFT
   const wrapper = mount(RequestCard, {
     props: { entry, draft },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
   mounted.push(wrapper)
   return wrapper

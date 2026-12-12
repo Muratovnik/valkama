@@ -6,7 +6,6 @@
  */
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,7 +14,7 @@ import InspectorMenu from '@/widgets/work-item-inspector/components/InspectorMen
 
 import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
 
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
@@ -45,7 +44,7 @@ function menu(reference: string) {
     },
     {
       global: {
-        plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+        plugins: [createAppI18n('en')],
         stubs: { VMenu: MenuStub },
       },
     },

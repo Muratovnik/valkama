@@ -1,5 +1,3 @@
-import { createI18n } from 'vue-i18n'
-
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,7 +6,7 @@ import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorM
 import { fetchMemoryProviders, searchMemory } from '@/shared/api/memoryApi.ts'
 import type { MemoryProviders, MemorySearch } from '@/shared/api/memoryApi.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { memoryProviders, memorySearch } from '../browser/memoryFixtures.ts'
 import { projectId, workItem } from '../browser/planningFixtures.ts'
@@ -22,7 +20,7 @@ vi.mock('@/shared/api/memoryApi.ts', () => ({
 function mountMemory(item = workItem) {
   return mount(InspectorMemory, {
     props: { item, projectId, writable: true },
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
 }
 

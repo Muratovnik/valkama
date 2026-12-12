@@ -1,5 +1,3 @@
-import { createI18n } from 'vue-i18n'
-
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,7 +5,7 @@ import InputRequestsHub from '@/features/input-requests/components/InputRequests
 
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { requestEntry, requestList } from '../support/inputRequests.ts'
 import { requestUrl, withSecurityBootstrap } from '../support/request.ts'
@@ -94,7 +92,7 @@ describe('the list of questions past one page', () => {
       props: { open: false },
       attachTo: document.body,
       global: {
-        plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+        plugins: [createAppI18n('en')],
         stubs: { teleport: true },
       },
     })

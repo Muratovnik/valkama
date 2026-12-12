@@ -4,7 +4,6 @@
  * to choose: a work report is what agents write through their tools, and the one
  * a person writes is the outcome a closing move asks for.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
 
 import { commentWorkItem, publishWorkItemReport } from '@/shared/api/planningApi.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { getButton, workItemFixture as record, value } from '../fixtures/workItem.ts'
 
@@ -28,7 +27,7 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
 function mountComposer() {
   return mount(InspectorDiscussion, {
     props: { reread, item: record('Task', 3), writable: true },
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
 }
 

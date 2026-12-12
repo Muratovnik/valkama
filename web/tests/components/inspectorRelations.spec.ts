@@ -4,7 +4,6 @@
  * say prints no state rather than a guess. A group of more than five links opens
  * folded to a heading that counts them by state; a shorter one opens.
  */
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -12,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 
@@ -43,7 +42,7 @@ function mountRelations(links: Link[], opened?: Record<string, boolean>) {
       ...(opened ? { opened } : {}),
     },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      plugins: [createAppI18n('en')],
       stubs: { RelatedWorkPicker: true },
     },
   })

@@ -2,7 +2,6 @@
  * Changing an answer in the widget: when it is offered, the form it opens, every way back
  * out of it and what a refusal keeps. The real keyboard is `production-question-answer.spec.ts`.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -21,7 +20,7 @@ import {
   InputRequestError,
 } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import {
   answered,
@@ -84,7 +83,7 @@ function card(subject: InputRequestEntry, props: Record<string, unknown> = {}) {
       ...props,
     },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
   wrappers.push(wrapper)
   return wrapper
@@ -354,7 +353,7 @@ describe('changing an answer', () => {
       props: { open: true },
       attachTo: document.body,
       global: {
-        plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+        plugins: [createAppI18n('en')],
         stubs: { teleport: true },
       },
     })

@@ -5,7 +5,6 @@
  * blocking, and a card that still named it told the reader a workable item
  * could not be taken while its own tile said it could.
  */
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -13,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 
@@ -57,7 +56,7 @@ function overview(links: Link[]) {
   return mount(InspectorOverview, {
     props: { reread, item, writable: false },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      plugins: [createAppI18n('en')],
       stubs: {
         InspectorDescription: true,
         InspectorDiscussion: true,

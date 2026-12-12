@@ -3,7 +3,6 @@
  * answered request draws it as markdown: previewed as it will read, refused
  * where it is written, sent with Ctrl+Enter.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +11,7 @@ import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import { answerInputRequest } from '@/shared/api/inputRequestApi.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { requestEntry } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
@@ -39,7 +38,7 @@ function card(entry = requestEntry(), draft = EMPTY_DRAFT) {
       },
     },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
   wrappers.push(wrapper)
   return wrapper

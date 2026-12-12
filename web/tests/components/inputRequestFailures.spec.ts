@@ -1,5 +1,3 @@
-import { createI18n } from 'vue-i18n'
-
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,7 +11,7 @@ import {
   fetchInputRequests,
   InputRequestError,
 } from '@/shared/api/inputRequestApi.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
@@ -27,7 +25,7 @@ vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
 }))
 type Wrapper = ReturnType<typeof mount>
 const wrappers: Wrapper[] = []
-const global = { plugins: [createI18n({ legacy: false, locale: 'en', messages })] }
+const global = { plugins: [createAppI18n('en')] }
 const button = (wrapper: Wrapper, name: string) =>
   present(
     wrapper

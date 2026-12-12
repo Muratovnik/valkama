@@ -98,8 +98,14 @@ describe('the watches waiting on a card', () => {
     expect(first.text()).toContain(
       'Returns the card to triage and wakes the session that set it and those holding the card',
     )
-    // The harness's catalog carries no date formats: the day itself is read in the browser spec.
-    expect(first.text()).toContain('waits until')
+    const expires = new Date(SILENCE.expires_at).toLocaleString('en', {
+      year: 'numeric',
+      month: 'short',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    expect(first.text()).toContain(`waits until ${expires}`)
     // The session as every surface prints one: its first two groups.
     expect(first.text()).toContain('set by session')
     expect(first.text()).toContain('0f1e2d3c-4b5a')

@@ -3,7 +3,6 @@
  * behind «Show all», the same form opening in place to change it, and its earlier answers read
  * as what each change changed. The form itself is `inputRequestReview.spec.ts`.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -14,7 +13,7 @@ import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import { changeInputRequestAnswer } from '@/shared/api/inputRequestApi.ts'
 import type { InputAnswers, InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { firstAnswer, requestEntry } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
@@ -74,7 +73,7 @@ function card(entry: InputRequestEntry) {
       },
     },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
   wrappers.push(wrapper)
   return wrapper

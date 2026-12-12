@@ -5,7 +5,6 @@
  * The holder's hint was «codex» and the lease, the follower's its label as written.
  */
 import { defineComponent, h, nextTick, ref } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
@@ -14,7 +13,7 @@ import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFa
 import InspectorSessionName from '@/widgets/work-item-inspector/components/InspectorSessionName.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -28,7 +27,7 @@ function facts(record: WorkItem) {
   return mount(InspectorFacts, {
     props: { item: record, workflow: null, busy: false, writable: true },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      plugins: [createAppI18n('en')],
       stubs: { ChoiceSelect: true, VIcon: true },
     },
   })
@@ -108,7 +107,7 @@ describe("a name's hint on the card's facts", () => {
           return h(InspectorSessionName, { person: person.value, comma: true })
         },
       }),
-      { global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] } },
+      { global: { plugins: [createAppI18n('en')] } },
     )
     const link = () => wrapper.find('[role="button"]')
     expect(wrapper.text()).toBe('claude agent reviewer · 019a3c2e-0001,')

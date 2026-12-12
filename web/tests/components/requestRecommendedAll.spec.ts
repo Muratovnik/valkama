@@ -3,7 +3,6 @@
  * nothing is chosen until the person presses, nothing is sent until they press again, and each
  * block is written by its own record, so one that did not go keeps what was filled and says why.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -15,7 +14,7 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 
 import { answerInputRequest, InputRequestError } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
@@ -93,7 +92,7 @@ function list(recommendAll = true) {
       },
     },
     attachTo: document.body,
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
   wrappers.push(wrapper)
   return wrapper

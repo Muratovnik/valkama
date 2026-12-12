@@ -6,14 +6,13 @@
  * as an agent writes it, in any case.
  */
 import { defineComponent, h } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import InspectorReport from '@/widgets/work-item-inspector/components/InspectorReport.vue'
 
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
 type Report = { done: string; next: string; friction?: string; why?: string }
@@ -35,7 +34,7 @@ function shown(report: Report, locale = 'en') {
     },
   })
   return mount(Host, {
-    global: { plugins: [createI18n({ legacy: false, locale, messages })] },
+    global: { plugins: [createAppI18n(locale)] },
   })
 }
 const terms = (wrapper: ReturnType<typeof shown>) =>
