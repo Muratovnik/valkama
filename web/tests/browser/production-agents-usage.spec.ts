@@ -46,9 +46,9 @@ test('the head says the whole, and each figure says what it counts', async ({ pa
   await serve(page, item, sessions)
   await page.goto(CARD)
   const section = await openAgents(page)
-  const sessions = section.locator('.work-usage-figures').getByRole('button')
-  await expect(sessions).toHaveText('Sessions 1')
-  await expect(sessions).toHaveAccessibleDescription(/each once/u)
+  const sessionCount = section.locator('.work-usage-figures').getByRole('button')
+  await expect(sessionCount).toHaveText('Sessions 1')
+  await expect(sessionCount).toHaveAccessibleDescription(/each once/u)
   const head = section.locator('.work-usage-totals')
   await expect(head).toBeHidden()
   await section
