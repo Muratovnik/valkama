@@ -17,7 +17,7 @@
  * The write carries its closing summary. The reason is its why and the why of every card
  * it closes.
  */
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { cancelSummary } from '@/features/work-item-closing/cancelSummary.ts'
@@ -69,6 +69,7 @@ const error = computed(() =>
     : failure.value,
 )
 const field = useTemplateRef<{ control: () => HTMLInputElement | null }>('field')
+const changedNotice = useTemplateRef<HTMLParagraphElement>('changedNotice')
 
 const said = (row: Row) =>
   JSON.stringify([row.state?.key ?? row.container_state, [...row.holder].sort()])
@@ -107,6 +108,8 @@ async function confirm(current: CancelList, why: string) {
     if (error_ instanceof CancelListError) {
       before.value = new Map(current.cancels.map((row) => [row.reference, said(row)]))
       list.value = error_.list
+      await nextTick()
+      if (sequence === readSequence) placeFocus(changedNotice.value)
     } else failure.value = writeFailure(error_, t)
   } finally {
     if (sequence === readSequence) busy.value = false
@@ -203,8 +206,10 @@ function submit() {
   >
     <p
       v-if="before"
+      ref="changedNotice"
       class="cancel-changed"
       role="alert"
+      tabindex="-1"
     >
       <VIcon
         class="cancel-changed-glyph"

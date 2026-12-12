@@ -275,7 +275,6 @@ for (const [width, height] of cancelViewports) {
     )
     const menu = await openStateMenu(page, drawer)
     await expect(menu.getByRole('option')).toHaveText(['In progress', 'Put off…', 'Cancel…'])
-    await page.screenshot(shot(info.outputPath(`confirm-${width}-state-menu.png`)))
     await page.getByRole('option', { name: 'Cancel…' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Cancel goal' })
@@ -292,7 +291,10 @@ for (const [width, height] of cancelViewports) {
 
     await dialog.getByLabel('Reason').fill('The plan changed')
     await press.click()
-    await expect(dialog.locator('.cancel-changed')).toContainText('The list changed')
+    const warning = dialog.getByRole('alert')
+    await expect(warning).toContainText('The list changed')
+    await expect(warning).toBeFocused()
+    await expect(warning).toBeInViewport()
     await expect(dialog.locator('[data-change="changed"][data-reference="MAIN-272"]')).toHaveCount(
       1,
     )
