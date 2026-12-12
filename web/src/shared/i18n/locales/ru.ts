@@ -162,6 +162,7 @@ export const ru = {
   },
   modules: {
     label: 'Разделы продукта',
+    compactLabel: 'Разделы',
     planning: 'Работа',
     sessions: 'Сессии',
     improvements: 'Улучшения',

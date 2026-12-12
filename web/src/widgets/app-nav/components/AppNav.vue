@@ -160,6 +160,7 @@ restoreDrawerWidth()
 /** The same question the style block's one viewport query asks. */
 const iconsOnly = computed(() => viewportWidth.value <= NAV_TOP_BAR_WIDTH)
 const navPlacement = computed(() => (iconsOnly.value ? 'top' : 'side'))
+const commandLayout = computed(() => (iconsOnly.value ? 'menu' : 'rail'))
 const homeLabel = computed(() => (iconsOnly.value ? t('navigation.home') : undefined))
 watch(iconsOnly, (narrow) => {
   if (!narrow) menuOpen.value = false
@@ -249,10 +250,19 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         compact
         @go="go"
       />
+      <NavWorkActions
+        v-if="iconsOnly"
+        layout="top"
+        :pending-count="pendingRequestCount"
+        @requests="openCommand('requests')"
+      />
       <VButton
         v-if="iconsOnly"
+        v-tooltip.name="t('modules.label')"
+        class="nav-destinations"
         size="compact"
         variant="ghost"
+        :aria-label="t('modules.label')"
         :aria-expanded="menuOpen"
         :aria-controls="menuId"
         @click="menuOpen = true"
@@ -261,7 +271,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           name="menu"
           :size="18"
         />
-        {{ t('modules.label') }}
+        {{ t('modules.compactLabel') }}
       </VButton>
     </div>
 
@@ -296,6 +306,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         >
           <NavWorkActions
             :pending-count="pendingRequestCount"
+            :layout="commandLayout"
             @find="openCommand('find')"
             @requests="openCommand('requests')"
           />
@@ -529,14 +540,18 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 .nav-across .nav-head {
-  justify-content: flex-end;
   min-block-size: calc(var(--size-control-target) + 2 * var(--space-2));
   padding-block: var(--space-2);
 }
 
 .nav-across .app-brand {
-  flex: none;
+  flex: 0 0 var(--size-control-target);
   margin-inline-end: auto;
+}
+
+.nav-destinations {
+  flex: none;
+  min-height: var(--size-control-target);
 }
 
 .nav-across .brand-name {

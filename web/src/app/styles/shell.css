@@ -17,7 +17,7 @@
    `.module-stage` breaks out of it. */
 .app-shell {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
   min-width: 0;
   height: 100%;
   min-height: 0;
@@ -50,6 +50,18 @@
 
   > .app-main {
     grid-area: main;
+  }
+}
+
+/* In a short window the context and a usable work surface may be taller than
+   the main track. Let the whole column scroll, including the context. */
+@media (height <= 480px) {
+  .app-main {
+    overflow: hidden auto;
+  }
+
+  .module-stage:has(.workspace-stage) {
+    flex-shrink: 0;
   }
 }
 

@@ -79,11 +79,16 @@ const PARTS = [
 
 /** The rail's entries, in the skeleton's order and the shell's. */
 const ENTRIES = [
-  { part: 'finder', skeleton: '.sk-list > .sk-entry:nth-child(1)', shell: '.work-action', nth: 0 },
+  {
+    part: 'finder',
+    skeleton: '.sk-list > .sk-entry:nth-child(1)',
+    shell: '.app-nav-frame .work-action',
+    nth: 0,
+  },
   {
     part: 'requests',
     skeleton: '.sk-list > .sk-entry:nth-child(2)',
-    shell: '.work-action',
+    shell: '.app-nav-frame .work-action',
     nth: 1,
   },
   { part: 'work', skeleton: '.sk-list > .sk-work', shell: '.module-planning', nth: 0 },
@@ -281,6 +286,7 @@ async function settled(page: Page) {
 }
 
 for (const size of SIZES) {
+  const commandArea = size.width <= 760 ? '.nav-head' : '.app-nav-frame'
   for (const rail of RAILS) {
     const name = `${size.width}×${size.height}, rail ${rail ?? 'never moved'}`
 
@@ -337,6 +343,10 @@ for (const size of SIZES) {
 
       const shell = await measure(page, false)
       expect(mismatches(skeleton, shell, hiddenAt(size.width))).toEqual([])
+      const answer = page.locator(commandArea).getByRole('button', {
+        name: /^(?:Needs my answer|Ждут моего ответа)/u,
+      })
+      await expect(answer).toBeInViewport({ ratio: 1 })
 
       // The desktop window's page stands on the same lines, at the width the window remembers.
       await page.goto(

@@ -657,4 +657,17 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
     padding-inline: var(--space-3);
   }
 }
+
+@media (height <= 480px) {
+  .workspace {
+    min-height: auto;
+  }
+
+  /* The tools can wrap with the window or the selected facets. Reserve room
+     for the view independently of that wrapping and its rows' intrinsic size. */
+  .workspace-stage {
+    min-block-size: min(65dvh, 10rem);
+    contain: size;
+  }
+}
 </style>

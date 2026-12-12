@@ -142,6 +142,20 @@ const columnEntries = computed<MenuEntry[]>(() =>
     select: () => emit('column', key),
   })),
 )
+const commandMenus = computed(() =>
+  [
+    {
+      label: t('workItem.viewMenu.columns'),
+      icon: 'layout-dashboard',
+      entries: columnEntries.value,
+    },
+    {
+      label: t('workItem.viewMenu.commands'),
+      icon: 'more',
+      entries: commands.value,
+    },
+  ].filter(({ entries }) => entries.length > 0),
+)
 
 const VIEW_MODES: readonly PlanningViewMode[] = ['kanban', 'list', 'graph']
 const viewSegments = computed(() =>
@@ -319,20 +333,28 @@ defineExpose({ focusField })
       </p>
       <div class="workspace-commands">
         <VMenu
-          v-if="columnEntries.length"
+          v-for="menu in commandMenus"
+          :key="menu.icon"
           size="compact"
-          icon="layout-dashboard"
-          :label="t('workItem.viewMenu.columns')"
-          :entries="columnEntries"
-          words
-        />
-        <VMenu
-          size="compact"
-          icon="more"
-          :label="t('workItem.viewMenu.commands')"
-          :entries="commands"
-          words
-        />
+          :label="menu.label"
+          :entries="menu.entries"
+        >
+          <template #trigger>
+            <VButton
+              v-tooltip.name="{ text: menu.label, clipped: true }"
+              class="workspace-command"
+              size="compact"
+              variant="ghost"
+              :aria-label="menu.label"
+            >
+              <VIcon
+                :name="menu.icon"
+                :size="16"
+              />
+              <span class="workspace-command-label">{{ menu.label }}</span>
+            </VButton>
+          </template>
+        </VMenu>
       </div>
       <p
         v-if="!stored"
@@ -517,7 +539,7 @@ defineExpose({ focusField })
   /* The second line: what the filter lets through. As tall as the reset that joins
      it, as the wide bar's line is, so the work does not move when a filter turns on. */
   .workspace-figures {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     align-content: center;
     order: 2;
     min-block-size: var(--size-control-inline);
@@ -546,6 +568,24 @@ defineExpose({ focusField })
   .workspace-note {
     flex: 1 1 100%;
     order: 4;
+  }
+}
+
+/* Preserve the counts and their reset when the second row has little room. */
+@container workspace (width <= 420px) {
+  .workspace-command {
+    min-width: var(--size-control-target);
+    min-height: var(--size-control-target);
+    padding-inline: var(--space-1);
+  }
+
+  .workspace-command-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 </style>

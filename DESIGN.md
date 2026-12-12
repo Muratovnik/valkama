@@ -962,7 +962,12 @@ its narrowest and widest. It starts at 260px, goes no narrower than 200px and no
 name the rail still cuts short says itself whole over its own place, reading on past the
 rail's edge from where it stands (Hints). At 760px and narrower the top bar
 leaves the workspace its full width. Its two labelled controls open the
-product destinations and the live queue in separate panels.
+product destinations and the live queue in separate panels. The answer count
+and its button stay in the top bar, reachable without opening either panel.
+On the narrow Work bar the column picker and the command menu keep their
+icons, names and hints so Reset fits beside the count. If the context and
+the tools would crowd out the view in a short window, the main column
+scrolls and the view keeps room for its heading and a card.
 
 The connection's state shows in the foot only while the connection is lost. Connected, the
 streams bring every change as it happens, so a green dot and a refresh nobody needed stood at

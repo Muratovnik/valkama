@@ -162,6 +162,7 @@ export const en = {
   },
   modules: {
     label: 'Product areas',
+    compactLabel: 'Sections',
     planning: 'Work',
     sessions: 'Sessions',
     improvements: 'Improvements',

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
@@ -7,14 +8,20 @@ import CountBadge from '@/shared/ui/CountBadge.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-defineProps<{ pendingCount: PendingCount | null }>()
+const props = defineProps<{ pendingCount: PendingCount | null; layout?: 'rail' | 'menu' | 'top' }>()
 const emit = defineEmits<{ find: []; requests: [] }>()
 const { t } = useI18n()
+const onTop = computed(() => props.layout === 'top')
+const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.value }))
 </script>
 
 <template>
-  <div class="work-actions">
+  <div
+    class="work-actions"
+    :class="{ 'work-actions-top': onTop }"
+  >
     <button
+      v-if="!onTop"
       v-tooltip.clipped="t('finder.trigger')"
       class="work-action"
       type="button"
@@ -33,7 +40,8 @@ const { t } = useI18n()
       >
     </button>
     <button
-      v-tooltip.clipped="t('requests.title')"
+      v-if="layout !== 'menu'"
+      v-tooltip.name="answerHint"
       class="work-action"
       type="button"
       @click="emit('requests')"
@@ -43,7 +51,11 @@ const { t } = useI18n()
         name="message-square"
         :size="20"
       />
-      <span class="action-label one-line">{{ t('requests.title') }}</span>
+      <span
+        class="action-label one-line"
+        :class="{ 'visually-hidden': onTop }"
+        >{{ t('requests.title') }}</span
+      >
       <!-- Questions waiting are work for the reader: in the hint's grey, beside
            the Ctrl K shortcut, the number read as part of the furniture. -->
       <!-- A count cut short by an unreadable source reads "2+": the number is
@@ -109,6 +121,14 @@ const { t } = useI18n()
   color: var(--color-navigation-text-muted);
   font: var(--font-detail);
   white-space: nowrap;
+}
+
+.work-actions-top .work-action {
+  gap: var(--space-1);
+  justify-content: center;
+  min-width: var(--size-control-target);
+  min-height: var(--size-control-target);
+  padding-inline: var(--space-1);
 }
 
 @container nav (width < 150px) {
