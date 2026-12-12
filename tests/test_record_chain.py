@@ -1121,6 +1121,46 @@ class ServerSpecTests(ChainCase):
         )
         self.assertEqual(run_record.PASSED, self.judged(served, store)[0])
 
+    def test_a_server_run_does_not_stand_for_a_mocked_run_with_the_same_words(self) -> None:
+        playwright = ["C:/node/npx.CMD", "playwright", "test"]
+        bare: Step = ("playwright", playwright, "web", 0, NOT_SERVED)
+        full = self.record("mocked", [TYPOS, SUBJECTS, bare])
+        self.change(f"web/tests/browser/{ONE}")
+        served: Step = ("playwright", playwright, "web", 0, SERVED)
+        rerun = self.record("served", [TYPOS, SUBJECTS, served])
+
+        code, said = self.judged(rerun, full)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"step playwright ran specs that no record ran untouched since: {ONE}", said)
+        current = self.record("mocked-again", [TYPOS, SUBJECTS, bare])
+        self.assertEqual(run_record.PASSED, self.judged(current, full)[0])
+
+    def test_a_named_project_receipt_reaches_only_its_selected_files(self) -> None:
+        selected = "ui-example.spec.ts"
+        path = f"web/tests/browser/{selected}"
+        self.write(path, "test('example')\n")
+        self.commit("test(web): add a harness spec")
+        harness: Step = (
+            "harness",
+            [*WHOLE[1], "--", "--project=harness"],
+            "web",
+            0,
+            f"Named project spec files: {selected}\n",
+        )
+        old = self.record("harness", [TYPOS, SUBJECTS, harness])
+        self.change(f"web/tests/browser/{ONE}")
+        unrelated = self.record("unrelated", [TYPOS, SUBJECTS])
+        self.assertEqual(run_record.PASSED, self.judged(unrelated, old)[0])
+
+        self.change(path)
+        reached = self.record("reached", [TYPOS, SUBJECTS])
+        code, said = self.judged(reached, old)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(
+            f"step harness ran specs that no record ran untouched since: {selected}", said
+        )
+
     def test_a_file_a_spec_reads_outside_web_still_touches_every_spec_of_each_run(self) -> None:
         both = self.record("both", [TYPOS, SUBJECTS, SUITE, STORE])
         made_at = self.change(SPEC_READ)

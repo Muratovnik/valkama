@@ -299,6 +299,28 @@ class GateRunTests(GateCase):
         self.assertEqual(checkout.resolve(), Path(started).resolve())
         self.assertEqual(copy.resolve(), Path(seen["cwd"]).resolve())
 
+    def test_browser_workers_fall_back_to_the_requested_count_without_a_gate(self) -> None:
+        with mock.patch.object(heavy_gate, "_located", return_value=None):
+            code, seen = self.observed("browser-suite-workers", "--workers={k}", want=6)
+        self.assertEqual(0, code)
+        self.assertEqual(["--workers=6"], seen["args"])
+        self.assertIsNone(seen["lease"])
+        self.assertEqual([], heavy_gate_double.calls(self.state))
+
+    @unittest.skipUnless(sys.platform == "win32", "the clipboard guard is for Windows")
+    def test_browser_admission_kinds_take_the_same_clipboard_guard(self) -> None:
+        from tests import browser_clipboard
+
+        with mock.patch.object(browser_clipboard, "run", return_value=7) as guarded:
+            for kind in ("browser-suite-workers", "browser-small", "browser-server"):
+                with self.subTest(kind=kind):
+                    code = heavy_gate.run_direct(
+                        kind, [sys.executable, "playwright/cli.js", "test", "--workers={k}"], 1
+                    )
+                    self.assertEqual(7, code)
+                    self.assertEqual("--workers=1", guarded.call_args.args[0][-1])
+                    guarded.reset_mock()
+
     def test_earlier_branches_see_the_run_at_their_lock_with_its_profiles_cores(self) -> None:
         _code, seen = self.observed("browser-suite", wait=True)
         self.assertEqual([[math.ceil(heavy_gate_double.CORES), seen["lease"]]], seen["going"])
@@ -791,7 +813,15 @@ class CheckLevelTests(unittest.TestCase):
         # these leases are taken for a selection as well as for the whole suite.
         kinds = tomllib.loads(heavy_gate.RULES.read_text(encoding="utf-8"))["kind"]
         declared = {kind["name"]: kind for kind in kinds}
-        for name in (parallel.KIND, tests.WHOLE_SUITE_KIND, "browser-suite", "browser-targeted"):
+        for name in (
+            parallel.KIND,
+            tests.WHOLE_SUITE_KIND,
+            "browser-suite",
+            "browser-suite-workers",
+            "browser-small",
+            "browser-server",
+            "browser-targeted",
+        ):
             with self.subTest(kind=name):
                 self.assertIn(name, declared)
                 self.assertNotIn("level", declared[name])

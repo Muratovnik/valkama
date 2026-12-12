@@ -160,7 +160,16 @@ _STEP_KINDS = {
     UNITS: _UNIT_KINDS,
     COVERAGE: _UNIT_KINDS,
     WEB: frozenset({"vitest-suite"}),
-    BROWSER: frozenset({"browser-suite-whole", "browser-suite", "browser-targeted"}),
+    BROWSER: frozenset(
+        {
+            "browser-suite-whole",
+            "browser-suite",
+            "browser-suite-workers",
+            "browser-small",
+            "browser-server",
+            "browser-targeted",
+        }
+    ),
 }
 _KNOWN_KINDS = frozenset({"release-check"}).union(*_STEP_KINDS.values())
 WEB_BUILD = "web/dist/"
@@ -206,6 +215,7 @@ SPEC_MODULES = (".ts", ".mts")
 _TEMPLATE = re.compile(r"`((?:[^`\\]|\\.)*)`")
 _HOLE = re.compile(r"\$\{[^}]*\}")
 _LEFT_OUT = re.compile(r"^\d+ spec files; clipboard specs left out: (.*)$", re.MULTILINE)
+_NAMED_PROJECT_SPECS = re.compile(r"^Named project spec files: (.+)$", re.MULTILINE)
 _SUMMARY = "Specs not passed"
 _NOT_PASSED = re.compile(_SUMMARY + r" \((\d+)\): (.*)")
 _BROWSER_TOTAL = re.compile(r"^Total: [1-9]\d* tests? in ([1-9]\d*) files?$", re.MULTILINE)
@@ -1255,14 +1265,14 @@ class _Browsed:
 
     def ran(self, spec: str) -> bool:
         """Whether this run ran `spec`, if its words select it: a spec of the `server` project
-        only when its log shows that project ran."""
+        exactly when its log shows that project ran."""
 
-        return spec not in self.left_out and (self.served or not is_server_spec(spec))
+        return spec not in self.left_out and self.served == is_server_spec(spec)
 
     def ran_all_of(self, other: _Browsed) -> bool:
         """Whether, of the whole suite its words select, this run left out no spec `other` ran."""
 
-        return self.left_out <= other.left_out and (self.served or not other.served)
+        return self.left_out <= other.left_out and self.served == other.served
 
     def speaks_for(self, spec: str) -> bool:
         """Whether this run ran `spec` as it is now; one that failed it counts on its own."""
@@ -1450,6 +1460,8 @@ def _browser_step(
         run.verified_specs = int(total[-1])
     run.left_out = frozenset(_left_out(text))
     run.served = _SERVER_RAN.search(text) is not None
+    if run.specs is None and (selection := _NAMED_PROJECT_SPECS.search(text)):
+        run.specs = frozenset(_names(selection[1]))
     return run
 
 
@@ -1602,7 +1614,9 @@ def _judge_browser(
                 unrun = {
                     spec
                     for spec in run.specs
-                    if exists(spec) and not any(other.speaks_for(spec) for other in same)
+                    if run.ran(spec)
+                    and exists(spec)
+                    and not any(other.speaks_for(spec) for other in same)
                 }
                 again |= unrun
                 missing = bool(unrun)
