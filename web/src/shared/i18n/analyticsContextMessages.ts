@@ -13,10 +13,12 @@
  * alone. `analyticsMessages` holds these under `analytics.context`.
  */
 import { contextSourceMessages } from '@/shared/i18n/contextSourceMessages.ts'
+import { skillProfileMessages } from '@/shared/i18n/skillProfileMessages.ts'
 
 export const analyticsContextMessages = {
   en: {
     ...contextSourceMessages.en,
+    profile: skillProfileMessages.en,
     section: 'Context composition',
     count: '{count} class | {count} classes',
     failed: 'The context composition could not be loaded.',
@@ -109,6 +111,7 @@ export const analyticsContextMessages = {
   },
   ru: {
     ...contextSourceMessages.ru,
+    profile: skillProfileMessages.ru,
     section: 'Состав контекста',
     count: '{count} класс | {count} класса | {count} классов',
     failed: 'Не удалось загрузить состав контекста.',

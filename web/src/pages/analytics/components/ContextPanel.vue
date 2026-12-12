@@ -41,6 +41,7 @@ import { useI18n } from 'vue-i18n'
 
 import AnalyticsMetricGroup from '@/pages/analytics/components/AnalyticsMetricGroup.vue'
 import ChartSection from '@/pages/analytics/components/ChartSection.vue'
+import ContextSkillProfile from '@/pages/analytics/components/ContextSkillProfile.vue'
 import ContextSkillWatch from '@/pages/analytics/components/ContextSkillWatch.vue'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
@@ -78,8 +79,10 @@ const props = defineProps<{
   /** What an empty period suggests, as the page's empty view says it. */
   emptyDescription: string
   read: ContextRead
+  projectId?: string | null
 }>()
 const emit = defineEmits<{ retry: [] }>()
+const selectedProject = computed(() => props.projectId ?? '')
 
 // Once per opening: the page sets this panel up each time its section is shown.
 reportAnalyticsUse('context_open')
@@ -368,6 +371,12 @@ const showTable = () => table.value?.reveal()
         <SectionScope />
       </template>
       <ContextSkillWatch
+        :read="read"
+        :anew="anew"
+      />
+      <ContextSkillProfile
+        :key="selectedProject"
+        :project="selectedProject"
         :read="read"
         :anew="anew"
       />

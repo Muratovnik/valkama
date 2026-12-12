@@ -1368,8 +1368,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send_image(url.path.removeprefix(planning_images.PATH_PREFIX))
             return
         parameters = parse_qs(url.query, keep_blank_values=True)
+        if url.path == analytics_api.SKILL_PROFILE_PATH:
+            self._send_private_read(analytics_api.read_skill_profile, parameters)
+            return
         if url.path == "/api/session-transcript":
-            self._send_transcript(parameters)
+            self._send_private_read(session_transcript.read, parameters)
             return
         if url.path in (_DOCUMENT_RESOLVE, _DOCUMENT_READ, _DOCUMENT_SEARCH):
             self._answer_document(url.path, parameters)
@@ -1521,8 +1524,12 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, b"not found", "text/plain")
 
-    def _send_transcript(self, parameters: Mapping[str, list[str]]) -> None:
-        """No message, file name or tool result is a shared or cacheable resource."""
+    def _send_private_read(
+        self,
+        read: Callable[[sqlite3.Connection, Mapping[str, list[str]]], tuple[int, dict]],
+        parameters: Mapping[str, list[str]],
+    ) -> None:
+        """Only same-origin browser requests may read this uncached private content."""
 
         headers = {
             "Cache-Control": "no-store",
@@ -1539,7 +1546,9 @@ class Handler(BaseHTTPRequestHandler):
         if conn is None:
             return
         try:
-            status, result = session_transcript.read(conn, parameters)
+            status, result = read(conn, parameters)
+        except analytics_api.AnalyticsHttpError as error:
+            status, result = analytics_api.error_response(error)
         except session_transcript.InvalidQueryError:
             status, result = 400, {"error": {"code": "invalid_transcript_query"}}
         finally:

@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping
 
 from .. import query_params
 from ..quota import accounts
-from . import context, mcp_activity, pauses, quota, timeline, usage, uses, waits
+from . import context, mcp_activity, pauses, quota, skill_profile, timeline, usage, uses, waits
 
 ANALYTICS_API_INTERFACE = "valkama-analytics-api"
 USAGE_PATH = "/api/analytics/usage"
@@ -35,6 +35,7 @@ USES_PATH = "/api/analytics/uses"
 PAUSES_PATH = "/api/analytics/pauses"
 #: What agent work's context held over a period (`context`).
 CONTEXT_PATH = "/api/analytics/context"
+SKILL_PROFILE_PATH = "/api/analytics/skill-profile"
 TIMELINE_PATH = "/api/analytics/timeline"
 WAITS_PATH = "/api/analytics/waits"
 
@@ -118,6 +119,19 @@ def _dimension_filters(parameters: Mapping[str, list[str]]) -> dict[str, list[st
         for dimension in usage.DIMENSIONS
         if _first(parameters, dimension) is not None
     }
+
+
+def read_skill_profile(
+    conn: sqlite3.Connection, parameters: Mapping[str, list[str]]
+) -> tuple[int, dict]:
+    """The same-origin read of a registered project's local skill configuration."""
+
+    _refuse_unknown(parameters, frozenset({"project"}))
+    project = query_params.required(parameters, "project", error=AnalyticsHttpError)
+    result = skill_profile.profile(conn, project)
+    if result is None:
+        raise AnalyticsHttpError(404, "profile_unavailable", "No local profile for this project")
+    return 200, {"interface_version": ANALYTICS_API_INTERFACE, "profile": result}
 
 
 def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
@@ -450,6 +464,7 @@ __all__ = [
     "QUOTA_PATH",
     "QUOTA_WINDOW_PATH",
     "READ_PATHS",
+    "SKILL_PROFILE_PATH",
     "USAGE_PATH",
     "USES_PATH",
     "WRITE_PATHS",
@@ -458,4 +473,5 @@ __all__ = [
     "error_response",
     "handle_get",
     "handle_post",
+    "read_skill_profile",
 ]
