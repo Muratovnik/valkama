@@ -352,7 +352,13 @@ def _resolved(command: Sequence[str]) -> list[str] | None:
 def _run_child(
     kind: str, words: Sequence[str], environment: Mapping[str, str], say: Callable[[str], None]
 ) -> int:
-    if os.name == "nt" and kind in {"browser-suite", "browser-targeted"}:
+    if os.name == "nt" and kind in {
+        "browser-suite",
+        "browser-suite-workers",
+        "browser-small",
+        "browser-server",
+        "browser-targeted",
+    }:
         if TYPE_CHECKING or __package__:
             from tests import browser_clipboard
         else:

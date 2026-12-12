@@ -8,73 +8,26 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { playwrightEnvironment, realIo, runAllowed } from './browser/allowedRun.ts'
-import type { ProjectRule, RunnerIo } from './browser/allowedRun.ts'
 import { clipboardOptIn, clipboardSpecs } from './browser/clipboardSpecs.ts'
 import { timedList } from './browser/timedChecks.ts'
 import { spawnInherited } from './heavyLock.ts'
+import {
+  allowed,
+  clipboardSpec,
+  harnessMatch,
+  ignored,
+  legacyIgnore,
+  many,
+  productionMatch,
+  runner,
+  scratch,
+} from './support/allowedRunIo.ts'
 
 // The process start the real runner goes through, stood in for: no Playwright starts here.
 vi.mock('./heavyLock.ts', async (actual) => ({
   ...(await actual<typeof import('./heavyLock.ts')>()),
   spawnInherited: vi.fn(() => Promise.resolve(0)),
 }))
-
-const allowed = ['production-settings.spec.ts', 'ui-buttons.spec.ts']
-const clipboardSpec = 'production-open-session-clipboard.spec.ts'
-/** A spec file of the suite whose name no project's pattern takes. */
-const scratch = 'zz-scratch-shots.spec.ts'
-/** A spec file a project's pattern takes and its ignore list leaves out. */
-const ignored = 'production-legacy.spec.ts'
-
-const harnessMatch = /(?:^|[\\/])ui-[a-z0-9-]+\.spec\.ts$/
-const productionMatch = /(?:^|[\\/])production-[a-z0-9-]+\.spec\.ts$/
-const legacyIgnore = /(?:^|[\\/])production-legacy\.spec\.ts$/
-
-/** Two projects, as a configuration states them: by the start of a spec file's name. */
-const projects: ProjectRule[] = [
-  { name: 'harness', testMatch: [harnessMatch], testIgnore: [] },
-  { name: 'production', testMatch: [productionMatch], testIgnore: [legacyIgnore] },
-]
-
-/** Eleven harness specs, one more than a run outside a record may select. */
-const many = Array.from({ length: 11 }, (_, index) => `ui-many-${index + 1}.spec.ts`)
-
-/**
- * A runner whose suite is `allowed`, the clipboard specs and `more`, and whose lists are `lists`;
- * `store` says whether VALKAMA_BROWSER_STORE names a store, and `recorded` whether the run is a
- * step `tests/run_record.py run` records.
- */
-function runner(
-  lists: Record<string, string> = {},
-  more: readonly string[] = [],
-  store = false,
-  recorded = false,
-) {
-  const written: string[][] = []
-  const said: string[] = []
-  const playwright = vi.fn(
-    (
-      _args: readonly string[],
-      _clipboard: boolean,
-      _lease: { size: number } | null,
-      _list: string,
-    ) => Promise.resolve(0),
-  )
-  const io: RunnerIo = {
-    playwright,
-    projects: () => Promise.resolve(projects),
-    storeNamed: () => store,
-    readList: (file) => lists[file] ?? null,
-    recorded: () => recorded,
-    say: (line) => said.push(line),
-    suiteSpecs: () => [...allowed, ...clipboardSpecs, ...more],
-    writeList: (specs) => {
-      written.push([...specs])
-      return 'list.txt'
-    },
-  }
-  return { io, playwright, said, written }
-}
 
 describe('the allowed browser run', () => {
   it('runs every spec but the clipboard ones, through a list file rather than the command line', async () => {
@@ -156,9 +109,9 @@ describe('the allowed browser run', () => {
     expect(playwright.mock.calls[0]?.[0].slice(3)).toEqual([
       '--grep=a|b',
       '--grep=c',
-      '--workers=4',
       '--headed',
       '--retries=1',
+      '--workers=4',
     ])
   })
 
@@ -218,7 +171,7 @@ describe('the allowed browser run', () => {
       const lists = { 'scratch.txt': `${scratch}\n`, 'valid.txt': valid.join('\n') }
       const io = {
         ...runner(lists).io,
-        projects: realIo.projects,
+        configuration: realIo.configuration,
         suiteSpecs: () => [...suite, scratch],
       }
 
@@ -234,7 +187,7 @@ describe('the allowed browser run', () => {
         )
 
       const named = runner(lists)
-      const real = { ...named.io, projects: realIo.projects, suiteSpecs: () => suite }
+      const real = { ...named.io, configuration: realIo.configuration, suiteSpecs: () => suite }
       expect(
         await runAllowed(['--specs=valid.txt', `--with-clipboard=${clipboardSpec}`], real),
       ).toBe(0)
@@ -293,11 +246,11 @@ describe('the allowed browser run', () => {
     const whole = runner()
     expect(await runAllowed([], whole.io)).toBe(0)
     // The whole allowed set: the clipboard specs are left out.
-    expect(whole.playwright.mock.calls[0]?.[2]).toEqual({ size: allowed.length })
+    expect(whole.playwright.mock.calls[0]?.[2]).toEqual({ kind: 'browser-small', size: 2, want: 2 })
 
     const batch = runner({ 'batch.txt': 'ui-buttons.spec.ts\n' })
     expect(await runAllowed(['--specs=batch.txt'], batch.io)).toBe(0)
-    expect(batch.playwright.mock.calls[0]?.[2]).toEqual({ size: 1 })
+    expect(batch.playwright.mock.calls[0]?.[2]).toEqual({ kind: 'browser-small', size: 1, want: 1 })
 
     const listed = runner()
     expect(await runAllowed(['--list'], listed.io)).toBe(0)
@@ -339,16 +292,6 @@ describe('the allowed browser run', () => {
     ])
   })
 
-  it('runs under a store when it names the server project, in either form', async () => {
-    for (const argv of [['--project=server'], ['--project', 'server']]) {
-      const { io, playwright } = runner({}, [], true)
-      expect(await runAllowed(argv, io)).toBe(0)
-      expect(playwright).toHaveBeenCalledOnce()
-      expect(playwright.mock.calls[0]?.[0]).toContain('--project=server')
-      expect(playwright.mock.calls[0]?.[2]).toEqual({ size: allowed.length })
-    }
-  })
-
   it('runs the whole allowed set without a store, with no project named', async () => {
     const { io, playwright } = runner({}, [], false)
     expect(await runAllowed([], io)).toBe(0)
@@ -374,7 +317,11 @@ describe('the allowed browser run', () => {
     expect(await runAllowed([], io)).toBe(0)
     expect(playwright).toHaveBeenCalledOnce()
     expect(written).toEqual([[...allowed, ...many]])
-    expect(playwright.mock.calls[0]?.[2]).toEqual({ size: allowed.length + many.length })
+    expect(playwright.mock.calls[0]?.[2]).toEqual({
+      kind: 'browser-suite-workers',
+      size: 13,
+      want: 8,
+    })
   })
 
   it('runs a list of ten specs outside a record, refuses one of eleven, and lists the suite', async () => {
@@ -412,6 +359,14 @@ describe('the allowed browser run', () => {
     expect(playwright).not.toHaveBeenCalled()
   })
 
+  it('refuses a second Playwright list that would replace the validated list', async () => {
+    const { io, playwright, written, said } = runner({ 'batch.txt': allowed.join('\n') })
+    expect(await runAllowed(['--specs=batch.txt', '--test-list=another.txt'], io)).toBe(2)
+    expect(said[0]).toContain('name the files with --specs=<file>')
+    expect(written).toEqual([])
+    expect(playwright).not.toHaveBeenCalled()
+  })
+
   it('reads a list file that is not on disk as missing', () => {
     expect(realIo.readList('tests/browser/no-such-list.txt')).toBeNull()
   })
@@ -420,16 +375,25 @@ describe('the allowed browser run', () => {
     expect(realIo.suiteSpecs()).toEqual(expect.arrayContaining([...clipboardSpecs]))
   })
 
-  it('runs Playwright through the gate as the browser suite, sized by its specs', async () => {
-    expect(await realIo.playwright(['--workers=4'], false, { size: 12 }, 'list.txt')).toBe(0)
+  it('asks the gate for the selected workers and passes its actual allowance to Playwright', async () => {
+    expect(
+      await realIo.playwright(
+        ['--workers=50%'],
+        false,
+        { kind: 'browser-suite-workers', size: 27, want: 6 },
+        'list.txt',
+      ),
+    ).toBe(0)
     expect(spawnInherited).toHaveBeenCalledTimes(1)
     const [call] = vi.mocked(spawnInherited).mock.calls
     const command = call?.[0] ?? []
     const gate = command.slice(0, command.indexOf('--'))
-    expect(gate).toEqual(expect.arrayContaining(['run', '--kind=browser-suite', '--size=12']))
+    expect(gate).toEqual(
+      expect.arrayContaining(['run', '--kind=browser-suite-workers', '--size=27', '--want=6']),
+    )
     // The gate counts the run by its kind and size, not by CPUs it declares.
     expect(gate.some((word) => word.startsWith('--cpus'))).toBe(false)
-    expect(command.at(-1)).toBe('--workers=4')
+    expect(command.filter((option) => option.startsWith('--workers='))).toEqual(['--workers={k}'])
   })
 
   it('runs Playwright straight, under no lease, for a run that takes none', async () => {

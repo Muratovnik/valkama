@@ -117,6 +117,7 @@ _BEFORE_WAIT = re.compile(
     rb"> (?:[\w@./-]+ )?(?:test(?::[\w:-]+)?|"
     rb"(?:node scripts/check-install\.mjs && )?node tests/[\w./-]+\.ts)(?: .*)?"
     rb"|\d+ spec files; clipboard specs left out: .+"
+    rb"|Named project spec files: .+"
 )
 
 

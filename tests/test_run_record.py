@@ -744,7 +744,11 @@ class RunTests(TreeCase):
         wait = (
             b"heavy-gate: waiting for room for valkama:browser-suite (2 min 4 s so far): busy\r\n"
         )
-        header = b"> test:browser:allowed\n> node tests/browser/allowedRun.ts\n\n3 spec files; clipboard specs left out: none\n"
+        header = (
+            b"> test:browser:allowed\n> node tests/browser/allowedRun.ts\n"
+            b"\n3 spec files; clipboard specs left out: none\n"
+            b"Named project spec files: ui-one.spec.ts, ui-two.spec.ts, ui-three.spec.ts\n"
+        )
         self.ran("python", "-c", "pass", name="typos")
         before = (self.out / run_record.NAME).read_bytes()
 

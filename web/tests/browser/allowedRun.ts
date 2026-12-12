@@ -1,10 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { PlaywrightTestConfig } from '@playwright/test'
 
 import { lockedCommand, spawnInherited } from '../heavyLock.ts'
+import { everyClipboardSpec, parseArguments, Refusal } from './allowedOptions.ts'
+import type { Request } from './allowedOptions.ts'
 import { harnessPort } from './browserRun.ts'
 import { clipboardOptIn, clipboardSpecs } from './clipboardSpecs.ts'
 import { recordVariable } from './runSummary.ts'
@@ -31,15 +34,15 @@ import { timedList } from './timedChecks.ts'
  * Playwright runs that project whole, so `--grep` and its other filters of tests do not reach it.
  *
  * A run holds a lease at the machine's heavy-process gate, through `tests/heavy_gate.py`, for as
- * long as Playwright runs, on the 16 workers its configuration gives. The gate counts it by what
- * earlier runs of as many specs used, not as the whole machine; with no room it exits 75 at once
+ * long as Playwright runs. The gate counts it by the number of selected specs and can give it
+ * fewer workers than it asks for; with no room it exits 75 at once
  * in an agent's session, saying why, and waits elsewhere or with `HEAVY_GATE_WAIT=1`. A run
  * under `--list` runs no test, and takes no lease. The command line is read whole, and refused,
  * before the lease is asked for, so a refusal never comes after a wait for room. With
  * VALKAMA_BROWSER_STORE naming a store, the configuration narrows the run to the `server` project
  * without saying so, so the run must name it with `--project=server`, or it is refused.
  *
- * A run of more than `targetedSpecs` spec files, the whole suite among them, is refused but as a
+ * A run of more than `targetedSpecs` spec files, or a full run of the server project, is refused but as a
  * step of `python tests/run_record.py run`, which names its result directory to the command in
  * `recordVariable`: the record chain carries a result onto later commits only from a record, so
  * a run of the suite with none is a whole run again on the next commit. A list of that many specs
@@ -56,19 +59,6 @@ import { timedList } from './timedChecks.ts'
  *   npm run test:browser:allowed -- --workers 4            any other Playwright option
  */
 
-/** A request the runner will not start Playwright for; its message says why. */
-export class Refusal extends Error {}
-
-/** What the command line asks for. */
-interface Request {
-  /** Options passed on to Playwright as they are. */
-  playwright: string[]
-  /** Clipboard specs named to run all the same. */
-  withClipboard: string[]
-  /** A file naming the specs to run, one a line; without it, the whole allowed set. */
-  listFile?: string
-}
-
 /** A project of the Playwright configuration: the spec files it runs, by their absolute paths. */
 export interface ProjectRule {
   name: string
@@ -76,10 +66,19 @@ export interface ProjectRule {
   testIgnore: readonly RegExp[]
   /** A spec runs in the project when its path matches one of these, */
   testMatch: readonly RegExp[]
+  workers?: number | string
+}
+
+interface BrowserLease {
+  kind: 'browser-server' | 'browser-small' | 'browser-suite-workers'
+  size: number
+  want: number
 }
 
 /** What the runner reads, writes and starts, so a test can stand in for each. */
 export interface RunnerIo {
+  /** The configuration Playwright will load, with clipboard specs let in. */
+  configuration: () => Promise<{ projects: readonly ProjectRule[]; workers?: number | string }>
   /**
    * Runs Playwright with these arguments and resolves with its exit code; `clipboard` says
    * whether its configuration may select the clipboard specs, `lease` gives the size of the
@@ -89,11 +88,9 @@ export interface RunnerIo {
   playwright: (
     args: readonly string[],
     clipboard: boolean,
-    lease: { size: number } | null,
+    lease: BrowserLease | null,
     list: string,
   ) => Promise<number>
-  /** The projects of the configuration Playwright will load, the clipboard specs let in. */
-  projects: () => Promise<readonly ProjectRule[]>
   /** A list file's text, or null when there is no such file. */
   readList: (file: string) => string | null
   /** Whether the run is a step `tests/run_record.py run` records (`recordVariable`). */
@@ -110,103 +107,11 @@ export interface RunnerIo {
   writeList: (specs: readonly string[]) => string
 }
 
-/** What `--with-clipboard` takes to name every clipboard spec. */
-const everyClipboardSpec = 'all'
-
 /**
  * The most spec files a run outside a record may select: a targeted run names one to ten, and a
  * batch of the suite more.
  */
 const targetedSpecs = 10
-
-/**
- * The options of `playwright test` that take a value, by every spelling, each mapped to its long
- * form. Its value may come as the next argument as well as after `=`; it goes on to Playwright
- * after `=` either way, since a short flag takes `=` as part of its value. An option whose value
- * is optional (`--update-snapshots`, `--only-changed`, `--shuffle`, `--debug`) is not here: a
- * word after it may be the next thing asked for, so that one takes its value after `=` alone.
- */
-const playwrightValueFlags = new Map(
-  [
-    ['--add-reporter'],
-    ['--browser'],
-    ['--config', '-c'],
-    ['--global-timeout'],
-    ['--grep', '-g'],
-    ['--grep-invert', '-G'],
-    ['--last-failed-file'],
-    ['--max-failures'],
-    ['--output'],
-    ['--project'],
-    ['--repeat-each'],
-    ['--reporter'],
-    ['--retries'],
-    ['--run-agents'],
-    ['--shard'],
-    ['--test-list'],
-    ['--test-list-invert'],
-    ['--timeout'],
-    ['--trace'],
-    ['--tsconfig'],
-    ['--ui-host'],
-    ['--ui-port'],
-    ['--update-source-method'],
-    ['--workers', '-j'],
-  ].flatMap(([long = '', short]) => [
-    [long, long],
-    ...(short === undefined ? [] : [[short, long] as const]),
-  ]),
-)
-
-/**
- * The flags of the runner's own, each with what it takes; the value follows `=` or comes as the
- * next argument.
- */
-const ownValues: Record<string, string> = {
-  '--specs': 'a list file',
-  '--with-clipboard': `a clipboard spec's name, or ${everyClipboardSpec}`,
-}
-
-/** The next argument as a flag's value; one that is itself an option is not taken for one. */
-function nextValue(flag: string, rest: string[]): string {
-  const value = rest[0]
-  if (value === undefined || value === '' || value.startsWith('-')) throw needsValue(flag)
-  rest.shift()
-  return value
-}
-
-function needsValue(flag: string): Refusal {
-  const what = Object.hasOwn(ownValues, flag) ? ownValues[flag] : 'a value'
-  return new Refusal(
-    `${flag} needs ${what}: give it as the next word or after "=" (${flag}=<value>), ` +
-      'which is also how to give one that begins with "-"',
-  )
-}
-
-function parseArguments(argv: readonly string[]): Request {
-  const request: Request = { playwright: [], withClipboard: [] }
-  const rest = [...argv]
-  for (let argument = rest.shift(); argument !== undefined; argument = rest.shift()) {
-    const [flag = '', inline] = argument.split(/=(.*)/s)
-    const long = playwrightValueFlags.get(flag)
-    if (Object.hasOwn(ownValues, flag)) {
-      const value = inline ?? nextValue(flag, rest)
-      if (!value) throw needsValue(flag)
-      if (flag === '--specs') request.listFile = value
-      else request.withClipboard.push(value)
-    } else if (long !== undefined) {
-      request.playwright.push(`${long}=${inline ?? nextValue(flag, rest)}`)
-    } else if (argument.startsWith('-')) {
-      request.playwright.push(argument)
-    } else {
-      throw new Refusal(
-        `"${argument}" is not an option: name specs in a file with --specs=<file>, ` +
-          'and give an option the runner does not know its value after "="',
-      )
-    }
-  }
-  return request
-}
 
 /** The names a list file holds: one a line, blank lines and `#` comments left out. */
 function listedNames(text: string): string[] {
@@ -275,21 +180,51 @@ function selectSpecs(request: Request, io: RunnerIo): string[] {
 }
 
 const web = fileURLToPath(new URL('../..', import.meta.url))
-/** The gate's kind for a run of the suite or a batch of it, as `.heavy-gate.toml` declares it. */
-const suiteKind = 'browser-suite'
 const suiteDirectory = join(web, 'tests/browser')
 
-/** Refuses the listed specs no project runs, with the rule of each project. */
-function refuseUnrun(names: readonly string[], projects: readonly ProjectRule[]): void {
-  // Playwright matches a project's patterns against the spec's absolute path.
-  const runs = (project: ProjectRule, path: string) =>
-    project.testMatch.some((pattern) => pattern.test(path)) &&
-    !project.testIgnore.some((pattern) => pattern.test(path))
-  const unrun = names.filter((name) => {
-    const path = join(suiteDirectory, name)
-    return !projects.some((project) => runs(project, path))
-  })
-  if (unrun.length === 0) return
+function literal(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function selectProjects(
+  names: readonly string[],
+  projects: readonly ProjectRule[],
+): readonly ProjectRule[] {
+  if (names.length === 0) return projects
+  const selected = new Set<ProjectRule>()
+  for (const name of names) {
+    const pattern = new RegExp(
+      `^${name
+        .split('*')
+        .map((part) => literal(part))
+        .join('.*')}$`,
+      'i',
+    )
+    const matches = projects.filter((project) => pattern.test(project.name))
+    if (matches.length === 0 && !name.includes('*'))
+      throw new Refusal(
+        `no Playwright project named "${name}"; available: ${projects.map(({ name }) => name).join(', ')}`,
+      )
+    for (const match of matches) selected.add(match)
+  }
+  if (selected.size === 0) throw new Refusal(`no Playwright project matches ${names.join(', ')}`)
+  return [...selected]
+}
+
+function specRunsIn(name: string, project: ProjectRule): boolean {
+  const path = join(suiteDirectory, name)
+  const matches = (pattern: RegExp) => {
+    pattern.lastIndex = 0
+    return pattern.test(path)
+  }
+  return (
+    project.testMatch.some((pattern) => matches(pattern)) &&
+    !project.testIgnore.some((pattern) => matches(pattern))
+  )
+}
+
+/** Refuses the listed specs no selected project runs, with the rule of each project. */
+function refuseUnrun(unrun: readonly string[], projects: readonly ProjectRule[]): never {
   const rules = projects.map((project) => {
     const leftOut =
       project.testIgnore.length > 0 ? ` but not ${project.testIgnore.join(' or ')}` : ''
@@ -300,41 +235,119 @@ function refuseUnrun(names: readonly string[], projects: readonly ProjectRule[])
   )
 }
 
+/** As in Playwright, a percentage is of the logical CPU count, rounded down to at least one. */
+function workerCount(value: number | string): number {
+  const count = typeof value === 'string' ? Number.parseInt(value, 10) : value
+  if (!Number.isSafeInteger(count) || count < 1)
+    throw new Refusal(`workers must be a positive number or percentage, got "${value}"`)
+  return typeof value === 'string' && value.endsWith('%')
+    ? Math.max(1, Math.floor(cpus().length * (count / 100)))
+    : count
+}
+
+function browserLease(
+  request: Request,
+  { byProject, size }: { byProject: ReadonlyMap<ProjectRule, readonly string[]>; size: number },
+  configWorkers: number | string,
+  store: boolean,
+): BrowserLease {
+  const requested = workerCount(request.workers ?? configWorkers)
+  let slots = 0
+  for (const [project, files] of byProject) {
+    const limit = project.workers === undefined ? requested : workerCount(project.workers)
+    slots += Math.min(files.length, limit)
+  }
+  const debug = request.playwright.some((option) => /^--debug(?:=|$)/.test(option))
+  const want = debug ? 1 : Math.min(requested, size, slots)
+  const ordinaryKind = size <= targetedSpecs ? 'browser-small' : 'browser-suite-workers'
+  const kind = store ? 'browser-server' : ordinaryKind
+  return { kind, size, want }
+}
+
+function refuseUnrecorded(request: Request, size: number, store: boolean): void {
+  if (store && request.listFile === undefined)
+    throw new Refusal(
+      'a full server project run goes through tests/run_record.py run, so the record chain ' +
+        'can carry its result: run it from web/ as python ../tests/run_record.py run ' +
+        '--out <result directory> -- npm run test:browser:allowed -- --project=server, ' +
+        'or name the specs with --specs=<file>',
+    )
+  if (size > targetedSpecs)
+    throw new Refusal(
+      `${size} spec files are more than a targeted run's ${targetedSpecs}, and a run ` +
+        'of the suite goes through tests/run_record.py run, or the record chain will not ' +
+        'carry its result onto later commits: run it from web/ as ' +
+        'python ../tests/run_record.py run --out <result directory> -- ' +
+        'npm run test:browser:allowed -- <these options>, ' +
+        `or name at most ${targetedSpecs} specs with --specs=<file>`,
+    )
+}
+
+async function planRun(argv: readonly string[], io: RunnerIo) {
+  const request = parseArguments(argv)
+  const store = io.storeNamed()
+  if (store && !request.projects.some((name) => name.toLowerCase() === 'server'))
+    throw new Refusal(
+      'VALKAMA_BROWSER_STORE names a store, and under it Playwright runs only the server ' +
+        'project without saying so: name it with --project=server',
+    )
+  const candidates = selectSpecs(request, io)
+  const configuration = await io.configuration()
+  const projects = selectProjects(request.projects, configuration.projects)
+  const selection = new Map(
+    projects.map((project) => [project, candidates.filter((name) => specRunsIn(name, project))]),
+  )
+  const matched = new Set([...selection.values()].flat())
+  const specs = candidates.filter((name) => matched.has(name))
+  if (request.listFile !== undefined && specs.length !== candidates.length)
+    refuseUnrun(
+      candidates.filter((name) => !matched.has(name)),
+      projects,
+    )
+  if (specs.length === 0) throw new Refusal('the list of specs to run is empty')
+  const listOnly = request.playwright.includes('--list')
+  const recorded = !listOnly && io.recorded()
+  if (!listOnly && !recorded) refuseUnrecorded(request, specs.length, store)
+  const lease = listOnly
+    ? null
+    : browserLease(
+        request,
+        { byProject: selection, size: specs.length },
+        configuration.workers ?? '50%',
+        store,
+      )
+  const reportProjectSpecs =
+    recorded && !store && request.projects.length > 0 && request.listFile === undefined
+  return { request, specs, lease, reportProjectSpecs }
+}
+
 /** Runs the request and resolves with the exit code; a refusal starts nothing and is 2. */
 export async function runAllowed(argv: readonly string[], io: RunnerIo): Promise<number> {
-  let request: Request
-  let specs: string[]
+  let planned: Awaited<ReturnType<typeof planRun>>
   try {
-    request = parseArguments(argv)
-    if (io.storeNamed() && !request.playwright.some((option) => option.startsWith('--project=')))
-      throw new Refusal(
-        'VALKAMA_BROWSER_STORE names a store, and under it Playwright runs only the server ' +
-          'project without saying so: name it with --project=server',
-      )
-    specs = selectSpecs(request, io)
-    if (specs.length === 0) throw new Refusal('the list of specs to run is empty')
-    if (request.listFile !== undefined) refuseUnrun(specs, await io.projects())
-    if (specs.length > targetedSpecs && !request.playwright.includes('--list') && !io.recorded())
-      throw new Refusal(
-        `${specs.length} spec files are more than a targeted run's ${targetedSpecs}, and a run ` +
-          'of the suite goes through tests/run_record.py run, or the record chain will not ' +
-          'carry its result onto later commits: run it from web/ as ' +
-          'python ../tests/run_record.py run --out <result directory> -- ' +
-          'npm run test:browser:allowed -- <these options>, ' +
-          `or name at most ${targetedSpecs} specs with --specs=<file>`,
-      )
+    planned = await planRun(argv, io)
   } catch (error) {
     if (!(error instanceof Refusal)) throw error
     io.say(`Refused, no test ran: ${error.message}`)
     return 2
   }
+  const { request, specs, lease, reportProjectSpecs } = planned
   const left = clipboardSpecs.filter((name) => !specs.includes(name))
   io.say(`${specs.length} spec files; clipboard specs left out: ${left.join(', ') || 'none'}`)
+  if (reportProjectSpecs) io.say(`Named project spec files: ${specs.join(', ')}`)
   const summary = fileURLToPath(new URL('runSummary.ts', import.meta.url))
-  const lease = request.playwright.includes('--list') ? null : { size: specs.length }
   const list = io.writeList(specs)
+  const projectFlags = request.projects.map((name) => `--project=${name}`)
+  const workerFlags = request.workers === undefined ? [] : [`--workers=${request.workers}`]
   return io.playwright(
-    ['test', `--test-list=${list}`, `--reporter=line,${summary}`, ...request.playwright],
+    [
+      'test',
+      `--test-list=${list}`,
+      `--reporter=line,${summary}`,
+      ...projectFlags,
+      ...request.playwright,
+      ...workerFlags,
+    ],
     request.withClipboard.length > 0,
     lease,
     list,
@@ -374,21 +387,25 @@ function patterns(project: string, pattern: Pattern): RegExp[] {
  * will load it, but with the clipboard specs let in: the runner refuses those itself, by
  * `--with-clipboard`, and sets the variable for Playwright only when one is named.
  */
-async function configProjects(): Promise<ProjectRule[]> {
+async function loadConfiguration(): ReturnType<RunnerIo['configuration']> {
   const shell = process.env[clipboardOptIn]
+  const originalList = process.env[timedList]
   process.env[clipboardOptIn] = '1'
+  delete process.env[timedList]
   let loaded: { default: PlaywrightTestConfig }
   try {
     loaded = await import('../../playwright.config.ts')
   } finally {
     if (shell === undefined) delete process.env[clipboardOptIn]
     else process.env[clipboardOptIn] = shell
+    if (originalList !== undefined) process.env[timedList] = originalList
   }
   const config = loaded.default
-  return (config.projects ?? [config]).map((project, index) => {
+  const projects = (config.projects ?? [config]).map((project, index) => {
     const name = project.name ?? `#${index + 1}`
     return {
       name,
+      workers: project.workers,
       testMatch: patterns(
         name,
         project.testMatch ?? config.testMatch ?? "Playwright's default glob",
@@ -396,19 +413,28 @@ async function configProjects(): Promise<ProjectRule[]> {
       testIgnore: patterns(name, project.testIgnore ?? config.testIgnore),
     }
   })
+  return { projects, workers: config.workers }
 }
 
 /** The real file system and Playwright, run from `web/` with this process's Node. */
 export const realIo: RunnerIo = {
   playwright: (args, clipboard, lease, list) => {
-    const command = [process.execPath, join(web, 'node_modules/@playwright/test/cli.js'), ...args]
-    const run = lease === null ? command : lockedCommand(suiteKind, command, { size: lease.size })
+    const options =
+      lease === null
+        ? args
+        : [...args.filter((option) => !option.startsWith('--workers=')), '--workers={k}']
+    const command = [
+      process.execPath,
+      join(web, 'node_modules/@playwright/test/cli.js'),
+      ...options,
+    ]
+    const run = lease === null ? command : lockedCommand(lease.kind, command, lease)
     return spawnInherited(run, {
       cwd: web,
       env: playwrightEnvironment(process.env, clipboard, list),
     })
   },
-  projects: configProjects,
+  configuration: loadConfiguration,
   readList: (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null),
   recorded: () => Boolean(process.env[recordVariable]),
   say: (line) => process.stdout.write(`${line}\n`),
