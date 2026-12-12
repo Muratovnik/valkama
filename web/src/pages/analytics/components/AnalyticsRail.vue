@@ -270,6 +270,7 @@ defineExpose({ focusSelected })
             :id="section.tileId"
             class="analytics-rail-tile"
             :account-line="section.accountLine"
+            :wrap-account="!list"
             :chart="section.chart"
             :tile="section.tile"
           />

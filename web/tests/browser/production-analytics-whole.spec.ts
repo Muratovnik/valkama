@@ -89,6 +89,17 @@ for (const locale of ['ru-RU', 'en-US']) {
           expect(counts).toHaveLength(14)
           // The account and both quota windows have room for the account with its reset time.
           expect(accounts).toHaveLength(3)
+          const cropped = await page.locator('[data-rail-account="true"]').evaluateAll((found) =>
+            found.flatMap((name) => {
+              const range = document.createRange()
+              range.selectNodeContents(name)
+              const bottom = name.getBoundingClientRect().bottom
+              return [...range.getClientRects()].some((line) => line.bottom > bottom + 0.5)
+                ? [name.textContent.trim()]
+                : []
+            }),
+          )
+          expect(cropped, `account lines cut vertically at ${width}px`).toEqual([])
           // The account is the seat dimension. The account dimension names organizations.
           await expect(
             page.locator('[data-section="seat"] [data-rail-account="true"]'),

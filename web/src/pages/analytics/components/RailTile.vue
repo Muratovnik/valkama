@@ -6,9 +6,9 @@
  * (`MiniShareBar`) or that one window's measured use (`WindowBar`).
  *
  * The account and both quota windows show an account name (data-rail-account="true")
- * with its reset time on a line of its own. Their share stands beside the bar.
- * Every state takes the same box: the line is one line, cut with an ellipsis and whole in its
- * hint, and the chart's place is kept at its height while there is no chart to draw, so a tile
+ * with its reset time. Their share stands beside the bar. Beside the report, account names
+ * can use two lines without widening the rail. The full-width list needs only one.
+ * Every state reserves the same name and chart space, even before there are words or a chart, so a tile
  * never moves its neighbours when its figures arrive, change or say they could not be read.
  * Words that name no real value, and the words of a state, are in the quiet ink. While a new view
  * is read, figures of the last one are dimmed until the tile's own answer lands
@@ -34,9 +34,13 @@ const props = defineProps<{
   /** The chart the tile draws, which sets the height kept for it in every state. */
   chart: 'shares' | 'trend' | 'window'
   tile: RailTileModel
+  /** Allow the account to wrap when the rail stands beside the report. */
+  wrapAccount: boolean
 }>()
 
 const { t } = useI18n()
+const twoLineAccount = computed(() => props.accountLine && props.wrapAccount)
+const leadLines = computed(() => (twoLineAccount.value ? 'two-lines' : 'one-line'))
 
 /** Whether the tile waits for figures: its first read, or the next while the last ones stay. */
 const busy = computed(() =>
@@ -61,7 +65,11 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
 <template>
   <span
     class="rail-tile"
-    :class="{ 'read-pending': pending, 'rail-tile-account': accountLine }"
+    :class="{
+      'read-pending': pending,
+      'rail-tile-account': accountLine,
+      'rail-tile-account-wrap': twoLineAccount,
+    }"
     :data-state="tile.state"
     :aria-busy="busy"
   >
@@ -70,16 +78,16 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
         v-if="leadRuns"
         v-text-runs="leadRuns"
         v-tooltip.detail="{ text: leadDetail, words: lead }"
-        class="rail-tile-lead one-line"
+        class="rail-tile-lead"
         :data-rail-account="accountLine"
-        :class="{ quiet: tile.quiet }"
+        :class="[leadLines, { quiet: tile.quiet }]"
       />
       <span
         v-else
         v-tooltip.detail="{ text: leadDetail, words: lead }"
-        class="rail-tile-lead one-line"
+        class="rail-tile-lead"
         :data-rail-account="accountLine"
-        :class="{ quiet: tile.quiet || shown }"
+        :class="[leadLines, { quiet: tile.quiet || shown }]"
         >{{ lead }}</span
       >
       <span
@@ -195,6 +203,15 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
     grid-area: 2 / 2;
     max-inline-size: 100%;
     text-align: end;
+  }
+}
+
+.rail-tile-account-wrap {
+  grid-template-rows: 2lh 1lh;
+
+  & .rail-tile-lead {
+    align-self: start;
+    text-wrap: balance;
   }
 }
 </style>
