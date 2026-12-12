@@ -101,7 +101,10 @@ export function mountPage(
         })
     },
   })
-  return mount(Shell, { global: { plugins: [i18n] }, attachTo: document.body })
+  return mount(Shell, {
+    global: { plugins: [i18n], stubs: { Teleport: true } },
+    attachTo: document.body,
+  })
 }
 
 export type Page = ReturnType<typeof mountPage>

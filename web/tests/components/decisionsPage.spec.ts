@@ -14,6 +14,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import DecisionsView from '@/pages/decisions/DecisionsView.vue'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
+import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { historyEventRoute } from '@/shared/api/turnResultApi.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
@@ -52,6 +55,7 @@ function serve(double: Double, fail = 0) {
 
 /** The references a plain press opened, in order. */
 const opened: string[] = []
+const went: PlatformRoute[] = []
 
 /**
  * The page in `locale` under a shell of its own: the address the page writes is the route state
@@ -81,7 +85,19 @@ function mountPage(
       return () =>
         h(DecisionsView, {
           ...scope,
+          eventRoute: (decision: Decision) => {
+            const space_ref = {
+              data_scope_id: '00000000-0000-4000-8000-000000000033',
+              space_key: decision.item.space,
+            }
+            const event = historyEventRoute(
+              { reference: decision.item.reference, space_ref, writable: true },
+              decision.event_id,
+            )
+            return { ...event, module_id: 'decisions', state: { ...state.value, ...event.state } }
+          },
           routeState: state.value,
+          onGo: (next: PlatformRoute) => went.push(next),
           onState: (next: Record<string, string>) => (state.value = next),
         })
     },
@@ -107,6 +123,7 @@ function decisionAt(at: Date, event: number): Decision {
 
 enableAutoUnmount(afterEach)
 afterEach(() => {
+  went.length = 0
   vi.unstubAllGlobals()
   vi.useRealTimers()
   opened.length = 0
@@ -190,6 +207,23 @@ describe('the Agent decisions page', () => {
     expect(Date.parse(asked.get('to') ?? '')).toBe(new Date(2030, 2, 2, 23, 59, 59).getTime())
   })
 
+  it('starts a custom range at the displayed partial week', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const double = decisionsDouble([
+      decisionAt(new Date(2030, 2, 6, 9), 2),
+      decisionAt(new Date(2030, 2, 3, 9), 1),
+    ])
+    const page = mountPage(double)
+    await flushPromises()
+    expect(events(page)).toEqual(['2'])
+    page.getComponent(SegmentedControl).vm.$emit('update:modelValue', 'custom')
+    await flushPromises()
+    const asked = double.asked.at(-1)
+    expect(Date.parse(asked?.get('from') ?? '')).toBe(new Date(2030, 2, 4).getTime())
+    expect(Date.parse(asked?.get('to') ?? '')).toBe(new Date(2030, 2, 6, 23, 59, 59).getTime())
+    expect(events(page)).toEqual(['2'])
+  })
+
   it('reads a long period page by page of 200 and draws its thousand decisions in one table', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(1000, NEWEST))
@@ -269,14 +303,26 @@ describe('the Agent decisions page', () => {
     expect(rows(page)).toHaveLength(4)
   })
 
-  it('links a row’s card to the card, which a plain press opens in place', async () => {
+  it('names the overview and the exact event separately', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const page = mountPage(decisionsDouble(decisionsBack(2, NEWEST)))
     await flushPromises()
 
-    const link = rows(page)[0].get('a')
+    const row = rows(page)[0]
+    const link = row.get('a[aria-label="Open card MAIN-1"]')
     expect(link.attributes('href')).toBe('/open/MAIN-1')
     await link.trigger('click', { button: 0 })
+    expect(opened).toEqual(['MAIN-1'])
+    const event = row.get('a[aria-label^="Open the decision event for MAIN-1"]')
+    const address = parsePlatformRoute(new URL(event.attributes('href'), 'http://valkama.test'))
+    expect(address).toMatchObject({
+      module_id: 'decisions',
+      state: { history_event: 'MAIN-1:2' },
+    })
+    await event.trigger('click', { button: 0, ctrlKey: true })
+    expect(went).toHaveLength(0)
+    await event.trigger('click', { button: 0 })
+    expect(went).toEqual([address])
     expect(opened).toEqual(['MAIN-1'])
   })
 })

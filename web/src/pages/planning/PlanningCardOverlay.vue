@@ -14,8 +14,7 @@
  * stays: it reads and writes its own record without the space, so a field such as the priority
  * keeps working, and the state, whose moves only the space knows, is shown and not offered.
  *
- * A page may name the section its cards open on, such as the System events of a page of events;
- * the card it opened shows that section first, and a card opened from that card its own first.
+ * A route to an exact event opens the card on System events. A different card opens on its overview.
  *
  * What only the board has stays there. A chain shown on the graph goes to the board's graph, and
  * a label pressed on the card, which narrows the board, narrows nothing here.
@@ -31,7 +30,6 @@ import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
 import type { PlanningCardProps } from '@/pages/planning/PlanningCardPanel.vue'
 
 import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
-import type { InspectorSection } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
 
 import { CutoverPendingError, fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
@@ -46,6 +44,7 @@ import {
   sameSpace,
 } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 
 const props = defineProps<{
@@ -54,8 +53,8 @@ const props = defineProps<{
   entity: EntityRef | undefined
   primaryWriteScopeId: string | null
   scope: OperatingScope
-  /** The section a card the page opened shows first; null for the card's own first. */
-  opensOn?: InspectorSection | null
+  /** The item reference and event id named by the page's address. */
+  historySelection?: string | number | boolean
   /** An address asked the open card to go to its waiting question. */
   questionAsked?: boolean
 }>()
@@ -96,6 +95,9 @@ const bound = computed(() => {
 
 provideDefaultProject(() => bound.value?.defaultProject ?? false)
 const open = computed(() => bound.value?.item.reference ?? null)
+const historyEvent = computed(() =>
+  open.value ? historyEventId(props.historySelection, open.value) : undefined,
+)
 const space = computed(() => bound.value?.item.space_ref)
 const resourceRef = computed(() => (space.value ? planningSpaceEntity(space.value) : undefined))
 const identity = computed(() =>
@@ -205,7 +207,8 @@ const shownCard = computed((): PlanningCardProps | null =>
         kind: openRecord.value?.kind,
         timing: openRecord.value?.timing,
         questionAsked: props.questionAsked,
-        opensOn: trail.canGoBack.value ? null : props.opensOn,
+        opensOn: historyEvent.value ? 'activity' : null,
+        historyEvent: historyEvent.value,
         onChanged: readSpace,
         onChain: showChain,
         onQuestionTaken: () => emit('question-taken'),

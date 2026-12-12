@@ -16,8 +16,8 @@
  * On top stand the numbers (`VolumesNumbers`); an open category's opens the board narrowed to it,
  * Done's and Cancelled's the Work list narrowed to what closed so in the page's period,
  * «Waiting for me» the questions window narrowed to the page's space, project, kind and label
- * (`requests`), so it lists the questions the number counts, and «Commits on no card» shows their
- * list under the numbers (`VolumesCommits`), where an attach reads the page again. Over them a
+ * (`requests`), so it lists the questions the number counts, and «Commits on no card» opens their
+ * list over the report (`VolumesCommits`), where an attach reads the page again. Over them a
  * source the read could not reach is said as the questions window says it (`VolumesCoverage`).
  * Under them the goals' tree (`VolumesGoals`), the work outside goals (`VolumesOutside`), the flow
  * (`VolumesFlow`) and the estimates (`VolumesEstimates`), which count the main store alone and say
@@ -29,7 +29,7 @@
  * its own height, which the goals' table frame is held to (`volumes-panel`), so a bar of two rows
  * on a phone leaves it no less room than it has.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import VolumesCommits from '@/pages/volumes/components/VolumesCommits.vue'
@@ -54,6 +54,7 @@ import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 import { customDays, localDay, periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
 import type { Period } from '@/shared/lib/periodDays.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -112,7 +113,7 @@ const barWords = computed(() => ({
   to: t('volumes.period.to'),
 }))
 function choosePeriod(period: Period) {
-  change(period === 'custom' ? { period, ...customDays(new Date()) } : { period })
+  change(period === 'custom' ? { period, ...customDays(now.value, view.value) } : { period })
 }
 
 const ALL = 'all'
@@ -155,13 +156,15 @@ const shown = computed<Volumes | null>(() => {
 
 /** Start with the goals when present. In a space with none, the work outside goals
  * remains visible alongside the explanation. A reader's choice wins across filters. */
-const section = computed<Section | 'all'>({
-  get: () => pickedSection.value ?? (shown.value?.goals.length ? 'goals' : 'all'),
-  set: (value) => {
-    pickedSection.value = value
-  },
-})
+const section = computed(() => pickedSection.value ?? (shown.value?.goals.length ? 'goals' : 'all'))
 const showsSection = (value: Section) => section.value === 'all' || section.value === value
+const report = useTemplateRef<HTMLElement>('report')
+
+async function chooseSection(value: Section | 'all') {
+  pickedSection.value = value
+  await nextTick()
+  report.value?.scrollIntoView?.({ block: 'start' })
+}
 
 /** The labels the read names, and the one chosen, which the read may no longer name. */
 const labels = computed(() => {
@@ -197,6 +200,10 @@ function hearUnread(unread: boolean) {
   commitsUnread.value = unread
 }
 
+function closeCommits() {
+  commitsOpen.value = false
+}
+
 function open(target: VolumesTarget) {
   if (read.pending.value) return
   switch (target.kind) {
@@ -215,7 +222,7 @@ function open(target: VolumesTarget) {
       break
     }
     case 'commits': {
-      commitsOpen.value = !commitsOpen.value
+      commitsOpen.value = true
       commitsUnread.value = false
       break
     }
@@ -304,24 +311,23 @@ function refresh() {
               :commits-unread="commitsUnread"
               :counts="payload.counts"
               :now="now"
+              :period="payload.period"
               :scope="scope"
               :view="view"
               @open="open"
             />
-            <VolumesCommits
-              v-if="commitsOpen"
-              :key="commitsScope"
-              :project="project"
-              :space="space"
-              @attached="refresh"
-              @unread="hearUnread"
-            />
+          </div>
+          <div
+            ref="report"
+            class="volumes-shown"
+          >
             <SegmentedControl
-              v-model="section"
               class="volumes-sections"
               :label="t('volumes.sections.label')"
+              :model-value="section"
               :options="sectionOptions"
               wrap
+              @update:model-value="chooseSection"
             />
             <VolumesOwnStore v-if="payload.attached_work" />
             <VolumesGoals
@@ -333,11 +339,13 @@ function refresh() {
             <VolumesOutside
               v-show="showsSection('outside')"
               :outside="payload.outside"
+              :selected-label="payload.filter?.labels?.[0] ?? null"
             />
             <VolumesFlow
               v-show="showsSection('flow')"
               :flow="payload.flow"
               :now="now"
+              :period="payload.period"
             />
             <VolumesEstimates
               v-show="showsSection('estimates')"
@@ -347,6 +355,24 @@ function refresh() {
         </template>
       </PlatformStatePanel>
     </div>
+    <DialogFrame
+      placement="start"
+      :as-form="false"
+      :close-label="t('volumes.numbers.closeCommits')"
+      :open="commitsOpen"
+      :title="t('volumes.commits.label')"
+      reader
+      @close="closeCommits"
+    >
+      <VolumesCommits
+        :key="commitsScope"
+        :project="project"
+        :space="space"
+        hide-heading
+        @attached="refresh"
+        @unread="hearUnread"
+      />
+    </DialogFrame>
   </section>
 </template>
 
@@ -392,6 +418,11 @@ function refresh() {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   min-width: 0;
+
+  & + .volumes-shown {
+    margin-block-start: var(--space-6);
+    scroll-margin-block-start: var(--space-2);
+  }
 }
 
 .volumes-sections {

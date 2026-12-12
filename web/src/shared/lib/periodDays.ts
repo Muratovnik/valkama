@@ -30,11 +30,14 @@ export const dayFrom = (text: string) => {
 const shiftDays = (day: Date, days: number) =>
   new Date(day.getFullYear(), day.getMonth(), day.getDate() + days)
 
-/** The days a custom period first stands at: the week up to today. */
-export const customDays = (now: Date) => ({
-  from: localDay(shiftDays(now, -6)),
-  to: localDay(now),
-})
+/** A custom period starts with the days already on display, or seven days without a prior period. */
+export function customDays(now: Date, current?: PeriodView) {
+  if (current?.period === 'custom') return { from: current.from, to: current.to }
+  return {
+    from: localDay(current ? presetStart(current.period, now) : shiftDays(now, -6)),
+    to: localDay(now),
+  }
+}
 
 /** A day a text names, or none where it names something else. */
 export const dayOf = (value: unknown) => (typeof value === 'string' && DAY.test(value) ? value : '')

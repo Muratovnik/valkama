@@ -2,15 +2,16 @@
 /**
  * How work flowed in the period: how many tasks came in and came to a close, the owner's
  * decisions made in the interface and the commits of a known repository, for the whole period
- * and day by day, newest first, the days adding up to the period's figures. Over them the pace of
- * the scope's tasks in a chain's words (`useChainForecast`): what the last days added and closed,
- * and what closing them all asks a day. The pace's days are the reader's, as the read counts them.
+ * and day by day, newest first, the days adding up to the period's figures. The recent pace
+ * has its own rolling window, which stays put when the selected dates change.
  *
  * The days' table scrolls in its own frame where a long period has more days than its room. Each
  * day's row carries `data-day`; each figure `data-measure`.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useVolumesWords } from '@/pages/volumes/composables/useVolumesWords.ts'
 
 import { useChainForecast } from '@/widgets/work-item-inspector/utils/useChainForecast.ts'
 
@@ -22,13 +23,19 @@ const props = defineProps<{
   flow: Volumes['flow']
   /** The moment the page was read at, whose day the pace counts to. */
   now: Date
+  period: Volumes['period']
 }>()
 
 const { locale, t } = useI18n()
+const words = useVolumesWords()
+const selectedPeriod = computed(() =>
+  t('volumes.flow.selectedPeriod', { range: words.dateRange(props.period) }),
+)
 
 const forecast = useChainForecast(
   () => props.flow.pace,
   () => localDay(props.now),
+  'volumes.flow.recentFacts',
 )
 
 /** What the last days did, and what closing the rest asks a day. */
@@ -80,6 +87,9 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
     :aria-label="t('volumes.flow.label')"
   >
     <h2 class="volumes-heading">{{ t('volumes.flow.label') }}</h2>
+    <h3 class="volumes-subheading">
+      {{ selectedPeriod }}
+    </h3>
     <dl class="volumes-flow-totals">
       <div
         v-for="total in totals"
@@ -91,13 +101,14 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
         <dd class="volumes-figure volumes-flow-total-figure">{{ total.count }}</dd>
       </div>
     </dl>
-    <p
+    <div
       v-if="paceLine"
-      class="volumes-flow-pace"
+      class="volumes-flow-recent"
       data-region="pace"
     >
-      {{ paceLine }}
-    </p>
+      <h3 class="volumes-subheading">{{ t('volumes.flow.recentPace') }}</h3>
+      <p class="volumes-flow-pace">{{ paceLine }}</p>
+    </div>
     <ChartTable
       class="volumes-flow-days"
       :empty="!days.length"
@@ -195,6 +206,12 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
 .volumes-flow-pace {
   margin: 0;
   color: var(--color-text-muted);
+}
+
+.volumes-flow-recent {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
 }
 
 .volumes-flow-days .volumes-figure[data-measure] {

@@ -47,7 +47,11 @@ const moved = (current: Pace) => current.recent.created + current.recent.closed 
  * A chain's days are UTC days; a pace read on the caller's clock, as Volumes reads it, names its
  * own today (`todayOf`).
  */
-export function useChainForecast(chain: () => Pace | null, todayOf: () => string = utcToday) {
+export function useChainForecast(
+  chain: () => Pace | null,
+  todayOf: () => string = utcToday,
+  factsKey = 'workItem.chain.forecast.facts',
+) {
   const { t, locale } = useI18n()
 
   /** A rate a day, to a tenth and rounded up, so "more than" it is enough. */
@@ -120,7 +124,7 @@ export function useChainForecast(chain: () => Pace | null, todayOf: () => string
       history < days
         ? t('workItem.chain.forecast.first', { count: history }, history)
         : t('workItem.chain.forecast.window', { days })
-    const facts = t('workItem.chain.forecast.facts', {
+    const facts = t(factsKey, {
       period,
       created: signed(created, '+'),
       closed: signed(closed, '−'),

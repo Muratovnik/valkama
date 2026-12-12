@@ -103,7 +103,7 @@ const {
   openRoute,
   openTarget,
 } = useGlobalWorkActions(writeRoute, questionsAsked, cardQuestionAsked, (target) =>
-  cardInPlace(activeManifest.value, route.value, target),
+  cardInPlace(activeManifest.value, { ...route.value, state: stateForEntity() }, target),
 )
 const mainContent = ref<HTMLElement | null>(null)
 const focusMainContent = () => placeFocus(mainContent.value)
@@ -286,12 +286,21 @@ const { primaryWriteScopeId } = useShellSpaceWindow({
   switchScope,
 })
 
+/** Ordinary card navigation keeps the report filters and leaves an exact event address behind. */
+function stateForEntity() {
+  const state = route.value.state
+  if (state?.history_event === undefined) return state
+  const next = { ...state }
+  delete next.history_event
+  return next
+}
+
 function openEntity(entity?: EntityRef) {
   writeRoute({
     module_id: activeModule.value,
     scope: operatingScope.value,
     ...(entity ? { entity } : {}),
-    state: route.value.state,
+    state: stateForEntity(),
   })
 }
 

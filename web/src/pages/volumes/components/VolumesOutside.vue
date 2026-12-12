@@ -30,7 +30,7 @@ import { STATE_CATEGORIES } from '@/shared/api/planningModel.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 
-const props = defineProps<{ outside: Volumes['outside'] }>()
+const props = defineProps<{ outside: Volumes['outside']; selectedLabel: string | null }>()
 
 const { t } = useI18n()
 const words = useVolumesWords()
@@ -52,6 +52,7 @@ const tables = computed(() => [
     key: 'project',
     label: t('volumes.outside.byProject'),
     heading: t('volumes.outside.project'),
+    description: t('volumes.outside.projectRows'),
     rows: props.outside.by_project.map((row) => ({
       key: row.project.id ?? (row.project.combinations ? '*' : '-'),
       name: words.projectName(row.project, null),
@@ -63,6 +64,9 @@ const tables = computed(() => [
     key: 'label',
     label: t('volumes.outside.byLabel'),
     heading: t('volumes.outside.tag'),
+    description: props.selectedLabel
+      ? t('volumes.outside.filteredLabelRows', { label: props.selectedLabel })
+      : t('volumes.outside.labelRows'),
     rows: props.outside.by_label.map((row) => ({
       key: row.label ?? '-',
       name: row.label ?? t('volumes.outside.noLabel'),
@@ -94,12 +98,14 @@ const fit = useTableFit(root, [() => tables.value], () => ({
         t('volumes.outside.count', { count: outside.tasks }, outside.tasks)
       }}</span>
     </h2>
+    <p class="volumes-outside-zero-key">{{ t('volumes.outside.zeroKey') }}</p>
     <div
       v-for="table in tables"
       :key="table.key"
       class="volumes-outside-part"
     >
       <h3 class="volumes-subheading">{{ table.label }}</h3>
+      <p class="volumes-outside-rule">{{ table.description }}</p>
       <ChartTable
         :empty="!table.rows.length"
         :label="`${t('volumes.outside.label')}: ${table.label}`"
@@ -147,7 +153,7 @@ const fit = useTableFit(root, [() => tables.value], () => ({
               :data-label="t(`workItem.category.${category}`)"
               :data-zero="zero(row, category)"
             >
-              {{ row.categories[category] ?? 0 }}
+              <span class="volumes-outside-count">{{ row.categories[category] ?? 0 }}</span>
             </td>
           </tr>
         </tbody>
@@ -167,6 +173,33 @@ const fit = useTableFit(root, [() => tables.value], () => ({
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
+}
+
+.volumes-outside-rule,
+.volumes-outside-zero-key {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+.volumes-outside:not([data-fit='stack']) .volumes-outside-figure[data-zero] {
+  &::after {
+    content: '·' / '';
+    color: var(--color-text-muted);
+  }
+
+  & .volumes-outside-count {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.volumes-outside[data-fit='stack'] .volumes-outside-zero-key {
+  display: none;
 }
 
 /* Where the categories at 8em leave a column past the frame (`least`), their headings and the

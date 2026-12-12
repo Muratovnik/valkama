@@ -103,12 +103,8 @@ export const DETAIL_TOOLTIPS = new Map([
     "how a goal's figure is counted, or why it is «—», which the figure does not say",
   ],
   [
-    'pages/volumes/components/VolumesNumbers.vue <button> v-tooltip.detail="number.hint"',
-    "where a press on the number goes, and its category's oldest card and how long it has waited",
-  ],
-  [
-    'pages/volumes/components/VolumesNumbers.vue <div> v-tooltip.detail="number.hint"',
-    'why the number opens nothing, and what it counts where the figure alone does not say',
+    'pages/volumes/components/VolumesNumbers.vue <component> v-tooltip.detail="number.hint"',
+    'what the number counts, what its age means, and where a press goes or why it opens nothing',
   ],
   [
     'shared/ui/ChoiceSelect.vue <strong> v-tooltip.detail="{ text: selected?.title, words: selected?.label }"',

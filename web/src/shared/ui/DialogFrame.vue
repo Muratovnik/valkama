@@ -32,6 +32,8 @@ const props = withDefaults(
     closeLabel: string
     open: boolean
     title: string
+    /** A reading dialog can hold forms of its own, so the frame becomes a plain container. */
+    asForm?: boolean
     busy?: boolean
     /** Which record this dialog is about: a card number and its title, as `OverlayHeader` takes it. */
     context?: string | readonly TextRun[]
@@ -55,6 +57,7 @@ const props = withDefaults(
   }>(),
   {
     subtitle: '',
+    asForm: true,
     surfaceClass: '',
     busy: false,
     context: '',
@@ -74,7 +77,8 @@ const emit = defineEmits<{
 
 /** Absent rather than false, because `aria-busy="false"` is a claim and not a default. */
 const busyMark = computed(() => props.busy || undefined)
-const form = ref<HTMLFormElement | null>(null)
+const frameTag = computed(() => (props.asForm ? 'form' : 'div'))
+const frame = ref<HTMLElement | null>(null)
 
 /**
  * The control in the form that had focus as the dialog began to wait takes it back once the
@@ -83,7 +87,7 @@ const form = ref<HTMLFormElement | null>(null)
  * or left disabled takes nothing, and neither does a dialog that closed.
  */
 useFocusThroughWait(
-  () => form.value,
+  () => frame.value,
   () => props.busy,
   (held) => {
     if (props.open && held.isConnected) moveFocus(held, { preventScroll: true })
@@ -183,12 +187,13 @@ function keepClear() {
     @pane-close="emit('pane-close')"
     @pane-fit="(fit) => emit('pane-fit', fit)"
   >
-    <form
-      ref="form"
+    <component
+      :is="frameTag"
+      ref="frame"
       class="dialog-frame"
       :class="{ 'is-paired': pane, 'is-reader': reader }"
       :aria-busy="busyMark"
-      @submit.prevent="emit('submit')"
+      @submit.self.prevent="emit('submit')"
     >
       <OverlayHeader
         class="dialog-frame-head"
@@ -249,7 +254,7 @@ function keepClear() {
       >
         <slot name="footer" />
       </footer>
-    </form>
+    </component>
     <!-- Outside the form: a button in a form sends it unless told otherwise, and what is
          read beside a dialog must not answer for it. -->
     <template #pane>

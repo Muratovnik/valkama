@@ -139,7 +139,11 @@ const rows = computed(() =>
       labelledBy: `${nameOf(row.id, 'reference')} ${nameOf(row.id, 'title')}`,
       figures: [
         cell('closed', { text: words.closed(goal), hint: '' }),
-        cell('baseline', words.baseline(goal)),
+        cell(
+          'baseline',
+          words.baseline(goal),
+          goal.baseline_absent ? t(`volumes.goals.baselineStatus.${goal.baseline_absent}`) : '',
+        ),
         cell('spent', words.spent(goal.spent, props.measuredFrom)),
         cell('spent-all', words.spent(goal.spent_with_cancelled, props.measuredFrom)),
         cell('remaining', remaining, basis),
@@ -207,6 +211,7 @@ const { tabStop, toggle } = keys
       <template #head>
         <h2 class="volumes-heading">{{ t('volumes.goals.label') }}</h2>
       </template>
+      <p class="volumes-goals-measures">{{ t('volumes.goals.measures') }}</p>
       <template #rows>
         <tr
           v-for="line in rows"
@@ -320,6 +325,12 @@ const { tabStop, toggle } = keys
    no guess at what stands over the panel, which a bar of two rows on a phone made wrong. */
 .volumes-goals-table {
   --size-section-table-over: calc(100dvh - 100cqb + 3rem);
+}
+
+.volumes-goals-measures {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 /* A row's cells stand on its middle, and an estimate's basis stands under its figure. */

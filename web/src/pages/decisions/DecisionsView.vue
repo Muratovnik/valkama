@@ -16,8 +16,7 @@
  * A read of another view dims the last one until its first page lands; a refresh that fails keeps
  * what is shown and says so.
  *
- * A row's card opens over the page on its System events (`AppModuleStage`), as the address
- * names it, so Back closes it and the page stays as it was.
+ * The event and the card have separate links. Back from either keeps the report and its filters.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -29,7 +28,9 @@ import type { DecisionsView } from '@/pages/decisions/utils/decisionsView.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 
+import type { Decision } from '@/shared/api/decisionsApi.ts'
 import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { customDays, localDay, PERIODS } from '@/shared/lib/periodDays.ts'
 import type { Period } from '@/shared/lib/periodDays.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
@@ -46,11 +47,15 @@ const props = withDefaults(
     routeState?: Readonly<Record<string, string | number | boolean>>
     /** The space's key the context bar stands in; null for every space. */
     space?: string | null
+    eventRoute?: (decision: Decision) => PlatformRoute | null
   }>(),
-  { projectId: null, routeState: undefined, space: null },
+  { eventRoute: undefined, projectId: null, routeState: undefined, space: null },
 )
 /** The view's new address, in place of the one in hand. */
-const emit = defineEmits<{ state: [state: Record<string, string>] }>()
+const emit = defineEmits<{
+  go: [route: PlatformRoute]
+  state: [state: Record<string, string>]
+}>()
 
 const { t } = useI18n()
 
@@ -73,7 +78,7 @@ const barWords = computed(() => ({
   to: t('decisions.period.to'),
 }))
 function choosePeriod(period: Period) {
-  change(period === 'custom' ? { period, ...customDays(new Date()) } : { period })
+  change(period === 'custom' ? { period, ...customDays(now.value, view.value) } : { period })
 }
 
 const ALL = 'all'
@@ -117,7 +122,7 @@ function refresh() {
     <PeriodBar
       class="decisions-bar"
       :from="view.from"
-      :line-room="40"
+      :line-room="0"
       :order="ORDER"
       :period="view.period"
       :periods="periods"
@@ -166,9 +171,11 @@ function refresh() {
         <template #default="{ payload }">
           <DecisionsTable
             class="decisions-shown"
+            :event-route="eventRoute"
             :items="payload.items"
             :reading="payload.reading"
             :total="payload.total"
+            @go="(route) => emit('go', route)"
           />
         </template>
       </PlatformStatePanel>

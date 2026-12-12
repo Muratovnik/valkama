@@ -96,6 +96,8 @@ const props = withDefaults(
     slack?: boolean
     /** Where its columns do not fit, each row stands as a block of its cells rather than scrolling. */
     stack?: boolean
+    /** Labels the sort controls where the table draws records as blocks. */
+    stackSortLabel?: string
     /** The rows are a tree's, every one of them drawn (`ChartTable`). */
     tree?: boolean
     /** Where two lines over its figures do not fit, the page's cells wrap before it scrolls. */
@@ -110,6 +112,7 @@ const props = withDefaults(
     rest: 'names',
     slack: false,
     stack: false,
+    stackSortLabel: undefined,
     tree: false,
     wrap: false,
   },
@@ -149,6 +152,7 @@ const fit = useTableFit(root, [() => props.holds, () => props.held], () => {
   if (props.stack) return { ...rule.value, otherwise: 'stack' }
   return props.wrap ? { ...rule.value, otherwise: 'wrap' } : rule.value
 })
+const stackSort = computed(() => (fit.value === 'stack' ? props.stackSortLabel : undefined))
 /** A frame that would scroll up and down by less than a row stands at its table's height. */
 useHeldHeight(root, [() => props.holds, () => props.held], () => props.slack)
 
@@ -186,7 +190,10 @@ defineExpose({ reveal })
       :words="emptyWords"
       :tree="tree"
     >
-      <thead class="section-table-head">
+      <thead
+        class="section-table-head"
+        :data-stack-sort="stackSort"
+      >
         <tr class="table-head">
           <th
             v-for="column in columns"
@@ -376,6 +383,14 @@ defineExpose({ reveal })
   z-index: 3;
   background: var(--color-chart-table-ground, var(--color-canvas));
   box-shadow: inset 0 -1px var(--color-rule);
+}
+
+.section-table-head[data-stack-sort]::before {
+  content: attr(data-stack-sort) / '';
+  display: block;
+  padding: var(--space-2) var(--space-3) 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .section-table[data-fit='stack'] .table-head {
