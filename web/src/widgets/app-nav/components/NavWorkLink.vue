@@ -200,7 +200,7 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   font-variant-numeric: tabular-nums;
 
   &::before {
-    content: var(--nav-row-width-digits, '0');
+    content: var(--nav-row-width-digits);
     grid-area: 1/1;
     visibility: hidden;
   }

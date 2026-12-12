@@ -213,7 +213,7 @@ const numberColumn = computed(() => {
   for (const entry of entries) {
     if (entry.kind === 'item') digits = Math.max(digits, rowNumber(entry.row.reference).length)
   }
-  return { '--nav-row-width-digits': `"${'0'.repeat(digits)}"` }
+  return digits > 1 ? { '--nav-row-width-digits': `"${'0'.repeat(digits)}"` } : undefined
 })
 
 /** A name cut short says itself beside the rail; the phone's panel has no room beside it. */
@@ -441,6 +441,8 @@ function escape(event: KeyboardEvent) {
 }
 
 .nav-tree-spaces {
+  --nav-row-width-digits: '0';
+
   display: grid;
   gap: var(--space-2);
   padding: 0;
