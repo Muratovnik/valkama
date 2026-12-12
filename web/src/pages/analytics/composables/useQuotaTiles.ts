@@ -4,10 +4,8 @@
  * spent — by its account's name, with its share and, beside the section's name, when it runs out
  * where its forecast says it runs out before its reset (`runOut`), as the panel says it but a week
  * by its day alone (`runOutWords`), since the rail is as wide as its entries need and the part of
- * the day widened it by a fifth, and its state in words otherwise, over a thin bar of that one
- * window with its
- * pace tick and its forecast as a hatched tail, as the panel's bar draws it (`forecastCourses`);
- * the bar's hint and its words name the hatch, «Forecast · …», since a tile has no room for a key.
+ * the day widened it by a fifth. The thin bar shows only measured use. The hint and full
+ * panel explain the steady pace and forecast, where there is room to tell them apart.
  *
  * A tile says one account's one window and never a sum. Where it has no window to name it says
  * why in words of its own, so no source, a window that reset since it was read, an account in use
@@ -28,8 +26,6 @@ import { reading, standing } from '@/pages/analytics/composables/useRailTiles.ts
 import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.ts'
 import {
   answerMoment,
-  forecastCourses,
-  forecastEnds,
   runOut,
   sectionWindows,
   stateAt,
@@ -112,8 +108,6 @@ export function useQuotaTiles(options: {
       meter: {
         label: words.barRead(window, now, today, quota.fresh_for_seconds),
         used: window.latest.used_percent,
-        even: window.even_percent,
-        forecast: forecastEnds(forecastCourses(window, answered)),
       },
     }
   }

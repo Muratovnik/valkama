@@ -422,6 +422,7 @@ describe('the table of a section split by a second dimension', () => {
   it('holds a row per pair, named by both values, beside the same pair before', () => {
     const wrapper = crossedTable({ status: 'ready', usage: read })
     expect(words(wrapper.get('h2').text())).toBe('Spending by task and by model')
+    expect(headings(wrapper)[0]).toBe('Task · Model')
     const shown = rows(wrapper)
     // Largest first in agent time, every pair of the read, none folded.
     expect(shown.map((row) => row[0])).toEqual([

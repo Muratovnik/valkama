@@ -174,6 +174,10 @@ const ringWords = computed<DonutWords>(() => ({
   rest: (count) => t('analytics.values.other', { count }, count),
 }))
 const formatValue = (amount: number) => words.scale(props.measure, amount)
+const scaleLabel = computed(() => {
+  const maximum = Math.max(0, ...bars.value.map((row) => row.value))
+  return maximum > 0 ? t('analytics.panel.bars.scale', { max: formatValue(maximum) }) : ''
+})
 </script>
 
 <template>
@@ -197,8 +201,13 @@ const formatValue = (amount: number) => words.scale(props.measure, amount)
         @follow="follow"
         @select="select"
       />
+      <span
+        v-if="view !== 'ring' && scaleLabel"
+        class="breakdown-scale"
+        >{{ scaleLabel }}</span
+      >
       <RankedBars
-        v-else
+        v-if="view !== 'ring'"
         :label="title"
         :rows="bars"
         :words="barWords"
@@ -236,3 +245,10 @@ const formatValue = (amount: number) => words.scale(props.measure, amount)
     </template>
   </ChartSection>
 </template>
+
+<style scoped>
+.breakdown-scale {
+  color: var(--color-text-muted);
+  font: var(--font-field-label);
+}
+</style>

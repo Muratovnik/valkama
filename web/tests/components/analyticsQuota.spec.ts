@@ -114,11 +114,11 @@ describe('the quota tiles', () => {
       aside: '88% used',
       count: 'reading 3\u{A0}h ago',
     })
-    // Silent or fresh, the share spent is solid; each forecast is one hatched tail past it, the
-    // week's range to its high end, and the bar's words name the hatch.
+    // At thumbnail size only use is drawn. Pace and forecast remain in the accessible name.
     expect(tile(page, 'quota_week').get('.window-fill').classes()).toEqual(['window-fill'])
-    expect(tile(page, 'quota_week').findAll('.window-ahead')).toHaveLength(1)
-    expect(tile(page, 'quota_five_hour').findAll('.window-ahead')).toHaveLength(1)
+    for (const window of ['quota_week', 'quota_five_hour'] as const) {
+      expect(tile(page, window).findAll('.window-ahead, .window-tick')).toHaveLength(0)
+    }
     expect(
       plain(tile(page, 'quota_five_hour').get('.window-track').attributes('aria-label') ?? ''),
     ).toBe(

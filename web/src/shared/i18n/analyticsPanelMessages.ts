@@ -8,6 +8,7 @@ export const analyticsPanelMessages = {
   en: {
     bars: {
       all: 'All {count} | All {count}',
+      scale: 'Bar length from 0 to {max} · shares of the total',
     },
     multiples: {
       title: '{measure} {per}, separately {by}',
@@ -82,6 +83,7 @@ export const analyticsPanelMessages = {
   ru: {
     bars: {
       all: 'Все {count} | Все {count} | Все {count}',
+      scale: 'Шкала от 0 до {max} · доли от общего итога',
     },
     multiples: {
       title: '{measure} {per}, отдельно {by}',
