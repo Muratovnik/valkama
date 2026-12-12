@@ -135,12 +135,15 @@ export interface TimelineCall {
   tool: string
   /** A shell command's class, from the closed dictionary. */
   commandClass?: string
+  /** Agent time held by this call after it moved to the background. */
+  heldBackground?: number
   /** What a hook matched, as the tool it ran for. */
   matcher?: string
   /** The program a command or a hook ran; null where no name passed. */
   program?: string | null
   /** How long it ran itself, beside other calls; null while it runs. */
   ran?: number | null
+  selected?: boolean
 }
 
 /** A span of a row of a card's strip: who holds it, its state, its question, time with no work. */
@@ -159,6 +162,7 @@ export interface TimelineTrack {
   name: string
   parentId: string | null
   segments: readonly TimelineSegment[]
+  selected?: boolean
 }
 
 /** A row of a card's strip over its tracks. */

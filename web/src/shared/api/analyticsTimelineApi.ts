@@ -113,6 +113,7 @@ interface TimelineQuery {
   to: string
   utcOffset: number
   width: number
+  projectId?: string | null
   space?: string | null
 }
 
@@ -129,7 +130,15 @@ export async function fetchTimeline(
     utc_offset: String(query.utcOffset),
     width: String(query.width),
   })
-  if (query.space) parameters.set('space', query.space)
+  if (query.space) {
+    parameters.set('space', query.space)
+    if (query.projectId) parameters.set('project', query.projectId)
+  }
+  const focus = query.selection.focus
+  if (focus) {
+    parameters.set('agent', focus.agentId ?? '')
+    if (focus.callId) parameters.set('call', focus.callId)
+  }
   const { response, payload } = await readJsonResponse(`${path}?${parameters}`, { signal })
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
   return validateTimelineAnswer(payload)

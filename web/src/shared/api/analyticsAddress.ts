@@ -41,6 +41,7 @@
 import { isUsageDimension, USAGE_DIMENSIONS } from '@/shared/api/analyticsApi.ts'
 import type { UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 
 export const PERIODS = ['now', 'today', 'week', 'weeks4', 'custom'] as const
 export type PeriodPreset = (typeof PERIODS)[number]
@@ -88,9 +89,15 @@ export const MCP_ACTIVITY_SECTION = 'mcp_activity'
 export const TIMELINE_SCOPES = ['session', 'item', 'items', 'goal'] as const
 export type TimelineScope = (typeof TIMELINE_SCOPES)[number]
 
+interface TimelineFocus {
+  agentId: string | null
+  callId: string | null
+}
+
 export interface TimelineSelection {
   references: readonly string[]
   scope: TimelineScope
+  focus?: TimelineFocus
 }
 
 /**
@@ -380,25 +387,42 @@ function readTimeline(text: unknown): TimelineSelection | null {
       return null
     const scope = TIMELINE_SCOPES.find((entry) => entry === form.scope)
     const references = form.references
-    return scope &&
-      Array.isArray(references) &&
-      references.every((entry) => typeof entry === 'string')
-      ? timelineSelection(scope, references)
-      : null
+    if (
+      !scope ||
+      !Array.isArray(references) ||
+      !references.every((entry) => typeof entry === 'string')
+    )
+      return null
+    const selection = timelineSelection(scope, references)
+    if (!selection || scope !== 'session' || !('focus' in form)) return selection
+    const focus = readTimelineFocus(form.focus)
+    return focus ? { ...selection, focus } : selection
   } catch {
     return null
   }
 }
 
+const timelineIdentifier = (id: unknown): id is string | null =>
+  id === null || (typeof id === 'string' && id.length > 0 && id.length <= 512)
+
+function readTimelineFocus(value: unknown): TimelineFocus | null {
+  if (!value || typeof value !== 'object' || !('agentId' in value) || !('callId' in value))
+    return null
+  const { agentId, callId } = value
+  return timelineIdentifier(agentId) && timelineIdentifier(callId) ? { agentId, callId } : null
+}
+
 /**
- * The Analytics page showing a view, as a link: global, since work is counted to an item
- * whichever project the page would otherwise be scoped to. It throws for a view whose address
- * the route refuses; `addressFits` says which those are.
+ * The Analytics page showing a view, as a link. Links from other modules open globally by
+ * default. Links within Analytics can keep the report's operating scope.
  */
-export function analyticsPageAddress(view: AnalyticsView): string {
+export function analyticsPageAddress(
+  view: AnalyticsView,
+  scope: OperatingScope = { kind: 'global' },
+): string {
   return serializePlatformRoute({
     module_id: 'analytics',
-    scope: { kind: 'global' },
+    scope,
     state: writeAddress(view),
   })
 }
@@ -427,15 +451,19 @@ export function timelinePageAddress(
   selection: TimelineSelection,
   period?: AnalyticsPeriod,
   moment?: string,
+  scope?: OperatingScope,
 ): string {
-  return analyticsPageAddress({
-    ...DEFAULT_VIEW,
-    ...period,
-    by: TIMELINE_SECTION,
-    open: true,
-    timeline: selection,
-    timelineMoment: moment,
-  })
+  return analyticsPageAddress(
+    {
+      ...DEFAULT_VIEW,
+      ...period,
+      by: TIMELINE_SECTION,
+      open: true,
+      timeline: selection,
+      timelineMoment: moment,
+    },
+    scope,
+  )
 }
 
 /** Calendar days enclosing a link's existing activity, if the caller has both bounds. */

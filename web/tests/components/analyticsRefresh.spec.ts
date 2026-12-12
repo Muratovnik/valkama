@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
 
-import { serveUsage, task } from '../fixtures/analytics.ts'
+import { serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 
@@ -62,6 +62,50 @@ afterEach(() => {
 })
 
 describe('a read again that fails', () => {
+  it('withdraws the project chart when its new answer fails but the overview updates', async () => {
+    let updated = false
+    stubAnalyticsReads((query) => {
+      if (updated && query.get('group_by') === 'project') return { status: 500 }
+      const stretches = updated ? MORE : WORLD
+      return serveUsage(
+        stretches.map((stretch) => ({
+          ...stretch,
+          group: { ...stretch.group, project: value('sample-project') },
+        })),
+        query,
+      )
+    })
+    const page = await mountAnalytics()
+    const projectChart = () => page.find('[data-region="field"]')
+    expect(projectChart().exists()).toBe(true)
+    expect(time(page)).toBe('3 h')
+
+    updated = true
+    await refresh(page)
+    expect(time(page)).toBe('4 h')
+    expect(projectChart().exists()).toBe(false)
+    expect(page.text()).toContain('The period by project could not be loaded')
+  })
+
+  it('says that changes cannot be established when a period has work without prices', async () => {
+    const world: TimedStretch[] = [
+      {
+        at: new Date(2026, 10, 9, 10),
+        group: { work_item: ITEM },
+        spend: { seconds: HOUR, tokens: 100, unpriced: 100 },
+      },
+      {
+        at: new Date(2026, 10, 2, 10),
+        group: { work_item: ITEM },
+        spend: { seconds: HOUR, tokens: 100, cost: 1 },
+      },
+    ]
+    stubAnalyticsReads((query) => serveUsage(world, query))
+    const page = await mountAnalytics({ routeState: { measure: 'cost' } })
+    expect(page.text()).toContain('The available measurements do not establish a change')
+    expect(page.text()).not.toContain('no task moved')
+  })
+
   it('keeps the figures on show, says so beside their age, and goes when a retry lands', async () => {
     const { control, reads } = readsThatFail()
     const page = await mountAnalytics()

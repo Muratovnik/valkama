@@ -41,6 +41,8 @@ export const scopeFilters = (scope: UsageScope): UsageFilters =>
   scope.projectId ? { project: [scope.projectId] } : {}
 
 export interface SharedUsage {
+  /** The exact request, including the space supplied by the page. */
+  key: (query: UsageQuery) => string
   /** The moment the view on show is read as of: the one its first read took. */
   now: () => Date
   /** The answer to `query` already in hand for the view on show; undefined while it is not. */
@@ -48,6 +50,8 @@ export interface SharedUsage {
   read: (query: UsageQuery, signal?: AbortSignal) => Promise<Usage>
   /** Forget every answer and the moment, as a refresh does: what is asked next is asked anew. */
   renew: () => void
+  /** The period selection, filters and operating scope, independent of the live clock. */
+  viewKey: () => string | null
 }
 
 /** A request and how many readers wait for it; `settled` once it was answered or failed. */
@@ -128,6 +132,8 @@ export function createSharedUsage(
 
   const scoped = (query: UsageQuery): UsageQuery => ({ ...query, space: space() })
 
+  const keyOf = (query: UsageQuery) => usageParameters(scoped(query)).toString()
+
   function read(asked: UsageQuery, signal?: AbortSignal) {
     sync()
     const query = scoped(asked)
@@ -161,16 +167,18 @@ export function createSharedUsage(
 
   function peek(query: UsageQuery) {
     sync()
-    return requests.get(usageParameters(scoped(query)).toString())?.usage
+    return requests.get(keyOf(query))?.usage
   }
 
-  return { now, peek, read, renew }
+  return { key: keyOf, viewKey, now, peek, read, renew }
 }
 
 const SHARED: InjectionKey<SharedUsage> = Symbol('analytics-shared-usage')
 
 /** Every read asked on its own, as of the moment it is asked: for a part shown outside the page. */
 const unshared: SharedUsage = {
+  key: (query) => usageParameters(query).toString(),
+  viewKey: () => null,
   now: () => new Date(),
   peek: () => {},
   read: (query, signal) => fetchUsage(query, signal),

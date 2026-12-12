@@ -84,6 +84,43 @@ async function caveatsOf(host: VueWrapper, name: string) {
 }
 
 describe('what a value’s panel shows', () => {
+  it('withdraws actions when the newly selected report and its value cannot be read', async () => {
+    let refused = false
+    stubAnalyticsReads((query) => (refused ? { status: 500 } : serveUsage(WORLD, query)))
+    const detail = detailOf('work_item', task(1, '').id)
+    const host = await mountPage({ by: 'work_item', detail })
+    const panel = panelOf(host)
+    expect(panel.get('[data-part="actions"] a[href="/open/MAIN-1"]').text()).toBe('Open the card')
+    expect(addButton(host).attributes('disabled')).toBeUndefined()
+
+    refused = true
+    await host.setProps({ routeState: { by: 'work_item', detail, period: 'weeks4' } })
+    await flushPromises()
+    expect(panel.find('[data-part="actions"]').exists()).toBe(false)
+    expect(panel.text()).toContain('The details could not be loaded.')
+  })
+
+  it('names and links a task with work only in the comparison period', async () => {
+    const item = task(8, 'Earlier work')
+    stubAnalyticsReads((query) =>
+      serveUsage(
+        [
+          {
+            at: new Date(2026, 10, 2, 10),
+            group: { work_item: item },
+            spend: { seconds: 3600, tokens: 100 },
+          },
+        ],
+        query,
+      ),
+    )
+    const host = await mountPage({ detail: detailOf('work_item', item.id) })
+    const panel = panelOf(host)
+    expect(panel.text()).toContain('MAIN-8 Earlier work')
+    expect(panel.get('a[href="/open/MAIN-8"]').text()).toBe('Open the card')
+    expect(panel.find('[data-part="days"]').exists()).toBe(true)
+  })
+
   it('says a task’s figures, its share of the whole and the models and accounts it ran on', async () => {
     stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const host = await mountPage({ by: 'work_item', detail: detailOf('work_item', task(1, '').id) })

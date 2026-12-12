@@ -65,9 +65,10 @@ const props = defineProps<{
 }>()
 /** Closed; a value pressed in it; the value on show added to the page's filter. */
 const emit = defineEmits<{
-  add: [by: UsageDimension, value: string | null, label: string]
-  close: []
-  inspect: [by: UsageDimension, value: string | null, label: string]
+  'add': [by: UsageDimension, value: string | null, label: string]
+  'close': []
+  'inspect': [by: UsageDimension, value: string | null, label: string]
+  'retry-page': []
 }>()
 
 const { t } = useI18n()
@@ -91,6 +92,7 @@ const pageUsage = computed(() =>
   props.page.status === 'ready' || props.page.status === 'degraded' ? props.page.payload : null,
 )
 const pageEmpty = computed(() => props.page.status === 'empty')
+const pageFailed = computed(() => props.page.status === 'error')
 
 /** The name of what it shows, as its drawer heads it: the panel's name too. */
 const title = ref('')
@@ -122,8 +124,10 @@ const label = computed(() => t('analytics.detail.label', { title: title.value })
       :notice="notice"
       :page="pageUsage"
       :page-empty="pageEmpty"
+      :page-failed="pageFailed"
       :read-at="readAt"
       :live="live"
+      @retry-page="emit('retry-page')"
       @named="(name) => (title = name)"
       @close="emit('close')"
       @add="(name) => shown?.kind === 'value' && emit('add', shown.by, shown.value, name)"
@@ -136,6 +140,9 @@ const label = computed(() => t('analytics.detail.label', { title: title.value })
       :measure="measure"
       :notice="notice"
       :page="pageUsage"
+      :page-failed="pageFailed"
+      :page-empty="pageEmpty"
+      @retry-page="emit('retry-page')"
       @named="(name) => (title = name)"
       @close="emit('close')"
       @inspect="(value, name) => shown?.kind === 'all' && emit('inspect', shown.by, value, name)"

@@ -235,8 +235,9 @@ function open(target: VolumesTarget) {
 /** Read the view again as of now. */
 function refresh() {
   now.value = new Date()
-  void read.refresh()
+  return read.refresh()
 }
+defineExpose({ refresh })
 </script>
 
 <template>
@@ -281,7 +282,7 @@ function refresh() {
           class="volumes-refresh"
           size="compact"
           :aria-label="t('volumes.refresh')"
-          :disabled="read.pending.value"
+          :disabled="read.reading.value"
           icon
           @click="refresh"
         >
@@ -295,7 +296,7 @@ function refresh() {
     <div
       class="volumes-panel"
       :inert="read.pending.value"
-      :aria-busy="read.pending.value"
+      :aria-busy="read.reading.value"
       :class="{ 'volumes-pending': read.pending.value }"
     >
       <PlatformStatePanel

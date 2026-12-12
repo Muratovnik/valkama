@@ -70,6 +70,17 @@ describe('the panel of the tokens by kind', () => {
     ])
   })
 
+  it('distinguishes an unreported kind from a measured drop', async () => {
+    const panel = mountPanel(true)
+    const writes = () => panel.get('[data-kind="cache_write_5m"]').findAll('td').at(-1)?.text()
+    expect(writes()).toBe('↑ 200%')
+
+    const usage = usageOf(true)
+    usage.total.tokens.cache_write_5m = null
+    await panel.setProps({ usage })
+    expect(writes()).toBe('No tokens now')
+  })
+
   it('names the kinds in Russian, the ones apart under the total', () => {
     const panel = mountPanel(true, 'ru')
     expect(rows(panel).map((row) => row[0])).toEqual([

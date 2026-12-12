@@ -39,6 +39,7 @@ export function useDecisionsRead(options: {
   const state = shallowRef<PlatformUiState<DecisionsShown>>(uiLoading())
   /** The last view is drawn, dimmed, while another view's first page is on its way. */
   const pending = ref(false)
+  const reading = ref(false)
   let controller: AbortController | null = null
   let shownKey: string | null = null
   onScopeDispose(() => controller?.abort())
@@ -54,6 +55,7 @@ export function useDecisionsRead(options: {
     controller = asked
     const wanted = options.query()
     if (wanted === null) {
+      reading.value = false
       pending.value = false
       shownKey = null
       state.value = uiEmpty('decisions.incomplete')
@@ -68,6 +70,7 @@ export function useDecisionsRead(options: {
       pending.value = false
       state.value = total === 0 ? uiEmpty('decisions.empty') : uiReady({ items, total, reading })
     }
+    reading.value = true
     try {
       const whole = await readDecisions(wanted, {
         most: MOST,
@@ -89,6 +92,8 @@ export function useDecisionsRead(options: {
             'decisions.refreshFailed',
           )
         : uiError('decisions.failed')
+    } finally {
+      if (!asked.signal.aborted) reading.value = false
     }
   }
 
@@ -96,6 +101,7 @@ export function useDecisionsRead(options: {
 
   return {
     pending: computed(() => pending.value),
+    reading: computed(() => reading.value),
     /** Read the view on show again. */
     refresh: read,
     state: computed(() => state.value),

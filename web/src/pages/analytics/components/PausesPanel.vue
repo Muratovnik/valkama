@@ -95,7 +95,7 @@ const state = computed<PlatformUiState<Pauses>>(() => {
   if (read.status === 'failed') return uiError('analytics.pauses.failed')
   if (read.status === 'no-period') return uiEmpty('analytics.pauses.noPeriod')
   const { pauses } = read
-  if (!pauses.rows.length) return uiEmpty('analytics.pauses.none')
+  if (!pauses.rows.length && !pauses.runs.missing) return uiEmpty('analytics.pauses.none')
   return read.refreshing ? uiDegraded(pauses, read.readAt) : uiReady(pauses)
 })
 const failedAgain = computed(
@@ -107,6 +107,8 @@ const displays = computed(() =>
   (['chart', 'table'] as const).map((value) => ({ value, label: t(`analytics.shown.${value}`) })),
 )
 const wait = ref<PauseWait>('machine')
+const noRequests = (pauses: Pauses) =>
+  t(pauses.runs.missing ? 'analytics.pauses.incomplete' : `analytics.pauses.noneFor.${wait.value}`)
 const waits = computed(() =>
   PAUSE_WAITS.map((value) => ({ value, label: t(`analytics.pauses.waits.${value}`) })),
 )
@@ -286,7 +288,7 @@ const distributionHeading = computed(() =>
         <DataEmptyState
           v-if="!tables.length"
           data-note="no-requests"
-          :title="t(`analytics.pauses.noneFor.${wait}`)"
+          :title="noRequests(payload)"
           compact
         />
         <div

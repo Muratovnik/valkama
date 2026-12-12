@@ -16,7 +16,7 @@ from server.analytics.timeline_intervals import (
     overlay_hooks,
     render_spans,
 )
-from server.telemetry.usage_states import COMPACTION, HOOK, HUMAN_PROMPT, MODEL, TOOL
+from server.telemetry.usage_states import CALL, COMPACTION, HOOK, HUMAN_PROMPT, MODEL, TOOL
 from server.telemetry.usage_store import READING
 from tests.analytics_fixtures import UsageStore, stamp
 
@@ -160,6 +160,88 @@ class ScopeReadsTests(UsageStore):
                     Interval(timeline.millis(stamp(5)), timeline.millis(stamp(10))), MODEL, 5, item
                 )
             ],
+        )
+
+    def test_scoped_http_read_restricts_states_and_keeps_unprocessed_project_runs(self) -> None:
+        _, alpha = self.item("First project work", projects=["alpha"])
+        _, beta = self.item("Second project work", projects=["beta"])
+        self.segment("session", 0, 5, item=alpha)
+        self.segment("session", 5, 10, item=beta)
+        self.segment("session", 2, 4, item=alpha, agent="pending-alpha")
+        self.segment("session", 2, 4, item=beta, agent="pending-beta")
+        run = self.runs["session", ""]
+        self.conn.execute("UPDATE usage_runs SET reading=? WHERE id=?", (READING, run))
+        self.conn.executemany(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds, work_item_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (run, 0, MODEL, stamp(0), stamp(5), 5, alpha),
+                (run, 1, TOOL, stamp(5), stamp(10), 5, beta),
+            ],
+        )
+        base = {
+            "scope": ["session"],
+            "id": ["session"],
+            "from": [stamp(0)],
+            "to": [stamp(10)],
+            "space": ["MAIN"],
+        }
+        whole = api._timeline(self.conn, base)["timeline"]
+        self.assertEqual(
+            whole["coverage"], {"current": 1, "total": 3, "unavailable": {"waiting": 2}}
+        )
+        self.assertEqual(whole["seconds_by_state"], {MODEL: 5, TOOL: 5})
+
+        report = api._timeline(self.conn, {**base, "project": ["alpha"]})["timeline"]
+        self.assertEqual(
+            report["coverage"], {"current": 1, "total": 2, "unavailable": {"waiting": 1}}
+        )
+        self.assertEqual(report["seconds_by_state"], {MODEL: 5})
+        self.assertEqual(report["unread_agent_seconds"], 2)
+        [track] = report["tracks"]
+        self.assertEqual({segment["work_item_id"] for segment in track["segments"]}, {alpha})
+
+    def test_requested_parallel_call_survives_resolution_sampling_on_its_agent(self) -> None:
+        main = self.add_run("session")
+        child = self.add_run("session", "worker")
+        self.conn.executemany(
+            "UPDATE usage_runs SET reading=? WHERE id=?", [(READING, main), (READING, child)]
+        )
+        self.conn.executemany(
+            "INSERT INTO usage_run_calls(run_id, ordinal, kind, call_id, started_at, ended_at,"
+            " tool, held_seconds, held_background_seconds, ran_seconds)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (main, 0, CALL, "inspected", stamp(0), stamp(8), "edit", 6, 0, 8),
+                (child, 0, CALL, "longer", stamp(0), stamp(8), "exec", 6, 1, 8),
+                (child, 1, CALL, "inspected", stamp(0), stamp(3), "read", 1, 2, 3),
+            ],
+        )
+        base = {
+            "scope": ["session"],
+            "id": ["session"],
+            "from": [stamp(0)],
+            "to": [stamp(10)],
+            "width": ["1"],
+        }
+        whole = api._timeline(self.conn, base)["timeline"]
+        self.assertEqual(
+            {
+                track["agent_id"]: [call["id"] for call in track["calls"]]
+                for track in whole["tracks"]
+            },
+            {None: ["inspected"], "worker": ["longer"]},
+        )
+        focused = api._timeline(self.conn, {**base, "agent": ["worker"], "call": ["inspected"]})[
+            "timeline"
+        ]
+        by_agent = {track["agent_id"]: track for track in focused["tracks"]}
+        self.assertEqual(set(by_agent), {None, "worker"})
+        self.assertEqual(by_agent["worker"]["calls_outside_resolution"], 1)
+        [selected] = by_agent["worker"]["calls"]
+        self.assertEqual(
+            (selected["id"], selected["tool"], selected["held_background"]),
+            ("inspected", "read", 2),
         )
 
     def test_cli_and_http_report_the_same_item_hours_as_usage(self) -> None:

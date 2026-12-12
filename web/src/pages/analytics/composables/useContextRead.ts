@@ -41,7 +41,11 @@ export type ContextRead =
       usage: ContextUsage
     }
 
-export function useContextRead(options: { scope: () => UsageScope; view: () => AnalyticsView }) {
+export function useContextRead(options: {
+  now: () => Date
+  scope: () => UsageScope
+  view: () => AnalyticsView
+}) {
   const read = shallowRef<ContextRead>({ status: 'loading' })
   /**
    * Whether a read of another view is under way while the answer on show stays drawn: the
@@ -73,7 +77,7 @@ export function useContextRead(options: { scope: () => UsageScope; view: () => A
   async function refresh() {
     reading?.abort()
     const view = options.view()
-    const bounds = periodBounds(view, new Date())
+    const bounds = periodBounds(view, options.now())
     if (!bounds) {
       read.value = { status: 'no-period' }
       shownFor = null

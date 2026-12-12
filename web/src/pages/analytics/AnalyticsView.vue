@@ -103,6 +103,7 @@ import { USAGE_DIMENSIONS } from '@/shared/api/analyticsApi.ts'
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import { unsupportedMcpFilters } from '@/shared/api/analyticsMcpApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
+import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -118,6 +119,7 @@ const props = withDefaults(
     projectId?: string | null
     /** That project's name, as the shell names it; its id where it has none. */
     projectTitle?: string | null
+    routeScope?: OperatingScope
     /** The module's part of the address: what `writeAddress` wrote, or nothing. */
     routeState?: Readonly<Record<string, string | number | boolean>>
     /** The space the page is scoped to, by its key; every figure is of the work its board holds. */
@@ -329,7 +331,7 @@ const { tiles: usageTiles, refresh: refreshTiles } = useRailTiles({
 })
 
 /** The context composition of the view, which its tile and its panel draw (`useContextRead`). */
-const context = useContextRead({ scope, view: () => view.value })
+const context = useContextRead({ now: shared.now, scope, view: () => view.value })
 const contextTile = useContextTile(() => context.read.value)
 /**
  * The quota of each account now, read whatever the view, on its own interval (`useQuota`), with
@@ -347,23 +349,20 @@ const detail = useDetail({
 })
 
 /**
- * Reads the page, every tile of the rail and the pauses again, as of now. Not the quota: it reads
+ * Reads the page and its scoped reports again, as of now. Not the quota: it reads
  * itself on its own interval whatever the period (`useQuotaRead`), so a live period's read again
  * leaves it out rather than read it a second time and cut its own read short.
  */
 function readAgain() {
   shared.renew()
   places.renew()
-  void read.retry()
-  void refreshTiles()
   refreshes.value += 1
+  return Promise.all([read.retry(), refreshTiles(), context.refresh()])
 }
 
-/** The bar's refresh also reads the quota and context composition. */
+/** The bar's refresh also reads the quota. */
 function refresh() {
-  readAgain()
-  void quota.refresh()
-  void context.refresh()
+  return Promise.all([readAgain(), quota.refresh()])
 }
 
 /**
@@ -384,6 +383,8 @@ const emptyDescription = computed(() => {
   const filtered = Object.values(view.value.filters).some((values) => values?.length)
   return filtered ? t('analytics.empty.description') : t('analytics.empty.unfiltered')
 })
+
+defineExpose({ refresh })
 </script>
 
 <template>
@@ -487,6 +488,7 @@ const emptyDescription = computed(() => {
           v-else-if="view.by === TIMELINE_SECTION"
           :view="view"
           :space="space"
+          :project-id="projectId"
           :refreshes="refreshes"
           @selection="(timeline) => change({ timeline, timelineMoment: undefined }, 'push')"
         />
@@ -495,6 +497,7 @@ const emptyDescription = computed(() => {
           :view="view"
           :space="space"
           :project-id="projectId"
+          :route-scope="routeScope"
           :refreshes="refreshes"
           @selection="(timeline) => change({ timeline }, 'push')"
         />
@@ -586,6 +589,7 @@ const emptyDescription = computed(() => {
       @close="detail.close"
       @inspect="detail.inspectHere"
       @add="detail.add"
+      @retry-page="read.retry"
     />
   </section>
 </template>

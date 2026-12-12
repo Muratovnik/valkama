@@ -19,7 +19,7 @@ import { describe, test } from 'vitest'
 import type { SeriesSlot, SeriesTone } from '@/shared/lib/seriesColors.ts'
 import type { LookPaint, StateLook } from '@/shared/ui/timelineGeometry.ts'
 import { heightOf, lookOf, LOOKS, paintOf } from '@/shared/ui/timelineGeometry.ts'
-import { STRIP_PAINTS } from '@/shared/ui/timelineMarks.ts'
+import { callMarks, STRIP_PAINTS } from '@/shared/ui/timelineMarks.ts'
 
 import { apart, contrast, token } from './paletteColors.ts'
 
@@ -80,6 +80,52 @@ function shortPairs(looks: Drawn) {
 
 const drawnLooks = (paints: (look: StateLook) => LookPaint) =>
   LOOKS.map((look) => [look, drawn(paints(look))] as const)
+
+test('a call gives the duration formatter milliseconds for all of its measured times', () => {
+  const [mark] = callMarks(
+    {
+      id: 'track',
+      name: 'Track',
+      parentId: null,
+      segments: [],
+      calls: [
+        {
+          id: 'call',
+          kind: 'call',
+          tool: 'read',
+          start: 5000,
+          end: 20_000,
+          held: 7,
+          heldBackground: 3,
+          ran: 15,
+        },
+      ],
+    },
+    20_000,
+    {
+      calls: {
+        background: 'Background',
+        held: 'Held',
+        ran: 'Ran',
+        unnamed: 'Unnamed',
+        hook: String,
+      },
+      column: { head: '', note: '' },
+      outsideClaim: '',
+      provisional: '',
+      running: 'Running',
+      card: () => '',
+      inState: String,
+      length: (milliseconds) => `${milliseconds} ms`,
+      span: () => 'Interval',
+      state: String,
+    },
+  )
+  assert.equal(
+    mark?.name,
+    'read, Unnamed, Interval, Held 7000 ms, Background 3000 ms, Ran 15000 ms',
+  )
+})
 
 describe('looks', () => {
   test('every wait for a person is one look, every wait for another agent another', () => {

@@ -31,8 +31,7 @@
  * A task deleted since has no card to open. The first read's wait is
  * one quiet line, reported to the panel's status region (`useReadWaitReport`); a first read that
  * failed says so with a retry, and a read again that failed keeps what it showed and says so as the
- * page's bar does (`RefreshFailed`), beside the actions or in their place (`ActionsRow`): the
- * row keeps no empty line for it, and nothing moves when it is said or taken away. A period
+ * page's bar does (`RefreshFailed`), beside or beneath the actions (`ActionsRow`). A period
  * before that could not be read is said there too: as a note under the days it moved the lists
  * under them 25px down. A value with nothing in the period says that.
  *
@@ -51,6 +50,7 @@ import ValueFigures from '@/pages/analytics/components/ValueFigures.vue'
 import { useColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
 import { useLineActions } from '@/pages/analytics/composables/useLineActions.ts'
 import { usePageFilter } from '@/pages/analytics/composables/usePageFilter.ts'
+import { usePanelStanding } from '@/pages/analytics/composables/useReadStanding.ts'
 import { useReadWaitReport } from '@/pages/analytics/composables/useReadWaits.ts'
 import { useSectionCaveats } from '@/pages/analytics/composables/useSectionCaveats.ts'
 import { useSessionAllTime } from '@/pages/analytics/composables/useSessionAllTime.ts'
@@ -70,6 +70,7 @@ import {
   figureOf,
   measureOf,
   spendingLines,
+  spentAnything,
   spentOf,
 } from '@/pages/analytics/utils/usageFigures.ts'
 import type { SpendingLine } from '@/pages/analytics/utils/usageFigures.ts'
@@ -113,15 +114,22 @@ const props = defineProps<{
   value: string | null
   /** Whether the period is live, «Now» or «Today». */
   live?: boolean
+  pageFailed?: boolean
 }>()
 /** The panel closed; the value added to the page's filter, by its name; the name it heads it by. */
-const emit = defineEmits<{ add: [label: string]; close: []; named: [title: string] }>()
+const emit = defineEmits<{
+  'add': [label: string]
+  'close': []
+  'named': [title: string]
+  'retry-page': []
+}>()
 
 const { t } = useI18n()
 const words = useSpendingWords()
 const actions = useLineActions()
 const places = useColourPlaces()
 const caveats = useSectionCaveats()
+const { anew } = usePanelStanding()
 
 const { state, retry } = useValueRead({
   by: () => props.by,
@@ -142,10 +150,21 @@ const beforeFailed = computed(() => state.value.status === 'ready' && state.valu
  * The value as the answers name it, with its title and number; as its id alone, or as work with
  * no value, while none has named it.
  */
-const named = computed<UsageGroupValue>(() => {
-  const found = steps.value?.rows.find((row) => row.group[props.by])?.group[props.by]
-  return found ?? { id: props.value, unknown: false }
+const matched = computed(() => {
+  if (anew.value) return null
+  const matching = (rows: Usage['rows'] | undefined) =>
+    rows?.map((row) => row.group[props.by]).find((value) => value?.id === props.value)
+  return (
+    matching(steps.value?.rows) ??
+    matching(props.page?.rows) ??
+    matching(props.page?.comparison?.rows)
+  )
 })
+const named = computed<UsageGroupValue>(() => matched.value ?? { id: props.value, unknown: false })
+const actionsAvailable = computed(
+  () =>
+    !anew.value && !props.pageFailed && (Boolean(matched.value) || state.value.status === 'ready'),
+)
 const name = computed(() => words.valueLabel(props.by, named.value))
 /** The name in runs, where it holds a task's title: its code is drawn as code in the heading. */
 const nameRuns = computed(() => words.valueRuns(props.by, named.value))
@@ -166,9 +185,14 @@ const addWords = computed(() =>
 /** A read again that failed, said beside the actions while what it replaced stays. */
 const failedAgain = computed(() => state.value.status === 'ready' && state.value.failedAgain)
 
+function retryDetails() {
+  if (props.pageFailed) emit('retry-page')
+  else void retry()
+}
+
 /** The first read's wait, shown once it has lasted and held for the minimum. */
 const { shown: waiting } = useLoadingPresence(
-  () => state.value.status === 'loading' && !props.pageEmpty,
+  () => state.value.status === 'loading' && !props.pageEmpty && !props.pageFailed,
 )
 useReadWaitReport(waiting)
 /** The wait's words, once it has lasted; the room it holds stays empty until then. */
@@ -176,12 +200,15 @@ const waitWords = computed(() => (waiting.value ? t('platform.states.loading') :
 
 /** What the panel says under its actions: the value's parts, nothing spent, a failure or a wait. */
 const shows = computed(() => {
+  if (props.pageFailed) return 'failed'
   if (props.pageEmpty) return 'empty'
   if (waiting.value) return 'waiting'
   if (state.value.status === 'failed') return 'failed'
   const usage = steps.value
   if (!usage) return 'waiting'
-  return usage.rows.length ? 'spent' : 'empty'
+  return usage.rows.length || before.value?.some((point) => spentAnything(spentOf(point)))
+    ? 'spent'
+    : 'empty'
 })
 
 /** A task's figures of all time, as its card says them (`useTaskAllTime`). */
@@ -341,12 +368,13 @@ const lists = computed(() =>
     </template>
     <template #facts>
       <ActionsRow
+        v-if="actionsAvailable || failedAgain"
         data-part="actions"
         :failed="failedAgain"
         @retry="retry"
       >
         <a
-          v-if="card"
+          v-if="actionsAvailable && card"
           class="value-card"
           :href="card.href"
           @click="openCard"
@@ -354,6 +382,7 @@ const lists = computed(() =>
           >{{ t('analytics.detail.card') }}</a
         >
         <VButton
+          v-if="actionsAvailable"
           size="compact"
           :disabled="filtered"
           @click="emit('add', name)"
@@ -388,7 +417,7 @@ const lists = computed(() =>
         />
         <VButton
           size="compact"
-          @click="retry"
+          @click="retryDetails"
         >
           {{ t('platform.actions.retry') }}
         </VButton>

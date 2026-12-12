@@ -43,6 +43,9 @@ class TimelineQuery:
     window: Interval
     width: int
     space: str | None
+    project: str | None = None
+    focused_agent: str | None = None
+    focused_call: str | None = None
 
 
 def query(
@@ -54,12 +57,33 @@ def query(
     utc_offset: int = 0,
     width: int = DEFAULT_WIDTH,
     space: str | None = None,
+    project: str | None = None,
+    focused_agent: str | None = None,
+    focused_call: str | None = None,
 ) -> TimelineQuery:
     references = scope_references(scope, references)
     if type(width) is not int or not 1 <= width <= MAX_WIDTH:
         raise UsageQueryError(f"width must be from 1 to {MAX_WIDTH} pixels")
+    if project is not None and (not space or not project or len(project) > usage.MAX_VALUE_LENGTH):
+        raise UsageQueryError("project requires a space and a valid project id")
+    if focused_agent is not None or focused_call is not None:
+        if scope != "session":
+            raise UsageQueryError("a focused call or agent requires session scope")
+        if focused_call is not None and focused_agent is None:
+            raise UsageQueryError("a focused call requires the agent field, empty for the session")
+        if max(len(focused_agent or ""), len(focused_call or "")) > usage.MAX_VALUE_LENGTH:
+            raise UsageQueryError("focused agent or call id is too long")
     begins, ends = period(start, end, utc_offset=utc_offset)
-    return TimelineQuery(scope, references, period_window(begins, ends), width, space)
+    return TimelineQuery(
+        scope,
+        references,
+        period_window(begins, ends),
+        width,
+        space,
+        project,
+        focused_agent,
+        focused_call,
+    )
 
 
 def scope_references(scope: str, references: Sequence[str]) -> tuple[str, ...]:
@@ -106,12 +130,19 @@ def resolve(conn: sqlite3.Connection, request: TimelineQuery) -> Scope:
 
     registry = project_registry.read_registry() if request.space is not None else None
     holding = (
-        space_scope.holding(conn, request.space, None, registry)
+        space_scope.holding(
+            conn,
+            request.space,
+            (request.project,) if request.project is not None else None,
+            registry,
+        )
         if request.space is not None and registry is not None
         else None
     )
     visible = holding.items if holding is not None else None
     projects = holding.projects if holding is not None else frozenset()
+    if request.project is not None:
+        projects = projects & {request.project}
     if request.scope in {"all", "session"}:
         return Scope(None, visible, projects, registry)
     try:
@@ -121,7 +152,13 @@ def resolve(conn: sqlite3.Connection, request: TimelineQuery) -> Scope:
     roots = tuple(str(row["work_item_id"]) for row in rows)
     identities = frozenset(roots)
     if visible is not None and not identities <= visible:
-        raise UsageQueryError("the space does not hold a requested work item")
+        whole_space = (
+            space_scope.holding(conn, request.space, None, registry)
+            if request.project is not None and request.space is not None and registry is not None
+            else holding
+        )
+        if whole_space is None or not identities <= whole_space.items:
+            raise UsageQueryError("the space does not hold a requested work item")
     if request.scope == "goal":
         if rows[0]["kind"] != "container":
             raise UsageQueryError("goal must name a goal or stage")
@@ -500,20 +537,30 @@ def saved_tracks(
         yield SavedTrack(run, spans, call_rows, wanted, call_holds)
 
 
-def _shown_calls(rows: Sequence[sqlite3.Row], window: Interval, points: int) -> list[dict]:
+def call_key(row: sqlite3.Row) -> str:
+    if row["kind"] == HOOK:
+        return f"hook:{row['ordinal']}"
+    return row["call_id"] or str(row["ordinal"])
+
+
+def _shown_calls(
+    rows: Sequence[sqlite3.Row], window: Interval, points: int, focus: str | None = None
+) -> list[dict]:
     if len(rows) > points:
         leaders: dict[int, sqlite3.Row] = {}
         for row in rows:
             index = point_index(window, millis(row["started_at"]), points)
             current = leaders.get(index)
-            if current is None or _call_length(row) > _call_length(current):
+            rank = (focus is not None and call_key(row) == focus, _call_length(row))
+            if current is None or rank > (
+                focus is not None and call_key(current) == focus,
+                _call_length(current),
+            ):
                 leaders[index] = row
         rows = [leaders[index] for index in sorted(leaders)]
     return [
         {
-            "id": f"hook:{row['ordinal']}"
-            if row["kind"] == HOOK
-            else row["call_id"] or str(row["ordinal"]),
+            "id": call_key(row),
             "call_id": row["call_id"],
             "kind": row["kind"],
             "start": max(window.start, millis(row["started_at"])),
@@ -602,7 +649,16 @@ def _read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
     current_runs = [row for row in selected if row["reading"] >= READING]
     strips = item_histories(conn, current_runs, request, scope)
     holds = track_holds(conn, strips, request.window)
-    shown_ids = {row["id"] for row in current_runs[:MAX_TRACKS]}
+
+    def focused(row: sqlite3.Row) -> bool:
+        return (
+            request.focused_agent is not None
+            and row["session_id"] == request.references[0]
+            and (row["agent_id"] or "") == request.focused_agent
+        )
+
+    shown_runs = sorted(current_runs, key=lambda row: not focused(row))
+    shown_ids = {row["id"] for row in shown_runs[:MAX_TRACKS]}
     shown_count = max(1, len(shown_ids))
     state_points = min(request.width, STATE_POINTS // shown_count)
     call_points = min(request.width, CALL_POINTS // shown_count)
@@ -621,7 +677,9 @@ def _read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
         if run_id not in shown_ids:
             add_totals(rolled_up, seconds)
             continue
-        calls = _shown_calls(call_rows, request.window, call_points)
+        calls = _shown_calls(
+            call_rows, request.window, call_points, request.focused_call if focused(run) else None
+        )
         parent = run["parent_run_id"]
         tracks.append(
             {

@@ -6,6 +6,7 @@ import { test } from './test.ts'
 
 const AT = '2026-11-11T12:30:04.000Z'
 const SESSION = '77777777-7777-4777-8777-777777777777'
+const ACTOR = 'worker-2'
 const MOMENT = Date.parse(AT)
 const TOTALS = { model: 4, tool: 10 }
 const REPORT = { interface_version: 'valkama-analytics-api' }
@@ -43,11 +44,11 @@ async function serveWaits(page: Page) {
               count: 3,
               group: by === 'state' ? 'tool' : 'shell',
               held: 10,
-              held_background: null,
+              held_background: 3,
               holding_measured: 2,
               longest: [
                 {
-                  agent_id: null,
+                  agent_id: ACTOR,
                   at: AT,
                   call_id: 'call-2',
                   held: 7,
@@ -80,7 +81,7 @@ async function serveWaits(page: Page) {
               id: SESSION,
               session_id: SESSION,
               client: 'codex',
-              agent_id: null,
+              agent_id: ACTOR,
               parent_id: null,
               segments: [
                 {
@@ -93,19 +94,37 @@ async function serveWaits(page: Page) {
                   outside_claim: false,
                 },
               ],
-              calls: [],
-              calls_outside_resolution: 0,
+              calls: [
+                {
+                  id: 'call-2',
+                  call_id: 'call-2',
+                  kind: 'call',
+                  start: MOMENT,
+                  end: MOMENT + 15_000,
+                  tool: 'read',
+                  command_class: null,
+                  program: null,
+                  matcher: null,
+                  held: 7,
+                  held_background: 3,
+                  ran: 15,
+                  hook_before_ms: 0,
+                  hook_after_ms: 0,
+                  work_item_id: null,
+                },
+              ],
+              calls_outside_resolution: 1,
               seconds_by_state: { tool: 7 },
             },
           ],
-          coverage: { current: 1, total: 1, unavailable: {} },
+          coverage: { current: 1, total: 2, unavailable: { waiting: 1 } },
           item_strips: [],
           items: {},
           client_limits: {},
           seconds_by_state: { tool: 7 },
-          agent_seconds: 7,
+          agent_seconds: 9,
           timeline_agent_seconds: 7,
-          unread_agent_seconds: 0,
+          unread_agent_seconds: 2,
           more_tracks: { count: 0, seconds_by_state: {} },
           idle_folds: [],
         },
@@ -163,7 +182,15 @@ for (const width of [1280, 390]) {
       release()
     }
     const shell = table.getByRole('row').filter({ hasText: 'shell' })
-    await expect(shell.getByRole('cell')).toHaveText(['10 s', '3', '5 s', '7 s', '7 s · 12:30 PM'])
+    await expect(shell.getByRole('cell')).toHaveText([
+      '10 s',
+      '3 s',
+      '47 s',
+      '2 of 3 measured',
+      '5 s',
+      '7 s',
+      '7 s · 12:30 PM',
+    ])
     expect(Object.fromEntries(requests.at(-1) ?? [])).toMatchObject({
       by: 'tool',
       scope: 'goal',
@@ -176,13 +203,23 @@ for (const width of [1280, 390]) {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Timeline', exact: true })).toBeVisible()
     await expect(page.locator('[data-part="timeline-moment"]')).toContainText('12:30 PM')
+    await expect(page.locator('[data-part="timeline-moment"]')).toContainText('Selected call: read')
     await expect(page.locator('[data-part="chosen-moment"]')).toBeVisible()
+    await expect(page.getByRole('img', { name: /read.*Background time 3 s/ })).toHaveAttribute(
+      'data-selected',
+      '',
+    )
+    await expect(page.getByText('1 call omitted at this resolution')).toBeVisible()
+    await expect(page.getByText('1 run awaiting processing')).toBeVisible()
+    await expect(page.getByText('Agent time without timeline measurements: 2 s')).toBeVisible()
     await expect
       .poll(() => opens.filter((kind) => kind === 'waits_open' || kind === 'timeline_open'))
       .toEqual(['waits_open', 'timeline_open'])
     const timeline = requests.at(-1)
     expect(timeline?.get('scope')).toBe('session')
     expect(timeline?.get('id')).toBe(SESSION)
+    expect(timeline?.get('agent')).toBe(ACTOR)
+    expect(timeline?.get('call')).toBe('call-2')
     expect(Date.parse(timeline?.get('from') ?? '')).toBeLessThan(MOMENT)
     expect(Date.parse(timeline?.get('to') ?? '')).toBeGreaterThan(MOMENT)
   })

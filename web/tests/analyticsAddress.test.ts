@@ -41,6 +41,20 @@ it('keeps the timeline scope and its selected cards in a pasted Analytics addres
   ).toBeUndefined()
 })
 
+it('keeps the agent and call when a wait example link is pasted', () => {
+  const view: AnalyticsView = {
+    ...DEFAULT_VIEW,
+    by: TIMELINE_SECTION,
+    timeline: {
+      scope: 'session',
+      references: ['demo-session'],
+      focus: { agentId: 'demo-worker', callId: 'call-7' },
+    },
+    timelineMoment: '2026-11-29T11:23:00.000Z',
+  }
+  expect(throughTheAddress(view)).toEqual(view)
+})
+
 /** A view that differs from the default in every part the address holds. */
 const EVERY_PART: AnalyticsView = {
   period: 'custom',

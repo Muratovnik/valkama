@@ -4,8 +4,8 @@
  * and with the filters it was read with, so a card adds up to the figures above it.
  *
  * A dimension the answer itself was read by takes the answer's rows and asks nothing. The rest
- * are asked again for each new answer, the reads for the one before dropped; while they read, a
- * card keeps what it showed, so a refresh moves nothing, and only a card with nothing yet waits.
+ * are asked again for each new answer. A card clears with the read it belongs to and waits
+ * for its own answer unless the next one is already cached.
  * They go through the page's shared reads (`useSharedUsage`), so a card asks nothing a tile of the
  * rail asked already, and one already answered is taken at once (`peek`). Each dimension's whole
  * answer is kept beside its rows (`answers`), for a chart that stacks the period by it: the
@@ -33,7 +33,7 @@ export function useTopValues(options: {
   const shared = useSharedUsage()
   const places = useColourPlaces()
   const reads = ref<Partial<Record<UsageDimension, TopRead>>>({})
-  /** The last answer of each dimension: kept while its next read is asked, as its rows are. */
+  /** The answer of each dimension for the displayed request. */
   const answers = shallowRef<Partial<Record<UsageDimension, Usage>>>({})
   const keep = (dimension: UsageDimension, answer: Usage) => {
     answers.value = { ...answers.value, [dimension]: answer }
@@ -60,8 +60,7 @@ export function useTopValues(options: {
       keep(dimension, ready)
       return
     }
-    const held = reads.value[dimension]
-    if (!Array.isArray(held)) reads.value[dimension] = 'loading'
+    reads.value[dimension] = 'loading'
     try {
       const answer = await shared.read(query, signal)
       if (signal.aborted) return
@@ -77,6 +76,8 @@ export function useTopValues(options: {
     const controller = new AbortController()
     reading = controller
     const usage = options.usage()
+    answers.value = {}
+    reads.value = {}
     const period = options.period()
     const asked = options.dimensions().filter((dimension) => {
       if (usage.group_by[0] !== dimension) return true
@@ -89,7 +90,9 @@ export function useTopValues(options: {
     )
   }
 
-  watch([options.usage, options.dimensions], () => void read(), { immediate: true })
+  watch([options.usage, options.dimensions, options.period, options.filters], () => void read(), {
+    immediate: true,
+  })
   onScopeDispose(() => reading?.abort())
 
   return { answers, reads, retry: read }

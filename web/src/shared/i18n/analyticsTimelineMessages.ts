@@ -25,6 +25,12 @@ export const analyticsTimelineMessages = {
     readFailed: 'The timeline could not load',
     retry: 'Try again',
     unavailable: '{count} run unavailable | {count} runs unavailable',
+    selectedCall: 'Selected call: {tool}',
+    selectedCallUnavailable: 'The selected call is unavailable in this read.',
+    waitingRuns: '{count} run awaiting processing | {count} runs awaiting processing',
+    omittedCalls:
+      '{count} call omitted at this resolution | {count} calls omitted at this resolution',
+    unreadTime: 'Agent time without timeline measurements: {seconds} s',
     extraTracks: '{count} more track | {count} more tracks',
     agentTrack: 'Subagent {id}',
     sessionTrack: '{client} session {id}',
@@ -123,6 +129,13 @@ export const analyticsTimelineMessages = {
     retry: 'Повторить',
     unavailable:
       '{count} прогон недоступен | {count} прогона недоступны | {count} прогонов недоступно',
+    selectedCall: 'Выбранный вызов: {tool}',
+    selectedCallUnavailable: 'Выбранный вызов недоступен в этом отчёте.',
+    waitingRuns:
+      '{count} прогон ожидает обработки | {count} прогона ожидают обработки | {count} прогонов ожидают обработки',
+    omittedCalls:
+      'При этом разрешении скрыт {count} вызов | При этом разрешении скрыто {count} вызова | При этом разрешении скрыто {count} вызовов',
+    unreadTime: 'Время агентов, которое не удалось отобразить на шкале: {seconds} с',
     extraTracks: 'Ещё {count} дорожка | Ещё {count} дорожки | Ещё {count} дорожек',
     agentTrack: 'Субагент {id}',
     sessionTrack: 'Сессия {client} {id}',

@@ -25,7 +25,9 @@ import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import { pageDimensionOf } from '@/shared/api/analyticsApi.ts'
 import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
+import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
@@ -40,12 +42,15 @@ const props = defineProps<{
   notice: string
   /** The page's answer, by the section's dimension once it stands; null while there is none. */
   page: Usage | null
+  pageEmpty?: boolean
+  pageFailed?: boolean
 }>()
 /** The panel closed; a value pressed to open its panel in place of the table; its name. */
 const emit = defineEmits<{
-  close: []
-  inspect: [value: string | null, label: string]
-  named: [title: string]
+  'close': []
+  'inspect': [value: string | null, label: string]
+  'named': [title: string]
+  'retry-page': []
 }>()
 
 const { t } = useI18n()
@@ -100,8 +105,27 @@ const split = computed(() => cross.state.value.status !== 'off')
       class="value-table"
       data-detail="all"
     >
+      <div
+        v-if="pageFailed"
+        role="status"
+      >
+        <DataEmptyState
+          :title="t('analytics.detail.failed')"
+          inline
+        />
+        <VButton
+          size="compact"
+          @click="emit('retry-page')"
+          >{{ t('platform.actions.retry') }}</VButton
+        >
+      </div>
+      <DataEmptyState
+        v-else-if="pageEmpty"
+        :title="t('analytics.detail.empty')"
+        inline
+      />
       <SpendingTable
-        v-if="usage"
+        v-else-if="usage"
         :across="across"
         :by="by"
         :cross="cross.state.value"

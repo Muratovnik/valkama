@@ -13,6 +13,7 @@ import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAdd
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { fetchWaits, WAIT_GROUPS } from '@/shared/api/analyticsWaitsApi.ts'
 import type { WaitExample, WaitGroup, WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
+import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -24,13 +25,14 @@ const props = defineProps<{
   refreshes: number
   view: AnalyticsView
   projectId?: string | null
+  routeScope?: OperatingScope
   space?: string | null
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
 const { d, n, t } = useI18n()
 const words = useSpendingWords()
 reportAnalyticsUse('waits_open')
-const columns = ['name', 'held', 'count', 'median', 'p90', 'longest'] as const
+const columns = ['name', 'held', 'background', 'ran', 'count', 'median', 'p90', 'longest'] as const
 const grouping = ref<WaitGroup>('state')
 const options = computed(() =>
   WAIT_GROUPS.map((value) => ({ value, label: t(`analytics.waits.groups.${value}`) })),
@@ -108,7 +110,17 @@ const stateRows = computed(() =>
 )
 const displaysNumber = (column: (typeof columns)[number]) => column !== 'name'
 const groupName = (key: string) => (data.value?.by === 'state' ? stateName(key) : key)
-const emptyRanking = computed(() => ({ empty: t('analytics.waits.empty') }))
+const emptyRanking = computed(() => {
+  const report = data.value
+  if (report && report.coverage.current < report.coverage.total)
+    return { empty: t('analytics.waits.emptyIncomplete') }
+  const hasStates = Object.keys(report?.seconds_by_state ?? {}).length > 0
+  return { empty: t(hasStates ? 'analytics.waits.emptyGroup' : 'analytics.waits.empty') }
+})
+const measuredCount = (group: WaitReport['groups'][number]) =>
+  group.holding_measured === group.count
+    ? n(group.count)
+    : t('analytics.waits.measured', { measured: n(group.holding_measured), total: n(group.count) })
 const exampleLabel = (example: WaitExample) =>
   `${seconds(example.held)} · ${d(new Date(example.at), 'clock')}`
 
@@ -119,9 +131,14 @@ function exampleHref(example: WaitExample) {
   const span = momentSpan(new Date(at - side), new Date(at + side))
   const period = span.from < span.to ? span : timelineDays(example.at, example.at)
   return timelinePageAddress(
-    { scope: 'session', references: [example.session_id] },
+    {
+      scope: 'session',
+      references: [example.session_id],
+      focus: { agentId: example.agent_id, callId: example.call_id },
+    },
     period,
     example.at,
+    props.routeScope,
   )
 }
 </script>
@@ -240,7 +257,19 @@ function exampleHref(example: WaitExample) {
                 class="chart-cell"
                 data-numeric="true"
               >
-                {{ n(group.count) }}
+                {{ seconds(group.held_background) }}
+              </td>
+              <td
+                class="chart-cell"
+                data-numeric="true"
+              >
+                {{ seconds(group.ran) }}
+              </td>
+              <td
+                class="chart-cell"
+                data-numeric="true"
+              >
+                {{ measuredCount(group) }}
               </td>
               <td
                 class="chart-cell"

@@ -214,7 +214,21 @@ PAUSES_BUDGET_SECONDS = 4.0
 
 def _timeline(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     _refuse_unknown(
-        parameters, frozenset({"scope", "id", "from", "to", "utc_offset", "width", "space"})
+        parameters,
+        frozenset(
+            {
+                "scope",
+                "id",
+                "from",
+                "to",
+                "utc_offset",
+                "width",
+                "space",
+                "project",
+                "agent",
+                "call",
+            }
+        ),
     )
     width = _first(parameters, "width")
     try:
@@ -229,6 +243,9 @@ def _timeline(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> 
         utc_offset=_offset(parameters),
         width=points,
         space=_first(parameters, "space"),
+        project=_first(parameters, "project"),
+        focused_agent=(_first(parameters, "agent") or "") if "agent" in parameters else None,
+        focused_call=_first(parameters, "call"),
     )
     return {"interface_version": ANALYTICS_API_INTERFACE, "timeline": timeline.read(conn, request)}
 

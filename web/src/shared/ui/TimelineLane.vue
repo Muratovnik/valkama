@@ -187,6 +187,7 @@ function partAttrs({ first, index, mark, width }: Part) {
     'data-muted': mark.muted ? '' : undefined,
     'data-open': mark.end === null ? '' : undefined,
     'data-slot': mark.slot,
+    'data-selected': mark.selected ? '' : undefined,
     'data-stretch': index,
     'data-tone': mark.tone,
   }
@@ -432,6 +433,11 @@ defineExpose({ enter })
 /* A mark lifts under the pointer and the keyboard, as every chart's mark does. */
 .lane-mark {
   shape-rendering: crispedges;
+
+  &[data-selected] {
+    stroke: var(--color-focus-ring);
+    stroke-width: var(--size-focus-ring);
+  }
 
   &:hover,
   &:focus-visible {
