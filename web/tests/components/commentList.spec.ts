@@ -3,8 +3,6 @@
  * no question waiting, and its four states — waiting for ticks, sent, being changed, frozen by
  * its closed task. The built page and its geometry are `production-comment-list.spec.ts`.
  */
-import { createI18n } from 'vue-i18n'
-
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +19,7 @@ import {
 } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { i18n, messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 import { stateOf } from '../fixtures/workItem.ts'
@@ -95,13 +93,9 @@ const closed = (item: WorkItem): WorkItem => ({
 
 /** The discussion in a language, with the app's own time formats. */
 function discussion(item: WorkItem, questions: InputRequestEntry[], locale: 'en' | 'ru' = 'en') {
-  const datetimeFormats = {
-    en: i18n.global.getDateTimeFormat('en'),
-    ru: i18n.global.getDateTimeFormat('ru'),
-  }
   return mount(InspectorDiscussion, {
     props: { reread, item, writable: true, questions },
-    global: { plugins: [createI18n({ legacy: false, locale, messages, datetimeFormats })] },
+    global: { plugins: [createAppI18n(locale)] },
   })
 }
 
@@ -142,7 +136,7 @@ async function asking(entries: InputRequestEntry[]) {
   const wrapper = mount(InspectorOverview, {
     props: { reread, item, target, writable: true },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      plugins: [createAppI18n('en')],
       stubs: { InspectorDescription: true, InspectorSummary: true },
     },
     attachTo: document.body,

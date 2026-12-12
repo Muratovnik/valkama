@@ -1,5 +1,3 @@
-import { createI18n } from 'vue-i18n'
-
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,8 +5,7 @@ import InspectorDiscussion from '@/widgets/work-item-inspector/components/Inspec
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 
 import { commentWorkItem, publishWorkItemReport } from '@/shared/api/planningApi.ts'
-import { checklistCommentMessages } from '@/shared/i18n/checklistCommentMessages.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { deferred, getButton, workItemFixture } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
@@ -40,13 +37,7 @@ function itemFixture() {
 }
 function global() {
   return {
-    plugins: [
-      createI18n({
-        legacy: false,
-        locale: 'en',
-        messages: { en: { ...messages.en, ...checklistCommentMessages.en } },
-      }),
-    ],
+    plugins: [createAppI18n('en')],
   }
 }
 

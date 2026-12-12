@@ -1,5 +1,4 @@
 import { createPinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +9,7 @@ import WorkItemInspector from '@/widgets/work-item-inspector/components/WorkItem
 import { fetchExecutionHistory } from '@/shared/api/executionApi.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
 
 import {
@@ -84,10 +83,7 @@ function mountInspector(realOverview = false) {
       writable: realOverview,
     },
     global: {
-      plugins: [
-        createPinia(),
-        createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages }),
-      ],
+      plugins: [createPinia(), createAppI18n('en')],
       stubs: {
         ChoiceSelect: true,
         DrawerFrame: drawerFrame,
@@ -386,7 +382,7 @@ describe('inspector relations hierarchy', () => {
         writable: true,
       },
       global: {
-        plugins: [createI18n({ legacy: false, locale: 'ru', messages })],
+        plugins: [createAppI18n('ru')],
         stubs: { RelatedWorkPicker: true },
       },
     })

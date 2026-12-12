@@ -1,5 +1,3 @@
-import { createI18n } from 'vue-i18n'
-
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -7,7 +5,7 @@ import { orderedWork } from '@/widgets/work-item-views/utils/workOrder.ts'
 
 import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { boardItem } from '../fixtures/board.ts'
 import { workItemFixture } from '../fixtures/workItem.ts'
@@ -36,7 +34,7 @@ describe('waiting in a state', () => {
   it('presents the two confirmed timestamps separately and hides the absent entry for a derived state', async () => {
     const line = mount(WorkItemTiming, {
       props: { timing: oldest.timing },
-      global: { plugins: [createI18n({ legacy: false, locale: 'ru', messages })] },
+      global: { plugins: [createAppI18n('ru')] },
     })
     expect(line.findAll('time').map((time) => time.attributes('datetime'))).toEqual([
       oldest.timing.state_since,

@@ -386,6 +386,7 @@ const readingsCaption = computed(() =>
             v-else
             class="quota-window-lead"
             keypath="analytics.quota.lead"
+            scope="global"
             tag="p"
             data-lead="share"
           >

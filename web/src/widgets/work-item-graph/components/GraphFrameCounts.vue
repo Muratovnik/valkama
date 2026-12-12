@@ -43,6 +43,7 @@ function word(group: (typeof groups.value)[number]['group'], count: number): str
       v-else
       class="graph-frame-count"
       keypath="graph.frame.doneOf"
+      scope="global"
       tag="span"
     >
       <template #done>
