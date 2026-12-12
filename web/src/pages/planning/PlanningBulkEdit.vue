@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -16,7 +16,7 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{ items: readonly SelectableItem[]; space: PlanningSpaceRef }>()
 const emit = defineEmits<{ changed: []; close: [] }>()
-const { t } = useI18n()
+const { locale, t } = useI18n()
 type Field = 'priority' | 'add_label' | 'remove_label'
 type Outcome = 'ready' | 'saved' | 'unchanged' | 'failed'
 type BulkItem = Pick<
@@ -29,13 +29,18 @@ const field = ref<Field>('add_label')
 const label = ref('')
 const priority = ref<string>('medium')
 const filter = ref('')
-const limit = ref(50)
+const PAGE_SIZE = 50
+const limit = ref(PAGE_SIZE)
 const picked = ref(new Map<string, BulkItem>())
 const rows = ref<Entry[]>([])
 const applied = ref(false)
 const busy = ref(false)
 let anchor = ''
 let present = true
+watch(filter, () => {
+  limit.value = PAGE_SIZE
+  anchor = ''
+})
 onBeforeUnmount(() => {
   present = false
 })
@@ -51,15 +56,21 @@ const priorities = computed(() =>
 )
 const value = computed(() => (field.value === 'priority' ? priority.value : label.value.trim()))
 const candidates = computed(() => {
-  const q = filter.value.trim().toLocaleLowerCase()
+  const q = filter.value.trim().toLocaleLowerCase(locale.value)
   return props.items.filter(
     (item) =>
       !item.other_space &&
       item.reference.split('-')[0] === props.space.space_key &&
-      `${item.reference} ${item.title}`.toLocaleLowerCase().includes(q),
+      `${item.reference} ${item.title}`.toLocaleLowerCase(locale.value).includes(q),
   )
 })
 const shown = computed(() => candidates.value.slice(0, limit.value))
+const nextPage = computed(() => Math.min(PAGE_SIZE, candidates.value.length - shown.value.length))
+const showing = computed(() =>
+  candidates.value.length
+    ? t('workItem.bulk.showing', { shown: shown.value.length, total: candidates.value.length })
+    : t('finder.empty'),
+)
 const selected = computed(() =>
   props.items.flatMap((item) => {
     const snapshot = picked.value.get(item.work_item_id)
@@ -160,8 +171,8 @@ async function refresh(row: Entry) {
     busy.value = false
   }
 }
-function markShown() {
-  for (const item of shown.value) mark(item, true)
+function markMatches() {
+  for (const item of candidates.value) mark(item, true)
 }
 function clearPicked() {
   picked.value.clear()
@@ -207,17 +218,30 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
           :label="t('workItem.bulk.filter')"
           :maxlength="200"
         />
+        <p
+          class="bulk-count"
+          role="status"
+        >
+          {{ showing }} · {{ t('workItem.bulk.selected', { count: selected.length }) }}
+        </p>
         <div class="bulk-tools">
           <VButton
             size="compact"
-            @click="markShown"
-            >{{ t('workItem.bulk.selectShown', { count: shown.length }) }}</VButton
+            :disabled="!candidates.length"
+            @click="markMatches"
+            >{{ t('workItem.bulk.selectMatches', { count: candidates.length }) }}</VButton
           >
           <VButton
             v-if="selected.length"
             size="compact"
             @click="clearPicked"
             >{{ t('workItem.bulk.clear') }}</VButton
+          >
+          <VButton
+            v-if="nextPage"
+            size="compact"
+            @click="limit += nextPage"
+            >{{ t('workItem.bulk.more', { count: nextPage }) }}</VButton
           >
         </div>
         <ul class="bulk-rows">
@@ -237,13 +261,6 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
             </label>
           </li>
         </ul>
-        <VButton
-          v-if="shown.length < candidates.length"
-          size="compact"
-          @click="limit += 50"
-          >{{ t('workItem.bulk.more') }}</VButton
-        >
-        <span v-if="!shown.length">{{ t('finder.empty') }}</span>
       </template>
       <template v-else>
         <strong>{{ t(`workItem.bulk.${field}`) }} · {{ fieldValue }}</strong>
@@ -344,6 +361,11 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
   padding-block-start: var(--space-2);
 }
 
+.bulk-count {
+  margin: 0;
+}
+
+.bulk-count,
 .bulk-values {
   color: var(--color-text-muted);
   font: var(--font-detail);

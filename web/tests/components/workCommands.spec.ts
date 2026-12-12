@@ -63,4 +63,39 @@ describe('task commands', () => {
     expect(guide.get('dl').text()).not.toContain('PageDown')
     guide.unmount()
   })
+
+  it.each([
+    { locale: 'en', find: 'Find in the list', next: 'Next match', previous: 'Previous match' },
+    {
+      locale: 'ru',
+      find: 'Поиск по списку',
+      next: 'Следующее совпадение',
+      previous: 'Предыдущее совпадение',
+    },
+  ])('searches by shortcut in $locale and scopes list find to the list', async (words) => {
+    const guide = mount(PlanningKeyHelp, {
+      props: { open: true, writable: true, view: 'list' },
+      global: {
+        plugins: [createI18n({ legacy: false, locale: words.locale, messages })],
+        stubs: { teleport: true },
+      },
+    })
+    const query = guide.get('input')
+    const labels = () => guide.findAll('dt').map((term) => term.text())
+    try {
+      await query.setValue('cTrL + f')
+      expect(labels()).toEqual([words.find])
+      expect(guide.get('dd').text()).toBe('Ctrl+F / ⌘F')
+      await query.setValue('F3')
+      expect(labels()).toEqual([words.next, words.previous])
+      await query.setValue('SHIFT+F3')
+      expect(labels()).toEqual([words.previous])
+      await guide.setProps({ view: 'kanban' })
+      expect(labels()).toEqual([])
+      await query.setValue('Ctrl+F')
+      expect(labels()).toEqual([])
+    } finally {
+      guide.unmount()
+    }
+  })
 })

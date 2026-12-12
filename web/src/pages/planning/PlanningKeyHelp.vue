@@ -30,19 +30,18 @@ const order: readonly WorkCommandId[] = [
   'open',
   'create',
   'find',
+  'findInList',
+  'nextMatch',
+  'previousMatch',
   'help',
 ]
-const commands = computed(() =>
-  order.filter(
-    (id) =>
-      (id !== 'create' || props.writable) &&
-      (id !== 'page' || props.view === 'list') &&
-      (id !== 'horizontal' || props.view !== 'list') &&
-      t(WORK_COMMANDS[id].label)
-        .toLocaleLowerCase(locale.value)
-        .includes(query.value.trim().toLocaleLowerCase(locale.value)),
-  ),
-)
+const LIST_ONLY: ReadonlySet<WorkCommandId> = new Set([
+  'page',
+  'findInList',
+  'nextMatch',
+  'previousMatch',
+])
+
 const symbols: Record<string, string> = {
   ArrowUp: '↑',
   ArrowDown: '↓',
@@ -55,6 +54,20 @@ function keys(id: WorkCommandId) {
     : WORK_COMMANDS[id].keys.map((key) => symbols[key] ?? key)
 }
 const shortcuts = (id: WorkCommandId) => keys(id).join(' / ')
+
+const commands = computed(() => {
+  const search = query.value.trim().toLocaleLowerCase(locale.value)
+  const shortcut = search.replaceAll(/\s+/gu, '')
+  return order.filter((id) => {
+    if (id === 'create' && !props.writable) return false
+    if (LIST_ONLY.has(id) && props.view !== 'list') return false
+    if (id === 'horizontal' && props.view === 'list') return false
+    if (t(WORK_COMMANDS[id].label).toLocaleLowerCase(locale.value).includes(search)) return true
+    return [...WORK_COMMANDS[id].keys, ...keys(id)].some((key) =>
+      key.toLocaleLowerCase(locale.value).includes(shortcut),
+    )
+  })
+})
 </script>
 
 <template>

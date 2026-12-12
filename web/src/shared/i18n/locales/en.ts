@@ -99,7 +99,7 @@ export const en = {
     next: 'Focus next item',
     first: 'Focus first item',
     last: 'Focus last item',
-    filter: 'Find a command',
+    filter: 'Find a command or shortcut',
     close: 'Close shortcut guide',
     empty: 'No matching commands.',
     horizontal: 'Move focus left or right',
