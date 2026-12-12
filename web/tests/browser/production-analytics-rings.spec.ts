@@ -201,6 +201,57 @@ test('split by a second dimension, the effort section draws its pairs as ranked 
   await expect(section.locator('.donut-chart')).toHaveCount(0)
 })
 
+for (const width of [390, 720, 1280])
+  test(`two clients in apps stay distinct through the environment breakdown at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+    const request = page.waitForRequest((read) => {
+      const url = new URL(read.url())
+      return (
+        url.pathname === '/api/analytics/usage' &&
+        url.searchParams.get('group_by') === 'environment'
+      )
+    })
+    const section = await openRing(page, { by: 'environment' }, width, {
+      ringName: 'Кольцо',
+      stretches: [
+        stretch(9, 'high', 'client:codex:app', 3),
+        stretch(10, 'high', 'client:claude:app', 2),
+      ],
+    })
+    const read = await request
+    expect(new URL(read.url()).searchParams.get('environment_detail')).toBe('client')
+    const chart = ring(page)
+    await expect(
+      chart.locator('[data-hint-list="legend"] [data-series] [data-part="name"]'),
+    ).toHaveText(['Codex · Приложение', 'Claude Code · Приложение'])
+    await expect(section).not.toContainText('client:')
+    const pair = page.locator('.dimension-pair')
+    const names = pair.locator('.multiple-name')
+    await expect(names).toHaveText(['Codex · Приложение', 'Claude Code · Приложение'])
+    const clipped = await names.evaluateAll((items) =>
+      items
+        .filter((item) => item.scrollWidth > item.clientWidth + 1)
+        .map((item) => item.textContent),
+    )
+    expect(clipped).toEqual([])
+    await pair.screenshot(shot(info, `clients-ru-${width}.png`))
+    await section.screenshot(shot(info, `ring-clients-ru-${width}.png`))
+    await chart.scrollIntoViewIfNeeded()
+    const band = await largestBand(chart)
+    await page.mouse.click(band.x, band.y)
+    const details = page.getByRole('dialog', { name: /Codex · Приложение/u })
+    await expect(details).toBeVisible()
+    await expect(details).not.toContainText('client:')
+    const encoded = new URL(page.url()).searchParams.get('state') ?? ''
+    const state = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')) as Record<
+      string,
+      string
+    >
+    expect(state.detail).toBe('{"by":"environment","value":"client:codex:app"}')
+  })
+
 test('agent time by environment is a ring whose sector opens its value’s side panel', async ({
   page,
 }, info) => {

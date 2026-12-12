@@ -46,6 +46,33 @@ const wordsIn = (locale: 'en' | 'ru') => probeIn(locale).words
 
 const spent = (seconds: number) => ({ seconds, tokens: null, cost: null, unpriced: 0 })
 
+describe('the client and its launch surface', () => {
+  it('distinguishes clients on the same surface, including in pairs and saved filters', () => {
+    const words = wordsIn('ru')
+    const value = { id: 'client:codex:app', unknown: false }
+    expect(words.valueLabel('environment', value)).toBe('Codex · Приложение')
+    expect(words.idLabel('environment', 'client:claude:app')).toBe('Claude Code · Приложение')
+    expect(
+      words.pairLabel('model', { id: 'demo', unknown: false }, { dimension: 'environment', value }),
+    ).toBe('demo · Codex · Приложение')
+    expect(words.idLabel('environment', 'client:claude:ide@wsl:Ubuntu%2024')).toBe(
+      'Claude Code · Редактор · WSL Ubuntu 24',
+    )
+    expect(words.idLabel('environment', 'client:antigravity:terminal')).toBe(
+      'Antigravity · Терминал',
+    )
+  })
+
+  it('never infers the client from a legacy surface or malformed address', () => {
+    const words = wordsIn('en')
+    expect(words.idLabel('environment', 'app')).toBe('App')
+    expect(words.idLabel('environment', 'cloud')).toBe('cloud')
+    expect(words.idLabel('environment', 'client::app')).toBe('Unknown client · App')
+    expect(words.idLabel('environment', 'client:codex:')).toBe('Codex · Unknown environment')
+    expect(words.idLabel('environment', 'client:custom%3A1:x%')).toBe('custom:1 · x%')
+  })
+})
+
 describe('a span of agent time', () => {
   for (const [locale, zero, under, minute] of [
     ['en', `0${NBSP}min`, `<1${NBSP}min`, `1${NBSP}min`],

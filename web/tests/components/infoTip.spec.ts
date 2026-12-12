@@ -8,7 +8,7 @@
  */
 import { defineComponent, nextTick, ref } from 'vue'
 
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import InfoTip from '@/shared/ui/InfoTip.vue'
@@ -28,12 +28,24 @@ function host() {
 }
 
 const panel = () => document.querySelector('.info-tip-panel')
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
+enableAutoUnmount(afterEach)
 
 describe('Escape on an InfoTip', () => {
+  it('replaces a lingering explanation even if the pointer moved before focus', async () => {
+    const first = host()
+    const second = host()
+    await first.trigger.trigger('click')
+    await second.trigger.trigger('click')
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1)
+    expect(first.trigger.attributes('aria-expanded')).toBe('false')
+    expect(second.trigger.attributes('aria-expanded')).toBe('true')
+    first.wrapper.unmount()
+    await second.trigger.trigger('keydown', { key: 'Escape' })
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(second.trigger.element)
+    second.wrapper.unmount()
+  })
+
   it('reaches what holds the tip while the tip is closed', async () => {
     const { heard, trigger } = host()
     await trigger.trigger('keydown', { key: 'Escape' })
@@ -109,9 +121,9 @@ describe('an open InfoTip in the viewport', () => {
   })
 
   it('keeps clear of the right and the left edge of the viewport', async () => {
-    await openAt(new DOMRect(370, 150, 20, 20))
+    const first = await openAt(new DOMRect(370, 150, 20, 20))
     expect(placed().left).toBe(400 - GUTTER - TIP.width)
-    document.body.innerHTML = ''
+    first.unmount()
     await openAt(new DOMRect(5, 150, 20, 20))
     expect(placed().left).toBe(GUTTER)
   })

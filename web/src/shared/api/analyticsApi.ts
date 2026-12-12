@@ -222,6 +222,7 @@ export function usageParameters(query: UsageQuery): URLSearchParams {
     utc_offset: String(query.utcOffset),
   })
   if (query.groupBy.length) parameters.set('group_by', query.groupBy.join(','))
+  if (query.groupBy.includes('environment')) parameters.set('environment_detail', 'client')
   appendUsageFilters(parameters, query.filters)
   if (query.compare) parameters.set('compare', 'true')
   if (query.space) parameters.set('space', query.space)

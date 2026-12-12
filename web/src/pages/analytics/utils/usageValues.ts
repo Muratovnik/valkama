@@ -6,7 +6,22 @@
  * A key names a value everywhere on the page — a bar, a stack, a filter's choice — and no id
  * can be mistaken for one of the two: a category's key is its id behind a prefix.
  */
-import type { UsageGroupValue } from '@/shared/api/analyticsApi.ts'
+import type { UsageDimension, UsageGroupValue } from '@/shared/api/analyticsApi.ts'
+
+/** A session as it is named when its client gave it no title. */
+const SESSION_PREFIX = 8
+export const sessionPlace = (value: UsageGroupValue & { id: string }) =>
+  [value.family, value.id.slice(0, SESSION_PREFIX)].filter(Boolean).join(' · ')
+
+/** A titled session has its client and short id as detail. Never expose a full account id. */
+export function valueDetail(
+  name: UsageDimension,
+  value: UsageGroupValue | null,
+): string | undefined {
+  const id = value?.id
+  if (!value || !id) return
+  if (name === 'executor') return value.title ? sessionPlace({ ...value, id }) : undefined
+}
 
 export type ValueKind = 'category' | 'none' | 'unknown'
 

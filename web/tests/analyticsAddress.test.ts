@@ -326,6 +326,27 @@ describe('today by the hour', () => {
 })
 
 describe('the read a view asks', () => {
+  it('asks for client detail only when grouping by environment and preserves either filter in a link', () => {
+    for (const id of ['app', 'client:codex:app', 'client:claude:ide@wsl:Ubuntu%2024']) {
+      const filters = { environment: [id] }
+      const view: AnalyticsView = { ...DEFAULT_VIEW, by: 'model', across: 'environment', filters }
+      expect(throughTheAddress(view)).toEqual(view)
+      const request = {
+        from: '2026-11-09',
+        to: '2026-11-11',
+        utcOffset: 180,
+        filters,
+        compare: false,
+      }
+      const grouped = usageParameters({ ...request, groupBy: ['model', 'environment'] })
+      expect(grouped.get('environment_detail')).toBe('client')
+      expect(grouped.get('environment')).toBe(id)
+      const filtered = usageParameters({ ...request, groupBy: ['model'] })
+      expect(filtered.has('environment_detail')).toBe(false)
+      expect(filtered.get('environment')).toBe(id)
+    }
+  })
+
   it('names each filter by its dimension and admits work with no value through none', () => {
     const parameters = usageParameters({
       from: '2026-11-09',

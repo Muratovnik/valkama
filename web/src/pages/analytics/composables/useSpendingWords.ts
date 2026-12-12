@@ -18,12 +18,18 @@
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 
+import { environmentLabel } from '@/pages/analytics/utils/environmentLabel.ts'
 import type { PerHour } from '@/pages/analytics/utils/panelAnswer.ts'
 import type { OverviewFigures } from '@/pages/analytics/utils/railFigures.ts'
 import { dayOf, named, withinToday } from '@/pages/analytics/utils/readMoments.ts'
 import { figureOf, measureOf } from '@/pages/analytics/utils/usageFigures.ts'
 import type { LineChange, SpendingLine, Spent } from '@/pages/analytics/utils/usageFigures.ts'
-import { isSeveral, valueKind } from '@/pages/analytics/utils/usageValues.ts'
+import {
+  isSeveral,
+  sessionPlace,
+  valueDetail,
+  valueKind,
+} from '@/pages/analytics/utils/usageValues.ts'
 
 import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
@@ -42,9 +48,6 @@ import { REMARK_JOINT } from '@/shared/ui/chartGeometry.ts'
 import { durationAxis } from '@/shared/ui/durationAxis.ts'
 import type { TrendPoint } from '@/shared/ui/MiniTrend.vue'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
-
-/** How much of a session's id names it beside its client: enough to tell two apart. */
-const SESSION_PREFIX = 8
 
 /** A period shorter than this is named by its clock times, a longer one by its days. */
 const DAY = 24 * 3_600_000
@@ -79,21 +82,6 @@ const NO_BREAK = '\u{A0}'
 
 /** A share is said in whole percents: what rounds away at either end is said as more or less. */
 const SHARE_STEP = 0.01
-
-/** A session as it is named when its client gave it no title: «claude · 1a2b3c4d». */
-const sessionPlace = (value: UsageGroupValue & { id: string }) =>
-  [value.family, value.id.slice(0, SESSION_PREFIX)].filter(Boolean).join(' · ')
-
-/**
- * What a value's name leaves out, for its hint and its table: the client and the start of the id
- * of a session named by its title; nothing for any other value. An account's whole id is no
- * hint: it is the owner's to copy where the account's menu offers it, never a line to read.
- */
-function valueDetail(name: UsageDimension, value: UsageGroupValue | null): string | undefined {
-  const id = value?.id
-  if (!value || !id) return
-  if (name === 'executor') return value.title ? sessionPlace({ ...value, id }) : undefined
-}
 
 /**
  * A value's name as the runs it is drawn in, where it holds a task's title: its reference whole
@@ -314,6 +302,7 @@ export function useSpendingWords() {
       return value.reference
         ? [value.reference, value.title].filter(Boolean).join(' ')
         : t('analytics.values.deleted')
+    if (name === 'environment') return environmentLabel(value.id, t)
     if (name === 'project') return value.name ?? value.id
     if (name === 'executor') return value.title ?? sessionPlace(value)
     if (name === 'role' && i18n.te(`analytics.roles.${value.id}`))

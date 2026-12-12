@@ -278,10 +278,10 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
   font-variant-numeric: tabular-nums;
 }
 
-/* As many charts to a row as keep each one wide enough for a name and its days. */
+/* Make room for a client and its surface. Empty tracks must not crowd actual series. */
 .multiples-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: var(--space-4) var(--space-3);
   padding: 0;
   margin: 0;
