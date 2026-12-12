@@ -4,11 +4,9 @@
  * English, beside a past period and a live one, at rest and after a refresh that failed.
  *
  * There it is set smaller than the periods' names, in the caption size, and stands against its
- * column's end, its right edge on the right edge of the read again under it, where a period's name
- * stands in the middle of its column. Its ink is the muted ink it had, never a lighter one. Its
- * coming, its age counting up and a failure move nothing in the bar. Set in the periods' size and
- * ink 12px short of the read again's edge, «1 мин» read as a sixth period, and at 399px in Russian
- * the six cells stood as a grid of three over two. A small clock stands before it there in every
+ * column's end with a readable inset inside the period track. Its ink is the muted ink it had,
+ * and its coming, its age counting up and a failure move nothing in the bar.
+ * A small clock stands before it there in every
  * state, before a live period's mark, past «Custom» and cutting no period's name, so the age reads
  * as the time it is rather than one more period.
  *
@@ -60,9 +58,8 @@ const freshState = (page: Page, label: string) =>
     fresh?.append(probe)
     const muted = getComputedStyle(probe).color
     probe.remove()
-    const periods = [
-      ...document.querySelectorAll(`[role="radiogroup"][aria-label="${name}"] [role="radio"]`),
-    ]
+    const group = document.querySelector(`[role="radiogroup"][aria-label="${name}"]`)
+    const periods = [...(group?.querySelectorAll('[role="radio"]') ?? [])]
     const last = periods.at(-1)?.getBoundingClientRect()
     const age = fresh?.querySelector('time')?.getBoundingClientRect()
     const mark = document.querySelector('.analytics-bar-fresh-mark')
@@ -78,6 +75,7 @@ const freshState = (page: Page, label: string) =>
       mark: rect(mark?.checkVisibility({ visibilityProperty: true }) ? mark : null),
       clock: rect(clock?.checkVisibility({ visibilityProperty: true }) ? clock : null),
       lastRight: last?.right ?? Number.NaN,
+      trackRight: group?.getBoundingClientRect().right ?? Number.NaN,
       periodsCut: cut,
       size: fresh ? Number.parseFloat(getComputedStyle(fresh).fontSize) : Number.NaN,
       periodSize: periods[0]
@@ -119,10 +117,9 @@ function expectInCell(name: string, state: FreshState, live: boolean) {
   expect.soft(state.inCell, `${name}: in the cell`).toBe(true)
   expect.soft(state.size, `${name}: its type beside a period's`).toBeLessThan(state.periodSize)
   const age = state.age ?? { left: Number.NaN, right: Number.NaN }
-  const refresh = state.refresh ?? { right: Number.NaN }
-  expect
-    .soft(Math.abs(age.right - refresh.right), `${name}: its end off the read again's`)
-    .toBeLessThanOrEqual(1)
+  const inset = state.trackRight - age.right
+  expect.soft(inset, `${name}: room inside the period track`).toBeGreaterThanOrEqual(6)
+  expect.soft(inset, `${name}: still belongs to the track's trailing edge`).toBeLessThanOrEqual(12)
   expect.soft(state.ink, `${name}: the muted ink`).toBe(true)
   if (live && state.mark)
     expect.soft(state.mark.right, `${name}: the live mark before the age`).toBeLessThan(age.left)

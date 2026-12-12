@@ -3,6 +3,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AnalyticsMetricGroup from '@/pages/analytics/components/AnalyticsMetricGroup.vue'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
@@ -129,6 +130,19 @@ const pairCount = computed(() => {
   const totals = data.value?.total
   return totals?.pairs ? `${n(totals.measured_pairs)} / ${n(totals.pairs)}` : '—'
 })
+const reportFigures = computed(() => {
+  const report = data.value
+  if (!report) return []
+  return [
+    ...measures.map(([key, label]) => ({
+      key,
+      name: t(`mcpActivity.${label}`),
+      text: n(report.total[key]),
+    })),
+    { key: 'changed', name: t('mcpActivity.changed'), text: n(report.changed_items) },
+    { key: 'pairs', name: t('mcpActivity.pairs'), text: pairCount.value },
+  ]
+})
 const readCount = computed(() => {
   const count = data.value?.tunnel_reads
   return count ? t('mcpActivity.reads', { count: n(count) }) : t('mcpActivity.noReads')
@@ -200,26 +214,10 @@ defineExpose({ choices: computed(() => data.value?.choices) })
           v-else-if="data"
           class="mcp-report"
         >
-          <dl class="mcp-measures">
-            <div
-              v-for="[key, label] in measures"
-              :key="key"
-              class="mcp-measure"
-            >
-              <dt>{{ t(`mcpActivity.${label}`) }}</dt>
-              <dd class="mcp-figure">{{ n(data.total[key]) }}</dd>
-            </div>
-            <div class="mcp-measure">
-              <dt>{{ t('mcpActivity.changed') }}</dt>
-              <dd class="mcp-figure">{{ n(data.changed_items) }}</dd>
-            </div>
-            <div class="mcp-measure">
-              <dt>{{ t('mcpActivity.pairs') }}</dt>
-              <dd class="mcp-figure">
-                {{ pairCount }}
-              </dd>
-            </div>
-          </dl>
+          <AnalyticsMetricGroup
+            :figures="reportFigures"
+            surface
+          />
           <p
             v-if="data.total.first_at && data.total.last_at"
             class="mcp-explanation"
@@ -407,32 +405,6 @@ defineExpose({ choices: computed(() => data.value?.choices) })
   color: var(--color-text-muted);
   font: var(--font-note);
   overflow-wrap: anywhere;
-}
-
-.mcp-measures {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.mcp-measure {
-  display: grid;
-  gap: var(--space-2);
-  align-content: space-between;
-  min-width: 0;
-  padding: var(--space-3);
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  background: var(--color-surface);
-  border-radius: var(--radius-card);
-}
-
-.mcp-figure {
-  margin: 0;
-  color: var(--color-text);
-  font: var(--font-row-title);
-  font-variant-numeric: tabular-nums;
 }
 
 .mcp-read-total {

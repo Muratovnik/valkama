@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { contextAnswer, noContext } from '../fixtures/contextSection.ts'
 import { openPanel, pageScroll, record, serve } from './analyticsPage.ts'
@@ -52,8 +52,55 @@ function manySkills() {
   return answer
 }
 
+const metricValue = (reading: Locator) => reading.locator('[data-part="metric-value"]')
+const metricDetail = (reading: Locator) => reading.locator('[data-part="metric-detail"]')
+
+async function visibleBox(part: Locator) {
+  const box = await part.boundingBox()
+  if (!box) throw new Error('The reading must be drawn')
+  return box
+}
+
+async function readingGeometry(row: Locator) {
+  const parts = async (part: string) => {
+    const found = await row.locator(`[data-part="${part}"]`).all()
+    return Promise.all(found.map((part) => visibleBox(part)))
+  }
+  const [name, action, labels, values, details] = await Promise.all([
+    visibleBox(row.locator('[data-part="skill-name"]')),
+    visibleBox(row.getByRole('button')),
+    parts('metric-label'),
+    parts('metric-value'),
+    parts('metric-detail'),
+  ])
+  return { name, action, labels, values, details }
+}
+
+function expectReadingGeometry(geometry: Awaited<ReturnType<typeof readingGeometry>>) {
+  const { name, action, labels, values, details } = geometry
+  expect(labels).toHaveLength(3)
+  expect(values).toHaveLength(3)
+  expect(details).toHaveLength(3)
+  const actionGap = action.x - (name.x + name.width)
+  expect(actionGap).toBeGreaterThanOrEqual(4)
+  expect(actionGap).toBeLessThanOrEqual(16)
+  for (const [index, label] of labels.entries()) {
+    const value = values[index]
+    const detail = details[index]
+    if (!value || !detail) throw new Error('The reading must contain all three parts')
+    expect(value.y - label.y - label.height).toBeGreaterThanOrEqual(2)
+    expect(detail.y - value.y - value.height).toBeGreaterThanOrEqual(2)
+    for (const next of labels.slice(index + 1)) {
+      const horizontalGap = next.x - label.x - label.width
+      const verticalGap = next.y - detail.y - detail.height
+      expect(Math.max(horizontalGap, verticalGap)).toBeGreaterThanOrEqual(6)
+    }
+  }
+}
+
 for (const locale of LOCALES) {
   const subCent = locale === 'ru' ? '< 0,01 $' : '< $0.01'
+  const activityTokens = locale === 'ru' ? /1,6.*тыс\./u : /1\.6K/u
   for (const viewport of WIDTHS) {
     test(`${locale} skill watch at ${viewport.width}×${viewport.height}`, async ({
       page,
@@ -92,11 +139,21 @@ for (const locale of LOCALES) {
       await expect(rows.getByText(said.listing, { exact: true })).toBeVisible()
       await expect(rows.getByText(said.load, { exact: true })).toBeVisible()
       await expect(rows.getByText(said.window, { exact: true })).toBeVisible()
-      await expect(listing).toContainText(/^48\s*% · 230\s/u)
-      await expect(listing).toContainText(subCent)
-      await expect(listing).not.toContainText(partialPrice)
-      await expect(load).toContainText(/1 · .*240/u)
-      await expect(window).toContainText(/^3 · /u)
+      await expect(metricValue(listing)).toHaveText(/^48\s*%$/u)
+      await expect(metricDetail(listing)).toContainText(/^230\s/u)
+      await expect(metricDetail(listing)).toContainText(subCent)
+      await expect(metricDetail(listing)).not.toContainText(partialPrice)
+      await expect(metricValue(load)).toHaveText('1')
+      await expect(metricDetail(load)).toContainText(/^240\s/u)
+      await expect(metricValue(window)).toHaveText('3')
+      await expect(metricDetail(window)).toContainText(activityTokens)
+      await page.evaluate(() => document.fonts.ready)
+      const geometry = await readingGeometry(rows)
+      expectReadingGeometry(geometry)
+      const help = panel.getByRole('button', { name: said.readingsHelp })
+      await help.press('Enter')
+      await expect(page.getByRole('tooltip')).toContainText(said.aboutWindows)
+      await help.press('Escape')
       const filter = panel.getByRole('button', { name: said.onlyUnloaded })
       await filter.press('Space')
       await expect(filter).toHaveAttribute('aria-pressed', 'true')
@@ -124,7 +181,7 @@ for (const locale of LOCALES) {
         pageOverflow: await pageScroll(page),
         resultsOverflow: await results.evaluate((list) => list.scrollWidth - list.clientWidth),
       }
-      await record(info, `skill-watch-${locale}-${viewport.width}`, measured)
+      await record(info, `skill-watch-${locale}-${viewport.width}`, { ...measured, geometry })
       expect(measured.pageOverflow).toBe(0)
       expect(measured.resultsOverflow).toBe(0)
       await info.attach(`skill-watch-${locale}-${viewport.width}.png`, {
@@ -143,7 +200,7 @@ for (const locale of LOCALES) {
       await search.fill(WINDOW_ONLY)
       await expect(rows).toHaveCount(1)
       await expect(rows.getByText(said.unobserved, { exact: true })).toHaveCount(2)
-      await expect(rows).toContainText(/3 · /u)
+      await expect(metricValue(window)).toHaveText('3')
     })
   }
 }
@@ -170,16 +227,16 @@ test('refresh and period transitions keep pins available without carrying metric
     .filter({ has: page.getByRole('button', { name: 'Unpin release-notes', exact: true }) })
     .locator('[data-figure="window"]')
   await expect(unpin).toBeVisible()
-  await expect(pinnedWindow).toContainText(/^3 · /u)
+  await expect(metricValue(pinnedWindow)).toHaveText('3')
 
   answer('hold')
   await refresh.click()
   await expect(panel.getByText(said.refreshing)).toBeVisible()
-  await expect(pinnedWindow).toContainText(/^3 · /u)
+  await expect(metricValue(pinnedWindow)).toHaveText('3')
   answer('failed')
   await refresh.click()
   await expect(panel.getByText(said.stale)).toBeVisible()
-  await expect(pinnedWindow).toContainText(/^3 · /u)
+  await expect(metricValue(pinnedWindow)).toHaveText('3')
 
   answer('hold')
   await page.getByRole('radio', { name: 'Today', exact: true }).click()
