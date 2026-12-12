@@ -26,7 +26,7 @@ export const NAME_INDENT_TOUCH = 'calc(var(--size-control-target) + var(--space-
  * A space's head is its key and name, which lead to its board, and a fold before them in
  * the lead's column. With nothing to show the list says that nobody is working, quietly,
  * in the room a row takes, as a caption of what holds it: under the rail entry's label,
- * which the rail's group hands down as `--nav-label-start` (`NavModuleList`), and in the
+ * which the rail's group hands down as `--nav-label-start` (`AppNav`), and in the
  * phone's panel where the spaces' names would start, which is where its heading starts
  * (`NAME_INDENT_TOUCH`).
  *
@@ -206,14 +206,14 @@ watch(showSearch, async (visible) => {
   placeFocus(emptyNote.value)
 })
 const emptyLabel = computed(() => t(query.value ? 'liveWork.noMatches' : 'liveWork.empty'))
-/** Every row shares one column measured in tabular digits, including sessions and folded items. */
+/** A sizing sample as long as the widest number in the tree, including folded items. */
 const numberColumn = computed(() => {
   const entries = trees.value.flatMap(({ list }) => Object.values(list).flat())
   let digits = 1
   for (const entry of entries) {
     if (entry.kind === 'item') digits = Math.max(digits, rowNumber(entry.row.reference).length)
   }
-  return { '--nav-row-digits': `${digits}ch` }
+  return { '--nav-row-width-digits': `"${'0'.repeat(digits)}"` }
 })
 
 /** A name cut short says itself beside the rail; the phone's panel has no room beside it. */
@@ -441,8 +441,6 @@ function escape(event: KeyboardEvent) {
 }
 
 .nav-tree-spaces {
-  --nav-row-digits: 1ch;
-
   display: grid;
   gap: var(--space-2);
   padding: 0;
