@@ -167,7 +167,6 @@ defineExpose({ jumps })
         >{{ t('transcript.refreshFailed') }}</span
       >
       <span v-else-if="hasNewer && unread === 0">{{ t('transcript.loading') }}</span>
-      <span v-if="skipped">{{ t('transcript.skipped', { count: skipped }) }}</span>
       <VButton
         v-if="failed"
         variant="text"
@@ -191,6 +190,17 @@ defineExpose({ jumps })
         @click="jump"
         >{{ t('transcript.new', { count: unread }) }} · {{ t('transcript.latest') }}</VButton
       >
+      <span
+        v-if="skipped"
+        role="note"
+        class="transcript-gap"
+      >
+        <VIcon
+          name="alert"
+          :size="16"
+        />
+        {{ t('transcript.skipped', { count: skipped }) }}
+      </span>
     </div>
   </div>
 </template>
@@ -198,8 +208,9 @@ defineExpose({ jumps })
 .transcript-conversation {
   position: relative;
   display: grid;
-  grid-template-rows: fit-content(32%) minmax(0, 1fr) auto;
+  grid-template-rows: fit-content(32%) minmax(0, max-content) auto;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   min-width: 0;
   min-height: 0;
 }
@@ -237,10 +248,16 @@ defineExpose({ jumps })
   pointer-events: none;
 }
 
-.transcript-live {
+.transcript-live,
+.transcript-gap {
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
+}
+
+.transcript-gap {
+  margin-inline-start: auto;
+  color: var(--color-warning);
 }
 
 .transcript-status {
@@ -249,7 +266,7 @@ defineExpose({ jumps })
   grid-row: 3;
   gap: var(--space-2);
   align-items: center;
-  padding: var(--space-2) var(--space-dialog-inset) var(--space-3);
+  padding: 0 var(--space-dialog-inset) var(--space-3);
   color: var(--color-text-muted);
   font: var(--font-note);
 }
