@@ -37,6 +37,8 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   /** The place of the chosen choice among the row's buttons; -1 for none. */
   chosen: number
+  /** Tabs can share a grid with separate close buttons. The tab spans its whole cell. */
+  tabsOnly?: boolean
 }>()
 
 const { t } = useI18n()
@@ -47,7 +49,9 @@ const overflowing = ref(false)
 /** A zoomed page scrolls by fractions and never quite reaches its end: a pixel is no cut. */
 const SLACK = 1
 
-const choicesIn = (node: HTMLElement) => [...node.querySelectorAll('button')]
+const choicesIn = (node: HTMLElement) => [
+  ...node.querySelectorAll(props.tabsOnly ? '[aria-selected]' : 'button'),
+]
 
 /** Whether a choice is cut at either end of the row, read off the strip as it stands. */
 const more = reactive({ before: false, after: false })
@@ -103,7 +107,7 @@ function reveal(target: Element | null | undefined) {
   measure()
   const fade = Number.parseFloat(getComputedStyle(node).getPropertyValue('--size-strip-fade'))
   const row = node.getBoundingClientRect()
-  const words = wordsOf(target)
+  const words = props.tabsOnly ? target.getBoundingClientRect() : wordsOf(target)
   const start = row.left + (more.before ? fade : 0)
   const end = row.right - (more.after ? fade : 0)
   if (words.left >= start - SLACK && words.right <= end + SLACK) return
@@ -178,7 +182,7 @@ function focused(event: FocusEvent) {
     <div
       ref="strip"
       class="choice-strip"
-      :class="{ 'more-before': more.before, 'more-after': more.after }"
+      :class="{ 'more-before': more.before, 'more-after': more.after, 'tabs-only': tabsOnly }"
       data-choice-strip
       @focusin="focused"
       @scroll="measure"
@@ -249,6 +253,10 @@ function focused(event: FocusEvent) {
   --strip-fade-end: black;
 
   overflow-x: auto;
+
+  &.tabs-only {
+    scrollbar-width: none;
+  }
 
   &.more-before {
     --strip-fade-start: transparent;

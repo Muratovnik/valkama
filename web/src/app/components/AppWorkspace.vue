@@ -1,6 +1,19 @@
-<script setup lang="ts" generic="T extends { key: string; label: string; dirty?: boolean }">
+<script
+  setup
+  lang="ts"
+  generic="
+    T extends {
+      key: string
+      label: string
+      kind: string
+      icon: string
+      typeName?: string
+      dirty?: boolean
+    }
+  "
+>
 /**
- * A panel's data-key identifies its tab. Panels keep their DOM position while the two
+ * A panel's data-key and the matching button's data-close-tab identify their tab. Panels keep their DOM position while the two
  * visible ones exchange grid columns, so changing sides keeps drafts and scroll offsets.
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
@@ -42,11 +55,43 @@ const { t } = useI18n()
 const ids = useTabIds()
 const index = computed(() => props.tabs.findIndex((tab) => tab.key === props.active))
 const selected = computed(() => props.tabs[index.value])
-const options = computed(() => props.tabs.map((tab) => ({ label: tab.label, value: tab.key })))
-const dirty = computed(() => new Set(props.tabs.filter((tab) => tab.dirty).map((tab) => tab.key)))
-const isDirty = (key: string) => dirty.value.has(key)
 const activePanel = computed(() => ids.panel(props.active))
-const closeLabel = computed(() => t('workspace.close', { label: selected.value?.label ?? '' }))
+const closable = computed(() => props.tabs.length > 1 || selected.value?.kind !== 'module')
+
+// Shrink a shared beginning first. Keep the distinguishing word in view even
+// when the rest of the name is longer than the entire strip.
+function splitLabel(label: string) {
+  let shared = 0
+  for (const other of props.tabs) {
+    if (other.label === label) continue
+    let at = 0
+    while (at < label.length && label[at] === other.label[at]) at++
+    shared = Math.max(shared, at)
+  }
+  if (shared < 8 || shared === label.length) return [label]
+  const space = label.lastIndexOf(' ', shared - 1)
+  const cut = space > shared - 8 ? space + 1 : shared - 1
+  return [label.slice(0, cut), label.slice(cut)]
+}
+
+const options = computed(() =>
+  props.tabs.map((tab) => ({
+    ...tab,
+    value: tab.key,
+    parts: splitLabel(tab.label),
+    name: [tab.typeName, tab.label].filter(Boolean).join(' '),
+  })),
+)
+
+const columnsForTabs = computed(() =>
+  options.value
+    .map(({ label }) =>
+      label.length > 12
+        ? 'minmax(min(16rem, 100cqi - 2 * var(--space-8)), max-content)'
+        : 'max-content',
+    )
+    .join(' '),
+)
 
 const workspace = useTemplateRef('workspace')
 const { width } = useElementSize(workspace)
@@ -110,18 +155,27 @@ watch([() => props.active, right, compact], async ([key, beside], [previous, was
     focusSelected()
 })
 
-function close() {
-  if (props.tabs.length < 2) return
-  emit('close', props.active)
+function close(key: string) {
+  if (closable.value) emit('close', key)
 }
 
+// A background close can remove the focused button without changing selection.
+watch(
+  () => props.tabs.length,
+  async (count, before) => {
+    if (count >= before || !document.activeElement?.closest('[data-workspace-tabs]')) return
+    await nextTick()
+    if (focusOnNothing() && overlayTop() === null) focusSelected()
+  },
+)
+
 const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
-  props.tabs
+  options.value
     .filter((tab) => tab.key !== props.active)
     .map((tab) => ({
       key: tab.key,
       kind: 'action',
-      label: t('workspace.split', { label: tab.label }),
+      label: t('workspace.split', { label: tab.name }),
       select: () => {
         emit('split', tab.key)
         void nextTick(focusSelected)
@@ -184,40 +238,79 @@ function drag(event: PointerEvent) {
       <ChoiceStrip
         class="workspace-tabs"
         :chosen="index"
+        tabs-only
       >
-        <SegmentedControl
-          size="compact"
-          :tabs="ids"
-          :options="options"
-          :label="t('workspace.tabs')"
-          :model-value="active"
-          @update:model-value="emit('select', $event)"
-          @keydown.delete.prevent="close"
+        <div
+          class="workspace-row reach-room"
+          :class="{ closable }"
+          :style="{ gridTemplateColumns: columnsForTabs }"
         >
-          <template #option="{ option }">
-            <span class="workspace-tab">
+          <SegmentedControl
+            size="document"
+            :tabs="ids"
+            :options="options"
+            :label="t('workspace.tabs')"
+            :model-value="active"
+            @update:model-value="emit('select', $event)"
+            @keydown.delete.prevent="close(active)"
+          >
+            <template #option="{ index: position }">
+              <span
+                v-if="options[position]"
+                class="workspace-tab"
+              >
+                <VIcon
+                  :name="options[position].icon"
+                  :size="16"
+                />
+                <span class="visually-hidden">{{ options[position].name }}</span>
+                <span
+                  v-tooltip.clipped="options[position].label"
+                  aria-hidden="true"
+                  class="workspace-label"
+                  ><span
+                    v-for="(part, i) in options[position].parts"
+                    :key="i"
+                    class="one-line"
+                    >{{ part }}</span
+                  ></span
+                >
+                <template v-if="options[position].dirty">
+                  <span aria-hidden="true">●</span>
+                  <span class="visually-hidden">{{ t('workspace.dirty') }}</span>
+                </template>
+                <template v-if="options[position].value === right">
+                  <VIcon
+                    name="split"
+                    :size="16"
+                  />
+                  <span class="visually-hidden">{{ t('workspace.right') }}</span>
+                </template>
+              </span>
+            </template>
+          </SegmentedControl>
+          <template v-if="closable">
+            <VButton
+              v-for="(tab, position) in options"
+              :key="tab.key"
+              v-tooltip.name="t('workspace.close', { label: tab.name })"
+              class="workspace-close reach-grow"
+              size="inline"
+              variant="ghost"
+              tabindex="-1"
+              :style="{ gridColumn: position + 1 }"
+              :data-close-tab="tab.key"
+              :aria-label="t('workspace.close', { label: tab.name })"
+              icon
+              @click="close(tab.key)"
+            >
               <VIcon
-                v-if="option.value === right"
-                name="split"
+                name="close"
                 :size="16"
               />
-              <span
-                v-if="option.value === right"
-                class="visually-hidden"
-                >{{ t('workspace.right') }}</span
-              >
-              <span
-                v-tooltip.clipped="option.label"
-                class="workspace-label one-line"
-                >{{ option.label }}</span
-              >
-              <template v-if="isDirty(option.value)">
-                <span aria-hidden="true">●</span>
-                <span class="visually-hidden">{{ t('workspace.dirty') }}</span>
-              </template>
-            </span>
+            </VButton>
           </template>
-        </SegmentedControl>
+        </div>
       </ChoiceStrip>
       <template v-if="right">
         <VButton
@@ -277,21 +370,6 @@ function drag(event: PointerEvent) {
           />
         </VButton>
       </template>
-      <VButton
-        v-if="tabs.length > 1"
-        v-tooltip.name="closeLabel"
-        class="workspace-close"
-        size="compact"
-        variant="ghost"
-        :aria-label="closeLabel"
-        icon
-        @click="close"
-      >
-        <VIcon
-          name="close"
-          :size="18"
-        />
-      </VButton>
     </div>
     <div
       v-if="tabs.length"
@@ -353,13 +431,33 @@ function drag(event: PointerEvent) {
   display: flex;
   flex: none;
   align-items: center;
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3) 0;
+  background: var(--color-navigation);
+}
+
+.workspace-close {
+  grid-row: 1;
+  place-self: center end;
+  margin-inline-end: var(--space-1);
 }
 
 .workspace-tabs {
   --space-dialog-inset: 0px;
 
   flex: 1;
+  container-type: inline-size;
+}
+
+.workspace-row {
+  --space-document-end: var(--space-3);
+
+  display: grid;
+  column-gap: var(--space-half);
+  min-width: min-content;
+
+  &.closable {
+    --space-document-end: calc(var(--reach-target) + var(--space-2));
+  }
 }
 
 .workspace-tab {
@@ -369,7 +467,17 @@ function drag(event: PointerEvent) {
 }
 
 .workspace-label {
-  max-width: min(28ch, 42cqi);
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+
+  .one-line {
+    white-space: inherit;
+
+    & + .one-line {
+      flex-shrink: 0.1;
+    }
+  }
 }
 
 .workspace-panes {
@@ -378,6 +486,8 @@ function drag(event: PointerEvent) {
   grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  padding-top: var(--space-1);
+  background: var(--color-canvas);
 }
 
 .workspace-panel {

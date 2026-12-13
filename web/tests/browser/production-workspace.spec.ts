@@ -118,6 +118,8 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(chat).toBeVisible()
   await expect(edge).toBeHidden()
+  await expect(reader).toBeInViewport({ ratio: 0.99 })
+  await expect(page.getByRole('button', { name: `Close ${title}` })).toBeInViewport({ ratio: 0.99 })
   await page.screenshot(shot(info, 'phone-conversation.png'))
   await board.click()
   await expect(scope).toBeHidden()
@@ -144,6 +146,23 @@ test('space names switch between open boards without losing the first board', as
   await page.locator('[data-nav-space="MAIN"]').getByRole('link').click()
   await expect(filter(page)).toHaveValue(workItemRef.reference)
   await expect(strip(page).getByRole('tab')).toHaveCount(2)
+})
+
+test('closing a background board leaves the reader open and its own close returns to work', async ({
+  page,
+}) => {
+  const conversation = await start(page)
+  await conversation.click()
+  const reader = strip(page).getByRole('tab', { name: title })
+  const board = strip(page).getByRole('tab', { name: /Work.*MAIN/ })
+  await expect(board).toBeVisible()
+  await page.getByRole('button', { name: 'Close Work MAIN', exact: true }).click()
+  await expect(board).toHaveCount(0)
+  await expect(reader).toHaveAttribute('aria-selected', 'true')
+  await expect(reader).toBeFocused()
+  await page.getByRole('button', { name: `Close ${title}` }).click()
+  await expect(board).toHaveAttribute('aria-selected', 'true')
+  await expect(filter(page)).toBeVisible()
 })
 
 test('following a related task preserves the source draft and leaves no self-referencing Back', async ({
@@ -186,6 +205,8 @@ test('switching tasks keeps a draft until its own tab is closed', async ({ page 
     .click()
   await expect(draft).toHaveValue('Review the imported rows')
   const close = page.getByRole('button', { name: 'Close MAIN-264' })
+  await strip(page).getByRole('tab', { name: /Work/ }).click()
+  await expect(filter(page)).toBeVisible()
   await close.click()
   await page.getByRole('button', { name: 'Keep editing', exact: true }).click()
   await expect(draft).toHaveValue('Review the imported rows')
