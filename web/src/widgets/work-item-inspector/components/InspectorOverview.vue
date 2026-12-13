@@ -21,6 +21,7 @@ import { uploadImage } from '@/shared/api/imageApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { sessionLabels } from '@/shared/lib/actor.ts'
 import { moveFocus, walkFocus } from '@/shared/lib/moveFocus.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import RichText from '@/shared/ui/RichText.vue'
@@ -136,6 +137,9 @@ const stepBox = (stepId: string) => `${checklistId}-${stepId}`
 /** Who a step names: its holder while it is open, whoever did it once it is done. */
 const stepHolder = (step: WorkItem['checklist'][number]) =>
   step.done ? step.done_by : step.claimed_by
+const stepLabel = computed(() =>
+  sessionLabels(props.item.checklist.map((step) => step.executor?.session ?? '')),
+)
 const stepHolderKey = (step: WorkItem['checklist'][number]) =>
   step.done ? 'workItem.stepDoneBy' : 'workItem.stepHeldBy'
 /** After the flush: pressed from another section, Overview has not been shown yet. */
@@ -293,6 +297,7 @@ defineExpose({
               >·</span
             ><ExecutorLink
               :holder="stepHolder(step)"
+              :session-label="stepLabel(step.executor?.session ?? '')"
               :executor="step.executor"
           /></span>
           <!-- The mark and its confirmation each on a line of their own under the holder: in the

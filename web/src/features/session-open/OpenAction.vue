@@ -73,6 +73,8 @@ const props = withDefaults(
     hideCopy?: boolean
     /** The holder it opens, as the surface prints holders. */
     name?: string
+    /** A list may need more than the usual start to distinguish its sessions. */
+    sessionLabel?: string
     size?: 'compact' | 'default' | 'inline'
     transcript?: boolean
     variant?: 'ghost' | 'primary' | 'text'
@@ -144,7 +146,7 @@ const client = computed(() => family.value ?? (plan.value?.client || undefined))
 const shortId = computed(() => {
   if (!props.transcript || !reader.available(props.session, client.value)) return ''
   if (props.name === props.session) return props.session
-  return props.actor ? sessionStart(props.session) : ''
+  return props.actor ? (props.sessionLabel ?? sessionStart(props.session)) : ''
 })
 const actor = computed(() => (shortId.value ? props.actor || t('session.open') : undefined))
 const ownTurn = computed(() => {
