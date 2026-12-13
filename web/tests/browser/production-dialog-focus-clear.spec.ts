@@ -35,7 +35,14 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { bodyOverflows, focusStop, walkFocus } from './dialogFocus.ts'
+import {
+  bodyOverflows,
+  caretAtEdge,
+  focusStop,
+  shownAtEdge,
+  shownRoom,
+  walkFocus,
+} from './dialogFocus.ts'
 import type { FocusStop } from './dialogFocus.ts'
 import { frames } from './frames.ts'
 import { holdBack } from './heldWrite.ts'
@@ -54,6 +61,7 @@ const WORDS = {
   'ru-RU': {
     open: 'Новая работа',
     create: 'Создать работу',
+    check: 'Я проверил, разрешить повтор',
     dialog: 'Новая работа',
     title: 'Название',
     description: 'Описание',
@@ -63,6 +71,7 @@ const WORDS = {
   'en-US': {
     open: 'New work item',
     create: 'Create work item',
+    check: 'I checked, allow retry',
     dialog: 'New work',
     title: 'Title',
     description: 'Description',
@@ -146,6 +155,21 @@ async function backIntoForm(page: Page, dialog: Locator) {
   return null
 }
 
+async function checkRetry(dialog: Locator, create: Locator, locale: Locale) {
+  const check = dialog.getByRole('button', { name: WORDS[locale].check, exact: true })
+  await expect(create).toBeDisabled()
+  for (const action of [create, check, dialog.getByRole('switch')]) {
+    await expect(action).toBeInViewport({ ratio: 1 })
+    expect(
+      await action.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      ),
+    ).toBe(true)
+  }
+  await check.click()
+  await expect(create).toBeEnabled()
+}
+
 for (const width of [1280, 620, 390, 320] as const)
   for (const locale of ['ru-RU', 'en-US'] as const)
     test.describe(`«New work» ${String(width)}×${String(SHORT)} in ${locale}`, () => {
@@ -183,6 +207,9 @@ for (const width of [1280, 620, 390, 320] as const)
         expect.soft(shorter?.covered, JSON.stringify(shorter)).toBe(0)
         expect.soft(shorter?.cut, JSON.stringify(shorter)).toBe(0)
         await keep(info, `late-${String(width)}-${locale}`, { before, refused, shorter })
+        await page.setViewportSize({ width, height: 800 })
+        await frames(dialog)
+        await checkRetry(dialog, create, locale)
       })
 
       test('a walk up and down the form keeps the whole ring in the body', async ({
@@ -248,64 +275,6 @@ const LONG = Array.from(
   (_, line) => `Step ${String(line + 1)}: stop the service, copy the store aside, restore it.`,
 ).join('\n')
 
-/** What the body shows of what it holds, top to lower edge, the words' top while they stand. */
-const shownRoom = (dialog: Locator) =>
-  dialog.evaluate((node) => {
-    const body = node.querySelector('[data-part="dialog-body"]')
-    if (!body) return null
-    const top = body.getBoundingClientRect().top + body.clientTop
-    const words = node.querySelector('[data-part="said"]')?.getBoundingClientRect().top
-    const edge = top + body.clientHeight
-    return { top, lower: words === undefined ? edge : Math.min(edge, words) }
-  })
-
-/**
- * The line the caret is on in `field`, read off the field's own box and how far its text is
- * scrolled, for a caret at the start of its text or at its end: the first line stands under the
- * text's top padding, the last over its lower padding at the end of all it scrolls. `caret` is
- * where the caret is, which makes it that line.
- */
-const caretAtEdge = (field: Locator, edge: 'end' | 'start') =>
-  field.evaluate((node, at) => {
-    const area = node as HTMLTextAreaElement
-    const style = getComputedStyle(area)
-    const line = Number.parseFloat(style.lineHeight)
-    const box = area.getBoundingClientRect()
-    const start = at === 'start'
-    // Where the text's own top stands, scrolled as it is.
-    const text = box.top + area.clientTop - area.scrollTop
-    const top = start
-      ? text + Number.parseFloat(style.paddingTop)
-      : text + area.scrollHeight - Number.parseFloat(style.paddingBottom) - line
-    return {
-      top,
-      bottom: top + line,
-      height: box.height,
-      caret: area.selectionEnd === area.selectionStart ? area.selectionStart : -1,
-      expected: start ? 0 : area.value.length,
-    }
-  }, edge)
-
-/**
- * The first or the last line `field` shows, read off its own box: what stands for the caret's
- * line once the field's own scroll has taken that line out of its view.
- */
-const shownAtEdge = (field: Locator, edge: 'end' | 'start') =>
-  field.evaluate((node, at) => {
-    const area = node as HTMLTextAreaElement
-    const line = Number.parseFloat(getComputedStyle(area).lineHeight)
-    const box = area.getBoundingClientRect()
-    const shown = box.top + area.clientTop
-    const top = at === 'start' ? shown : shown + area.clientHeight - line
-    return {
-      top,
-      bottom: top + line,
-      height: box.height,
-      caret: area.selectionEnd === area.selectionStart ? area.selectionStart : -1,
-      expected: at === 'start' ? 0 : area.value.length,
-    }
-  }, edge)
-
 type CaretLine = Awaited<ReturnType<typeof caretAtEdge>>
 type Room = Awaited<ReturnType<typeof shownRoom>>
 
@@ -331,7 +300,7 @@ const fieldToTop = (dialog: Locator) =>
     body.scrollTop += Math.floor(area.getBoundingClientRect().top - top) - 1
   })
 
-for (const width of [1280, 1024] as const)
+for (const width of [1280, 1024, 720] as const)
   for (const locale of ['ru-RU', 'en-US'] as const)
     test.describe(`a long description in «New work» ${String(width)}×${String(SHORT)} in ${locale}`, () => {
       test.use({ locale })
@@ -339,7 +308,7 @@ for (const width of [1280, 1024] as const)
       test('the caret’s first line stays in sight as a refusal comes and the window gets shorter', async ({
         page,
       }, info) => {
-        const { dialog, release } = await openComposer(page, width, locale)
+        const { dialog, release, create } = await openComposer(page, width, locale)
         // Each create is answered at once.
         release()
         const field = dialog.getByRole('textbox', { name: WORDS[locale].description, exact: true })
@@ -366,8 +335,15 @@ for (const width of [1280, 1024] as const)
         await page.setViewportSize({ width, height: 320 })
         await frames(dialog)
         const shorter = await caretAtEdge(field, 'start')
-        inSight(shorter, await shownRoom(dialog), 'shorter')
-        await keep(info, `caret-${String(width)}-${locale}`, { before, refused, shorter })
+        const shorterRoom = await shownRoom(dialog)
+        inSight(shorter, shorterRoom, 'shorter')
+        await keep(info, `caret-${String(width)}-${locale}`, {
+          before,
+          refused,
+          shorter,
+          shorterRoom,
+        })
+        await checkRetry(dialog, create, locale)
       })
 
       test('the caret’s last line comes out from under a refusal', async ({ page }, info) => {
@@ -393,8 +369,15 @@ for (const width of [1280, 1024] as const)
         await page.setViewportSize({ width, height: 320 })
         await frames(dialog)
         const shorter = await shownAtEdge(field, 'end')
-        inSight(shorter, await shownRoom(dialog), 'shorter')
-        await keep(info, `caret-end-${String(width)}-${locale}`, { before, refused, room, shorter })
+        const shorterRoom = await shownRoom(dialog)
+        inSight(shorter, shorterRoom, 'shorter')
+        await keep(info, `caret-end-${String(width)}-${locale}`, {
+          before,
+          refused,
+          room,
+          shorter,
+          shorterRoom,
+        })
       })
 
       test('a description scrolled by its own wheel keeps what it shows in sight', async ({
