@@ -1,7 +1,6 @@
 /**
  * The menu at an account's name on the quota's panel, in the real app. The oracle is the
- * requirement (`DESIGN.md`, Analytics, the quota's panel): three entries and no more, with no
- * «Rename» on an account with no name of its own, which «Name» beside the menu names; «Rename»
+ * requirement (`DESIGN.md`, Analytics, the quota's panel). On every account «Rename»
  * opens a field in the name's place, starting where the name did, that saves through the names
  * Valkama keeps, the name Settings then shows, on Enter, leaves the name on Escape, and gives the
  * focus back to the menu's button either way; «Add to filter» adds the account to the page's filter, a chip in the bar, and the
@@ -33,12 +32,9 @@ test('«Rename» saves the name Settings shows on Enter, leaves it on Escape, an
   const name = await analytics
     .locator(`[data-account="${NIGHT_NAME}"] .quota-account-name`)
     .boundingBox()
-  // With no name of its own the menu has no «Rename»: «Name» beside it opens the field.
   const { menu } = await openMenu(page, NIGHT_NAME)
-  await expect(menu.getByRole('menuitem')).toHaveText(['Add to filter', 'Copy ID'])
-  await page.keyboard.press('Escape')
-  await expect(menu).toHaveCount(0)
-  await page.getByRole('button', { name: `Name account ${NIGHT_NAME}` }).click()
+  await expect(menu.getByRole('menuitem')).toHaveText(['Rename', 'Add to filter', 'Copy ID'])
+  await menu.getByRole('menuitem', { name: 'Rename' }).click()
   const field = analytics.getByRole('textbox', { name: 'Account name' })
   await expect(field).toBeFocused()
   await expect(field).toHaveValue('')
@@ -83,19 +79,16 @@ test('«Rename» saves the name Settings shows on Enter, leaves it on Escape, an
   )
 })
 
-test('«Name» stands at an account with no name of its own, opens the rename field and is gone once named', async ({
-  page,
-}) => {
+test('one menu action names an unnamed account by keyboard', async ({ page }) => {
   const { analytics, backend } = await openQuota(page)
   const nameIt = (name: string) =>
     analytics.locator(`[data-account="${name}"] [data-account-head="name-it"]`)
-  // «Work» has its name, so only the menu renames it; the night account, known by the start of
-  // its UUID and when its week resets, is offered a name in sight.
   await expect(nameIt('Work')).toHaveCount(0)
-  const offer = page.getByRole('button', { name: `Name account ${NIGHT_NAME}` })
-  await expect(offer).toBeVisible()
-  await expect(offer).toHaveText('Name')
-  await offer.click()
+  await expect(nameIt(NIGHT_NAME)).toHaveCount(0)
+  const { menu } = await openMenu(page, NIGHT_NAME)
+  const offer = menu.getByRole('menuitem', { name: 'Rename' })
+  await expect(offer.locator('svg')).toBeVisible()
+  await offer.press('Enter')
   const field = analytics.getByRole('textbox', { name: 'Account name' })
   await expect(field).toBeFocused()
   await expect(field).toHaveValue('')

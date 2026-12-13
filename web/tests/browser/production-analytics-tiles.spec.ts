@@ -9,7 +9,7 @@ import { expect } from '@playwright/test'
 import { openReport, pageAt, record, serve, shortfalls } from './analyticsPage.ts'
 import { test } from './test.ts'
 
-const WIDTHS = [1280, 1440, 1920]
+const WIDTHS = [390, 760, 1280, 1440, 1920]
 
 for (const locale of ['en', 'ru'] as const)
   test.describe(`in ${locale}`, () => {
@@ -27,11 +27,22 @@ for (const locale of ['en', 'ru'] as const)
         await expect(tiles).toHaveCount(3)
         const boxes = await tiles.evaluateAll((all) =>
           all.map((tile) => {
-            const { top, height } = tile.getBoundingClientRect()
-            return { top, height }
+            const { top, height, left, right, bottom } = tile.getBoundingClientRect()
+            return { top, height, left, right, bottom }
           }),
         )
         heights[width] = boxes.map(({ height }) => height)
+        expect(boxes).toHaveLength(3)
+        for (const [at, box] of boxes.slice(1).entries()) {
+          const previous = boxes[at]
+          expect(
+            Math.max(
+              box.left - (previous?.right ?? Number.NaN),
+              box.top - (previous?.bottom ?? Number.NaN),
+            ),
+            `tile separation at ${width}px`,
+          ).toBeGreaterThanOrEqual(8)
+        }
         for (const top of new Set(boxes.map((box) => box.top))) {
           const row = boxes.filter((box) => box.top === top)
           expect(new Set(row.map((box) => box.height)).size).toBe(1)
@@ -40,8 +51,9 @@ for (const locale of ['en', 'ru'] as const)
         await expect(tiles.locator('.tile-rate')).toHaveCount(2)
         const tokens = tiles.filter({ has: page.locator('[data-measure="tokens"]') })
         await expect(tokens.locator('.tile-note')).toHaveCount(2)
+        await expect(tokens.locator('[data-token-kind] svg')).toHaveCount(3)
         const clipped = await tiles
-          .locator('.tile-change, .tile-rate, .tile-note')
+          .locator('.tile-change, .tile-rate, .tile-note, [data-token-kind]')
           .evaluateAll((all) =>
             all
               .filter(

@@ -71,13 +71,22 @@ import { test } from './test.ts'
 // test, so they run side by side rather than one after another in one worker.
 test.describe.configure({ mode: 'parallel' })
 
-const PAIRS = [
-  'claude-opus-5-5 · high',
-  'claude-opus-5-5 · medium',
-  'claude-sonnet-5-5 · high',
-  'claude-sonnet-5-5 · medium',
-  'claude-haiku-5-5 · high',
-]
+const pairs = {
+  en: [
+    'claude-opus-5-5 · high',
+    'claude-opus-5-5 · medium',
+    'claude-sonnet-5-5 · high',
+    'claude-sonnet-5-5 · medium',
+    'claude-haiku-5-5 · high',
+  ],
+  ru: [
+    'claude-opus-5-5 · высокое',
+    'claude-opus-5-5 · среднее',
+    'claude-sonnet-5-5 · высокое',
+    'claude-sonnet-5-5 · среднее',
+    'claude-haiku-5-5 · высокое',
+  ],
+}
 
 const SPLIT = pageAt({ by: 'model', across: 'effort' })
 
@@ -112,7 +121,7 @@ async function openPairs(
   await serve(page, WORLD)
   await openReport(page, size.width, SPLIT)
   await page.setViewportSize(size)
-  await expect(page.locator(PLACES.bars).first()).toHaveText(PAIRS[0] ?? '')
+  await expect(page.locator(PLACES.bars).first()).toHaveText(pairs[locale][0] ?? '')
   await page.evaluate(() => document.fonts.ready)
   await (held
     ? page.clock.runFor(100)
@@ -179,7 +188,7 @@ for (const locale of ['en', 'ru'] as const)
         expect(
           found.map((one) => one.words),
           where,
-        ).toEqual(PAIRS)
+        ).toEqual(pairs[locale])
         // The separator and the second part stand inside every box that clips them.
         for (const one of found) expect(one.hidden, `${where}: ${one.words}`).toBe(0)
       }
@@ -192,8 +201,8 @@ for (const locale of ['en', 'ru'] as const)
 
       // Each name of the table is its row's control, named by its whole pair, cut or not.
       const presses = page.locator('.spending-table tbody th .chart-press')
-      await expect(presses).toHaveCount(PAIRS.length)
-      for (const [index, pair] of PAIRS.entries())
+      await expect(presses).toHaveCount(pairs[locale].length)
+      for (const [index, pair] of pairs[locale].entries())
         await expect(presses.nth(index)).toHaveAccessibleName(pair)
     })
 
@@ -305,8 +314,8 @@ for (const locale of ['en', 'ru'] as const)
       }
       await record(info, `pair descriptions ${locale} ${size.width}`, controls)
       for (const [where, found] of Object.entries(controls)) {
-        expect(found, where).toHaveLength(PAIRS.length)
-        for (const [index, pair] of PAIRS.entries()) {
+        expect(found, where).toHaveLength(pairs[locale].length)
+        for (const [index, pair] of pairs[locale].entries()) {
           const control = found[index]
           // Named by what pressing it does, with the model it acts as; described by its pair.
           expect(control?.name, `${where}: ${pair}`).toBe(ACTION[locale](modelOf(pair)))
@@ -324,7 +333,7 @@ for (const locale of ['en', 'ru'] as const)
       await openPairs(page, locale, size, true)
       const found = await pairNames(page, PLACES.table)
       // A row of the table for every pair.
-      expect(found, 'the names of the table').toHaveLength(PAIRS.length)
+      expect(found, 'the names of the table').toHaveLength(pairs[locale].length)
       const hints: boolean[] = []
       for (const index of found.keys()) hints.push(await hintShows(page, index))
       const seen = found.map((one, index) => ({

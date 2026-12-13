@@ -32,7 +32,7 @@ const WORDS = {
     left: '≈\u{A0}5\u{A0}h · 40K',
     basis: 'by 7 tasks',
     unknown: 'Not counted: its tasks began before usage was counted.',
-    outside: '3 tasks outside goals',
+    outside: '3 tasks',
     attach: 'Attach to a card',
     send: 'Attach',
     attached: 'abcdef01 attached to MAIN-41',
@@ -45,7 +45,7 @@ const WORDS = {
     left: '≈\u{A0}5\u{A0}ч · 40\u{A0}тыс.',
     basis: 'по 7 задачам',
     unknown: 'Не посчитано: её задачи начаты до начала учёта расхода.',
-    outside: '3 задачи вне целей',
+    outside: '3 задачи',
     attach: 'Прикрепить к карточке',
     send: 'Прикрепить',
     attached: 'abcdef01 прикреплён к MAIN-41',
@@ -327,7 +327,9 @@ for (const size of SIZES) {
       await openPage(page, size, () => volumesAnswer(READY))
       await expect(page.getByText(words.noGoals)).toBeVisible()
       await expect(page.locator('tr[data-reference]')).toHaveCount(0)
-      await expect(page.getByText(words.outside)).toBeVisible()
+      await expect(page.locator('.volumes-outside .volumes-heading-count')).toHaveText(
+        words.outside,
+      )
       await expect(page.locator('tr[data-row="alpha"] [data-category="ready"]')).toHaveText('2')
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await shoot(page, info, `no-goals-${tag}`)

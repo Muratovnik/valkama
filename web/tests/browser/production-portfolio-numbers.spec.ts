@@ -95,7 +95,7 @@ for (const size of SIZES) {
       })
       await page.setViewportSize({ width: size.width, height: size.height })
       await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-      const cards = page.locator('.portfolio-space')
+      const cards = page.locator('[data-scroll-owner="planning-portfolio"]').getByRole('article')
       await expect(cards).toHaveCount(3)
 
       const read = (index: number) =>
@@ -118,9 +118,20 @@ for (const size of SIZES) {
       await expect(cards.nth(2).locator('[data-part="absent"]')).toHaveText(words.unreadable)
 
       // No word of a number is cut, and nothing runs past the page's width.
-      const parts = await shortfalls(page, '.portfolio-space [data-number] [data-part]')
+      const parts = await shortfalls(
+        page,
+        '[data-scroll-owner="planning-portfolio"] article [data-number] [data-part]',
+      )
       expect(parts).toHaveLength(24)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
+      // A label can wrap independently. The numbers still belong to two shared rows.
+      const topsOfFigures = await cards
+        .first()
+        .locator('[data-part="figure"]')
+        .evaluateAll((figures) =>
+          figures.map((figure) => Math.round(figure.getBoundingClientRect().top)),
+        )
+      expect(new Set(topsOfFigures).size).toBe(2)
       const sideways = await page.evaluate(() => {
         const frame = document.querySelector('[data-scroll-owner="planning-portfolio"]')
         return {
@@ -136,7 +147,7 @@ for (const size of SIZES) {
       const feet = await cards.evaluateAll((all) =>
         all.map((card) => {
           const box = card.getBoundingClientRect()
-          const button = card.querySelector('.open-space')?.getBoundingClientRect()
+          const button = card.querySelector('[data-part="open-space"]')?.getBoundingClientRect()
           return {
             left: box.left,
             width: box.width,

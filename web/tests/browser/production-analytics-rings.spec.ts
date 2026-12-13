@@ -136,7 +136,7 @@ test('agent time by effort is a ring of five sectors at most, with a legend, a h
   await expect(section.locator('.ranked-bars')).toHaveCount(0)
 
   // Four efforts by name and the two smallest, no effort and max, folded into one rest.
-  const names = ['high', 'medium', 'low', 'xhigh', 'Other, 2 more']
+  const names = ['high', 'medium', 'low', 'very high', 'Other, 2 more']
   await expect(
     chart.locator('[data-hint-list="legend"] [data-series] [data-part="name"]'),
   ).toHaveText(names)
@@ -170,7 +170,7 @@ test('agent time by effort is a ring of five sectors at most, with a legend, a h
   await expect(hint).toBeVisible()
   await expect(hint).toContainText('Other, 2 more')
   await expect(hint).toContainText('Unknown')
-  await expect(hint).toContainText('max')
+  await expect(hint).toContainText('maximum')
 
   const measured = await layout(section)
   await record(info, 'ring effort 1440', measured)
@@ -184,9 +184,9 @@ test('agent time by effort is a ring of five sectors at most, with a legend, a h
     'high',
     'medium',
     'low',
-    'xhigh',
+    'very high',
     'Unknown',
-    'max',
+    'maximum',
   ])
 })
 

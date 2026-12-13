@@ -1,17 +1,7 @@
 /**
  * The heading rows of the Analytics panel's levels, in the built app (`PanelLevel`). The oracle is
  * the rule (`DESIGN.md`, System rules): everything on a line of a heading row shares one centre
- * line — the heading, an icon-only control such as the menu at an account's name, a text button
- * such as «Name» beside it, a switch at the row's end. Aligned by baselines, the menu, which has
- * no baseline of its own, stood 3px above «Name».
- *
- * Every heading row (`data-level-head`) of the quota's week and of a dimension's section is
- * measured at 1440, 1024 and 390 pixels: the controls (by role) that stand on its heading's line,
- * and their centres against the heading's. An account with no name of its own, «Name» beside its
- * menu, is the case reported. Its menu and «Name» are one unit (`DESIGN.md`, the quota's accounts):
- * on the name's line where both fit beside it, and on the next line together where they do not,
- * as a phone's 390 pixels leave the night account's name; as two items of the row, «Name» alone
- * wrapped there, 40px under the menu. Each run attaches what it measured.
+ * line. Measure both the account menu and the controls in a dimension section.
  */
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
@@ -23,22 +13,12 @@ import { test } from './test.ts'
 /** How far two centres may stand apart and still be one line: the layout's rounding. */
 const NEAR = 0.5
 
-/**
- * The controls on the line of the night account's heading at each width: its menu and «Name» on
- * a wide panel, neither where a phone's has no room for both beside the name.
- */
-const NIGHT_ON_LINE: Record<number, number> = { 1440: 2, 1024: 2, 390: 0 }
-
-/**
- * The night account's menu and «Name», by the hooks of its head (`QuotaAccount`): the centre of
- * each, the top of each, and the foot of its name.
- */
 async function nightControls(where: Locator) {
   const account = where.locator(`[data-account="${NIGHT_NAME}"]`)
   const menu = account.locator('[data-account-head="menu"]').getByRole('button')
   await expect(menu, 'the night account’s menu').toHaveCount(1)
   const nameIt = account.locator('[data-account-head="name-it"]')
-  await expect(nameIt, 'its «Name»').toHaveCount(1)
+  await expect(nameIt).toHaveCount(0)
   const box = async (control: Locator) => {
     const found = await control.boundingBox()
     if (!found) throw new Error('a control of the night account stands nowhere')
@@ -47,7 +27,6 @@ async function nightControls(where: Locator) {
   const name = await account.locator('[data-account-head="name"]').boundingBox()
   return {
     menu: await box(menu),
-    nameIt: await box(nameIt),
     nameFoot: name ? name.y + name.height : Number.NaN,
   }
 }
@@ -98,7 +77,8 @@ for (const width of [1440, 1024, 390])
     await expect(account).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     const name = await placeOf(account.locator('[data-account-head="name"]'))
-    await account.locator('[data-account-head="name-it"]').click()
+    await account.locator('[data-account-head="menu"] button').click()
+    await page.getByRole('menuitem', { name: 'Rename' }).click()
     const field = account.locator('[data-account-head="field"]')
     await expect(field.getByRole('textbox'), 'the field that renames it').toBeFocused()
     const menu = await placeOf(account.locator('[data-account-head="menu"]').getByRole('button'))
@@ -123,23 +103,13 @@ for (const width of [1440, 1024, 390])
     await page.evaluate(() => document.fonts.ready)
     const quotaRows = await rowsOf(quota.locator('.analytics-panel'))
     seen.quota = quotaRows
-    // The account with no name of its own: «Name» beside its menu, the case reported.
     const night = quotaRows.filter((row) => row.account === NIGHT_NAME)
     expect(night, 'the night account’s heading row').toHaveLength(1)
-    expect(night[0]?.controls, 'its controls on the heading’s line').toHaveLength(
-      NIGHT_ON_LINE[width] ?? 0,
-    )
-    // Its menu and «Name» are one unit: on one centre line, the name's or the next one together.
     const controls = await nightControls(quota)
     seen.night = controls
-    expect(
-      Math.abs(controls.menu.centre - controls.nameIt.centre),
-      'the menu and «Name» on one centre line',
-    ).toBeLessThan(NEAR)
-    // Under the name where neither stands on its line, on the name's line where both do.
-    const wrapped = NIGHT_ON_LINE[width] === 0
-    for (const top of [controls.menu.top, controls.nameIt.top])
-      expect(top >= controls.nameFoot, 'a control under the name').toBe(wrapped)
+    expect(night[0]?.controls).toHaveLength(1)
+    expect(controls.menu.top).toBeLessThan(controls.nameFoot)
+    expect(Math.abs(controls.menu.centre - night[0].heading)).toBeLessThan(NEAR)
 
     const dimension = await openPanel(page, pageAt({ by: 'account' }))
     await expect(dimension.locator('.spending-days')).toBeVisible()

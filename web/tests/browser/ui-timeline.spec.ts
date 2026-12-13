@@ -17,7 +17,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
-import { heldPlaces, rect } from './timelineMeasurements.ts'
+import { checkIntervalGestures, heldPlaces, rect } from './timelineMeasurements.ts'
 
 const harness = (kase: string, lang = 'ru') =>
   `/tests/browser/harness.html?surface=timeline&case=${kase}&lang=${lang}`
@@ -270,6 +270,14 @@ test.describe('the keyboard', () => {
     await expect(slider).toHaveAttribute('aria-valuenow', '100')
     await head.locator('[data-zoom="whole"]').click()
     await expect.poll(() => widthOf(slider)).toBeCloseTo(area.width, 0)
+  })
+
+  test('resizes the overview from either edge and pans by the ruler without losing zoom', async ({
+    page,
+  }) => {
+    await open(page, 'ready')
+    await checkIntervalGestures(page)
+    await expect(page.locator('[data-zoom="whole"]')).toBeDisabled()
   })
 
   test("the overview's frame moves the view to the scope's ends", async ({ page }) => {

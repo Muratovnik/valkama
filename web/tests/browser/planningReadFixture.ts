@@ -1,6 +1,9 @@
+import type { OperatingScope } from '@/shared/api/platformRoute.ts'
+
 import {
   attachedDataScopeId,
   dataScopeId,
+  globalScope,
   planningReadModel,
   projectId,
   spaceRef,
@@ -33,4 +36,17 @@ export function planningReadFor(query: URLSearchParams, includeAttached = false)
     }))
   }
   return { status: 200, body: model }
+}
+
+/** The scope a request names in its query, as the server reads it. */
+export function scopeOf(query: URLSearchParams): OperatingScope {
+  if (query.get('scope_kind') !== 'space') return globalScope
+  const space_ref = {
+    data_scope_id: query.get('data_scope_id') ?? '',
+    space_key: query.get('space_key') ?? '',
+  }
+  const project = query.get('project_id')
+  return project === null
+    ? { kind: 'space', space_ref }
+    : { kind: 'space', space_ref, project_ref: { project_id: project } }
 }

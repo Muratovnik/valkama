@@ -100,6 +100,53 @@ function measured(page: Page) {
 }
 
 for (const locale of LOCALES) {
+  test(`${locale}: bars, ring and tree count all 6,893 tokens once and name the same shares`, async ({
+    page,
+  }) => {
+    await speak(page, locale)
+    await serve(page)
+    await serveContext(page, contextAnswer())
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openPanel(page, ADDRESS)
+    const panel = panelOf(page)
+    const views = panel.locator('[data-shown]')
+    const shown = messages[locale].analytics.shown
+    const bars = views.getByRole('radio', { name: shown.bars, exact: true })
+    const ring = views.getByRole('radio', { name: shown.ring, exact: true })
+    const table = views.getByRole('radio', { name: shown.table, exact: true })
+    await expect(bars).toBeChecked()
+    for (const button of [bars, ring, table]) {
+      await expect(button.locator('svg')).toHaveCount(1)
+      await expect(button).toHaveAttribute('data-tooltip-kind', 'name')
+    }
+    // The store reports 3,480 tool tokens including Bash's 2,440. The 161 which have no
+    // source belong to the same whole. Neither reasoning nor a skill window is added again.
+    const expected = async (count: number, share: number) =>
+      `${await compact(page, count)} · ${new Intl.NumberFormat(locale, { style: 'percent' }).format(share)}`
+    const tools = await expected(3480, 0.5)
+    const tool = rowsOf(page, 'class').and(page.locator('[data-klass="tool"]'))
+    await expect(tool.locator('[data-part="tokens"]')).toHaveText(tools)
+    await expect(rowsOf(page, 'unattributed').locator('[data-part="tokens"]')).toHaveText(
+      await expected(161, 0.02),
+    )
+    await bars.press('ArrowRight')
+    await expect(ring).toBeFocused()
+    await expect(ring).toBeChecked()
+    const toolEntry = views
+      .getByRole('listitem')
+      .filter({ has: page.locator('[data-series="tool"]') })
+    await expect(toolEntry.locator('[data-part="figure"]')).toHaveText(tools)
+    await ring.press('ArrowRight')
+    await expect(table).toBeChecked()
+    await expect(views.locator('tbody td[data-numeric]')).toHaveCount(7)
+    await expect(views.locator('tbody td[data-numeric]').first()).toHaveText(tools)
+    await table.press('Home')
+    await expect(bars).toBeChecked()
+    await openAll(page)
+    const bash = rowsOf(page, 'source').filter({ hasText: 'Bash' })
+    await expect(bash.locator('[data-part="tokens"]')).toHaveText(await expected(2440, 0.35))
+  })
+
   test(`${locale}: six columns at every width, the names held as the table scrolls, the window outside the sum`, async ({
     page,
   }, info) => {

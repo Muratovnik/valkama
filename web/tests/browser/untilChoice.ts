@@ -123,3 +123,25 @@ export async function eitherUnderTheCount(
   expect(Math.abs(cardNow.x - cardThen.x), seen).toBeLessThanOrEqual(0.5)
   expect(Math.abs(cardNow.y - cardThen.y - room), seen).toBeLessThanOrEqual(1)
 }
+
+/** A deferred card keeps the terms available on hover, by keyboard and on touch. */
+export async function expectPutOff(drawer: Locator, terms: string) {
+  const page = drawer.page()
+  const pause = drawer.locator('[data-fact="state"] [data-hindrance="deferred"]')
+  await expect(pause).toHaveAccessibleName(terms)
+  await expect(pause).toHaveText('')
+  await pause.hover()
+  await expect(page.getByRole('tooltip')).toContainText(terms)
+  await pause.press('Enter')
+  const pinned = page.locator('.info-tip-panel[role="dialog"]')
+  await expect(pinned).toHaveText(terms)
+  await expect(pause).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(pinned).toBeHidden()
+  await expect(pause).toBeFocused()
+  await expect(drawer).toBeVisible()
+  await pause.click()
+  await expect(pinned).toHaveText(terms)
+  await pause.click()
+  await expect(pause).toHaveAttribute('aria-expanded', 'false')
+}

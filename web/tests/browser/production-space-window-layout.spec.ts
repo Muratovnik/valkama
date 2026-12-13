@@ -8,7 +8,7 @@
  * a search that finds a name before a folder and keeps every path inside its option. Under the
  * cards, and under the empty state too, the projects in no space keep each name on one line,
  * apart from the next, and stand further from the cards than the page's head does; each card's
- * gear stands where its title starts. Those measurements are soft, so one run reports every one
+ * gear stands at the top right of its heading. Those measurements are soft, so one run reports every one
  * of them that fails.
  *
  * The server is `spaceWindowBackend.ts`'s double, which changes its spaces and projects as
@@ -163,8 +163,9 @@ for (const size of SIZES) {
     }, info) => {
       await installSpaceWindowBackend(page, unplacedWorld())
       await openPortfolio(page, size)
-      // Each card's gear stands on the card's text edge, where its title starts.
-      for (const offset of await gearOffsets(page)) expect.soft(Math.abs(offset)).toBeLessThan(1)
+      const offsets = await gearOffsets(page)
+      expect(offsets).toHaveLength(3)
+      for (const offset of offsets) expect.soft(offset).toBeLessThan(1)
       const strip = await measureUnplaced(page, UNPLACED_NAMES)
       await record(info, `unplaced ${tag}`, strip)
       for (const name of UNPLACED_NAMES) expect.soft(strip.lines[name], name).toBe(1)

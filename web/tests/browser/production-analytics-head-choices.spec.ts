@@ -77,7 +77,8 @@ const measured = (page: Page) =>
             const own = segment.getBoundingClientRect()
             const range = document.createRange()
             range.selectNodeContents(segment)
-            const words = range.getBoundingClientRect()
+            const words =
+              segment.querySelector('svg')?.getBoundingClientRect() ?? range.getBoundingClientRect()
             const style = getComputedStyle(segment)
             const room =
               own.width -
@@ -227,16 +228,16 @@ test('a choice wrapped on a phone stands on one line again once the window is wi
   await page.route('**/api/analytics/pauses?*', (route) =>
     route.fulfill({ json: pausesAnswer(PAUSES) }),
   )
-  for (const section of ['pauses', 'token_kind']) {
+  for (const section of ['pauses', 'token_kind'] as const) {
     await page.setViewportSize({ width: 320, height: 900 })
     await open(page, section)
-    // The present control: at 320px the widest choice of the section wraps.
+    // The waits need more than one line. A complete row of three view icons fits a phone.
     await expect
       .poll(async () => Math.max(...(await choiceLines(page))), {
         message: `${section} at 320px`,
         timeout: 10_000,
       })
-      .toBeGreaterThan(1)
+      .toBe({ pauses: 2, token_kind: 1 }[section])
     // 1024px still shows one section at a time, so the same row is measured afresh.
     await page.setViewportSize({ width: 1024, height: 900 })
     await expect

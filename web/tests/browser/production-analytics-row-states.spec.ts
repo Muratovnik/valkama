@@ -3,8 +3,8 @@
  * English and in Russian. Every entry of the rail is a box at rest, a step over the rail's ground;
  * at rest, under the pointer and chosen it keeps one box, whose left edge stands on the page's
  * left line and whose corners are rounded alike, and its name is whole in every state. The chosen
- * entry, with the pointer elsewhere, is told from a hovered one by its ground and by a mark that
- * stands inside its box clear of its words; the keyboard's ring is drawn inside the box and moves
+ * entry, with the pointer elsewhere, is told from a hovered one by its ground and its heavier name,
+ * with no line on its edge; the keyboard's ring is drawn inside the box and moves
  * nothing. A ranked row and a table row that open something take the hovered ground a rail entry
  * takes, and the keyboard's ring inside their box. Each run prints what it measured.
  */
@@ -33,26 +33,12 @@ const entryState = (entry: Locator) =>
       style.borderEndStartRadius,
       style.borderEndEndRadius,
     ].map((radius) => Number.parseFloat(radius))
-    // The chosen entry's mark: a drawing of its own, or else a start edge drawn in a colour, which
-    // stands on the box's own edge.
+    // A start mark may be a pseudo-element or a painted border.
     const before = getComputedStyle(element, '::before')
-    const startEdge = Number.parseFloat(style.borderLeftWidth)
-    const edgeDrawn =
-      startEdge > 0 && !/rgba\(0, 0, 0, 0\)|transparent/u.test(style.borderLeftColor)
-    let mark: { bottom: number; colour: string; left: number; right: number; top: number } | null =
-      null
-    if (before.content !== 'none' && Number.parseFloat(before.width) > 0) {
-      const left = Number.parseFloat(before.left)
-      const top = Number.parseFloat(before.top)
-      mark = {
-        left,
-        right: left + Number.parseFloat(before.width),
-        top,
-        bottom: Number.parseFloat(before.bottom),
-        colour: before.backgroundColor,
-      }
-    } else if (edgeDrawn)
-      mark = { left: 0, right: startEdge, top: 0, bottom: 0, colour: style.borderLeftColor }
+    const mark =
+      (before.content !== 'none' && Number.parseFloat(before.width) > 0) ||
+      (Number.parseFloat(style.borderLeftWidth) > 0 &&
+        !/rgba\(0, 0, 0, 0\)|transparent/u.test(style.borderLeftColor))
     const name = element.querySelector<HTMLElement>('.analytics-rail-name')
     const nameBox = name?.getBoundingClientRect()
     const range = document.createRange()
@@ -65,6 +51,7 @@ const entryState = (entry: Locator) =>
       mark,
       name: {
         text: name?.textContent.trim() ?? '',
+        weight: name ? Number.parseInt(getComputedStyle(name).fontWeight, 10) : Number.NaN,
         // Whole: its box neither scrolls its words nor is narrower than they are laid out, to the
         // hundredth of a pixel, and it stands inside the entry's box.
         scrolls: !name || name.scrollWidth > name.clientWidth,
@@ -193,7 +180,7 @@ for (const [language, locale] of [
       }
     })
 
-    test('the chosen entry is told from a hovered one by its ground and its mark inside its box, and the ring moves nothing', async ({
+    test('the chosen entry is told from a hovered one by its ground and name weight without a mark, and the ring moves nothing', async ({
       page,
     }, info) => {
       await open(page)
@@ -204,8 +191,9 @@ for (const [language, locale] of [
         chosen: chosen.mark,
         hovered: hover.mark,
         chosenHovered: chosenHover.ground.join(',') === chosen.ground.join(','),
-        nameStart: chosen.name.left,
-        width: chosen.right - chosen.left,
+        chosenWeight: chosen.name.weight,
+        hoveredWeight: hover.name.weight,
+        chosenHoverMark: chosenHover.mark,
       }))
 
       // The keyboard's ring on the chosen entry: back onto it from the one before it.
@@ -218,19 +206,16 @@ for (const [language, locale] of [
       const ringShown = await chosen.evaluate((element) => element.matches(':focus-visible'))
       await record(info, `analytics row marks ${locale}`, { marks, before, focused })
 
+      expect(marks.length, 'entries measured').toBeGreaterThan(10)
       for (const one of marks) {
         expect(one.grounds, `${one.section}: chosen and hovered grounds`).toBeGreaterThanOrEqual(
           SEAM,
         )
-        expect(one.hovered, `${one.section}: a hovered entry draws the chosen mark`).toBeNull()
-        expect(one.chosen, `${one.section}: the chosen entry has no mark`).not.toBeNull()
-        const mark = one.chosen ?? { left: 0, right: 0, top: 0, bottom: 0, colour: '' }
-        expect(mark.left, `${one.section}: the mark on the box's start edge`).toBeGreaterThan(0)
-        expect(mark.right, `${one.section}: the mark past the box`).toBeLessThan(one.width)
-        expect(mark.top, `${one.section}: the mark on the box's top edge`).toBeGreaterThan(0)
-        expect(mark.bottom, `${one.section}: the mark on the box's bottom edge`).toBeGreaterThan(0)
-        expect(mark.right, `${one.section}: the mark over the words`).toBeLessThanOrEqual(
-          one.nameStart,
+        expect(one.hovered, `${one.section}: hovered mark`).toBe(false)
+        expect(one.chosen, `${one.section}: selected mark`).toBe(false)
+        expect(one.chosenHoverMark, `${one.section}: selected hover mark`).toBe(false)
+        expect(one.chosenWeight, `${one.section}: selected name weight`).toBeGreaterThan(
+          one.hoveredWeight,
         )
         expect(one.chosenHovered, `${one.section}: chosen, the pointer changes its ground`).toBe(
           true,

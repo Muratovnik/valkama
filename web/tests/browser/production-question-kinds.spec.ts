@@ -322,10 +322,11 @@ for (const locale of ['ru', 'en'] as const)
       await endsRow(moved, `${locale} ${width}px, asking`)
     })
 
-test('a list of one kind offers no tabs: All would be that kind again', async ({ page }) => {
+test('a list of one kind offers no kind tabs: All would be that kind again', async ({ page }) => {
   const { dialog, record } = await openKinds(page, [ofPurpose(null), ofPurpose(null)], 1280)
   await expect(record('Where should the comments go?')).toHaveCount(2)
-  await expect(dialog.getByRole('tablist')).toHaveCount(0)
+  await expect(dialog.getByRole('tablist', { name: 'Inbox sections' })).toBeVisible()
+  await expect(dialog.getByRole('tablist', { name: 'Kinds of question' })).toHaveCount(0)
 })
 
 /** The goal the task of the questions stands in, as its brief read answers it. */

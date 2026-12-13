@@ -35,6 +35,7 @@ import { stepBoxOffsets } from './stepBoxes.ts'
 import { test } from './test.ts'
 import {
   eitherUnderTheCount,
+  expectPutOff,
   placesIn,
   stayedPut,
   UNTIL_WORDS,
@@ -169,9 +170,7 @@ for (const width of [1280, 620, 390]) {
         },
       ])
     await expect(dialog).toBeHidden()
-    await expect(drawer.locator('[data-hindrance="deferred"]')).toHaveText(
-      'Put off until January 2 — After the release',
-    )
+    await expectPutOff(drawer, 'Put off until January 2 — After the release')
   })
 }
 
@@ -201,7 +200,8 @@ for (const width of [1280, 620, 390]) {
     await page.screenshot(shot(info.outputPath(`dialogs-${width}-defer-comments.png`)))
     await dialog.locator('button[type="submit"]').click()
     await expect.poll(() => sent.map((body) => body.until)).toEqual(['2099-01-02 or 3 comments'])
-    await expect(drawer.locator('[data-hindrance="deferred"]')).toHaveText(
+    await expectPutOff(
+      drawer,
       'Put off until January 2 or until 3 new comments, whichever comes first — After the release',
     )
   })
