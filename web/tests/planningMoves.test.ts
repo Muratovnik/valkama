@@ -41,8 +41,9 @@ function setUp(unwritable: string | null = null) {
   const notice = vi.fn<(message: string) => void>()
   const read = deferred<void>()
   const reload = vi.fn(() => read.promise)
-  const moves = usePlanningMoves({ model, notice, reload, unwritable: () => unwritable })
-  return { model, moves, notice, read, reload }
+  const space = shallowRef('primary:MAIN')
+  const moves = usePlanningMoves({ model, notice, reload, space, unwritable: () => unwritable })
+  return { model, moves, notice, read, reload, space }
 }
 
 const drawn = (moves: ReturnType<typeof setUp>['moves']) =>
@@ -89,6 +90,43 @@ describe('a move from the board', () => {
       expected_revision: 2,
     })
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
+  it('keeps the revision seen at drop when another writer moves a queued item', async () => {
+    const first = deferred<WorkItem>()
+    transition.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('conflict'))
+    const { model, moves, notice, reload, read } = setUp()
+    moves.place({ reference: 'MAIN-1', state: 'todo' })
+    await vi.waitFor(() => expect(transition).toHaveBeenCalledOnce())
+    moves.place({ reference: 'MAIN-2', state: 'dev' })
+    model.value = { ...readModel(), work_items: [{ ...boardItem(2, 'todo'), revision: 2 }] }
+    first.resolve(answer(2, 'todo'))
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(transition.mock.calls[1][0]).toEqual({
+      id: 'MAIN-2',
+      state: 'dev',
+      expected_revision: 1,
+    })
+    expect(notice).toHaveBeenCalledWith('conflict')
+    read.resolve()
+  })
+
+  it('drops queued moves and ignores late replies across a change of store', async () => {
+    const first = deferred<WorkItem>()
+    transition.mockReturnValueOnce(first.promise).mockResolvedValue(answer(2, 'dev'))
+    const { moves, space, notice, reload, read } = setUp()
+    moves.place({ reference: 'MAIN-1', state: 'todo' })
+    moves.place({ reference: 'MAIN-2', state: 'todo' })
+    await vi.waitFor(() => expect(transition).toHaveBeenCalledOnce())
+    space.value = 'other:MAIN'
+    expect(drawn(moves)).toEqual(['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-10'])
+    space.value = 'primary:MAIN'
+    moves.place({ reference: 'MAIN-1', state: 'dev' })
+    first.reject(new Error('old store'))
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(transition.mock.calls.map(([move]) => move.state)).toEqual(['todo', 'dev'])
+    expect(notice).not.toHaveBeenCalled()
+    read.resolve()
   })
 
   it('stops the moves still waiting when one is refused, and says why', async () => {

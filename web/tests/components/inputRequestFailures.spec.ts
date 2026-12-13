@@ -9,20 +9,25 @@ import { requestListView } from '@/features/input-requests/utils/requestListView
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import {
+  answerInputRequest,
   declineInputRequest,
+  fetchInputRequest,
   fetchInputRequests,
   InputRequestError,
 } from '@/shared/api/inputRequestApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-import { requestEntry, requestList } from '../support/inputRequests.ts'
+import { deferred } from '../fixtures/workItem.ts'
+import { answered, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
-import { answer, radios } from '../support/radioAnswers.ts'
+import { answer, checkedLabels, radios } from '../support/radioAnswers.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
+  answerInputRequest: vi.fn(),
   declineInputRequest: vi.fn(),
+  fetchInputRequest: vi.fn(),
   fetchInputRequests: vi.fn(),
 }))
 type Wrapper = ReturnType<typeof mount>
@@ -73,6 +78,65 @@ afterEach(async () => {
 // dropped focus to the page under the dialog, where Escape no longer reached it,
 // and its sentence promised a kept draft whether or not anything was typed.
 describe('a question that could not be read or sent', () => {
+  it('still counts the pending question after Check status and the next poll', async () => {
+    const entry = requestEntry()
+    vi.mocked(answerInputRequest)
+      .mockRejectedValueOnce(new InputRequestError('unknown', 503))
+      .mockResolvedValueOnce(answered(entry))
+    vi.mocked(fetchInputRequest).mockResolvedValue(entry)
+    const inbox = hub()
+    await flushPromises()
+    const count = () => inbox.emitted('count')?.at(-1)
+    expect(count()).toEqual([{ value: 1, incomplete: false }])
+    await answer(inbox, 'Yes')
+    await button(inbox, 'Send').trigger('click')
+    await flushPromises()
+    await button(inbox, 'Check status').trigger('click')
+    await flushPromises()
+    expect(count()).toEqual([{ value: 1, incomplete: false }])
+    await vi.advanceTimersByTimeAsync(30_000)
+    await flushPromises()
+    expect(inbox.text()).toContain('Waiting for an answer: 1')
+    expect(checkedLabels(inbox)).toEqual(['Yes'])
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([]))
+    await button(inbox, 'Send').trigger('click')
+    await flushPromises()
+    expect(count()).toEqual([{ value: 0, incomplete: false }])
+    expect(inbox.text()).toContain('You answered')
+  })
+
+  it('counts a retained draft again once the pending question returns to the list', async () => {
+    vi.mocked(fetchInputRequest).mockResolvedValue(requestEntry())
+    const inbox = hub()
+    await flushPromises()
+    await answer(inbox, 'Yes')
+    vi.mocked(fetchInputRequests).mockResolvedValueOnce(requestList([]))
+    await vi.advanceTimersByTimeAsync(30_000)
+    await flushPromises()
+    expect(inbox.emitted('count')?.at(-1)).toEqual([{ value: 0, incomplete: false }])
+    await vi.advanceTimersByTimeAsync(30_000)
+    await flushPromises()
+    expect(inbox.emitted('count')?.at(-1)).toEqual([{ value: 1, incomplete: false }])
+    expect(checkedLabels(inbox)).toEqual(['Yes'])
+  })
+
+  it('keeps the answer received from a poll while Check status was still reading', async () => {
+    const stale = deferred<ReturnType<typeof requestEntry>>()
+    vi.mocked(declineInputRequest).mockRejectedValueOnce(new InputRequestError('unknown', 503))
+    vi.mocked(fetchInputRequest).mockReturnValueOnce(stale.promise)
+    const wrapper = card()
+    await button(wrapper, "Don't answer").trigger('click')
+    await button(wrapper, "Don't answer").trigger('click')
+    await flushPromises()
+    await button(wrapper, 'Check status').trigger('click')
+    expect(fetchInputRequest).toHaveBeenCalledOnce()
+    await wrapper.setProps({ entry: answered(requestEntry()) })
+    expect(wrapper.text()).toContain('You answered')
+    stale.resolve(requestEntry())
+    await flushPromises()
+    expect(wrapper.text()).toContain('You answered')
+  })
+
   it('says drafts are kept only when one exists, and takes focus to the failure it reports', async () => {
     const wrapper = hub()
     await flushPromises()

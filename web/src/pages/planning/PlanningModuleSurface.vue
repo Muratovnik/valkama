@@ -493,6 +493,7 @@ const { model: shownModel, place: placeItem } = usePlanningMoves({
   model,
   notice: (message) => emit('notice', message),
   reload: loadPlanning,
+  space: viewPlace,
   unwritable: () => (writable.value ? null : t('platform.coreWrites.primaryOwnerRequired')),
 })
 

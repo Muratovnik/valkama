@@ -346,6 +346,8 @@ export function useRequestWrites(host: {
         await fail('mutationError', false, right)
         return
       }
+      // A poll may have confirmed an answer while Check status was still in flight.
+      if (result.request.revision < local.value.request.revision) return
       local.value = result
       error.value = ''
       requiresRefresh.value = false
