@@ -303,7 +303,11 @@ for (const setup of conversations.flatMap((labels) =>
     page.on('popup', (popup) => popups.push(popup))
     await link.press('Enter')
     await expect(panel).toBeVisible()
-    const adjacent = panel.getByRole('region', { name: workItemRef.reference, exact: true })
+    // While its title loads the card also has the reference as its accessible name.
+    // Follow the pane that stays named by that reference through loading and close.
+    const adjacent = panel
+      .getByRole('region', { name: workItemRef.reference, exact: true })
+      .and(panel.locator('[data-overlay-pane]'))
     await expect(adjacent).toBeVisible()
     await expect(adjacent.getByRole('tab', { name: setup.agents })).toBeVisible()
     await page.keyboard.press('Escape')

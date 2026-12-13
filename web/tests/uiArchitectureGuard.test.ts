@@ -74,10 +74,12 @@ function cycle(source: string) {
 
 test('static side effects and re-exports close a cycle, erased imports do not', () => {
   assert.match(cycle("import '@/shared/lib/b.ts'").join(' '), /import cycle/u)
-  assert.match(cycle("export * from './b'").join(' '), /import cycle/u)
-  assert.deepEqual(cycle("import type { B } from './b'"), [])
-  assert.deepEqual(cycle("export type { B } from './b'"), [])
-  assert.deepEqual(cycle("type B = import('./b').B"), [])
+  // This relative path belongs to the in-memory pair, not the test module.
+  const neighbor = './b'
+  assert.match(cycle(`export * from '${neighbor}'`).join(' '), /import cycle/u)
+  assert.deepEqual(cycle(`import type { B } from '${neighbor}'`), [])
+  assert.deepEqual(cycle(`export type { B } from '${neighbor}'`), [])
+  assert.deepEqual(cycle(`type B = import('${neighbor}').B`), [])
 })
 
 test('a slice may not import a sibling slice of its own layer', () => {
