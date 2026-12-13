@@ -20,6 +20,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 
 from ..hooks import receipts
 from ..projects import project_registry
@@ -338,8 +339,7 @@ def closing(
     for an item closed before a close ended its claim, or else the holder the
     newest release since its latest transition names: the one the close itself
     wrote, or the separate release that used to follow it. No such release, or
-    no transition, means it closed unheld. A read of many items asks `closings`
-    once instead.
+    no transition, means it closed unheld. A page asks `_closings` once instead.
     """
 
     if not terminal:
@@ -347,21 +347,82 @@ def closing(
     return _closings(conn, [row])[str(row["work_item_id"])]
 
 
-def triage_stacks(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> dict[str, dict]:
-    """`triage_stack` for every item among `rows` that waits in the triage stack, by item id.
+@dataclass(frozen=True)
+class _Page:
+    """Facts shared by the brief records of a single list or search page."""
 
-    One statement finds the triage states and one reads the stack (`triage.field`), and
-    only when a row stands in one of them, so a store an earlier build wrote, which
-    has no triage, is read as it is. `present` reads an absent item as one without the
-    field.
+    tree: item_tree.Tree
+    read_space: str | None
+    states: Mapping[str, sqlite3.Row]
+    comments: Mapping[str, int]
+    closed: Mapping[str, tuple[str | None, str | None]]
+    lapsed: Mapping[str, dict]
+    projects: Mapping[str, list[dict]]
+    stack: Mapping[str, dict]
+
+
+def briefs(
+    conn: sqlite3.Connection,
+    rows: Sequence[sqlite3.Row],
+    *,
+    tree: item_tree.Tree,
+    read_space: str | None = None,
+    stack: Mapping[str, dict] | None = None,
+    search: bool = False,
+) -> list[dict]:
+    """Show the rows in order. Only rows on this page need counts and history.
+
+    Each row carries its own space_key. The tree and queue positions cover whole
+    spaces even when the page begins part way through one. Search can also read
+    an attached store that predates execution events.
     """
-
-    standing = {
-        str(state[0])
-        for state in conn.execute("SELECT state_id FROM workflow_states WHERE category = 'triage'")
+    if not rows:
+        return []
+    state_ids = {str(row["state_id"]) for row in rows}
+    by_state = {
+        str(state["state_id"]): state
+        for state in conn.execute(
+            "SELECT * FROM workflow_states WHERE state_id IN (SELECT value FROM json_each(?))",
+            (json.dumps(sorted(state_ids)),),
+        )
     }
-    waiting = [str(row["work_item_id"]) for row in rows if str(row["state_id"]) in standing]
-    return dict(triage.field(conn, waiting)) if waiting else {}
+    if len(by_state) != len(state_ids):
+        raise model.PlanningError("workflow state does not exist")
+    identities = []
+    finished = []
+    unheld = []
+    waiting = []
+    for row in rows:
+        identity = str(row["work_item_id"])
+        identities.append(identity)
+        state = by_state[str(row["state_id"])]
+        if state["is_terminal"]:
+            finished.append(row)
+        elif not row["claim_ref"]:
+            unheld.append(identity)
+        if state["category"] == "triage":
+            waiting.append(identity)
+    counts = dict(
+        conn.execute(
+            "SELECT work_item_id, COUNT(*) FROM work_item_comments"
+            " WHERE work_item_id IN (SELECT value FROM json_each(?)) GROUP BY work_item_id",
+            (json.dumps(identities),),
+        )
+    )
+    if stack is None:
+        stack = dict(triage.field(conn, waiting)) if waiting else {}
+    page = _Page(
+        tree=tree,
+        read_space=read_space,
+        states=by_state,
+        comments=counts,
+        closed=_closings(conn, finished) if finished else {},
+        lapsed=_lapsed(conn, unheld, allow_missing_events=search),
+        projects=item_projects.of_items(conn, rows),
+        stack=stack,
+    )
+    settings = participation.load(conn)
+    return [present(conn, row, page=page, settings=settings) for row in rows]
 
 
 def closings(
@@ -400,7 +461,7 @@ def _closings(
 
 #: The newest release an expiry wrote on each item since its last claim. The event's
 #: call is Valkama's own, under the expiry's tool, so a caller's release never reads
-#: as one; the ids travel as one JSON array, as in `closings`.
+#: as one; the ids travel as one JSON array, as in `_closings`.
 _LAPSED = (
     "SELECT e.work_item_id, e.detail, e.created_at FROM work_item_events e"
     " JOIN execution_events c ON c.id = e.call_id"
@@ -436,41 +497,29 @@ def lapsed_claims(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> dict
     )
 
 
-def _lapsed(conn: sqlite3.Connection, unheld: list[str]) -> dict[str, dict]:
-    """The lapsed claims of `unheld`, open items nobody holds, in one statement.
+def _lapsed(
+    conn: sqlite3.Connection, unheld: list[str], *, allow_missing_events: bool = False
+) -> dict[str, dict]:
+    """The lapsed claims of open items nobody holds, in one statement.
 
-    It asks the schema this build knows, so a store without `execution_events`
-    fails the read: a list or a board is a whole-store read (`whole_store_read`),
-    and such a store answers it with `StoreSchemaError`.
+    An attached store can predate execution events. A search or a single brief
+    still reads it. A whole-store read requires that table.
     """
 
     found: dict[str, dict] = {}
     if not unheld:
         return found
-    released = conn.execute(_LAPSED, (json.dumps(unheld), leases.EXPIRY_TOOL)).fetchall()
+    try:
+        released = conn.execute(_LAPSED, (json.dumps(unheld), leases.EXPIRY_TOOL)).fetchall()
+    except sqlite3.OperationalError as error:
+        if not allow_missing_events or not str(error).startswith("no such table: execution_events"):
+            raise
+        return found
     for identity, detail, at in released:
         expiry = leases.expiry_of(str(detail))
         if expiry is not None:
             found[str(identity)] = {"holder": expiry[1], "reason": expiry[0], "at": at}
     return found
-
-
-def _lapsed_of_one(conn: sqlite3.Connection, identity: str) -> dict | None:
-    """The lapsed claim of one open item nobody holds, for a record read on its own.
-
-    A brief record needs no later column, so it is read from an attached store an
-    earlier build wrote, before calls were recorded: such a store has no
-    `execution_events`, and none of its items has a lapsed claim. It is asked
-    directly rather than probed first. Only this one-item read forgives the
-    missing table; the batch `lapsed_claims` of a list or a board does not.
-    """
-
-    try:
-        return _lapsed(conn, [identity]).get(identity)
-    except sqlite3.OperationalError as error:
-        if not str(error).startswith("no such table: execution_events"):
-            raise
-        return None
 
 
 #: How much of a thread's newest reply its root carries; `thread` reads it whole.
@@ -895,13 +944,8 @@ def present(
     thread: int | None = None,
     unresolved: bool = False,
     events: int | None = None,
-    closed: Mapping[str, tuple[str | None, str | None]] | None = None,
-    lapsed: Mapping[str, dict] | None = None,
-    tree: item_tree.Tree | None = None,
-    projects: Mapping[str, list[dict]] | None = None,
-    read_space: str | None = None,
+    page: _Page | None = None,
     settings: participation.Settings | None = None,
-    stack: Mapping[str, dict] | None = None,
 ) -> dict:
     """One item: a brief record, or the full one with its history.
 
@@ -915,41 +959,24 @@ def present(
     of its comments, and `unresolved` one page of the roots without the resolved
     mark, carrying the same and `truncated`, the next page after `comments_after`.
     None given is the whole history, which is what every write answers with and
-    what a screen draws from. `closed` is what `closings` loaded for a read of
-    many items, and `lapsed` what `lapsed_claims` did; absent, the item asks
-    itself. `tree` is what such a read
-    loaded of its spaces (`item_tree.of_spaces`); absent, the item loads what is
-    under it. `projects` is what `item_projects.of_items` read for such a read in
-    one walk; absent, the item reads its own. `read_space` is the space, by id, a
-    read of one space is of, which `withheld` asks another space's item by
-    (`queue.withheld`). `settings` is the participation setting as such a read, or
-    the write that answers, loaded it once (`participation.load`); absent, an item
-    somebody holds loads it, since its lease is read by it. `stack` is what
-    `triage_stacks` read for such a read; absent, an item in triage reads its own.
+    what a screen draws from. A list or search supplies the facts loaded by
+    `briefs` for the whole page. A write can pass the participation settings
+    it already read, so its answer uses the same lease rules.
 
     `state` is what `states.public_state` makes of the item's state: null for an
     accepted open container, which says what it derives as `container_state`
     instead. `open` says whether work on it is over, whatever its kind.
     """
 
-    record, lease = _record(
-        conn,
-        row,
-        full=full,
-        closed=closed,
-        lapsed=lapsed,
-        tree=tree,
-        projects=projects,
-        read_space=read_space,
-        settings=settings,
-        stack=stack,
-    )
+    record, lease = _record(conn, row, full=full, page=page, settings=settings)
     identity = str(row["work_item_id"])
     if not full:
         # A count, under its own name. Calling it `comments` in the brief and
         # `comments` in the full record made one key mean two shapes, which a
         # strict reader cannot describe.
-        record["comment_count"] = comment_count(conn, row)
+        record["comment_count"] = (
+            comment_count(conn, row) if page is None else page.comments.get(identity, 0)
+        )
         return record
     record["claim"] = lease.as_dict() if lease is not None else None
     _put_verification(conn, row, record)
@@ -1071,13 +1098,8 @@ def _record(
     row: sqlite3.Row,
     *,
     full: bool,
-    closed: Mapping[str, tuple[str | None, str | None]] | None = None,
-    lapsed: Mapping[str, dict] | None = None,
-    tree: item_tree.Tree | None = None,
-    projects: Mapping[str, list[dict]] | None = None,
-    read_space: str | None = None,
+    page: _Page | None = None,
     settings: participation.Settings | None = None,
-    stack: Mapping[str, dict] | None = None,
 ) -> tuple[dict, leases.Lease | None]:
     """What the brief record, the full one and the card share, and the lease it read.
 
@@ -1087,12 +1109,13 @@ def _record(
     the card do; a brief record takes its state alone.
     """
 
-    state = state_by_id(conn, str(row["state_id"]))
+    state_id = str(row["state_id"])
+    state = state_by_id(conn, state_id) if page is None else page.states[state_id]
     shown = states.public_state(state)
     # Only an item that waits in the triage stack carries the field.
     identity = str(row["work_item_id"])
-    if stack is not None:
-        waiting = stack.get(identity)
+    if page is not None:
+        waiting = page.stack.get(identity)
     elif state["category"] == "triage":
         waiting = triage.field(conn, [identity], str(row["planning_space_id"])).get(identity)
     else:
@@ -1100,7 +1123,11 @@ def _record(
     record = {
         "work_item_id": row["work_item_id"],
         "planning_space_id": row["planning_space_id"],
-        "reference": reference(conn, row),
+        "reference": (
+            reference(conn, row)
+            if page is None
+            else model.human_id(str(row["space_key"]), int(row["number"]))
+        ),
         "number": int(row["number"]),
         "title": row["title"],
         "kind": model.outward_kind(row["kind"], row["parent_id"]),
@@ -1117,9 +1144,7 @@ def _record(
         "parent_id": row["parent_id"],
         "labels": model.labels(loads(row["labels"])),
         "projects": (
-            item_projects.of_item(conn, row)
-            if projects is None
-            else projects.get(str(row["work_item_id"]), [])
+            item_projects.of_item(conn, row) if page is None else page.projects.get(identity, [])
         ),
         "source": row["source"],
         "checklist": [
@@ -1136,10 +1161,10 @@ def _record(
     # A read of many items hands over every closing it loaded at once.
     record["closed_at"], record["last_claim_ref"] = (
         closing(conn, row, bool(state["is_terminal"]))
-        if closed is None
-        else closed.get(identity, (None, None))
+        if page is None
+        else page.closed.get(identity, (None, None))
     )
-    facts = tree if tree is not None else item_tree.of_item(conn, row, str(state["category"]))
+    facts = page.tree if page is not None else item_tree.of_item(conn, row, str(state["category"]))
     # Read, never written: a stale lease stays on the record until a write
     # meets it, and the state says so rather than hiding it. An open question
     # to the owner stops its count; the tree has read the questions already.
@@ -1170,15 +1195,19 @@ def _record(
         record["cancelled_blockers"] = cancelled_blockers
     # The take-next queue's own rule (`queue.withheld`): the queue gives exactly
     # what reads workable, and the codes say why anything else is not given.
-    record["withheld"] = queue.withheld(conn, row, facts, settings=snapshot, read_space=read_space)
+    record["withheld"] = queue.withheld(
+        conn, row, facts, settings=snapshot, read_space=page.read_space if page else None
+    )
     record["workable"] = not record["withheld"]
-    if lapsed is not None:
-        record["lapsed_claim"] = lapsed.get(identity)
+    if page is not None:
+        record["lapsed_claim"] = page.lapsed.get(identity)
     else:
         # Asked only of open work nobody holds, the one kind that can have it: the
         # state is read already, and a brief read's statement count is bounded.
         unheld = not row["claim_ref"] and not state["is_terminal"]
-        record["lapsed_claim"] = _lapsed_of_one(conn, identity) if unheld else None
+        record["lapsed_claim"] = (
+            _lapsed(conn, [identity], allow_missing_events=True).get(identity) if unheld else None
+        )
     return record, lease
 
 

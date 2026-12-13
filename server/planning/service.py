@@ -343,39 +343,22 @@ def list_work_items(
     if seen is None:
         rows.sort(key=lambda row: queue.list_key(row, tree))
     rows = rows[start:] if limit is None else rows[start : start + max(1, int(limit))]
-    if stack is None:
-        stack = read_model.triage_stacks(conn, rows)
+
     # A row's place in its space's queue: one count of the queue of each space read.
     places = queue.places(
         queue.of_spaces(conn, {str(row["planning_space_id"]) for row in rows}, tree)
     )
-    closed = read_model.closings(conn, rows)
-    lapsed = read_model.lapsed_claims(conn, rows)
-    projects = item_projects.of_items(conn, rows)
-    # A read of one space asks another space's item of that space's queue, which
-    # never gives it: its record says `outside_space`, and it has no place there.
-    read_space = space_id if marked else None
-    settings = participation.load(conn)
-    found = []
-    for row in rows:
-        record = read_model.present(
-            conn,
-            row,
-            closed=closed,
-            lapsed=lapsed,
-            tree=tree,
-            projects=projects,
-            read_space=read_space,
-            settings=settings,
-            stack=stack,
-        )
+    # Another space's item has no place in this space's queue.
+    found = read_model.briefs(
+        conn, rows, tree=tree, read_space=space_id if marked else None, stack=stack
+    )
+    for row, record in zip(rows, found, strict=True):
         outside = marked and str(row["planning_space_id"]) != space_id
         record["queue_order"] = None if outside else places.get(str(row["work_item_id"]))
         if marked:
             record["other_space"] = (
                 {"key": row["space_key"], "name": row["space_name"]} if outside else None
             )
-        found.append(record)
     return found
 
 
@@ -389,10 +372,25 @@ def _label(label: object) -> str:
     return model.text_field(label, "label", limit=model.MAX_LABEL_LENGTH)
 
 
-def _page_tree(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> item_tree.Tree:
-    """What every container of a page derives, read for the spaces it touches in one pass."""
+@read_model.whole_store_read()
+def ordered_item_ids(conn: sqlite3.Connection, space_id: str) -> list[str]:
+    """Every id owned by one space, in list order, for readers that need full records.
 
-    return item_tree.of_spaces(conn, {str(row["planning_space_id"]) for row in rows})
+    Load the sort keys and tree once. No other space contributes a row and no
+    brief record is built just to retrieve its id.
+    """
+    rows = conn.execute(
+        "SELECT i.work_item_id, i.parent_id, i.priority, i.created_at, i.number,"
+        " s.position AS state_position, p.key AS space_key"
+        " FROM work_items i"
+        " JOIN workflow_states s ON s.state_id = i.state_id"
+        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+        " WHERE i.planning_space_id = ?",
+        (space_id,),
+    ).fetchall()
+    tree = item_tree.of_spaces(conn, [space_id])
+    rows.sort(key=lambda row: queue.list_key(row, tree))
+    return [str(row["work_item_id"]) for row in rows]
 
 
 def list_work_items_page(
@@ -630,25 +628,18 @@ def _presented(
     rows: Sequence[sqlite3.Row],
     why: Callable[[sqlite3.Row], dict[str, object]] | None = None,
     *,
-    finder: tuple[str, list[str]] | None = None,
+    finder: tuple[str, list[str] | None] | None = None,
 ) -> list[dict]:
     """The items a search found as a list shows them, each with what `why` says of it,
     such as the lines that hold the words (`words.hits`)."""
 
-    tree = _page_tree(conn, rows)
-    projects = item_projects.of_items(conn, rows)
-    settings = participation.load(conn)
-    stack = read_model.triage_stacks(conn, rows)
-    items = []
-    for row in rows:
-        item = read_model.present(
-            conn, row, tree=tree, projects=projects, settings=settings, stack=stack
-        )
+    tree = item_tree.of_spaces(conn, {str(row["planning_space_id"]) for row in rows})
+    items = read_model.briefs(conn, rows, tree=tree, search=True)
+    for row, item in zip(rows, items, strict=True):
         if finder is not None:
             item.update(words.finder_detail(conn, row, item, *finder))
         elif why is not None:
             item.update(why(row))
-        items.append(item)
     return items
 
 
@@ -694,7 +685,7 @@ def _phrase_rows(
         clauses.append("i.work_item_id IN (SELECT value FROM json_each(?))")
         parameters.append(json.dumps(among))
     query = with_clauses(
-        "SELECT i.*, ("
+        "SELECT i.*, p.key AS space_key, ("
         "  SELECT CASE WHEN m.report != '' THEN m.report ELSE m.body END"
         "  FROM work_item_comments m"
         "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? ESCAPE '!' OR m.report LIKE ? ESCAPE '!')"
@@ -717,32 +708,25 @@ def _phrase_rows(
     query += " ORDER BY " + order + " LIMIT ? OFFSET ?"
     rows = conn.execute(query, (*parameters, limit, offset)).fetchall()
 
-    def present(shown: Sequence[sqlite3.Row]) -> list[dict]:
-        found = []
-        tree = _page_tree(conn, shown)
-        projects = item_projects.of_items(conn, shown)
-        settings = participation.load(conn)
-        stack = read_model.triage_stacks(conn, shown)
-        for row in shown:
-            item = read_model.present(
-                conn, row, tree=tree, projects=projects, settings=settings, stack=stack
-            )
-            if finder:
-                item.update(words.finder_detail(conn, row, item, text, None))
-                found.append(item)
-                continue
-            comment_hit = row["comment_hit"] or decisions.get(str(row["work_item_id"]))
-            if comment_hit:
-                item["comment_hit"] = words.excerpt(comment_hit, words.stems(text))
-            question = questions.get(str(row["work_item_id"]))
-            if question:
-                item["question_hit"] = words.excerpt(question, words.stems(text))
-            if text.lower() in str(row["summary"] or "").lower():
-                item["summary_hit"] = True
-            found.append(item)
-        return found
+    if finder:
+        return rows, lambda shown: _presented(conn, shown, finder=(text, None))
 
-    return rows, present
+    stems = words.stems(text)
+
+    def hits(row: sqlite3.Row) -> dict[str, object]:
+        answer: dict[str, object] = {}
+        identity = str(row["work_item_id"])
+        comment = row["comment_hit"] or decisions.get(identity)
+        if comment:
+            answer["comment_hit"] = words.excerpt(comment, stems)
+        question = questions.get(identity)
+        if question:
+            answer["question_hit"] = words.excerpt(question, stems)
+        if text.lower() in str(row["summary"] or "").lower():
+            answer["summary_hit"] = True
+        return answer
+
+    return rows, lambda shown: _presented(conn, shown, hits)
 
 
 def search_work_items_page(

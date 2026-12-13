@@ -101,9 +101,8 @@ def _planning(conn: sqlite3.Connection, chosen: tuple[str, ...] | None) -> dict:
     from raw rows would be a second description of a work item that drifts from
     the first.
 
-    One read transaction holds the whole section, so the count a space is
-    checked against and the pages that must add up to it see the same store
-    even while agents keep writing.
+    One read transaction holds the whole section. A space's count, ordered
+    ids and full records see the same store even while agents keep writing.
     """
 
     began = not conn.in_transaction
@@ -134,24 +133,11 @@ def _planning(conn: sqlite3.Connection, chosen: tuple[str, ...] | None) -> dict:
 def _every_item(conn: sqlite3.Connection, space: dict) -> list[str]:
     """The id of every item in one space, checked against the space's own count.
 
-    Read page by page until the service says nothing follows. The count comes
-    from a separate query, so a page that came back short, or one that repeated
-    an item, is caught here instead of in the file.
+    The count comes from a separate query, so a missing or repeated item stops
+    the export before anything is written.
     """
 
-    identities: list[str] = []
-    offset = 0
-    while True:
-        page = planning_service.list_work_items_page(
-            conn,
-            space=str(space["planning_space_id"]),
-            limit=planning_service.MAX_LIST_PAGE,
-            offset=offset,
-        )
-        identities.extend(str(item["work_item_id"]) for item in page["work_items"])
-        if page["next_offset"] is None:
-            break
-        offset = page["next_offset"]
+    identities = planning_service.ordered_item_ids(conn, str(space["planning_space_id"]))
     expected = space["work_items"]
     if len(identities) != expected or len(set(identities)) != expected:
         raise ExportIncompleteError(

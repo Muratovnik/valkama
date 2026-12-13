@@ -106,9 +106,21 @@ def _safe_state(inventory: Path, target: Path) -> None:
 
 
 @contextmanager
+def binding_guard(target: Path) -> Iterator[None]:
+    """Keep a space and its bindings together from lookup through commit or undo.
+
+    Commands changing membership and the space window take this before reading
+    either side. The shorter publication lock stays available to unrelated edits.
+    """
+    with _lock(target.with_name(f"{target.name}.bindings")):
+        yield
+
+
+@contextmanager
 def _lock(target: Path) -> Iterator[None]:
-    target.parent.mkdir(parents=True, exist_ok=True)
     lock_path = target.with_name(f".{target.name}.lock")
+    _safe_path(lock_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a+b") as handle:
         handle.seek(0, os.SEEK_END)
         if handle.tell() == 0:
@@ -887,7 +899,9 @@ def _planned(
             raise RegistryOwnerError(
                 "projection exists without inventory; import it before updating"
             )
-        if not any(isinstance(change, Add) for change in changes):
+        # A rekey before the first registration moves no bindings.
+        rekey_only = changes and all(isinstance(change, Rekey) for change in changes)
+        if not rekey_only and not any(isinstance(change, Add) for change in changes):
             raise RegistryOwnerError(f"project inventory is missing: {inventory}")
         projects: list[dict[str, Any]] = []
     else:
@@ -951,6 +965,8 @@ def update_with_undo(
         before_target = _read(target)
         found = [] if before_inventory is None else parse_inventory(before_inventory)
         projects, first = _planned(before_inventory, before_target, inventory, changes)
+        if before_inventory is None and not projects:
+            return None
         written = _publish(
             inventory,
             target,

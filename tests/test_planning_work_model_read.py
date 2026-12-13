@@ -23,6 +23,7 @@ from unittest import mock
 
 from server import store
 from server.planning import chain, item_tree, model, service, views, words
+from tests.planning_fixtures import bulk_items
 from tests.planning_tree import Tree
 
 
@@ -386,13 +387,79 @@ class ServiceStateRowTests(ReadCase):
 
 
 class OnePassTests(ReadCase):
+    def test_a_container_keeps_its_first_start_only_for_the_tree_that_saw_it(self) -> None:
+        self.goal()
+        self.stage()
+        self.tree.add("a", state="ready", parent="S")
+        self.tree.add("b", state="ready", parent="G")
+        goal, stage = self.tree.ids["G"], self.tree.ids["S"]
+        before = item_tree.of_spaces(self.conn, [self.tree.space_id])
+        self.assertEqual("not_started", before.container_state(goal))
+        self.assertIsNone(before.started_at(goal))
+        self.tree.move("b", "dev", started=True)
+        after = item_tree.of_spaces(self.conn, [self.tree.space_id])
+        self.assertEqual("in_progress", after.container_state(goal))
+        self.assertEqual(self.record("b")["started_at"], after.started_at(goal))
+        self.assertEqual("not_started", after.container_state(stage))
+        self.assertIsNone(before.started_at(goal))
+        self.assertEqual("not_started", before.container_state(goal))
+
+    def test_a_graph_has_no_recursion_limit_on_a_chain_of_open_blockers(self) -> None:
+        count = 1200
+        bulk_items(self.conn, self.tree.key, count)
+        self.conn.execute(
+            "UPDATE work_items SET state_id = ?, acceptance = ?",
+            (self.tree.states["ready"], model.NAMED_BASIS),
+        )
+        self.conn.execute(
+            "INSERT INTO work_item_links(from_id, to_id, kind)"
+            " SELECT a.work_item_id, b.work_item_id, 'blocks'"
+            " FROM work_items a JOIN work_items b ON a.number = b.number + 1"
+        )
+        graph = views.graph_payload(self.conn, space=self.tree.key)
+        self.assertEqual(list(reversed(range(count))), [n["depth"] for n in graph["nodes"]])
+        self.assertEqual(
+            [f"{self.tree.key}-{count}"],
+            [node["reference"] for node in graph["nodes"] if node["workable"]],
+        )
+
+    def test_each_search_page_counts_comments_including_replies_without_per_item_reads(
+        self,
+    ) -> None:
+        self.tree.add("a", state="ready")
+        self.tree.add("b", state="ready")
+        reference = self.tree.refs["a"]
+        root = service.comment_work_item(self.conn, reference, "First")["comment_id"]
+        service.comment_work_item(self.conn, reference, "Second", reply_to=root)
+        self.conn.commit()
+
+        def read(exact: bool, limit: int) -> tuple[dict[str, int], int]:
+            statements: list[str] = []
+            self.conn.set_trace_callback(statements.append)
+            try:
+                items = service.search_work_items(
+                    self.conn, "item", exact=exact, finder=True, limit=limit
+                )
+            finally:
+                self.conn.set_trace_callback(None)
+            return {item["reference"]: item["comment_count"] for item in items}, len(statements)
+
+        for exact in (False, True):
+            with self.subTest(exact=exact):
+                # Warm the connection before comparing page sizes (FTS loads on first use).
+                read(exact, 1)
+                one, cost = read(exact, 1)
+                both, total = read(exact, 2)
+                self.assertEqual(1, len(one))
+                self.assertEqual({reference: 2, self.tree.refs["b"]: 0}, both)
+                self.assertEqual(cost, total)
+
     def test_a_board_derives_every_container_at_a_cost_that_does_not_grow_with_them(
         self,
     ) -> None:
         """The list a board reads derives its containers from its spaces in one pass.
 
-        Each item costs the board the statements of its own record; the containers
-        cost one read of the space's tree, however many there are and however deep.
+        The board reads comments, states and the tree once for the unclaimed items.
         A board with work in triage reads its stack once, so every board measured
         here holds a finding from the start.
         """
@@ -427,9 +494,10 @@ class OnePassTests(ReadCase):
             self.tree.add(f"S{index}", kind="stage", state="container", parent=f"G{index}")
         self.conn.commit()
         goals_items, with_goals = board_statements(42)
-        per_item = (with_tasks - few) / (tasks_items - few_items)
-        # A container costs a reader no more than a task does: its tree is read once.
-        self.assertEqual(per_item * (goals_items - tasks_items), with_goals - with_tasks)
+        self.assertEqual(few_items + 20, tasks_items)
+        self.assertEqual(tasks_items + 40, goals_items)
+        self.assertEqual(few, with_tasks)
+        self.assertEqual(few, with_goals)
 
     def test_a_search_derives_every_container_of_its_page_from_one_tree(self) -> None:
         """Both ways a search reads, by words and as a phrase, read the page's tree once."""

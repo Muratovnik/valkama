@@ -138,6 +138,8 @@ class Tree:
     #: The open items that block each item, by reference.
     waits: Mapping[str, tuple[str, ...]]
     children: Mapping[str, tuple[str, ...]] = field(init=False)
+    _open_parents: frozenset[str] = field(init=False)
+    _first_starts: Mapping[str, str] = field(init=False)
     #: The cancelled items that block each item, by reference: a link that stands to
     #: work that will not be done.
     cancelled: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
@@ -153,12 +155,37 @@ class Tree:
 
     def __post_init__(self) -> None:
         children: dict[str, list[str]] = {}
+        open_parents: set[str] = set()
+        starts: list[tuple[str, str]] = []
         for identity, node in self.nodes.items():
-            if node.parent_id is not None:
-                children.setdefault(node.parent_id, []).append(identity)
+            parent = node.parent_id
+            if parent is None:
+                continue
+            children.setdefault(parent, []).append(identity)
+            if not node.closed:
+                open_parents.add(parent)
+            if node.started_at is not None:
+                starts.append((node.started_at, parent))
         object.__setattr__(
             self, "children", {parent: tuple(found) for parent, found in children.items()}
         )
+        object.__setattr__(self, "_open_parents", frozenset(open_parents))
+        object.__setattr__(self, "_first_starts", self._starts(starts))
+
+    def _starts(self, starts: list[tuple[str, str]]) -> dict[str, str]:
+        """The earliest start, even under a closed stage, reaches each ancestor once.
+
+        A climb stops where an earlier one already reached the rest of the chain.
+        This also ends a cycle in a damaged tree.
+        """
+        first: dict[str, str] = {}
+        starts.sort()
+        for at, parent in starts:
+            current: str | None = parent
+            while current is not None and current not in first and current in self.nodes:
+                first[current] = at
+                current = self.nodes[current].parent_id
+        return first
 
     def container_state(self, identity: str) -> str | None:
         """What an accepted open container derives; None for any other item."""
@@ -169,19 +196,16 @@ class Tree:
         children = self.children.get(identity, ())
         if not children and not node.lost_child:
             return "not_started"
-        if not self._open_under(identity):
+        if identity not in self._open_parents:
             return "awaiting_confirmation"
-        return "in_progress" if self._first_start(identity) is not None else "not_started"
+        return "in_progress" if identity in self._first_starts else "not_started"
 
     def confirmable(self, identity: str) -> bool:
         """Whether completing the item now confirms it: an accepted open container with
         nothing open under it, awaiting its confirmation or with nothing under it at all."""
 
         node = self.nodes.get(identity)
-        return node is not None and node.accepted_open and not self._open_under(identity)
-
-    def _open_under(self, identity: str) -> bool:
-        return any(not self.nodes[child].closed for child in self.children.get(identity, ()))
+        return node is not None and node.accepted_open and identity not in self._open_parents
 
     def started_at(self, identity: str) -> str | None:
         """When the item started: a task's own record, a container's earliest descendant's."""
@@ -189,7 +213,7 @@ class Tree:
         node = self.nodes.get(identity)
         if node is None:
             return None
-        return self._first_start(identity) if node.container else node.started_at
+        return self._first_starts.get(identity) if node.container else node.started_at
 
     def waits_for(self, identity: str) -> list[str]:
         """The open items that block this one, by reference; none for a closed item."""
@@ -246,22 +270,6 @@ class Tree:
         if self.waiting_cancel is None:
             raise LookupError("this tree was loaded without the cancels that wait")
         return identity in self.waiting_cancel
-
-    def _first_start(self, identity: str) -> str | None:
-        found: str | None = None
-        pending = list(self.children.get(identity, ()))
-        seen = set(pending)
-        while pending:
-            current = pending.pop()
-            started = self.nodes[current].started_at
-            if started is not None and (found is None or started < found):
-                found = started
-            for child in self.children.get(current, ()):
-                # A cycle is a damaged store; the rule still ends.
-                if child not in seen:
-                    seen.add(child)
-                    pending.append(child)
-        return found
 
 
 def _node(row: sqlite3.Row | tuple[object, ...]) -> _Node:

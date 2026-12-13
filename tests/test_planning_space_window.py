@@ -22,7 +22,7 @@ from unittest import mock
 from server import cli, http_surface, store
 from server.planning import api, calls, service
 from server.planning import space_window as window
-from server.projects import project_registry, registry_owner
+from server.projects import project_registry, registry_owner, space_binding
 from server.store_identity.metadata import read_store_metadata
 
 
@@ -271,6 +271,92 @@ class SpaceWindowTests(unittest.TestCase):
             ],
         )
         self.assertEqual({"status": "unchanged"}, answer["registry"])
+        self.assertEqual(before, self.registry_bytes())
+
+    def test_a_second_window_cannot_rekey_between_the_store_and_the_binding(self) -> None:
+        publish = window._registry_after_commit
+
+        def competing(changes: Any) -> dict:
+            self.assertEqual({"MAIN": "Main"}, self.spaces())
+            error = self.refused("registry", space=self.ref("MAIN"), name="Next", key="NEXT")
+            self.assertEqual("busy", error["reason"])
+            return publish(changes)
+
+        with mock.patch.object(window, "_registry_after_commit", competing):
+            self.save(name="Main", key="MAIN", projects=[{"project_id": "app", "default": True}])
+        self.assertEqual({"MAIN": "Main"}, self.spaces())
+        self.assertEqual(("MAIN", True), self.bindings()["app"])
+
+    def test_a_rollback_cannot_restore_the_old_key_while_the_window_commits(self) -> None:
+        self.create_main()
+
+        def commit(conn: sqlite3.Connection) -> None:
+            with self.assertRaisesRegex(SystemExit, "another writer holds"):
+                cli.main(["projects", "rollback"])
+            conn.commit()
+
+        with (
+            mock.patch.object(window, "_commit", commit),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.save(
+                space=self.ref("MAIN"),
+                name="Next",
+                key="NEXT",
+                projects=[{"project_id": "app", "default": True}],
+            )
+        self.assertEqual({"NEXT": "Next"}, self.spaces())
+        self.assertEqual(("NEXT", True), self.bindings()["app"])
+
+    def test_a_space_without_projects_changes_key_before_the_first_registration(self) -> None:
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.root / "empty")}):
+            self.save(name="Main", key="MAIN")
+            answer = self.save(space=self.ref("MAIN"), name="Next", key="NEXT")
+            self.assertEqual(self.ref("NEXT"), answer["space_ref"])
+            self.assertEqual({"status": "unchanged"}, answer["registry"])
+            self.assertFalse(registry_owner.inventory_path().exists())
+            self.assertFalse(registry_owner.projection_path().exists())
+        self.assertEqual({"NEXT": "Next"}, self.spaces())
+
+    def test_the_window_cannot_remove_a_space_while_the_command_binds_it(self) -> None:
+        self.save(name="Main", key="MAIN")
+        lookup = space_binding.of_space
+
+        def bind(conn: sqlite3.Connection, space: str) -> dict[str, str]:
+            reference = lookup(conn, space)
+            error = self.refused("registry", space=self.ref("MAIN"), remove=True)
+            self.assertEqual("busy", error["reason"])
+            return reference
+
+        with (
+            mock.patch.object(space_binding, "of_space", bind),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            cli.main(["projects", "bind", "app", "--space", "MAIN"])
+        self.assertEqual({"MAIN": "Main"}, self.spaces())
+        self.assertEqual(("MAIN", True), self.bindings()["app"])
+        self.save(space=self.ref("MAIN"), remove=True)
+        self.assertIsNone(self.bindings()["app"])
+
+    def test_a_command_cannot_bind_the_old_key_while_the_window_commits(self) -> None:
+        self.save(name="Main", key="MAIN")
+        before = self.registry_bytes()
+
+        keys = iter(("MAIN", "NEXT"))
+
+        def commit(conn: sqlite3.Connection) -> None:
+            key = next(keys)
+            with self.assertRaisesRegex(SystemExit, "another writer holds"):
+                cli.main(["projects", "bind", "app", "--space", key])
+            conn.commit()
+
+        with (
+            mock.patch.object(window, "_commit", commit),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.save(space=self.ref("MAIN"), name="Next", key="NEXT")
+            self.save(space=self.ref("NEXT"), remove=True)
+        self.assertEqual({}, self.spaces())
         self.assertEqual(before, self.registry_bytes())
 
     def test_the_key_changes_while_no_number_is_issued_and_its_projects_follow(self) -> None:

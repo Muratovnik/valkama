@@ -263,25 +263,20 @@ def _create_or_rename(
     default: str | None,
     new_projects: Sequence[Mapping[str, Any]],
 ) -> dict:
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        if edited is None:
-            space_id = store.create_space(conn, name=name, key=key)["planning_space_id"]
-        else:
-            space_id = str(edited["planning_space_id"])
-            store.rename_space(conn, space_id, name)
-        calls.call_id(conn, None)
-        space_key = read_model.space_row(conn, space_id)["key"]
-        projects = _registry_projects()
-        changes = [
-            *(registry_owner.Add(entry) for entry in new_projects),
-            *_composition(projects, space_binding.for_key(scope, space_key), members, default),
-        ]
-        _preview(changes)
-        conn.commit()
-    except BaseException:
-        conn.rollback()
-        raise
+    if edited is None:
+        space_id = store.create_space(conn, name=name, key=key)["planning_space_id"]
+    else:
+        space_id = str(edited["planning_space_id"])
+        store.rename_space(conn, space_id, name)
+    calls.call_id(conn, None)
+    space_key = read_model.space_row(conn, space_id)["key"]
+    projects = _registry_projects()
+    changes = [
+        *(registry_owner.Add(entry) for entry in new_projects),
+        *_composition(projects, space_binding.for_key(scope, space_key), members, default),
+    ]
+    _preview(changes)
+    conn.commit()
     return _answer(
         conn,
         scope,
@@ -308,35 +303,29 @@ def _registry_first(
     """Stage the store's change, write the registry, then commit; undo the registry on failure."""
 
     space_id = str(edited["planning_space_id"])
-    conn.execute("BEGIN IMMEDIATE")
+    stage(space_id)
+    calls.call_id(conn, None)
+    changes = changes_for(_registry_projects())
     try:
-        stage(space_id)
-        calls.call_id(conn, None)
-        changes = changes_for(_registry_projects())
-        try:
-            undo = _write(changes)
-        except registry_owner.RegistryOwnerError as error:
-            raise SpaceWindowError(409, "registry", str(error), reason=error.code) from error
-        try:
-            _commit(conn)
-        except sqlite3.Error as error:
-            if undo is not None:
-                try:
-                    registry_owner.update(*_registry(), [undo])
-                except registry_owner.RegistryOwnerError as refused:
-                    raise SpaceWindowError(
-                        500,
-                        "registry_diverged",
-                        f"the store refused the change ({error}) and the registry could not"
-                        f" be put back ({refused}): run valkama projects check",
-                    ) from error
-            raise SpaceWindowError(
-                500, "store_refused", f"the store refused the change: {error}"
-            ) from error
-    except BaseException:
-        if conn.in_transaction:
-            conn.rollback()
-        raise
+        undo = _write(changes)
+    except registry_owner.RegistryOwnerError as error:
+        raise SpaceWindowError(409, "registry", str(error), reason=error.code) from error
+    try:
+        _commit(conn)
+    except sqlite3.Error as error:
+        if undo is not None:
+            try:
+                registry_owner.update(*_registry(), [undo])
+            except registry_owner.RegistryOwnerError as refused:
+                raise SpaceWindowError(
+                    500,
+                    "registry_diverged",
+                    f"the store refused the change ({error}) and the registry could not"
+                    f" be put back ({refused}): run valkama projects check",
+                ) from error
+        raise SpaceWindowError(
+            500, "store_refused", f"the store refused the change: {error}"
+        ) from error
     return _answer(
         conn,
         scope,
@@ -353,6 +342,18 @@ def save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         raise model.OwnerOnlyError("only the owner's interface edits a space here")
     if not isinstance(payload, Mapping) or not set(payload) <= _FIELDS:
         raise _invalid("the save takes space, name, key, projects, new_projects and remove")
+    with registry_owner.binding_guard(registry_owner.projection_path()):
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            return _save(conn, payload)
+        except BaseException:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+
+def _save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
+    # Resolve the caller's key under the same write lock that changes that space.
     scope = str(read_store_metadata(conn)["data_scope_id"])
     edited = _edited(conn, scope, payload.get("space"))
     remove = payload.get("remove", False)

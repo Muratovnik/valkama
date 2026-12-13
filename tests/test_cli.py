@@ -468,6 +468,27 @@ class RoutingTests(CliTestCase):
             self.invoke()
         started.assert_called_once_with()
 
+    def test_scoped_reader_takes_precedence_over_the_tunnel(self) -> None:
+        with (
+            mock.patch.object(cli, "mcp_main") as main,
+            mock.patch("server.mcp_surface.read_space_main") as read,
+        ):
+            self.invoke("mcp", "--via-tunnel", "--read-space", "MAIN")
+            read.assert_called_once_with("MAIN")
+            main.assert_not_called()
+            self.invoke("mcp", "--via-tunnel")
+            main.assert_called_once_with(via_tunnel=True)
+
+    def test_on_demand_propagates_origin_and_exit_status(self) -> None:
+        origin = "http://127.0.0.1:5173"
+        with (
+            mock.patch.object(cli.on_demand, "run", return_value=7) as run,
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            self.invoke("serve", "--on-demand", "--port", "9000", "--development-origin", origin)
+        run.assert_called_once_with(9000, development_origin=origin)
+        self.assertEqual(7, stopped.exception.code)
+
     def test_serve_passes_the_port_it_was_given(self) -> None:
         with mock.patch.object(cli, "serve_main") as served:
             self.invoke("serve", "--port", "9999")
