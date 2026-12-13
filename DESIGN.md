@@ -1388,7 +1388,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   hint and the section table's cell read «0 мин» — while the period's total, the value's figure
   over the span and the section's total count it. A total under the unit, the running minute or
   a whole day under a minute, uses the same short unit as the card, inspector and Volumes
-  (`<1 min` in English and `<1 мин` in Russian).
+  (`<1 min` in English and `<1 мин` in Russian). When the card compares two distinct
+  durations that would both read «<1 min», it gives both in seconds. The all-time
+  agent total in the detail panel keeps that same precision.
   `PeriodColumns` stands a column per day or hour, stacked by a few series. `SmallMultiples`
   draws one small chart of the span per leading value, all on one scale whose top is written
   once over them, each with its name and figure. In Spending the values for

@@ -93,15 +93,18 @@ test('an item nobody worked on has no line, no zeros and no room for one', async
   await expect(page.locator('.drawer .card-usage')).toBeHidden()
 })
 
-test('work under a minute uses the short unit in the card’s usage line', async ({ page }) => {
-  await installBackend(page)
-  await serveUsage(
-    page,
-    fulfil(richUsage({ elapsed_seconds: 20, agent_seconds: 50, quality: 'observed' })),
-  )
-  await page.goto(CARD)
-  await expect(line(page).locator('[data-fact="time"]')).toHaveText('Time spent <1\u{A0}min')
-})
+for (const [seconds, time, agents] of [
+  [20, '<1\u{A0}min', []],
+  [50, '20\u{A0}s', ['Agent time 50\u{A0}s']],
+] as const)
+  test(`20s elapsed and ${seconds}s of work keep distinct measures`, async ({ page }) => {
+    await installBackend(page)
+    const usage = richUsage({ elapsed_seconds: 20, agent_seconds: seconds, quality: 'observed' })
+    await serveUsage(page, fulfil(usage))
+    await page.goto(CARD)
+    await expect(line(page).locator('[data-fact="time"]')).toHaveText(`Time spent ${time}`)
+    await expect(line(page).locator('[data-fact="agents"]')).toHaveText([...agents])
+  })
 
 test('a failed read leaves the card working and says nothing on it', async ({ page }) => {
   await installBackend(page)
