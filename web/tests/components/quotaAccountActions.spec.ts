@@ -15,6 +15,7 @@ import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import QuotaAccountCard from '@/pages/analytics/components/QuotaAccount.vue'
 import { useAccountActions } from '@/pages/analytics/composables/useAccountActions.ts'
 import { providePageFilter } from '@/pages/analytics/composables/usePageFilter.ts'
 
@@ -160,6 +161,49 @@ describe('the menu at a quota account’s name', () => {
     expect(save).toHaveBeenCalledWith(ID, 'Night shift')
     expect([actions.draft.value, focused, renamed]).toEqual([null, ['menu'], ['renamed']])
   })
+
+  it.each(['en', 'ru'] as const)(
+    'leaves a newer, unsubmitted name editable in %s',
+    async (locale) => {
+      const store = useAccountNamesStore()
+      let release!: () => void
+      const pending = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const save = vi.spyOn(store, 'save').mockImplementation(async (id, name) => {
+        await pending
+        store.names = { [id]: name }
+      })
+      const card = mount(QuotaAccountCard, {
+        props: {
+          account: ACCOUNT,
+          freshFor: 60,
+          now: Date.UTC(2025, 0, 1),
+          poll: { on: false, only: [] },
+          section: 'quota_week',
+          shown: 'chart',
+          today: '2025-01-01',
+        },
+        global: { plugins: [analyticsI18n(locale)] },
+      })
+      await card.get('[data-account-head="name-it"]').trigger('click')
+      const field = () => card.get<HTMLInputElement>('[data-account-head="field"] input')
+      await field().setValue('Day')
+      await field().trigger('keydown', { key: 'Enter' })
+      expect(save).toHaveBeenCalledWith(ID, 'Day')
+      await field().setValue('Day shift')
+      release()
+      await flushPromises()
+      expect(store.names[ID]).toBe('Day')
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(field().element.value).toBe('Day shift')
+
+      await field().trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(store.names[ID]).toBe('Day shift')
+      expect(card.find('[data-account-head="field"]').exists()).toBe(false)
+    },
+  )
 
   it('saves a second submitted name without closing its editor on the first answer', async () => {
     let releaseFirst!: () => void

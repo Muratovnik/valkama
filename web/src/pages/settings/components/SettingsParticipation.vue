@@ -72,8 +72,8 @@ const { participation, panelState, load, change, failedLabels, failureOf } =
   useParticipation(scopeSpace)
 const spacePlace = useSpacePlace(() => props.space)
 
-function changeParticipation(edit: ParticipationEdit) {
-  if (!readOnly.value) change(edit)
+function changeParticipation(edit: ParticipationEdit, descriptionDraft?: string) {
+  if (!readOnly.value) change(edit, descriptionDraft)
 }
 
 function choosePlace(place: LaunchPlace) {

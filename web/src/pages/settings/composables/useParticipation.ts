@@ -22,9 +22,12 @@ import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 
 const PANEL_PAYLOAD = true as const
 
-type ScopeRecord = ReturnType<
-  typeof useStoredRecord<Participation, ParticipationRow, ParticipationChange>
->
+interface Submission {
+  change: ParticipationChange
+  descriptionDraft?: string
+}
+
+type ScopeRecord = ReturnType<typeof useStoredRecord<Participation, ParticipationRow, Submission>>
 
 /** Why a write did not hold: the server's words for a refusal, otherwise the product's. */
 export function useSettingFailureText() {
@@ -52,10 +55,10 @@ export function useParticipation(space: () => PlanningSpaceRef | null) {
   const records = new Map<string, ScopeRecord>()
 
   function scopeRecord(scope: PlanningSpaceRef | null): ScopeRecord {
-    return useStoredRecord<Participation, ParticipationRow, ParticipationChange>({
+    return useStoredRecord<Participation, ParticipationRow, Submission>({
       read: () => fetchParticipation(scope),
-      write: writeParticipation,
-      apply: applyParticipation,
+      write: ({ change }) => writeParticipation(change),
+      apply: (record, { change }) => applyParticipation(record, change),
       // A row's change takes its own place: a set, a value or a label is written alone.
       slotOf: (row) => row,
       failureText,
@@ -82,8 +85,8 @@ export function useParticipation(space: () => PlanningSpaceRef | null) {
   watch(stored, () => void stored.value.load(), { immediate: true })
 
   /** Write one change of the scope on show. */
-  function change(edit: ParticipationEdit) {
-    stored.value.put(rowOf(edit), { ...edit, space: space() })
+  function change(edit: ParticipationEdit, descriptionDraft?: string) {
+    stored.value.put(rowOf(edit), { change: { ...edit, space: space() }, descriptionDraft })
   }
 
   return {
@@ -92,7 +95,9 @@ export function useParticipation(space: () => PlanningSpaceRef | null) {
     load: () => stored.value.load(),
     change,
     failedLabels: computed(() =>
-      stored.value.failedChanges.value.filter((edit) => 'label' in edit),
+      stored.value.failedChanges.value.flatMap(({ change, descriptionDraft }) =>
+        'label' in change ? [{ ...change, descriptionDraft }] : [],
+      ),
     ),
     failureOf: (row: ParticipationRow) => stored.value.failureOf(row),
   }

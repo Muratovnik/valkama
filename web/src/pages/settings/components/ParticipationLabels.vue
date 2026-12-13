@@ -29,8 +29,10 @@ import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
+type LabelEdit = Extract<ParticipationEdit, { label: string }>
+
 const props = defineProps<{
-  failedLabels: readonly Extract<ParticipationEdit, { label: string }>[]
+  failedLabels: readonly (LabelEdit & { descriptionDraft?: string })[]
   /** The labels the space's work carries, the most used first. */
   known: readonly string[]
   rules: readonly ParticipationLabel[]
@@ -38,7 +40,7 @@ const props = defineProps<{
   failureOf: (label: string) => string
 }>()
 
-const emit = defineEmits<{ edit: [edit: ParticipationEdit] }>()
+const emit = defineEmits<{ edit: [edit: LabelEdit, descriptionDraft?: string] }>()
 
 const { t } = useI18n()
 
@@ -121,29 +123,35 @@ function writeReady(rule: ParticipationLabel, ready: boolean) {
   write(rule.label, ready, rule.own.description ? rule.description : null)
 }
 
-function writeDescription(rule: ParticipationLabel, description: string | null) {
-  write(rule.label, rule.own.ready ? rule.ready : null, description)
-}
-
 /** «Own value» on makes the shared answer the space's own; off lets the whole rule inherit. */
 function setOwn(rule: ParticipationLabel, ready: boolean | null) {
   if (ready === null) write(rule.label, null, null)
   else writeReady(rule, ready)
 }
 
+const refusedDrafts = computed(
+  () => new Map(props.failedLabels.map((edit) => [edit.label, edit.descriptionDraft])),
+)
+
+function descriptionDraft(label: string) {
+  return drafts.value.get(label) ?? refusedDrafts.value.get(label)
+}
+
 const labelDescription = (rule: ParticipationLabel) =>
-  drafts.value.get(rule.label) ?? rule.description ?? ''
+  descriptionDraft(rule.label) ?? rule.description ?? ''
 
 function draftDescription(label: string, value: string) {
   drafts.value.set(label, value)
 }
 
 function commitDescription(rule: ParticipationLabel) {
-  const typed = drafts.value.get(rule.label)
+  const typed = descriptionDraft(rule.label)
   if (typed === undefined) return
   drafts.value.delete(rule.label)
-  const said = typed.trim() || null
-  if (said !== rule.description) writeDescription(rule, said)
+  const description = typed.trim() || null
+  if (description === rule.description && refusedDrafts.value.get(rule.label) === undefined) return
+  const ready = rule.own.ready ? rule.ready : null
+  emit('edit', { label: rule.label, ready, description }, typed)
 }
 
 function press(event: KeyboardEvent, rule: ParticipationLabel) {
@@ -165,7 +173,7 @@ function add(values: string[]) {
   else write(label, true, null)
 }
 
-function retryAdd(edit: Extract<ParticipationEdit, { label: string }>) {
+function retryAdd(edit: LabelEdit) {
   const typed = drafts.value.get(edit.label)
   write(edit.label, edit.ready, typed === undefined ? edit.description : typed.trim() || null)
 }
