@@ -11,12 +11,17 @@ export async function installManualRefresh(page: Page) {
     const control = page.locator('.nav-refresh')
     await control.waitFor({ state: 'visible' })
     const read = page.waitForResponse((response) => response.url().includes('/api/planning?'))
-    // On compact rails the first press opens the notice containing the action.
-    const compact = await control.locator('.connection-copy').isHidden()
-    await control.click()
-    if (compact) await page.locator('.nav-tip-action').click()
+    await pressWorkspaceRefresh(page)
     await read
   }
+}
+
+export async function pressWorkspaceRefresh(page: Page) {
+  const control = page.locator('.nav-refresh')
+  // On compact rails the first press opens the notice containing the action.
+  const compact = await control.locator('.connection-copy').isHidden()
+  await control.click()
+  if (compact) await page.locator('.nav-tip-action').click()
 }
 
 /**

@@ -14,9 +14,12 @@ import { expect } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { answerUsage } from '../fixtures/analytics.ts'
+import { deferred } from '../fixtures/workItem.ts'
+import { ONE_VALUE, openReport, serve } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { spaceScope } from './planningFixtures.ts'
-import { installStreamDouble } from './streamDouble.ts'
+import { installStreamDouble, pressWorkspaceRefresh } from './streamDouble.ts'
 import { test } from './test.ts'
 
 const LOST = 'No connection to the local service.'
@@ -176,3 +179,61 @@ test('a connection regained under focus hands focus to the entry on show', async
   await expect(rail).toHaveCount(0)
   await expect(page.locator('.app-nav .nav-item.module-planning')).toBeFocused()
 })
+
+for (const { width, locale, done, failed } of [
+  {
+    width: 1440,
+    locale: 'en',
+    done: 'Refreshed workspace context, usage, context composition and quota.',
+    failed: 'The report could not be refreshed.',
+  },
+  {
+    width: 390,
+    locale: 'ru',
+    done: 'Обновлены контекст рабочего пространства, расход, состав контекста и квоты.',
+    failed: 'Не удалось обновить отчёт.',
+  },
+]) {
+  test(`workspace refresh waits for the open report and recovers after failure at ${width}px`, async ({
+    page,
+  }) => {
+    await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+    await serve(page, ONE_VALUE.slice(0, 1))
+    const stream = await installStreamDouble(page)
+    const analytics = await openReport(page, width)
+    const time = analytics.locator('.tile-figure[data-measure="time"]')
+    await expect(time).toHaveText(/^1\s[hч]$/u)
+
+    await stream.drop()
+    const rail = page.locator('.nav-refresh')
+    await expect(rail).toBeVisible()
+    const notice = page.locator('.notice-message')
+    const pending = deferred<void>()
+    const release = deferred<void>()
+    const usage = '**/api/analytics/usage?*'
+    await page.route(usage, async (route) => {
+      pending.resolve()
+      await release.promise
+      await route.fulfill({ status: 503, json: {} })
+    })
+    try {
+      await pressWorkspaceRefresh(page)
+      await pending.promise
+      await expect(rail).toBeDisabled()
+      await expect(time).toHaveText(/^1\s[hч]$/u)
+      await expect(notice).toHaveCount(0)
+    } finally {
+      release.resolve()
+    }
+    await expect(notice).toContainText(failed)
+    await expect(time).toHaveText(/^1\s[hч]$/u)
+    await expect(rail).toBeEnabled()
+
+    await page.route(usage, (route) =>
+      route.fulfill({ json: answerUsage(ONE_VALUE, new URL(route.request().url()).searchParams) }),
+    )
+    await pressWorkspaceRefresh(page)
+    await expect(notice).toHaveText(done)
+    await expect(time).toHaveText(/^6\s[hч]$/u)
+  })
+}
