@@ -17,6 +17,7 @@ import { boardSpace } from './boardFixtures.ts'
 import { addressState, chips, serveSpace, shownTiles } from './filterPage.ts'
 import { globalScope, spaceRef } from './planningFixtures.ts'
 import { installQuestions } from './questionBackend.ts'
+import { WORDS as ANSWERS } from './questionGroupsPage.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
 
@@ -146,6 +147,26 @@ for (const { width, locale, under } of CASES) {
       expect(Math.abs(show.left - words.left) <= 1, 'the action starts on the words').toBe(under)
     }
     await dialog.screenshot({ path: testInfo.outputPath(`triage-due-${width}-${locale}.png`) })
+    // An expanded list can move the first answers below the fold. Keyboard focus must expose
+    // the whole action, including when a sticky question title has several lines.
+    const { do: take, later, drop } = ANSWERS[locale]
+    for (const name of [take, later, drop]) {
+      const answer = dialog.getByRole('button', { name, exact: true })
+      await answer.focus()
+      await expect(answer).toBeFocused()
+      await expect(answer).toBeInViewport({ ratio: 1 })
+      await expect
+        .poll(() =>
+          answer.evaluate((button) => {
+            const rect = button.getBoundingClientRect()
+            return [rect.top + 2, rect.bottom - 2].every((y) =>
+              button.contains(document.elementFromPoint(rect.x + rect.width / 2, y)),
+            )
+          }),
+        )
+        .toBe(true)
+    }
+    await dialog.screenshot({ path: testInfo.outputPath(`triage-actions-${width}-${locale}.png`) })
   })
 }
 

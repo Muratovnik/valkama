@@ -56,6 +56,23 @@ for (const width of [390, 1440]) {
     expect(bounds.across).toBeLessThanOrEqual(1)
     expect(bounds.down).toBeGreaterThan(0)
     await requestedShot(page, `memory-${width}`)
+    // Text in the DOM can still sit under the dialog edge. Read past the long unbroken word.
+    await body.evaluate((node) => {
+      node.scrollTop = node.scrollHeight
+    })
+    await expect(body.getByText(/attached by writer/u)).toBeInViewport({ ratio: 1 })
+    const text = body.getByText(memoryRecord.text, { exact: true })
+    const lastLineReached = await text.evaluate((copy) => {
+      const range = document.createRange()
+      range.selectNodeContents(copy)
+      const last = Array.from(range.getClientRects()).at(-1)
+      return (
+        last !== undefined &&
+        copy.contains(document.elementFromPoint(last.x + last.width / 2, last.y + last.height / 2))
+      )
+    })
+    expect(lastLineReached).toBe(true)
+    await requestedShot(page, `memory-end-${width}`)
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
     await expect(link).toBeFocused()
