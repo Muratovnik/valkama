@@ -2942,9 +2942,7 @@ class ServerInstructionTests(unittest.TestCase):
 
     def test_terminal_guidance_distinguishes_cancellation_from_completion(self) -> None:
         text = mcp_surface.PLANNING_INSTRUCTIONS
-        self.assertIn(
-            "review and completed need every checklist item closed and a summary", text
-        )
+        self.assertIn("review and completed need every checklist item closed and a summary", text)
         self.assertIn("cancelled: it needs a summary but leaves undone steps open", text)
         with open(
             os.path.join(ROOT, "server", "skill", "valkama", "SKILL.md"),
@@ -2955,9 +2953,7 @@ class ServerInstructionTests(unittest.TestCase):
             "Review and completed moves require every checklist step done and a summary;",
             skill,
         )
-        self.assertIn(
-            "a cancelled move requires a summary but may leave undone steps open.", skill
-        )
+        self.assertIn("a cancelled move requires a summary but may leave undone steps open.", skill)
         self.assertIn(
             "An agent's move to completed or cancelled is also refused with `person_spoke`",
             skill,
