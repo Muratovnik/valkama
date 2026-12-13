@@ -95,6 +95,35 @@ test('Escape closes the menu and gives focus back to the trigger', async ({ page
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
 })
 
+test('closing a menu cannot take focus from its first entry after a quick reopen', async ({
+  page,
+}) => {
+  await page.clock.install()
+  const trigger = await openSurface(page)
+  await trigger.click()
+  await expect(page.getByRole('menu')).toBeVisible()
+
+  // The next key must reach the trigger even before any timer gets a turn.
+  await page.clock.pauseAt(Date.now() + 2000)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await page.clock.resume()
+  await page.keyboard.press('Enter')
+  await expect(entries(page).first()).toBeFocused()
+})
+
+test('a press outside the menu keeps focus on the button it reached', async ({ page }) => {
+  const trigger = await openSurface(page)
+  const before = page.getByRole('button', { name: 'Before' })
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  await expect(entries(page).first()).toBeFocused()
+  await before.click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(before).toBeFocused()
+})
+
 test('a choice is made, closes the menu, gives focus back and is checked next time', async ({
   page,
 }) => {
