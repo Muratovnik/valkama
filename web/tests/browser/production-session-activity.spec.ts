@@ -27,6 +27,7 @@ const languages = [
     locale: 'ru',
     read: 'Читать переписку · ',
     copy: 'Скопировать ID сессии',
+    overview: 'Обзор',
     panel: 'Переписка сессии',
     activity: 'Выполняет запрос',
     dependency: 'Ждёт ',
@@ -39,6 +40,7 @@ const languages = [
     locale: 'en',
     read: 'Read transcript for ',
     copy: 'Copy session ID',
+    overview: 'Overview',
     panel: 'Session transcript',
     activity: 'Working on the request',
     dependency: 'Waiting on ',
@@ -56,7 +58,7 @@ for (const words of languages) {
     }, info) => {
       await openCard(page, { locale: words.locale, width })
       const calls = await transcriptFixture(page)
-      const overview = page.getByRole('tabpanel').filter({ hasText: 'An agent in the editor' })
+      const overview = page.getByRole('tabpanel', { name: words.overview, exact: true })
       const copies = overview.getByRole('button', { name: words.copy, exact: true })
       await expect(copies).toHaveCount(7)
       for (const [index, end] of [1, 3, 6, 4, 5, 7, 8].entries()) {
