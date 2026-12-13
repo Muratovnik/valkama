@@ -27,6 +27,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import queue
 import shutil
 import subprocess
 import sys
@@ -59,6 +60,13 @@ _MAX_LINE_BYTES = 4 * results.MAX_RESULT_CHARS + 2
 SENIOR_MODEL_HINTS = ("opus", "fable", "mythos", "gpt-5", "o3")
 
 
+def warn_launch(message: str) -> None:
+    """A closed diagnostic stream must not interrupt a stop or lose a verdict."""
+
+    with contextlib.suppress(OSError, ValueError):
+        print(f"warning: {message}", file=sys.stderr)  # noqa: T201
+
+
 class LaunchError(ValueError):
     """The launch packet or the machine cannot support this launch."""
 
@@ -81,6 +89,11 @@ class LaunchPacket:
     warnings: tuple[str, ...] = field(default_factory=tuple)
     # A one-time claim override, never replayed from the stored execution packet.
     force: bool = False
+
+    def command_prompt(self) -> str:
+        """The single argument to send to the client and omit from diagnostics."""
+
+        return results.contract_prompt(self.prompt, self.expected_effect, self.review_mode)
 
     def as_dict(self) -> dict:
         return {
@@ -239,9 +252,7 @@ def client_argv(
         return driver.argv(
             drivers.CommandRequest(
                 binary=client_binary(packet.client),
-                prompt=results.contract_prompt(
-                    packet.prompt, packet.expected_effect, packet.review_mode
-                ),
+                prompt=packet.command_prompt(),
                 model=packet.model,
                 effort=packet.effort,
                 schema=schema,
@@ -533,6 +544,14 @@ def _drain_output(stream: IO[bytes], capture: OutputCapture) -> None:
             stream.close()
 
 
+def _await_output(source: queue.SimpleQueue[IO[bytes] | None], capture: OutputCapture) -> None:
+    """A reader must be available before a child can fill its output pipe."""
+
+    stream = source.get()
+    if stream is not None:
+        _drain_output(stream, capture)
+
+
 class LaunchProcess(Protocol):
     """What the runner needs from a process it spawned.
 
@@ -576,6 +595,10 @@ class RunningLaunch:
     #: Whether a stop was asked for this launch. One the stop could not see end stays
     #: registered, and the reap that sees it end later classifies its ending with it.
     stop_asked: bool = False
+    #: Until the caller records the start, even an immediate exit stays here for
+    #: the next reap. A stop may still end the process and report its tree.
+    start_pending: bool = False
+    stopped_tree: bool | None = None
 
     @property
     def session_id(self) -> str:
@@ -584,6 +607,20 @@ class RunningLaunch:
         announces later is `capture.client_session_id` and renames nothing."""
 
         return self.client_session_id or self.launch_id
+
+    def start_details(self) -> dict:
+        """Stable launch facts, also available if writing the start must wait."""
+
+        return {
+            "launch_id": self.launch_id,
+            "execution_id": self.execution_id,
+            "reference": self.reference,
+            "cwd": self.cwd,
+            "session_id": self.session_id,
+            "client_session_id": self.client_session_id,
+            "resumed_from": self.resumed_from,
+            "warnings": list(self.packet.warnings),
+        }
 
 
 class Runner:
@@ -617,6 +654,8 @@ class Runner:
         self._stopping: set[str] = set()
         #: launch id -> item reference, of each ending handed over and not yet recorded.
         self._ending: dict[str, str] = {}
+        # Already read and cleaned up, still held in _ending until recorded.
+        self._deferred_endings: list[dict] = []
         self._finished: deque[tuple[str, RunningLaunch, int]] = deque()
         # Reentrant because `launch` polls through its own accessor while
         # holding it, and a plain lock would deadlock on the second acquire.
@@ -641,7 +680,7 @@ class Runner:
                 raise LaunchError(f"work item {reference} is being stopped")
             if reference in self._ending.values():
                 raise LaunchError(f"work item {reference} is still ending; launch it again")
-            if reference in self._starting:
+            if reference in self._starting or (live is not None and live.start_pending):
                 raise LaunchError(f"work item {reference} already has a running launch")
             if live is not None:
                 code = live.process.poll()
@@ -778,6 +817,26 @@ class Runner:
                 correlation,
                 telemetry_attributes=capabilities.telemetry_configuration == "environment",
             )
+            # A prompt beginning with a dash is still a value, even on a driver
+            # that takes the prompt as a positional argument.
+            prompt = packet.command_prompt()
+            shape = [os.path.basename(argv[0])] + [
+                item
+                for item in argv[1:]
+                if item != prompt and (item.startswith("-") or item in ("exec", "resume"))
+            ]
+            capture = OutputCapture(
+                client_session_id=client_session_id,
+                read_event=drivers.driver_for(packet.client).read_stdout_event,
+            )
+            source: queue.SimpleQueue[IO[bytes] | None] = queue.SimpleQueue()
+            reader = threading.Thread(
+                target=_await_output,
+                args=(source, capture),
+                name=f"valkama-output-{launch_id}",
+                daemon=True,
+            )
+            reader.start()
         except Exception as error:
             if runtime is not None:
                 with contextlib.suppress(OSError):
@@ -787,23 +846,15 @@ class Runner:
             raise LaunchError(f"cannot prepare {packet.client} launch: {error}") from error
         try:
             process = self._spawn(argv, cwd, environment)
-        except OSError as error:
+        except BaseException as error:
+            source.put(None)
+            reader.join(timeout=1)
             if runtime is not None:
-                runtime.cleanup()
+                with contextlib.suppress(OSError):
+                    runtime.cleanup()
+            if not isinstance(error, Exception):
+                raise
             raise LaunchError(f"cannot start {packet.client}: {error}") from error
-        capture = OutputCapture(
-            client_session_id=client_session_id,
-            read_event=drivers.driver_for(packet.client).read_stdout_event,
-        )
-        reader = None
-        if getattr(process, "stdout", None) is not None:
-            reader = threading.Thread(
-                target=_drain_output,
-                args=(process.stdout, capture),
-                name=f"valkama-output-{launch_id}",
-                daemon=True,
-            )
-            reader.start()
         live = RunningLaunch(
             launch_id,
             reference,
@@ -821,22 +872,31 @@ class Runner:
         )
         with self._lock:
             self._running[reference] = live
+        source.put(getattr(process, "stdout", None))
         return {
-            "launch_id": launch_id,
-            "execution_id": execution_id,
-            "reference": reference,
-            "cwd": cwd,
+            **live.start_details(),
             "packet": packet.as_dict(),
-            "session_id": live.session_id,
-            "client_session_id": client_session_id,
-            "resumed_from": resume_session_id,
             "worktree_preflight": preflight,
-            "warnings": list(packet.warnings),
-            # The shape proves which flags were used without echoing the prompt,
-            # which can carry the whole task description.
-            "argv_shape": [os.path.basename(argv[0])]
-            + [item for item in argv[1:] if item.startswith("-") or item in ("exec", "resume")],
+            "argv_shape": shape,
         }
+
+    def set_start_pending(self, reference: str, launch_id: str, *, pending: bool) -> None:
+        """Hold an unrecorded launch for recovery, or release that exact hold."""
+
+        with self._lock:
+            live = self._running.get(reference)
+            if live is not None and live.launch_id == launch_id:
+                live.start_pending = pending
+
+    def pending_starts(self) -> list[tuple[LaunchPacket, dict]]:
+        """Only launches whose first attempt at recording their start failed."""
+
+        with self._lock:
+            return [
+                (live.packet, live.start_details())
+                for key, live in self._running.items()
+                if live.start_pending and key not in self._starting
+            ]
 
     def holds(self, execution_id: str) -> bool:
         """Whether a launch of this attempt is registered here.
@@ -899,7 +959,8 @@ class Runner:
         it (`reap`), and the caller records it and says so (`recorded`). `stopped`
         True is one this stop saw end, and its `ending` carries `tree`; False is one
         that had already ended unseen when the stop came. Either keeps a result its
-        client delivered before it went, which no stop discards.
+        client delivered before it went, which no stop discards. A stop marked
+        `pending` leaves that handover to the reap, after the start is recorded.
         """
 
         with self._lock:
@@ -912,10 +973,11 @@ class Runner:
             if reference in self._stopping:
                 raise LaunchError(f"work item {reference} is being stopped")
             code = live.process.poll()
+            pending = live.start_pending
             if code is None:
                 self._stopping.add(reference)
                 live.stop_asked = True
-            else:
+            elif not pending:
                 del self._running[reference]
                 self._ending[live.launch_id] = reference
         identity = {
@@ -926,6 +988,8 @@ class Runner:
             "client_session_id": live.capture.client_session_id,
         }
         if code is not None:
+            if pending:
+                return {**identity, "stopped": False, "exit_code": code, "pending": True}
             ending = self._hand_over(reference, live, code)
             identity["client_session_id"] = ending["client_session_id"]
             return {**identity, "stopped": False, "exit_code": code, "ending": ending}
@@ -936,10 +1000,9 @@ class Runner:
         except Exception as failure:  # noqa: BLE001 -- whatever the kill raised, the stop is unconfirmed
             # Unconfirmed, as a tree stop that answers False is, with its cause kept
             # here rather than handed to the caller.
-            print(  # noqa: T201
-                f"warning: could not stop launch {live.launch_id!r} on {reference}:"
-                f" {type(failure).__name__}: {failure}",
-                file=sys.stderr,
+            warn_launch(
+                f"could not stop launch {live.launch_id!r} on {reference}:"
+                f" {type(failure).__name__}: {failure}"
             )
             failed, stopped_tree = True, False
         except BaseException:
@@ -954,6 +1017,19 @@ class Runner:
             # stop's, while a client that ran on to its result keeps that.
             code = None if failed else live.process.poll()
             if code is not None:
+                live.stopped_tree = stopped_tree
+            if live.start_pending:
+                # The stop itself must not wait on storage. Let the next reap
+                # hand over the ending once it can record this launch's start.
+                return {
+                    **identity,
+                    "stopped": code is not None,
+                    "exit_code": code,
+                    "tree": stopped_tree,
+                    "pending": True,
+                    **({"failed": True} if failed else {}),
+                }
+            if code is not None:
                 del self._running[reference]
                 self._ending[live.launch_id] = reference
         if code is None:
@@ -963,7 +1039,7 @@ class Runner:
         # Read once the tree is down, so an identity announced meanwhile is included. The
         # client may have delivered its result on its way out, before or under the kill:
         # `stop_asked` makes an end without one the stop's, and one with it keeps it.
-        ending = {**self._hand_over(reference, live, code), "tree": stopped_tree}
+        ending = self._hand_over(reference, live, code)
         identity["client_session_id"] = ending["client_session_id"]
         return {
             **identity,
@@ -1003,12 +1079,15 @@ class Runner:
         """
 
         with self._lock:
-            claimed = [entry for entry in self._finished if entry[0] not in self._starting]
-            waiting = [entry for entry in self._finished if entry[0] in self._starting]
+            starting = self._starting.keys() | {
+                key for key, live in self._running.items() if live.start_pending
+            }
+            claimed = [entry for entry in self._finished if entry[0] not in starting]
+            waiting = [entry for entry in self._finished if entry[0] in starting]
             self._finished.clear()
             self._finished.extend(waiting)
             for reference, live in list(self._running.items()):
-                if reference in self._stopping or reference in self._starting:
+                if reference in self._stopping or reference in starting:
                     continue  # a stop or a launch in progress decides this ending
                 code = live.process.poll()
                 if code is None:
@@ -1017,19 +1096,29 @@ class Runner:
                 self._running.pop(reference, None)
             self._ending.update((live.launch_id, reference) for reference, live, _code in claimed)
         try:
-            return [self._ending_of(reference, live, code) for reference, live, code in claimed]
+            fresh = [self._ending_of(reference, live, code) for reference, live, code in claimed]
         except BaseException:
             # A reap that raised hands nothing over, so nothing will record these.
             for _reference, live, _code in claimed:
                 self.recorded(live.launch_id)
             raise
 
+        with self._lock:
+            waiting_records, self._deferred_endings = self._deferred_endings, []
+        return waiting_records + fresh
+
+    def defer_endings(self, endings: Sequence[dict]) -> None:
+        """Offer the same results on the next reap without rereading client output."""
+
+        with self._lock:
+            self._deferred_endings.extend(endings)
+
     def recorded(self, launch_id: str) -> None:
         """The ending of this launch that a reap or a stop handed over is recorded.
 
         Its item may be launched again once no other ending of it is unrecorded.
-        The caller says so whether its record succeeded or not: an ending it could
-        not record nobody records later. Saying so twice frees nothing else.
+        A deferred ending keeps its hold until a later reap records it.
+        Saying so twice frees nothing else.
         """
 
         with self._lock:
@@ -1055,10 +1144,9 @@ class Runner:
                 stop_asked=live.stop_asked,
             )
         except Exception as failure:  # noqa: BLE001 -- one failed reading must not lose the batch
-            print(  # noqa: T201
-                f"warning: could not read the result of launch {live.launch_id!r}"
-                f" on {reference}: {type(failure).__name__}",
-                file=sys.stderr,
+            warn_launch(
+                f"could not read the result of launch {live.launch_id!r}"
+                f" on {reference}: {type(failure).__name__}"
             )
             result = results.unreadable(live.packet.expected_effect, stop_asked=live.stop_asked)
         finally:
@@ -1066,10 +1154,9 @@ class Runner:
                 try:
                     live.runtime.cleanup()
                 except OSError as failure:
-                    print(  # noqa: T201
-                        f"warning: could not clear the runtime of launch {live.launch_id!r}"
-                        f" on {reference}: {failure}",
-                        file=sys.stderr,
+                    warn_launch(
+                        f"could not clear the runtime of launch {live.launch_id!r}"
+                        f" on {reference}: {failure}"
                     )
         return {
             "reference": reference,
@@ -1083,6 +1170,7 @@ class Runner:
             "client_session_id": live.capture.client_session_id,
             "resumed_from": live.resumed_from,
             "result": result,
+            **({"tree": live.stopped_tree} if live.stopped_tree is not None else {}),
         }
 
 

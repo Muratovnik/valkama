@@ -23,7 +23,6 @@ from __future__ import annotations
 import contextlib
 import json
 import sqlite3
-import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -133,26 +132,6 @@ def _launch_reserved(
             conn, execution_id, execution_service.observe_baseline(directory[0], added)
         )
         conn.commit()
-    except Exception as error:
-        # Baseline preparation can fail outside LaunchError (for example Git or
-        # SQLite). No process exists yet. Discard any partial baseline write
-        # before compensation starts its own guarded transaction.
-        conn.rollback()
-        _restore(
-            conn,
-            reference,
-            state_before,
-            claim_before,
-            launched,
-            actor,
-            execution_id,
-            error,
-            session,
-            deferred=deferred_before,
-        )
-        raise
-
-    try:
         started = launcher.launch(
             reference,
             payload,
@@ -166,10 +145,10 @@ def _launch_reserved(
             session_id=assigned,
             launch_id=launch_id,
         )
-    except runner.LaunchError as error:
-        # A process that never started must not leave a phantom executor or a
-        # false move into an active state. The launch-owned revision decides
-        # whether restoring the prior state and claim is still safe.
+    except Exception as error:
+        # Baseline and correlation may fail outside LaunchError. Drop any
+        # partial write before the guarded compensation takes its own lock.
+        conn.rollback()
         _restore(
             conn,
             reference,
@@ -184,7 +163,33 @@ def _launch_reserved(
         )
         raise
 
-    session_identity = session.session_id
+    # From here the child exists and a client retry would repeat real work.
+    # An unavailable store delays only the record, never the process itself.
+    try:
+        _record_start(conn, packet, started)
+    except Exception as failure:  # noqa: BLE001 -- no failure here can unspawn a client
+        launcher.set_start_pending(reference, launch_id, pending=True)
+        started["warnings"].append(
+            "client started; its start record is pending, do not launch again"
+        )
+        runner.warn_launch(
+            f"could not record the start of launch {launch_id!r} on {reference}:"
+            f" {type(failure).__name__}"
+        )
+    return started
+
+
+def _record_start(
+    conn: sqlite3.Connection,
+    packet: runner.LaunchPacket,
+    started: dict,
+    *,
+    recovering: bool = False,
+) -> None:
+    reference = started["reference"]
+    session_identity = started["session_id"]
+    execution_id = started["execution_id"]
+    resume_session_id = started["resumed_from"]
     # The session's start and the attempt's link to it commit together. An earlier
     # attempt's end, which a resume's session may share, is recorded before this
     # launch's reservation, which the runner refuses until it is (`Runner.reserve`),
@@ -193,26 +198,17 @@ def _launch_reserved(
     # start it would end the session and leave the claim abandoned to any caller.
     conn.execute("BEGIN IMMEDIATE")
     try:
-        op_ingest_session_event(
-            conn,
-            {
-                "session_id": session_identity,
-                "client": packet.client,
-                "event": "session_start",
-                "cwd": started["cwd"],
-                "label": f"{reference} {record['title']}"[:200],
-                "work_item": reference,
-                "detail": {
-                    "role": packet.role,
-                    "environment": packet.environment,
-                    "expected_effect": packet.expected_effect,
-                    "review_mode": packet.review_mode,
-                    "interface_version": packet.interface_version,
-                    "launch_id": started["launch_id"],
-                    "resumed_from": started["resumed_from"],
-                },
-            },
-        )
+        # The commit may have succeeded despite a lost reply. A late start
+        # must neither replay a committed event nor reopen a settled attempt.
+        row = conn.execute(
+            "SELECT w.title FROM executions e JOIN work_items w USING(work_item_id)"
+            " WHERE e.execution_id=? AND e.status='starting' AND e.ended_at IS NULL"
+            " AND e.launch_id=''",
+            (execution_id,),
+        ).fetchone()
+        if row is None:
+            conn.rollback()
+            return
         execution_service.mark_running(
             conn,
             execution_id,
@@ -226,22 +222,89 @@ def _launch_reserved(
             session_identity,
             "resumed" if resume_session_id else "launched",
         )
-        planning_service.attach_ref(
-            conn,
-            reference,
-            "session",
-            session_identity,
-            label=f"{packet.client} {packet.role}",
-            author=actor,
-        )
-        planning_service.comment_work_item(
-            conn, reference, _start_note(packet, started, resume_session_id), author=actor
-        )
+        # The claim already opened the session. If its event or the card's
+        # note fails again, preserve at least the exact link and running row.
+        if recovering:
+            conn.execute("SAVEPOINT start_details")
+        try:
+            _describe_start(conn, packet, started, str(row[0]))
+        except Exception as failure:
+            if not recovering:
+                raise
+            conn.execute("ROLLBACK TO start_details")
+            runner.warn_launch(
+                f"incomplete start record for launch {started['launch_id']!r}"
+                f" on {reference}: {type(failure).__name__}"
+            )
         conn.commit()
     except Exception:
         conn.rollback()
         raise
-    return started
+
+
+def _describe_start(
+    conn: sqlite3.Connection, packet: runner.LaunchPacket, started: dict, title: str
+) -> None:
+    actor = f"{packet.client}:{packet.role}"
+    reference = started["reference"]
+    session_identity = started["session_id"]
+    resume_session_id = started["resumed_from"]
+    op_ingest_session_event(
+        conn,
+        {
+            "session_id": session_identity,
+            "client": packet.client,
+            "event": "session_start",
+            "cwd": started["cwd"],
+            "label": f"{reference} {title}"[:200],
+            "work_item": reference,
+            "detail": {
+                "role": packet.role,
+                "environment": packet.environment,
+                "expected_effect": packet.expected_effect,
+                "review_mode": packet.review_mode,
+                "interface_version": packet.interface_version,
+                "launch_id": started["launch_id"],
+                "resumed_from": started["resumed_from"],
+            },
+        },
+    )
+    planning_service.attach_ref(
+        conn,
+        reference,
+        "session",
+        session_identity,
+        label=f"{packet.client} {packet.role}",
+        author=actor,
+    )
+    planning_service.comment_work_item(
+        conn, reference, _start_note(packet, started, resume_session_id), author=actor
+    )
+
+
+def _store_busy(failure: Exception) -> bool:
+    # Extended SQLite result codes carry their primary code in the low byte.
+    return isinstance(failure, sqlite3.OperationalError) and (
+        getattr(failure, "sqlite_errorcode", 0) & 0xFF
+    ) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
+def _recover_starts(conn: sqlite3.Connection) -> None:
+    """The watcher retries only the transaction, before taking any endings.
+
+    A store that still refuses the launch's own row leaves it held for the
+    next pass. It was reported on the first failure. Other launches can end.
+    """
+
+    launcher = runner.RUNNER
+    for packet, started in launcher.pending_starts():
+        try:
+            _record_start(conn, packet, started, recovering=True)
+        except Exception as failure:  # noqa: BLE001 -- a rejected row belongs to one launch
+            if _store_busy(failure):
+                break  # one busy timeout per pass, not one per pending launch
+        else:
+            launcher.set_start_pending(started["reference"], started["launch_id"], pending=False)
 
 
 def _added_roots(
@@ -289,12 +352,15 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     except planning_model.PlanningError as error:
         raise runner.LaunchError(str(error)) from error
     stopped = runner.RUNNER.stop(reference)
+    if stopped.get("pending"):
+        return stopped
     ending = stopped.pop("ending", None)
     if ending is not None:
         # Its process ended, before the stop came or under it, and the runner handed the
         # launch over. Recorded as the reap records it, so a result its client delivered
         # on its way out keeps its verdict, and an end without one is the stop's.
-        _record_handed_over(conn, ending)
+        if not _record_handed_over(conn, ending):
+            stopped["pending"] = True
         return stopped
     if not stopped["stopped"]:
         # The process still runs, or its stop failed: the runner keeps it, so a second
@@ -315,138 +381,123 @@ def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     return stopped
 
 
-def _record_stop(conn: sqlite3.Connection, ended: dict, result: dict, *, note: str) -> None:
-    """Record a launch the owner stopped: its attempt, its sessions and a note on its item.
-
-    From an ending whose verdict is the stopped one (`results.stopped`), which
-    `results.classify` gives a launch a stop was asked of and whose client did not
-    report: the owner ended the attempt, so it is `cancelled`. A launch whose client
-    reported first is not one of these; it keeps its verdict (`_record_ending`). An
-    attempt that already has a verdict keeps it: the guarded close refuses, and the
-    note says so rather than overwriting it.
-    """
-
-    recorded = False
-    if ended.get("execution_id"):
-        execution_id = str(ended["execution_id"])
-        recorded = execution_service.close_execution(
-            conn,
-            execution_id,
-            status=execution_service.status_for_outcome(result["outcome"]),
-            outcome=result["outcome"],
-            exit_code=ended.get("exit_code"),
-            result=result,
-            final_artifact=execution_service.observe_outcome(
-                str(ended["cwd"]), _base_artifact(conn, execution_id)
-            )
-            if ended.get("cwd")
-            else None,
-        )
-        conn.commit()
-    client = _client_of(conn, str(ended.get("execution_id") or ""))
-    _end_sessions(conn, ended, client, status="stopped")
-    _keep_announced_session(conn, ended, client)
-    if ended.get("execution_id") and not recorded:
-        note += "; its attempt was already recorded and was left as it stood"
-    planning_service.comment_work_item(conn, str(ended["reference"]), note, author="runner")
-    conn.commit()
-
-
 def reap_launches(conn: sqlite3.Connection) -> list[dict]:
     """Record every launch that ended: its session status and a note on its item.
 
-    One launch per pass of the loop, isolated. Every item in `ended` has already
-    been handed over by the runner and is gone from its registry, so nothing will
-    offer it again: an exception on the third of five used to take the other two
-    with it, leaving rows that said `running` for processes that had finished.
-    Now a failure is confined to the attempt it happened on, and even that one is
-    given its verdict where the store will still take it. Then the runner may
-    launch its item again (`Runner.recorded`), and does so for every ending a
-    failure that escapes the loop leaves unrecorded, since nothing records it later.
+    A busy store holds back the untouched endings for the next pass. Errors
+    specific to one launch must not cost any other launch its verdict. If the
+    loop is interrupted, release only the endings it never reached.
     """
 
-    ended = runner.RUNNER.reap()
+    _recover_starts(conn)
+    waiting = iter(runner.RUNNER.reap())
+    ended = []
     try:
-        for item in ended:
-            _record_handed_over(conn, item)
+        for item in waiting:
+            if not _record_handed_over(conn, item):
+                runner.RUNNER.defer_endings(list(waiting))
+                break
+            ended.append(item)
     finally:
-        for item in ended:
+        for item in waiting:
             runner.RUNNER.recorded(str(item["launch_id"]))
     return ended
 
 
-def _record_handed_over(conn: sqlite3.Connection, item: dict) -> None:
-    """Record one ending the runner handed over, then let it launch its item again.
+def _record_handed_over(conn: sqlite3.Connection, item: dict) -> bool:
+    """Retry a busy ending only if none of its effects survived.
 
-    A failure is confined to it and reported (`_report_ending_failure`): nothing
-    offers that ending again.
+    A lock before the first write leaves total_changes untouched. A busy
+    commit instead leaves the single verdict transaction open for rollback.
+    Once committed, even a lost reply must not replay the session events.
     """
 
+    before = conn.total_changes
+    deferred = False
     try:
         _record_ending(conn, item)
     except Exception as failure:  # noqa: BLE001 -- one item's failure is not the batch's
-        _report_ending_failure(conn, item, failure)
+        uncommitted = conn.in_transaction or conn.total_changes == before
+        conn.rollback()
+        if uncommitted and _store_busy(failure):
+            runner.RUNNER.defer_endings([item])
+            deferred = True
+        else:
+            _warn_ending_failure(item, failure)
+            if uncommitted:
+                _close_after_failure(conn, item)
     finally:
-        runner.RUNNER.recorded(str(item["launch_id"]))
+        if not deferred:
+            item.pop("_final_artifact", None)
+            runner.RUNNER.recorded(str(item["launch_id"]))
+    return not deferred
 
 
 def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
-    """Everything one finished launch owes its work item."""
+    """Commit a launch's verdict with the end of every session it still owns."""
 
     result = item["result"]
-    # Only a stop that saw its process end knows whether the whole tree went (`tree`).
-    leftover = (
-        "its client ended, but not every process it started was seen to end"
-        if item.get("tree") is False
-        else ""
-    )
-    if result["outcome"] == results.STOPPED:
-        # A stop was asked and the client ended without reporting: the owner ended this
-        # attempt, whatever exit code the kill left behind (`results.classify`).
-        _record_stop(
-            conn,
-            item,
-            result,
-            note="launch stopped from the platform; its process ended after the stop"
-            f" (exit {item['exit_code']})" + (f"; {leftover}" if leftover else ""),
-        )
-        return
-    reference = str(item["reference"])
+    stopped = result["outcome"] == results.STOPPED
     failed = result["outcome"] in results.FAILED_OUTCOMES
-    _end_sessions(
-        conn,
-        item,
-        str(item["client"]),
-        status="error" if failed else result["outcome"],
-        detail={
+    execution_id = str(item.get("execution_id") or "")
+    client = str(item["client"])
+    if execution_id and "_final_artifact" not in item:
+        # Measure Git once, before taking the write lock. A retry describes
+        # this checkout, not whatever has changed in it by the next pass.
+        base = _base_artifact(conn, execution_id)
+        try:
+            item["_final_artifact"] = execution_service.observe_outcome(str(item["cwd"]), base)
+        except Exception as failure:  # noqa: BLE001 -- missing evidence cannot keep a session live
+            _warn_ending_failure(item, failure)
+            item["_final_artifact"] = None
+
+    status = "error" if failed else result["outcome"]
+    detail = None
+    if stopped:
+        status = "stopped"
+    else:
+        detail = {
             "exit_code": item["exit_code"],
             "launch_id": item["launch_id"],
             "outcome": result["outcome"],
             "expected_effect": result["expected_effect"],
             "structured": result["structured"],
-        },
-    )
-    _keep_announced_session(conn, item, str(item["client"]))
-    if item.get("execution_id"):
-        execution_id = str(item["execution_id"])
-        execution_service.close_execution(
+        }
+
+    conn.execute("BEGIN IMMEDIATE")
+    _end_sessions(conn, item, client, status=status, detail=detail)
+    _keep_announced_session(conn, item, client)
+    recorded = False
+    if execution_id:
+        recorded = execution_service.close_execution(
             conn,
             execution_id,
             status=execution_service.status_for_outcome(result["outcome"]),
             outcome=result["outcome"],
             exit_code=item["exit_code"],
             result=result,
-            final_artifact=execution_service.observe_outcome(
-                str(item.get("cwd") or ""), _base_artifact(conn, execution_id)
-            ),
+            final_artifact=item["_final_artifact"],
         )
-        conn.commit()
-    # The ending moves nothing. Work goes to review only with the question of what the
-    # owner is to check, which the agent that did it asks; the result contract tells it
-    # so. A task the agent left at work waits for its lease to lapse, with this note.
-    note = _note(item, result, failed) + (f"\n{leftover}" if leftover else "")
-    planning_service.comment_work_item(conn, reference, note, author="runner")
-    conn.commit()  # finish this attempt before the next session-end ingest
+    conn.commit()
+
+    # A refused note cannot roll back a verdict or leave its own transaction
+    # open. Work goes to review only when the agent asks the owner to check it.
+    leftover = (
+        "its client ended, but not every process it started was seen to end"
+        if item.get("tree") is False
+        else ""
+    )
+    if stopped:
+        note = (
+            "launch stopped from the platform; its process ended after the stop"
+            f" (exit {item['exit_code']})" + (f"; {leftover}" if leftover else "")
+        )
+        if execution_id and not recorded:
+            note += "; its attempt was already recorded and was left as it stood"
+    else:
+        note = _note(item, result, failed) + (f"\n{leftover}" if leftover else "")
+    with conn:
+        planning_service.comment_work_item(conn, str(item["reference"]), note, author="runner")
 
 
 def _ended_sessions(item: dict) -> list[str]:
@@ -492,14 +543,8 @@ def _end_sessions(
         }
         if detail is not None:
             event["detail"] = detail
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            if not _carried_by_another_attempt(conn, session_id, execution_id):
-                op_ingest_session_event(conn, event)
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
+        if not _carried_by_another_attempt(conn, session_id, execution_id):
+            op_ingest_session_event(conn, event)
 
 
 def _carried_by_another_attempt(
@@ -545,40 +590,25 @@ def _keep_announced_session(conn: sqlite3.Connection, item: dict, client: str) -
         execution_service.link_session(conn, str(item["execution_id"]), announced, "launched")
 
 
-def _client_of(conn: sqlite3.Connection, execution_id: str) -> str:
-    """The client an attempt ran, as its row recorded it before the spawn."""
-
-    row = conn.execute(
-        "SELECT client_family FROM executions WHERE execution_id = ?", (execution_id,)
-    ).fetchone()
-    return str(row[0]) if row is not None and row[0] else "runner"
-
-
-def _report_ending_failure(conn: sqlite3.Connection, item: dict, failure: BaseException) -> None:
-    """Say that a finished launch could not be recorded, and still close its row.
-
-    Two things, in the order they can be trusted. The report goes to stderr
-    because this runs on the watcher thread, which has no caller to return to
-    and no logger — the same place the listener says its build is missing. Then
-    the attempt is given the verdict the runner already reached, so a process
-    that really ended does not leave a row claiming to be live for the rest of
-    the platform's life. That second part is itself best-effort: whatever refused
-    the record may refuse this too, and a failure here is not worth taking the
-    remaining launches down for.
-    """
+def _warn_ending_failure(item: dict, failure: BaseException) -> None:
+    """Report a missed part of the ending on the watcher's diagnostic stream."""
 
     reference = str(item.get("reference") or "")
-    print(  # noqa: T201
-        f"warning: could not record the ending of launch {item.get('launch_id')!r}"
-        f" on {reference}: {type(failure).__name__}: {failure}",
-        file=sys.stderr,
+    runner.warn_launch(
+        f"could not record the ending of launch {item.get('launch_id')!r}"
+        f" on {reference}: {type(failure).__name__}: {failure}"
     )
+
+
+def _close_after_failure(conn: sqlite3.Connection, item: dict) -> None:
+    """Still close the row if possible. A second refusal must leave the
+    connection ready for the next launch in the batch."""
+
     execution_id = str(item.get("execution_id") or "")
     if not execution_id:
         return
     result = item["result"]
-    with contextlib.suppress(Exception):
-        conn.rollback()
+    with contextlib.suppress(Exception), conn:
         execution_service.close_execution(
             conn,
             execution_id,
@@ -587,7 +617,6 @@ def _report_ending_failure(conn: sqlite3.Connection, item: dict, failure: BaseEx
             exit_code=item["exit_code"],
             result=result,
         )
-        conn.commit()
 
 
 def _base_artifact(conn: sqlite3.Connection, execution_id: str) -> dict | None:
@@ -601,7 +630,7 @@ def _base_artifact(conn: sqlite3.Connection, execution_id: str) -> dict | None:
         return None
     try:
         record = json.loads(str(row[0]))
-    except json.JSONDecodeError:
+    except ValueError, RecursionError:
         return None
     return record if isinstance(record, dict) else None
 
