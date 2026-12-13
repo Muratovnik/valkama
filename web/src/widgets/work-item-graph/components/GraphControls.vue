@@ -45,55 +45,55 @@ const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : 
 
 <template>
   <div class="graph-camera-strip">
-    <div class="graph-controls">
-      <ControlButton
-        class="control-button"
-        :disabled="atMax"
-        @click="zoomIn()"
-      >
-        <span
-          class="control-glyph"
-          aria-hidden="true"
-          >+</span
+    <div class="graph-camera-actions">
+      <div class="graph-controls">
+        <ControlButton
+          class="control-button"
+          :disabled="atMax"
+          @click="zoomIn()"
         >
-        <span class="visually-hidden">{{ t('graph.zoomIn') }}</span>
-      </ControlButton>
-      <ControlButton
-        class="control-button"
-        :disabled="atMin"
-        @click="zoomOut()"
-      >
-        <span
-          class="control-glyph"
-          aria-hidden="true"
-          >−</span
+          <span
+            class="control-glyph"
+            aria-hidden="true"
+            >+</span
+          >
+          <span class="visually-hidden">{{ t('graph.zoomIn') }}</span>
+        </ControlButton>
+        <ControlButton
+          class="control-button"
+          :disabled="atMin"
+          @click="zoomOut()"
         >
-        <span class="visually-hidden">{{ t('graph.zoomOut') }}</span>
-      </ControlButton>
-      <ControlButton
-        class="control-button control-action"
-        :aria-describedby="fitDescriptionId"
-        @click="emit('fit')"
-      >
-        {{ t('graph.zoomReset') }}
-      </ControlButton>
-    </div>
-    <div
-      v-if="fitDescription"
-      class="graph-fit-feedback"
-    >
-      <span
-        :id="descriptionId"
-        role="status"
-        >{{ fitDescription }}</span
-      >
+          <span
+            class="control-glyph"
+            aria-hidden="true"
+            >−</span
+          >
+          <span class="visually-hidden">{{ t('graph.zoomOut') }}</span>
+        </ControlButton>
+        <ControlButton
+          class="control-button control-action"
+          :aria-describedby="fitDescriptionId"
+          @click="emit('fit')"
+        >
+          {{ t('graph.zoomReset') }}
+        </ControlButton>
+      </div>
       <VButton
+        v-if="fitDescription"
         size="compact"
         variant="ghost"
         @click="emit('read-node')"
         >{{ t('graph.readNode') }}</VButton
       >
     </div>
+    <span
+      v-if="fitDescription"
+      :id="descriptionId"
+      class="graph-fit-feedback"
+      role="status"
+      >{{ fitDescription }}</span
+    >
   </div>
 </template>
 
@@ -107,25 +107,32 @@ const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : 
 .graph-controls {
   display: flex;
   flex-flow: row wrap;
-  justify-self: start;
-  max-width: calc(100% - var(--space-6));
-  margin: var(--space-2) var(--space-3) var(--space-3);
+  max-width: 100%;
   border: 1px solid var(--color-rule);
   overflow: hidden;
   border-radius: var(--radius-status);
 }
 
-.graph-camera-strip,
-.graph-fit-feedback {
+/* When the explanation wraps onto its own row, keep the actions below it so
+   they are still in reach at the end of a short scrollport. */
+.graph-camera-strip {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  column-gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.graph-camera-actions {
   display: flex;
   flex-wrap: wrap;
+  column-gap: var(--space-2);
   align-items: center;
+  max-width: 100%;
 }
 
 .graph-fit-feedback {
-  flex: 1 1 20rem;
-  gap: var(--space-1);
-  padding: 0 var(--space-3) var(--space-1);
+  flex: 1 1 16rem;
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
@@ -174,9 +181,8 @@ const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : 
    row there by giving up some of the air round them, the glyph buttons a
    little width, and the labelled ones some of their inner air. */
 @container workspace (width <= 586px) {
-  .graph-controls {
-    max-width: calc(100% - var(--space-2));
-    margin: var(--space-1) var(--space-1) var(--space-2);
+  .graph-camera-strip {
+    padding: var(--space-1);
   }
 
   .control-button {
