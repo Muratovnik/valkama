@@ -6,8 +6,9 @@
  */
 import assert from 'node:assert/strict'
 
-import { describe, test } from 'vitest'
 import { effectScope } from 'vue'
+
+import { describe, test } from 'vitest'
 
 import { createColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
 import { stackLines } from '@/pages/analytics/utils/dayFigures.ts'
