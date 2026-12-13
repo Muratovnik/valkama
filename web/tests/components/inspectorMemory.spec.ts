@@ -167,6 +167,24 @@ describe('InspectorMemory source identity', () => {
     wrapper.unmount()
   })
 
+  it('reports the search limit even if the files checked produced no matches', async () => {
+    vi.mocked(searchMemory).mockResolvedValue({
+      ...memorySearch,
+      results: [],
+      truncated: true,
+    } as MemorySearch)
+    const wrapper = mountMemory()
+    await flushPromises()
+    await wrapper.get('input').setValue('decision')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Search limit reached')
+    expect(wrapper.text()).not.toContain('Nothing matched.')
+    await wrapper.get('input').setValue('another term')
+    expect(wrapper.text()).not.toContain('Search limit reached')
+    wrapper.unmount()
+  })
+
   it('keeps label and id readable outside a card with no reference resolver', async () => {
     const wrapper = mountMemory({
       ...workItem,

@@ -2,7 +2,7 @@
 /**
  * What is attached to the item as evidence of its work — sessions, memory records, links —
  * with the plan anchor it was raised from first, each with who attached it and when, then
- * its commits (`InspectorCommits`). The heading counts both.
+ * its commits (`InspectorCommits`). The heading counts attachments separately from the plan anchor.
  */
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -29,6 +29,16 @@ const { t, d } = useI18n()
 
 const commits = computed(() => props.item.commits ?? [])
 const count = computed(() => props.item.refs.length + commits.value.length)
+const sessionCount = computed(
+  () => props.item.refs.filter((entry) => entry.kind === 'session').length,
+)
+const attached = computed(() => {
+  if (!count.value) return ''
+  const total = t('workItem.attachments', { count: count.value })
+  return sessionCount.value
+    ? t('workItem.withSessions', { total, sessions: sessionCount.value })
+    : total
+})
 const any = computed(() => count.value > 0 || Boolean(props.item.source))
 
 /**
@@ -84,7 +94,7 @@ const sectionStatus = computed(() =>
   <section class="evidence">
     <SectionHeader
       :title="t('workItem.refs')"
-      :count="count || ''"
+      :count="attached"
     />
     <ul
       v-if="item.refs.length || item.source"
@@ -209,6 +219,7 @@ const sectionStatus = computed(() =>
 }
 
 .ref-meta {
+  overflow-wrap: anywhere;
   color: var(--color-text-tertiary);
   font: var(--font-detail);
 }

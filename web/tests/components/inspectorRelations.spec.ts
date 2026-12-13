@@ -57,6 +57,16 @@ function row(wrapper: ReturnType<typeof mountRelations>, reference: string) {
 }
 
 describe('relation rows', () => {
+  it('distinguishes links from distinct work when two groups point at one card', () => {
+    const wrapper = mountRelations([
+      link('MAIN-12', {}),
+      link('MAIN-12', { kind: 'relates-to' }),
+      link('MAIN-13', {}),
+    ])
+    expect(wrapper.get('h3').text()).toContain('Items 2 · Links 3')
+    expect(wrapper.findAll('.link-row')).toHaveLength(3)
+  })
+
   it('shows a finished blocker as finished, by the other end’s state', () => {
     const wrapper = mountRelations([
       link('MAIN-12', { state_name: 'Done', state_category: 'completed', is_terminal: true }),

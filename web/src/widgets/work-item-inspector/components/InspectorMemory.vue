@@ -18,7 +18,7 @@
  * a control disabled under it: searched with Enter, the reader was left on the page. What had
  * focus takes it back once the answer is in (`useFocusThroughWait`).
  */
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorMemoryLink from '@/widgets/work-item-inspector/components/InspectorMemoryLink.vue'
@@ -29,14 +29,14 @@ import {
 } from '@/widgets/work-item-inspector/utils/memorySource.ts'
 
 import { searchMemory } from '@/shared/api/memoryApi.ts'
-import type { MemoryResult } from '@/shared/api/memoryApi.ts'
+import type { MemoryResult, MemorySearch } from '@/shared/api/memoryApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
-import SectionHeading from '@/shared/ui/SectionHeading.vue'
+import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -66,13 +66,8 @@ useFocusThroughWait(
   () => busy.value,
 )
 const failure = ref('')
-const results = ref<readonly MemoryResult[]>([])
-const provider = ref('')
-const source = ref('')
-const capabilities = ref<readonly string[]>([])
-const health = ref('')
-const reason = ref<{ code: string; message: string } | null>(null)
-const searched = ref(false)
+const answer = shallowRef<MemorySearch | null>(null)
+const results = computed(() => answer.value?.results ?? [])
 const {
   failed: sourceFailed,
   load: loadSource,
@@ -86,8 +81,10 @@ const {
  */
 const sourceGap = computed(() => {
   if (sourceLoading.value || !props.projectId) return ''
-  if (searched.value)
-    return health.value === 'ready' ? '' : memorySourceGap(t, reason.value?.code, reason.value)
+  if (answer.value) {
+    const { health, reason } = answer.value
+    return health === 'ready' ? '' : memorySourceGap(t, reason?.code, reason)
+  }
   if (sourceFailed.value) return ''
   if (!located.value) return memorySourceGap(t, 'project_unregistered', null)
   return located.value.health === 'ready'
@@ -103,22 +100,19 @@ const diagnostics = computed(() =>
   }),
 )
 /** The folder a search reads, once it is known. */
-const sourceRoot = computed(() => (searched.value && source.value) || located.value?.root || '')
+const sourceRoot = computed(() => answer.value?.root || located.value?.root || '')
 
 let generation = 0
 function clearMatches() {
   generation++
-  searched.value = false
+  answer.value = null
   busy.value = false
-  results.value = []
   failure.value = ''
 }
 watch(() => query.value.trim(), clearMatches)
 watch([() => props.projectId, () => props.item.work_item_id], () => {
   clearMatches()
   query.value = ''
-  provider.value = ''
-  source.value = ''
 })
 
 /** What is already attached, which is the record rather than the search. */
@@ -148,10 +142,10 @@ const searchHint = computed(() => {
 const searchHintId = useId()
 
 /** The provider's own capability list, as one readable line. */
-const capabilityList = computed(() => capabilities.value.join(', '))
+const capabilityList = computed(() => answer.value?.capabilities.join(', '))
 
 /** Only what the provider said it can do; nothing is offered on assumption. */
-const canOpen = computed(() => capabilities.value.includes('memory.open'))
+const canOpen = computed(() => answer.value?.capabilities.includes('memory.open'))
 
 async function search() {
   if (!searchable.value || busy.value) return
@@ -159,18 +153,10 @@ async function search() {
   busy.value = true
   const current = generation
   try {
-    const answer = await searchMemory(props.projectId, query.value.trim())
-    if (current !== generation) return
-    results.value = answer.results
-    provider.value = answer.provider_id
-    source.value = answer.root
-    capabilities.value = answer.capabilities
-    health.value = answer.health
-    reason.value = answer.reason
-    searched.value = true
+    const response = await searchMemory(props.projectId, query.value.trim())
+    if (current === generation) answer.value = response
   } catch (error) {
     if (current !== generation) return
-    results.value = []
     failure.value = error instanceof Error ? error.message : String(error)
   } finally {
     if (current === generation) busy.value = false
@@ -185,11 +171,10 @@ function when(value: string): string {
 
 <template>
   <section class="memory">
-    <SectionHeading
-      as="h3"
-      level="panel"
-      >{{ t('memory.heading') }}</SectionHeading
-    >
+    <SectionHeader
+      :title="attached.length ? t('memory.attachments') : t('memory.heading')"
+      :count="attached.length || ''"
+    />
     <ul
       v-if="attached.length"
       class="memory-list"
@@ -234,7 +219,7 @@ function when(value: string): string {
     />
     <template v-else-if="writable">
       <DataEmptyState
-        v-if="sourceFailed && !searched"
+        v-if="sourceFailed && !answer"
         class="memory-source"
         :title="t('memory.sourceFailed')"
         inline
@@ -304,6 +289,18 @@ function when(value: string): string {
         {{ failure }}
       </p>
 
+      <SectionHeader
+        v-if="results.length"
+        :title="t('memory.matches')"
+        :count="results.length"
+      />
+      <p
+        v-if="answer?.truncated"
+        class="quiet"
+        role="status"
+      >
+        {{ t('memory.limit') }}
+      </p>
       <ul
         v-if="results.length"
         class="memory-results"
@@ -331,16 +328,18 @@ function when(value: string): string {
         </li>
       </ul>
       <DataEmptyState
-        v-else-if="searched && !failure && health === 'ready'"
+        v-else-if="answer?.health === 'ready' && !answer.truncated"
         :title="t('memory.noResults')"
         inline
       />
       <VDisclosure
-        v-if="searched && !failure"
+        v-if="answer"
         class="quiet"
       >
         <template #summary>{{ t('memory.technicalDetails') }}</template>
-        <p>{{ t('memory.provider', { provider, capabilities: capabilityList }) }}</p>
+        <p>
+          {{ t('memory.provider', { provider: answer.provider_id, capabilities: capabilityList }) }}
+        </p>
       </VDisclosure>
     </template>
   </section>
@@ -387,6 +386,7 @@ function when(value: string): string {
 }
 
 .memory-meta {
+  overflow-wrap: anywhere;
   color: var(--color-text-tertiary);
   font: var(--font-detail);
 }

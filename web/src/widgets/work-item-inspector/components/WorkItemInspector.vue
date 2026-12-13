@@ -606,23 +606,35 @@ defineExpose({ close, openFrom, dirty })
                 />
               </template>
             </InspectorOverview>
-            <InspectorChain
-              v-if="section === 'chain'"
-              ref="chainSection"
-              :chain="chain.chain.value"
-              :failed="chain.failed.value"
-              :last-root="chain.lastRoot.value"
-              :loading="chain.loading.value"
-              :readable="writable"
-              :scope="chain.scope.value"
-              :space="chain.space.value"
-              @scope="chain.setScope"
-              @retry="chain.load"
-              @graph="(shown, branch) => emit('chain', shown, branch)"
-              @open="openFrom"
-            />
+            <!-- A branch selection and a document search belong to this card across tab changes. -->
+            <KeepAlive :key="`${resourceRef.resource_id}:${payload.work_item_id}:${projectId}`">
+              <InspectorChain
+                v-if="section === 'chain'"
+                ref="chainSection"
+                :chain="chain.chain.value"
+                :failed="chain.failed.value"
+                :last-root="chain.lastRoot.value"
+                :loading="chain.loading.value"
+                :readable="writable"
+                :scope="chain.scope.value"
+                :space="chain.space.value"
+                @scope="chain.setScope"
+                @retry="chain.load"
+                @graph="(shown, branch) => emit('chain', shown, branch)"
+                @open="openFrom"
+              />
+              <InspectorMemory
+                v-else-if="section === 'memory'"
+                :item="payload"
+                :project-id="projectId"
+                :writable="writable"
+                :saving="busy"
+                @attach="attachMemory"
+                @relations="section = 'relations'"
+              />
+            </KeepAlive>
             <InspectorRelations
-              v-else-if="section === 'relations'"
+              v-if="section === 'relations'"
               v-model:opened="relationsOpened"
               :space="resourceRef.resource_id"
               :item="payload"
@@ -648,15 +660,6 @@ defineExpose({ close, openFrom, dirty })
               :writable="writable"
               @launch="running.openLaunch"
               @stop="submitStop"
-            />
-            <InspectorMemory
-              v-else-if="section === 'memory'"
-              :item="payload"
-              :project-id="projectId"
-              :writable="writable"
-              :saving="busy"
-              @attach="attachMemory"
-              @relations="section = 'relations'"
             />
             <InspectorActivity
               v-else-if="section === 'activity'"
