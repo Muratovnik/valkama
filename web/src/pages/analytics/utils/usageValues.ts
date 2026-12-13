@@ -6,36 +6,7 @@
  * A key names a value everywhere on the page — a bar, a stack, a filter's choice — and no id
  * can be mistaken for one of the two: a category's key is its id behind a prefix.
  */
-import type { UsageDimension, UsageGroupValue } from '@/shared/api/analyticsApi.ts'
-
-/** A session as it is named when its client gave it no title. */
-const SESSION_PREFIX = 8
-export const sessionPlace = (value: UsageGroupValue & { id: string }) =>
-  [value.family, value.id.slice(0, SESSION_PREFIX)].filter(Boolean).join(' · ')
-
-/** Explain recognised codes where their own spelling does not convey their role. */
-export function usageCodeLabel(
-  name: UsageDimension,
-  id: string,
-  t: (key: string, values: { code: string }) => string,
-): string {
-  if (name === 'launch_class' && id === 'build')
-    return t('analytics.values.buildLaunch', { code: id })
-  if (name === 'effort' && id === 'xhigh')
-    return t('analytics.values.extraHighEffort', { code: id })
-  return id
-}
-
-/** Explain aggregate rows and identify titled sessions. Keep full account ids private. */
-export function valueDetails(t: (key: string) => string) {
-  return (name: UsageDimension, value: UsageGroupValue | null): string | undefined => {
-    if (!value) return
-    if (name === 'work_item' && valueKind(value) === 'none')
-      return t('analytics.values.noTaskDetail')
-    if (name === 'executor' && value.id && value.title)
-      return sessionPlace({ ...value, id: value.id })
-  }
-}
+import type { UsageGroupValue } from '@/shared/api/analyticsApi.ts'
 
 export type ValueKind = 'category' | 'none' | 'unknown'
 

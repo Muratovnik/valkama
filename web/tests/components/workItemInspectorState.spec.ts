@@ -344,13 +344,13 @@ describe('WorkItemInspector resource state', () => {
       // view, as responsible while the item is open and as history once it is done.
       const head = wrapper.get('.frame-head')
       const holderFact = head.get('.card-holder')
-      expect(holderFact.text()).toContain(claimed ? holder : 'No active claim')
+      expect(holderFact.text()).toContain(claimed ? holder : 'Unassigned')
       // The label stands on the screen, so nothing hidden says it a second time. Every row
       // of the head is named, finished work that nobody held among them.
       expect(holderFact.find('.visually-hidden').exists()).toBe(false)
       const label = holderFact.get('.card-holder-label')
       expect(label.text()).toBe(terminal ? 'Previously responsible' : 'Held by')
-      expect(wrapper.text().split(claimed ? holder : 'No active claim')).toHaveLength(2)
+      expect(wrapper.text().split(claimed ? holder : 'Unassigned')).toHaveLength(2)
       const actions = head.findAll('.write-actions button').map((button) => button.text())
       expect(actions).toEqual(action)
       // The state is the menu that moves it, wherever the card can write.

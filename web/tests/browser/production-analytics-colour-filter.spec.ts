@@ -25,12 +25,15 @@ const modelKey = (model: string) => `v:${model}`
 const pair = (model: string, effort: string) => pairKey(value(model), value(effort))
 
 /** The effort's dimension as the filter's menu names it. */
-const EFFORT = { en: 'Effort', ru: 'Усилие' } as const
+const EFFORT = {
+  en: { heading: 'Effort', medium: 'medium', high: 'high' },
+  ru: { heading: 'Усилие', medium: 'среднее', high: 'высокое' },
+} as const
 
 /** Chooses medium effort in the bar's filter, as a reader does, and closes its menu. */
-async function filterMedium(page: Page, effort: string) {
-  const menu = await openDimension(page, effort)
-  await menu.getByRole('option', { name: 'medium', exact: true }).click()
+async function filterMedium(page: Page, effort: (typeof EFFORT)[keyof typeof EFFORT]) {
+  const menu = await openDimension(page, effort.heading)
+  await menu.getByRole('option', { name: effort.medium, exact: true }).click()
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
 }
@@ -94,18 +97,18 @@ for (const locale of ['en', 'ru'] as const) {
       await openReport(page, 1440, pageAt({ by: 'model', across: 'effort' }))
       await page.setViewportSize({ width: 1440, height: 900 })
       await expect(page.locator('.spending-bars .ranked-label').first()).toHaveText(
-        `${OPUS} · high`,
+        `${OPUS} · ${EFFORT[locale].high}`,
       )
       await expect(page.locator(`.spending-days ${LEGEND_SERIES}`)).not.toHaveCount(0)
       const before = await hues(page, 'model')
 
       await filterMedium(page, EFFORT[locale])
       await expect(page.locator('.spending-bars .ranked-label').first()).toHaveText(
-        `${SONNET} · medium`,
+        `${SONNET} · ${EFFORT[locale].medium}`,
       )
-      await expect(page.locator('.spending-bars .ranked-label', { hasText: '· high' })).toHaveCount(
-        0,
-      )
+      await expect(
+        page.locator('.spending-bars .ranked-label', { hasText: `· ${EFFORT[locale].high}` }),
+      ).toHaveCount(0)
       await expect(page.locator(`.spending-days ${LEGEND_SERIES}`)).toHaveCount(3)
       const after = await hues(page, 'model')
       await record(info, `pair colour under a filter ${locale}`, { before, after })

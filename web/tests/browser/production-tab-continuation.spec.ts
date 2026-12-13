@@ -41,7 +41,14 @@ async function openQueue(page: Page, locale: keyof typeof NAMES, long = false) {
     ],
     390,
   )
-  return dialog.locator('[data-choice-strip]')
+  const panel = dialog.getByRole('tabpanel', {
+    name: locale === 'ru' ? 'Вопросы' : 'Questions',
+    exact: true,
+  })
+  return {
+    strip: panel.locator('[data-choice-strip]'),
+    frame: panel.locator('[data-choice-strip-frame]'),
+  }
 }
 
 type End = 'before' | 'after'
@@ -76,7 +83,17 @@ async function scrollToEnd(button: Locator, strip: Locator, end: End, tabCount: 
 const surfaces = [
   {
     surface: 'card',
-    open: (page: Page, locale: keyof typeof NAMES) => openCard(page, 390, locale),
+    open: async (page: Page, locale: keyof typeof NAMES) => ({
+      strip: await openCard(page, 390, locale),
+      frame: page
+        .locator('[data-choice-strip-frame]')
+        .filter({
+          has: page.getByRole('tablist', {
+            name: locale === 'ru' ? 'Разделы единицы работы' : 'Work item sections',
+            exact: true,
+          }),
+        }),
+    }),
     count: 5,
   },
   { surface: 'queue', open: openQueue, count: 5 },
@@ -86,12 +103,11 @@ for (const locale of ['en', 'ru'] as const) {
   test(`all seven queue tabs in ${locale} stay reachable in a capped dialog after resize`, async ({
     page,
   }) => {
-    const strip = await openQueue(page, locale, true)
+    const { strip, frame } = await openQueue(page, locale, true)
     const tabs = strip.getByRole('tab')
     const dialog = page.getByRole('dialog')
     const mode = dialog.locator('.request-toolbar').getByRole('radiogroup')
     await expect(mode).toBeVisible()
-    const frame = page.locator('[data-choice-strip-frame]')
     const before = frame.getByRole('button', { name: NAMES[locale].before, exact: true })
     const after = frame.getByRole('button', { name: NAMES[locale].after, exact: true })
     await expect(tabs).toHaveCount(7)
@@ -127,8 +143,7 @@ for (const locale of ['en', 'ru'] as const) {
     test(`${surface} tabs in ${locale} show and scroll past a cut end with the scrollbar hidden`, async ({
       page,
     }) => {
-      const strip = await open(page, locale)
-      const frame = page.locator('[data-choice-strip-frame]')
+      const { strip, frame } = await open(page, locale)
       const before = frame.getByRole('button', { name: NAMES[locale].before, exact: true })
       const after = frame.getByRole('button', { name: NAMES[locale].after, exact: true })
       const tabs = strip.getByRole('tab')

@@ -400,6 +400,11 @@ const quotaAccountSchema = strictObject({
   /** Two accounts' readings may run under this weekly-reset account. */
   shared: z.boolean(),
   plan: boundedText(RUN_TEXT, 200).nullable(),
+  email: boundedText(VALUE, 254).optional(),
+  current_login: strictObject({
+    email: boundedText(VALUE, 254),
+    plan: boundedText(RUN_TEXT, 200).nullable(),
+  }).optional(),
   /** The owner's name for the account itself, and for its organization. */
   name: boundedText(VALUE, 512).nullable(),
   organization_name: boundedText(VALUE, 512).nullable(),

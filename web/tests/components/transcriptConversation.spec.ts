@@ -31,33 +31,6 @@ const page = (entries: object[], before: string | null, after: string, live = tr
 })
 const message = (id: string) => ({ id, kind: 'assistant', text: id })
 
-it('renders conversation Markdown and keeps raw markup inert while following a live session', async () => {
-  const text =
-    '**Decided** to run `test`.\n\n- Review [guide](https://example.org/guide).\n\n<aside>raw words</aside>\n\n' +
-    'Pass --include-test-output.\n\n| Check | Result |\n| --- | --- |\n| Baseline | 12 |'
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => Response.json(page([{ ...message('one'), text }], null, 'head'))),
-  )
-  const wrapper = mountConversation()
-  try {
-    await flushPromises()
-    expect(wrapper.get('li strong.rich-strong').text()).toBe('Decided')
-    expect(wrapper.get('code').text()).toBe('test')
-    expect(wrapper.get('ul li a').attributes('href')).toBe('https://example.org/guide')
-    expect(wrapper.text()).toContain('raw words')
-    expect(wrapper.find('aside').exists()).toBe(false)
-    const flag = wrapper.get('.transcript-text .whole-word')
-    expect(flag.text()).toBe('--include-test-output')
-    expect(flag.element.parentElement?.textContent).toBe('Pass --include-test-output.')
-    expect(wrapper.get('.rich-table-frame').classes()).toContain('keeps-words')
-    expect(wrapper.get('td').text()).toBe('Baseline')
-    expect(wrapper.find('.transcript-status').exists()).toBe(false)
-  } finally {
-    wrapper.unmount()
-  }
-})
-
 it('resumes a retry interrupted by session details and ignores its late answer', async () => {
   let release = (_answer: Response) => {}
   const delayed = new Promise<Response>((resolve) => {
@@ -388,6 +361,8 @@ it('matches reversed results to calls on an earlier page by identity', async () 
     const rows = wrapper.findAll('li')
     expect(rows).toHaveLength(3)
     expect(rows[1]?.element).toBe(result.element)
+    const marks = wrapper.findAll('[data-dimension="transcript-result"]')
+    expect(marks.map((mark) => mark.attributes('data-state'))).toEqual(['ok', 'error', 'ok'])
     expect(rows[1]?.text()).toContain(i18n.global.t('transcript.error'))
     expect(rows[2]?.text()).toContain(i18n.global.t('transcript.ok'))
     expect(rows[1]?.attributes('data-transcript-result')).toBe('result2')

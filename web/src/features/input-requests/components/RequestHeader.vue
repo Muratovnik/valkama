@@ -41,6 +41,7 @@ import { spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 
 const props = withDefaults(
@@ -129,9 +130,10 @@ defineExpose({ height })
     </p>
     <p
       v-if="request.session_id"
-      class="request-fact"
+      class="request-fact request-session"
     >
-      {{ t('requests.session', { id: request.session_id }) }}
+      <span>{{ t('requests.session', { id: request.session_id }) }}</span>
+      <SessionCopy :session="request.session_id" />
     </p>
   </div>
 </template>
@@ -189,6 +191,12 @@ defineExpose({ height })
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow-wrap: anywhere;
+}
+
+.request-session {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
 }
 
 .request-context {

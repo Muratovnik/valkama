@@ -1,8 +1,6 @@
 /**
  * The menu at a quota account's name (`useAccountActions`). The oracle is the requirement: three
- * entries and no more — rename, add to the page's filter, copy the whole id — in that order, with
- * no rename on an account with no name of its own, which «Name» at its heading names instead (one
- * naming action for each state, `DESIGN.md`, the quota's panel); the
+ * entries in order — rename, add to filter, copy the whole id — for every account. The
  * filter's entry is absent where there is no page filter and disabled, «Already in filter», where
  * the filter by account (`seat`) holds the account; a rename saves through the names Valkama keeps
  * by the account's id, or by its organization's on the card of an organization no source read,
@@ -127,14 +125,13 @@ describe('the menu at a quota account’s name', () => {
     ])
   })
 
-  it('offers no rename to an account with no name, which «Name» names, and rename once it has one', () => {
+  it('keeps one edit action as an unnamed account acquires a name', () => {
     const store = useAccountNamesStore()
-    const unnamed = actionsOf(ACCOUNT).actions
-    expect(unnamed.unnamed.value).toBe(true)
-    expect(unnamed.entries.value.map((one) => one.key)).toEqual(['filter', 'copy'])
+    const actions = actionsOf(ACCOUNT).actions
+    expect(entry(actions, 'rename').icon).toBe('edit')
+    expect(actions.entries.value.map((one) => one.key)).toEqual(['rename', 'filter', 'copy'])
     store.names = { [ID]: 'Work' }
-    expect(unnamed.unnamed.value).toBe(false)
-    expect(unnamed.entries.value.map((one) => one.key)).toEqual(['rename', 'filter', 'copy'])
+    expect(actions.entries.value.map((one) => one.key)).toEqual(['rename', 'filter', 'copy'])
   })
 
   it('adds the account beside the accounts the filter holds, and is disabled once it holds it', () => {

@@ -221,23 +221,50 @@ describe('the quota read again', () => {
 })
 
 describe('the quota panel', () => {
-  it('offers «Name» at an account with no name of its own, which opens the field that renames it', async () => {
+  it('names a matching account by email and keeps an explicit alias beside its plan', async () => {
+    stubAnalyticsReads(usage, () => {
+      const quota = quotaAt(NOW)
+      const accounts = quota.accounts.slice(0, 2).map((account, index) => ({
+        ...account,
+        email: index ? 'night@example.invalid' : 'desk@example.invalid',
+        plan: 'Pro',
+      }))
+      return quotaAnswer({ ...quota, accounts })
+    })
+    const page = await mountAnalytics({ routeState: { by: 'quota_week' } })
+    const work = accountNamed(page, 'Work').get('[data-account-head="facts"]')
+    expect(work.text()).toContain('desk@example.invalid')
+    expect(work.text()).toContain('Pro')
+    expect(accountNamed(page, 'night@example.invalid').text()).toContain('Pro')
+  })
+
+  it('shows a current login separately from unattributed work', async () => {
+    stubAnalyticsReads(usage, () => {
+      const quota = quotaAt(NOW)
+      const accounts = quota.accounts
+        .filter((account) => account.no_source)
+        .map((account) => ({
+          ...account,
+          current_login: { email: 'now@example.invalid', plan: 'Max' },
+        }))
+      return quotaAnswer({ ...quota, accounts })
+    })
+    const page = await mountAnalytics({ routeState: { by: 'quota_week' } })
+    const account = accountNamed(page, UNREAD_NAME)
+    expect(account.get('[data-state="current-login"]').text()).toContain('now@example.invalid')
+    expect(account.get('[data-state="current-login"]').text()).toContain('Max')
+    expect(account.get('[data-state="no-source"]').text()).toContain('No quota data')
+  })
+
+  it('keeps the same single menu beside a named or unnamed account', async () => {
     stubAnalyticsReads(usage, quotaOf([0, 1]))
     const page = await mountAnalytics({ routeState: { by: 'quota_week' } })
-    const nameIt = (account: ReturnType<typeof accountNamed>) =>
-      account.find('[data-account-head="name-it"]')
-    // «Work» has a name of its own, so only the menu renames it.
-    expect(nameIt(accountNamed(page, 'Work')).exists()).toBe(false)
-    const night = accountNamed(page, NIGHT_NAME)
-    expect(nameIt(night).text()).toBe('Name')
-    expect(nameIt(night).attributes('aria-label')).toBe(`Name account ${NIGHT_NAME}`)
-    expect(night.find('[data-account-head="field"]').exists()).toBe(false)
-    await nameIt(night).trigger('click')
-    const field = night.get('[data-account-head="field"] input')
-    expect(field.attributes('aria-label')).toBe('Account name')
-    expect((field.element as HTMLInputElement).value).toBe('')
-    // While the field stands in the name's place, «Name» has nothing more to open.
-    expect(nameIt(night).exists()).toBe(false)
+    for (const name of ['Work', NIGHT_NAME]) {
+      const account = accountNamed(page, name)
+      expect(account.findAll('[data-account-head="menu"] button')).toHaveLength(1)
+      expect(account.find('[data-account-head="name-it"]').exists()).toBe(false)
+      expect(account.find('[data-account-head="field"]').exists()).toBe(false)
+    }
   })
 
   it('has a row per account by its name or what tells it apart, with its windows of the section', async () => {
@@ -340,14 +367,10 @@ describe('the quota panel', () => {
     expect(accountNamed(five, UNREAD_NAME).get('[data-state="no-source"]').text()).toBe(
       'No quota data in the past 7 days.',
     )
-    // No money stands beside a share, and no share is a total: what used a window is a block of
-    // its own under the readings (`analyticsQuotaSpent.spec.ts`). Each account's head is its name
-    // and its menu, «Name» after the menu where it has no name of its own — every account but
-    // «Work» — and its facts beside them where it has a plan or may be two accounts: «Work» and
-    // the account known by its weekly reset.
+    // Every account has the same menu, with the plan and shared status where known.
     const heads = five.findAll('[data-account-head]')
     expect(heads.map((one) => one.attributes('data-account-head')).join(' ')).toBe(
-      'name menu facts name menu name-it name menu name-it name menu name-it facts',
+      'name menu facts name menu name menu name menu facts',
     )
     // Each of the three windows of five hours has its bar, its facts and its line; «Work» alone
     // has a window of money, its credits.

@@ -95,6 +95,7 @@ describe('human input requests', () => {
     const inbox = hub()
     await flushPromises()
     expect(inbox.get('.request-header .rich-reference').text()).toBe('TASK-7')
+    expect(inbox.get('.request-asker button').attributes('aria-description')).toBe('session-7')
     expect(buttons(inbox, 'Open task')).toHaveLength(0)
   })
 

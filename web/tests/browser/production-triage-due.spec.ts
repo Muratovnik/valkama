@@ -1,6 +1,6 @@
 /**
- * The line «time to triage» in «Needs my answer», at the widths its window changes at and at a
- * phone's in both languages: one per space the read says is due, over the questions of «All»,
+ * The triage reminder in «Needs my answer», at the widths its window changes at and at a
+ * phone's in both languages: one per space the read says is due, under «Findings»,
  * each whole inside the window and starting at the questions' left edge, with how many of the
  * stack's cards wait unmarked and how long the oldest has waited. Its «Show findings», pressed
  * over «All spaces», closes the window and opens the board of the line's own space filtered by
@@ -40,15 +40,18 @@ const DUE = [
 ]
 const WORDS = {
   en: [
-    `Time to triage · Main: 120 awaiting triage, the oldest for 3${NBSP}d${NBSP}4${NBSP}h`,
-    `Time to triage · Alpha: 1 awaiting triage, the oldest for 2${NBSP}h${NBSP}5${NBSP}min`,
+    `Main · 120 awaiting triage, the oldest for 3${NBSP}d${NBSP}4${NBSP}h`,
+    `Alpha · 1 awaiting triage for 2${NBSP}h${NBSP}5${NBSP}min`,
   ],
   ru: [
-    `Пора разобрать · Main: ждут разбора 120, старшая${NBSP}— 3${NBSP}дн.${NBSP}4${NBSP}ч`,
-    `Пора разобрать · Alpha: ждут разбора 1, старшая${NBSP}— 2${NBSP}ч${NBSP}5${NBSP}мин`,
+    `Main · ждут разбора 120, старшая${NBSP}— 3${NBSP}дн.${NBSP}4${NBSP}ч`,
+    `Alpha · 1 карточка ждёт разбора 2${NBSP}ч${NBSP}5${NBSP}мин`,
   ],
 } as const
 /** What the line's action and the condition it opens the board with are called. */
+const QUESTIONS = { en: 'Questions', ru: 'Вопросы' } as const
+const KINDS = { en: 'Kinds of question', ru: 'Виды вопросов' } as const
+const FINDINGS = { en: /^Findings \(/u, ru: /^Находки \(/u } as const
 const SHOW = { en: 'Show findings', ru: 'Показать находки' } as const
 const AWAITING = { en: 'Awaiting triage', ru: 'Ждёт разбора' } as const
 /** Where the line's action stands: beside its words, or, at a phone's width, under them. */
@@ -94,7 +97,7 @@ async function serveLines(page: Page, entries: Parameters<typeof requestList>[0]
 }
 
 for (const { width, locale, under } of CASES) {
-  test(`at ${width}px in ${locale} a due space's line stands over the questions, whole in the window`, async ({
+  test(`at ${width}px in ${locale} a due space's line stands in its own tab, whole in the window`, async ({
     page,
   }, testInfo) => {
     await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -105,51 +108,46 @@ for (const { width, locale, under } of CASES) {
         await serveLines(page, entries, DUE)
       },
     })
-    const lines = dialog.locator('[data-triage-due]')
-    await expect(lines.first()).toBeHidden()
-    const toggle = dialog.locator('.due-fold .disclosure-toggle')
+    const records = dialog.locator('[data-request-waiting]')
+    await expect(records).toHaveCount(2)
     await expect(dialog).toHaveCSS('transform', 'none')
-    const folded = await box(toggle)
+    const questions = dialog.getByRole('tab', {
+      name: QUESTIONS[locale],
+      exact: true,
+    })
+    const first = await box(records.first())
     const toolbar = await box(dialog.locator('.request-toolbar'))
-    const filters = await box(dialog.getByRole('tablist'))
-    const question = await box(dialog.locator('[data-request-waiting]').first())
-    const gaps = [
-      filters.y - toolbar.y - toolbar.height,
-      folded.y - filters.y - filters.height,
-      question.y - folded.y - folded.height,
-    ]
+    const filters = await box(
+      dialog.getByRole('tablist', {
+        name: KINDS[locale],
+      }),
+    )
+    const gaps = [filters.y - toolbar.y - toolbar.height, first.y - filters.y - filters.height]
     for (const gap of gaps) {
       expect(gap).toBeGreaterThanOrEqual(8)
       expect(gap).toBeLessThanOrEqual(20)
     }
     expect(Math.max(...gaps) - Math.min(...gaps), `gaps: ${gaps.join(', ')}`).toBeLessThanOrEqual(4)
-    await dialog.screenshot({ path: testInfo.outputPath(`triage-folded-${width}-${locale}.png`) })
-    await toggle.hover()
-    const hovered = await box(toggle)
-    await toggle.click()
+    const column = await box(dialog)
+    const findings = dialog.getByRole('tab', { name: FINDINGS[locale] })
+    const tab = await box(findings)
+    const panel = await box(dialog.getByRole('tabpanel', { name: QUESTIONS[locale], exact: true }))
+    expect(tab.y + tab.height).toBeLessThanOrEqual(panel.y)
+    const lines = dialog.locator('[data-triage-due]')
+    await expect(lines.first()).toBeHidden()
+    await findings.click()
+    await expect(findings).toHaveAttribute('aria-selected', 'true')
+    await expect(records.first()).toBeHidden()
     await expect(lines.locator('[data-triage-due-words]')).toHaveText([...WORDS[locale]])
     await expect(lines.getByRole('button')).toHaveText([SHOW[locale], SHOW[locale]])
-    const records = dialog.locator('[data-request-waiting]')
-    await expect(records).toHaveCount(2)
-
-    // Each line is whole inside the window, starts where the questions start, and both stand
-    // over the first question.
-    const column = await box(dialog)
-    const first = await box(records.first())
-    for (const rect of [folded, hovered, await box(toggle)]) {
-      expect(
-        Math.abs(rect.x - first.x),
-        'the whole toggle starts on the column edge',
-      ).toBeLessThanOrEqual(1)
-      expect(rect.x + rect.width).toBeLessThanOrEqual(first.x + first.width + 1)
-    }
     await expect(lines).toHaveCount(2)
     for (const line of await lines.all()) {
       const { x, y, width: wide, height } = await box(line)
       expect(Math.abs(x - first.x), 'the line starts at the questions’ edge').toBeLessThanOrEqual(1)
       expect(x).toBeGreaterThanOrEqual(column.x - 0.5)
       expect(x + wide).toBeLessThanOrEqual(column.x + column.width + 0.5)
-      expect(y + height).toBeLessThanOrEqual(first.y)
+      expect(y).toBeGreaterThanOrEqual(column.y)
+      expect(y + height).toBeLessThanOrEqual(column.y + column.height + 0.5)
       expect(await line.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
         true,
       )
@@ -162,7 +160,9 @@ for (const { width, locale, under } of CASES) {
       expect(Math.abs(show.left - words.left) <= 1, 'the action starts on the words').toBe(under)
     }
     await dialog.screenshot({ path: testInfo.outputPath(`triage-due-${width}-${locale}.png`) })
-    // An expanded list can move the first answers below the fold. Keyboard focus must expose
+    await questions.click()
+    await expect(records.first()).toBeVisible()
+    // When returning to the list, keyboard focus must expose
     // the whole action, including when a sticky question title has several lines.
     const { do: take, later, drop } = ANSWERS[locale]
     for (const name of [take, later, drop]) {
@@ -221,8 +221,8 @@ for (const { width, locale } of [
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
     await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
     const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
+    await dialog.getByRole('tab', { name: FINDINGS[locale] }).click()
     const main = dialog.locator('[data-triage-due="MAIN"]')
-    await dialog.locator('.due-fold .disclosure-toggle').click()
     await expect(main.getByRole('button')).toHaveText(SHOW[locale])
     await dialog.screenshot({ path: testInfo.outputPath(`triage-show-${width}-${locale}.png`) })
 

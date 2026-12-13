@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The lines «time to triage» of the window's list: one per space whose stack of work waiting
+ * The reminders in Findings: one per space whose stack of work waiting
  * for a triage review has grown past the owner's thresholds, as the list's read carries them
  * (`triage_due`). Each says the space, how many of the stack's cards no review has marked, and
  * how long the oldest of them has waited, counted here from when it entered, since the read
@@ -36,7 +36,7 @@ const rows = computed(() => {
     // Two stores may hold a space of one key; the source's ref tells them apart.
     id: JSON.stringify(line.space_ref),
     key: line.space.key,
-    text: t('requests.hub.triageDue', {
+    text: t(line.count === 1 ? 'requests.hub.triageDueOne' : 'requests.hub.triageDue', {
       space: line.space.name,
       count: line.count,
       age: spanWords(Math.max(0, now - Date.parse(line.oldest_at)), spanWordsOf(t)),

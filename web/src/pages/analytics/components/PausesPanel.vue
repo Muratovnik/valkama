@@ -46,6 +46,7 @@ import type { UsageScope } from '@/pages/analytics/composables/useSharedUsage.ts
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { pauseTables } from '@/pages/analytics/utils/pauseTables.ts'
 import type { PauseFigures, PauseTable } from '@/pages/analytics/utils/pauseTables.ts'
+import { chartOptions } from '@/pages/analytics/utils/splitView.ts'
 
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
@@ -103,9 +104,7 @@ const failedAgain = computed(
 )
 
 const shown = ref<'chart' | 'table'>('chart')
-const displays = computed(() =>
-  (['chart', 'table'] as const).map((value) => ({ value, label: t(`analytics.shown.${value}`) })),
-)
+const displays = computed(() => chartOptions(['chart', 'table'], t))
 const wait = ref<PauseWait>('machine')
 const noRequests = (pauses: Pauses) =>
   t(pauses.runs.missing ? 'analytics.pauses.incomplete' : `analytics.pauses.noneFor.${wait.value}`)

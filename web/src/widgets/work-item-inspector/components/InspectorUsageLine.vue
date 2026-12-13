@@ -142,7 +142,7 @@ const explanation = computed(() => {
   display: block;
   width: 100%;
   min-block-size: var(--size-control-inline);
-  padding: var(--space-2) 0;
+  padding: var(--space-2) var(--space-fill-inset);
   border: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
@@ -152,6 +152,7 @@ const explanation = computed(() => {
   cursor: pointer;
 
   &:hover {
+    color: var(--color-text);
     background: var(--color-surface-hover);
   }
 

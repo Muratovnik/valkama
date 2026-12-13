@@ -29,8 +29,6 @@ export const shellScopeMessages = {
       workItemCount: '{count} work items',
       projects: 'Projects',
       noProjects: 'No projects',
-      openSpace: 'Open space',
-      openNamedSpace: 'Open space {space}',
       numbers: 'Where its work stands',
       waitingQuestions: 'Waiting for your answer: {count}',
       numbersAbsent: {
@@ -67,8 +65,6 @@ export const shellScopeMessages = {
       workItemCount: 'Задач: {count}',
       projects: 'Проекты',
       noProjects: 'Проектов нет',
-      openSpace: 'Открыть пространство',
-      openNamedSpace: 'Открыть пространство {space}',
       numbers: 'Состояние задач',
       waitingQuestions: 'Ждут вашего ответа: {count}',
       numbersAbsent: {

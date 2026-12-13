@@ -43,8 +43,6 @@ export const analyticsQuotaMessages = {
     actions: {
       menu: 'Account actions: {account}',
       rename: 'Rename',
-      nameIt: 'Name',
-      nameItLabel: 'Name account {account}',
       name: 'Account name',
       renameFailed: 'Name not saved: {reason}',
       copy: 'Copy ID',
@@ -120,6 +118,7 @@ export const analyticsQuotaMessages = {
       shared: 'May be two accounts: their readings run under one weekly reset',
       noFiveHours:
         'The current account, {account}, has no five-hour window: this week it sends week readings only.',
+      signedIn: 'Signed in to this organization as {email}',
       plan: 'Plan: {plan}',
       none: 'No account data in the past 7 days.',
       failed: 'The quota could not be loaded.',
@@ -228,9 +227,7 @@ export const analyticsQuotaMessages = {
     },
     actions: {
       menu: 'Действия с аккаунтом: {account}',
-      rename: 'Переименовать',
-      nameIt: 'Назвать',
-      nameItLabel: 'Назвать аккаунт {account}',
+      rename: 'Изменить имя',
       name: 'Имя аккаунта',
       renameFailed: 'Имя не сохранено: {reason}',
       copy: 'Скопировать идентификатор',
@@ -306,6 +303,7 @@ export const analyticsQuotaMessages = {
       shared: 'Возможно, два аккаунта: их показания идут под одним недельным сбросом',
       noFiveHours:
         'У текущего аккаунта, {account}, нет пятичасового окна: на этой неделе от него приходят только недельные показания.',
+      signedIn: 'Сейчас в этой организации выполнен вход как {email}',
       plan: 'План: {plan}',
       none: 'Нет данных ни по одному аккаунту за 7 дней.',
       failed: 'Не удалось загрузить квоту.',

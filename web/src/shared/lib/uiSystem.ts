@@ -7,8 +7,8 @@ export type ClosedStateDimension =
   | 'connection-lifecycle'
   | 'platform-ui-state'
   | 'project-binding'
-  | 'session-feed-result'
   | 'session-sign'
+  | 'transcript-result'
   | 'work-item-chain-group'
   | 'work-item-facet'
   | 'work-item-node-marker'
@@ -174,9 +174,12 @@ export const STATE_PRESENTATION = {
     recent: { tone: 'neutral', emphasis: 'quiet' },
     ended: { tone: 'neutral', emphasis: 'quiet' },
   },
-  'session-feed-result': {
-    normal: { tone: 'neutral', emphasis: 'quiet' },
-    failed: { tone: 'danger', emphasis: 'strong' },
+  // A loaded result can lack an outcome. An absent or ambiguous match is not a failure.
+  'transcript-result': {
+    ok: { tone: 'success', emphasis: 'quiet' },
+    error: { tone: 'danger', emphasis: 'strong' },
+    received: { tone: 'info', emphasis: 'quiet' },
+    unknown: { tone: 'neutral', emphasis: 'quiet' },
   },
   // What a session is doing, as its sign draws it (`liveSign`, `SessionSign`). A session
   // that stopped in the middle of a turn to ask a person waits on a decision, the call a
@@ -263,7 +266,7 @@ type ClaimLeaseState = keyof (typeof STATE_PRESENTATION)['claim-lease']
 type ConnectionLifecycleState = keyof (typeof STATE_PRESENTATION)['connection-lifecycle']
 type PlatformUiState = keyof (typeof STATE_PRESENTATION)['platform-ui-state']
 type ProjectBindingState = keyof (typeof STATE_PRESENTATION)['project-binding']
-type SessionFeedResultState = keyof (typeof STATE_PRESENTATION)['session-feed-result']
+type TranscriptResultState = keyof (typeof STATE_PRESENTATION)['transcript-result']
 type SessionSignState = keyof (typeof STATE_PRESENTATION)['session-sign']
 type WorkItemChainGroupState = keyof (typeof STATE_PRESENTATION)['work-item-chain-group']
 type WorkItemFacetState = keyof (typeof STATE_PRESENTATION)['work-item-facet']
@@ -282,8 +285,8 @@ export type SemanticStatePair =
   | { dimension: 'connection-lifecycle'; state: ConnectionLifecycleState }
   | { dimension: 'platform-ui-state'; state: PlatformUiState }
   | { dimension: 'project-binding'; state: ProjectBindingState }
-  | { dimension: 'session-feed-result'; state: SessionFeedResultState }
   | { dimension: 'session-sign'; state: SessionSignState }
+  | { dimension: 'transcript-result'; state: TranscriptResultState }
   | { dimension: 'work-item-chain-group'; state: WorkItemChainGroupState }
   | { dimension: 'work-item-facet'; state: WorkItemFacetState }
   | { dimension: 'work-item-node-marker'; state: WorkItemNodeMarkerState }
@@ -297,8 +300,8 @@ const CLOSED_STATE_DIMENSIONS = {
   'connection-lifecycle': true,
   'platform-ui-state': true,
   'project-binding': true,
-  'session-feed-result': true,
   'session-sign': true,
+  'transcript-result': true,
   'work-item-chain-group': true,
   'work-item-facet': true,
   'work-item-node-marker': true,

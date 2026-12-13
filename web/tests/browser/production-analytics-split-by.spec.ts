@@ -20,13 +20,22 @@ import { test } from './test.ts'
 
 type Locale = 'en' | 'ru'
 
-const PAIRS = [
-  'claude-opus-5-5 · high',
-  'claude-opus-5-5 · medium',
-  'claude-sonnet-5-5 · high',
-  'claude-sonnet-5-5 · medium',
-  'claude-haiku-5-5 · high',
-]
+const pairs = {
+  en: [
+    'claude-opus-5-5 · high',
+    'claude-opus-5-5 · medium',
+    'claude-sonnet-5-5 · high',
+    'claude-sonnet-5-5 · medium',
+    'claude-haiku-5-5 · high',
+  ],
+  ru: [
+    'claude-opus-5-5 · высокое',
+    'claude-opus-5-5 · среднее',
+    'claude-sonnet-5-5 · высокое',
+    'claude-sonnet-5-5 · среднее',
+    'claude-haiku-5-5 · высокое',
+  ],
+}
 const TOTAL_MINUTES = 12 * 60 + 30
 
 /** The minutes of a span of agent time as the page writes it: «12 h 30 min», «12 ч 30 мин». */
@@ -110,26 +119,28 @@ for (const locale of ['en', 'ru'] as const) {
     await openModels(page, locale, 1440)
     await splitByEffort(page, locale)
     await expect.poll(() => path(page)).toBe(SPLIT)
-    await expect(page.locator('.spending-bars .ranked-label').first()).toHaveText(PAIRS[0] ?? '')
+    await expect(page.locator('.spending-bars .ranked-label').first()).toHaveText(
+      pairs[locale][0] ?? '',
+    )
 
-    await expect(page.locator(`.spending-days ${LEGEND_SERIES}`)).toHaveCount(PAIRS.length)
+    await expect(page.locator(`.spending-days ${LEGEND_SERIES}`)).toHaveCount(pairs[locale].length)
     const split = await shown(page, locale)
     const drawn = await hues(page, 'model')
     await record(info, `analytics split by ${locale}`, { ...split, hues: drawn })
     // Every pair, the model first, largest first, in the bars, the small charts, the day columns
     // and the table alike.
-    expect(split.barNames).toEqual(PAIRS)
-    expect(split.multipleNames).toEqual(PAIRS)
-    expect(split.daySeries).toEqual(PAIRS)
-    expect(split.tableNames).toEqual(PAIRS)
+    expect(split.barNames).toEqual(pairs[locale])
+    expect(split.multipleNames).toEqual(pairs[locale])
+    expect(split.daySeries).toEqual(pairs[locale])
+    expect(split.tableNames).toEqual(pairs[locale])
     // Each pair is one hue in the three charts, and five pairs are five hues.
     const keys = Object.keys(drawn.bars)
-    expect(keys).toHaveLength(PAIRS.length)
+    expect(keys).toHaveLength(pairs[locale].length)
     for (const key of keys) {
       expect(drawn.multiples[key], key).toBe(drawn.bars[key])
       expect(drawn.days[key], key).toBe(drawn.bars[key])
     }
-    expect(new Set(Object.values(drawn.bars)).size).toBe(PAIRS.length)
+    expect(new Set(Object.values(drawn.bars)).size).toBe(pairs[locale].length)
     // The bars and the day columns each add up to the table's total, the period's 12 h 30 min.
     expect(split.tableTotal).toBe(TOTAL_MINUTES)
     expect(sum(split.barMinutes)).toBe(split.tableTotal)
@@ -137,9 +148,11 @@ for (const locale of ['en', 'ru'] as const) {
 
     // A reload opens the same split.
     await page.reload()
-    await expect(page.locator('.spending-bars .ranked-label').first()).toHaveText(PAIRS[0] ?? '')
+    await expect(page.locator('.spending-bars .ranked-label').first()).toHaveText(
+      pairs[locale][0] ?? '',
+    )
     expect(path(page)).toBe(SPLIT)
-    await expect(page.locator('.spending-table tbody th')).toHaveText(PAIRS)
+    await expect(page.locator('.spending-table tbody th')).toHaveText(pairs[locale])
 
     // Back takes the split away: the section's own values again, a whole its ring draws.
     await page.goBack()

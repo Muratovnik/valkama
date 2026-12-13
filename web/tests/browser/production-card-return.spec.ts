@@ -4,11 +4,19 @@ import type { Locator, Page } from '@playwright/test'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { chainResponse, emptyChain } from '../fixtures/chain.ts'
 import { branchedChain } from '../fixtures/chainMap.ts'
 import { installBackend } from './backend.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
-import { blockedWorkItem, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import {
+  blockedFullWorkItem,
+  blockedWorkItem,
+  spaceScope,
+  workItem,
+  workItemRef,
+} from './planningFixtures.ts'
 import { thirtyRemarks } from './served/cardParts.ts'
+import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
 
 const CARD = serializePlatformRoute({
@@ -17,15 +25,9 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-async function pressWhereItStands(page: Page, target: Locator) {
-  const box = await target.boundingBox()
-  await page.mouse.move(
-    (box?.x ?? 0) + (box?.width ?? 0) / 2,
-    (box?.y ?? 0) + (box?.height ?? 0) / 2,
-  )
-  await page.mouse.down()
-  await page.mouse.up()
-}
+const activeCard = (page: Page) => page.locator('[data-workspace-card]:visible')
+const selectedTab = (page: Page) =>
+  page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab', { selected: true })
 
 const placeOf = (body: Locator) => body.evaluate((node) => node.scrollTop)
 
@@ -39,14 +41,16 @@ for (const [index, from] of ['header', 'relations'].entries()) {
     await page.setViewportSize({ width: 390, height: 700 })
     await installBackend(page)
     await page.goto(CARD)
-    const drawer = page.locator('.drawer')
+    const drawer = activeCard(page)
     await drawer.getByRole('tab', { name: /Relations/u }).click()
     const links = drawer.locator(`[data-open-reference="${blockedWorkItem.reference}"]`)
     await expect(links).toHaveCount(2)
     const source = links.nth(index)
     await source.focus()
     await page.keyboard.press('Enter')
-    await drawer.locator('.head-back').click()
+    await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
+    await page.keyboard.press('Escape')
+    await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
     await expect(links).toHaveCount(2)
     await expect(source).toBeFocused()
     await expect(source).toBeInViewport()
@@ -57,160 +61,167 @@ for (const [index, from] of ['header', 'relations'].entries()) {
 async function leftFromDepth(page: Page, comments?: unknown[]) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page, { comments })
-  await serve(page, largeChainHere())
+  const chain = largeChainHere()
+  await serve(page, chain)
   await page.goto(CARD)
   await showChain(page)
-  const drawer = page.locator('.drawer')
+  const drawer = activeCard(page)
   const body = drawer.locator('.drawer-frame-body')
-  const group = drawer.locator('section.chain-group[aria-label="Triage"]')
+  const group = drawer.getByRole('region', { name: 'Triage', exact: true })
   await expect(drawer).toHaveCSS('transform', 'none')
   await group.locator('.chain-more').click()
-  const row = group.locator('.chain-row').nth(20)
+  const row = group.locator('button[data-reference]').nth(20)
   await row.evaluate((node) => node.scrollIntoView({ block: 'center' }))
   const reference = (await row.getAttribute('data-reference')) ?? ''
   const place = await placeOf(body)
   expect(place).toBeGreaterThan(300)
+
+  const selected = chain.members.find((member) => member.reference === reference)
+  if (!selected) throw new Error('Expected the selected row in the chain')
+  const member = {
+    ...blockedFullWorkItem,
+    reference,
+    work_item_id: selected.work_item_id,
+    number: Number(reference.split('-')[1]),
+  }
+  await page.route('**/api/modules/planning/work-item?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    return query.get('reference') !== reference || query.get('brief') === 'true'
+      ? route.fallback()
+      : route.fulfill({ json: itemAnswer(spaceScope, { ...workItemRef, reference }, member) })
+  })
+  // Keep the member's chain outstanding while the source card comes back into view.
+  const gate: { release?: () => void } = {}
+  const answer = new Promise<void>((resolve) => {
+    gate.release = resolve
+  })
+  await page.route('**/api/planning/work-item/chain?*', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('id') === member.work_item_id) {
+      await answer
+      return route.fulfill({ json: chainResponse(emptyChain(reference, member.work_item_id)) })
+    }
+    return route.fallback()
+  })
+  const reading = page.waitForRequest(
+    (request) =>
+      request.url().includes('/api/planning/work-item/chain?') &&
+      new URL(request.url()).searchParams.get('id') === member.work_item_id,
+  )
   await row.focus()
   await page.keyboard.press('Enter')
-  const back = drawer.locator('.head-back')
-  await expect(back).toBeVisible()
-  await expect(drawer.locator('.chain-row')).toHaveCount(0)
-  return { back, body, drawer, place, reference }
+  await reading
+  await expect(drawer.locator('.head-reference')).toHaveText(reference)
+  await expect(row).toBeHidden()
+  const finishRead = async () => {
+    const read = page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/planning/work-item/chain?') &&
+        new URL(response.url()).searchParams.get('id') === member.work_item_id,
+    )
+    gate.release?.()
+    await read
+    await afterPaint(drawer)
+  }
+  return { body, drawer, place, row, finishRead, reference }
 }
 
-/** Hold the chain's next answers back: by this long, until this settles, or for good. */
-const holdChain = (page: Page, until: number | Promise<unknown> | null) =>
-  page.route('**/api/planning/work-item/chain?*', async (route) => {
-    if (until === null) return
-    await (typeof until === 'number' ? new Promise((done) => setTimeout(done, until)) : until)
-    await route.fallback()
-  })
+async function afterPaint(drawer: Locator) {
+  await drawer.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+}
 
 /** What was painted of the scroller on each frame the parent card stood, from here on. */
 const watchPaint = (page: Page) =>
-  page.evaluateHandle(() => {
-    const frames: {
-      guessed: boolean
-      left: boolean
-      shown: boolean
-      top: number
-    }[] = []
-    let running = true
-    const sample = () => {
-      if (!running) return
-      const body = document.querySelector('.drawer-frame-body')
-      const tabs = document.querySelector('.drawer-frame-tabs')
-      frames.push({
-        guessed: document.querySelector('.branch-map-canvas.guessed') !== null,
-        // The member's card still has its Back; the parent the walk began from has none.
-        left: document.querySelector('.head-back') !== null,
-        shown: tabs?.checkVisibility({ opacityProperty: true }) === true,
-        top: body?.scrollTop ?? 0,
-      })
+  page
+    .locator('[data-workspace-card]')
+    .filter({ has: page.locator('section.chain') })
+    .evaluateHandle((source) => {
+      const frames: {
+        guessed: boolean
+        left: boolean
+        shown: boolean
+        top: number
+      }[] = []
+      let running = true
+      const sample = () => {
+        if (!running) return
+        const body = source.querySelector('.drawer-frame-body')
+        const tabs = source.querySelector('.drawer-frame-tabs')
+        frames.push({
+          guessed: source.querySelector('.branch-map-canvas.guessed') !== null,
+          left: !source.checkVisibility(),
+          shown: tabs?.checkVisibility({ opacityProperty: true }) === true,
+          top: body?.scrollTop ?? 0,
+        })
+        requestAnimationFrame(sample)
+      }
       requestAnimationFrame(sample)
-    }
-    requestAnimationFrame(sample)
-    return {
-      stop: () => {
-        running = false
-        return frames.filter(({ left }) => !left)
-      },
-    }
-  })
+      return {
+        stop: () => {
+          running = false
+          return frames.filter(({ left }) => !left)
+        },
+      }
+    })
 
-test('Back on a slow chain read shows the card soon, and moves once to the place when it answers', async ({
+test('Back restores the source from its first frame while the member chain is loading', async ({
   page,
 }) => {
-  // The card's wait for its chain is a timer, so it runs on the page's clock, which stands while
-  // the test looks: a busy machine stretches the wall, never this clock.
-  await page.clock.install()
-  const { back, body, drawer, place, reference } = await leftFromDepth(page)
-  const chain: { release?: () => void } = {}
-  await holdChain(page, new Promise<void>((done) => (chain.release = done)))
+  const { drawer, place, row, finishRead } = await leftFromDepth(page)
   const paint = await watchPaint(page)
-  const tabs = drawer.locator('.drawer-frame-tabs')
-  const painted = () => tabs.evaluate((node) => node.checkVisibility({ opacityProperty: true }))
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
-  await pressWhereItStands(page, back)
-  // The record is in, the card has its head, and it waits for the chain unpainted.
-  await expect(drawer.getByRole('heading', { name: workItem.title, exact: true })).toBeAttached()
-  expect(await painted()).toBe(false)
-  // Blank for about as long as a normal read takes, and painted with the chain still held.
-  await page.clock.runFor(799)
-  expect(await painted()).toBe(true)
-  await expect(drawer.locator('.chain-row')).toHaveCount(0)
-
-  await page.clock.resume()
-  chain.release?.()
-  const row = drawer.locator(`.chain-row[data-reference="${reference}"]`)
+  await page.goBack()
   await expect(row).toBeFocused()
-  expect(Math.abs((await placeOf(body)) - place)).toBeLessThan(2)
+  await finishRead()
+  await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   const frames = await paint.evaluate((running) => running.stop())
-  // As far as it could at first, then the place: one move, and none after.
-  const tops = frames.filter(({ shown }) => shown).map(({ top }) => Math.round(top))
-  expect(tops.length).toBeGreaterThan(0)
-  expect(new Set(tops).size).toBeLessThanOrEqual(2)
+  expect(frames.length).toBeGreaterThan(0)
+  expect(frames.every((frame) => frame.shown)).toBe(true)
+  expect([...new Set(frames.map((frame) => Math.round(frame.top)))]).toEqual([Math.round(place)])
 })
 
-test('Back on a slow chain moves to the place though the browser has moved the card first', async ({
-  page,
-}) => {
-  // A discussion stands below the chain, so the card shown early is tall enough to read in.
-  // The chain then arrives above what is on screen and the browser keeps that in view: the
-  // scroller moves with nobody at it, and it is no sign of a reader who has moved on.
-  const { back, body, drawer, place, reference } = await leftFromDepth(page, thirtyRemarks())
-  await holdChain(page, 1000)
-  await pressWhereItStands(page, back)
-  await expect(drawer.locator('.drawer-frame-tabs')).toBeVisible()
+test('a late member read beside a long discussion leaves the source in place', async ({ page }) => {
+  const { body, place, row, finishRead, reference } = await leftFromDepth(page, thirtyRemarks())
+  await page.goBack()
+  await expect(row).toBeFocused()
   await expect.poll(() => placeOf(body)).toBe(place)
-  const row = drawer.locator(`.chain-row[data-reference="${reference}"]`)
+  await finishRead()
+  await expect(row).toBeFocused()
+  expect(Math.abs((await placeOf(body)) - place)).toBeLessThan(2)
+  await page.goForward()
+  await expect(selectedTab(page)).toContainText(reference)
+  await page.goBack()
   await expect(row).toBeFocused()
   expect(Math.abs((await placeOf(body)) - place)).toBeLessThan(2)
 })
 
-test('Back when the chain never answers shows the card for good, as far down as it can', async ({
+test('a member chain that never answers cannot block closing its tab or reading the source', async ({
   page,
 }) => {
-  const { back, body, drawer, place } = await leftFromDepth(page)
-  await holdChain(page, null)
-  await pressWhereItStands(page, back)
-  const tabs = drawer.locator('.drawer-frame-tabs')
-  await expect(tabs).toBeVisible()
-  await expect
-    .poll(() => tabs.evaluate((node) => node.checkVisibility({ opacityProperty: true })))
-    .toBe(true)
-  const room = await body.evaluate((node) => node.scrollHeight - node.clientHeight)
-  await expect.poll(() => placeOf(body)).toBe(Math.min(place, room))
-  // The section it was left in, Chain, its tab chosen and its place held for the chain.
+  const { drawer, body, place, row } = await leftFromDepth(page)
+  await page.keyboard.press('Escape')
+  await expect(row).toBeFocused()
   await expect(drawer.getByRole('tab', { name: 'Chain', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   )
   await expect(drawer.locator('section.chain')).toBeVisible()
   await expect(drawer.locator('.drawer-frame-close')).toBeEnabled()
+  await expect.poll(() => placeOf(body)).toBe(place)
+  await expect(page.locator('[data-workspace-card]')).toHaveCount(1)
 })
 
-test('a reader who has moved on before the chain answers is left where they are', async ({
+test('a reader who has moved on before the member chain answers is left where they are', async ({
   page,
 }) => {
-  const { back, body, drawer } = await leftFromDepth(page)
-  await holdChain(page, 1500)
-  await pressWhereItStands(page, back)
-  const tabs = drawer.locator('.drawer-frame-tabs')
-  await expect
-    .poll(() => tabs.evaluate((node) => node.checkVisibility({ opacityProperty: true })))
-    .toBe(true)
-  const box = await body.boundingBox()
-  await page.mouse.move((box?.x ?? 0) + 200, (box?.y ?? 0) + 200)
-  // Relations without its chain may hold too little to scroll: the wheel is the reader
-  // moving on either way, and the place it leaves is the one the chain must not change.
-  await page.mouse.wheel(0, -40)
+  const { body, place, row, finishRead } = await leftFromDepth(page)
+  await page.goBack()
+  await expect(row).toBeFocused()
+  await body.hover()
+  await page.mouse.wheel(0, -120)
+  await expect.poll(() => placeOf(body)).toBeLessThan(place)
   const moved = await placeOf(body)
-  // The chain has answered once its rows stand; nothing comes for the reader after that.
-  await expect(drawer.locator('.chain-row').first()).toBeVisible({ timeout: 4000 })
-  await drawer.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  )
+  await finishRead()
   expect(await placeOf(body)).toBe(moved)
 })
 
@@ -226,7 +237,7 @@ test('Back at normal speed lands once, exactly where the card was left', async (
   )
   await page.goto(CARD)
   await showChain(page)
-  const drawer = page.locator('.drawer')
+  const drawer = activeCard(page)
   const body = drawer.locator('.drawer-frame-body')
   await expect(drawer.locator('.branch-map-canvas')).toBeVisible()
   await expect(drawer).toHaveCSS('transform', 'none')
@@ -238,17 +249,13 @@ test('Back at normal speed lands once, exactly where the card was left', async (
   expect(place).toBeGreaterThan(100)
   await first.focus()
   await page.keyboard.press('Enter')
-  const back = drawer.locator('.head-back')
-  await expect(back).toBeVisible()
-  await expect(drawer.locator('.chain-row')).toHaveCount(0)
-
+  await expect(selectedTab(page)).toContainText(reference)
+  await expect(first).toBeHidden()
   const paint = await watchPaint(page)
-  await pressWhereItStands(page, back)
+  await page.keyboard.press('Escape')
   const row = drawer.locator(`.chain-row[data-reference="${reference}"]`)
   await expect(row).toBeFocused()
-  await drawer.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  )
+  await afterPaint(drawer)
   const frames = await paint.evaluate((running) => running.stop())
   const tops = new Set(frames.filter(({ shown }) => shown).map(({ top }) => Math.round(top)))
   expect([...tops]).toEqual([Math.round(place)])

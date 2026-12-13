@@ -7,9 +7,8 @@
  * A section is a place on the page, so the rail is navigation — a landmark of buttons, the one on
  * show marked as the page — rather than a value chosen in a field. Every entry is a box at rest,
  * and the entries take their states from the model the page's rows share (`rowStates.css`): the
- * one on show carries the mark three ways, a line inside its box on the start side, the heavier
- * weight and a brighter ground, so it reads without its colour and in a forced palette, where the
- * line is drawn in the system's own ink.
+ * selected entry has a brighter ground and a heavier name. Only a forced palette, which
+ * removes that ground, needs the row's start mark as well.
  *
  * Each entry is a tile: the section's name and, under it, its figures in the page's measure
  * (`RailTile`) — the overview's total, its change and its days; a dimension's count of values, its
@@ -376,9 +375,14 @@ defineExpose({ focusSelected, revealSelected })
   list-style: none;
 }
 
-/* The name over the tile's figures, in a box its states share with the page's rows
-   (`rowStates.css`): the chosen entry's line stands inside the start padding, clear of the
-   words, so choosing one moves no word. */
+/* A navigation tile already has a ground and a heavier name. Keep the shared row mark only
+   where forced colours replace that ground. */
+@media (forced-colors: none) {
+  .analytics-rail-entry.row-state.selected[aria-current='page']::before {
+    content: none;
+  }
+}
+
 .analytics-rail-entry {
   display: grid;
   gap: var(--space-1);

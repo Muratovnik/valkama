@@ -1,0 +1,136 @@
+import { computed, ref, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { taskFilter } from '@/pages/volumes/utils/volumesView.ts'
+import type { VolumesView } from '@/pages/volumes/utils/volumesView.ts'
+
+import { TASK_KINDS } from '@/shared/api/volumesReadApi.ts'
+import type { Volumes } from '@/shared/api/volumesReadApi.ts'
+import type { OptionRow } from '@/shared/ui/choiceControls.ts'
+import type { FacetChip } from '@/shared/ui/FacetFilterChips.vue'
+import type { FacetSource } from '@/shared/ui/facetMenu.ts'
+
+type Tasks = Pick<VolumesView, 'kinds' | 'labels'>
+
+/** The server accepts any of the chosen task kinds and requires every selected label. */
+export function useVolumesFilter(options: {
+  change: (next: Tasks) => void
+  scope: () => string
+  shown: () => Volumes | null
+  view: () => VolumesView
+}) {
+  const { t } = useI18n()
+  const field = useTemplateRef<{ takeFocus: () => void }>('field')
+  const row = useTemplateRef<{ focusLast: () => boolean }>('row')
+  const text = ref('')
+  const refused = ref('')
+  const labels = ref<string[]>([])
+  const tasks = computed(() => {
+    const { kinds, labels } = options.view()
+    return { kinds, labels }
+  })
+
+  // The filtered reply only names labels on matching tasks. Keep the other choices
+  // available until the scope changes or a new complete reply replaces them.
+  watch(options.scope, () => {
+    labels.value = []
+    text.value = ''
+    refused.value = ''
+  })
+  watch(
+    options.shown,
+    (data) => {
+      if (!data) return
+      const found = new Set<string>(
+        tasks.value.kinds.length || tasks.value.labels.length ? labels.value : [],
+      )
+      for (const item of [...data.outside.by_label, ...data.estimates.rows]) {
+        if (item.label) found.add(item.label)
+      }
+      labels.value = [...found]
+    },
+    { immediate: true },
+  )
+
+  const kindName = (kind: string) => t(`workItem.kind.${kind}`)
+  const title = (facet: string) => t(`volumes.filter.${facet}`)
+  const values = computed(() => {
+    const { kinds, labels: chosen } = tasks.value
+    const names = [...new Set([...labels.value, ...chosen])].sort((a, b) => a.localeCompare(b))
+    return {
+      kind: TASK_KINDS.map((value) => ({
+        key: `kind:${value}`,
+        text: kindName(value),
+        selected: kinds.includes(value),
+        value,
+      })),
+      label: names.map((value) => ({
+        key: `label:${value}`,
+        text: value,
+        selected: chosen.includes(value),
+        value,
+      })),
+    }
+  })
+  const source: FacetSource<OptionRow> = {
+    facets: () => ['kind', 'label'].map((id) => ({ id, name: title(id) })),
+    values: (id) => {
+      const rows = id === 'kind' ? values.value.kind : values.value.label
+      return { rows, note: rows.length ? undefined : t('volumes.filter.empty') }
+    },
+  }
+  const words = computed(() => ({
+    facets: t('workItem.filter.facets'),
+    back: (facet: string) => t('workItem.filter.back', { facet }),
+    noMatch: t('volumes.filter.noMatch'),
+  }))
+  const chips = computed<FacetChip[]>(() => {
+    const result: FacetChip[] = []
+    for (const id of ['kind', 'label'] as const) {
+      const selected = id === 'kind' ? tasks.value.kinds : tasks.value.labels
+      for (const [index, value] of selected.entries()) {
+        const name = `${title(id)}: ${id === 'kind' ? kindName(value) : value}`
+        result.push({
+          key: `${id}:${value}`,
+          name,
+          removeName: t('workItem.filter.remove', { name }),
+          join: id === 'label' && index ? t('workItem.filter.labelsMatch.all.join') : undefined,
+        })
+      }
+    }
+    return result
+  })
+  function pick(key: string) {
+    const kind = values.value.kind.find((one) => one.key === key)
+    const label = values.value.label.find((one) => one.key === key)
+    if (!kind && !label) return
+    const next = { ...tasks.value }
+    if (kind)
+      next.kinds = kind.selected
+        ? next.kinds.filter((one) => one !== kind.value)
+        : [...next.kinds, kind.value]
+    if (label)
+      next.labels = label.selected
+        ? next.labels.filter((one) => one !== label.value)
+        : [...next.labels, label.value]
+    if (!taskFilter(next).complete) {
+      refused.value = t('volumes.filter.full')
+      return
+    }
+    refused.value = ''
+    text.value = ''
+    if (!next.kinds.length && !next.labels.length) field.value?.takeFocus()
+    options.change(next)
+  }
+  function takeOutLast() {
+    const last = chips.value.at(-1)
+    if (last) pick(last.key)
+  }
+  function clear() {
+    refused.value = ''
+    text.value = ''
+    options.change({ kinds: [], labels: [] })
+    field.value?.takeFocus()
+  }
+  return { chips, clear, field, pick, refused, row, source, takeOutLast, tasks, text, words }
+}

@@ -159,9 +159,7 @@ describe('the tiles', () => {
       expect(clipped[0]).toBe(figure)
       expect(clipped[0].dataset.tooltip).toBe(figure?.textContent)
       // The trend and the hourly rate keep their own explanations.
-      const details = segment.querySelectorAll(
-        '[data-tooltip-kind]:not([data-tooltip-kind="clipped"])',
-      )
+      const details = segment.querySelectorAll('[data-tooltip-kind="detail"]')
       expect(details).toHaveLength(measure === 'time' ? 1 : 2)
       const wrapping = segment.querySelectorAll('.tile-change, .tile-note')
       expect(wrapping).toHaveLength(measure === 'tokens' ? 3 : 1)
@@ -181,6 +179,15 @@ describe('the tiles', () => {
     expect(tokens.figure).toBe('1.2M')
     expect(tokens.text).toContain('Processed anew: input 600K, output 360K, cache writes 240K')
     expect(tokens.text).toContain('Cache reads: 12M')
+    const parts = [...tokens.segment.querySelectorAll<HTMLElement>('[data-token-kind]')]
+    expect(
+      parts.map((part) => [part.dataset.tokenKind, part.textContent.trim(), part.dataset.tooltip]),
+    ).toEqual([
+      ['input', '600K', 'input 600K'],
+      ['output', '360K', 'output 360K'],
+      ['cacheWrites', '240K', 'cache writes 240K'],
+    ])
+    for (const part of parts) expect(part.querySelector('svg')).not.toBeNull()
     const ru = tile(mountTiles(NOW, NOW, 'time', 'ru'), 'tokens')
     expect(ru.text).toContain(
       'Обработано заново: вход 600 тыс., выход 360 тыс., запись в кэш 240 тыс.',
@@ -209,6 +216,7 @@ describe('the tiles', () => {
   it('name an absent price and absent tokens in words, with no change', () => {
     const tiles = mountTiles({ seconds: 3600, tokens: null, cost: null, unpriced: 500 }, NOW)
     expect(tile(tiles, 'tokens').figure).toBe('No tokens')
+    expect(tile(tiles, 'tokens').segment.querySelector('[data-token-kind]')).toBeNull()
     expect(tile(tiles, 'cost').figure).toBe('No price')
     for (const measure of ['tokens', 'cost'] as const) {
       expect(tile(tiles, measure).text).not.toMatch(/%/u)

@@ -8,7 +8,8 @@
  * notes, comparison and hourly rates wrap in their tile so their numbers can be read without
  * hovering. A figure cut short says itself whole over its own place (`clipped`), as every cut text does. Each tile's
  * figure names its measure (`data-measure`), and so tells the tiles apart from any other radio;
- * its change names which way it went (`data-direction`).
+ * its change names which way it went (`data-direction`). The kinds included in the token
+ * figure (`data-token-kind`) keep their full spoken description and a name on each icon.
  *
  * Beside each figure its measure stands step by step over the period the main chart draws — its
  * days, the hours of a single day, the minutes of the live hour — as a small trend
@@ -45,6 +46,7 @@ import { lineChangeOf } from '@/pages/analytics/utils/usageFigures.ts'
 import { MEASURES } from '@/shared/api/analyticsAddress.ts'
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage } from '@/shared/api/analyticsApi.ts'
+import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 import MiniTrend from '@/shared/ui/MiniTrend.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -95,6 +97,37 @@ function rateOf(value: Measure) {
   return rate ? words.perHour(value, rate) : null
 }
 
+/**
+ * What the tokens figure counts, by kind — input, output, cache writes, what was processed
+ * anew — and the cache reads it leaves apart; nothing when no request reported a token.
+ */
+const tokenKinds = computed(() => {
+  const split = props.usage.total.tokens
+  if (tokensAnew(split) === null) return { notes: [], parts: [] }
+  const writes = [split.cache_write_5m, split.cache_write_1h].filter((count) => count !== null)
+  const kinds = [
+    { kind: 'input', count: split.input, icon: 'arrow-down' },
+    { kind: 'output', count: split.output, icon: 'arrow-up' },
+    {
+      kind: 'cacheWrites',
+      count: writes.length ? writes.reduce((sum, count) => sum + count, 0) : null,
+      icon: 'database',
+    },
+  ]
+  const parts = kinds.flatMap(({ kind, count, icon }) => {
+    if (count === null) return []
+    const figure = words.scale('tokens', count)
+    return [{ kind, icon, figure, label: t(`analytics.figures.kinds.${kind}`, { count: figure }) }]
+  })
+  const apart = split.cached_read
+    ? [t('analytics.figures.cacheReads', { count: words.scale('tokens', split.cached_read) })]
+    : []
+  const counted = t('analytics.figures.anew', {
+    kinds: parts.map((part) => part.label).join(', '),
+  })
+  return { notes: [counted, ...apart], parts }
+})
+
 const tiles = computed(() =>
   MEASURES.map((value) => {
     const { total } = figures.value
@@ -102,7 +135,7 @@ const tiles = computed(() =>
     const unpriced = words.unpriced(total)
     const notes = {
       time: backgroundNote.value,
-      tokens: words.tokenKinds(props.usage.total.tokens),
+      tokens: tokenKinds.value.notes,
       cost: unpriced
         ? [
             total.cost === null
@@ -188,11 +221,33 @@ const tileOf = (value: Measure) => byValue.value.get(value)
           >{{ tileOf(option.value)?.rate?.words }}</span
         >
         <span
-          v-for="note in tileOf(option.value)?.notes"
+          v-for="(note, at) in tileOf(option.value)?.notes"
           :key="note"
           class="tile-note"
-          >{{ note }}</span
         >
+          <template v-if="option.value === 'tokens' && at === 0">
+            <span class="visually-hidden">{{ note }}</span>
+            <span
+              class="tile-token-kinds"
+              aria-hidden="true"
+            >
+              <span
+                v-for="part in tokenKinds.parts"
+                :key="part.kind"
+                v-tooltip.name="part.label"
+                class="tile-token-kind"
+                :data-token-kind="part.kind"
+              >
+                <VIcon
+                  :name="part.icon"
+                  :size="14"
+                />
+                {{ part.figure }}
+              </span>
+            </span>
+          </template>
+          <template v-else>{{ note }}</template>
+        </span>
       </span>
     </template>
   </SegmentedControl>
@@ -274,6 +329,19 @@ const tileOf = (value: Measure) => byValue.value.get(value)
 .tile-rate {
   min-block-size: 1lh;
   font-variant-numeric: tabular-nums;
+}
+
+/* Wrap between counts, keeping each icon and its figure together even on a narrow tile. */
+.tile-token-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.tile-token-kind {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
 }
 
 /* The breakdown is part of the figure. Keep its smaller numbers as legible as the rate. */

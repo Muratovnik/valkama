@@ -284,7 +284,6 @@ function drag(event: PointerEvent) {
     >
       <TabPanel
         v-for="entry in tabs"
-        v-show="visible(entry.key)"
         :key="entry.key"
         class="workspace-panel"
         :data-key="entry.key"
@@ -367,6 +366,13 @@ function drag(event: PointerEvent) {
   grid-area: 1 / 1;
   overflow: auto;
   container: main workspace / inline-size;
+
+  /* A retained scroll container must keep its size. Collapsing it while a
+     tab is hidden also resets measured positions and virtual lists. */
+  &[inert] {
+    pointer-events: none;
+    visibility: hidden;
+  }
 
   &.on-right {
     grid-column: 3;

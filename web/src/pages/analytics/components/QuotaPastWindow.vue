@@ -376,6 +376,7 @@ async function close() {
 /* Keep the same leading when the quota readings wrap. */
 .quota-past-line {
   justify-self: start;
+  max-width: 100%;
   line-height: var(--line-height-snug);
   text-align: start;
   white-space: normal;

@@ -82,9 +82,9 @@ for (const width of WIDTHS) {
     )
     await expect(condition.locator('[data-kind-part="why"]')).toContainText('third channel')
     // A cancel names who holds what closes, and what the sessions at work answered.
-    const cancel = record('The cancel question').locator('[data-kind-subject]')
-    await expect(cancel.locator('[data-kind-part="closes"]')).toContainText('codex · 71aa0000')
-    await expect(cancel.locator('[data-kind-part="consent"]')).toContainText(
+    const subject = record('The cancel question').locator('[data-kind-subject]')
+    await expect(subject.locator('[data-kind-part="closes"]')).toContainText('codex · 71aa0000')
+    await expect(subject.locator('[data-kind-part="consent"]')).toContainText(
       'objects: Two thirds are done.',
     )
 
@@ -96,10 +96,9 @@ for (const width of WIDTHS) {
       'You answered',
     )
     // Cancel asks first: its first press writes nothing.
-    await record('The cancel question').getByRole('button', { name: 'Cancel', exact: true }).click()
-    await expect(record('The cancel question').getByRole('alert')).toHaveText(
-      '«Cancel» — are you sure?',
-    )
+    const cancel = record('The cancel question')
+    await cancel.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(cancel.getByRole('alert')).toHaveText('«Cancel» — are you sure?')
     expect(requests.writes).toHaveLength(1)
     await expect(dialog.getByRole('tablist', { name: 'Kinds of question' })).toBeVisible()
   })
@@ -370,10 +369,11 @@ for (const locale of ['ru', 'en'] as const)
       await endsRow(moved, `${locale} ${width}px, asking`)
     })
 
-test('a list of one kind offers no tabs: All would be that kind again', async ({ page }) => {
+test('a list of one kind offers no kind tabs: All would be that kind again', async ({ page }) => {
   const { dialog, record } = await openKinds(page, [ofPurpose(null), ofPurpose(null)], 1280)
   await expect(record('Where should the comments go?')).toHaveCount(2)
-  await expect(dialog.getByRole('tablist')).toHaveCount(0)
+  await expect(dialog.getByRole('tablist', { name: 'Inbox sections' })).toBeVisible()
+  await expect(dialog.getByRole('tablist', { name: 'Kinds of question' })).toHaveCount(0)
 })
 
 /** The goal the task of the questions stands in, as its brief read answers it. */

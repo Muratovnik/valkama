@@ -224,7 +224,9 @@ describe('the whole list', () => {
     const wrapper = mountAgents(many)
     const ids = wrapper.findAll('.agent-source .agent-id').map((id) => hintOf(id))
     expect(ids).toEqual(many.map((row) => row.agent_id))
-    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.findAll('button[aria-expanded]')).toHaveLength(0)
+    expect(wrapper.findAll('.agent-group-head .session-copy')).toHaveLength(1)
+    expect(wrapper.get('.session-copy').attributes('aria-description')).toBe(many[0].session_id)
     expect(wrapper.text()).not.toContain('Show all')
   })
 

@@ -13,6 +13,7 @@ import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 const props = withDefaults(
@@ -88,6 +89,7 @@ async function back(index: number) {
     :pane="pane"
     :pane-room="DIALOG_ROOM_BESIDE_DOCUMENT"
     reader
+    single-line-title
     @pane-close="emit('pane-close')"
     @pane-fit="(fit: PaneFit | null) => emit('pane-fit', fit)"
     @close="emit('close')"
@@ -99,6 +101,7 @@ async function back(index: number) {
         v-if="trail.length === 1"
         name="actions"
       />
+      <SessionCopy :session="selected.session_id" />
       <VMenu
         v-if="jumps.length"
         icon="format-list"

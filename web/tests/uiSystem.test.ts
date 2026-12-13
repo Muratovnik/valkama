@@ -39,7 +39,7 @@ test('state presentation is dimension-aware instead of guessing from labels', ()
     tone: 'danger',
     emphasis: 'strong',
   })
-  assert.deepEqual(statePresentation('session-feed-result', 'normal'), {
+  assert.deepEqual(statePresentation('transcript-result', 'unknown'), {
     tone: 'neutral',
     emphasis: 'quiet',
   })

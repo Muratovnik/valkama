@@ -35,6 +35,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { actorName, actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{
@@ -78,6 +79,7 @@ const leaseText = computed(() => {
   return detail ? `${said} — ${detail}` : said
 })
 const holder = computed(() => holderRef(props.item))
+const visibleId = computed(() => sessionStart(actorSession(holder.value)))
 /** What the row calls its holder: who is on it, or on finished work who was. */
 const holderLabel = computed(() => {
   if (!props.item.open) return t('workItem.previousOwner')
@@ -203,6 +205,11 @@ defineExpose({ actionCell })
         surface="card"
         :item="item"
         :facets="['holder']"
+      />
+      <SessionCopy
+        v-if="!holderExecutor?.session && visibleId"
+        :session="visibleId"
+        visible-only
       />
       <SemanticState
         v-if="lease?.state === 'stale'"

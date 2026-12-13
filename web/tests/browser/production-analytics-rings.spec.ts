@@ -170,7 +170,7 @@ test('agent time by effort is a ring of five sectors at most, with a legend, a h
   await expect(hint).toBeVisible()
   await expect(hint).toContainText('Other, 2 more')
   await expect(hint).toContainText('Unknown')
-  await expect(hint).toContainText('max')
+  await expect(hint).toContainText('maximum')
 
   const measured = await layout(section)
   await record(info, 'ring effort 1440', measured)
@@ -186,7 +186,7 @@ test('agent time by effort is a ring of five sectors at most, with a legend, a h
     'low',
     'Very high effort (xhigh)',
     'Unknown',
-    'max',
+    'maximum',
   ])
 })
 

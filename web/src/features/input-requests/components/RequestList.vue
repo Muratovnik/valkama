@@ -39,11 +39,6 @@
  * tabs over it (`useKindTabs`) show all of them or one kind's; the list holds only the questions
  * of the tab shown, so the way through the list in the dialog's head counts that tab's, and focus
  * moves on within it.
- *
- * Over the questions of «All» and of the triage tab stands the line of each space whose stack
- * waits for a triage review past its thresholds (`RequestTriageDue`), as the read carries it. It is
- * a line of the window and no question: nothing answers it, and focus never moves on to it. Its
- * «Show findings» asks for that space's board (`open`), which the shell opens over the window.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -52,7 +47,6 @@ import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import RequestKindSubject from '@/features/input-requests/components/RequestKindSubject.vue'
 import RequestListNotes from '@/features/input-requests/components/RequestListNotes.vue'
 import RequestRecommendedAll from '@/features/input-requests/components/RequestRecommendedAll.vue'
-import RequestTriageDue from '@/features/input-requests/components/RequestTriageDue.vue'
 import { useKindTabs } from '@/features/input-requests/composables/useKindTabs.ts'
 import { useQuestionSequence } from '@/features/input-requests/composables/useQuestionSequence.ts'
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
@@ -74,7 +68,6 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 
 import type { InputRequestEntry, InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
-import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { grantFocus, NO_FOCUS_RIGHT } from '@/shared/lib/focusRight.ts'
 import type { FocusRight } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
@@ -111,7 +104,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   dismiss: [entry: InputRequestEntry]
   draft: [key: string, value: RequestDraft]
-  open: [route: PlatformRoute]
   refresh: []
   select: [target: PlanningTarget & { step?: string }]
   updated: [entry: InputRequestEntry]
@@ -188,8 +180,6 @@ async function step(by: number) {
   await nextTick()
   cards[pinned.value]?.takeFocus()
 }
-/** The spaces whose triage is due, over «All» and the triage tab only. */
-const dueLines = computed(() => (kinds.shows('triage') ? (props.result?.triage_due ?? []) : []))
 const answeredLabel = computed(() =>
   t('requests.hub.answered', { count: shownAnswered.value.length }),
 )
@@ -440,18 +430,6 @@ defineExpose({ holdsFocus, holdsReader })
         :value="kinds.tab.value"
         data-hint-walk
       >
-        <VDisclosure
-          v-if="dueLines.length"
-          class="due-fold"
-        >
-          <template #summary>{{
-            t('requests.kinds.reviewSpaces', { count: dueLines.length })
-          }}</template>
-          <RequestTriageDue
-            :lines="dueLines"
-            @open="emit('open', $event)"
-          />
-        </VDisclosure>
         <RequestRecommendedAll
           v-if="recommendAll && !sequenceActive"
           ref="review"

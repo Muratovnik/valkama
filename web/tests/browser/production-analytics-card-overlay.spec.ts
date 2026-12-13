@@ -98,8 +98,9 @@ test('a task pressed on the overview opens its card over the page, which edits a
   expect(opened.module_id).toBe('analytics')
   expect(opened.state).toEqual({ ...VIEW, detail: DETAIL })
   expect(planningWorkItemRef(opened.entity)).toEqual(workItemRef)
-  // The page stands under the card as it was left.
-  await expect(page.locator('.analytics-panel .overview-panel')).toBeVisible()
+  // The tab keeps its overview and scroll position while the task is visible.
+  await expect(page.locator('.analytics-panel .overview-panel')).toBeAttached()
+  await expect(page.locator('.analytics-panel .overview-panel')).toBeHidden()
   expect(await page.locator('.analytics-panel').evaluate((panel) => panel.scrollTop)).toBe(
     before.scrollTop,
   )
@@ -135,7 +136,7 @@ test('a label in a report’s card opens filtered Work and Back returns to the r
   const { row } = await openOverview(page)
   await row.click()
   await openCard(page)
-  const drawer = page.getByRole('dialog', { name: workItem.title })
+  const drawer = page.locator('[data-workspace-card]').filter({ hasText: workItem.title })
   const label = drawer.getByRole('button', { name: 'Filter: label platform', exact: true })
   await expect(label).toBeVisible()
   const before = path(page)
@@ -150,7 +151,7 @@ test('a label in a report’s card opens filtered Work and Back returns to the r
 
   await page.goBack()
   await expect.poll(() => path(page)).toBe(before)
-  await expect(page.locator('.analytics-panel .overview-panel')).toBeVisible()
+  await expect(page.locator('.analytics-panel .overview-panel')).toBeHidden()
   await expect(label).toBeVisible()
 })
 
@@ -166,11 +167,12 @@ for (const width of [1440, 390])
     const row = page.locator('[data-card="work_item"] a.ranked-line[href="/open/MAIN-264"]')
     await expect(row).toBeVisible()
     await row.click()
-    await openCard(page)
+    const details = await openCard(page)
+    await expect(details).toBeHidden()
     const drawer = page.locator('.drawer')
     await expect(drawer).toContainText(workItem.title)
     await expect(drawer.locator('.card-priority')).toBeVisible()
-    // The card slides in from the right edge: it is measured where it comes to rest.
+    // The active tab fills its pane without a transition over the page.
     await expect(drawer).toHaveCSS('transform', 'none')
     const placed = await drawer.evaluate((element) => {
       const box = element.getBoundingClientRect()

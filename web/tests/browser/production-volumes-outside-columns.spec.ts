@@ -24,7 +24,7 @@ const FIGURES = {
   triage: 1234,
   deferred: 234,
   ready: 3456,
-  active: 45,
+  active: 7890,
   review: 5678,
   completed: 678,
   blocked: 7890,
@@ -108,6 +108,13 @@ for (const locale of ['en', 'ru'] as const)
       OUTSIDE.byProject.length + OUTSIDE.byLabel.length,
     )
     await page.evaluate(() => document.fonts.ready)
+    const widths = await outside
+      .locator('[data-row] [data-bar]')
+      .evaluateAll((bars) => bars.map((bar) => bar.getBoundingClientRect().width))
+    expect(widths).toHaveLength((OUTSIDE.byProject.length + OUTSIDE.byLabel.length) * (COLUMNS - 1))
+    expect(widths[3]).toBeGreaterThan(0)
+    expect(widths[3]).toBeCloseTo(widths[6], 1)
+    expect(widths[3]).toBeGreaterThan(widths[2])
     const steps = new Set<string | undefined>()
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
@@ -129,3 +136,38 @@ for (const locale of ['en', 'ru'] as const)
     // The walk met both column steps and the blocks, so each was compared where it stands.
     expect(steps).toEqual(new Set(['one', 'least', 'stack']))
   })
+
+test('filters by several task kinds, preserves them on reload and returns focus after removal', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
+  await openPage(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const filter = page.locator('.volumes-filter')
+  const field = filter.locator('input')
+  await field.click()
+  const option = (name: string) => filter.getByRole('option', { name, exact: true })
+  await option('Kind').click()
+  await option('Bug').click()
+  await option('Task').click()
+  const chips = page.locator('.volumes-chips [data-filter-chip]')
+  await expect(chips).toHaveCount(2)
+  await page.reload()
+  await expect(chips).toHaveCount(2)
+  await field.press('Backspace')
+  await expect(chips).toHaveCount(1)
+  await field.press('ArrowLeft')
+  await page.keyboard.press('Delete')
+  await expect(chips).toHaveCount(0)
+  await expect(field).toBeFocused()
+  await field.click()
+  await option('Label').click()
+  await option('ui').click()
+  await option('release-candidate-blocker').click()
+  await expect(chips).toHaveCount(2)
+  await page.reload()
+  await expect(chips).toHaveCount(2)
+  await expect(chips).toContainText(['ui', 'release-candidate-blocker'])
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect(chips).toHaveCount(0)
+})

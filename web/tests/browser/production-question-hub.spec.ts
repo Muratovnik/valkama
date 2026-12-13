@@ -46,6 +46,64 @@ async function openList(page: Page, entries: InputRequestEntry[]) {
   return { ...opened, dialog, card }
 }
 
+for (const locale of ['en', 'ru'] as const) {
+  const words =
+    locale === 'ru'
+      ? {
+          questions: 'Вопросы',
+          findings: 'Находки',
+          failed: 'Результаты · Ошибка',
+          results: 'Результаты',
+          retry: 'Повторить',
+          empty: 'Нет непросмотренных результатов.',
+        }
+      : {
+          questions: 'Questions',
+          findings: 'Findings',
+          failed: 'Results · Error',
+          results: 'Results',
+          retry: 'Retry',
+          empty: 'No unopened turn results.',
+        }
+
+  test(`an empty inbox keeps a failed read visible and retries in its own tab, ${locale}`, async ({
+    page,
+  }) => {
+    await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.clock.install()
+    let reads = 0
+    const opened = await openQuestion(page, [], async () => {
+      await page.route('**/api/planning/turn-results*', (route) => {
+        reads += 1
+        return route.fulfill({ json: reads === 1 ? {} : { items: [], has_more: false } })
+      })
+    })
+    await page.keyboard.press('Escape')
+    await expect(opened.drawer).toHaveCount(0)
+    await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
+    const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
+    const questions = dialog.getByRole('tab', { name: words.questions, exact: true })
+    await expect(dialog.getByRole('tab', { name: words.failed })).toBeVisible()
+    await questions.focus()
+    await questions.press('ArrowRight')
+    const findings = dialog.getByRole('tab', { name: words.findings, exact: true })
+    await expect(findings).toBeFocused()
+    await findings.press('ArrowRight')
+    await expect(dialog.getByRole('tab', { name: words.failed })).toBeFocused()
+    await dialog.getByRole('button', { name: words.retry, exact: true }).click()
+    await expect(dialog.getByText(words.empty, { exact: true })).toBeVisible()
+    await expect(dialog.getByRole('tab', { name: words.results, exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(reads).toBe(2)
+    expect(
+      await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1)
+  })
+}
+
 const activeTag = (page: Page) => page.evaluate(() => document.activeElement?.tagName ?? '')
 
 test('a question answered elsewhere while this window wrote in it stays, saying how it ended', async ({

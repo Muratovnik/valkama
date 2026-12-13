@@ -245,7 +245,7 @@ for (const width of [WIDE, PHONE]) {
     // action this leaves out is there on an item nobody holds, below.
     await expect(drawer.locator('.card-action .write-actions')).toHaveCount(0)
     const holder = row(drawer, 'Ранее отвечал')
-    await expect(holder.value).toContainText('Никто не взял')
+    await expect(holder.value).toContainText('Не назначен')
     await expect(drawer.locator('.card-row-label')).toHaveText([
       'Приоритет',
       'Состояние',
@@ -266,7 +266,7 @@ test('with nobody on the item the row keeps its label, its word and its action',
     card: (read) => ({ ...read, claim: null, claim_ref: '', claim_state: null, links: [] }),
   })
   const holder = row(drawer, 'Исполнитель')
-  await expect(holder.value).toContainText('Никто не взял')
+  await expect(holder.value).toContainText('Не назначен')
   const action = drawer
     .locator('.card-action .write-actions')
     .getByRole('button', { name: 'Взять', exact: true })

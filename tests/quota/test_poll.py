@@ -23,6 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import store
+from server.analytics import quota
 from server.hooks import ingest
 from server.ops import doctor
 from server.quota import poll, samples
@@ -334,6 +335,63 @@ class PollerTests(_Profile):
         self.poller = self.make_poller(jitter=1.0)
         self.poller.step(self.conn)
         self.assertEqual(START + FIFTEEN_MINUTES * 1.1, self.poller.next_at)
+
+    def test_switch_between_profile_and_usage_never_crosses_accounts(self) -> None:
+        first = poll.Login(TOKEN, None, (1, 1, None))
+        second = poll.Login(OTHER_TOKEN, None, (2, 2, None))
+        logins = iter([first, second])
+        source = poll.Poller(
+            transport=self.transport, read_login=lambda: next(logins), clock=lambda: self.now
+        )
+        source.step(self.conn)
+        self.assertIsNone(source.display)
+        self.assertEqual(0, self.usage_requests())
+        self.assertEqual([], self.poll_samples())
+
+    def test_a_switch_during_the_profile_request_even_with_unchanged_metadata(self) -> None:
+        first = poll.read_login()
+        assert first is not None
+        second = poll.Login(OTHER_TOKEN, first.expires_at, first.identity)
+        logins = iter([first, second, second, second])
+        source = poll.Poller(
+            transport=self.transport, read_login=lambda: next(logins), clock=lambda: self.now
+        )
+        source.step(self.conn)
+        self.assertIsNone(source.display)
+        self.assertEqual([poll.PROFILE_PATH], self.transport.paths())
+        self.assertEqual([], self.poll_samples())
+
+        self.advance(poll.LOGIN_RECHECK)
+        source.step(self.conn)
+        self.assertEqual(
+            [poll.PROFILE_PATH, poll.PROFILE_PATH, poll.USAGE_PATH], self.transport.paths()
+        )
+
+    def test_replacing_the_file_with_same_size_time_and_expiry_rechecks_the_profile(self) -> None:
+        self.sign_in(TOKEN, expires_at=None)
+        path = self.claude / ".credentials.json"
+        # Whole seconds survive a round trip even on a mounted filesystem.
+        os.utime(path, (1_800_000_000, 1_800_000_000))
+        self.poller.step(self.conn)
+        display = self.poller.display
+        assert display is not None
+        self.assertTrue(display.current())
+
+        before = path.stat()
+        path.rename(self.claude / "previous")
+        self.sign_in(OTHER_TOKEN[: len(TOKEN)], expires_at=None)
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+        after = path.stat()
+        self.assertEqual(before.st_size, after.st_size)
+        self.assertEqual(before.st_mtime_ns, after.st_mtime_ns)
+        with mock.patch("builtins.open", side_effect=AssertionError("display read the login")):
+            self.assertFalse(display.current())
+
+        self.transport.profile = [ok(PROFILE.replace(ACCOUNT.encode(), b"second-account"))]
+        self.advance(poll.IDLE_INTERVAL)
+        self.poller.step(self.conn)
+        self.assertEqual([poll.PROFILE_PATH, poll.USAGE_PATH] * 2, self.transport.paths())
+        self.assertEqual({ACCOUNT, "second-account"}, {row[2] for row in self.poll_samples()})
 
     def test_each_request_reads_the_sign_in_again(self) -> None:
         reads: list[str] = []
@@ -692,6 +750,41 @@ class SwitchingTests(_Listener):
         self.assertTrue(
             _wait(lambda: poll.THREAD_NAME not in [thread.name for thread in threading.enumerate()])
         )
+
+    def test_only_the_live_matching_account_gets_an_address(self) -> None:
+        self.assertEqual((200, {"poll": True}), self.call("PUT", {"poll": True}))
+        self.assertTrue(_wait(lambda: self.supervisor.display_for(self.conn) is not None))
+        active = quota.read(self.conn, 0)["accounts"]
+        self.assertEqual([(ACCOUNT, EMAIL, "Max")], [
+            (entry["account_uuid"], entry.get("email"), entry["plan"]) for entry in active
+        ])
+        display = self.supervisor.display_for(self.conn)
+        assert display is not None
+        self.assertNotIn(EMAIL, repr(display))
+        # The current login may be known even if an organization has no readings in range.
+        later = dt.datetime.now(dt.UTC) + dt.timedelta(days=9)
+        self.working("unplaced", ORGANIZATION, later)
+        unknown = quota.read(self.conn, 0, now=later)["accounts"][0]
+        self.assertEqual({"email": EMAIL, "plan": "Max"}, unknown["current_login"])
+        self.assertTrue(unknown["no_source"])
+        self.assertIsNone(unknown["account_uuid"])
+        self.assertNotIn("email", unknown)
+        with mock.patch.object(
+            self.supervisor, "display_for",
+            return_value=poll.DisplayAccount(
+                poll.Profile(ORGANIZATION, "other", "Pro"), EMAIL, display.identity
+            ),
+        ):
+            self.assertNotIn(EMAIL, json.dumps(quota.read(self.conn, 0)))
+        self.assertEqual((200, {"poll": False}), self.call("PUT", {"poll": False}))
+        self.assertNotIn(EMAIL, json.dumps(quota.read(self.conn, 0)))
+
+    def test_logout_hides_the_address_before_the_next_scheduled_poll(self) -> None:
+        self.assertEqual((200, {"poll": True}), self.call("PUT", {"poll": True}))
+        self.assertTrue(_wait(lambda: self.supervisor.display_for(self.conn) is not None))
+        self.sign_in(None, expires_at=None)
+        self.assertIsNone(self.supervisor.display_for(self.conn))
+        self.assertNotIn(EMAIL, json.dumps(quota.read(self.conn, 0)))
 
     def test_an_unknown_setting_is_a_400_and_writes_nothing(self) -> None:
         status, answer = self.call("PUT", {"poll": True, "interval": 1})

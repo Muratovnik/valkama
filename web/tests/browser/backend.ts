@@ -12,8 +12,6 @@ import assert from 'node:assert/strict'
 
 import type { Page } from '@playwright/test'
 
-import type { OperatingScope } from '@/shared/api/platformRoute.ts'
-
 import { chainResponse, emptyChain } from '../fixtures/chain.ts'
 import { noSessionUsage, noUsage, usageAnswer } from '../fixtures/usage.ts'
 import { requestList } from '../support/inputRequests.ts'
@@ -47,7 +45,7 @@ import {
   workItem,
   workItemRef,
 } from './planningFixtures.ts'
-import { planningReadFor } from './planningReadFixture.ts'
+import { planningReadFor, scopeOf } from './planningReadFixture.ts'
 import { improvementProfile, signalSummary } from './platformFixtures.ts'
 import { itemAnswer, withoutPlace } from './servedAnswers.ts'
 import { skillMatrixPayload, skillsPayload } from './skillsFixtures.ts'
@@ -191,6 +189,9 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
 
       const routes: Record<string, () => Promise<void> | void> = {
         '/api/modules/planning/requests': () => fulfill({ ...requestList([]), coverage: [] }),
+        '/api/planning/turn-results': () => fulfill({ items: [], has_more: false }),
+        '/api/planning/space-changes': () =>
+          fulfill({ items: [], cursor: 0, anchor: '0'.repeat(64), reset: false, has_more: false }),
         '/api/modules': () =>
           fulfill({
             interface_version: 'valkama-modules',
@@ -455,17 +456,4 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
     platformReads,
     prefsWrites,
   }
-}
-
-/** The scope a request names in its query, as the server reads it. */
-function scopeOf(query: URLSearchParams): OperatingScope {
-  if (query.get('scope_kind') !== 'space') return globalScope
-  const space_ref = {
-    data_scope_id: query.get('data_scope_id') ?? '',
-    space_key: query.get('space_key') ?? '',
-  }
-  const project = query.get('project_id')
-  return project === null
-    ? { kind: 'space', space_ref }
-    : { kind: 'space', space_ref, project_ref: { project_id: project } }
 }

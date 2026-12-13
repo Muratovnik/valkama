@@ -3,7 +3,7 @@
  * The panel of the context composition: what the period's requests held in their context, by
  * class and by source, laid out as a dimension's section is. Its heading with the scope beside it
  * and the caveats of the split once in its «ⓘ»; the period's tokens and cost; the classes ranked by
- * tokens (`ChartSection`, `RankedBars`, read as its table with `RankedBarsTable`), «Not
+ * tokens (`RankedBars`), as a ring (`DonutChart`) or as a table (`RankedBarsTable`), «Not
  * attributed» closing them by its figure; and under them the table of classes and sources as a
  * tree (`SectionTable` `tree`, `TreeRowLead`, `useFoldedTree`, `useListKeys`), sorted per parent
  * by its headings (`useColumnSort`), the cost first, the names' heading by the name a row shows.
@@ -32,7 +32,8 @@
  *
  * What a reader of the page selects it by: each row of the table is `data-role` (`class`,
  * `source`, `listing`, `share`, `rest`, `unattributed`) with `data-klass`, its class; a figure is
- * `data-figure`, its column; what a row says of itself under its name is `data-part="detail"`, and
+ * `data-figure`, its column. The name carries the row's token count and share of the period
+ * (`data-part="tokens"`). What a row says under its name is `data-part="detail"`, and
  * a skill's window `data-part="window"`; the notes are
  * `data-note` (`partial`). Open-session details belong in the section help.
  */
@@ -65,6 +66,9 @@ import { rankSlots } from '@/shared/lib/seriesColors.ts'
 import { treeRowAttrs } from '@/shared/lib/treeRows.ts'
 import { useFoldedTree } from '@/shared/lib/useFoldedTree.ts'
 import type { RankedRow, RankedWords } from '@/shared/ui/chartGeometry.ts'
+import DonutChart from '@/shared/ui/DonutChart.vue'
+import type { DonutWords } from '@/shared/ui/DonutChart.vue'
+import MiniShareBar from '@/shared/ui/MiniShareBar.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import RankedBars from '@/shared/ui/RankedBars.vue'
 import RankedBarsTable from '@/shared/ui/RankedBarsTable.vue'
@@ -157,10 +161,12 @@ const shareOf = (figures: ContextFigures) =>
 
 /* The ranked classes: each class by its tokens with its share, «Not attributed» by its figure. */
 const barsTitle = computed(() => t('analytics.context.bars'))
+const slots = computed(() => rankSlots(composition.value?.classes.map((line) => line.klass) ?? []))
+const slotOf = (klass: string) =>
+  klass === 'unattributed' ? 'apart' : (slots.value.get(klass) ?? 'other')
 const barRows = computed<RankedRow[]>(() => {
   const found = composition.value
   if (!found) return []
-  const slots = rankSlots(found.classes.map((line) => line.klass))
   const apart = found.unattributed.figures
   return [
     ...found.classes.map((line) => ({
@@ -169,7 +175,7 @@ const barRows = computed<RankedRow[]>(() => {
       value: line.figures.tokens,
       valueText: words.withShare(tokens(line.figures.tokens), shareOf(line.figures)),
       kind: 'category' as const,
-      slot: slots.get(line.klass) ?? ('other' as const),
+      slot: slotOf(line.klass),
     })),
     ...(apart.tokens > 0
       ? [
@@ -179,11 +185,23 @@ const barRows = computed<RankedRow[]>(() => {
             value: apart.tokens,
             valueText: words.withShare(tokens(apart.tokens), shareOf(apart)),
             kind: 'unknown' as const,
+            slot: slotOf('unattributed'),
           },
         ]
       : []),
   ]
 })
+// The ring's legend supplies its own shares. All three views include unattributed tokens.
+const ringRows = computed(() =>
+  barRows.value.map((row) => ({
+    ...row,
+    valueText: tokens(row.value),
+  })),
+)
+const ringWords = computed<DonutWords>(() => ({
+  empty: t('analytics.bars.empty'),
+  rest: (count) => t('analytics.values.other', { count }, count),
+}))
 const barWords = computed<RankedWords>(() => ({
   category: t('analytics.context.klass'),
   value: words.measure('tokens'),
@@ -303,6 +321,17 @@ const windowOf = (line: ContextLine) =>
  */
 const CODE_BREAKS = ':/_'
 
+/** Every level uses the period as its denominator, even where a skill also names its share
+ * of the listing. The request windows overlap and never enter that denominator. */
+function amountOf(klass: string, figures: ContextFigures) {
+  const ratio = shareOf(figures)
+  if (ratio === null || figures.tokens <= 0) return null
+  return {
+    text: words.withShare(tokens(figures.tokens), ratio),
+    parts: [{ key: klass, share: ratio, slot: slotOf(klass) }],
+  }
+}
+
 const rows = computed(() =>
   tree.rows.value.map((row) => {
     const line = row.item
@@ -312,6 +341,7 @@ const rows = computed(() =>
       row,
       line,
       name: named,
+      amount: amountOf(line.klass, line.figures),
       breaks: code ? CODE_BREAKS : '/',
       code,
       detail: detailOf(line),
@@ -329,6 +359,7 @@ const unattributed = computed(() => {
   const apart = found.unattributed
   return {
     name: unattributedName.value,
+    amount: amountOf('unattributed', apart.figures),
     hint: apart.reasons.map((one) => `${reason(one.reason)}: ${tokens(one.tokens)}`).join(' · '),
     detail: found.reread === null ? '' : reason('not_reread'),
     cells: cellsOf(apart.figures),
@@ -422,10 +453,20 @@ const showTable = () => table.value?.reveal()
             <ChartSection
               class="context-bars"
               :title="barsTitle"
-              :views="['chart']"
+              :views="['bars', 'ring']"
             >
-              <template #chart>
+              <template #chart="{ view }">
+                <DonutChart
+                  v-if="view === 'ring'"
+                  :label="barsTitle"
+                  :rows="ringRows"
+                  :words="ringWords"
+                  :format-value="tokens"
+                  :format-part="words.share"
+                  :format-share="words.markShare"
+                />
                 <RankedBars
+                  v-else
                   :label="barsTitle"
                   :rows="barRows"
                   :whole="totalTokens"
@@ -461,7 +502,11 @@ const showTable = () => table.value?.reveal()
                 level="block"
                 as="div"
                 :title="tableLabel"
-              />
+              >
+                <template #beside>
+                  <span class="context-basis">{{ t('analytics.context.tokenBasis') }}</span>
+                </template>
+              </PanelLevel>
             </template>
             <template #rows>
               <tr
@@ -491,13 +536,28 @@ const showTable = () => table.value?.reveal()
                       class="context-name-words"
                       :style="{ '--context-rise': item.rise }"
                     >
-                      <span
-                        v-slash-breaks:[item.breaks]="item.name"
-                        v-tooltip.detail="item.hint"
-                        class="context-label"
-                        data-part="name"
-                        :class="{ 'context-code': item.code }"
-                      />
+                      <span class="context-label-line">
+                        <span
+                          v-slash-breaks:[item.breaks]="item.name"
+                          v-tooltip.detail="item.hint"
+                          class="context-label"
+                          data-part="name"
+                          :class="{ 'context-code': item.code }"
+                        />
+                        <span
+                          v-if="item.amount"
+                          data-part="tokens"
+                          class="context-amount"
+                        >
+                          <MiniShareBar
+                            class="context-meter"
+                            aria-hidden="true"
+                            :label="item.amount.text"
+                            :parts="item.amount.parts"
+                          />
+                          <span class="context-total-part">{{ item.amount.text }}</span>
+                        </span>
+                      </span>
                       <span
                         v-if="item.detail"
                         class="chart-detail context-detail"
@@ -545,12 +605,27 @@ const showTable = () => table.value?.reveal()
                       class="context-name-words"
                       :style="{ '--context-rise': DEEPEST }"
                     >
-                      <span
-                        v-tooltip.detail="unattributed.hint"
-                        class="context-label"
-                        data-part="name"
-                        >{{ unattributed.name }}</span
-                      >
+                      <span class="context-label-line">
+                        <span
+                          v-tooltip.detail="unattributed.hint"
+                          class="context-label"
+                          data-part="name"
+                          >{{ unattributed.name }}</span
+                        >
+                        <span
+                          v-if="unattributed.amount"
+                          data-part="tokens"
+                          class="context-amount"
+                        >
+                          <MiniShareBar
+                            class="context-meter"
+                            aria-hidden="true"
+                            :label="unattributed.amount.text"
+                            :parts="unattributed.amount.parts"
+                          />
+                          <span class="context-total-part">{{ unattributed.amount.text }}</span>
+                        </span>
+                      </span>
                       <span
                         v-if="unattributed.detail"
                         class="chart-detail context-detail"
@@ -704,6 +779,48 @@ const showTable = () => table.value?.reveal()
    between its words, never inside one (`chartTable.css`). */
 .context-code {
   font-variant-numeric: tabular-nums;
+}
+
+.context-row[data-role='class'] .context-label {
+  font-weight: 600;
+}
+
+/* Beside the name where room permits, under it on a phone. Keep the table's column minima:
+   it is the meter which wraps, never the number breaking across the next column. */
+.context-label-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-half) var(--space-3);
+  justify-content: space-between;
+  align-items: baseline;
+  min-inline-size: 0;
+}
+
+.context-basis,
+.context-amount {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+.context-amount {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  gap: var(--space-half) var(--space-2);
+  align-items: center;
+  inline-size: min(100%, 16rem);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+
+/* A single part uses just its fraction of the full track. */
+.context-meter {
+  flex: 1 1 2em;
+  background: var(--color-rule);
+}
+
+/* Keep the meter tracks aligned even when a short count stands beside a long one. */
+.context-total-part {
+  flex: 0 1 9em;
 }
 
 .context-detail {

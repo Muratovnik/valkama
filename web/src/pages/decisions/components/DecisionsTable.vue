@@ -31,18 +31,20 @@ import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts
 import type { Decision } from '@/shared/api/decisionsApi.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
 import { opensInPlace } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { parseRichInline } from '@/shared/lib/richText.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 
 const props = withDefaults(
   defineProps<{
     items: readonly Decision[]
     /** More pages are still being read. */
     reading: boolean
+    received: number
     /** How many decisions the view holds in all. */
     total: number
     eventRoute?: (decision: Decision) => PlatformRoute | null
@@ -99,6 +101,7 @@ const rows = computed(() =>
       at: when.value.format(new Date(decision.at)),
       point: pointWords(decision),
       session: holderName(decision.session),
+      sessionId: decision.session_id ?? sessionStart(actorSession(decision.session)),
       what: parseRichInline(composed.what(decision)),
       link: resolve({ kind: 'work-item', value: decision.item.reference }),
       eventRoute,
@@ -110,7 +113,8 @@ const rows = computed(() =>
 /** The count over the table, and how far the read is while pages are still on their way. */
 const counts = computed(() => {
   const shown = props.items.length
-  if (props.reading) return t('decisions.table.reading', { count: shown, total: props.total })
+  if (props.reading)
+    return t('decisions.table.reading', { count: props.received, total: props.total })
   const count = t('decisions.table.count', { count: props.total }, props.total)
   return props.total > shown
     ? `${count} · ${t('decisions.table.most', { count: Math.min(shown, MOST), total: props.total })}`
@@ -198,7 +202,14 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
             class="chart-detail"
           />
         </th>
-        <td class="chart-cell decisions-session">{{ row.session }}</td>
+        <td class="chart-cell decisions-session">
+          {{ row.session }}
+          <SessionCopy
+            v-if="row.sessionId"
+            :session="row.sessionId"
+            :visible-only="!row.decision.session_id"
+          />
+        </td>
         <td class="chart-cell decisions-what"><RichInlines :nodes="row.what" /></td>
       </tr>
     </template>
@@ -238,10 +249,14 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
   font: var(--font-detail);
 }
 
+.decisions-table .chart-cell {
+  vertical-align: top;
+}
+
 /* Anchor the guide to the date in columns and to the whole record in a stack.
    Keep its gutter when sorting by another field, but do not imply a chronology. */
-.decisions-at {
-  padding-inline-start: var(--space-5);
+.decisions-table .chart-cell.decisions-at {
+  padding-inline-start: var(--space-6);
   font-variant-numeric: tabular-nums;
 
   .chronological & {
@@ -280,11 +295,11 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
   }
 }
 
-.chronological:first-child .decisions-at::before {
+.decisions-table .chronological:first-child .chart-cell.decisions-at::before {
   inset-block-start: var(--moment);
 }
 
-.chronological:last-child .decisions-at::before {
+.decisions-table .chronological:last-child .chart-cell.decisions-at::before {
   inset-block-end: calc(100% - var(--moment));
 }
 
@@ -307,7 +322,7 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
    on a line of their own. */
 .decisions-table[data-fit='stack'] {
   & .row-state.tabular {
-    padding-inline-start: var(--space-5);
+    padding-inline-start: var(--space-6);
   }
 
   & .chart-cell.decisions-at {

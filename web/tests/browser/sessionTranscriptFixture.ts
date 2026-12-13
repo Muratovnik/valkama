@@ -23,7 +23,7 @@ export const sampleOutput = [
   ...Array.from({ length: 200 }, (_, index) => `Line ${index}`),
 ].join('\n')
 
-export async function transcriptFixture(page: Page, navigation = false) {
+export async function transcriptFixture(page: Page, navigation = false, childCount = 0) {
   const calls: URLSearchParams[] = []
   await page.route('**/api/modules/planning/search?*', (route) =>
     route.fulfill({
@@ -88,7 +88,15 @@ export async function transcriptFixture(page: Page, navigation = false) {
       kind: 'user',
       text: index === 0 ? 'Long example. '.repeat(180) : `Fictional message ${index}`,
     }))
-    let entries: object[] = [...messages, transcriptCall, transcriptResult, child]
+    const mentions = childCount
+      ? Array.from({ length: childCount }, (_, index) => ({
+          ...child,
+          id: `child-${index}`,
+          name: `Review ${index + 1}`,
+          child: { ...child.child, agent_id: `sample-child-${index + 1}` },
+        }))
+      : [child]
+    let entries: object[] = [...messages, transcriptCall, transcriptResult, ...mentions]
     if (navigation) {
       entries = [
         { id: 'question', kind: 'user', text: 'Which check failed?' },
@@ -120,7 +128,7 @@ export async function transcriptFixture(page: Page, navigation = false) {
         : {
             state: 'ready',
             entries,
-            children: params.has('agent_id') ? [] : children,
+            children: params.has('agent_id') || childCount ? [] : children,
             before: params.has('before') || params.has('agent_id') ? null : 'preceding',
             after: params.get('after') === 'following' ? 'more' : 'following',
             live: !navigation && !params.has('agent_id') && !params.has('after'),

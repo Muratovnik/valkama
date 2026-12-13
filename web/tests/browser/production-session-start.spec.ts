@@ -209,9 +209,11 @@ for (const locale of ['en', 'ru'] as const)
       await expect(start).toHaveText(whole.slice(0, 13))
       await expect(start).toHaveAttribute('data-tooltip', whole)
       await expect(start).toHaveCSS('font-family', mono)
+      await expect(start.locator('.session-copy')).toHaveAttribute('aria-description', whole)
+      await expect(start.locator('button button, a button')).toHaveCount(0)
     }
     // A link only to a session the server knows, which says the whole id as well.
-    await expect(author('worker-b').getByRole('button')).toHaveAttribute(
+    await expect(sessionButton(author('worker-b'))).toHaveAttribute(
       'data-tooltip',
       new RegExp(KNOWN, 'u'),
     )

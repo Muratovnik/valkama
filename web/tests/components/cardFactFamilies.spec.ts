@@ -1,6 +1,6 @@
 /**
  * The facts a card says only where the record gives them: why and when the work was accepted,
- * the state a goal derives, that a task waiting to be taken was started, a step its former
+ * the state a goal derives, a step its former
  * holder marked, and who works on a goal. One family a block, each with the record that gives
  * the fact and one that does not.
  */
@@ -58,8 +58,6 @@ function facts(record: WorkItem) {
 const row = (wrapper: ReturnType<typeof facts>, fact: string) =>
   wrapper.find(`[data-fact="${fact}"]`)
 
-const started = (record: WorkItem) => facts(record).find('[data-mark="started"]')
-
 /** A step worker-a marked done, by a lapsed lease or not. */
 const step = (id: string, previous: boolean) => ({
   id,
@@ -91,13 +89,23 @@ describe('a card’s facts, each where the record gives it', () => {
     expect(row(waiting, 'state').text()).toContain('Awaiting confirmation')
   })
 
-  it('marks a task waiting to be taken that was started, and nothing else', () => {
-    expect(started(task({ started_at: AT })).text()).toBe('started')
-    // Under way, it says so by its state; not started, there is nothing to mark.
-    expect(started(task({ started_at: AT, state: { ...DEV, state_id: 'x' } })).exists()).toBe(false)
-    expect(started(task({ started_at: null })).exists()).toBe(false)
-    // A goal's start is its first task's.
-    expect(started(goal({ started_at: AT })).exists()).toBe(false)
+  it('names the current state without repeating the history of a started task', () => {
+    for (const state of [READY, DEV]) {
+      const current = row(
+        facts(task({ started_at: AT, state: { ...state, state_id: 'x' } })),
+        'state',
+      )
+      expect(current.get('.card-row-value').text()).toBe(state.name)
+    }
+  })
+
+  it('offers the visible id of an old holder when no executor can confirm a session', () => {
+    const card = facts(task({ claim: null, claim_ref: 'claude (session 4f2a91c0)' }))
+    const button = row(card, 'holder').get('.session-copy')
+    expect(button.attributes('aria-label')).toBe('Copy visible ID')
+    expect(button.attributes('aria-description')).toBe('4f2a91c0')
+    const named = facts(task({ claim: null, claim_ref: 'worker-a' }))
+    expect(row(named, 'holder').find('.session-copy').exists()).toBe(false)
   })
 
   it('names who works on a goal, with the tasks each holds, and offers no take', () => {
@@ -130,6 +138,12 @@ describe('a card’s facts, each where the record gives it', () => {
     // Each by its client and the start of its session, as a holder is named.
     expect(names.map((name) => name.text().split(' · ')[0])).toEqual(['claude', 'codex'])
     expect(names[0].text()).toContain('4f2a91c0')
+    const copies = working.findAll('.session-copy')
+    expect(copies).toHaveLength(2)
+    expect(copies.map((button) => button.attributes('aria-description'))).toEqual([
+      '4f2a91c0-0000-4000-8000-000000000001',
+      '9b03e7d2-0000-4000-8000-000000000002',
+    ])
     expect(row(wrapper, 'holder').exists()).toBe(false)
     expect(wrapper.findAll('button').filter((button) => button.text() === 'Take')).toHaveLength(0)
   })
@@ -154,7 +168,10 @@ describe('a step its former holder marked', () => {
   it('says so on Overview, beside who marked it', () => {
     const record = task()
     record.checklist = [
-      step('00000000-0000-4000-8000-000000000011', true),
+      {
+        ...step('00000000-0000-4000-8000-000000000011', true),
+        done_by: 'worker-a (session 4f2a91c0)',
+      },
       step('00000000-0000-4000-8000-000000000012', false),
     ]
     const wrapper = mount(InspectorOverview, {
@@ -166,6 +183,8 @@ describe('a step its former holder marked', () => {
     })
     const marks = wrapper.findAll('.step-row')
     expect(marks).toHaveLength(2)
+    expect(marks[0].get('.session-copy').attributes('aria-description')).toBe('4f2a91c0')
+    expect(marks[1].find('.session-copy').exists()).toBe(false)
     expect(marks[0].get('[data-mark="by-previous-holder"]').text()).toBe(
       'marked by the former holder',
     )

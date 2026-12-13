@@ -97,6 +97,28 @@ test('valkama-modules payload validates and rejects additive fields', () => {
   assert.throws(() => validateModulesPayload(empty), /non-empty module registry/)
 })
 
+test('Volumes retains literal labels and escaped lists without widening its route grammar', () => {
+  const modules = validateModulesPayload(modulesPayload())
+  const volumes = modules.modules.find((item) => item.manifest.module_id === 'volumes')?.manifest
+  assert.ok(volumes)
+  const legacy = { label: 'api,web' }
+  const multiple = { kind: 'bug,improvement', labels: 'api%2Cweb,100%25' }
+  assert.deepEqual(validateManifestRouteState(volumes, legacy), legacy)
+  assert.deepEqual(validateManifestRouteState(volumes, multiple), multiple)
+  assert.throws(
+    () => validateManifestRouteState(volumes, { ...multiple, labelsMatch: 'any' }),
+    /unknown module-local state key/,
+  )
+  assert.throws(
+    () => validateManifestRouteState(volumes, { labels: ['api', 'web'] }),
+    /primitive values/,
+  )
+  assert.throws(
+    () => validateManifestRouteState(volumes, { labels: 'x'.repeat(241) }),
+    /string value is too long/,
+  )
+})
+
 test('module manifest rejects route injection and malformed levels', () => {
   const module = structuredClone(OFFLINE_MODULE_FALLBACK[0]) as Record<string, unknown>
   module.route_namespace = 'adapter.fake'

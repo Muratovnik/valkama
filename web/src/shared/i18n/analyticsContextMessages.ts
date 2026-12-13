@@ -27,6 +27,7 @@ export const analyticsContextMessages = {
     bars: 'Tokens by class',
     klass: 'Class',
     table: 'Context by class and source',
+    tokenBasis: 'Tokens and share of total',
     heads: {
       source: 'Class / source',
       cost: '≈\u{A0}Cost',
@@ -101,7 +102,7 @@ export const analyticsContextMessages = {
         'A request is split by source: growth between requests by the records that arrived between them, measured where one source came and by characters where several did; cache reads by each source’s live tokens.',
       share: 'A row’s hint says how much of it is measured and how much is by characters.',
       window:
-        'A skill’s row says, apart, what requests cost while it ran. Those windows overlap, so they are not added to the total or the bars.',
+        'A skill’s row says, apart, what requests cost while it ran. Those windows overlap, so they are not added to the total or the charts.',
       listing:
         'The skill list is one part of each request. Its share per skill is computed at read time from the stored share of each run.',
       unattributed:
@@ -120,6 +121,7 @@ export const analyticsContextMessages = {
     bars: 'Токены по классам',
     klass: 'Класс',
     table: 'Контекст по классам и источникам',
+    tokenBasis: 'Токены и доля от общего числа',
     heads: {
       source: 'Класс / источник',
       cost: '≈\u{A0}Стоимость',
@@ -195,7 +197,7 @@ export const analyticsContextMessages = {
         'Запрос делится по источникам: рост между запросами — по записям, пришедшим между ними, измерено, если источник один, и по символам, если их несколько; перечитывание — по живым токенам каждого источника.',
       share: 'Подсказка строки говорит, сколько в ней измерено и сколько посчитано по символам.',
       window:
-        'Строка навыка отдельно говорит, сколько стоили запросы в ходе навыка. Такие окна пересекаются, поэтому в сумму и в полосы они не входят.',
+        'Строка навыка отдельно говорит, сколько стоили запросы в ходе навыка. Такие окна пересекаются, поэтому в сумму и на графики они не входят.',
       listing:
         'Список навыков — одна часть каждого запроса. Его доля по навыкам рассчитывается при чтении из хранимой доли каждого прогона.',
       unattributed:

@@ -3476,8 +3476,14 @@ as the notification settings do.
   error's text. The poll never refreshes a sign-in. The Claude desktop app's sign-in is
   not read.
 - **What is kept.** A reading is recorded as the `poll` source, by the organization the
-  profile names, with the account's UUID and the plan. The profile's e-mail address and
-  name are never read out of the answer.
+  profile names, with the account's UUID and the plan. While polling is on, the local
+  listener may include the current profile's optional `email` in the quota response for
+  an exact organization and account UUID match. A shared reset is insufficient. When
+  the same organization has no readings, a separate `current_login` names the signed-in
+  profile and plan without attributing the work to that account. A changed or missing
+  sign-in file or an expired login hides the address on the next read. The address
+  lives in memory only. Turning off the poll removes it from subsequent reads.
+  The display name, samples, status file and diagnostic reports never carry that address.
 - **The pace.** Five minutes while a usage segment of the organization ended in the last
   ten minutes, fifteen otherwise, each lengthened by up to a tenth at random. After a 429,
   ten minutes, doubled for each one in a row up to thirty, or the server's `Retry-After`

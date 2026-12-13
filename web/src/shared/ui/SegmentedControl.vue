@@ -61,6 +61,7 @@ import { computed, ref } from 'vue'
 import type { TabIds } from '@/shared/ui/tabIds.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useSegmentColumns } from '@/shared/ui/useSegmentColumns.ts'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 // The segment shape stays inline: naming it would have to be exported for the
 // generic component's own declaration, and an export nothing imports is dead
@@ -74,6 +75,8 @@ const props = withDefaults(
       value: T
       describedBy?: string
       disabled?: boolean
+      /** Draw this icon in place of the label. The label remains its name and hint. */
+      icon?: string
     }[]
     /** Whether the arrows show a tab's panel as they reach it, or Enter does. */
     activation?: 'automatic' | 'manual'
@@ -104,6 +107,11 @@ function wholeWords(option: { label: string }) {
 /** The segment the model is currently on, which the marks, the Tab stop and the keys ask about. */
 function isCurrent(option: { value: T }) {
   return option.value === props.modelValue
+}
+
+/** A heavier stroke is the icon equivalent of the chosen text's weight. */
+function iconStroke(option: { value: T }) {
+  return isCurrent(option) ? 2.4 : 1.8
 }
 
 function select(option: { value: T; disabled?: boolean }) {
@@ -190,6 +198,19 @@ function move(event: KeyboardEvent) {
   if (option && !(props.tabs && props.activation === 'manual')) select(option)
 }
 
+/** Text and icon choices use the same keyboard model. Only their hint and drawing differ. */
+function segmentAttrs(option: (typeof props.options)[number]) {
+  return {
+    ...segmentRole(option),
+    'class': ['segmented-option', { active: isCurrent(option) }],
+    'tabindex': tabStop(option),
+    'disabled': option.disabled,
+    'aria-describedby': option.describedBy,
+    'onClick': () => select(option),
+    'onKeydown': move,
+  }
+}
+
 /** How many columns the row would stand in across a track that wide; null on one line. */
 defineExpose({ columnsAt })
 </script>
@@ -203,27 +224,40 @@ defineExpose({ columnsAt })
     :style="columnsStyle"
     :aria-label="label"
   >
-    <button
+    <template
       v-for="option in options"
-      v-bind="segmentRole(option)"
       :key="option.value"
-      v-tooltip.clipped="wholeWords(option)"
-      type="button"
-      class="segmented-option"
-      :class="{ active: isCurrent(option) }"
-      :tabindex="tabStop(option)"
-      :disabled="option.disabled"
-      :aria-describedby="option.describedBy"
-      @click="select(option)"
-      @keydown="move"
     >
-      <slot
-        name="option"
-        :option="option"
-        :chosen="isCurrent(option)"
-        ><span class="segmented-words one-line">{{ option.label }}</span></slot
+      <button
+        v-if="option.icon && !slots.option"
+        v-tooltip.name="option.label"
+        v-bind="segmentAttrs(option)"
+        type="button"
+        class="segmented-icon"
       >
-    </button>
+        <VIcon
+          aria-hidden="true"
+          :name="option.icon"
+          :size="18"
+          :stroke-width="iconStroke(option)"
+        />
+        <span class="visually-hidden">{{ option.label }}</span>
+      </button>
+      <button
+        v-else
+        v-tooltip.clipped="wholeWords(option)"
+        v-bind="segmentAttrs(option)"
+        type="button"
+      >
+        <slot
+          name="option"
+          :option="option"
+          :chosen="isCurrent(option)"
+        >
+          <span class="segmented-words one-line">{{ option.label }}</span>
+        </slot>
+      </button>
+    </template>
   </div>
 </template>
 
@@ -310,9 +344,16 @@ defineExpose({ columnsAt })
   }
 }
 
+.segmented .segmented-option.segmented-icon {
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--size-control-height-compact);
+  padding: 0;
+}
+
 /* Each segment a tile: the row a grid of as many to a line as fit, each tile its words in the
    page's type from its own start, as tall as the tallest of its line. A tile's least is 13.5rem:
-   the Analytics panel beside its rail at 1280px leaves each of three tiles 219px, where 14rem
+   the Analytics panel beside its rail at 1280px leaves each of three tiles about 216px, where 14rem
    stood them two over one, and 13.5rem still holds a figure of 124px beside the least trend. */
 .segmented.size-tile {
   display: grid;
@@ -320,8 +361,9 @@ defineExpose({ columnsAt })
     --segmented-tile-columns,
     repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr))
   );
-  gap: var(--space-1);
-  padding: var(--space-1);
+  gap: var(--space-3);
+  padding: 0;
+  background: transparent;
 
   .segmented-option {
     display: grid;
@@ -332,6 +374,11 @@ defineExpose({ columnsAt })
     font: var(--font-note);
     text-align: start;
     white-space: normal;
+    border-radius: var(--radius-control);
+
+    &:not(.active, :hover) {
+      background: var(--color-surface-muted);
+    }
   }
 }
 

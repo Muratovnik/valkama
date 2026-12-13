@@ -18,7 +18,7 @@ function closedStateTypeOracle() {
   statePresentation('connection-lifecycle', 'live')
   statePresentation('platform-ui-state', 'ready')
   statePresentation('project-binding', 'mapped')
-  statePresentation('session-feed-result', 'normal')
+  statePresentation('transcript-result', 'unknown')
   statePresentation('work-item-node-marker', 'claimed')
   statePresentation('work-item-priority', 'high')
   statePresentation('work-item-readiness', 'ready')
@@ -29,7 +29,7 @@ function closedStateTypeOracle() {
   // @ts-expect-error Project binding names are a closed platform vocabulary.
   statePresentation('project-binding', 'future')
   // @ts-expect-error Session feed results are a closed platform vocabulary.
-  statePresentation('session-feed-result', 'future')
+  statePresentation('transcript-result', 'future')
   // @ts-expect-error Work-item node markers are a closed platform vocabulary.
   statePresentation('work-item-node-marker', 'future')
   // @ts-expect-error Work-item priorities are a closed platform vocabulary.
@@ -206,7 +206,7 @@ describe('shared UI contracts', () => {
       emphasis: 'quiet',
       tone: 'success',
     })
-    expect(statePresentation('session-feed-result', 'failed')).toEqual({
+    expect(statePresentation('transcript-result', 'error')).toEqual({
       emphasis: 'strong',
       tone: 'danger',
     })
@@ -237,7 +237,7 @@ describe('shared UI contracts', () => {
       'connection-lifecycle',
       'platform-ui-state',
       'project-binding',
-      'session-feed-result',
+      'transcript-result',
       'work-item-node-marker',
       'work-item-priority',
       'work-item-readiness',

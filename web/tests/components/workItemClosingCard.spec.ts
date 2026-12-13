@@ -13,7 +13,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InspectorHindrances from '@/widgets/work-item-inspector/components/InspectorHindrances.vue'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 import InspectorStateRow from '@/widgets/work-item-inspector/components/InspectorStateRow.vue'
 import { provideInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
@@ -245,17 +244,27 @@ const deferred = (until: Partial<NonNullable<WorkItem['deferred']>>): WorkItem =
     ...until,
   },
 })
-const hindrances = (item: WorkItem) =>
-  mount(InspectorHindrances, { props: { item }, global: { plugins: [i18n()] } })
+const hindrances = (item: WorkItem) => stateRow(item).wrapper
 
-describe('put-off work and a marked step on Overview', () => {
-  it('says until which day or which card’s close, and why it waits', () => {
+describe('put-off work beside its state and a marked step on Overview', () => {
+  it('opens the terms at the state and dismisses them with Escape', async () => {
     const day = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00' }))
-    expect(day.get('[data-hindrance="deferred"]').text()).toBe(
+    expect(day.get('[data-hindrance="deferred"]').attributes('aria-label')).toBe(
       'Put off until November 20 — After the release',
     )
+    const button = day.get('[data-hindrance="deferred"]')
+    expect(day.text()).not.toContain('After the release')
+    expect(button.attributes('aria-expanded')).toBe('false')
+    await button.trigger('click')
+    const panel = document.querySelector(`[id="${button.attributes('aria-controls')}"]`)
+    expect(button.attributes('aria-expanded')).toBe('true')
+    expect(panel?.textContent).toBe('Put off until November 20 — After the release')
+    await button.trigger('keydown', { key: 'Escape' })
+    expect(button.attributes('aria-expanded')).toBe('false')
+    expect(panel?.isConnected).toBe(false)
+    day.unmount()
     const card = hindrances(deferred({ until_item: 'QA-12' }))
-    expect(card.get('[data-hindrance="deferred"]').text()).toContain(
+    expect(card.get('[data-hindrance="deferred"]').attributes('aria-label')).toContain(
       'Put off until QA-12 closes — After the release',
     )
     expect(hindrances(task()).find('[data-hindrance]').exists()).toBe(false)
@@ -263,11 +272,11 @@ describe('put-off work and a marked step on Overview', () => {
 
   it('says until how many new comments, alone or with a day, whichever comes first', () => {
     const counted = hindrances(deferred({ until_comments: 3 }))
-    expect(counted.get('[data-hindrance="deferred"]').text()).toBe(
+    expect(counted.get('[data-hindrance="deferred"]').attributes('aria-label')).toBe(
       'Put off until 3 new comments — After the release',
     )
     const either = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00', until_comments: 1 }))
-    expect(either.get('[data-hindrance="deferred"]').text()).toBe(
+    expect(either.get('[data-hindrance="deferred"]').attributes('aria-label')).toBe(
       'Put off until November 20 or until 1 new comment, whichever comes first — After the release',
     )
   })

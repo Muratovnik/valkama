@@ -85,7 +85,7 @@ export const en = {
     gone: 'Item no longer matches',
     changed: 'Some items no longer match',
   },
-  workTiming: { state: 'In state for {duration}', activity: 'Last activity {age}' },
+  workTiming: workItemFactMessages.en.workTiming,
   triageReview: {
     keep: 'Keep in {state}',
     position: '{reference} · {position} of {total}',
@@ -874,7 +874,7 @@ export const en = {
         tickQuestion: '{holder} holds this condition. Mark it done in your name?',
       },
     },
-    noClaim: 'No active claim',
+    noClaim: 'Unassigned',
     moveTo: 'Move to',
     updated: 'Updated',
     source: 'Source anchor',

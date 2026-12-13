@@ -1,7 +1,7 @@
 /**
- * The line «time to triage» in «Needs my answer»: one per space the read says is due, with how
+ * The triage reminder in «Needs my answer»: one per space the read says is due, with how
  * many of its stack's cards wait unmarked and how long the oldest has waited; none when the read
- * says none is due; over «All» and the triage tab, not over another kind's; no question, so it
+ * says none is due; in Findings, separate from the questions of each kind; no question, so it
  * holds nothing to answer and focus does not go to it after an answer; and its «Show findings»,
  * which asks for the board of the line's own space narrowed to the cards it counts.
  */
@@ -73,6 +73,11 @@ function hub(list: InputRequestList, locale: 'en' | 'ru' = 'en') {
   wrappers.push(wrapper)
   return wrapper
 }
+const section = (wrapper: VueWrapper, name: string) =>
+  present(
+    wrapper.findAll('[role="tab"]').find((tab) => tab.text().startsWith(name)),
+    name,
+  )
 const lines = (wrapper: VueWrapper) =>
   wrapper
     .findAll('[data-triage-due]')
@@ -96,19 +101,13 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-describe('the line «time to triage»', () => {
+describe('the triage reminder', () => {
   it('stands for each due space with how many wait unmarked and how long the oldest has', async () => {
     const wrapper = hub({ ...requestList(), triage_due: [MAIN, ALPHA] })
     await flushPromises()
     expect(lines(wrapper)).toEqual([
-      [
-        'MAIN',
-        `Time to triage · Main: 120 awaiting triage, the oldest for 3${NBSP}d${NBSP}4${NBSP}h`,
-      ],
-      [
-        'ALPHA',
-        `Time to triage · Alpha: 1 awaiting triage, the oldest for 2${NBSP}h${NBSP}5${NBSP}min`,
-      ],
+      ['MAIN', `Main · 120 awaiting triage, the oldest for 3${NBSP}d${NBSP}4${NBSP}h`],
+      ['ALPHA', `Alpha · 1 awaiting triage for 2${NBSP}h${NBSP}5${NBSP}min`],
     ])
   })
 
@@ -116,10 +115,7 @@ describe('the line «time to triage»', () => {
     const wrapper = hub({ ...requestList(), triage_due: [MAIN] }, 'ru')
     await flushPromises()
     expect(lines(wrapper)).toEqual([
-      [
-        'MAIN',
-        `Пора разобрать · Main: ждут разбора 120, старшая${NBSP}— 3${NBSP}дн.${NBSP}4${NBSP}ч`,
-      ],
+      ['MAIN', `Main · ждут разбора 120, старшая${NBSP}— 3${NBSP}дн.${NBSP}4${NBSP}ч`],
     ])
   })
 
@@ -133,28 +129,28 @@ describe('the line «time to triage»', () => {
     expect(lines(wrapper)).toEqual([])
   })
 
-  it('stands over «All» and the triage tab, and not over another kind', async () => {
+  it('keeps the selected question kind while viewing the findings in a separate panel', async () => {
     const triage = validateInputRequestDetail(structuredClone(group))
     triage.request.created_at = '2026-11-18T10:00:00Z'
     const wrapper = hub({ ...requestList([requestEntry(), triage]), triage_due: [MAIN] })
     await flushPromises()
-    const tab = (name: string) =>
-      present(
-        wrapper.findAll('[role="tab"]').find((one) => one.text().startsWith(name)),
-        `tab ${name}`,
-      )
-    expect(lines(wrapper).map(([key]) => key)).toEqual(['MAIN'])
     expect(wrapper.get(view).get('[aria-checked="true"]').text()).toBe('List')
-    await tab('Choice').trigger('click')
-    expect(lines(wrapper)).toEqual([])
+    await section(wrapper, 'Choice').trigger('click')
+    expect(wrapper.get('[data-request-waiting]').isVisible()).toBe(true)
+    await section(wrapper, 'Findings').trigger('click')
+    expect(wrapper.get('[data-request-waiting]').isVisible()).toBe(false)
+    expect(wrapper.get('[data-triage-due]').isVisible()).toBe(true)
+    await section(wrapper, 'Questions').trigger('click')
+    expect(section(wrapper, 'Choice').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-request-waiting]').isVisible()).toBe(true)
     expect(wrapper.find(view).exists()).toBe(false)
-    await tab('Triage').trigger('click')
-    expect(lines(wrapper).map(([key]) => key)).toEqual(['MAIN'])
+    await section(wrapper, 'Triage').trigger('click')
+    expect(wrapper.get('[data-triage-due]').isVisible()).toBe(false)
     expect(wrapper.find(view).exists()).toBe(false)
-    await tab('All').trigger('click')
+    await section(wrapper, 'All').trigger('click')
     await buttonNamed(wrapper, 'One at a time').trigger('click')
     expect(wrapper.findComponent(SequenceDecision).exists()).toBe(true)
-    await tab('Triage').trigger('click')
+    await section(wrapper, 'Triage').trigger('click')
     expect(wrapper.findComponent(SequenceDecision).exists()).toBe(false)
     expect(wrapper.find('[data-findings]').exists()).toBe(true)
   })
@@ -206,7 +202,7 @@ describe('the line «time to triage»', () => {
     expect(activeId()).toBe(chosenId)
     expect(finding().element.checked).toBe(false)
 
-    await control('Spaces with findings to review (1)').trigger('click')
+    await section(wrapper, 'Findings').trigger('click')
     await control('Show findings').trigger('click')
     expect(wrapper.emitted('open')).toHaveLength(1)
     await wrapper.setProps({ open: false })
@@ -255,6 +251,17 @@ describe('the line «time to triage»', () => {
     expect(wrapper.findAll('.request-card')).toHaveLength(0)
   })
 
+  it('never draws the empty question message over findings, even if the answer list is empty', async () => {
+    const wrapper = hub({ ...requestList([]), triage_due: [MAIN, ALPHA] })
+    await flushPromises()
+    await section(wrapper, 'Findings').trigger('click')
+    expect(lines(wrapper)).toHaveLength(2)
+    expect(wrapper.get('[data-triage-due]').isVisible()).toBe(true)
+    expect(section(wrapper, 'Findings').attributes('aria-selected')).toBe('true')
+    const questions = section(wrapper, 'Questions').attributes('id')
+    expect(wrapper.get(`[aria-labelledby="${questions}"]`).isVisible()).toBe(false)
+  })
+
   it('takes no answer, and focus does not go to it after the last question is answered', async () => {
     const entry = requestEntry()
     const wrapper = hub({ ...requestList([entry]), triage_due: [MAIN] })
@@ -284,6 +291,7 @@ describe('the line «time to triage»', () => {
   it('asks for the board of its own space, narrowed to the cards it counts, in either language', async () => {
     const wrapper = hub({ ...requestList(), triage_due: [MAIN, ALPHA] })
     await flushPromises()
+    await section(wrapper, 'Findings').trigger('click')
     const show = (key: string) => wrapper.get(`[data-triage-due="${key}"] button`)
     expect(show('ALPHA').text()).toBe('Show findings')
     expect(show('ALPHA').attributes('aria-label')).toBe('Show findings of Alpha')
@@ -309,6 +317,7 @@ describe('the line «time to triage»', () => {
 
     const ru = hub({ ...requestList(), triage_due: [MAIN] }, 'ru')
     await flushPromises()
+    await section(ru, 'Находки').trigger('click')
     const button = ru.get('[data-triage-due="MAIN"] button')
     expect([button.text(), button.attributes('aria-label')]).toEqual([
       'Показать находки',

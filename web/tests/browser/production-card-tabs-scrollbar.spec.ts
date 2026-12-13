@@ -82,7 +82,9 @@ for (const [end, at] of Object.entries(ENDS))
     const { box, bar, fade, thumb } = await rowParts(strip)
     expect(bar, 'the row draws a scrollbar').toBeGreaterThanOrEqual(8)
     expect(fade, 'the fade has a width').toBeGreaterThan(0)
-    const frame = page.locator('[data-choice-strip-frame]')
+    const frame = page
+      .locator('[data-choice-strip-frame]')
+      .filter({ has: page.getByRole('tablist', { name: 'Разделы единицы работы', exact: true }) })
     await expect(frame).toHaveCount(1)
     for (const name of ['Показать вкладки слева', 'Показать вкладки справа']) {
       const arrow = frame.getByRole('button', { name, exact: true })

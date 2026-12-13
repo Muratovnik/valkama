@@ -101,7 +101,7 @@ for (const size of SIZES) {
       })
       await page.setViewportSize({ width: size.width, height: size.height })
       await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-      const cards = page.locator('.portfolio-space')
+      const cards = page.locator('[data-scroll-owner="planning-portfolio"]').getByRole('article')
       await expect(cards).toHaveCount(3)
 
       await page.evaluate(() => document.fonts.ready)
@@ -142,6 +142,7 @@ for (const size of SIZES) {
         .first()
         .locator('[data-part="figure"]')
         .evaluateAll((figures) => figures.map((figure) => figure.getBoundingClientRect().top))
+      expect(tops).toHaveLength(3)
       expect(tops[0]).toBe(tops[1])
       expect(tops[1]).toBe(tops[2])
       await expect(cards.nth(0).locator('[data-part="waiting"]')).toHaveText(words.waiting)
@@ -151,7 +152,10 @@ for (const size of SIZES) {
       await expect(cards.nth(2).locator('[data-part="absent"]')).toHaveText(words.unreadable)
 
       // No word of a number is cut, and nothing runs past the page's width.
-      const parts = await shortfalls(page, '.portfolio-space [data-number] [data-part]')
+      const parts = await shortfalls(
+        page,
+        '[data-scroll-owner="planning-portfolio"] article [data-number] [data-part]',
+      )
       expect(parts).toHaveLength(18)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
       const sideways = await page.evaluate(() => {
@@ -169,7 +173,7 @@ for (const size of SIZES) {
       const feet = await cards.evaluateAll((all) =>
         all.map((card) => {
           const box = card.getBoundingClientRect()
-          const button = card.querySelector('.open-space')?.getBoundingClientRect()
+          const button = card.querySelector('[data-part="open-space"]')?.getBoundingClientRect()
           return {
             left: box.left,
             width: box.width,

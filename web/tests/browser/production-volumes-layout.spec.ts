@@ -22,7 +22,7 @@ import type { Locator, Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { goalRow, spentOf, volumesAnswer } from '../support/volumesDouble.ts'
-import { record } from './analyticsPage.ts'
+import { record, shortfalls } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { spaceScope } from './planningFixtures.ts'
@@ -263,6 +263,19 @@ for (const lang of ['en', 'ru'] as const)
         // The figures of each row of numbers at one height.
         const rows = await figureRows(page)
         expect(rows.flat()).toHaveLength(10)
+        const heights = await page
+          .locator('[data-number]')
+          .evaluateAll((numbers) => numbers.map((number) => number.getBoundingClientRect().height))
+        expect(heights).toHaveLength(10)
+        expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
+        const parts = await shortfalls(page, '[data-number] [data-part]')
+        // Ten labels and figures, six open category ages and one waiting age.
+        expect(parts).toHaveLength(27)
+        expect(parts.filter((part) => part.short > 0.5)).toEqual([])
+        const extra = await page
+          .locator('.volumes-numbers')
+          .evaluate((list) => list.scrollWidth - list.clientWidth)
+        expect(extra).toBeLessThanOrEqual(0)
         const spreads = rows.map((tops) => Math.max(...tops) - Math.min(...tops))
         for (const spread of spreads) expect.soft(spread).toBeLessThanOrEqual(0.5)
 

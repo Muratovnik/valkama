@@ -46,6 +46,7 @@ import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import RichText from '@/shared/ui/RichText.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{ agents: readonly WorkItemAgent[] }>()
@@ -187,6 +188,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
             :client="group.executor?.family"
             :short-id="group.shortSession"
           />
+          <SessionCopy :session="group.session" />
         </div>
         <OpenAction
           v-if="group.executor?.session"
@@ -380,7 +382,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
 .agent-group {
   display: grid;
   grid-template-columns: subgrid;
-  row-gap: var(--space-heading-content);
+  row-gap: var(--space-4);
   min-width: 0;
 
   > * {
@@ -405,7 +407,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
 .agent-group-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-2);
   align-items: center;
   min-width: 0;
   padding: var(--space-1) var(--space-2);
@@ -433,7 +435,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
 .agent-list {
   display: grid;
   grid-template-columns: subgrid;
-  row-gap: var(--space-4);
+  row-gap: var(--space-5);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -456,7 +458,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
 
 .agent-name {
   display: flex;
-  gap: var(--space-1);
+  gap: var(--space-2);
   align-items: flex-start;
   min-width: 0;
   color: var(--color-text);

@@ -2,11 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import TranscriptByline from '@/features/session-open/TranscriptByline.vue'
 import TranscriptDetail from '@/features/session-open/TranscriptDetail.vue'
 
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
-import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
@@ -15,7 +15,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   entry: TranscriptEntry
   target: TranscriptTarget
-  missing?: boolean
+  outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   repeatTime?: boolean
   result?: TranscriptEntry
   toolName?: string
@@ -30,8 +30,6 @@ const speaker = computed(() => {
   return props.toolName && props.toolName !== name ? `${name} · ${props.toolName}` : name
 })
 
-const outcome = computed(() => props.result?.status ?? props.entry.status)
-const resultState = computed(() => (outcome.value === 'error' ? 'failed' : 'normal'))
 const parts = computed(() =>
   [props.entry, props.result].flatMap((part) =>
     part?.detail_token
@@ -65,6 +63,18 @@ const timestamp = computed(() => {
 const hasDetails = computed(
   () => detailLabel.value || (toolMessage.value && (pair.value || timestamp.value)),
 )
+const fallback = computed<'unknown' | 'received' | undefined>(() => {
+  if (props.entry.kind === 'result' || props.result) return 'received'
+  return props.entry.kind === 'tool' ? 'unknown' : undefined
+})
+const byline = computed(() => ({
+  speaker: speaker.value,
+  at: props.entry.at,
+  timestamp: props.repeatTime ? '' : timestamp.value,
+  result: props.entry.status ?? props.result?.status ?? props.outcome ?? fallback.value,
+}))
+const longName = computed(() => toolMessage.value && speaker.value.length > 36)
+const inlineHeading = computed(() => hasDetails.value && !longName.value && !props.entry.child)
 function openChild(event: MouseEvent) {
   if (props.entry.child && event.currentTarget instanceof HTMLElement)
     emit('child', props.entry.child, event.currentTarget)
@@ -78,19 +88,11 @@ function openChild(event: MouseEvent) {
       'tool-message': toolMessage,
     }"
   >
-    <div class="transcript-byline">
-      <CollapsibleText
-        v-if="toolMessage && speaker.length > 36"
-        class="transcript-speaker"
-        :reset-key="speaker"
-        :lines="1"
-        ><strong>{{ speaker }}</strong></CollapsibleText
-      >
-      <strong
-        v-else
-        class="transcript-speaker"
-        >{{ speaker }}</strong
-      >
+    <TranscriptByline
+      v-if="!inlineHeading"
+      v-bind="byline"
+      :collapsible="longName"
+    >
       <VButton
         v-if="entry.child"
         v-tooltip.name="t('transcript.child')"
@@ -105,21 +107,7 @@ function openChild(event: MouseEvent) {
           :size="16"
         />
       </VButton>
-      <SemanticState
-        v-if="outcome"
-        dimension="session-feed-result"
-        :state="resultState"
-        :label="t(`transcript.${outcome}`)"
-      />
-      <span v-else-if="result">{{ t('transcript.returned') }}</span>
-      <span v-else-if="missing">{{ t('transcript.noResult') }}</span>
-      <time
-        v-if="timestamp && !repeatTime"
-        class="transcript-time"
-        :datetime="entry.at"
-        >{{ timestamp }}</time
-      >
-    </div>
+    </TranscriptByline>
     <CollapsibleText
       v-if="
         entry.text &&
@@ -137,8 +125,15 @@ function openChild(event: MouseEvent) {
       v-if="hasDetails"
       v-model:open="opened"
       class="transcript-disclosure"
+      trailing
     >
-      <template #summary>{{ detailLabel || t('transcript.callDetails') }}</template>
+      <template #summary>
+        <TranscriptByline
+          v-if="inlineHeading"
+          v-bind="byline"
+        />
+        <span>{{ detailLabel || t('transcript.callDetails') }}</span>
+      </template>
       <template v-if="opened">
         <p
           v-if="toolMessage && (pair || timestamp)"
@@ -199,24 +194,6 @@ function openChild(event: MouseEvent) {
     padding: var(--space-2) var(--space-3);
     background: var(--color-surface-sheet);
     border-radius: var(--radius-control);
-  }
-}
-
-.transcript-byline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  align-items: baseline;
-  color: var(--color-text-muted);
-  font: var(--font-note);
-
-  & .transcript-time {
-    margin-inline-start: auto;
-  }
-
-  & .transcript-speaker {
-    min-width: 0;
-    color: var(--color-text);
   }
 }
 

@@ -120,7 +120,7 @@ function crossingAt(route: Point[], x: number) {
 /** A point of the field's ground near its top left, with `room` to its right for a drag. */
 async function groundNear(page: Page, flow: Rect, room = 0): Promise<Point> {
   const y = flow.top + 30
-  for (let x = flow.left + 30; x + room < flow.right - 30; x += 20)
+  for (let x = Math.max(flow.left + 30, 30 - room); x + room < flow.right - 30; x += 20)
     if (await groundAt(page, { x, y })) return { x, y }
   throw new Error('no ground on the field to press')
 }
@@ -140,19 +140,27 @@ for (const width of [1440, 1024]) {
   test(`an edge label moves the graph past the open side panel at ${width}px`, async ({ page }) => {
     await openRow(page, width)
     await cardOf(page, 'MAIN-1105').click()
-    const drawer = page.getByRole('dialog', { name: titleOf('MAIN-1105') })
-    await expect(drawer).toBeVisible()
-    await expect
-      .poll(async () => {
-        const box = await drawer.boundingBox()
-        return box ? Math.abs(width - box.x - box.width) : Infinity
-      })
-      .toBeLessThan(1)
-    const grip = drawer.locator(':scope > [data-overlay-resizer]')
+    const drawer = page.locator('[data-workspace-card]')
+    await expect(drawer.locator('.head-reference')).toHaveText('MAIN-1105')
+    await page.getByRole('button', { name: /Show Work.*on the right/ }).click()
+    await page.getByRole('button', { name: 'Swap panes' }).click()
+    const grip = page.getByRole('separator', { name: /Left pane width/ })
     await expect(grip).toBeVisible()
-    const gripLeft = await grip.evaluate((node) => node.getBoundingClientRect().left)
-    const { flow, lines } = await linesOf(page, 'MAIN-1105')
-    const visible = { ...flow, right: gripLeft }
+    const selected = cardOf(page, 'MAIN-1105')
+    // After splitting, the old camera can leave the task across the divider.
+    // Bring it fully into the smaller pane before following its outgoing line.
+    const { flow, cards: initial } = await readField(page)
+    const source = initial.get(id('MAIN-1105'))
+    expect(source).toBeDefined()
+    await panBy(
+      page,
+      flow,
+      (flow.left + flow.right - (source?.left ?? 0) - (source?.right ?? 0)) / 2,
+    )
+    await selected.focus()
+    const { flow: visible, lines } = await linesOf(page, 'MAIN-1105')
+    const bounds = await drawer.boundingBox()
+    expect(bounds?.x).toBeGreaterThanOrEqual(visible.right)
     expect(lines.some((line) => line.far === id('MAIN-1110'))).toBe(true)
     await expect
       .poll(async () => {
@@ -174,17 +182,14 @@ for (const width of [1440, 1024]) {
     const farBox = cards.get(id('MAIN-1110'))
     expect(farBox?.left).toBeGreaterThanOrEqual(visible.left)
     expect(farBox?.left).toBeLessThan(visible.right)
-    await page.keyboard.press('Tab')
-    await expect(drawer.locator(':focus')).toHaveCount(1)
-
-    const background = { x: visible.left + 20, y: visible.top + 28 }
-    expect(
-      await page.evaluate(
-        ({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-overlay-scrim'),
-        background,
-      ),
-    ).toBe(true)
+    // The graph pane is interactive in its own right. A press here cannot
+    // dismiss the neighboring task, and the task retains its own close key.
+    await expect(selected).toBeFocused()
+    const background = await groundNear(page, visible)
     await page.mouse.click(background.x, background.y)
+    await expect(drawer).toBeVisible()
+    await drawer.focus()
+    await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
   })
 }
@@ -291,7 +296,8 @@ async function openCardByAddress(page: Page, width = 1440) {
       state: { view: 'graph', chain: 'MAIN-264', chain_scope: 'chain' },
     }),
   )
-  const drawer = page.getByRole('dialog', { name: titleOf('MAIN-1105') })
+  const drawer = page.locator('[data-workspace-card]')
+  await expect(drawer.locator('.head-reference')).toHaveText('MAIN-1105')
   await expect(drawer).toBeVisible()
   return drawer
 }
@@ -300,12 +306,11 @@ test('closing a panel the field did not open it from takes the labels with it', 
   page,
 }) => {
   const drawer = await openCardByAddress(page)
-  await expect
-    .poll(async () => {
-      const labels = await readLabels(page)
-      return labels.flatMap(({ ids }) => ids)
-    })
-    .toContain(id('MAIN-1110'))
+  await expect(page.locator(LABEL).filter({ visible: true })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: /Work.*MAIN/ })).toHaveAttribute(
+    'aria-selected',
+    'false',
+  )
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
   // The focus does not come back to the card, which no longer is in hand.

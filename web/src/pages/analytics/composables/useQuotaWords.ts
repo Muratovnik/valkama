@@ -59,7 +59,7 @@ export function useQuotaWords() {
    */
   const accountName = (account: QuotaAccount) =>
     words.seatLabel(account.account, account.weekly_reset, {
-      name: account.name,
+      name: account.name ?? account.email ?? null,
       organization: account.organization_name,
     })
 

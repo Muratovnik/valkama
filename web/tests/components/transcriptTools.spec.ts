@@ -10,7 +10,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function conversation(entries: object[], text = '') {
+async function conversation(entries: object[], text = '', live = false) {
   vi.stubGlobal(
     'fetch',
     vi
@@ -21,7 +21,7 @@ async function conversation(entries: object[], text = '') {
           entries,
           before: null,
           after: 'tail',
-          live: false,
+          live,
           skipped: 0,
         }),
       )
@@ -34,6 +34,31 @@ async function conversation(entries: object[], text = '') {
   await flushPromises()
   return wrapper
 }
+
+it('renders conversation Markdown and keeps raw markup inert while following a live session', async () => {
+  const text =
+    '**Decided** to run `test`.\n\n- Review [guide](https://example.org/guide).\n\n<aside>raw words</aside>\n\n' +
+    'Pass --include-test-output.\n\n| Check | Result |\n| --- | --- |\n| Baseline | 12 |'
+  const wrapper = await conversation([{ id: 'one', kind: 'assistant', text }], '', true)
+  try {
+    expect(wrapper.get('li strong.rich-strong').text()).toBe('Decided')
+    expect(wrapper.get('code').text()).toBe('test')
+    expect(wrapper.get('ul li a').attributes('href')).toBe('https://example.org/guide')
+    expect(wrapper.text()).toContain('raw words')
+    expect(wrapper.find('aside').exists()).toBe(false)
+    const flag = wrapper.get('.transcript-text .whole-word')
+    expect(flag.text()).toBe('--include-test-output')
+    expect(flag.element.parentElement?.textContent).toBe('Pass --include-test-output.')
+    expect(wrapper.get('.rich-table-frame').classes()).toContain('keeps-words')
+    expect(wrapper.get('td').text()).toBe('Baseline')
+    const status = wrapper.get('.transcript-status')
+    expect(status.text()).toBe(i18n.global.t('transcript.active'))
+    expect(status.get('svg').classes().join(' ')).toContain('ellipsis')
+    expect(status.find('button').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 it('keeps the tool of a non-adjacent result even if the short identifiers coincide', async () => {
   const first = 'a'.repeat(24)
@@ -54,6 +79,10 @@ it('keeps the tool of a non-adjacent result even if the short identifiers coinci
     expect(rows[2]?.text()).not.toContain('Sleep')
     expect(rows[4]?.text()).not.toContain('Read')
     expect(rows[4]?.attributes('aria-description')).toBeUndefined()
+    const states = rows.map((row) =>
+      row.get('[data-dimension="transcript-result"]').attributes('data-state'),
+    )
+    expect(states).toEqual(['received', 'unknown', 'received', 'unknown', 'received'])
   } finally {
     wrapper.unmount()
   }
@@ -198,7 +227,9 @@ it('opens tool input as plain keyboard-scrollable text and clears it on close', 
   )
   try {
     const disclosure = wrapper.get('button')
-    expect(disclosure.text()).toBe(i18n.global.t('transcript.input'))
+    expect(disclosure.text()).toContain(i18n.global.t('transcript.input'))
+    expect(disclosure.text()).toContain('Read')
+    expect(disclosure.attributes('aria-expanded')).toBe('false')
     expect(wrapper.find('pre').exists()).toBe(false)
     await disclosure.trigger('click')
     await flushPromises()
@@ -213,6 +244,52 @@ it('opens tool input as plain keyboard-scrollable text and clears it on close', 
     await disclosure.trigger('click')
     expect(wrapper.find('pre').exists()).toBe(false)
     expect(wrapper.text()).not.toContain(text)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('keeps ambiguous results independent and preserves the full Markdown source', async () => {
+  const pair = 'c'.repeat(24)
+  const long = 'Readable text. '.repeat(400)
+  const wrapper = await conversation([
+    { id: 'call', kind: 'tool', name: 'Read', pair_id: pair },
+    { id: 'one', kind: 'result', status: 'ok', pair_id: pair },
+    { id: 'two', kind: 'result', status: 'error', pair_id: pair },
+    { id: 'reply', kind: 'assistant', text: `${long}**End**` },
+  ])
+  try {
+    expect(wrapper.get('[data-dimension="transcript-result"]').attributes('data-state')).toBe(
+      'unknown',
+    )
+    expect(
+      wrapper.get('[data-transcript-entry="one"]').attributes('aria-description'),
+    ).toBeUndefined()
+    const reply = wrapper.get('[data-transcript-entry="reply"]')
+    expect(reply.get('.transcript-text').text()).toBe(`${long}End`)
+    expect(reply.get('.transcript-text strong').text()).toBe('End')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('lists each loaded child once and keeps agents of one session distinct', async () => {
+  const entries = Array.from({ length: 87 }, (_, i) => ({
+    id: String(i),
+    name: 'Review',
+    kind: 'subagent',
+    child: { client: 'claude', session_id: 'parent', agent_id: `child-${i}` },
+  }))
+  const wrapper = await conversation([...entries, { ...entries[0], id: 'again' }])
+  try {
+    const panel = wrapper.get('.transcript-children')
+    const toggle = panel.get('button')
+    expect(toggle.text()).toContain('87')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    const links = panel.get('nav').findAll('button')
+    expect(links).toHaveLength(87)
+    await links[86].trigger('click')
+    expect(wrapper.emitted('child')).toEqual([[entries[86].child, links[86].element]])
   } finally {
     wrapper.unmount()
   }

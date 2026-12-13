@@ -36,7 +36,7 @@ const WORDS = {
     sections: 'Show sections',
     flow: 'Flow',
     unknown: 'Not counted: its tasks began before usage was counted.',
-    outside: '3 tasks outside goals',
+    outside: '3 tasks',
     attach: 'Attach to a card',
     send: 'Attach',
     attached: 'abcdef01 attached to MAIN-41',
@@ -52,7 +52,7 @@ const WORDS = {
     sections: 'Показать разделы',
     flow: 'Поток',
     unknown: 'Не посчитано: её задачи начаты до начала учёта расхода.',
-    outside: '3 задачи вне целей',
+    outside: '3 задачи',
     attach: 'Прикрепить к карточке',
     send: 'Прикрепить',
     attached: 'abcdef01 прикреплён к MAIN-41',
@@ -349,7 +349,9 @@ for (const size of SIZES) {
       await openPage(page, size, () => volumesAnswer(READY))
       await expect(page.getByText(words.noGoals)).toBeVisible()
       await expect(page.locator('tr[data-reference]')).toHaveCount(0)
-      await expect(page.getByText(words.outside)).toBeVisible()
+      await expect(page.locator('.volumes-outside .volumes-heading-count')).toHaveText(
+        words.outside,
+      )
       await expect(page.locator('tr[data-row="alpha"] [data-category="ready"]')).toHaveText('2')
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await shoot(page, info, `no-goals-${tag}`)

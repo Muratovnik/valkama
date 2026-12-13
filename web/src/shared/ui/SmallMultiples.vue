@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * One small chart of the span per value, all on one scale whose top is said once over them, so
+ * One small chart of the span per value, all on one scale whose top is read once by assistive technology, so
  * a short column means less in every chart alike: each a name on one line (cut with an ellipsis,
  * a name of two parts in its first part, `PairName`; whole in its hint), its figure for the whole
  * span, and a column per period. The first and last columns keep their supplied labels below
@@ -184,7 +184,7 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
       compact
     />
     <template v-else>
-      <p class="multiples-scale">{{ words.scale }} {{ top }}</p>
+      <p class="multiples-scale visually-hidden">{{ words.scale }} {{ top }}</p>
       <ul class="multiples-grid">
         <li
           v-for="one in placed.shared"

@@ -61,6 +61,12 @@
     grid-column: 2 / -1;
   }
 
+  /* Leave room for the copy button and the session link beside the name.
+     Keep the gaps between targets and the full height of each button. */
+  .card-holder-link {
+    --space-fill-inset: var(--space-half);
+  }
+
   .card-action {
     grid-column: 1 / -1;
     order: 1;

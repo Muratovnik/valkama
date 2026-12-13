@@ -244,7 +244,13 @@ export function openTip(
   const state = view.running ? `${view.state} ${view.where}`.trim() : view.state
   const note = [client, state, setting].filter(Boolean).join(' · ')
   if (view.running) return { text: t('open.tip.running'), note }
-  if (view.where) return { text: t('open.tip.at', { where: view.where }), note }
+  if (view.where) {
+    // When the destination already names the client, only an override adds information.
+    return {
+      text: t('open.tip.at', { where: view.where }),
+      note: client && client === view.text ? setting : note,
+    }
+  }
   // The owner's own command opens it, which is no place to be in.
   if (view.place === 'custom') return { text: view.text, note }
   // A button that says its action already says what the line would.

@@ -77,7 +77,8 @@ const measured = (page: Page) =>
             const own = segment.getBoundingClientRect()
             const range = document.createRange()
             range.selectNodeContents(segment)
-            const words = range.getBoundingClientRect()
+            const words =
+              segment.querySelector('svg')?.getBoundingClientRect() ?? range.getBoundingClientRect()
             const style = getComputedStyle(segment)
             const room =
               own.width -
@@ -115,7 +116,7 @@ const measured = (page: Page) =>
 
 /** Whether every choice measured stands inside its row. */
 const everyInside = (seen: Awaited<ReturnType<typeof measured>>) =>
-  seen.choices.every((one) => one.inside)
+  seen.choices.length > 0 && seen.choices.every((one) => one.inside)
 
 async function open(page: Page, section: string) {
   await openPanel(
@@ -227,20 +228,24 @@ test('a choice wrapped on a phone stands on one line again once the window is wi
   await page.route('**/api/analytics/pauses?*', (route) =>
     route.fulfill({ json: pausesAnswer(PAUSES) }),
   )
-  for (const section of ['pauses', 'token_kind']) {
+  // At 125% zoom the wait labels wrap. The view icons fit a phone.
+  for (const [section, width, expectedLines] of [
+    ['pauses', 320 / 1.25, 2],
+    ['token_kind', 320, 1],
+  ] as const) {
     await page.setViewportSize({ width: 320, height: 900 })
     await open(page, section)
-    // At 320px the compact navigation gives its width back to the report. Check
-    // that width too, then exercise wrapping at the same width with 125% zoom.
     await expect.poll(async () => everyInside(await measured(page))).toBe(true)
-    const zoomed = 320 / 1.25
-    await page.setViewportSize({ width: zoomed, height: 900 })
+    await page.setViewportSize({ width, height: 900 })
     await expect
-      .poll(async () => Math.max(...(await choiceLines(page))), {
-        message: `${section} at ${zoomed}px`,
-        timeout: 10_000,
-      })
-      .toBeGreaterThan(1)
+      .poll(
+        async () => {
+          const lines = await choiceLines(page)
+          return lines.length > 0 && Math.max(...lines) === expectedLines
+        },
+        { message: section, timeout: 10_000 },
+      )
+      .toBe(true)
     // 1024px still shows one section at a time, so the same row is measured afresh.
     await page.setViewportSize({ width: 1024, height: 900 })
     await expect

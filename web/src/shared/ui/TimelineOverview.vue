@@ -12,7 +12,7 @@
  */
 import { computed, ref } from 'vue'
 
-import { useElementSize } from '@vueuse/core'
+import { useElementSize, useEventListener } from '@vueuse/core'
 
 import type {
   OverviewColumn,
@@ -48,10 +48,13 @@ const emit = defineEmits<{
   /** The tracks' view moved to stand `offset` pixels into their scale. */
   pan: [offset: number]
   select: [span: Span]
+  whole: []
+  zoom: [factor: number]
 }>()
 
 const box = ref<HTMLElement | null>(null)
 const { width: measured } = useElementSize(box)
+useEventListener(box, 'dblclick', () => emit('whole'))
 
 /** The overview's own field: the whole scope across its width. */
 const own = computed(() => {
@@ -101,7 +104,8 @@ function offsetAt(x: number) {
   return xAt(scaleOf(props.field, props.view), timeAt(own.value, Math.max(0, x)))
 }
 
-let grip: { from: number; pointer: number; select: boolean } | null = null
+type DragMode = 'start' | 'end' | 'pan' | 'select'
+let grip: { from: number; mode: DragMode; pointer: number } | null = null
 
 function position(event: PointerEvent) {
   const left = box.value?.getBoundingClientRect().left ?? 0
@@ -113,25 +117,44 @@ function press(event: PointerEvent) {
   const at = position(event)
   const inside = at >= frame.value.start && at <= frame.value.start + frame.value.size
   const start = inside ? frame.value.start : at - frame.value.size / 2
-  const select = full.value || event.shiftKey
-  if (!select && !inside) emit('pan', offsetAt(start))
-  grip = { from: select ? at : at - start, pointer: event.pointerId, select }
+  const edge = event.target instanceof HTMLElement ? event.target.dataset.edge : undefined
+  let mode: DragMode = 'pan'
+  if (event.shiftKey) mode = 'select'
+  else if (edge === 'start' || edge === 'end') mode = edge
+  else if (full.value) mode = 'select'
+  if (mode === 'pan' && !inside) emit('pan', offsetAt(start))
+  const fixed = {
+    start: frame.value.start + frame.value.size,
+    end: frame.value.start,
+    pan: at - start,
+    select: at,
+  }
+  grip = { from: fixed[mode], pointer: event.pointerId, mode }
   box.value.setPointerCapture(event.pointerId)
   event.preventDefault()
 }
 
 function drag(event: PointerEvent) {
   if (!grip || event.pointerId !== grip.pointer) return
-  const at = position(event)
-  if (grip.select) {
-    const size = Math.abs(at - grip.from)
-    selection.value = size >= FRAME_LEAST ? { start: Math.min(at, grip.from), size } : null
-  } else emit('pan', offsetAt(at - grip.from))
+  let at = position(event)
+  const { mode, from } = grip
+  if (mode === 'pan') {
+    emit('pan', offsetAt(at - from))
+    return
+  }
+  if (mode === 'start') at = Math.min(at, from - FRAME_LEAST)
+  if (mode === 'end') at = Math.max(at, from + FRAME_LEAST)
+  const size = Math.abs(at - from)
+  selection.value = size >= FRAME_LEAST ? { start: Math.min(at, from), size } : null
 }
 
 function release(event: PointerEvent) {
   if (grip?.pointer !== event.pointerId) return
-  if (event.type === 'pointerup' && grip.select) {
+  if (
+    event.type === 'pointerup' &&
+    grip.mode !== 'pan' &&
+    (grip.mode === 'select' || selection.value)
+  ) {
     drag(event)
     if (selection.value) {
       const { start, size } = selection.value
@@ -150,7 +173,18 @@ const STEPS: Readonly<Record<string, number>> = {
 }
 
 function key(event: KeyboardEvent) {
-  const step = STEPS[event.key]
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.code === 'KeyW' || event.code === 'KeyS' || ['+', '-', '='].includes(event.key)) {
+    event.preventDefault()
+    emit('zoom', event.code === 'KeyS' || event.key === '-' ? 0.5 : 2)
+    return
+  }
+  if (event.key === '0') {
+    event.preventDefault()
+    emit('whole')
+    return
+  }
+  const step = ({ KeyA: -0.1, KeyD: 0.1 } as Record<string, number>)[event.code] ?? STEPS[event.key]
   const width = props.field.width
   let offset: number | null = null
   if (step !== undefined) offset = props.view.offset + step * width
@@ -196,13 +230,27 @@ function key(event: KeyboardEvent) {
       aria-valuemax="100"
       aria-orientation="horizontal"
       data-region="frame"
+      aria-keyshortcuts="W S A D"
       :class="{ 'overview-select': full || selection }"
       :aria-label="label"
       :aria-valuenow="share"
       :aria-valuetext="valueText"
       :style="{ insetInlineStart: `${frame.start}px`, inlineSize: `${frame.size}px` }"
       @keydown="key"
-    />
+    >
+      <template v-if="frame.size >= 32">
+        <span
+          aria-hidden="true"
+          class="overview-edge"
+          data-edge="start"
+        />
+        <span
+          aria-hidden="true"
+          class="overview-edge"
+          data-edge="end"
+        />
+      </template>
+    </span>
   </div>
 </template>
 
@@ -211,7 +259,7 @@ function key(event: KeyboardEvent) {
    on it drags the frame, so it scrolls nothing. */
 .timeline-overview {
   position: relative;
-  block-size: var(--space-6);
+  block-size: var(--space-8);
   background: var(--color-surface-recess);
   overflow: hidden;
   border-radius: var(--radius-control);
@@ -247,8 +295,8 @@ function key(event: KeyboardEvent) {
   position: absolute;
   inset-block: 0;
   border: 1px solid currentcolor;
-  color: var(--color-text);
-  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   border-radius: var(--radius-control);
   box-shadow:
     0 0 0 1px var(--color-surface-recess),
@@ -271,6 +319,32 @@ function key(event: KeyboardEvent) {
     background: Highlight;
     opacity: 0.4;
     forced-color-adjust: none;
+  }
+}
+
+.overview-edge {
+  position: absolute;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-3);
+  cursor: ew-resize;
+
+  &[data-edge='start'] {
+    inset-inline-start: 0;
+  }
+
+  &[data-edge='end'] {
+    inset-inline-end: 0;
+  }
+
+  &::before {
+    content: '';
+    inline-size: var(--space-1);
+    block-size: 65%;
+    background: currentcolor;
+    border-radius: var(--radius-control);
+    box-shadow: 0 0 0 1px var(--color-surface-recess);
   }
 }
 </style>

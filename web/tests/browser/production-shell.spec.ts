@@ -55,7 +55,9 @@ test('«All spaces» opens a space using the current context wire contract', asy
   await expect(space).toBeVisible()
   await space.getByRole('button', { name: /Open space/i }).click()
   await expect(page).toHaveURL(SPACE_ADDRESS)
-  await expect(page.locator('.operating-scope [role="combobox"]')).toContainText(spaceRef.space_key)
+  await expect(page.locator('.operating-scope:visible [role="combobox"]')).toContainText(
+    spaceRef.space_key,
+  )
   await expect(page.locator('.work-item-board')).toBeVisible()
   expect(platformReads.find((entry) => entry.startsWith('/api/planning?'))).toContain(
     `data_scope_id=${dataScopeId}`,
@@ -159,7 +161,8 @@ test('exact work item journey survives Back and reload', async ({ page }) => {
   // The open item is in the route, so Back closes it and a reload comes back to
   // it. Held in module state, the second of those was impossible.
   await page.goBack()
-  await expect(page.locator('.drawer')).toHaveCount(0)
+  await expect(page.locator('[data-workspace-card]')).toBeAttached()
+  await expect(page.locator('[data-workspace-card]')).toBeHidden()
   await page.locator('.work-item-list .list-open').first().click()
   await page.reload()
   await expect(page.locator('.drawer')).toBeVisible()
@@ -177,7 +180,7 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
-  const drawer = page.locator('.drawer')
+  const drawer = page.locator('[data-workspace-card]:visible')
   await expect(drawer).toBeVisible()
   // An item opened from a column is the root of its trail: nowhere to go back to.
   await expect(drawer.locator('.head-back')).toHaveCount(0)
@@ -189,7 +192,7 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
   await expect.poll(openReference).toBe(blockedWorkItem.reference)
 
-  await drawer.locator('.head-back').click()
+  await page.goBack()
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   await expect.poll(openReference).toBe(workItemRef.reference)
   await expect(drawer.locator('.head-back')).toHaveCount(0)
@@ -206,7 +209,7 @@ async function openRelatedCard(page: Page, width: number) {
   await installBackend(page, { longRead: true })
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
-  const drawer = page.locator('.drawer')
+  const drawer = page.locator('[data-workspace-card]:visible')
   await drawer.getByRole('tab', { name: /Relations/i }).click()
   await drawer.locator('.link-open').first().click()
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
@@ -214,45 +217,39 @@ async function openRelatedCard(page: Page, width: number) {
 }
 
 for (const width of [1440, 390]) {
-  test(`Back stays in the bar of a related card read down at ${width}px`, async ({ page }) => {
+  test(`the source tab remains within reach while a related task scrolls at ${width}px`, async ({
+    page,
+  }) => {
     const drawer = await openRelatedCard(page, width)
-    const back = drawer.locator('.head-back')
-    await expect(back).toBeVisible()
-
-    // Read down until the big title has gone: the reference makes way, Back stays.
+    const source = page
+      .getByRole('tablist', { name: 'Open tabs' })
+      .getByRole('tab', { name: workItemRef.reference })
     await drawer.locator('.drawer-frame-body').hover()
     for (let step = 0; step < 6; step += 1) await page.mouse.wheel(0, 80)
     await expect(drawer.locator('.head-reference')).toBeHidden()
-    await expect(back).toBeVisible()
-
-    await back.click()
+    await expect(source).toBeInViewport()
+    await source.click()
     await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
-    await expect(back).toHaveCount(0)
+    await expect(drawer.getByRole('tab', { name: /Relations/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await expect(page.getByRole('tab', { name: blockedWorkItem.reference })).toBeVisible()
   })
 
-  test(`Back sits beside Close in the bar at ${width}px, and comes before it`, async ({ page }) => {
+  test(`More and Close share a row and follow tab order at ${width}px`, async ({ page }) => {
     const drawer = await openRelatedCard(page, width)
-    const back = drawer.locator('.head-back')
     const close = drawer.locator('.drawer-frame-close')
-    const backBox = await back.boundingBox()
-    const closeBox = await close.boundingBox()
-    // One row, not two controls nearly aligned.
-    expect(Math.abs(centreY(backBox) - centreY(closeBox))).toBeLessThan(1)
-    // The shared labelled ghost, resting on the control fill rather than a bare button.
-    await expect(back).toHaveClass(/\bbutton\b.*\bvariant-ghost\b/u)
-    expect(await back.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(
-      'rgba(0, 0, 0, 0)',
-    )
-    await expect(back).toHaveAccessibleName('Back')
-
-    // Keyboard order in the head is the order DESIGN.md gives its right end: Back, «…», then
-    // Close. «…» stands on this card because it is writable and its menu has entries.
     const more = drawer.getByRole('button', { name: 'More', exact: true })
-    await back.focus()
-    await page.keyboard.press('Tab')
-    await expect(more).toBeFocused()
+    const moreBox = await more.boundingBox()
+    const closeBox = await close.boundingBox()
+    expect(Math.abs(centreY(moreBox) - centreY(closeBox))).toBeLessThan(1)
+    await expect(drawer.locator('.head-back')).toHaveCount(0)
+    await more.focus()
     await page.keyboard.press('Tab')
     await expect(close).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   })
 }
 
@@ -342,7 +339,7 @@ test('a missing space is named in the space choice, and the spaces that exist ar
     }),
   )
   await expect(page.locator('.planning-missing-space')).toContainText('GONE')
-  await expect(page.locator('.operating-scope [role="combobox"]')).toContainText('GONE')
+  await expect(page.locator('.operating-scope:visible [role="combobox"]')).toContainText('GONE')
   const space = page.locator('.portfolio-space').filter({ hasText: planningSpace.name })
   await expect(space.getByRole('button', { name: /Open space/i })).toBeVisible()
 })

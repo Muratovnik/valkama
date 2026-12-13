@@ -3,7 +3,7 @@ import type { TranscriptEntry } from '@/shared/api/sessionTranscriptApi.ts'
 interface ConversationRow {
   entry: TranscriptEntry
   key: string
-  missing?: boolean
+  outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   result?: TranscriptEntry
   toolName?: string
 }
@@ -46,17 +46,21 @@ export function transcriptRows(
       const key = mounted.has(result.id) ? result.id : entry.id
       rows.push({ entry, key, result })
     } else if (rows.at(-1)?.result !== entry) {
-      rows.push({
-        entry,
-        key: entry.id,
-        toolName: entry.kind === 'result' ? call?.name : undefined,
-        missing: noOutput(entry, result),
-      })
+      rows.push(separateRow(entry, call, result))
     }
   }
   return rows
 }
 
-function noOutput(entry: TranscriptEntry, result: TranscriptEntry | null | undefined) {
-  return entry.kind === 'tool' && result === undefined && !entry.status
+function separateRow(
+  entry: TranscriptEntry,
+  call: TranscriptEntry | null | undefined,
+  result: TranscriptEntry | null | undefined,
+): ConversationRow {
+  return {
+    entry,
+    key: entry.id,
+    toolName: result === entry ? call?.name : undefined,
+    outcome: call === entry && result ? (result.status ?? 'received') : undefined,
+  }
 }

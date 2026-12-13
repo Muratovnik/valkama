@@ -12,10 +12,10 @@
  * `label` and `figure`. The question count uses `data-part="waiting"`, missing data `data-part="absent"`.
  *
  * Above the cards «New space» opens the space window empty, and each card of the main store
- * has its sign «Configure space» beside its way in, which opens the window on that space; a
+ * has its sign «Configure space» beside its name, which opens the window on that space; a
  * card of an attached store has none, as that store is opened read-only. Under the cards the
  * projects in no space are named (`UnplacedProjects`). The ways in are `data-part`
- * `new-space` and `configure`.
+ * `new-space`, `configure` and `open-space`.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -44,6 +44,9 @@ const configure = (space: PortfolioSpace) => spaceWindow?.edit(space.space_ref)
 /** The sign's accessible name, which says which space it configures. */
 const configureName = (space: PortfolioSpace) =>
   t('spaceWindow.configureNamed', { key: space.space_ref.space_key })
+
+const openName = (space: PortfolioSpace) =>
+  t('workItemLink.openSpace', { space: spaceKeyLabel(spaceRefs.value, space.space_ref) })
 
 type PortfolioSpace = PlatformPlanningReady['spaces'][number]
 
@@ -94,6 +97,21 @@ function projectsLine(space: PortfolioSpace): string {
       <header class="space-head">
         <strong class="space-title">{{ space.title }}</strong>
         <small class="space-key">{{ spaceKeyLabel(spaceRefs, space.space_ref) }}</small>
+        <VButton
+          v-if="configurable(space)"
+          v-tooltip.name="configureName(space)"
+          class="space-configure"
+          variant="ghost"
+          data-part="configure"
+          :aria-label="configureName(space)"
+          icon
+          @click="configure(space)"
+        >
+          <VIcon
+            name="settings"
+            :size="20"
+          />
+        </VButton>
       </header>
       <dl
         class="space-numbers metric-group"
@@ -143,35 +161,20 @@ function projectsLine(space: PortfolioSpace): string {
         <span class="projects-label">{{ t('platform.planning.projects') }}</span>
         <span class="projects-names">{{ projectsLine(space) }}</span>
       </div>
-      <div class="space-foot">
-        <VButton
-          v-if="configurable(space)"
-          v-tooltip.name="t('spaceWindow.configure')"
-          class="space-configure"
-          variant="ghost"
-          data-part="configure"
-          :aria-label="configureName(space)"
-          icon
-          @click="configure(space)"
-        >
-          <VIcon
-            name="settings"
-            :size="20"
-          />
-        </VButton>
-        <VButton
-          class="open-space"
-          variant="ghost"
-          :aria-label="t('platform.planning.openNamedSpace', { space: space.title })"
-          @click="emit('open-space', space.space_ref)"
-        >
-          {{ t('platform.planning.openSpace')
-          }}<VIcon
-            name="chevron-right"
-            :size="15"
-          />
-        </VButton>
-      </div>
+      <VButton
+        v-tooltip.name="openName(space)"
+        class="open-space"
+        variant="ghost"
+        data-part="open-space"
+        :aria-label="openName(space)"
+        icon
+        @click="emit('open-space', space.space_ref)"
+      >
+        <VIcon
+          name="arrow-right"
+          :size="20"
+        />
+      </VButton>
     </article>
   </section>
   <UnplacedProjects />
@@ -203,7 +206,19 @@ function projectsLine(space: PortfolioSpace): string {
 
 .space-head {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+}
+
+.space-title,
+.space-key {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+}
+
+.space-configure {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: start;
 }
 
 .space-title {
@@ -256,26 +271,8 @@ function projectsLine(space: PortfolioSpace): string {
   justify-content: flex-end;
 }
 
-/* The ways in stand at the foot of the card rather than filling it: the sign that configures
-   the space, then the way into it, so both stay on one line at every width. */
-.space-foot {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  margin-block-start: auto;
-}
-
-/* Let the action wrap when the label and the configure button cannot fit side by side. */
 .open-space {
-  min-width: 0;
-  white-space: normal;
-}
-
-/* The sign's glyph stands on the edge the card's words start at, its target reaching out past
-   it: the target's own edge there drew the glyph 10px in from every line above it. */
-.space-configure {
-  --configure-glyph: 20px;
-
-  margin-inline-start: calc(var(--configure-glyph) / 2 - var(--size-control-height) / 2);
+  align-self: flex-end;
+  margin-block-start: auto;
 }
 </style>

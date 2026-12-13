@@ -17,7 +17,14 @@ import type { Locator, Page } from '@playwright/test'
 
 import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
-import { heldPlaces, laneOf, rect, setTracksWidth, trackLayout } from './timelineMeasurements.ts'
+import {
+  checkIntervalGestures,
+  heldPlaces,
+  laneOf,
+  rect,
+  setTracksWidth,
+  trackLayout,
+} from './timelineMeasurements.ts'
 
 const harness = (kase: string, lang = 'ru') =>
   `/tests/browser/harness.html?surface=timeline&case=${kase}&lang=${lang}`
@@ -74,9 +81,7 @@ const stretch = (lane: Locator, index: number) =>
   lane.locator(`rect[data-stretch="${index}"][tabindex]`)
 
 test.describe('a day of one session', () => {
-  test('rows: the main track open with its calls, its subagents folded under it', async ({
-    page,
-  }) => {
+  test('the main track opens with calls and folded subagents', async ({ page }) => {
     await open(page, 'ready')
     const rows = page.locator('tbody tr[data-id]')
     await expect(rows).toHaveCount(4)
@@ -91,9 +96,7 @@ test.describe('a day of one session', () => {
     await expect(page.locator('tr[data-id="sub-2a"]')).toHaveAttribute('aria-level', '3')
   })
 
-  test('each stretch stands at its minutes, and the night is one mark of its own width', async ({
-    page,
-  }) => {
+  test('stretches follow minutes and the night has a fixed width', async ({ page }) => {
     await open(page, 'ready')
     const { lane, width } = await laneOf(page, 'main')
     const perMinute = (width - FOLD_WIDTH) / LIVE_MINUTES
@@ -149,9 +152,7 @@ test.describe('a day of one session', () => {
     await expect(page.getByRole('tooltip')).toContainText('На другой карточке: MAIN-57')
   })
 
-  test('the legend names every look the lanes draw, each swatch in its tone and its shape', async ({
-    page,
-  }) => {
+  test('the legend matches each lane’s name, tone and shape', async ({ page }) => {
     await open(page, 'ready')
     const keys = page.locator('.timeline-legend [data-series]')
     await expect(keys).toHaveCount(9)
@@ -167,9 +168,7 @@ test.describe('a day of one session', () => {
     await expect(page.locator('.timeline-legend [data-mark]')).toHaveCount(0)
   })
 
-  test('a subagent waiting for the main session waits for an agent, its background outside work', async ({
-    page,
-  }) => {
+  test('a subagent separates waits for the main session from background', async ({ page }) => {
     await open(page, 'ready')
     const { lane: main } = await laneOf(page, 'main')
     const { lane: first } = await laneOf(page, 'sub-1')
@@ -194,9 +193,7 @@ test.describe('a day of one session', () => {
 })
 
 test.describe('the keyboard', () => {
-  test('→ goes into a lane, ← and → walk its stretches past the fold, Home and End to its ends', async ({
-    page,
-  }) => {
+  test('arrows cross the fold, Home and End reach the lane ends', async ({ page }) => {
     await open(page, 'ready')
     const { lane } = await laneOf(page, 'main')
     const row = page.locator('tr[data-id="main"]')
@@ -221,9 +218,7 @@ test.describe('the keyboard', () => {
     await expect(page.locator('tr[data-id="main:calls"]')).toBeFocused()
   })
 
-  test('+ zooms about the stretch, the overview frame narrows, and − brings the whole back', async ({
-    page,
-  }) => {
+  test('+ zooms around a stretch and − restores the full overview', async ({ page }) => {
     await open(page, 'ready')
     const { lane } = await laneOf(page, 'main')
     const slider = page.locator('[data-region="frame"]')
@@ -242,9 +237,7 @@ test.describe('the keyboard', () => {
     await expect.poll(() => markWidth(stretch(lane, 3))).toBeCloseTo(whole.width, 0)
   })
 
-  test('dragging over the whole span selects an interval and the header moves it', async ({
-    page,
-  }) => {
+  test('a drag selects an interval and the header moves it', async ({ page }) => {
     await open(page, 'ready')
     const head = page.locator('[data-region="head"]')
     const bar = head.locator('[data-region="overview"]')
@@ -268,6 +261,12 @@ test.describe('the keyboard', () => {
     await expect(slider).toHaveAttribute('aria-valuenow', '100')
     await head.locator('[data-zoom="whole"]').click()
     await expect.poll(() => widthOf(slider)).toBeCloseTo(area.width, 0)
+  })
+
+  test('both edges resize the overview and the ruler pans at fixed zoom', async ({ page }) => {
+    await open(page, 'ready')
+    await checkIntervalGestures(page)
+    await expect(page.locator('[data-zoom="whole"]')).toBeDisabled()
   })
 
   test("the overview's frame moves the view to the scope's ends", async ({ page }) => {

@@ -239,8 +239,6 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
   min-width: 0;
 }
 
-/* Showing earlier replies is reading, as a text's own toggle is: bare, its words in line
-   with the actions above it rather than one more chip among them. */
 .replies-toggle {
   justify-self: start;
 }

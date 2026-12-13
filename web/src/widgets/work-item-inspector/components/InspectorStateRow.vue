@@ -11,9 +11,8 @@
  * offers only what can be done to it: confirm its close while it awaits that, put it off, cancel
  * it. While it awaits confirmation, «Confirm close» also stands beside its state.
  *
- * A task waiting to be taken that was taken before says «начата» beside its state; a goal or a
- * stage says no such thing, its start being its first task's. While a question on it waits for
- * an answer, a verb beside the state goes to it on Overview.
+ * The pause button beside a deferred state opens its terms and reason. A pending question
+ * beside the state leads to its answer on Overview.
  *
  * Until its space is read the state is the menu it will be, naming only where the item is, so
  * nothing moves when the space answers.
@@ -24,19 +23,22 @@ import { useI18n } from 'vue-i18n'
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 import type { ClosingAction } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
+import { putOffWords } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
 import type { FacetChoiceOption } from '@/entities/work-item/composables/useFacetChoices.ts'
 import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
-import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
+import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
+import RichText from '@/shared/ui/RichText.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -60,14 +62,26 @@ const closing = injectInspectorClosing()
 const here = computed(() => standingName(props.item))
 const standing = computed(() => standingOf(props.item))
 
-/** A task waiting to be taken that was started before says so; a goal starts with its tasks. */
-const WAITING = new Set(['triage', 'deferred', 'ready'])
-const started = computed(
-  () =>
-    props.item.started_at !== null &&
-    !WORK_ITEM_TREE.isContainer(props.item) &&
-    WAITING.has(props.item.state?.category ?? ''),
-)
+const day = usePutOffDay()
+/**
+ * Until when it is put off, as the owner reads a day, the count of new comments or both, or the
+ * card whose close it waits on.
+ */
+const deferral = computed(() => {
+  const put = props.item.deferred
+  if (!put || props.item.state?.category !== 'deferred') return null
+  const until = putOffWords(
+    { comments: put.until_comments, item: put.until_item, until: put.until },
+    t,
+    day,
+  )
+  const line = `${t('workItem.closeActions.deferred.label')} ${until}`
+  return put.reason ? `${line} — ${put.reason}` : line
+})
+
+function deferralHint(expanded?: boolean) {
+  return expanded ? '' : (deferral.value ?? '')
+}
 
 /** The value an accepted open goal's menu names where it stands by: it is in no state. */
 const HERE = 'standing'
@@ -257,12 +271,36 @@ defineExpose({ requestMove })
           :label="here"
         />
       </span>
-      <span
-        v-if="started"
-        class="card-started"
-        data-mark="started"
-        >{{ t('workItem.facts.started') }}</span
+      <InfoTip
+        v-if="deferral"
+        :label="t('workItem.closeActions.deferred.label')"
+        interactive
       >
+        <template #trigger="{ toggle, popup }">
+          <VButton
+            v-tooltip.name="deferralHint(popup.expanded)"
+            variant="ghost"
+            size="inline"
+            data-hindrance="deferred"
+            :aria-label="deferral"
+            :aria-expanded="popup.expanded"
+            :aria-controls="popup.controls"
+            icon
+            @click="toggle"
+          >
+            <VIcon
+              name="pause"
+              :size="16"
+            />
+          </VButton>
+        </template>
+        <div class="deferral-detail">
+          <RichText
+            :source="deferral"
+            inline
+          />
+        </div>
+      </InfoTip>
       <VButton
         v-if="confirmable"
         class="card-confirm-close"
@@ -321,10 +359,10 @@ defineExpose({ requestMove })
   font: var(--font-field-label);
 }
 
-/* The started mark is a word of the state's, quieter than the state. */
-.card-started {
-  color: var(--color-text-muted);
-  font: var(--font-detail);
+.deferral-detail {
+  max-block-size: 40dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .state-move-prompt {

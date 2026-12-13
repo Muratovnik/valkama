@@ -8,8 +8,9 @@
  * tasks first.
  *
  * Each table is a section's (`ChartTable`); each row carries `data-row`, its project's id or its
- * label (`-` for none, `*` for several projects), and each figure `data-category`. Where the
- * columns do not fit the frame, the headings and the names come down to their longest words
+ * label (`-` for none, `*` for several projects), and each figure `data-category`.
+ * A nonzero figure carries a bar marked `data-bar`. Where the columns do not fit the frame,
+ * the headings and the names come down to their longest words
  * (`useTableFit`, `least`); where even that does not fit, each row stands as a block of its own
  * (`stack`), as the commits on no card do: its name on its first line, then its figures above zero
  * in columns alike in every block, each beside its category's name, so nothing scrolls sideways.
@@ -30,7 +31,7 @@ import { STATE_CATEGORIES } from '@/shared/api/planningModel.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 
-const props = defineProps<{ outside: Volumes['outside']; selectedLabel: string | null }>()
+const props = defineProps<{ outside: Volumes['outside']; selectedLabels: readonly string[] }>()
 
 const { t } = useI18n()
 const words = useVolumesWords()
@@ -47,6 +48,17 @@ function zero(row: { categories: Categories; counts: boolean }, category: StateC
   return row.counts && !row.categories[category] ? '' : undefined
 }
 
+// A task can carry several labels. Compare counts on one scale without adding the rows.
+const maximum = computed(() => {
+  let most = 0
+  for (const row of [...props.outside.by_project, ...props.outside.by_label]) {
+    for (const category of STATE_CATEGORIES) most = Math.max(most, row.categories[category] ?? 0)
+  }
+  return most
+})
+function bar(value: number) {
+  return { inlineSize: `${(value / Math.max(1, maximum.value)) * 100}%` }
+}
 const tables = computed(() => [
   {
     key: 'project',
@@ -64,8 +76,8 @@ const tables = computed(() => [
     key: 'label',
     label: t('volumes.outside.byLabel'),
     heading: t('volumes.outside.tag'),
-    description: props.selectedLabel
-      ? t('volumes.outside.filteredLabelRows', { label: props.selectedLabel })
+    description: props.selectedLabels.length
+      ? t('volumes.outside.filteredLabelRows', { labels: props.selectedLabels.join(', ') })
       : t('volumes.outside.labelRows'),
     rows: props.outside.by_label.map((row) => ({
       key: row.label ?? '-',
@@ -75,6 +87,19 @@ const tables = computed(() => [
     })),
   },
 ])
+// Project groups partition the tasks. Label groups overlap and must never be summed.
+const summary = computed(() => {
+  const totals = { open: 0, blocked: 0, completed: 0, cancelled: 0 }
+  for (const { categories } of props.outside.by_project) {
+    for (const key of STATE_CATEGORIES) {
+      const count = categories[key] ?? 0
+      if (key === 'completed' || key === 'cancelled') totals[key] += count
+      else totals.open += count
+    }
+    totals.blocked += categories.blocked ?? 0
+  }
+  return totals
+})
 const emptyWords = computed(() => ({ empty: t('volumes.outside.empty') }))
 
 const root = ref<HTMLElement | null>(null)
@@ -99,6 +124,20 @@ const fit = useTableFit(root, [() => tables.value], () => ({
       }}</span>
     </h2>
     <p class="volumes-outside-zero-key">{{ t('volumes.outside.zeroKey') }}</p>
+    <div
+      v-if="outside.by_project.length"
+      class="volumes-outside-summary"
+    >
+      <span
+        >{{ t('volumes.outside.open', { count: summary.open })
+        }}<template v-if="summary.blocked">{{
+          t('volumes.outside.blocked', { count: summary.blocked })
+        }}</template></span
+      >
+      <span>{{
+        t('volumes.outside.period', { done: summary.completed, cancelled: summary.cancelled })
+      }}</span>
+    </div>
     <div
       v-for="table in tables"
       :key="table.key"
@@ -154,6 +193,17 @@ const fit = useTableFit(root, [() => tables.value], () => ({
               :data-zero="zero(row, category)"
             >
               <span class="volumes-outside-count">{{ row.categories[category] ?? 0 }}</span>
+              <span
+                v-if="row.categories[category]"
+                class="volumes-meter"
+                aria-hidden="true"
+              >
+                <span
+                  class="volumes-bar"
+                  :style="bar(row.categories[category] ?? 0)"
+                  data-bar
+                />
+              </span>
             </td>
           </tr>
         </tbody>
@@ -167,6 +217,35 @@ const fit = useTableFit(root, [() => tables.value], () => ({
 <style scoped src="@/pages/volumes/components/volumesSection.css"></style>
 
 <style scoped>
+.volumes-outside-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  color: var(--color-text-muted);
+  font: var(--font-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.volumes-outside-figure {
+  position: relative;
+}
+
+.volumes-meter {
+  position: absolute;
+  inset-block-end: var(--space-half);
+  inset-inline-end: max(var(--space-2), var(--chart-table-padding-reduced));
+  display: flex;
+  justify-content: end;
+  height: var(--space-1);
+  inline-size: 3rem;
+}
+
+.volumes-bar {
+  min-width: var(--space-hair);
+  background: var(--color-accent);
+  border-radius: var(--radius-control);
+}
+
 .volumes-outside,
 .volumes-outside-part {
   display: grid;
@@ -238,11 +317,16 @@ const fit = useTableFit(root, [() => tables.value], () => ({
     clip-path: inset(50%);
   }
 
+  & .volumes-meter {
+    inset-inline-end: 0;
+  }
+
   & .volumes-outside-figure {
     display: flex;
     gap: var(--space-label-value);
     justify-content: space-between;
     align-items: baseline;
+    padding-block-end: var(--space-2);
 
     &::before {
       content: attr(data-label) / '';

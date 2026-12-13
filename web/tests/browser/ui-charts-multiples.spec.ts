@@ -36,6 +36,7 @@ for (const width of WIDTHS) {
       return {
         text: root.textContent ?? '',
         scale: root.querySelector('.multiples-scale')?.textContent?.trim() ?? '',
+        scaleHeight: height(root.querySelector('.multiples-scale')),
         shared: [...root.querySelectorAll('.multiple')].map((one) => {
           const name = one.querySelector('.multiple-name')
           return {
@@ -65,6 +66,9 @@ for (const width of WIDTHS) {
     // 240 minutes is the largest period on the scale; its round top is 300, said once.
     expect(seen.text.split('Every chart from 0 to')).toHaveLength(2)
     expect(seen.scale).toBe('Every chart from 0 to 5 h 00 min')
+    expect(seen.scaleHeight, 'the spoken scale takes no line above the charts').toBeLessThanOrEqual(
+      1,
+    )
     expect(seen.shared.map((one) => one.key)).toEqual([
       'core',
       'web',

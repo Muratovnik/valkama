@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { holderName, splitActor } from '@/shared/lib/actor.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import SessionStart from '@/shared/ui/SessionStart.vue'
 
 type Person = NonNullable<WorkItem['participants'] | WorkItem['subscribers']>[number]
@@ -49,8 +50,10 @@ const words = computed(() =>
         /><template v-else>{{ word.text }}</template
         >{{ word.after }}</span
       ></template
-    ></span
-  >
+    ><SessionCopy
+      v-if="!identity && person.session"
+      :session="person.session"
+  /></span>
 </template>
 
 <style scoped>

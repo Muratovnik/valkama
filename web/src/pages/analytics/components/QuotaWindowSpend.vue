@@ -38,7 +38,7 @@ import { useQuotaWords } from '@/pages/analytics/composables/useQuotaWords.ts'
 import { useReadWaitReport } from '@/pages/analytics/composables/useReadWaits.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { useWindowSpend } from '@/pages/analytics/composables/useWindowSpend.ts'
-import { namedByText } from '@/pages/analytics/utils/splitView.ts'
+import { chartOptions, namedByText } from '@/pages/analytics/utils/splitView.ts'
 import type { SplitView } from '@/pages/analytics/utils/splitView.ts'
 import { addSpent, drawnLines, measureOf } from '@/pages/analytics/utils/usageFigures.ts'
 import type { SpendingLine } from '@/pages/analytics/utils/usageFigures.ts'
@@ -96,9 +96,7 @@ function choose(value: SpendBy) {
 const listOnly = computed(() => namedByText(by.value))
 /** The drawing a person chose, which stands until the page is left; none before they choose. */
 const view = computed<SplitView>(() => (listOnly.value ? 'bars' : (chosen.value ?? 'ring')))
-const views = computed(() =>
-  (['ring', 'bars'] as const).map((value) => ({ value, label: t(`analytics.shown.${value}`) })),
-)
+const views = computed(() => chartOptions(['ring', 'bars'], t))
 function draw(value: SplitView) {
   chosen.value = value
 }

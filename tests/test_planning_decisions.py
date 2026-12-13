@@ -57,10 +57,12 @@ class Harness(unittest.TestCase):
         self.ids: dict[str, str] = {}
         self.titles: dict[str, str] = {}
 
-    def item(self, space: str, title: str, projects: list[str]) -> str:
+    def item(
+        self, space: str, title: str, projects: list[str], *, identity: calls.Identity = AGENT
+    ) -> str:
         """A task an agent filed, naming `projects`; answers its reference."""
 
-        with calls.bind(AGENT, "create_work_item"):
+        with calls.bind(identity, "create_work_item"):
             created = service.create_work_item(self.conn, space=space, title=title)
         reference = str(created["reference"])
         self.ids[reference] = str(created["work_item_id"])
@@ -103,6 +105,40 @@ class Harness(unittest.TestCase):
         ]
 
 
+class SessionTests(Harness):
+    def test_only_a_confirmed_channel_provides_the_full_session_id(self) -> None:
+        full = "research-session-" + "7" * 50
+        for state, source in (
+            (calls.CONFIRMED, calls.CLAUDE_PAIR),
+            (calls.UNCONFIRMED, calls.CLAUDE_HOOK_MISMATCH),
+        ):
+            identity = calls.Identity(state, source, session_id=full)
+            ref = self.item("ALPHA", "Check session identity", [], identity=identity)
+            event = self.event(ref, "accepted", f"{DAY_ONE}T09:00:00Z")
+            decisions.mark(self.conn, event, "finding", "accepted the finding")
+            self.conn.commit()
+            row = self.read(limit=1)["items"][0]
+            if state == calls.CONFIRMED:
+                self.assertRegex(row["session"], r"^claude \(session [a-f0-9]{16}\)$")
+                self.assertEqual(full, row["session_id"])
+            else:
+                self.assertEqual("claude", row["session"])
+                self.assertNotIn("session_id", row)
+
+    def test_an_author_label_is_not_proof_of_a_session(self) -> None:
+        ref = self.item("ALPHA", "Read a historical event", [])
+        event = self.event(ref, "accepted", f"{DAY_ONE}T09:00:00Z")
+        self.conn.execute(
+            "UPDATE work_item_events SET call_id = NULL, author = ? WHERE id = ?",
+            ("claude (session abc12345)", event),
+        )
+        decisions.mark(self.conn, event, "finding", "accepted the finding")
+        self.conn.commit()
+        [row] = self.read()["items"]
+        self.assertEqual("claude (session abc12345)", row["session"])
+        self.assertNotIn("session_id", row)
+
+
 class SummaryTests(Harness):
     def setUp(self) -> None:
         super().setUp()
@@ -143,6 +179,7 @@ class SummaryTests(Harness):
                     "projects": ["app"] if reference in (self.a1, self.b1) else ["lib"],
                 },
                 "session": SESSION,
+                "session_id": "session-a",
                 "what": composed.plain(what),
                 # A mark composed with its key carries it; one marked as a text alone none.
                 "what_message": what.message() if isinstance(what, composed.Text) else None,

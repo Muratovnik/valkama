@@ -150,7 +150,11 @@ test('planning projects three views from one read of the space', () => {
   // reload and what makes Back close it.
   assert.match(planningSurface, calls('planningWorkItemEntity'))
   assert.doesNotMatch(planningSurface, /open\.value = /)
-  assert.match(portfolio, /platform\.planning\.openSpace/)
+  // The icon names its destination even out of context. planningPortfolio.spec.ts
+  // verifies the announced space and the reference passed to the shell.
+  assert.match(portfolio, /workItemLink\.openSpace/)
+  assert.match(portfolio, /:aria-label="openName\(space\)"/)
+  assert.match(portfolio, /emit\('open-space', space\.space_ref\)/)
   assert.doesNotMatch(portfolio, /:disabled=/)
   assert.match(itemList, /workItem\.listEmpty/)
   assert.doesNotMatch(planningSurface, /fetchDashboard|fetchBoard/)

@@ -17,6 +17,8 @@ import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.t
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
+
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
 const { t } = useI18n()
@@ -40,13 +42,11 @@ const {
 } = useTranscriptHistory(props.target, () => props.active, feed)
 
 const reader = useTranscriptOpening()
+const activeSession = computed(
+  () => props.active && live.value && state.value === 'ready' && !failed.value,
+)
 const turn = computed(() =>
-  props.active &&
-  !props.target.agent_id &&
-  !props.target.via &&
-  live.value &&
-  state.value === 'ready' &&
-  !failed.value
+  activeSession.value && !props.target.agent_id && !props.target.via
     ? reader.turn(props.target.session_id)
     : undefined,
 )
@@ -119,7 +119,7 @@ defineExpose({ jumps })
           :entry="row.entry"
           :result="row.result"
           :tool-name="row.toolName"
-          :missing="row.missing"
+          :outcome="row.outcome"
           :repeat-time="repeatedTimes[index]"
           :target="target"
           @child="(target, trigger) => emit('child', target, trigger)"
@@ -134,7 +134,7 @@ defineExpose({ jumps })
     >
     <div
       v-if="
-        turn ||
+        activeSession ||
         hasNewer ||
         unread ||
         skipped ||
@@ -150,6 +150,16 @@ defineExpose({ jumps })
         :turn="turn"
         :tool="tool"
       />
+      <span
+        v-else-if="activeSession && !hasNewer"
+        class="transcript-live"
+        role="status"
+      >
+        <VIcon
+          name="more"
+          :size="16"
+        />{{ t('transcript.active') }}
+      </span>
       <span
         v-if="failed && state === 'ready'"
         role="status"
@@ -224,6 +234,12 @@ defineExpose({ jumps })
   background: var(--color-surface-sheet);
   border-radius: var(--radius-control);
   pointer-events: none;
+}
+
+.transcript-live {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
 }
 
 .transcript-status {

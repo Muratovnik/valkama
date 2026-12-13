@@ -45,7 +45,7 @@ export const participationMessages = {
       },
       triage_reminder: {
         label: 'Remind about triage',
-        on: 'A «time to triage» line stands among the questions once a threshold below is passed.',
+        on: 'A reminder appears in Findings when either threshold below is passed.',
         off: 'No line reminds about triage.',
       },
     },
@@ -144,7 +144,7 @@ export const participationMessages = {
       },
       triage_reminder: {
         label: 'Напоминать о разборе',
-        on: 'Строка «пора разобрать» встанет среди вопросов, когда пройден порог ниже.',
+        on: 'Напоминание появится в «Находках», когда пройден один из порогов ниже.',
         off: 'Строки о разборе нет.',
       },
     },

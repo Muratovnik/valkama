@@ -18,32 +18,24 @@
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 
-import { environmentLabel } from '@/pages/analytics/utils/environmentLabel.ts'
+import { useExecutionWords } from '@/pages/analytics/composables/useExecutionWords.ts'
 import type { PerHour } from '@/pages/analytics/utils/panelAnswer.ts'
 import type { OverviewFigures } from '@/pages/analytics/utils/railFigures.ts'
 import { dayOf, named, withinToday } from '@/pages/analytics/utils/readMoments.ts'
 import { figureOf, measureOf } from '@/pages/analytics/utils/usageFigures.ts'
 import type { LineChange, SpendingLine, Spent } from '@/pages/analytics/utils/usageFigures.ts'
-import {
-  isSeveral,
-  sessionPlace,
-  usageCodeLabel,
-  valueDetails,
-  valueKind,
-} from '@/pages/analytics/utils/usageValues.ts'
+import { isSeveral, valueKind } from '@/pages/analytics/utils/usageValues.ts'
 
 import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { UsageDimension, UsageGroupValue, UsageStep } from '@/shared/api/analyticsApi.ts'
-import type { UsageTokens } from '@/shared/api/planningUsageApi.ts'
 import { aliasOf } from '@/shared/lib/accountAliases.ts'
 import { accountLabel } from '@/shared/lib/accountLabel.ts'
 import type { AnsweredNames } from '@/shared/lib/accountLabel.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
-import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import { REMARK_JOINT } from '@/shared/ui/chartGeometry.ts'
 import { durationAxis } from '@/shared/ui/durationAxis.ts'
@@ -113,6 +105,7 @@ export function useSpendingWords() {
   const i18n = useI18n()
   const { t } = i18n
   const usage = useUsageWords()
+  const { executionName, valueDetail } = useExecutionWords()
   const { names } = storeToRefs(useAccountNamesStore())
 
   /** The owner's name for an account or an organization, by its id, or null where it has none. */
@@ -206,27 +199,6 @@ export function useSpendingWords() {
   })
 
   /**
-   * What the tokens figure counts, by kind — input, output, cache writes, what was processed
-   * anew — and the cache reads it leaves apart; nothing when no request reported a token.
-   */
-  function tokenKinds(split: UsageTokens): string[] {
-    if (tokensAnew(split) === null) return []
-    const writes = [split.cache_write_5m, split.cache_write_1h].filter((count) => count !== null)
-    const kinds = {
-      input: split.input,
-      output: split.output,
-      cacheWrites: writes.length ? writes.reduce((sum, count) => sum + count, 0) : null,
-    }
-    const counted = Object.entries(kinds).flatMap(([kind, count]) =>
-      count === null ? [] : [t(`analytics.figures.kinds.${kind}`, { count: compact(count) })],
-    )
-    const apart = split.cached_read
-      ? [t('analytics.figures.cacheReads', { count: compact(split.cached_read) })]
-      : []
-    return [t('analytics.figures.anew', { kinds: counted.join(', ') }), ...apart]
-  }
-
-  /**
    * A period as its moments name it: by its first and last day, «2 – 8 Nov», or, shorter than a
    * day, by its clock times, «20:26 – 21:25», the end being the last minute it holds. Clock times
    * alone read as today's, so a short period not wholly within today names its day before them:
@@ -303,17 +275,21 @@ export function useSpendingWords() {
       return value.reference
         ? [value.reference, value.title].filter(Boolean).join(' ')
         : t('analytics.values.deleted')
-    if (name === 'environment') return environmentLabel(value.id, t)
     if (name === 'project') return value.name ?? value.id
-    if (name === 'executor') return value.title ?? sessionPlace(value)
-    if (name === 'role' && i18n.te(`analytics.roles.${value.id}`))
-      return t(`analytics.roles.${value.id}`)
+    if (
+      name === 'executor' ||
+      name === 'effort' ||
+      name === 'environment' ||
+      name === 'role' ||
+      name === 'launch_class'
+    )
+      return executionName(name, value)
     if (name === 'account') return accountName(value.id) ?? agentIdStart(value.id)
     if (name === 'seat') {
       const said = seatLabel(value.id, value.weekly_reset ?? null)
       return value.shared ? `${said} · ${t('analytics.values.seat.shared')}` : said
     }
-    return usageCodeLabel(name, value.id, t)
+    return value.id
   }
 
   /** A value's name from its id alone, where no read is in hand; null where a read names it. */
@@ -650,9 +626,8 @@ export function useSpendingWords() {
     pairEnd,
     pairLabel,
     pairRuns,
-    tokenKinds,
     unpriced,
-    valueDetail: valueDetails(t),
+    valueDetail,
     valueLabel,
     valueRuns,
     withShare,

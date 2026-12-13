@@ -3,7 +3,7 @@
  * after page of the server's 200 (`readDecisions`) and held as one state the page's shared panel
  * draws (`PlatformStatePanel`).
  *
- * The first read draws its rows as each page lands, saying how many of how many are read, so a
+ * The first read draws the first page and then the complete table, saying how many of how many are read, so a
  * long period shows its newest at once. Once something is drawn, a read again of the same view
  * replaces it only when it has read the whole, so nothing blinks or shrinks; a read of another
  * view keeps the last one drawn and dimmed (`pending`) until its own first page lands, so the last
@@ -29,6 +29,7 @@ export const MOST = 5000
 export interface DecisionsShown {
   items: Decision[]
   reading: boolean
+  received: number
   total: number
 }
 
@@ -60,10 +61,12 @@ export function useDecisionsRead(options: {
     const again = key === shownKey && drawn() !== null
     pending.value = !again && drawn() !== null
     if (drawn() === null) state.value = uiLoading()
-    const show = (items: Decision[], total: number, reading: boolean) => {
+    let partial: DecisionsShown | null = null
+    const show = (items: Decision[], total: number, reading: boolean, received = items.length) => {
       shownKey = key
       pending.value = false
-      state.value = total === 0 ? uiEmpty('decisions.empty') : uiReady({ items, total, reading })
+      state.value =
+        total === 0 ? uiEmpty('decisions.empty') : uiReady({ items, total, reading, received })
     }
     try {
       const whole = await readDecisions(wanted, {
@@ -71,7 +74,13 @@ export function useDecisionsRead(options: {
         signal,
         landed: (page) => {
           if (signal.aborted || again) return
-          show(page.items, page.total, page.items.length < Math.min(page.total, MOST))
+          if (page.items.length >= Math.min(page.total, MOST)) return
+          // Measure the first page once. Adding every batch changes column widths and
+          // reflows rows under the pointer, especially when the table is already sorted.
+          const received = page.items.length
+          partial = { items: page.items, total: page.total, received, reading: false }
+          const preview = key === shownKey ? drawn()?.items : undefined
+          show(preview ?? page.items, page.total, true, received)
         },
       })
       if (signal.aborted) return null
@@ -80,7 +89,7 @@ export function useDecisionsRead(options: {
     } catch {
       if (signal.aborted) return null
       pending.value = false
-      const kept = key === shownKey ? drawn() : null
+      const kept = partial ?? (key === shownKey ? drawn() : null)
       state.value = kept
         ? uiDegraded(
             { ...kept, reading: false },

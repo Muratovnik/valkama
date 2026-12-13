@@ -197,7 +197,7 @@ def page(
                     "space": row["key"],
                     "projects": sorted(projects[str(row["work_item_id"])]),
                 },
-                "session": _session(row),
+                **_session(row),
                 "what": row["what"],
                 "what_message": _message(row),
                 "event_id": int(row["event_id"]),
@@ -217,13 +217,13 @@ def _message(row: sqlite3.Row) -> dict | None:
     return {"key": row["what_key"], "values": json.loads(row["what_values"])}
 
 
-def _session(row: sqlite3.Row) -> str:
-    """Who decided: the session the call proved, as a holder is named, else the event's author."""
+def _session(row: sqlite3.Row) -> dict[str, str]:
+    """A holder label may contain a digest. Only a confirmed channel supplies the copyable id."""
 
     if row["identity_state"] == calls.CONFIRMED and row["session_id"] is not None:
         held = calls.channel_holder(
             str(row["identity_source"]), str(row["session_id"]), row["agent_id"]
         )
         if held is not None:
-            return held
-    return str(row["author"])
+            return {"session": held, "session_id": str(row["session_id"])}
+    return {"session": str(row["author"])}

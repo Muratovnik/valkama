@@ -9,8 +9,8 @@ export const analyticsOverviewMessages = {
     chartFailed: 'The period by project could not be loaded, so its chart is not drawn.',
     before: { word: 'period before' },
     changes: {
-      title: 'What changed',
-      label: 'What changed from {period}',
+      title: 'Changes',
+      label: 'Changes compared with {period}',
       up: 'Rose most',
       down: 'Fell most',
       still: 'Compared with {period}, no task moved.',
@@ -36,8 +36,8 @@ export const analyticsOverviewMessages = {
     chartFailed: 'Не удалось загрузить период по проектам, поэтому график не нарисован.',
     before: { word: 'прошлый период' },
     changes: {
-      title: 'Что изменилось',
-      label: 'Что изменилось по сравнению с периодом {period}',
+      title: 'Изменения',
+      label: 'Изменения по сравнению с периодом {period}',
       up: 'Выросло сильнее всего',
       down: 'Упало сильнее всего',
       still: 'По сравнению с периодом {period} ни одна задача не изменилась.',

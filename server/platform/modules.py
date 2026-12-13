@@ -226,9 +226,8 @@ _MODULES = (
         "understand",
         "platform.modules.volumes",
         "layers",
-        # The period, the filter of tasks by kind and label, and the rows of the tree
-        # that stand open.
-        ["period", "from", "to", "kind", "label", "open"],
+        # A single label is literal in existing links. Several use Work's escaped list.
+        ["period", "from", "to", "kind", "label", "labels", "open"],
         ["planning.volumes"],
         ["planning.volumes"],
         # A commit with no item, attached from the list the page counts.
@@ -282,7 +281,7 @@ _MODULES = (
 #: When the module list above last changed. A registration is never changed at
 #: runtime any more, so this is the one `updated_at` every registration reports;
 #: move it with a change to the list or to a manifest.
-DECLARED_AT = "2026-12-09T14:55:49Z"
+DECLARED_AT = "2026-12-13T14:02:30Z"
 
 
 def _registration(manifest: dict) -> dict:

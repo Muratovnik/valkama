@@ -128,13 +128,15 @@ export const measureUnplaced = (page: Page, names: readonly string[]) =>
     }
   }, names)
 
-/** How far each card's «Configure space» glyph stands from the start of the card's title. */
+/** The target stands at the top end corner of the heading, even when its title wraps. */
 export const gearOffsets = (page: Page) =>
   page.locator('[data-part="configure"]').evaluateAll((gears) =>
     gears.map((gear) => {
       const title = gear.closest('article')?.querySelector('header')?.getBoundingClientRect()
-      const glyph = gear.querySelector('svg')?.getBoundingClientRect()
-      return title && glyph ? glyph.left - title.left : Number.NaN
+      const box = gear.getBoundingClientRect()
+      return title
+        ? Math.max(Math.abs(box.right - title.right), Math.abs(box.top - title.top))
+        : Number.NaN
     }),
   )
 

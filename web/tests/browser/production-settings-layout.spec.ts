@@ -249,14 +249,18 @@ function startOf(target: Locator, chevron = false) {
   }, chevron)
 }
 
-/** The toggle's chevron on its column's first letter folded and open, its words staying put. */
+/** The control starts at its column, the chevron stays one inset inside in both states. */
 async function expectFoldOnEdge(page: Page, toggle: Locator, column: Locator, what: string) {
-  const edge = await startOf(column)
+  const columnStart = await startOf(column)
+  const edge = columnStart + 8
   const held = async (state: string) => {
     await expect(toggle).toHaveAttribute('aria-expanded', state)
     // A frame drawn first: Chromium answers a path's old box for the frame its `d` changed in.
     await frames(page.locator(':root'))
     const mark = await startOf(toggle, true)
+    const control = await toggle.evaluate((button) => button.getBoundingClientRect().left)
+    expect.soft(Math.abs(control - columnStart), what).toBeLessThanOrEqual(0.5)
+    expect.soft(mark - control, what).toBeGreaterThanOrEqual(7.5)
     expect
       .soft(Math.abs(mark - edge), `${what}, expanded ${state}: ${mark} against ${edge}`)
       .toBeLessThanOrEqual(0.5)
@@ -271,7 +275,7 @@ async function expectFoldOnEdge(page: Page, toggle: Locator, column: Locator, wh
 // A disclosure put its chevron's square on the column's edge, and the set draws a chevron 6px
 // into that square folded and 4px open, so the mark stood off the edge the words start on.
 for (const width of WIDTHS)
-  test(`a diagnostics disclosure draws its chevron on its column's edge at ${width}px`, async ({
+  test(`a diagnostics disclosure keeps its chevron inside its column at ${width}px`, async ({
     page,
   }) => {
     await openDiagnostics(page, width)

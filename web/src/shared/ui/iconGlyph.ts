@@ -30,6 +30,8 @@ import {
   Bold,
   Bot,
   Bug,
+  ChartBar,
+  ChartPie,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -223,6 +225,8 @@ const ICONS: Record<string, Component> = {
   'info': Info,
   'improvements': Wrench,
   'layout-dashboard': SquareKanban,
+  'chart-bars': ChartBar,
+  'chart-pie': ChartPie,
   'chart-no-axes-combined': BarChart3,
   // Volumes: the work that stands in each state, layer on layer.
   'layers': Layers,

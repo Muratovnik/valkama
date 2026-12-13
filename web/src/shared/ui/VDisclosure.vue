@@ -7,8 +7,8 @@
  * in whatever weight the words around it had: inside a flex row the triangle stood on a line
  * of its own above them, and in a 600 summary holding a `<strong>` it came out at 900. The
  * toggle here is the bare `text` weight that every other disclosure in the product wears,
- * with the product's chevron on the line of its words, standing on the content's edge as a
- * heading's first letter does.
+ * with room for its chevron inside the control. A trailing chevron leaves the whole row
+ * available for a command name, status and time.
  *
  * What it opens stays in the document while closed, as a `<details>` body did, hidden until
  * the browser's find reaches into it, which opens it. Reka's collapsible owns that, the open
@@ -34,14 +34,21 @@ import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-withDefaults(defineProps<{ heading?: 'h3' | 'h4'; subgrid?: boolean }>(), {
-  heading: undefined,
-  subgrid: false,
-})
+const props = withDefaults(
+  defineProps<{ heading?: 'h3' | 'h4'; subgrid?: boolean; trailing?: boolean }>(),
+  {
+    heading: undefined,
+    subgrid: false,
+    trailing: false,
+  },
+)
 
 const open = defineModel<boolean>('open', { default: false })
 const bodyId = useId()
-const chevron = computed(() => (open.value ? 'disclosure-open' : 'disclosure-closed'))
+const chevron = computed(() => {
+  if (props.trailing) return open.value ? 'chevron-down' : 'chevron-right'
+  return open.value ? 'disclosure-open' : 'disclosure-closed'
+})
 </script>
 
 <template>
@@ -64,6 +71,7 @@ const chevron = computed(() => (open.value ? 'disclosure-open' : 'disclosure-clo
             class="disclosure-toggle"
             variant="text"
             size="inline"
+            :class="{ 'disclosure-trailing': trailing }"
             :aria-controls="bodyId"
             flush
           >
@@ -101,6 +109,23 @@ const chevron = computed(() => (open.value ? 'disclosure-open' : 'disclosure-clo
   padding: var(--space-disclosure-inset);
   margin: 0;
   background: var(--color-disclosure-head);
+}
+
+.disclosure-toggle {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.disclosure-trailing {
+  width: 100%;
+  text-align: start;
+  white-space: normal;
+
+  & .disclosure-summary {
+    flex: 1;
+    order: -1;
+    overflow-wrap: anywhere;
+  }
 }
 
 .disclosure-summary {

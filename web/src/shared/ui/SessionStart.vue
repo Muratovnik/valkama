@@ -21,6 +21,7 @@ import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 /** The whole id of the session. */
@@ -57,7 +58,7 @@ provideReferenceLinks((reference, parent) => {
     v-tooltip.detail="hiddenId"
     class="session-start"
     :class="{ 'session-author': label }"
-    ><RichInlines :nodes="drawn"
+    ><RichInlines :nodes="drawn" /><SessionCopy :session="session"
   /></span>
 </template>
 

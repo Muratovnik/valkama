@@ -15,6 +15,7 @@ defineOptions({ inheritAttrs: false })
       :title="title"
       :context="context"
       :close-label="closeLabel"
+      single-line
       @close="emit('close')"
     >
       <template #actions><slot name="actions" /></template>

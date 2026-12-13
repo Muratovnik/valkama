@@ -91,6 +91,12 @@ for (const locale of ['ru', 'en'] as const) {
       console.info(`tile ${at}`, JSON.stringify(offsets))
       // The kind, the priority and the blocker on the first lines; the holder and the steps.
       expectOnTheMiddle(offsets, 5)
+      // The reference and the number of the blocking task can have different baselines.
+      // Compare the blocker with its own visible number as well.
+      const blocker = tiles.locator('[data-facet="readiness"]')
+      await expect(blocker).toHaveCount(1)
+      const blockedBy = await signOffsets(blocker, [['svg', '[aria-hidden="true"].facet-word']])
+      expectOnTheMiddle(blockedBy, 1)
     })
 
     test(`a tile draws its executor as the client and its session, on the middle of its words, ${at}`, async ({
@@ -145,6 +151,41 @@ for (const locale of ['ru', 'en'] as const) {
       ])
       console.info(`executor ${at}`, JSON.stringify(offsets))
       expectOnTheMiddle(offsets, 8)
+    })
+
+    test(`hover and press share one activity panel, ${at}`, async ({ page }) => {
+      await prepare(page, locale, width)
+      const timing = {
+        state_since: '2026-03-08T11:00:00Z',
+        last_activity_at: '2026-04-04T10:00:00Z',
+      }
+      await installBackend(page, {
+        space: (model) => ({
+          ...model,
+          work_items: (model.work_items as object[]).map((item) => ({ ...item, timing })),
+        }),
+      })
+      await page.goto(CARD)
+      const activity = page.getByRole('button', {
+        name: locale === 'ru' ? /^Последнее событие/u : /^Last activity/u,
+      })
+      await expect(activity).toBeVisible()
+      await activity.hover()
+      const detail = page
+        .getByRole('tooltip')
+        .filter({ hasText: locale === 'ru' ? 'В состоянии' : 'In state for' })
+      await expect(detail).toBeVisible()
+      await expect(detail.locator('time')).toHaveCount(2)
+      const before = await detail.boundingBox()
+      expect(before).not.toBeNull()
+      await activity.click()
+      await expect(activity).toHaveAttribute('aria-expanded', 'true')
+      expect(await detail.boundingBox()).toEqual(before)
+      await activity.press('Escape')
+      await expect(detail).toHaveCount(0)
+      await expect(activity).toBeFocused()
+      await activity.press('Enter')
+      await expect(detail).toBeVisible()
     })
 
     test(`a list row's signs and state dot stand on the middle of its words, ${at}`, async ({

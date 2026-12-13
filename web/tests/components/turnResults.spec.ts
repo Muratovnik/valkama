@@ -62,10 +62,9 @@ it('only records an opened turn and lets the next turn of that session reappear'
   await flushPromises()
   expect(recordOpenedResult).toHaveBeenCalledExactlyOnceWith(first)
   expect(wrapper.findAll('li')).toHaveLength(2)
-  expect(wrapper.findAll('li button').map((button) => button.attributes('data-session'))).toEqual([
-    first.session,
-    second.session,
-  ])
+  expect(
+    wrapper.findAll('li button[data-session]').map((button) => button.attributes('data-session')),
+  ).toEqual([first.session, second.session])
   expect(wrapper.get('li:last-child button').text()).toBe(`codex · ${second.session.slice(0, 13)}`)
   vi.mocked(fetchTurnResults).mockResolvedValueOnce({ items: [second], has_more: false })
   await wrapper.get('li button').trigger('click')
@@ -168,6 +167,66 @@ it('never offers a failed receipt for a different session after a restore reused
     expect(recordOpenedResult).toHaveBeenCalledExactlyOnceWith(first)
   } finally {
     wrapper.unmount()
+  }
+})
+
+it('coalesces focus, visibility and timer reads, then recovers from a transient failure', async () => {
+  vi.useFakeTimers()
+  const pending = deferred<Awaited<ReturnType<typeof fetchTurnResults>>>()
+  const api = vi
+    .mocked(fetchTurnResults)
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce({ items: [first], has_more: false })
+  const wrapper = view()
+  try {
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(api).toHaveBeenCalledTimes(1)
+    pending.reject(Object.assign(new Error('offline'), { code: 'connection_lost' }))
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toContain('No connection')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(api).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[role="status"] button').exists()).toBe(false)
+    expect(wrapper.get('li button[data-session]').attributes('data-session')).toBe(first.session)
+    expect(recordOpenedResult).not.toHaveBeenCalled()
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it('preserves the last good rows on an invalid reply with a retry, with copy only for a printed id', async () => {
+  const actual = await vi.importActual<typeof import('@/shared/api/turnResultApi.ts')>(
+    '@/shared/api/turnResultApi.ts',
+  )
+  vi.mocked(fetchTurnResults).mockImplementation(actual.fetchTurnResults)
+  const linked = { ...first, reference: 'MAIN-2', title: 'Linked' }
+  const transport = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ items: [linked, second], has_more: false }))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json({ items: [], has_more: false }))
+  const wrapper = view()
+  try {
+    await flushPromises()
+    expect(
+      wrapper.findAll('button[aria-description]').map((one) => one.attributes('aria-description')),
+    ).toEqual([second.session])
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(wrapper.findAll('li')).toHaveLength(2)
+    expect(wrapper.get('[role="status"]').text()).toContain(
+      i18n.global.t('platform.failures.contractInvalid'),
+    )
+    await wrapper.get('[role="status"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('li')).toHaveLength(0)
+    expect(wrapper.text()).toContain('No unopened turn results')
+    expect(recordOpenedResult).not.toHaveBeenCalled()
+  } finally {
+    wrapper.unmount()
+    transport.mockRestore()
   }
 })
 

@@ -38,6 +38,7 @@ import type { PeriodSeries } from '@/shared/ui/chartGeometry.ts'
 import ChartLegend from '@/shared/ui/ChartLegend.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import TimelineAxis from '@/shared/ui/TimelineAxis.vue'
 import type { Span, StripRow, TimelineTrack, TimeView } from '@/shared/ui/timelineGeometry.ts'
 import {
@@ -194,6 +195,22 @@ function wheel(event: WheelEvent) {
   if (Math.abs(along) <= Math.abs(event.shiftKey ? event.deltaX : event.deltaY)) return
   event.preventDefault()
   pan(view.value.offset + along)
+}
+
+// Panning on the ruler leaves selection, tooltips and native vertical scrolling in the lanes intact.
+let ruler: { offset: number; pointer: number; x: number } | null = null
+function startPan(event: PointerEvent) {
+  if (ruler || whole.value || props.loading || event.button !== 0) return
+  const axisNode = event.currentTarget
+  if (!(axisNode instanceof HTMLElement)) return
+  axisNode.setPointerCapture(event.pointerId)
+  ruler = { pointer: event.pointerId, x: event.clientX, offset: view.value.offset }
+}
+function movePan(event: PointerEvent) {
+  if (ruler?.pointer === event.pointerId) pan(ruler.offset + ruler.x - event.clientX)
+}
+function endPan(event: PointerEvent) {
+  if (ruler?.pointer === event.pointerId) ruler = null
 }
 
 const shown = computed(() => shownSpan(view.value, field.value))
@@ -422,6 +439,7 @@ const lines = computed(() =>
     laneLabel: laneLabel(row.item),
     marks: marks.value.get(row.id) ?? [],
     name: nameOf(row.item),
+    session: row.item.kind === 'track' ? row.item.track.session : undefined,
     row,
   })),
 )
@@ -438,6 +456,7 @@ function rowAttrs(line: Line) {
     'tabindex': keys.tabStop(line.id),
   }
 }
+const laneTabStop = (line: Line) => keys.tabStop(line.id)
 const toggle = (line: Line) => keys.toggle(line.id)
 const enter = (line: Line) => lanes.get(line.id)?.enter()
 
@@ -498,6 +517,8 @@ const { height: headHeight } = useElementSize(head)
           :view="view"
           @pan="pan"
           @select="select"
+          @zoom="zoom"
+          @whole="chosen = null"
         />
         <span
           v-else
@@ -511,6 +532,13 @@ const { height: headHeight } = useElementSize(head)
           :ticks="ticks"
           :width="width"
           :moment-x="momentX"
+          :class="{ 'timeline-ruler': !whole && !loading }"
+          @pointerdown="startPan"
+          @pointermove="movePan"
+          @pointerup="endPan"
+          @pointercancel="endPan"
+          @lostpointercapture="endPan"
+          @dblclick="chosen = null"
         />
       </div>
       <div
@@ -578,6 +606,11 @@ const { height: headHeight } = useElementSize(head)
                 data-tooltip-words
                 >{{ line.name }}</span
               >
+              <SessionCopy
+                v-if="line.session"
+                :session="line.session"
+                :tabindex="laneTabStop(line)"
+              />
             </th>
             <td
               class="timeline-lane-cell"

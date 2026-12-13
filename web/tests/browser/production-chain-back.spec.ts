@@ -39,7 +39,8 @@ test('Back after Show on graph opens the card on its Chain, the chain in view', 
   await expect(shownTab(page)).toHaveText('Overview')
   await showChain(page)
   await page.locator('.drawer section.chain').getByRole('button', { name: 'Show on graph' }).click()
-  await expect(page.locator('.drawer')).toHaveCount(0)
+  await expect(page.locator('[data-workspace-card]')).toBeAttached()
+  await expect(page.locator('[data-workspace-card]')).toBeHidden()
   await expect(page.locator('.graph-chip')).toHaveText('Chain MAIN-264 · 17')
 
   await page.goBack()

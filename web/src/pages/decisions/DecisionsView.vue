@@ -162,6 +162,7 @@ defineExpose({ refresh: read.refresh })
             :event-route="eventRoute"
             :items="payload.items"
             :reading="payload.reading"
+            :received="payload.received"
             :total="payload.total"
             @go="(route) => emit('go', route)"
           />
@@ -212,7 +213,7 @@ defineExpose({ refresh: read.refresh })
   min-block-size: 12rem;
 }
 
-/* The last view while another one's first page is on its way: drawn as it stood, dimmed. */
+/* A quick filter response should never flash a dimmed frame. */
 .decisions-pending {
   opacity: 0.5;
   transition: opacity var(--duration-quick) var(--ease-out);

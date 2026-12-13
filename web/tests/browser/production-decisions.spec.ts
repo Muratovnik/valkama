@@ -377,6 +377,24 @@ for (const size of FIT_SIZES) {
       const date = rows.first().locator('.decisions-at')
       const marker = () => date.evaluate((node) => getComputedStyle(node, '::after').content)
       expect(await marker()).not.toBe('none')
+      const gap = await date.evaluate((cell) => {
+        const dot = getComputedStyle(cell, '::after')
+        const anchor = getComputedStyle(cell).position === 'static' ? cell.parentElement : cell
+        const time = cell.querySelector('time')
+        if (!anchor || !time) throw new Error('Missing decision date')
+        const edge =
+          anchor.getBoundingClientRect().left +
+          Number.parseFloat(dot.left) +
+          Number.parseFloat(dot.width) / 2
+        const text = time.getBoundingClientRect()
+        const centre =
+          anchor.getBoundingClientRect().top +
+          Number.parseFloat(dot.top) +
+          Number.parseFloat(dot.height) / 2
+        return { inline: text.left - edge, vertical: Math.abs(text.top + text.height / 2 - centre) }
+      })
+      expect(gap.inline).toBeGreaterThanOrEqual(8)
+      expect(gap.vertical).toBeLessThanOrEqual(2)
       await rows.first().locator('.decisions-point').hover()
       const grounds = await rows
         .first()

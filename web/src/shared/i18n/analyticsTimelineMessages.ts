@@ -40,6 +40,9 @@ export const analyticsTimelineMessages = {
     omittedCalls:
       '{count} call left out of this read. Zoom shows only loaded calls. | {count} calls left out of this read. Zoom shows only loaded calls.',
     unreadTime: 'Agent time without timeline measurements: {seconds} s',
+    gestures:
+      'Drag across the overview to zoom in. Drag its edges to change the interval or drag the ruler to move it. Double-click to reset. With the overview focused, W and S zoom, A and D pan.',
+    partial: 'Partial data',
     extraTracks: '{count} more track | {count} more tracks',
     agentTrack: 'Subagent {id}',
     sessionTrack: '{client} session {id}',
@@ -155,6 +158,9 @@ export const analyticsTimelineMessages = {
     omittedCalls:
       'В этот отчёт не попал {count} вызов. При приближении видны только загруженные вызовы. | В этот отчёт не попали {count} вызова. При приближении видны только загруженные вызовы. | В этот отчёт не попали {count} вызовов. При приближении видны только загруженные вызовы.',
     unreadTime: 'Время агентов, которое не удалось отобразить на шкале: {seconds} с',
+    gestures:
+      'Выделите интервал на обзоре. Потяните за края рамки, чтобы изменить интервал, или сдвиньте шкалу за линейку времени. Двойной щелчок вернёт весь период. В фокусе обзора W и S меняют масштаб, A и D сдвигают интервал.',
+    partial: 'Неполные данные',
     extraTracks: 'Ещё {count} дорожка | Ещё {count} дорожки | Ещё {count} дорожек',
     agentTrack: 'Субагент {id}',
     sessionTrack: 'Сессия {client} {id}',

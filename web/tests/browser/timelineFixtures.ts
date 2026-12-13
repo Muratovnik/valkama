@@ -158,6 +158,7 @@ export function dayTracks(language: 'en' | 'ru'): TimelineTrack[] {
       calls: mainCalls,
       id: 'main',
       name: 'claude 5a0b91e2',
+      session: '5a0b91e2-0000-4000-8000-000000000003',
       parentId: null,
       segments: mainSegments,
     },

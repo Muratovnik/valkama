@@ -679,10 +679,14 @@ function select(target: PlanningTarget) {
   white-space: pre;
 }
 
-/* A slot holds its glyph or nothing, and is as wide either way. */
-.finder-slot {
+/* Empty and occupied slots reserve the same width. A glyph shares the
+   reference's baseline and cap height, which differ from the detail's. */
+.finder-slot[data-surface='finder'] {
   justify-content: center;
+  align-self: baseline;
   inline-size: var(--space-4);
+  font: inherit;
+  font-family: var(--font-family-mono);
 }
 
 .finder-context {

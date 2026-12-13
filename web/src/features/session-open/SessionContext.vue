@@ -18,6 +18,7 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -149,10 +150,15 @@ async function attach() {
       </div>
     </div>
     <template
-      v-if="!target && context.resolved"
+      v-if="context.resolved"
       #actions
     >
+      <SessionCopy
+        v-if="context.session"
+        :session="context.session"
+      />
       <OpenAction
+        v-if="!target"
         size="compact"
         variant="ghost"
         :transcript="false"

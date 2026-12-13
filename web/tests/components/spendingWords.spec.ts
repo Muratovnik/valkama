@@ -1,5 +1,3 @@
-import { defineComponent, h } from 'vue'
-
 /**
  * How the Analytics page says a span of agent time and a period, held to the requirement: exactly
  * nothing reads «0 min», more than nothing and under a minute «<1 min», a minute «1 min»,
@@ -19,27 +17,21 @@ import { writtenText } from '@/shared/ui/textRuns.ts'
 
 import { analyticsI18n } from '../support/analyticsReads.ts'
 
-/** What the probe renders: nothing, it only holds the words. */
-const blank = () => h('span')
-
 const NBSP = '\u{A0}'
+
+const read = () => ({ words: useSpendingWords(), card: useUsageWords() })
+const blank = () => null
 
 /** The page's words, and the words a task's card says a span of work in (`useUsageWords`). */
 function probeIn(locale: 'en' | 'ru') {
-  let words: ReturnType<typeof useSpendingWords> | undefined
-  let card: ReturnType<typeof useUsageWords> | undefined
-  mount(
-    defineComponent({
-      setup() {
-        words = useSpendingWords()
-        card = useUsageWords()
-        return blank
-      },
-    }),
-    { global: { plugins: [analyticsI18n(locale)] } },
-  )
-  if (!words || !card) throw new Error('no words')
-  return { words, card }
+  let probe: ReturnType<typeof read> | undefined
+  function setup() {
+    probe = read()
+    return blank
+  }
+  mount({ setup }, { global: { plugins: [analyticsI18n(locale)] } })
+  if (!probe) throw new Error('no words')
+  return probe
 }
 
 const wordsIn = (locale: 'en' | 'ru') => probeIn(locale).words
@@ -235,18 +227,14 @@ const seat = (tail: string, weekly_reset: string | null, shared = false) => ({
 const UUID = 'a1a1a1a1-2222-4333-8444-555566667777'
 
 it.each([
-  ['en', 'Implementation run (build)', 'Very high effort (xhigh)', 'Unknown'],
-  ['ru', 'Запуск на реализацию (build)', 'Очень высокое усилие (xhigh)', 'Неизвестно'],
-] as const)(
-  'explains launch and effort codes in %s while preserving other values',
-  (locale, launch, effort, unknown) => {
-    const words = wordsIn(locale)
-    expect(words.valueLabel('launch_class', { id: 'build', unknown: false })).toBe(launch)
-    expect(words.valueLabel('effort', { id: 'xhigh', unknown: false })).toBe(effort)
-    expect(words.valueLabel('launch_class', { id: 'custom', unknown: false })).toBe('custom')
-    expect(words.valueLabel('effort', { id: null, unknown: true })).toBe(unknown)
-  },
-)
+  ['en', 'Implementation run (build)', 'Unknown'],
+  ['ru', 'Запуск на реализацию (build)', 'Неизвестно'],
+] as const)('explains launch codes in %s', (locale, launch, unknown) => {
+  const words = wordsIn(locale)
+  expect(words.valueLabel('launch_class', { id: 'build', unknown: false })).toBe(launch)
+  expect(words.valueLabel('launch_class', { id: 'custom', unknown: false })).toBe('custom')
+  expect(words.valueLabel('effort', { id: null, unknown: true })).toBe(unknown)
+})
 
 it('explains the unassigned total separately from unknown, deleted and specific tasks', () => {
   const words = wordsIn('en')
@@ -260,6 +248,47 @@ it('explains the unassigned total separately from unknown, deleted and specific 
   expect(words.valueDetail('work_item', null)).toBeUndefined()
   expect(words.valueDetail('project', empty)).toBeUndefined()
   expect(wordsIn('ru').valueDetail('work_item', empty)).toBe('Сумма по выборке')
+})
+
+describe('efforts and environments in charts, table labels and filters', () => {
+  const efforts = [
+    ['none', 'none', 'нет'],
+    ['minimal', 'minimal', 'минимальное'],
+    ['low', 'low', 'низкое'],
+    ['medium', 'medium', 'среднее'],
+    ['high', 'high', 'высокое'],
+    ['xhigh', 'Very high effort (xhigh)', 'Очень высокое усилие (xhigh)'],
+    ['max', 'maximum', 'максимальное'],
+    ['persistent', 'persistent', 'постоянное'],
+    ['ultracode', 'UltraCode', 'UltraCode'],
+    ['new-level', 'new-level', 'new-level'],
+  ] as const
+  for (const locale of ['en', 'ru'] as const)
+    it(`names every known effort once, keeping unknown ids in ${locale}`, () => {
+      const words = wordsIn(locale)
+      for (const [id, en, ru] of efforts) {
+        const expected = locale === 'en' ? en : ru
+        expect(words.valueLabel('effort', { id, unknown: false })).toBe(expected)
+        expect(words.idLabel('effort', id)).toBe(expected)
+      }
+    })
+
+  it('only names a desktop client or a specific editor with evidence', () => {
+    const words = wordsIn('ru')
+    expect(words.idLabel('environment', 'app')).toBe('Приложение')
+    expect(words.idLabel('environment', 'ide@wsl:Ubuntu')).toBe('Редактор · WSL Ubuntu')
+    expect(words.idLabel('environment', 'remote')).toBe('remote')
+    const desktop = { id: 'app', family: 'codex', unknown: false }
+    expect(words.valueLabel('environment', desktop)).toBe('Codex Desktop')
+    const editor = { ...session(null), opened_in: 'ide' }
+    expect(words.valueLabel('executor', editor)).toBe('Claude Code · Редактор · 1a2b3c4d')
+    expect(words.valueLabel('executor', { ...editor, opened_host: 'vscode' })).toBe(
+      'Claude Code · VS Code · 1a2b3c4d',
+    )
+    expect(
+      words.valueDetail('executor', { ...editor, opened_host: 'cursor', title: 'Review' }),
+    ).toBe('Claude Code · Cursor · 1a2b3c4d')
+  })
 })
 
 describe('the name of an executor and an account', () => {

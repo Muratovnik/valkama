@@ -223,22 +223,19 @@ function press(number: VolumesNumber) {
    narrower than its longest word, which is never broken, and the numbers never scroll sideways:
    in a frame of their own they did on a phone, and opening the commits' list under them scrolled
    the frame to the pressed number, moving every other one. */
+/* Both groups borrow the same flexible rows, so a wrapped name sizes every cell. */
 .volumes-numbers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(min-content, 4fr) minmax(min-content, 1fr);
+  gap: var(--space-2) var(--space-4);
 }
 
 .volumes-number-group {
   display: grid;
-  flex: 4 1 36rem;
-  gap: var(--space-2);
-  align-content: start;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
   min-width: 0;
-
-  &[data-count-window='period'] {
-    flex: 1 1 12rem;
-  }
 }
 
 .volumes-number-group-title {
@@ -248,18 +245,53 @@ function press(number: VolumesNumber) {
 }
 
 .volumes-number-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-row: 2 / -1;
+  grid-template-rows: subgrid;
+  grid-template-columns: repeat(8, minmax(min-content, 1fr));
   gap: var(--space-2);
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
+.volumes-number-group[data-count-window='period'] .volumes-number-list {
+  grid-template-columns: repeat(2, minmax(min-content, 1fr));
+}
+
+@container volumes-panel (width < 56rem) {
+  .volumes-numbers {
+    grid-template-rows: auto repeat(2, 1fr) auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .volumes-number-group:first-child {
+    grid-row: span 3;
+  }
+
+  .volumes-number-list {
+    grid-template-columns: repeat(4, minmax(min-content, 1fr));
+  }
+}
+
+@container volumes-panel (width < 32rem) {
+  .volumes-numbers {
+    grid-template-rows: auto repeat(4, 1fr) auto 1fr;
+  }
+
+  .volumes-number-group:first-child {
+    grid-row: span 5;
+  }
+
+  .volumes-number-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .volumes-number-place {
   display: flex;
-  flex: 1 1 0;
-  min-width: min-content;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* A number: its figure over its name over its age, the figure in the ink of the figures. The

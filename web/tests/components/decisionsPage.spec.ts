@@ -37,7 +37,7 @@ function json(body: unknown, status = 200) {
 }
 
 /** The server: the double's summary, failed for the first `fail` reads. */
-function serve(double: Double, fail = 0) {
+function serve(double: Double, fail = 0, before?: (offset: string | null) => Promise<void>) {
   let failed = 0
   vi.stubGlobal(
     'fetch',
@@ -49,6 +49,7 @@ function serve(double: Double, fail = 0) {
         failed += 1
         return json({ error: { code: 'unavailable', message: 'busy' } }, 503)
       }
+      await before?.(url.searchParams.get('offset'))
       return json(double.read(url.searchParams))
     }),
   )
@@ -65,9 +66,14 @@ const went: PlatformRoute[] = []
 function mountPage(
   double: Double,
   scope: { projectId?: string | null; space?: string | null } = { space: 'MAIN' },
-  options: { fail?: number; locale?: 'en' | 'ru'; state?: Record<string, string> } = {},
+  options: {
+    fail?: number
+    locale?: 'en' | 'ru'
+    state?: Record<string, string>
+    before?: (offset: string | null) => Promise<void>
+  } = {},
 ) {
-  serve(double, options.fail)
+  serve(double, options.fail, options.before)
   const i18n = createI18n({
     legacy: false,
     locale: options.locale ?? 'en',
@@ -130,6 +136,35 @@ afterEach(() => {
 })
 
 describe('the Agent decisions page', () => {
+  it('copies confirmed ids separately from historical labels and never guesses from names', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const full = `research-session-${'7'.repeat(50)}`
+    const page = mountPage(
+      decisionsDouble([
+        {
+          ...decisionAt(NEWEST, 3),
+          session: 'claude (session abcdef0123456789)',
+          session_id: full,
+        },
+        { ...decisionAt(NEWEST, 2), session: 'claude (session 12345678)' },
+        { ...decisionAt(NEWEST, 1), session: 'reviewer' },
+      ]),
+    )
+    await flushPromises()
+    const exact = page.get('[data-event="3"] .session-copy')
+    const visible = page.get('[data-event="2"] .session-copy')
+    expect(page.find('[data-event="1"] .session-copy').exists()).toBe(false)
+    expect(exact.attributes('aria-label')).toBe('Copy session ID')
+    await exact.trigger('click')
+    expect(writeText).toHaveBeenLastCalledWith(full)
+    expect(visible.attributes('aria-label')).toBe('Copy visible ID')
+    await visible.trigger('click')
+    expect(writeText).toHaveBeenLastCalledWith('12345678')
+    expect(opened).toEqual([])
+  })
+
   it('reads the context bar’s space and project, newest first, and counts the decisions', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(50, NEWEST))
@@ -240,6 +275,28 @@ describe('the Agent decisions page', () => {
     expect(rows(page)).toHaveLength(1000)
     expect(new Set(events(page)).size).toBe(1000)
     expect(page.text()).toContain('1000 decisions')
+  })
+
+  it('keeps the first page stable while later batches arrive and recovers every completed batch', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const double = decisionsDouble(decisionsBack(520, NEWEST))
+    let failLast!: (error: Error) => void
+    const last = new Promise<void>((_, reject) => {
+      failLast = reject
+    })
+    const page = mountPage(double, undefined, {
+      state: { period: 'weeks4' },
+      before: (offset) => (offset === '400' ? last : Promise.resolve()),
+    })
+    await flushPromises()
+    expect(rows(page)).toHaveLength(200)
+    expect(page.get('.decisions-table-count').text()).toContain('400')
+    const first = rows(page)[0].element
+    failLast(new Error('offline'))
+    await flushPromises()
+    expect(rows(page)).toHaveLength(400)
+    expect(rows(page)[0].element).toBe(first)
+    expect(page.text()).toContain('Could not refresh.')
   })
 
   it('says an empty period in the page’s words, in Russian too', async () => {

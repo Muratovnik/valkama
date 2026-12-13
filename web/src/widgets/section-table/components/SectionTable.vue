@@ -177,6 +177,7 @@ defineExpose({ reveal })
     :data-fit="fit"
     :data-rest="rest"
     :data-tree="tree"
+    :data-stack="stack"
     :aria-label="label"
   >
     <slot name="head" />
@@ -288,7 +289,7 @@ defineExpose({ reveal })
    are taller than it or not: opening them past its height brings the scrollbar into room already
    kept, and no column moves. Taken from the names' column as the bar came, that room moved every
    figure of «Context composition» 10px left at 1280 and 1024, and back as the rows closed. */
-.section-table[data-tree='true'] .section-table-frame {
+.section-table:is([data-tree='true'], [data-stack='true']) .section-table-frame {
   scrollbar-gutter: stable;
 }
 

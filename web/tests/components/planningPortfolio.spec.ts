@@ -83,7 +83,10 @@ describe('«All spaces»', () => {
     const card = portfolio('ru').findAll('.portfolio-space')[1]
     expect(card?.get('.space-count').text()).toBe('Задач: 0')
     expect(card?.get('.projects-names').text()).toBe('Проектов нет')
-    expect(card?.get('button.open-space').text()).toBe('Открыть пространство')
+    const enter = card?.get('[data-part="open-space"]')
+    expect(enter?.text()).toBe('')
+    expect(enter?.attributes('aria-label')).toBe('Открыть пространство NEW')
+    expect(enter?.attributes('data-tooltip')).toBe('Открыть пространство NEW')
   })
 
   it('shows different store markers for copies of a space name and key', () => {
@@ -181,8 +184,11 @@ describe('«All spaces»', () => {
   it('opens the whole space a card stands for, an empty one as well', async () => {
     const wrapper = portfolio()
     const cards = wrapper.findAll('.portfolio-space')
-    await cards[1]?.get('button.open-space').trigger('click')
-    await cards[0]?.get('button.open-space').trigger('click')
+    expect(
+      cards.map((card) => card.get('[data-part="open-space"]').attributes('aria-label')),
+    ).toEqual(['Open space MAIN', 'Open space NEW'])
+    await cards[1]?.get('[data-part="open-space"]').trigger('click')
+    await cards[0]?.get('[data-part="open-space"]').trigger('click')
     expect(wrapper.emitted('open-space')).toEqual([
       [{ data_scope_id: STORE, space_key: 'NEW' }],
       [{ data_scope_id: STORE, space_key: 'MAIN' }],

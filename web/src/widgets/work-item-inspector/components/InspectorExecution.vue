@@ -33,6 +33,7 @@ import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
@@ -329,7 +330,8 @@ function evidence(attempt: Execution): string {
                   :client="sessionFamilyOf(entry.client)"
                   :short-id="entry.session_id"
                 />
-                · {{ entry.status }} · {{ entry.attention }}
+                <SessionCopy :session="entry.session_id" /> · {{ entry.status }} ·
+                {{ entry.attention }}
               </p>
             </VDisclosure>
 

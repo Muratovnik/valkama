@@ -259,6 +259,20 @@ class ModuleRegistryTests(unittest.TestCase):
             [f"/api/analytics/{name.removeprefix('analytics.')}" for name in declared], served
         )
 
+    def test_volumes_state_admits_both_label_forms(self) -> None:
+        """Volumes keeps a literal label or a list of labels, always requiring every one."""
+
+        volumes = next(
+            item["manifest"]
+            for item in platform_modules.modules_payload()["modules"]
+            if item["manifest"]["module_id"] == "volumes"
+        )
+        allowed = volumes["state_schema"]["allowed_keys"]
+        self.assertIn("label", allowed)
+        self.assertIn("labels", allowed)
+        self.assertNotIn("labelsMatch", allowed)
+        self.assertEqual(len(allowed), len(set(allowed)))
+
     def test_each_volumes_read_model_is_a_read_planning_serves(self) -> None:
         """Volumes stands among the reading modules and declares its one read, and Planning
         the goal rows, at both levels.

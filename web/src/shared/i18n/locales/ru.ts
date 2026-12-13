@@ -85,7 +85,7 @@ export const ru = {
     gone: 'Задача вышла из выборки',
     changed: 'Часть задач вышла из выборки',
   },
-  workTiming: { state: 'В состоянии {duration}', activity: 'Последнее событие {age}' },
+  workTiming: workItemFactMessages.ru.workTiming,
   triageReview: {
     keep: 'Оставить в {state}',
     position: '{reference} · {position} из {total}',
@@ -877,7 +877,7 @@ export const ru = {
         tickQuestion: 'Условие держит {holder}. Отметить его выполненным от вашего имени?',
       },
     },
-    noClaim: 'Никто не взял',
+    noClaim: 'Не назначен',
     moveTo: 'Перевести в',
     updated: 'Обновлено',
     source: 'Источник',

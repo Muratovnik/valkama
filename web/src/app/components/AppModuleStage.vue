@@ -104,8 +104,9 @@ const scopeSpaceTitle = computed(() =>
 const openCardId = computed(
   () => planningSurface.value?.selectedId ?? cardOverlay.value?.selectedId ?? null,
 )
-/** Whether a card stands over the module, which a side panel of the module waits under. */
-const cardOver = computed(() => props.route.entity?.kind === 'work-item')
+// A detail dialog teleports to the shell. Keep its selection while its tab
+// is hidden, without letting it cover a different task or workspace.
+const cardOver = computed(() => props.suspended || props.route.entity?.kind === 'work-item')
 /** Agent decisions come from the primary store, independent of the report's selected scope. */
 function decisionEventRoute(decision: Decision): PlatformRoute | null {
   const data_scope_id = props.context?.primary.data_scope_id

@@ -8,10 +8,11 @@
  * way back to every space's questions (`all`). The rail's count is always every space's: a
  * second reader keeps it while the list is narrowed.
  */
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, useSlots, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestNavigator from '@/features/input-requests/components/RequestNavigator.vue'
+import RequestTriageDue from '@/features/input-requests/components/RequestTriageDue.vue'
 import { useInputRequests } from '@/features/input-requests/composables/useInputRequests.ts'
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
 import { holdsDraft } from '@/features/input-requests/utils/answerChange.ts'
@@ -27,14 +28,21 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
 import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
+import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
+import { useTabIds } from '@/shared/ui/tabIds.ts'
+import TabPanel from '@/shared/ui/TabPanel.vue'
+import TabStrip from '@/shared/ui/TabStrip.vue'
+import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   open: boolean
   pane?: OverlayPaneNames | null
+  resultsLabel?: string
   /** The space and its project, or every space, and the tasks whose questions the list shows. */
   scope?: QuestionScope | null
 }>()
@@ -92,6 +100,29 @@ const waiting = computed(
         .map((entry) => requestIdentity(entry)),
     ),
 )
+/** Each panel stays mounted while hidden so typing, selection and pending writes survive
+ * a visit to a different section. Only questions participate in answer navigation. */
+const slots = useSlots()
+const section = ref('questions')
+const tabs = useTabIds()
+const { shown: findingWait, held: findingHeld } = useLoadingPresence(
+  () => shown.value.loading && !shown.value.result,
+)
+const findingsLoading = computed(() => (findingWait.value ? t('platform.states.loading') : ''))
+const due = computed(() => shown.value.result?.triage_due ?? [])
+const sections = computed(() => {
+  const count = due.value.reduce((sum, line) => sum + line.count, 0)
+  const choices = [
+    { value: 'questions', label: t('requests.hub.questions') },
+    {
+      value: 'findings',
+      label: count ? t('requests.hub.findingsCount', { count }) : t('requests.hub.findings'),
+    },
+  ]
+  if (slots.results)
+    choices.push({ value: 'results', label: props.resultsLabel || t('requests.hub.resultsTab') })
+  return choices
+})
 const spaces = useSpaceNames()
 const words = computed(() => questionScopeWords(props.scope ?? null, spaces.value, t))
 function refresh() {
@@ -112,7 +143,10 @@ watch(
 watch(
   () => props.open,
   (open) => {
-    if (open) refresh()
+    if (open) {
+      section.value = 'questions'
+      refresh()
+    }
   },
 )
 </script>
@@ -139,42 +173,97 @@ watch(
       :exit-label="words.exit"
       @exit="emit('all')"
     />
-    <RequestList
-      ref="list"
-      v-model:kind-tab="kindTab"
-      v-model:pinned-request="pinnedRequest"
-      :sequence="sequence"
-      :entries="inPlace"
-      :answered="answered"
-      :waiting="waiting"
-      :result="shown.result"
-      :loading="shown.loading"
-      :failed="shown.failed"
-      :partial="shown.partial"
-      :drafts="drafts"
-      recommend-all
-      @refresh="refresh"
-      @updated="changed"
-      @dismiss="remove"
-      @draft="(key, value) => (drafts[key] = value)"
-      @select="emit('select', $event)"
-      @open="emit('open', $event)"
+    <div class="hub-sections">
+      <TabStrip
+        v-model="section"
+        :label="t('requests.hub.sections')"
+        :sections="sections"
+        :tabs="tabs"
+      />
+    </div>
+    <TabPanel
+      v-show="section === 'questions'"
+      class="hub-panel"
+      value="questions"
+      :tabs="tabs"
     >
-      <template #mode="{ multiple }">
-        <SegmentedControl
-          v-if="multiple"
+      <RequestList
+        ref="list"
+        v-model:kind-tab="kindTab"
+        v-model:pinned-request="pinnedRequest"
+        :sequence="sequence"
+        :entries="inPlace"
+        :answered="answered"
+        :waiting="waiting"
+        :result="shown.result"
+        :loading="shown.loading"
+        :failed="shown.failed"
+        :partial="shown.partial"
+        :drafts="drafts"
+        recommend-all
+        @refresh="refresh"
+        @updated="changed"
+        @dismiss="remove"
+        @draft="(key, value) => (drafts[key] = value)"
+        @select="emit('select', $event)"
+      >
+        <template #mode="{ multiple }">
+          <SegmentedControl
+            v-if="multiple"
+            size="compact"
+            :label="t('requests.kinds.view')"
+            :model-value="view"
+            :options="modes"
+            @update:model-value="sequence = $event === 'single'"
+          />
+        </template>
+      </RequestList>
+    </TabPanel>
+    <TabPanel
+      v-show="section === 'findings'"
+      class="hub-panel"
+      value="findings"
+      :tabs="tabs"
+    >
+      <span
+        v-if="findingHeld"
+        role="status"
+        >{{ findingsLoading }}</span
+      >
+      <div
+        v-else-if="shown.failed"
+        role="status"
+      >
+        {{ t('requests.hub.findingsFailed') }}
+        <VButton
           size="compact"
-          :label="t('requests.kinds.view')"
-          :model-value="view"
-          :options="modes"
-          @update:model-value="sequence = $event === 'single'"
-        />
-      </template>
-    </RequestList>
-    <slot name="results" />
+          @click="refresh"
+          >{{ t('requests.refresh') }}</VButton
+        >
+      </div>
+      <RequestTriageDue
+        v-if="!findingHeld && due.length"
+        :lines="due"
+        @open="emit('open', $event)"
+      />
+      <DataEmptyState
+        v-else-if="!findingHeld && shown.result && !shown.failed"
+        :title="t('requests.hub.noFindings')"
+        compact
+      />
+    </TabPanel>
+    <TabPanel
+      v-if="$slots.results"
+      v-show="section === 'results'"
+      class="hub-panel"
+      value="results"
+      :tabs="tabs"
+    >
+      <slot name="results" />
+    </TabPanel>
     <template #actions="{ scroller }">
       <RequestNavigator
-        v-if="!sequence && waiting.size > 1"
+        v-if="section === 'questions' && !sequence && waiting.size > 1"
         :scroller="scroller"
       />
     </template>
@@ -185,6 +274,20 @@ watch(
 </template>
 
 <style scoped>
+/* The dialog grid sizes this row to the full height of its contents.
+   A horizontal scroller directly in the grid can get a zero-height row
+   under pressure, leaving the following panel on top of its tabs. */
+.hub-sections {
+  min-width: 0;
+}
+
+.hub-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
 /* The body is a grid, which would stretch the chip across the window. */
 .requests-scope {
   justify-self: start;

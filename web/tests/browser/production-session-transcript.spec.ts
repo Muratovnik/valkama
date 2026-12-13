@@ -244,6 +244,14 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(pairId).toHaveCount(0)
     const details = paired.getByRole('button', { name: setup.output, exact: true })
     await expect(details).toBeVisible()
+    await expect(paired.locator('[data-dimension="transcript-result"]')).toHaveAttribute(
+      'data-state',
+      'ok',
+    )
+    const arrow = await settledBox(details.locator('svg'))
+    const text = await settledBox(details.getByText(setup.output, { exact: true }))
+    expect(arrow.x).toBeGreaterThanOrEqual(text.x + text.width)
+    expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     const reveal = paired.getByRole('button').filter({ hasNotText: setup.output })
     await expect(reveal).toHaveAttribute('aria-expanded', 'false')
     const closedHeight = await paired.evaluate((item) => item.clientHeight)
@@ -311,4 +319,57 @@ for (const setup of conversations.flatMap((labels) =>
     expect(popups).toHaveLength(0)
     expect(await openedLinks(page)).toEqual([])
   })
+}
+
+for (const setup of conversations) {
+  for (const width of [1920, 1280, 760, 390]) {
+    test(`87 loaded subagents share space with the conversation in ${setup.locale} at ${width}`, async ({
+      page,
+    }, info) => {
+      await openCard(page, { ...setup, width })
+      await page.setViewportSize({ width, height: 911 })
+      const calls = await transcriptFixture(page, false, 87)
+      await page.getByRole('tab', { name: setup.agents }).click()
+      await page
+        .locator('.drawer .agents')
+        .getByRole('button', { name: setup.read })
+        .first()
+        .click()
+      const panel = page.getByRole('dialog', { name: setup.panel })
+      const feed = panel.getByRole('region', { name: setup.feed, exact: true })
+      const children = panel.locator('.transcript-children')
+      const toggle = children.getByRole('button', { name: /\(87\)/u })
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await toggle.press('Space')
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      const full = await settledBox(feed)
+      await toggle.press('Enter')
+      const list = children.getByRole('navigation')
+      await expect(list.getByRole('button')).toHaveCount(87)
+      const reduced = await settledBox(feed)
+      const above = await settledBox(children)
+      expect(above.y + above.height).toBeLessThanOrEqual(reduced.y + 1)
+      expect(reduced.height).toBeGreaterThan(full.height / 2)
+      expect(reduced.height).toBeLessThan(full.height)
+      expect(await children.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true)
+      expect(
+        await panel.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1)
+      await page.screenshot(shot(info, `many-children-${setup.locale}-${width}.png`))
+      const last = list.getByRole('button', { name: /Review 87.*sample-child-87/u })
+      const id = last.locator('.child-id')
+      expect(await id.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
+        1,
+      )
+      await last.focus()
+      await last.press('Enter')
+      await expect(panel.getByText('Fictional child response')).toBeVisible()
+      expect(calls.some((query) => query.get('agent_id') === 'sample-child-87')).toBe(true)
+      await panel.getByRole('button', { name: setup.parent }).click()
+      await expect(last).toBeFocused()
+      await toggle.press('Space')
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await expect(list).toBeHidden()
+    })
+  }
 }

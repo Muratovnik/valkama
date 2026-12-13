@@ -2,6 +2,8 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { copiedTexts } from './pageClipboard.ts'
+
 export async function rect(locator: Locator) {
   return (await locator.boundingBox()) ?? { height: 0, width: 0, x: 0, y: 0 }
 }
@@ -78,4 +80,49 @@ export async function heldPlaces(page: Page) {
     ),
     rowTops: tops.map((top) => toHalf(top)),
   }
+}
+
+/** Resize the overview with the two grips, move the ruler, then reset and zoom by keyboard. */
+export async function checkIntervalGestures(page: Page) {
+  const widthOf = async (locator: Locator) => {
+    const box = await rect(locator)
+    return box.width
+  }
+  const copy = page.locator('tr[data-id="main"] .session-copy')
+  await copy.press('Enter')
+  await copy.press('Space')
+  const id = '5a0b91e2-0000-4000-8000-000000000003'
+  await expect.poll(() => copiedTexts(page)).toEqual([id, id])
+  const bar = page.locator('[data-region="overview"]')
+  const slider = bar.getByRole('slider')
+  const axis = page.locator('[data-region="axis"]')
+  await expect(bar).toBeVisible()
+  const area = await rect(bar)
+  const drag = async (element: Locator, by: number) => {
+    const box = await rect(element)
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + by, y, { steps: 5 })
+    await page.mouse.up()
+  }
+  await drag(bar.locator('[data-edge="end"]'), -area.width * 0.3)
+  await expect.poll(() => widthOf(slider)).toBeLessThan(area.width * 0.78)
+  await drag(bar.locator('[data-edge="start"]'), area.width * 0.25)
+  await expect.poll(() => widthOf(slider)).toBeLessThan(area.width * 0.55)
+  const start = await rect(slider)
+  await drag(axis, -area.width * 0.2)
+  await expect
+    .poll(async () => {
+      const moved = await rect(slider)
+      return moved.x
+    })
+    .toBeGreaterThan(start.x + 5)
+  await bar.dblclick()
+  await expect.poll(() => widthOf(slider)).toBeCloseTo(area.width, 0)
+  await slider.press('w')
+  await expect.poll(() => widthOf(slider)).toBeLessThan(area.width * 0.65)
+  await slider.press('s')
+  await expect.poll(() => widthOf(slider)).toBeCloseTo(area.width, 0)
 }

@@ -1,6 +1,6 @@
 /**
  * What a card's facts say of how the work came to be done and who is on it: why and when it
- * was accepted, that a task waiting to be taken was already started, who works on a goal or a
+ * was accepted, who works on a goal or a
  * stage, and a step its former holder marked; and how «Связи» names the commits attached to it.
  *
  * The bases of acceptance are the server's (`ACCEPTANCE_BASES`), each said as the reason a
@@ -8,6 +8,11 @@
  */
 export const workItemFactMessages = {
   en: {
+    workTiming: {
+      state: 'In state for {duration}',
+      activity: 'Last activity {age}',
+      activityAt: 'Last activity at {date}',
+    },
     versions: {
       heading: 'Description history',
       keepTab: 'Keep drafts in this tab and leave',
@@ -64,7 +69,6 @@ export const workItemFactMessages = {
         agent: 'agent’s decision',
         migrated: 'accepted before 3.0',
       },
-      started: 'started',
       startedOn: 'Started {date}',
       participants: 'Participants: {count}',
       holds: 'Holds {references}',
@@ -72,6 +76,11 @@ export const workItemFactMessages = {
     },
   },
   ru: {
+    workTiming: {
+      state: 'В состоянии {duration}',
+      activity: 'Последнее событие {age}',
+      activityAt: 'Последнее событие — {date}',
+    },
     versions: {
       heading: 'История описания',
       keepTab: 'Сохранить черновики в этой вкладке и выйти',
@@ -128,7 +137,6 @@ export const workItemFactMessages = {
         agent: 'решение агента',
         migrated: 'принято до 3.0',
       },
-      started: 'начата',
       startedOn: 'Начата {date}',
       participants: 'Участники: {count}',
       holds: 'Держит {references}',

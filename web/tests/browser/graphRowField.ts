@@ -80,13 +80,13 @@ function rowChain() {
 /** The row's items, by reference: their ids and titles, as the fixture files them. */
 export const rowItems = new Map(rowChain().items.map((item) => [item.reference, item]))
 
-/** A drawer can push more than one label onto the same part of the visible edge. */
+/** A narrow pane can group labels. Its visible graph remains keyboard accessible. */
 export async function clickPointerLabelFor(page: Page, task: string, reference: string) {
   const carrier = page.locator(
     `[data-edge-label="${task}"], [data-edge-label^="${task},"], [data-edge-label$=",${task}"], [data-edge-label*=",${task},"]`,
   )
   await expect(carrier).toBeVisible()
-  await expect(carrier).toHaveAttribute('tabindex', '-1')
+  await expect(carrier).toHaveJSProperty('tabIndex', 0)
   const grouped = (await carrier.getAttribute('aria-haspopup')) === 'menu'
   const edge = await carrier.evaluate((node) => {
     const box = node.getBoundingClientRect()

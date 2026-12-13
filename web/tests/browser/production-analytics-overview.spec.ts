@@ -93,7 +93,7 @@ test('opens a plain address on the overview, its parts in order at 1440×900', a
   expect(row.every((card) => card.top > (chart?.bottom ?? 0))).toBe(true)
   expect(row[0]?.left).toBe(tiles?.left)
   const cardTitles = panel.locator('.overview-cards h3')
-  await expect(cardTitles).toHaveText(['What changed', 'Tasks', 'Models', 'Projects'])
+  await expect(cardTitles).toHaveText(['Changes', 'Tasks', 'Models', 'Projects'])
   // The context tile shares its listing read. The overview and rail share period reads.
   expect(new Set(asked).size).toBe(asked.length)
   const reads = asked.map((url) => new URL(url).searchParams)
@@ -206,7 +206,7 @@ test('what changed names the tasks that moved most, in the measure’s own units
 /** The overview's cards, by their names: what changed and the three of first values (`OverviewTop`). */
 const cards = (panel: Locator) => ({
   changes: panel.getByRole('region', {
-    name: /^(What changed from|Что изменилось по сравнению) /u,
+    name: /^(Changes compared with|Изменения по сравнению) /u,
   }),
   others: panel.locator('[data-card]'),
 })

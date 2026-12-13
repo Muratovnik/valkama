@@ -407,7 +407,8 @@ const breakdownTitle = computed(() =>
 .work-usage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-  gap: var(--space-heading-content) var(--space-3);
+  gap: var(--space-4) var(--space-3);
+  min-width: 0;
 }
 
 .work-usage-figures,
@@ -426,7 +427,7 @@ const breakdownTitle = computed(() =>
 .work-usage-totals {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-2) var(--space-4);
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);

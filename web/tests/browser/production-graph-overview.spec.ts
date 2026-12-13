@@ -26,6 +26,41 @@ async function serve(page: Page) {
   )
 }
 
+// The zoom actions name their destinations. They must be equally reachable on one line.
+for (const locale of ['en', 'ru'] as const) {
+  const names =
+    locale === 'ru'
+      ? ['Приблизить', 'Отдалить', 'Весь граф']
+      : ['Zoom in', 'Zoom out', 'Fit whole graph']
+
+  test(`camera controls share a line and a height in ${locale}`, async ({ page }) => {
+    await serve(page)
+    await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
+    await page.goto(graphRoute({}))
+    const zoom = page.getByRole('group', {
+      name: locale === 'ru' ? 'Масштаб графа' : 'Graph zoom',
+      exact: true,
+    })
+    for (const width of [1920, 1440, 1280, 760, 390]) {
+      await page.setViewportSize({ width, height: 911 })
+      await expect(zoom).toBeVisible()
+      for (const name of names)
+        await expect(zoom.getByRole('button', { name, exact: true })).toBeVisible()
+      const buttons = zoom.getByRole('button')
+      await expect(buttons).toHaveCount(names.length)
+      const bounds = await buttons.evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { top, bottom, left, right } = node.getBoundingClientRect()
+          return { top, bottom, left, right }
+        }),
+      )
+      expect(new Set(bounds.map((box) => box.top)).size).toBe(1)
+      expect(new Set(bounds.map((box) => box.bottom)).size).toBe(1)
+      expect(bounds.every((box) => box.left >= 0 && box.right <= width)).toBe(true)
+    }
+  })
+}
+
 /** Open the field and take the camera out to its farthest. */
 async function zoomedOut(page: Page) {
   await page.setViewportSize({ width: 1500, height: 900 })

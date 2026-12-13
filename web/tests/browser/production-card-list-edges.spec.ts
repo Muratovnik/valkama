@@ -172,7 +172,13 @@ for (const width of [1280, 390]) {
     await expectHeadingsOnEdge(list, edge)
 
     // The way to the rest of a long group reads as the list's own end.
-    expectOneEdge(await wordsLeft(list.locator('.chain-more')), edge)
+    const rest = list.locator('.chain-more')
+    const restBoxes = await boxes(rest)
+    expectOneEdge(
+      restBoxes.map((fill) => fill.left),
+      edge,
+    )
+    expectOneEdge(await wordsLeft(rest), edge + 8)
   })
 }
 
@@ -184,7 +190,16 @@ async function chevronOn(toggle: Locator, edge: number, what: string): Promise<n
   await frames(toggle)
   const [chevron] = await boxes(toggle.locator('svg path'))
   const left = chevron?.left ?? Number.NaN
-  // Soft, so that one run names every disclosure standing off its edge, in either state.
+  // The chain's Done toggle aligns with its status dots; the other controls keep an inset.
+  const inside = await toggle.evaluate((element) =>
+    element.matches('.disclosure-toggle, .chain-details-toggle'),
+  )
+  if (inside) {
+    const [box] = await boxes(toggle)
+    expect.soft(Math.abs((box?.left ?? Number.NaN) - edge), what).toBeLessThanOrEqual(ONE_EDGE)
+    expect.soft(left - edge, what).toBeGreaterThanOrEqual(7.5)
+    edge += 8
+  }
   expect
     .soft(Math.abs(left - edge), `${what}: ${left} against ${edge}`)
     .toBeLessThanOrEqual(ONE_EDGE)
@@ -210,7 +225,9 @@ async function expectFoldOnEdge(toggle: Locator, edge: number, what: string) {
 }
 
 for (const width of [1280, 390]) {
-  test(`a chain's disclosures draw their chevrons on its edge at ${width}px`, async ({ page }) => {
+  test(`a chain's detail control keeps its inset and Done stays aligned with the dots at ${width}px`, async ({
+    page,
+  }) => {
     const list = await openChain(page, width)
     const section = page.locator('.drawer section.chain')
     // The tab names the section, which has no heading: its figures' words start its edge.
@@ -225,7 +242,7 @@ for (const width of [1280, 390]) {
 const report = { done: LONG, next: '' }
 
 for (const width of [1280, 390]) {
-  test(`a card's disclosures draw their chevrons on their column's edge at ${width}px`, async ({
+  test(`a card's disclosures keep their chevrons inside their column at ${width}px`, async ({
     page,
   }) => {
     await enableExecutionTab(page)

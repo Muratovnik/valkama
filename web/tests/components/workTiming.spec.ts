@@ -55,12 +55,40 @@ describe('waiting in a state', () => {
     })
     try {
       const age = line.get('button')
-      expect(age.text()).toContain('Last activity')
+      expect(age.attributes('aria-label')).toContain('Last activity')
       await age.trigger('click')
       expect(panel()?.textContent).toContain('2026')
       await line.setProps({ standalone: false })
       expect(panel()).toBeNull()
       expect(line.find('button').exists()).toBe(false)
+    } finally {
+      line.unmount()
+    }
+  })
+
+  it('pins the same panel on press, without repeating the state on the trigger', async () => {
+    const line = mount(WorkItemTiming, {
+      props: { timing: oldest.timing, standalone: true },
+      attachTo: document.body,
+      global: { plugins: [createAppI18n('en')] },
+    })
+    try {
+      const button = line.get('button')
+      expect(button.text()).not.toContain('In state')
+      await button.trigger('pointerenter', { pointerType: 'mouse' })
+      const preview = panel()
+      expect(preview?.textContent).toContain('Last activity')
+      expect(preview?.textContent).toContain('In state for')
+      await button.trigger('click')
+      expect(panel()).toBe(preview)
+      expect(button.attributes('aria-expanded')).toBe('true')
+      await line.setProps({ timing: derived.timing })
+      expect(preview?.querySelectorAll('time')).toHaveLength(1)
+      await button.trigger('keydown', { key: 'Escape' })
+      expect(button.attributes('aria-expanded')).toBe('false')
+      expect(document.activeElement).toBe(button.element)
+      await button.trigger('click')
+      expect(button.attributes('aria-expanded')).toBe('true')
     } finally {
       line.unmount()
     }
