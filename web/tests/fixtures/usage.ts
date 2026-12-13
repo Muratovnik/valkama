@@ -33,7 +33,7 @@ export const SPENT: UsageTokens = {
   reasoning: 600_000,
 }
 
-function usageLine(overrides: Partial<UsageLine> = {}): UsageLine {
+export function usageLine(overrides: Partial<UsageLine> = {}): UsageLine {
   return {
     work_item_id: WORK_ITEM_ID,
     reference: 'MAIN-12',
@@ -128,7 +128,7 @@ export function richUsage(overrides: Partial<ItemUsage> = {}): ItemUsage {
 }
 
 /** These tokens cut in the given shares of each kind, the last part taking what is left. */
-function splitTokens(tokens: UsageTokens, shares: readonly number[]): UsageTokens[] {
+export function splitTokens(tokens: UsageTokens, shares: readonly number[]): UsageTokens[] {
   const parts = shares.map(() => ({ ...NO_TOKENS }))
   for (const kind of Object.keys(tokens) as (keyof UsageTokens)[]) {
     const whole = tokens[kind]

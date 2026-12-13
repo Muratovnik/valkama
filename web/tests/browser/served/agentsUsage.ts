@@ -5,6 +5,7 @@
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 
+import { agentsUsageExample } from '../../fixtures/agentsUsageExample.ts'
 import { usageAnswer as analyticsAnswer } from '../../fixtures/analytics.ts'
 import {
   NO_TOKENS,
@@ -22,7 +23,7 @@ import { backendReads } from '../servedRoutes.ts'
 import type { DrivenRoutes } from '../servedRoutes.ts'
 
 export const noCacheWriteUsage = () =>
-  richUsage({ tokens: { ...richUsage().tokens, cache_write_1h: null } })
+  agentsUsageExample({ tokens: { ...richUsage().tokens, cache_write_1h: null } })
 
 export const unpricedUsage = () => richUsage({ unpriced_models: ['model-with-no-price'] })
 
@@ -112,24 +113,31 @@ export const noWorkThisWeek = (query: URLSearchParams) =>
     stretches: [],
   })
 
-const USAGE = [
-  `/api/planning/work-item/usage?id=${workItem.work_item_id}`,
-  `/api/planning/work-item/usage?id=${workItem.work_item_id}&scope=tree`,
-  '/api/planning/session/usage?id=session',
-]
+const TREE_USAGE = `/api/planning/work-item/usage?id=${workItem.work_item_id}&scope=tree`
+const SESSION_USAGE = '/api/planning/session/usage?id=session'
 
 const tab = (name: string, install: DrivenRoutes['install']): DrivenRoutes => ({
   name: `served/agentsUsage.ts ${name}`,
   install,
-  reads: [...backendReads(), ...USAGE],
+  reads: [...backendReads(), TREE_USAGE],
+})
+
+const example = (name: string, { item, sessions }: ReturnType<typeof agentsUsageExample>) => ({
+  ...tab(name, (page) => serve(page, item, sessions)),
+  reads: [
+    ...backendReads().filter((read) => read !== SESSION_USAGE),
+    TREE_USAGE,
+    ...sessions.map(({ session_id }) => `/api/planning/session/usage?session_id=${session_id}`),
+  ],
 })
 
 export const routes: DrivenRoutes[] = [
-  tab('richUsage()', (page) => serve(page, richUsage())),
-  tab('noCacheWriteUsage()', (page) => serve(page, noCacheWriteUsage())),
+  example('agentsUsageExample()', agentsUsageExample()),
+  example('agentsUsageExample({ twoSessions: true })', agentsUsageExample({ twoSessions: true })),
+  example('noCacheWriteUsage()', noCacheWriteUsage()),
   tab('unpricedUsage()', (page) => serve(page, unpricedUsage())),
   tab('noUsage()', (page) => serve(page, noUsage())),
-  tab('emptySession()', (page) => serve(page, richUsage(), emptySession())),
+  tab('emptySession()', (page) => serve(page, agentsUsageExample().item, emptySession())),
   tab('extremeUsage()', (page) => serve(page, extremeUsage())),
   tab('whoUsage()', (page) => serve(page, whoUsage())),
   tab('sixItems(whoUsage())', (page) => serve(page, sixItems(whoUsage()))),
