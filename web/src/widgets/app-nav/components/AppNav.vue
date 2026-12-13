@@ -13,10 +13,13 @@
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useStorage } from '@vueuse/core'
+
 import NavConnectionButton, {
   connectionTroubled,
 } from '@/widgets/app-nav/components/NavConnectionButton.vue'
 import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
+import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
 import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
@@ -30,6 +33,7 @@ import type {
   NavigationGroup,
 } from '@/shared/api/platformModuleContract.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import {
   NAV_DEFAULT_WIDTH,
@@ -45,6 +49,7 @@ import CountBadge from '@/shared/ui/CountBadge.vue'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { overlayAllowsPagePointer } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
+import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import SidePanel from '@/shared/ui/SidePanel.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
@@ -56,6 +61,7 @@ const props = withDefaults(
     /** The section showing; null when the address names none. */
     active: ModuleId | null
     modules: readonly ModuleManifest[]
+    activeSession?: string | null
     badges?: Partial<Record<ModuleId, number>>
     connection?: 'connecting' | 'live' | 'reconnecting'
     /** The space and card on show, for the list of work going on now. */
@@ -66,6 +72,7 @@ const props = withDefaults(
     refreshing?: boolean
   }>(),
   {
+    activeSession: null,
     badges: () => ({}),
     connection: 'connecting',
     liveShown: null,
@@ -76,13 +83,14 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  find: []
-  go: [route: PlatformRoute]
-  home: []
-  navigate: [module: ModuleId]
-  prefetch: [module: ModuleId, trigger: 'hover' | 'focus']
-  refresh: []
-  requests: []
+  'find': []
+  'go': [route: PlatformRoute]
+  'home': []
+  'navigate': [module: ModuleId]
+  'open-session': [target: TranscriptTarget, title: string]
+  'prefetch': [module: ModuleId, trigger: 'hover' | 'focus']
+  'refresh': []
+  'requests': []
 }>()
 
 const { t } = useI18n()
@@ -105,6 +113,15 @@ const systemModules = computed(() =>
 )
 
 const navOpen = useNavOpen()
+const view = useStorage('valkama-nav-view', 'spaces', undefined, { writeDefaults: false })
+const views = computed(() => [
+  { label: t('liveWork.spaces'), value: 'spaces' },
+  { label: t('liveWork.now'), value: 'now' },
+])
+function openSession(target: TranscriptTarget, title: string) {
+  menuOpen.value = false
+  emit('open-session', target, title)
+}
 const liveListId = `nav-live-${useId()}`
 const liveFoldId = `${liveListId}-fold`
 const liveExpanded = computed(() => navOpen.isOpen('work'))
@@ -329,45 +346,66 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             @prefetch="forwardPrefetch"
           />
           <section
-            v-if="liveTarget && !iconsOnly"
+            v-if="liveTarget"
             class="nav-live-group"
-            :aria-labelledby="liveFoldId"
+            :aria-label="t('liveWork.title')"
           >
-            <VButton
-              :id="liveFoldId"
-              v-tooltip.clipped="t('liveWork.list')"
-              class="nav-entry-fold"
-              size="compact"
-              variant="ghost"
-              :aria-label="t('liveWork.open', { count: liveStore.count })"
-              :aria-expanded="liveExpanded"
-              :aria-controls="liveListId"
-              @click="toggleLive"
-            >
-              <VIcon
-                name="live-work"
-                :size="18"
-              />
-              <span class="one-line">{{ t('liveWork.list') }}</span>
-              <CountBadge
-                v-if="liveStore.count"
-                placement="inline"
-                :value="liveStore.count"
-              />
-              <VIcon
-                :name="queueArrow"
-                :size="16"
-              />
-            </VButton>
-            <NavWorkGroup
-              class="nav-live"
-              :fold-id="liveFoldId"
-              :list-id="liveListId"
+            <SegmentedControl
+              v-if="!iconsOnly"
+              v-model="view"
+              class="nav-views"
+              size="inline"
+              :label="t('liveWork.title')"
+              :options="views"
+              wrap
+            />
+            <NavSpaces
+              v-if="iconsOnly || view !== 'now'"
+              :active-session="activeSession"
               :open="navOpen"
               :shown="liveShown"
               :target="liveTarget"
+              :touch="iconsOnly"
               @go="go"
+              @open-session="openSession"
             />
+            <template v-else>
+              <VButton
+                :id="liveFoldId"
+                v-tooltip.clipped="t('liveWork.list')"
+                class="nav-entry-fold"
+                size="compact"
+                variant="ghost"
+                :aria-label="t('liveWork.open', { count: liveStore.count })"
+                :aria-expanded="liveExpanded"
+                :aria-controls="liveListId"
+                @click="toggleLive"
+              >
+                <VIcon
+                  name="live-work"
+                  :size="18"
+                />
+                <span class="one-line">{{ t('liveWork.list') }}</span>
+                <CountBadge
+                  v-if="liveStore.count"
+                  placement="inline"
+                  :value="liveStore.count"
+                />
+                <VIcon
+                  :name="queueArrow"
+                  :size="16"
+                />
+              </VButton>
+              <NavWorkGroup
+                class="nav-live"
+                :fold-id="liveFoldId"
+                :list-id="liveListId"
+                :open="navOpen"
+                :shown="liveShown"
+                :target="liveTarget"
+                @go="go"
+              />
+            </template>
           </section>
         </div>
 
@@ -493,10 +531,11 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-3);
   min-width: 0;
   min-height: 0;
   padding: var(--space-4) var(--space-3);
+  overflow-y: auto;
 
   & > * {
     flex: none;
@@ -512,8 +551,13 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  gap: var(--space-2);
+  min-height: min(100%, calc(4 * var(--size-control-height)));
   padding-block-start: var(--space-2);
+}
+
+.nav-views {
+  --segmented-option-grow: 1;
 }
 
 .nav-entry-fold {

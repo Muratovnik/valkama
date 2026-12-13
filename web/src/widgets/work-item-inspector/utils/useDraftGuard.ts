@@ -45,6 +45,13 @@ interface DraftRegistry {
   unregister: (id: symbol) => void
 }
 
+const RETAINED: InjectionKey<boolean> = Symbol('retained-card')
+
+/** A workspace tab survives route changes. It still asks on close and page unload. */
+export function provideRetainedCard() {
+  provide(RETAINED, true)
+}
+
 const DRAFTS: InjectionKey<DraftRegistry> = Symbol('inspector-drafts')
 
 /**
@@ -135,7 +142,9 @@ export function provideDraftGuard() {
     action()
   }
 
+  const retained = inject(RETAINED, false)
   const unregister = registerLeaveCheck(() => {
+    if (retained) return true
     if (released) {
       released = false
       return true

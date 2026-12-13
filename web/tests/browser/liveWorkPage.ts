@@ -73,8 +73,12 @@ export async function installLiveStreams(
      * without its first frame for as long as it needs.
      */
     sendOnOpen?: boolean
+    view?: 'spaces' | 'now'
   } = {},
 ): Promise<LiveStreams> {
+  if (options.view !== 'spaces') {
+    await page.addInitScript(() => localStorage.setItem('valkama-nav-view', 'now'))
+  }
   await page.addInitScript((sendOnOpen: boolean) => {
     type Listener = (event: Event) => void
     const open: CountedEventSource[] = []

@@ -133,6 +133,7 @@ export const ru = {
   documentLinks: richTextMessages.ru.documentLinks,
   pastedImages: pastedImageMessages.ru.pastedImages,
   ...connectionMessages.ru,
+  workspace: liveWorkMessages.ru.workspace,
   liveWork: liveWorkMessages.ru.liveWork,
   reviewLines: {
     choose:

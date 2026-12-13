@@ -133,6 +133,7 @@ export const en = {
   documentLinks: richTextMessages.en.documentLinks,
   pastedImages: pastedImageMessages.en.pastedImages,
   ...connectionMessages.en,
+  workspace: liveWorkMessages.en.workspace,
   liveWork: liveWorkMessages.en.liveWork,
   reviewLines: {
     choose:

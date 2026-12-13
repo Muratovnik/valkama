@@ -1,0 +1,127 @@
+import { defineComponent, h, ref } from 'vue'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import AppWorkspaceConversation from '@/app/components/AppWorkspaceConversation.vue'
+import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
+
+import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
+
+import { i18n } from '@/shared/i18n/index.ts'
+import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
+
+const target = { client: 'claude', session_id: 'sample-session' }
+const child = { ...target, agent_id: 'sample-agent' }
+const item = { reference: 'MAIN-42', space_ref: { data_scope_id: 'sample', space_key: 'MAIN' } }
+const global = { plugins: [i18n], stubs: { OpenAction: true } }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+function workspace() {
+  const reads: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    const request = new URL(url, 'http://localhost')
+    if (request.pathname !== '/api/session-transcript') return Response.json({ resolved: false })
+    const agent = request.searchParams.get('agent_id')
+    reads.push(agent ?? 'parent')
+    return Response.json({
+      state: 'ready',
+      entries: agent
+        ? [{ id: 'report', kind: 'assistant', text: 'See MAIN-42' }]
+        : [{ id: 'review', kind: 'subagent', name: 'Review', child }],
+      skipped: 0,
+      before: null,
+      after: 'tail',
+      live: true,
+    })
+  })
+  const link = vi.fn()
+  const close = vi.fn()
+  const host = defineComponent({
+    props: { active: Boolean },
+    setup(props) {
+      provideTranscriptShell({
+        context: ref(null),
+        primary: ref(null),
+        source: ref(null),
+        scope: ref({ kind: 'global' } as const),
+        notice: vi.fn(),
+        go: vi.fn(),
+      })
+      provideReferenceLinks((reference) =>
+        reference.kind === 'work-item'
+          ? {
+              title: 'Read item',
+              open: vi.fn(),
+              openItem: (show) => show({ ...item, writable: true }),
+            }
+          : null,
+      )
+      return () =>
+        h(AppWorkspaceConversation, { target, active: props.active, onLink: link, onClose: close })
+    },
+  })
+  const wrapper = mount(host, { attachTo: document.body, props: { active: true }, global })
+  return { wrapper, reads, link, close }
+}
+
+it('keeps the default reader in a dialog when opened from another dialog', async () => {
+  const wrapper = mount(TranscriptPanel, {
+    attachTo: document.body,
+    props: { target, active: false },
+    global,
+  })
+  try {
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      i18n.global.t('transcript.title'),
+    )
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('keeps both reading positions, pauses the hidden tab and sends links to the workspace', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { wrapper, reads, link, close } = workspace()
+  const feed = () => wrapper.get<HTMLElement>('[data-transcript-active="true"] [role="region"]')
+  try {
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(wrapper.get('h2').text()).toBe(i18n.global.t('transcript.title'))
+    const parent = feed().element
+    parent.scrollTop = 73
+    const trigger = wrapper.get(`[aria-label="${i18n.global.t('transcript.child')}"]`)
+    await trigger.trigger('click')
+    await flushPromises()
+    const report = feed().element
+    expect(document.activeElement).toBe(report)
+    report.scrollTop = 41
+    await feed().get('[role="button"]').trigger('click')
+    expect(link).toHaveBeenCalledWith({ kind: 'item', item })
+    await wrapper.setProps({ active: false })
+    report.blur()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(reads).toEqual(['parent', child.agent_id])
+    await wrapper.setProps({ active: true })
+    expect(document.activeElement).toBe(document.body)
+    expect(feed().element.scrollTop).toBe(41)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(reads).toEqual(['parent', child.agent_id, child.agent_id])
+    const back = wrapper
+      .findAll('button')
+      .find((button) => button.text() === i18n.global.t('transcript.parent'))
+    expect(back).toBeDefined()
+    await back?.trigger('click')
+    expect(feed().element.scrollTop).toBe(73)
+    expect(document.activeElement).toBe(trigger.element)
+    await wrapper.get(`[aria-label="${i18n.global.t('drawer.close')}"]`).trigger('click')
+    expect(close).toHaveBeenCalledOnce()
+  } finally {
+    wrapper.unmount()
+  }
+})

@@ -15,14 +15,14 @@ import { commitName } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 
-function identity(link: TranscriptLink) {
+export function linkIdentity(link: TranscriptLink) {
   let parts
   if (link.kind === 'item') parts = [link.item.reference, link.item.space_ref.data_scope_id]
   else if (link.kind === 'commit') parts = [link.commit.repository, link.commit.hash]
   else parts = [link.document.project, link.document.path, link.document.suffix]
   return JSON.stringify([link.kind, ...parts])
 }
-function nameOf(link: TranscriptLink) {
+export function linkLabel(link: TranscriptLink) {
   if (link.kind === 'item') return link.item.reference
   if (link.kind === 'document') return link.document.path
   return commitName(link.commit)
@@ -92,18 +92,18 @@ export function useTranscriptPanes() {
   }
 
   function open(link: TranscriptLink, from: HTMLElement | null) {
-    const destination = identity(link)
+    const destination = linkIdentity(link)
     const trigger = from?.closest('[data-transcript-active]') ? from : origin
     if (trigger) keepReadingPlace(trigger)
     origin = trigger
-    const known = tabs.value.find((row) => identity(row.link) === destination)
+    const known = tabs.value.find((row) => linkIdentity(row.link) === destination)
     if (known) {
       known.trigger = trigger
       select(known.key)
       return
     }
     const key = String(++serial)
-    const next = shallowReactive({ key, label: nameOf(link), link, pinned: false, trigger })
+    const next = shallowReactive({ key, label: linkLabel(link), link, pinned: false, trigger })
     if (!tabs.value.length) enter()
     const previous = tabs.value.filter((row) => {
       if (views.get(row.key)?.dirty) row.pinned = true
@@ -117,7 +117,7 @@ export function useTranscriptPanes() {
     const row = tabs.value.find((entry) => entry.key === key)
     if (!row) return
     row.link = link
-    row.label = nameOf(link)
+    row.label = linkLabel(link)
   }
 
   function remove(key: string) {

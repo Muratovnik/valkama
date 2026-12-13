@@ -66,6 +66,7 @@ const props = defineProps<{
   label: string
   trail: PlanningCardTrail
   embedded?: boolean
+  move?: { reference: string; state: string; taken: () => void }
 }>()
 
 /** The card, once its code is resident: before that it exposes nothing. */
@@ -97,7 +98,7 @@ function openFrom(reference: string, before?: () => void): boolean {
 
 const transitionRequest = shallowRef<{ reference: string; state: string } | null>(null)
 const requestedState = computed(() => {
-  const pending = transitionRequest.value
+  const pending = props.move ?? transitionRequest.value
   return pending?.reference === props.card?.reference ? pending?.state : null
 })
 watch(
@@ -118,7 +119,14 @@ function requestMove(move: { reference: string; state: string }) {
 }
 
 const dirty = computed(() => inspector.value?.dirty ?? false)
-defineExpose({ close, openFrom, dirty, requestMove })
+function takeMove() {
+  if (props.move) props.move.taken()
+  else transitionRequest.value = null
+}
+const pendingMove = computed(() =>
+  transitionRequest.value ? { ...transitionRequest.value, taken: takeMove } : undefined,
+)
+defineExpose({ close, openFrom, dirty, requestMove, pendingMove })
 </script>
 
 <template>
@@ -155,7 +163,7 @@ defineExpose({ close, openFrom, dirty, requestMove })
       :triage-focus="card.triageFocus"
       :transition-request="requestedState"
       @triage-next="card.onTriageNext"
-      @transition-request-taken="transitionRequest = null"
+      @transition-request-taken="takeMove"
       @back="trail.goBack"
       @changed="card.onChanged"
       @chain="card.onChain"

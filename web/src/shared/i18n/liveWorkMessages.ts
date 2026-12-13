@@ -7,7 +7,24 @@
  */
 export const liveWorkMessages = {
   en: {
+    workspace: {
+      tabs: 'Open tabs',
+      close: 'Close {label}',
+      split: 'Show {label} on the right',
+      swap: 'Swap panes',
+      join: 'Show one pane',
+      dirty: 'Unsaved changes',
+      width: 'Left pane width, {percent}%',
+      beside: 'Show on the right',
+      right: 'Right pane',
+    },
     liveWork: {
+      spaces: 'Spaces',
+      now: 'Now',
+      more: 'Show {count} more',
+      less: 'Show less',
+      noSessions: 'No conversations',
+      searchSessions: 'Find a conversation',
       title: 'Work',
       stale: 'Activity unavailable',
       turn: {
@@ -88,7 +105,24 @@ export const liveWorkMessages = {
     },
   },
   ru: {
+    workspace: {
+      tabs: 'Открытые вкладки',
+      close: 'Закрыть {label}',
+      split: 'Показать {label} справа',
+      swap: 'Поменять панели местами',
+      join: 'Показать одну панель',
+      dirty: 'Есть несохранённые изменения',
+      width: 'Ширина левой панели, {percent}%',
+      beside: 'Показать справа',
+      right: 'Правая панель',
+    },
     liveWork: {
+      spaces: 'Пространства',
+      now: 'Сейчас',
+      more: 'Ещё {count}',
+      less: 'Свернуть',
+      noSessions: 'Нет бесед',
+      searchSessions: 'Найти беседу',
       title: 'Работа',
       stale: 'Нет свежих данных',
       turn: {

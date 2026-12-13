@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
 import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
+import TranscriptInlineFrame from '@/features/session-open/TranscriptInlineFrame.vue'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
@@ -15,13 +16,20 @@ import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 const props = withDefaults(
-  defineProps<{ target: TranscriptTarget; active?: boolean; pane?: OverlayPaneNames | null }>(),
+  defineProps<{
+    target: TranscriptTarget
+    active?: boolean
+    inline?: boolean
+    pane?: OverlayPaneNames | null
+  }>(),
   {
     active: true,
   },
 )
 const emit = defineEmits<{ 'close': []; 'pane-close': []; 'pane-fit': [fit: PaneFit | null] }>()
 const { t } = useI18n()
+const frame = computed(() => (props.inline ? TranscriptInlineFrame : DialogFrame))
+const heading = computed(() => ({ title: t('transcript.title') }))
 const trail = shallowRef([props.target])
 const activePage = (index: number) => index === trail.value.length - 1
 const selected = computed(() => trail.value.at(-1) ?? props.target)
@@ -57,6 +65,7 @@ async function go(target: TranscriptTarget, trigger: HTMLElement) {
   triggers.push(trigger)
   trail.value = [...trail.value, target]
   await nextTick()
+  if (!props.active) return
   moveFocus(
     panel.value?.querySelector<HTMLElement>('[data-transcript-active="true"] [role="region"]'),
   )
@@ -66,20 +75,21 @@ async function back(index: number) {
   trail.value = trail.value.slice(0, index + 1)
   triggers.splice(index)
   await nextTick()
-  if (trigger?.isConnected) moveFocus(trigger, { preventScroll: true })
+  if (props.active && trigger?.isConnected) moveFocus(trigger, { preventScroll: true })
 }
 </script>
 <template>
-  <DialogFrame
+  <component
+    :is="frame"
     :open="true"
-    :title="t('transcript.title')"
+    v-bind="heading"
     :context="context"
     :close-label="t('drawer.close')"
     :pane="pane"
     :pane-room="DIALOG_ROOM_BESIDE_DOCUMENT"
     reader
     @pane-close="emit('pane-close')"
-    @pane-fit="(fit) => emit('pane-fit', fit)"
+    @pane-fit="(fit: PaneFit | null) => emit('pane-fit', fit)"
     @close="emit('close')"
   >
     <template #pane><slot name="pane" /></template>
@@ -109,6 +119,7 @@ async function back(index: number) {
     <div
       ref="panel"
       class="transcript-pages"
+      :class="{ 'dialog-pages': !inline }"
     >
       <TranscriptConversation
         v-for="(at, index) in trail"
@@ -132,7 +143,7 @@ async function back(index: number) {
         >{{ t('transcript.parent') }}</VButton
       >
     </template>
-  </DialogFrame>
+  </component>
 </template>
 <style scoped>
 .transcript-pages {
@@ -141,6 +152,9 @@ async function back(index: number) {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+}
+
+.dialog-pages {
   margin: calc(-1 * var(--space-dialog-inset));
 }
 </style>
