@@ -753,27 +753,28 @@ class Supervisor:
         thread = self._thread
         return thread is not None and thread.is_alive() and not self._stop.is_set()
 
-    def apply(self, on: bool) -> None:
-        """Never block a settings write on a network call in the retiring worker."""
+    def apply(self, on: bool, *, commit: Callable[[], None] | None = None) -> None:
+        """Publish a switch only once its worker and the setting are both ready."""
 
         with self._lock:
+            starting = on and self._thread is None
+            if starting:
+                self._stop = threading.Event()
+                thread = threading.Thread(target=self._run, name=THREAD_NAME, daemon=True)
+                thread.start()
+                self._thread = thread
+            if commit is not None:
+                try:
+                    commit()
+                except Exception:
+                    if starting:
+                        self._stop.set()
+                    raise
             if not on:
                 self._restart = False
                 self._stop.set()
-            elif self._thread is None:
-                self._start()
             elif self._stop.is_set():
                 self._restart = True
-
-    def _start(self) -> None:
-        """Start one worker under the lock, after its predecessor published its last status."""
-
-        self._stop = threading.Event()
-        thread = threading.Thread(
-            target=self._run, args=(self._stop,), name=THREAD_NAME, daemon=True
-        )
-        thread.start()
-        self._thread = thread
 
     def stop(self, wait: float = 5.0) -> None:
         """End the thread, waiting up to `wait` seconds for a pass under way."""
@@ -785,26 +786,41 @@ class Supervisor:
         if thread is not None:
             thread.join(wait)
 
-    def _run(self, stop: threading.Event) -> None:
-        try:
-            # Ports sharing one store also share the status file and request budget.
-            # Waiters never publish STOPPED, even when their listener shuts down.
-            while not stop.is_set():
-                try:
-                    with store_lock.listener_lease(self._path, role="quota-poll") as owner:
-                        if owner:
-                            self._poll(stop)
-                            return
-                except OSError as error:
-                    self._report(f"cannot supervise quota poll: {type(error).__name__}")
-                    return
-                stop.wait(2)
-        finally:
-            with self._lock:
-                self._thread = None
-                if self._restart:
+    def _run(self) -> None:
+        # The first lock acquisition waits for the enabling transaction. A failed
+        # commit must not acquire the lease, write status or issue a request.
+        with self._lock:
+            stop = self._stop
+        while True:
+            try:
+                self._serve(stop)
+            except Exception:
+                with self._lock:
+                    self._thread = None
                     self._restart = False
-                    self._start()
+                raise
+            with self._lock:
+                if not self._restart:
+                    self._thread = None
+                    return
+                # Reuse this worker after its last status. Starting another one
+                # here could fail after the owner already saw a successful save.
+                self._restart = False
+                self._stop = stop = threading.Event()
+
+    def _serve(self, stop: threading.Event) -> None:
+        # Ports sharing one store also share the status file and request budget.
+        # Waiters never publish STOPPED, even when their listener shuts down.
+        while not stop.is_set():
+            try:
+                with store_lock.listener_lease(self._path, role="quota-poll") as owner:
+                    if owner:
+                        self._poll(stop)
+                        return
+            except OSError as error:
+                self._report(f"cannot supervise quota poll: {type(error).__name__}")
+                return
+            stop.wait(2)
 
     def _active_since(self, conn: sqlite3.Connection, stop: threading.Event) -> str | None:
         if stop.is_set():
@@ -865,12 +881,14 @@ class Supervisor:
 SUPERVISOR: Supervisor | None = None
 
 
-def apply_setting(on: bool) -> None:
-    """Tell this process's poll what the owner just set; nothing where none is supervised."""
+def apply_setting(on: bool, *, commit: Callable[[], None]) -> None:
+    """Commit the pending switch in order with this listener's worker changes."""
 
     supervisor = SUPERVISOR
-    if supervisor is not None:
-        supervisor.apply(on)
+    if supervisor is None:
+        commit()
+    else:
+        supervisor.apply(on, commit=commit)
 
 
 __all__ = [

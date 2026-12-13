@@ -70,6 +70,14 @@ def read_with_revision(conn: sqlite3.Connection) -> tuple[Settings, str | None]:
 def write(conn: sqlite3.Connection, payload: object) -> Settings:
     """Validate and store the settings, commit, and answer what was stored."""
 
+    settings = stage(conn, payload)
+    conn.commit()
+    return settings
+
+
+def stage(conn: sqlite3.Connection, payload: object) -> Settings:
+    """Stage a change on a transactional connection for the listener to commit."""
+
     settings = validate(payload)
     conn.execute(
         "INSERT INTO quota_settings(key,record_json,updated_at) VALUES(?,?,?)"
@@ -82,7 +90,6 @@ def write(conn: sqlite3.Connection, payload: object) -> Settings:
             datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         ),
     )
-    conn.commit()
     return settings
 
 
@@ -92,6 +99,7 @@ __all__ = [
     "SettingsError",
     "read",
     "read_with_revision",
+    "stage",
     "validate",
     "write",
 ]

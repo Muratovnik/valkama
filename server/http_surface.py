@@ -302,8 +302,8 @@ class _Commit(enum.Enum):
         neither commits nor rolls back.
     ``DOMAIN_ROLLED_BACK_HERE``
         The domain commits its own writes, but a failure the surface sees is
-        rolled back here too, because an Executions writer commits part way
-        through a multi-step write.
+        rolled back here too. Executions can commit part way through a write
+        and quota settings stage a change until their worker is ready.
 
     A new write boundary should choose ``DOMAIN``: the module that knows what a
     write means is the one that can say when it is complete.
@@ -702,6 +702,14 @@ def _quota_settings_read(call: _Call) -> _Answer | None:
 _QUOTA_CHANGE = threading.Lock()
 
 
+def _stop_quota_poll(supervisor: quota_poll.Supervisor) -> None:
+    # A handler that already saw this supervisor must not start it after stop.
+    with _QUOTA_CHANGE:
+        if quota_poll.SUPERVISOR is supervisor:
+            quota_poll.SUPERVISOR = None
+    supervisor.stop()
+
+
 def _quota_settings_write(call: _Call) -> _Answer | None:
     with _QUOTA_CHANGE:
         conn = call.store()
@@ -712,8 +720,8 @@ def _quota_settings_write(call: _Call) -> _Answer | None:
                     "message": "The store changed. Restart the listener before changing polling.",
                 }
             }
-        settings = quota_settings.write(conn, call.payload)
-        quota_poll.apply_setting(settings["poll"])
+        settings = quota_settings.stage(conn, call.payload)
+        quota_poll.apply_setting(settings["poll"], commit=conn.commit)
     return 200, dict(settings)
 
 
@@ -986,7 +994,7 @@ _PUT_BOUNDARIES: tuple[_Boundary, ...] = (
         exact=frozenset({"/api/quota/settings"}),
         handler=_quota_settings_write,
         errors=_quota_settings_error,
-        commit=_Commit.DOMAIN,
+        commit=_Commit.DOMAIN_ROLLED_BACK_HERE,
     ),
     _Boundary(
         exact=frozenset({_ACCOUNT_NAMES}),
@@ -2019,9 +2027,8 @@ def serve_main(
         poll = quota_poll.Supervisor(
             runner_path, _report, open_store=lambda: _quota_poll_store(runner_path)
         )
-        cleanup.callback(poll.stop)
+        cleanup.callback(_stop_quota_poll, poll)
         quota_poll.SUPERVISOR = poll
-        cleanup.callback(setattr, quota_poll, "SUPERVISOR", None)
         poll.apply(poll_on)
         threading.Thread(
             target=watchers.WATCHERS.run,

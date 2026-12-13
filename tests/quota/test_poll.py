@@ -864,6 +864,22 @@ class InterruptedPollTests(_Profile):
 
 
 class SwitchingTests(_Listener):
+    def test_worker_start_failure_leaves_polling_off_and_a_retry_still_works(self) -> None:
+        start = threading.Thread.start
+
+        def fail_poll(thread: threading.Thread) -> None:
+            if thread.name == poll.THREAD_NAME:
+                raise RuntimeError("cannot create thread")
+            start(thread)
+
+        with mock.patch.object(threading.Thread, "start", fail_poll):
+            self.assertEqual(500, self.call("PUT", {"poll": True})[0])
+        self.assertEqual((200, {"poll": False}), self.call("GET"))
+        self.assertFalse(self.supervisor.running)
+        self.assertEqual([], self.transport.paths())
+        self.assertEqual((200, {"poll": True}), self.call("PUT", {"poll": True}))
+        self.assertTrue(self.transport.asked_event.wait(5))
+
     def test_switching_on_starts_the_poll_in_the_running_listener_and_off_stops_it(self) -> None:
         self.assertEqual((200, {"poll": False}), self.call("GET"))
         self.assertFalse(self.supervisor.running)
@@ -969,12 +985,59 @@ class SwitchingTests(_Listener):
             self.assertEqual([False], overlap)
             self.assertTrue(self.supervisor.running)
 
+    def test_failed_commit_releases_the_worker_without_touching_the_store(self) -> None:
+        def fail() -> None:
+            raise sqlite3.OperationalError("commit failed")
+
+        with mock.patch.object(poll.store_lock, "listener_lease") as lease:
+            with self.assertRaises(sqlite3.OperationalError):
+                self.supervisor.apply(True, commit=fail)
+            self.supervisor.stop()
+            lease.assert_not_called()
+        self.assertFalse(self.supervisor.running)
+        self.assertEqual([], self.transport.paths())
+        self.assertIsNone(poll.read_status(self.path))
+
+    def test_shutdown_waits_for_a_settings_writer_before_stopping_the_worker(self) -> None:
+        from server import http_surface
+
+        applying = threading.Event()
+        release = threading.Event()
+        stopped = threading.Event()
+        apply = self.supervisor.apply
+
+        def paused(on: bool, *, commit: Callable[[], None]) -> None:
+            applying.set()
+            release.wait(5)
+            apply(on, commit=commit)
+
+        def shutdown() -> None:
+            http_surface._stop_quota_poll(self.supervisor)
+            stopped.set()
+
+        with (
+            mock.patch.object(self.supervisor, "apply", paused),
+            ThreadPoolExecutor(2) as requests,
+        ):
+            try:
+                write = requests.submit(self.call, "PUT", {"poll": True})
+                self.assertTrue(applying.wait(4))
+                stop = requests.submit(shutdown)
+                self.assertFalse(stopped.wait(0.25))
+            finally:
+                release.set()
+            self.assertEqual((200, {"poll": True}), write.result(5))
+            stop.result(5)
+        self.assertIsNone(poll.SUPERVISOR)
+        self.assertFalse(self.supervisor.running)
+
     def test_overlapping_writes_apply_in_commit_order(self) -> None:
         first_saved = threading.Event()
         second_applied = threading.Event()
         applied: list[bool] = []
 
-        def apply(on: bool) -> None:
+        def apply(on: bool, *, commit: Callable[[], None]) -> None:
+            commit()
             if on:
                 first_saved.set()
                 second_applied.wait(1)
