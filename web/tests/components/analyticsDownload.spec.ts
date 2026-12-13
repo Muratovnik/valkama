@@ -169,26 +169,61 @@ describe('the breakdown as a file', () => {
     )
   })
 
-  it('cannot download an earlier split after the requested period changes and its split fails', async () => {
+  it('withdraws old pairs on failure and restores the new period on retry, including its file', async () => {
+    let stretches = WORLD
+    const october: TimedStretch[] = [
+      {
+        at: new Date(2026, 9, 21, 10),
+        group: { work_item: task(17, 'October task'), project: value('fresh-project') },
+        spend: { seconds: 10800, tokens: 900 },
+      },
+    ]
     let refuseSplit = false
     stubAnalyticsReads((query) =>
       refuseSplit && query.get('group_by') === 'work_item,project'
         ? { status: 500 }
-        : serveUsage(WORLD, query),
+        : serveUsage(stretches, query),
     )
-    const { names } = catchDownloads()
+    const { files, names } = catchDownloads()
     const selected = { by: 'work_item', across: 'project' }
     const page = await mountAnalytics({ routeState: selected })
+    const table = () => page.get('.spending-table')
+    const bars = () => page.get('.spending-bars')
+    const time = () => page.get('.tile-figure[data-measure="time"]').text().replaceAll(/\s/gu, ' ')
+    expect(time()).toBe('1 h')
+    expect(table().text()).toContain('sample')
+    expect(bars().text()).toContain('sample')
     expect(button(page).attributes('disabled')).toBeUndefined()
     await button(page).trigger('click')
     expect(names).toEqual(['agent-usage-2026-11-09-to-2026-11-11-by-work_item-and-project.csv'])
+    expect(await files[0]?.text()).toContain('project,sample,')
 
+    // Both the summary and the split read the same new snapshot. Only the split fails.
+    stretches = october
     refuseSplit = true
     await page.setProps({ routeState: { ...selected, period: 'weeks4' } })
     await flushPromises()
+    expect(time()).toBe('3 h')
+    expect(table().get('[role="alert"]').isVisible()).toBe(true)
+    expect(table().text()).not.toContain('sample')
+    expect(bars().text()).not.toContain('sample')
     const download = button(page)
     expect(download.attributes('disabled')).toBeDefined()
     await download.trigger('click')
     expect(names).toHaveLength(1)
+
+    refuseSplit = false
+    await table().get('.spending-table-waiting button').trigger('click')
+    await flushPromises()
+    expect(table().find('[role="alert"]').exists()).toBe(false)
+    expect(table().text()).toContain('fresh-project')
+    expect(bars().text()).toContain('fresh-project')
+    expect(button(page).attributes('disabled')).toBeUndefined()
+    await button(page).trigger('click')
+    expect(names[1]).toBe('agent-usage-2026-10-15-to-2026-11-11-by-work_item-and-project.csv')
+    expect(files).toHaveLength(2)
+    const csv = await files[1]?.text()
+    expect(csv).toContain('MAIN-17,October task,category,project,fresh-project,')
+    expect(csv).not.toContain('project,sample,')
   })
 })

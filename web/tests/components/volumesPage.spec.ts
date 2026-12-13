@@ -122,7 +122,16 @@ describe('the Volumes page’s goals', () => {
 
   it('carries the displayed bounds into a custom period and names the recent pace separately', async () => {
     vi.useFakeTimers({ now: new Date(2030, 2, 6, 15), toFake: ['Date'] })
-    const double = volumesDouble(() => volumesAnswer({ categories: { ready: 4 } }))
+    const answer = volumesAnswer({ categories: { ready: 4 } })
+    // Monday through Wednesday are part of the last seven days. The rest of
+    // those seven added two more tasks and closed one more.
+    answer.volumes.period.to = '2030-03-07T00:00:00+03:00'
+    answer.volumes.flow.days = [
+      { day: '2030-03-04', created: 1, closed: 0, decisions: 1, commits: 0 },
+      { day: '2030-03-06', created: 0, closed: 2, decisions: 0, commits: 3 },
+    ]
+    answer.volumes.flow.totals = { created: 1, closed: 2, decisions: 1, commits: 3 }
+    const double = volumesDouble(() => answer)
     const page = mountPage(double)
     await flushPromises()
     const [week] = double.asked
@@ -136,9 +145,11 @@ describe('the Volumes page’s goals', () => {
 
     const flow = page.get('[aria-label="Flow"]')
     expect(flow.findAll('h3').map((heading) => heading.text())).toEqual([
-      expect.stringMatching(/^Selected period · .*4.*10.*2030$/u),
+      expect.stringMatching(/^Selected period · .*4.*6.*2030$/u),
       'Recent pace up to today',
     ])
+    expect(flow.get('[data-measure="created"] dd').text()).toBe('1')
+    expect(flow.get('[data-measure="closed"] dd').text()).toBe('2')
     expect(flow.get('[data-region="pace"]').text()).toContain(
       'Last 7\u{A0}days: +3 tasks added, −3 tasks closed',
     )

@@ -212,7 +212,9 @@ for (const width of [1440, 1024] as const)
         await page.keyboard.press('Tab')
         await page.keyboard.press('Shift+Tab')
         await expect(stop).toBeFocused()
-        expect(sent).toHaveLength(1)
+        expect(sent).toEqual([
+          { work_item: 'MAIN-264', execution_id: 'exec-0f1e2d3c4b5a69788796a5b4c3d2e1f0' },
+        ])
       })
 
       test('a report made the outcome with Enter has the focus back once refused', async ({

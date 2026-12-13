@@ -2,6 +2,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { shot } from './boardPage.ts'
+import { expectExpandedMeasurement } from './conversationReading.ts'
 import { settledBox } from './editorPage.ts'
 import { openCard, openedLinks } from './openSessionPage.ts'
 import { workItemRef } from './planningFixtures.ts'
@@ -41,6 +42,9 @@ const conversations = [
     user: 'Last user message',
     error: 'Last tool error',
     assistant: 'Last assistant message',
+    speaker: 'Assistant',
+    expand: 'Show all',
+    collapse: 'Show less',
     back: 'Back to reading position',
   },
   {
@@ -60,6 +64,9 @@ const conversations = [
     user: 'Последнее сообщение пользователя',
     error: 'Последняя ошибка инструмента',
     assistant: 'Последний ответ ассистента',
+    speaker: 'Ассистент',
+    expand: 'Показать полностью',
+    collapse: 'Свернуть',
     back: 'Вернуться к месту чтения',
   },
 ]
@@ -118,15 +125,33 @@ for (const setup of conversations.flatMap((labels) =>
 for (const setup of conversations) {
   const width = setup.locale === 'ru' ? 390 : 1280
 
-  test(`jump to a loaded message or failed tool and back across a prepend at ${width}`, async ({
-    page,
-  }, info) => {
+  const openTranscript = async (page: Page) => {
     await openCard(page, { ...setup, width })
     await page.setViewportSize({ width, height: width === 390 ? 844 : 720 })
     const calls = await transcriptFixture(page, true)
     await page.getByRole('tab', { name: setup.agents }).click()
     await page.locator('.drawer .agents').getByRole('button', { name: setup.read }).first().click()
-    const panel = page.getByRole('dialog', { name: setup.panel })
+    return { calls, panel: page.getByRole('dialog', { name: setup.panel }) }
+  }
+
+  test(`keeps the assistant's table and exact command readable after expansion at ${width}`, async ({
+    page,
+  }, info) => {
+    const { panel } = await openTranscript(page)
+    const answer = panel.getByRole('listitem').filter({ hasText: 'Long example.' })
+    await expect(answer.getByText(setup.speaker, { exact: true })).toBeVisible()
+    const more = answer.getByRole('button', { name: setup.expand, exact: true })
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await more.click()
+    await expectExpandedMeasurement(answer, panel, info, `reading-assistant-${width}.png`)
+    await answer.getByRole('button', { name: setup.collapse, exact: true }).click()
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test(`jump to a loaded message or failed tool and back across a prepend at ${width}`, async ({
+    page,
+  }, info) => {
+    const { calls, panel } = await openTranscript(page)
     const trigger = panel.getByRole('button', { name: setup.navigate })
     const item = (name: string) => page.getByRole('menuitem', { name, exact: true })
     const row = (text: string) => panel.getByRole('listitem').filter({ hasText: text })
@@ -154,7 +179,12 @@ for (const setup of conversations) {
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     await trigger.click()
     await item(setup.assistant).click()
-    await expect(row('Fictional message 26')).toBeFocused()
+    const answer = row('Fictional message 26')
+    await expect(answer).toBeFocused()
+    await expectReadable(answer.getByText(setup.speaker, { exact: true }))
+    const timestamp = answer.getByRole('time')
+    await expect(timestamp).toHaveAttribute('datetime', '2026-07-14T08:30:01Z')
+    await expectReadable(timestamp)
     await tail.click()
     await expect(panel.getByText('Fictional child response')).toBeVisible()
     await trigger.click()
