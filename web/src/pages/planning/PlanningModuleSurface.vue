@@ -98,6 +98,7 @@ const props = defineProps<{
   stateBytes: number
   /** An address asked the open card to go to its waiting question. */
   questionAsked?: boolean
+  suspended?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -274,7 +275,6 @@ watch(
 )
 
 const { openRecord, parent } = useOpenCardModel(model, open)
-/** The card on show, in the panel every host of a card shares. */
 const panel = useTemplateRef<InstanceType<typeof PlanningCardPanel>>('panel')
 /** The workspace owns the filter; the card's label chips reach it here. */
 const workspace = useTemplateRef<InstanceType<typeof PlanningWorkspace>>('workspace')
@@ -297,16 +297,31 @@ const filterFromCard = (token: WorkFilterToken) => workspace.value?.toggleFilter
 
 const selectedId = computed(() => openRecord.value?.work_item_id ?? null)
 
-/** What the open card is read and written with here, from the space the board holds. */
+/** A detached card still belongs to the board that supplies its workflow and actions. */
+function forCard(reference: string) {
+  return {
+    model: model.value,
+    move: panel.value?.pendingMove,
+    inputs: {
+      refreshToken: cardVersion.value,
+      agentsToken: agentsVersion.value,
+      neighbours: workspace.value?.neighbours(reference),
+      triageQueue: writable.value ? workspace.value?.triageQueue : null,
+      triageFocus: reference === triageFocus.value,
+      onTriageNext: nextTriage,
+      onChanged: loadPlanning,
+    },
+  }
+}
+
 const shownCard = computed((): PlanningCardProps | null =>
   open.value && boundSpaceResourceRef.value
     ? {
+        ...forCard(open.value).inputs,
         reference: open.value,
         historyEvent: historyEventId(props.route.state?.history_event, open.value),
         resourceRef: boundSpaceResourceRef.value,
         projectId: workspaceProject.value,
-        refreshToken: cardVersion.value,
-        agentsToken: agentsVersion.value,
         workflow: model.value?.workflow ?? null,
         spaceReading: reading.value,
         writable: writable.value,
@@ -314,12 +329,7 @@ const shownCard = computed((): PlanningCardProps | null =>
         ownChain: ownChain.value,
         kind: openRecord.value?.kind,
         timing: openRecord.value?.timing,
-        neighbours: workspace.value?.neighbours(open.value),
         questionAsked: props.questionAsked,
-        onChanged: loadPlanning,
-        triageQueue: writable.value ? workspace.value?.triageQueue : null,
-        triageFocus: open.value === triageFocus.value,
-        onTriageNext: nextTriage,
         onChain: showChain,
         onFilter: filterFromCard,
         onQuestionTaken: () => emit('question-taken'),
@@ -337,22 +347,16 @@ const spaceRead = computed(() => {
   const read = resource.value
   return read.key === planningKey.value || (read.status === 'error' && read.pendingKey === null)
 })
-/**
- * The space and, where the scope narrows, its project: what the views show of it. Nothing
- * is read before the spaces are: the list says whether the space is there at all, and a read
- * started before it was read the space again once it came. A space this workstation does
- * not list is neither read nor streamed: it can never answer.
- */
+// Only a space the context lists can be read or streamed.
 const streamTarget = computed(() => {
   const space = boundSpace.value
   if (space === undefined || props.context === null || missingSpace.value !== null) return null
   return projectId.value === undefined ? { ...space } : { project: projectId.value, ...space }
 })
-/**
- * The space's stream counts as connecting while it waits for the read, so the shell
- * opens no stream of its own for the live-work frame in the meantime.
- */
-const openStreamTarget = computed(() => (spaceRead.value ? streamTarget.value : null))
+// A hidden board keeps its model and resumes from that revision when shown.
+const openStreamTarget = computed(() =>
+  !props.suspended && spaceRead.value ? streamTarget.value : null,
+)
 const { connection: liveConnection, reconnect } = usePlanningSubscription(
   openStreamTarget,
   (next, returning) => {
@@ -373,8 +377,8 @@ const { connection: liveConnection, reconnect } = usePlanningSubscription(
   () => model.value?.revision,
 )
 watch(
-  [liveConnection, streamTarget],
-  ([state, target]) => emit('connection', target === null ? null : state),
+  [liveConnection, streamTarget, () => !props.suspended],
+  ([state, target, visible]) => emit('connection', !target || visible === false ? null : state),
   { immediate: true },
 )
 
@@ -416,17 +420,7 @@ async function loadPlanning() {
   }
 }
 
-/**
- * What a read of this space depends on, as one value that can be compared.
- *
- * A string, not an array. A watcher whose getter returns a fresh array compares
- * two different references every time, so it fires on any dependency touch
- * rather than on a change — which re-read the whole space on every item opened
- * and cleared the trail with it, so Back was never offered.
- *
- * The open item is deliberately not in here: it changes the route and not what
- * the space would answer.
- */
+// Opening a card leaves the space's read key unchanged.
 const readKey = computed(() =>
   JSON.stringify([props.scope, boundSpace.value, props.context?.spaces]),
 )
@@ -533,7 +527,7 @@ function openComposer() {
   return true
 }
 
-defineExpose({ openComposer, refresh, selectedId, writable })
+defineExpose({ forCard, openComposer, refresh, selectedId, writable })
 </script>
 
 <template>

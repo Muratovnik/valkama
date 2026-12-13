@@ -11,17 +11,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 
-import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
+import { planningSpaceRoute, planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
-import { busyFrame, liveFrame, liveSession } from '../support/liveFrame.ts'
+import { busyFrame, liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
 
 const SCOPE = '123e4567-e89b-42d3-a456-426614174000'
 
 function target(place: { key: string; reference: string | null }) {
-  if (place.reference === null) return null
+  if (place.reference === null)
+    return planningSpaceRoute({ data_scope_id: SCOPE, space_key: place.key })
   return planningTargetRoute({
     space_ref: { data_scope_id: SCOPE, space_key: place.key },
     reference: place.reference,
@@ -62,7 +63,102 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('spaces and conversations', () => {
+  it('opens the board separately from its fold and finds a session by either task', async () => {
+    const { executor } = liveSession('chat-1')
+    useLiveWorkStore().accept(
+      liveFrame([
+        liveSpace('MAIN', [
+          liveRow('MAIN-1', { executor, title: 'Release notes', state: 'held', pinned: true }),
+          liveRow('MAIN-2', { executor, title: 'Build preview', state: 'working' }),
+        ]),
+      ]),
+    )
+    const wrapper = mountRail('live')
+    const rows = () => wrapper.findAll('[data-nav-session]')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0].text()).toBe('Build preview')
+    expect(rows()[0].attributes('aria-description')).toContain('Pinned')
+    const fold = wrapper.get('[data-nav-space="MAIN"] header button')
+    await fold.trigger('click')
+    expect(rows()[0].isVisible()).toBe(false)
+    expect(wrapper.emitted('go')).toBeUndefined()
+    await wrapper.get('[data-nav-space="MAIN"] header a').trigger('click')
+    expect(wrapper.emitted('go')).toEqual([
+      [
+        {
+          module_id: 'planning',
+          scope: { kind: 'space', space_ref: { data_scope_id: SCOPE, space_key: 'MAIN' } },
+        },
+      ],
+    ])
+    const search = wrapper.get('input[type="search"]')
+    await search.setValue('Release')
+    expect(rows()[0].isVisible()).toBe(true)
+    await rows()[0].trigger('click')
+    expect(wrapper.emitted('open-session')).toEqual([
+      [{ session_id: 'chat-1', client: 'claude' }, 'Build preview'],
+    ])
+    await wrapper.setProps({ activeSession: 'chat-1' })
+    expect(rows()[0].attributes('aria-current')).toBe('page')
+    await search.setValue('')
+    expect(fold.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('keeps an empty board reachable and clears stale activity on disconnect', async () => {
+    const store = useLiveWorkStore()
+    const frame = liveFrame([liveSpace('EMPTY', [])], [liveSession('free', { state: 'working' })])
+    store.accept(frame)
+    const wrapper = mountRail('live')
+    const empty = wrapper.get('[data-nav-space="EMPTY"]')
+    expect(empty.text()).toContain('No conversations')
+    expect(empty.get('header a').text()).toBe('EMPTY space')
+    const activity = () => wrapper.get('[data-nav-session="free"]').attributes('aria-description')
+    expect(activity()).toBe('working')
+    store.disconnect()
+    await flushPromises()
+    expect(activity()).toBe('Activity unavailable')
+    store.accept(frame)
+    await flushPromises()
+    expect(activity()).toBe('working')
+    wrapper.unmount()
+  })
+
+  it('finds conversations beyond the preview and switches to the full work queue', async () => {
+    const sessions = Array.from({ length: 7 }, (_, i) =>
+      liveSession(`chat-${i}`, { title: `Topic ${i}` }),
+    )
+    useLiveWorkStore().accept(liveFrame([liveSpace('MAIN', [], { sessions })]))
+    const wrapper = mountRail('live')
+    const rows = () => wrapper.findAll('[data-nav-session]')
+    expect(rows()).toHaveLength(5)
+    const more = wrapper.get('.conversation-more')
+    await more.trigger('click')
+    expect(rows()).toHaveLength(7)
+    await more.trigger('click')
+    const search = wrapper.get('input[type="search"]')
+    await search.setValue('topic 6')
+    expect(rows().map((row) => row.text())).toEqual(['Topic 6'])
+    await search.setValue('missing')
+    expect(wrapper.text()).toContain('No matches')
+    await search.setValue('')
+    expect(rows()).toHaveLength(5)
+    const modes = wrapper.findAll('[role="radio"]')
+    expect(modes.map((mode) => mode.text())).toEqual(['Spaces', 'Now'])
+    await modes[1].trigger('click')
+    expect(wrapper.get('.nav-work-list').text()).toContain('Topic 6')
+    await modes[0].trigger('click')
+    expect(rows()).toHaveLength(5)
+    wrapper.unmount()
+  })
+})
+
 describe('destinations and the separate live queue', () => {
+  beforeEach(() => {
+    localStorage.setItem('valkama-nav-view', 'now')
+  })
+
   it('keeps destinations above the queue before and after the first frame', async () => {
     const wrapper = mountRail('connecting')
     expect(modulesBeforeQueue(wrapper)).toBeTruthy()

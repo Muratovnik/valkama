@@ -34,6 +34,7 @@ const props = defineProps<{
   scope: OperatingScope
   /** The active manifest's bound on the route state a module writes. */
   stateBytes: number
+  suspended?: boolean
 }>()
 const emit = defineEmits<{
   'connection': [state: 'connecting' | 'live' | 'reconnecting' | null]
@@ -131,12 +132,14 @@ const mcpReadable = computed(
     Boolean(props.context?.primary.data_scope_id) &&
     (!scopeSpace.value || scopeSpace.value.data_scope_id === props.context?.primary.data_scope_id),
 )
-defineExpose({ createPlace, openCardId, openComposer, refresh })
+const forCard = (reference: string) => planningSurface.value?.forCard(reference)
+defineExpose({ forCard, createPlace, openCardId, openComposer, refresh })
 </script>
 <template>
   <PlanningModuleSurface
     v-if="activeModule === 'planning'"
     ref="planningSurface"
+    :suspended="suspended"
     :scope="scope"
     :route="route"
     :context="context"

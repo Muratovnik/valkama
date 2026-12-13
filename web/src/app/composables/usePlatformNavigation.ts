@@ -270,11 +270,9 @@ export function usePlatformNavigation(
    * A module's place in another scope, with what the module says goes along when the
    * operator is already in it. It starts fresh otherwise: the state is the module's own.
    */
-  function inScope(moduleId: ModuleId, scope: OperatingScope): PlatformRoute {
+  function inScope(moduleId: ModuleId, scope: OperatingScope, source = route.value): PlatformRoute {
     const carried =
-      route.value.module_id === moduleId
-        ? STATE_ACROSS_SCOPES.get(moduleId)?.(route.value.state)
-        : undefined
+      source.module_id === moduleId ? STATE_ACROSS_SCOPES.get(moduleId)?.(source.state) : undefined
     return carried && Object.keys(carried).length
       ? { module_id: moduleId, scope, state: carried }
       : { module_id: moduleId, scope }
@@ -374,6 +372,7 @@ export function usePlatformNavigation(
     documentPage,
     entryRestorePending,
     goHome,
+    inScope,
     openSpace,
     operatingScope,
     pendingSession,

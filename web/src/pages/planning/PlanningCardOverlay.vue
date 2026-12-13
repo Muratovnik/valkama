@@ -28,8 +28,10 @@ import { withBranch, withChain } from '@/pages/planning/composables/usePlanningC
 import { usePlanningReferenceLinks } from '@/pages/planning/composables/usePlanningReferenceLinks.ts'
 import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
 import type { PlanningCardProps } from '@/pages/planning/PlanningCardPanel.vue'
+import type PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 
 import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
+import { provideRetainedCard } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import type { InspectorSection } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
 
 import {
@@ -62,6 +64,7 @@ const props = defineProps<{
   entity: EntityRef | undefined
   primaryWriteScopeId: string | null
   scope: OperatingScope
+  board?: ReturnType<InstanceType<typeof PlanningModuleSurface>['forCard']>
   embedded?: boolean
   /** The item reference and event id named by the page's address. */
   historySelection?: string | number | boolean
@@ -69,6 +72,8 @@ const props = defineProps<{
   opensOn?: InspectorSection | null
   /** An address asked the open card to go to its waiting question. */
   questionAsked?: boolean
+  retained?: boolean
+  suspended?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -82,6 +87,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+if (props.retained) provideRetainedCard()
 
 /**
  * The card the entity names, and the project its Memory is asked in: the page's own where the
@@ -123,7 +129,8 @@ const writable = computed(() =>
 )
 
 /** The card's space, read once per space it opens in and again after the card changed it. */
-const model = shallowRef<PlanningReadModel | null>(null)
+const snapshot = shallowRef<PlanningReadModel | null>(null)
+const model = computed(() => (props.board ? props.board.model : snapshot.value))
 const reading = ref(false)
 const spaceKey = computed(() => (bound.value ? JSON.stringify(bound.value.item.space_ref) : ''))
 let generation = 0
@@ -132,7 +139,7 @@ async function readSpace() {
   const asked = generation
   const target = bound.value
   if (!target) {
-    model.value = null
+    snapshot.value = null
     reading.value = false
     return
   }
@@ -140,11 +147,11 @@ async function readSpace() {
   try {
     const next = await fetchPlanning(target.item.space_ref)
     if (asked !== generation) return
-    model.value = next.planning_space ? next : null
+    snapshot.value = next.planning_space ? next : null
     if (!next.planning_space) emit('notice', t('workItem.noSpace'))
   } catch (error) {
     if (asked !== generation) return
-    model.value = null
+    snapshot.value = null
     emit('notice', spaceUnread(error))
   } finally {
     if (asked === generation) reading.value = false
@@ -157,10 +164,13 @@ function spaceUnread(error: unknown): string {
   return t(message.key, message.params ?? {})
 }
 watch(
-  spaceKey,
-  () => {
-    model.value = null
-    void readSpace()
+  [spaceKey, () => Boolean(props.board), () => !props.suspended] as const,
+  ([key, owned, visible], [oldKey]) => {
+    if (key !== oldKey || owned) snapshot.value = null
+    if (owned) {
+      generation += 1
+      reading.value = false
+    } else if (visible !== false) void readSpace()
   },
   { immediate: true },
 )
@@ -176,7 +186,9 @@ function show(reference: string | null) {
       : planningWorkItemEntity({ space_ref: at, reference }),
   )
 }
-const trail = usePlanningCardTrail({ open: () => open.value, show })
+// A retained editor opens a separate tab. Its own history must not point back
+// to itself when the reader returns to it.
+const trail = usePlanningCardTrail({ open: () => (props.retained ? null : open.value), show })
 // Closed from outside the card, by Back or by another module: the walk ends with it.
 watch(open, (reference) => {
   if (reference === null) trail.reset()
@@ -231,6 +243,7 @@ const shownCard = computed((): PlanningCardProps | null =>
         opensOn: historyEvent.value ? 'activity' : (props.opensOn ?? null),
         historyEvent: historyEvent.value,
         onChanged: readSpace,
+        ...props.board?.inputs,
         onChain: showChain,
         onFilter: filterFromCard,
         onQuestionTaken: () => emit('question-taken'),
@@ -247,6 +260,7 @@ defineExpose({ selectedId, dirty, close })
   <PlanningCardPanel
     ref="panel"
     :embedded="embedded"
+    :move="board?.move"
     :identity="identity"
     :label="openRecord?.title || open || ''"
     :trail="trail"

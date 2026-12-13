@@ -19,6 +19,7 @@ import {
   Activity,
   ArrowDown,
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   ArrowUp,
   Asterisk,
@@ -45,6 +46,7 @@ import {
   Clock,
   Code,
   CodeXml,
+  Columns2,
   Copy,
   CornerDownRight,
   createLucideIcon,
@@ -69,6 +71,7 @@ import {
   Minus,
   Monitor,
   Network,
+  PanelRightClose,
   PanelRightOpen,
   Pause,
   Pin,
@@ -160,6 +163,9 @@ const ICONS: Record<string, Component> = {
   // A goal's card, opened beside the board, and its chain drawn on the board: a lane
   // heading's two actions.
   'card': PanelRightOpen,
+  'split': Columns2,
+  'swap': ArrowLeftRight,
+  'join': PanelRightClose,
   'chain': Network,
   'check': Check,
   // Claude keeps a neutral glyph of its own rather than the unknown circle: a session row that

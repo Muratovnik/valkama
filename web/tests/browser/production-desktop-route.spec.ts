@@ -36,7 +36,9 @@ async function openInDesktop(page: Page, reference: string) {
   })
   await installBackend(page)
   await page.goto(cardRoute(reference))
-  const drawer = page.getByRole('dialog').filter({ has: page.locator('.head-reference') })
+  const drawer = page
+    .locator('[data-workspace-card]:visible')
+    .filter({ has: page.locator('.head-reference') })
   await expect(drawer.locator('.head-reference')).toHaveText(reference)
   await page.evaluate(() => {
     ;(window as unknown as { sameDocument: boolean }).sameDocument = true
@@ -127,24 +129,28 @@ test('a route handed over with no draft opens the card without reloading the pag
   expect(app.documents).toHaveLength(1)
 })
 
-test('a route handed over asks before a draft goes, and keeping it stays on the card', async ({
+test('a route handed over opens a second tab without discarding the draft in the first', async ({
   page,
 }) => {
   const app = await openInDesktop(page, workItemRef.reference)
   const here = page.url()
-  const strip = app.drawer.locator('.confirm-strip')
   const comment = app.drawer.getByRole('textbox', { name: 'Comment', exact: true })
   await comment.fill('Half a thought')
-
   await app.handOver(cardRoute(blockedWorkItem.reference))
+  await expect(page).toHaveURL(cardRoute(blockedWorkItem.reference))
+  await expect(app.drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
+  await expect(page.locator('.confirm-strip')).toHaveCount(0)
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  await tabs.getByRole('tab', { name: new RegExp(workItemRef.reference) }).click()
+  await expect(page).toHaveURL(here)
+  await expect(comment).toHaveValue('Half a thought')
+  await page.getByRole('button', { name: `Close ${workItemRef.reference}` }).click()
+  const strip = app.drawer.locator('.confirm-strip')
   await expect(strip).toContainText('Unsaved changes will be lost: comment')
   await strip.getByRole('button', { name: 'Keep editing', exact: true }).click()
   await expect(strip).toHaveCount(0)
-  await expect(page).toHaveURL(here)
-  await expect(app.drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   await expect(comment).toHaveValue('Half a thought')
-
-  await app.handOver(cardRoute(blockedWorkItem.reference))
+  await page.getByRole('button', { name: `Close ${workItemRef.reference}` }).click()
   await strip.getByRole('button', { name: 'Discard', exact: true }).click()
   await expect(page).toHaveURL(cardRoute(blockedWorkItem.reference))
   await expect(app.drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)

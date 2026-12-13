@@ -959,11 +959,25 @@ context bar's title stands empty on its line; until the spaces are read and the
 place a launch comes back to is restored, the space choice keeps its box and paints
 nothing, and the rail marks no entry as current. At launch it once said the module's id,
 then «Global» and «Work» as current, and then wherever the app actually came back to.
-The module destinations stand above their own separate live queue. They keep
-their place whether the queue is loading, disconnected, expanded or folded.
-The list's frame does not wait for the space:
-the shell opens a stream of its own for the frame as it starts, and closes it once the
-space's stream has delivered its own, so a tab holds two streams only for that moment.
+The rail has two views beneath the module destinations. Spaces lists conversations
+by space. The arrow folds the group. The space name opens its board, and a
+conversation opens its transcript. A session attached to several tasks has one row.
+The search finds it by any of those task names or references. Each group shows the
+first five conversations plus pinned and selected ones. The reader can expand the
+rest. Now shows the live queue described below. Both views use the latest live
+frame. The shell opens its own stream at startup and closes it when a visible
+board delivers the frame. A board gives up its stream while both it and its cards are hidden.
+
+The workspace keeps boards, reports, cards, conversations and linked documents in
+tabs for the life of the window. Selecting an open tab restores its contents.
+A card keeps its draft across switches and asks before closing with unsaved edits.
+Escape closes the card when no popup or dialog has taken the key. A conversation
+and its documents keep their paths and session identifiers out of the address.
+
+Show on the right places another tab beside the selected one. The divider takes a
+drag or arrow keys. Swapping the panes keeps both reading positions. When there
+is too little room for both, only the selected tab shows. Widening the window
+restores the pair. Show one pane ends the split and leaves both tabs available.
 
 The rail's width is the reader's. Its right edge is a window splitter, the same edge a
 drawer is resized by: dragged, or stepped 16px by the arrow keys, Home and End taking it to

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowReactive, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useEventListener } from '@vueuse/core'
 
 import AppBuildNotice from '@/app/components/AppBuildNotice.vue'
 import AppContextBar from '@/app/components/AppContextBar.vue'
@@ -10,6 +12,9 @@ import AppNotice from '@/app/components/AppNotice.vue'
 import AppRequestsHub from '@/app/components/AppRequestsHub.vue'
 import AppRouteRecovery from '@/app/components/AppRouteRecovery.vue'
 import AppTranscriptReader from '@/app/components/AppTranscriptReader.vue'
+import AppWorkspace from '@/app/components/AppWorkspace.vue'
+import AppWorkspaceConversation from '@/app/components/AppWorkspaceConversation.vue'
+import TranscriptLinkView from '@/app/components/TranscriptLinkView.vue'
 import { requestWindowTitle } from '@/app/composables/requestWindowTitle.ts'
 import { useAlertPresence } from '@/app/composables/useAlertPresence.ts'
 import { useAppDocuments } from '@/app/composables/useAppDocuments.ts'
@@ -28,7 +33,10 @@ import { useSessionOpening } from '@/app/composables/useSessionOpening.ts'
 import { useShellNotice } from '@/app/composables/useShellNotice.ts'
 import { useShellSpaceWindow } from '@/app/composables/useShellSpaceWindow.ts'
 import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
+import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
 import { prefetchModule } from '@/app/moduleViews.ts'
+
+import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
 
 import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.vue'
@@ -41,13 +49,16 @@ import WorkItemLinkPanel from '@/features/work-item-link/WorkItemLinkPanel.vue'
 
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
-import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
+import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { inPrimaryStore, resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
+import { overlayTop, popupOpen } from '@/shared/ui/overlayStack.ts'
 import ReferencePreview from '@/shared/ui/ReferencePreview.vue'
 import TooltipHost from '@/shared/ui/TooltipHost.vue'
 
@@ -67,7 +78,7 @@ const {
   entryRestorePending,
   goHome,
   moveRoute,
-  openSpace,
+  inScope,
   operatingScope,
   pendingSession,
   questionsAsked,
@@ -116,14 +127,16 @@ const contextReady = computed(() =>
 )
 // Every surface that names a space reads the same list the finder does.
 provideSpaceNames(computed(() => contextReady.value?.spaces ?? []))
-const moduleStage = ref<InstanceType<typeof AppModuleStage> | null>(null)
-// The card by the id a sender of alerts knows it by: the route has only its reference.
-useAlertPresence(
-  () => moduleStage.value?.openCardId ?? null,
-  () => requestsOpen.value,
-)
-/** The open space's stream; null while no space is open, and the shell's connection speaks. */
-const planningConnection = ref<PlanningConnectionState | null>('connecting')
+type ModuleView = InstanceType<typeof AppModuleStage>
+const moduleViews = shallowReactive(new Map<string, ModuleView>())
+const connections = shallowReactive(new Map<string, PlanningConnectionState | null>())
+function registerModule(key: string, view: ModuleView | null) {
+  if (view) moduleViews.set(key, view)
+  else {
+    moduleViews.delete(key)
+    connections.delete(key)
+  }
+}
 const { contextState, loadContext } = usePlatformReadModels()
 
 const {
@@ -169,6 +182,120 @@ const {
 const routeRecoveryFailure = computed(
   () => routeFailure.value || (modulesAuthoritative.value ? '' : modulesFailure.value),
 )
+const workspaceReady = computed(() =>
+  Boolean(
+    documentPage.value === null &&
+    !entryRestorePending.value &&
+    modulesSettled.value &&
+    workItemLink.value === null &&
+    !routeRecoveryFailure.value &&
+    !routeUnavailable.value &&
+    modulesAuthoritative.value &&
+    activeManifest.value,
+  ),
+)
+const moduleName = (owner: ModuleManifest) =>
+  te(owner.title_key) ? t(owner.title_key) : owner.module_id
+const {
+  active,
+  card,
+  close,
+  compact,
+  current,
+  navigateLink,
+  openConversation,
+  openLink,
+  registerCard,
+  remove,
+  resume,
+  select,
+  side,
+  split,
+  tabs,
+  updateState,
+} = useWorkspaceTabs({
+  route,
+  manifest: activeManifest,
+  ready: workspaceReady,
+  write: writeRoute,
+  translate: moduleName,
+})
+const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boardKey ?? key
+const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
+const boardFor = (key: string | undefined, reference: string) =>
+  key ? moduleViews.get(key)?.forCard(reference) : undefined
+function boardVisible(key: string) {
+  return (
+    workspaceReady.value &&
+    (ownerKey(active.value) === key ||
+      Boolean(!compact.value && side.value && ownerKey(side.value) === key))
+  )
+}
+const openCardId = computed(() => card.value?.selectedId ?? moduleStage.value?.openCardId ?? null)
+useAlertPresence(
+  () => openCardId.value,
+  () => requestsOpen.value,
+)
+const planningConnection = computed(
+  () =>
+    connections.get(ownerKey(active.value)) ??
+    (!compact.value && side.value ? connections.get(ownerKey(side.value)) : null) ??
+    null,
+)
+const activeSession = computed(() =>
+  current.value?.kind === 'conversation' ? current.value.target.session_id : null,
+)
+
+const selectedLivePlace = computed(() =>
+  current.value?.kind === 'module' || current.value?.kind === 'card' ? liveShown.value : null,
+)
+const hidesProjects = (address: PlatformRoute) => address.module_id === 'settings'
+const hidesScopes = (address: PlatformRoute) =>
+  hidesProjects(address) && address.state?.section !== 'participation'
+const askedFor = (key: string) => active.value === key && cardQuestionAsked.value
+function connected(key: string, state: PlanningConnectionState | null) {
+  connections.set(key, state)
+}
+const isCard = (kind: string) => kind === 'card'
+/** A card keeps Escape even without an overlay. A menu, dialog or the other
+ * pane takes its own key first, including when a disabled control lost focus. */
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if (
+    event.key !== 'Escape' ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    overlayTop() !== null ||
+    popupOpen()
+  )
+    return
+  const target = event.target instanceof Element ? event.target : null
+  const pane = target?.closest<HTMLElement>('[data-workspace-card], [data-workspace-link]')
+  const key = pane?.dataset.workspaceCard ?? pane?.dataset.workspaceLink
+  if (key) close(key)
+  else if (
+    (target === document.body || target?.closest('[data-workspace-tabs]')) &&
+    (current.value?.kind === 'card' || current.value?.kind === 'link')
+  )
+    close(active.value)
+})
+const paneKey = (key: string, kind: string, type: 'card' | 'link') =>
+  kind === type ? key : undefined
+const cardFocus = (kind: string) => (isCard(kind) ? -1 : undefined)
+function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
+  if (entity) openEntity(address, entity)
+  else remove(key)
+}
+function navigateModule(module_id: ModuleId) {
+  resume({ module_id, scope: operatingScope.value })
+}
+function openFromRail(next: PlatformRoute) {
+  if (next.entity) writeRoute(next)
+  else resume(next)
+}
+function readSession(target: TranscriptTarget, title: string) {
+  if (target.client === 'other') void openSession(target.session_id)
+  else openConversation(target, title)
+}
 // A space's stream carries the live-work frame, so the shell opens its own only without one,
 // and at the start until the space's stream has delivered: see the composable. Which spaces
 // there are is known once the context has been read.
@@ -177,7 +304,6 @@ const { connection: liveConnection, turn } = useLiveWorkFeed({
   known: () =>
     modulesSettled.value && !entryRestorePending.value && contextState.value.status !== 'loading',
   spaceStream: () =>
-    activeModule.value === 'planning' &&
     planningConnection.value !== null &&
     workItemLink.value === null &&
     !routeRecoveryFailure.value &&
@@ -205,7 +331,11 @@ const routeLost = computed(
  * place the app actually came back to.
  */
 const currentModule = computed(() =>
-  routeLost.value || workItemLink.value !== null || entryRestorePending.value
+  routeLost.value ||
+  workItemLink.value !== null ||
+  entryRestorePending.value ||
+  current.value?.kind === 'conversation' ||
+  current.value?.kind === 'link'
     ? null
     : activeModule.value,
 )
@@ -216,7 +346,7 @@ const contextTitle = computed(() => {
 })
 // A late card close can overlap a new route. Only use an item in the new route's space.
 const selectedItem = computed(() => {
-  if (!moduleStage.value?.openCardId || route.value.module_id !== 'planning') return null
+  if (!openCardId.value) return null
   const { entity, scope } = route.value
   const selection = resolvePlanningRouteSelection(
     entity,
@@ -226,12 +356,9 @@ const selectedItem = computed(() => {
 })
 watch(
   () => {
-    return documentPage.value === null
-      ? requestWindowTitle(
-          pendingRequestCount.value,
-          selectedItem.value?.reference ?? contextTitle.value,
-        )
-      : null
+    if (documentPage.value !== null) return null
+    const title = current.value?.kind === 'conversation' ? current.value.title : contextTitle.value
+    return requestWindowTitle(pendingRequestCount.value, selectedItem.value?.reference ?? title)
   },
   (title) => {
     if (title !== null) document.title = title
@@ -266,7 +393,7 @@ function createFromFinder() {
 
 function navigateFromFinder(module: ModuleId) {
   finderOpen.value = false
-  switchModule(module)
+  navigateModule(module)
 }
 
 const contextBar = useTemplateRef<{ chooseSpace: () => void }>('contextBar')
@@ -291,20 +418,20 @@ const { primaryWriteScopeId } = useShellSpaceWindow({
 })
 
 /** Ordinary card navigation keeps the report filters and leaves an exact event address behind. */
-function stateForEntity() {
-  const state = route.value.state
+function stateForEntity(source = route.value) {
+  const state = source.state
   if (state?.history_event === undefined) return state
   const next = { ...state }
   delete next.history_event
   return next
 }
 
-function openEntity(entity?: EntityRef) {
+function openEntity(source: PlatformRoute, entity?: EntityRef) {
   writeRoute({
-    module_id: activeModule.value,
-    scope: operatingScope.value,
+    module_id: source.module_id,
+    scope: source.scope,
     ...(entity ? { entity } : {}),
-    state: stateForEntity(),
+    state: stateForEntity(source),
   })
 }
 
@@ -324,7 +451,12 @@ const { documentView, openDocument } = useAppDocuments([
   requestsOpen,
 ])
 // What a path written in free text can do from here: see the composable.
-useDocumentOpening(say, openDocument)
+useDocumentOpening(say, (document) => {
+  if (requestsOpen.value || sessionContext.value || transcript.value || !workspaceReady.value)
+    return openDocument(document)
+  openLink({ kind: 'document', document })
+  return true
+})
 provideOpenNotice(say)
 const transcript = provideTranscriptOpening(
   (actor) => void openSession(actor.session_id, false, actor),
@@ -407,12 +539,14 @@ usePlatformEntryRestore({
       :connection="displayedConnection"
       :refreshing="refreshing"
       :pending-request-count="pendingRequestCount"
-      :live-shown="liveShown"
+      :active-session="activeSession"
+      :live-shown="selectedLivePlace"
       :live-target="liveTarget"
+      @open-session="readSession"
       @find="finderOpen = true"
-      @go="(next) => writeRoute(next)"
+      @go="openFromRail"
       @requests="openRequests()"
-      @navigate="switchModule"
+      @navigate="navigateModule"
       @prefetch="prefetchModule"
       @home="goHome"
       @refresh="refreshAll"
@@ -421,6 +555,7 @@ usePlatformEntryRestore({
     <div class="app-main">
       <AppBuildNotice />
       <AppContextBar
+        v-if="!workspaceReady"
         ref="contextBar"
         :title="contextTitle"
         :scope="barScope"
@@ -429,56 +564,134 @@ usePlatformEntryRestore({
         :spaces="barSpaces"
         @scope="switchScope"
       />
-
       <div
         id="main-content"
         ref="mainContent"
-        class="module-stage"
+        class="workspace-main"
         tabindex="-1"
       >
-        <WorkItemLinkPanel
-          v-if="workItemLink !== null"
-          :text="workItemLink"
-          @find="finderOpen = true"
-          @found="(next) => writeRoute(next, 'replace')"
-          @go="writeRoute"
-          @home="goHome"
-        />
-        <AppRouteRecovery
-          v-else-if="
-            entryRestorePending || !modulesSettled || routeRecoveryFailure || routeUnavailable
-          "
-          :pending="entryRestorePending || !modulesSettled"
-          :failure="routeRecoveryFailure"
-          :unavailable="routeUnavailable"
-          @home="goHome"
-          @choose="switchModule"
-          @choose-space="chooseSpace"
-        />
-
-        <AppModuleStage
-          v-else-if="modulesAuthoritative && activeManifest"
-          ref="moduleStage"
-          :active-module="activeModule"
-          :question-asked="cardQuestionAsked"
-          :module-title="moduleTitle"
-          :scope="operatingScope"
-          :primary-write-scope-id="primaryWriteScopeId"
-          :context="contextReady"
-          :route="route"
-          :state-bytes="activeManifest.state_schema.max_bytes"
-          :locale="locale"
-          @connection="(state) => (planningConnection = state)"
-          @entity="openEntity"
-          @find="findText"
-          @go="(next) => writeRoute(next)"
-          @notice="(message) => say(message, 'refused')"
-          @open-space="openSpace"
-          @question-taken="cardQuestionTaken"
-          @requests="openRequests"
-          @state="updateModuleState"
-          @locale="selectLocale"
-        />
+        <div
+          v-if="!workspaceReady"
+          class="module-stage"
+        >
+          <WorkItemLinkPanel
+            v-if="workItemLink !== null"
+            :text="workItemLink"
+            @find="finderOpen = true"
+            @found="(next) => writeRoute(next, 'replace')"
+            @go="writeRoute"
+            @home="goHome"
+          />
+          <AppRouteRecovery
+            v-else
+            :pending="entryRestorePending || !modulesSettled"
+            :failure="routeRecoveryFailure"
+            :unavailable="routeUnavailable"
+            @home="goHome"
+            @choose="switchModule"
+            @choose-space="chooseSpace"
+          />
+        </div>
+        <AppWorkspace
+          v-show="workspaceReady"
+          :tabs="tabs"
+          :active="active"
+          :side="side"
+          @select="select"
+          @close="close"
+          @split="split"
+          @swap="side && select(side)"
+          @join="side = null"
+          @compact="compact = $event"
+        >
+          <template #default="{ tab, visible }">
+            <template v-if="tab.kind === 'module'">
+              <AppContextBar
+                :title="moduleName(tab.manifest)"
+                :scope="tab.route.scope"
+                :hide-scopes="hidesScopes(tab.route)"
+                :hide-projects="hidesProjects(tab.route)"
+                :spaces="barSpaces"
+                @scope="(scope) => resume(inScope(tab.route.module_id, scope, tab.route))"
+              />
+              <div class="module-stage">
+                <AppModuleStage
+                  :ref="(view) => registerModule(tab.key, view as ModuleView | null)"
+                  :active-module="tab.route.module_id"
+                  :suspended="!boardVisible(tab.key)"
+                  :question-asked="false"
+                  :module-title="moduleName(tab.manifest)"
+                  :scope="tab.route.scope"
+                  :primary-write-scope-id="primaryWriteScopeId"
+                  :context="contextReady"
+                  :route="tab.route"
+                  :state-bytes="tab.manifest.state_schema.max_bytes"
+                  :locale="locale"
+                  @connection="(state) => connected(tab.key, state)"
+                  @entity="(entity) => openEntity(tab.route, entity)"
+                  @find="findText"
+                  @go="(next) => writeRoute(next)"
+                  @notice="(message) => say(message, 'refused')"
+                  @open-space="
+                    (space) =>
+                      resume(inScope('planning', { kind: 'space', space_ref: space }, tab.route))
+                  "
+                  @requests="openRequests"
+                  @state="(state, mode) => updateState(tab.key, state, mode)"
+                  @locale="selectLocale"
+                />
+              </div>
+            </template>
+            <div
+              v-else
+              class="module-stage"
+              :class="{ drawer: isCard(tab.kind) }"
+              :data-workspace-card="paneKey(tab.key, tab.kind, 'card')"
+              :data-workspace-link="paneKey(tab.key, tab.kind, 'link')"
+              :tabindex="cardFocus(tab.kind)"
+            >
+              <PlanningCardOverlay
+                v-if="tab.kind === 'card'"
+                :ref="
+                  (view) =>
+                    registerCard(tab.key, view as InstanceType<typeof PlanningCardOverlay> | null)
+                "
+                :scope="tab.route.scope"
+                :entity="tab.route.entity"
+                :history-selection="tab.route.state?.history_event"
+                :context="contextReady"
+                :primary-write-scope-id="primaryWriteScopeId"
+                :question-asked="askedFor(tab.key)"
+                :board="boardFor(tab.boardKey, tab.reference)"
+                :suspended="!visible"
+                embedded
+                retained
+                @entity="(entity) => followCard(tab.key, tab.route, entity)"
+                @go="(next) => writeRoute(next)"
+                @notice="(message) => say(message, 'refused')"
+                @question-taken="cardQuestionTaken"
+              />
+              <AppWorkspaceConversation
+                v-else-if="tab.kind === 'conversation'"
+                :active="visible && workspaceReady && !sessionContext && !transcript"
+                :target="tab.target"
+                @link="openLink"
+                @close="close(tab.key)"
+              />
+              <TranscriptLinkView
+                v-else
+                :link="tab.link"
+                :primary="primaryWriteScopeId"
+                :scope="tab.route.scope"
+                :context="contextReady"
+                @go="(next) => writeRoute(next)"
+                @notice="(message) => say(message, 'refused')"
+                @navigate="(link) => navigateLink(tab.key, link)"
+                @close="close(tab.key)"
+              />
+            </div>
+          </template>
+        </AppWorkspace>
       </div>
 
       <AppTranscriptReader
@@ -577,7 +790,15 @@ usePlatformEntryRestore({
 
 /* Focus lands here when a press named no control to go back to. A ring around the whole
    workspace says nothing about where the reader is. */
-.module-stage:focus-visible {
-  outline: none;
+.workspace-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+
+  &:focus-visible {
+    outline: none;
+  }
 }
 </style>

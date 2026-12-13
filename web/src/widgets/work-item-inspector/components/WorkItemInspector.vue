@@ -182,6 +182,7 @@ const {
   asking,
   discard,
   keep: keepEditing,
+  follow,
   leave,
   unsaved,
   stash,
@@ -322,7 +323,7 @@ const { capture, holding, relationsOpened } = useInspectorReturn({
 /** Capture focus before the draft guard can take it away from the opening link. */
 function openFrom(to: string, before?: () => void) {
   const point = capture(to)
-  void leave(() => {
+  void follow(() => {
     before?.()
     emit('open', to, point)
   })
@@ -471,7 +472,7 @@ defineExpose({ close, openFrom, dirty })
         :queue="triageQueue"
         :take-focus="triageFocus"
         :busy="busy"
-        @next="(reference) => void leave(() => emit('triage-next', reference))"
+        @next="(reference) => void follow(() => emit('triage-next', reference))"
         @changed="emit('changed')"
       />
       <InspectorFacts

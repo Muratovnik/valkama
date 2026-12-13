@@ -3,7 +3,6 @@ import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { centre, openBoard, serve } from './boardPage.ts'
-import { clickDrawerScrim } from './drawerScrim.ts'
 import { test } from './test.ts'
 
 /**
@@ -100,7 +99,7 @@ test('a press on what a lane says keeps focus in that lane, with no ring', async
 
 /** The card is open and the keys that read it work, so focus is still inside it. */
 async function readable(page: Page) {
-  await expect(page.locator('.overlay-surface-drawer')).toHaveCSS('transform', 'none')
+  await expect(page.locator('[data-workspace-card]:visible')).toHaveCSS('transform', 'none')
   await expect(page.locator('.drawer-frame-body > *').first()).toBeVisible()
   // A card long enough to have somewhere to go.
   await page.addStyleTag({
@@ -128,7 +127,6 @@ test('a second press past the double click interval, on a card reading slowly, l
   page,
 }) => {
   await board(page, {})
-  // Wide enough for the card to leave the tile under the scrim once it has slid in.
   await page.setViewportSize({ width: 1680, height: 1050 })
   // The card reads until the second press has landed: held, not timed.
   const gate: { open?: () => void } = {}
@@ -145,11 +143,12 @@ test('a second press past the double click interval, on a card reading slowly, l
   const { x, y } = await centre(title)
   await page.mouse.click(x, y)
   await reading
-  await expect(page.locator('[data-overlay-scrim]')).toBeVisible()
+  await expect(page.locator('[data-workspace-card]')).toBeVisible()
+  await expect(page.locator('.work-item-board')).toBeHidden()
   await expect
     .poll(() =>
       page.evaluate(
-        (at) => document.elementFromPoint(at.x, at.y)?.hasAttribute('data-overlay-scrim') ?? false,
+        (at) => Boolean(document.elementFromPoint(at.x, at.y)?.closest('[data-workspace-card]')),
         { x, y },
       ),
     )
@@ -158,7 +157,7 @@ test('a second press past the double click interval, on a card reading slowly, l
   await page.mouse.click(x, y)
   gate.open?.()
   await readable(page)
-  await clickDrawerScrim(page)
+  await page.keyboard.press('Escape')
   await expect(page.locator('.drawer')).toHaveCount(0)
 })
 
@@ -171,7 +170,9 @@ test('a card closed by Escape leaves no ring around the whole board', async ({ p
   await expect(page.locator('.drawer')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.drawer')).toHaveCount(0)
-  // A press on a mark names no control to go back to, so focus lands on the stage.
-  await expect(page.locator('.module-stage')).toBeFocused()
+  // A press on a mark names no control to go back to, so focus lands on the selected tab.
+  await expect(
+    page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab', { selected: true }),
+  ).toBeFocused()
   await expect(page.locator('.module-stage')).toHaveCSS('outline-style', 'none')
 })

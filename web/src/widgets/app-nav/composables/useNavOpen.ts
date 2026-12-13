@@ -11,10 +11,17 @@ const STORAGE_KEY = 'valkama-nav-open'
  * keeps the key the one fold of quiet work had, so a device that opened it keeps it open.
  */
 export type NavNode =
-  'work' | 'elsewhere' | `space:${string}` | `held:${string}` | `long:${string}` | `quiet:${string}`
+  | 'work'
+  | 'elsewhere'
+  | `chats:${string}`
+  | `more:${string}`
+  | `space:${string}`
+  | `held:${string}`
+  | `long:${string}`
+  | `quiet:${string}`
 
 /** The folded work starts folded: the list is there for the work going on now. */
-const foldedFirst = (node: NavNode) => /^(?:held|long|quiet):/u.test(node)
+const foldedFirst = (node: NavNode) => /^(?:held|long|quiet|more):/u.test(node)
 
 /** Whether each node of the list is open, and the way to fold or open one. */
 export interface NavOpen {

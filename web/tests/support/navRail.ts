@@ -41,6 +41,7 @@ export function unmountRails() {
 
 /** The rail over a frame, in a language, with a card on show if one is named. */
 export function rail(frame: LiveFrame | null, locale: 'en' | 'ru' = 'en', shown = null as never) {
+  localStorage.setItem('valkama-nav-view', 'now')
   const store = useLiveWorkStore()
   if (frame) store.accept(frame)
   const wrapper = mount(AppNav, {
