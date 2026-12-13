@@ -77,9 +77,11 @@ const groups = computed(() =>
       .filter((group) => group.links.length)
   }),
 )
-const linkCount = computed(() =>
-  groups.value.reduce((total, group) => total + group.links.length, 0),
-)
+const linkCount = computed(() => {
+  const links = props.item.links.length
+  const items = new Set(props.item.links.map((link) => link.work_item_id)).size
+  return items === links ? links : t('workItem.linkTotals', { items, links })
+})
 
 /**
  * A group of more than five links opens folded to its heading, which counts them by state,

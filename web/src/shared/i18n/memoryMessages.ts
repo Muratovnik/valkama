@@ -10,6 +10,9 @@ export const memoryMessages = {
     },
 
     heading: 'Memory',
+    attachments: 'Attachments also shown in Relations',
+    matches: 'Matching project documents',
+    limit: 'Search limit reached. Try a more specific query.',
     none: 'No knowledge references attached.',
     viewRelations: 'View task links and evidence',
     attached: 'Attached',
@@ -18,7 +21,7 @@ export const memoryMessages = {
     searchDefault: "the documents of the space's default project",
     searchIn: 'Searches {root}',
     scope:
-      'Only project documents in this folder are searched. See Links for task sources and commits.',
+      'Only project documents in this folder are searched. See Relations for task sources and commits.',
     searching: 'Searching project documents…',
     searchAction: 'Search',
     noProject: 'This space has no project whose knowledge could be searched.',
@@ -39,6 +42,9 @@ export const memoryMessages = {
     },
 
     heading: 'Память',
+    attachments: 'Вложения из раздела «Связи»',
+    matches: 'Найденные документы проекта',
+    limit: 'Достигнут предел поиска. Уточните запрос.',
     none: 'К задаче пока не прикреплены материалы из базы знаний.',
     viewRelations: 'Посмотреть связи и свидетельства',
     attached: 'Прикреплено',
