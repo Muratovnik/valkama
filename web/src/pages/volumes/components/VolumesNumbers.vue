@@ -223,6 +223,7 @@ function press(number: VolumesNumber) {
    narrower than its longest word, which is never broken, and the numbers never scroll sideways:
    in a frame of their own they did on a phone, and opening the commits' list under them scrolled
    the frame to the pressed number, moving every other one. */
+
 /* Both groups borrow the same flexible rows, so a wrapped name sizes every cell. */
 .volumes-numbers {
   display: grid;
@@ -233,8 +234,8 @@ function press(number: VolumesNumber) {
 
 .volumes-number-group {
   display: grid;
-  grid-row: span 2;
   grid-template-rows: subgrid;
+  grid-row: span 2;
   min-width: 0;
 }
 
@@ -246,17 +247,17 @@ function press(number: VolumesNumber) {
 
 .volumes-number-list {
   display: grid;
-  grid-row: 2 / -1;
   grid-template-rows: subgrid;
   grid-template-columns: repeat(8, minmax(min-content, 1fr));
+  grid-row: 2 / -1;
   gap: var(--space-2);
   padding: 0;
   margin: 0;
   list-style: none;
-}
 
-.volumes-number-group[data-count-window='period'] .volumes-number-list {
-  grid-template-columns: repeat(2, minmax(min-content, 1fr));
+  .volumes-number-group[data-count-window='period'] & {
+    grid-template-columns: repeat(2, minmax(min-content, 1fr));
+  }
 }
 
 @container volumes-panel (width < 56rem) {

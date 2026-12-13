@@ -85,14 +85,12 @@ const surfaces = [
     surface: 'card',
     open: async (page: Page, locale: keyof typeof NAMES) => ({
       strip: await openCard(page, 390, locale),
-      frame: page
-        .locator('[data-choice-strip-frame]')
-        .filter({
-          has: page.getByRole('tablist', {
-            name: locale === 'ru' ? 'Разделы единицы работы' : 'Work item sections',
-            exact: true,
-          }),
+      frame: page.locator('[data-choice-strip-frame]').filter({
+        has: page.getByRole('tablist', {
+          name: locale === 'ru' ? 'Разделы единицы работы' : 'Work item sections',
+          exact: true,
         }),
+      }),
     }),
     count: 5,
   },
