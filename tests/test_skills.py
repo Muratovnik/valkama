@@ -13,6 +13,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -304,6 +305,52 @@ class UninstallTests(SkillTestCase):
 
 
 class RefreshTests(SkillTestCase):
+    def test_invalid_manifests_never_authorize_replacement_or_removal(self) -> None:
+        skills.install(["claude"])
+        template = skills.target("claude")
+        original = json.loads((template / skills.MANIFEST_NAME).read_bytes())
+        self.pin("rev-two", {"SKILL.md": b"changed"})
+        for case, change in (
+            ("boolean schema", {"schema_version": True}),
+            ("floating schema", {"schema_version": 1.0}),
+            (
+                "missing entry",
+                {"files": {"references/tools.md": original["files"]["references/tools.md"]}},
+            ),
+            ("invalid digest", {"files": {**original["files"], "SKILL.md": "x" * 64}}),
+        ):
+            with (
+                self.subTest(case=case),
+                mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.home / case)}),
+            ):
+                target = shutil.copytree(template, skills.target("claude"))
+                (target / skills.MANIFEST_NAME).write_text(
+                    json.dumps({**original, **change}), encoding="utf-8"
+                )
+                before = {name: (target / name).read_bytes() for name in self.files_under(target)}
+                self.assertEqual([], skills.refresh())
+                for operation in (skills.install, skills.uninstall):
+                    [entry] = operation(["claude"], force=True)["clients"]
+                    self.assertEqual("refused", entry["action"])
+                    self.assertEqual(
+                        before,
+                        {name: (target / name).read_bytes() for name in self.files_under(target)},
+                    )
+
+    def test_unreadable_manifest_does_not_interrupt_another_clients_refresh(self) -> None:
+        skills.install(["claude", "codex"])
+        target = skills.target("claude")
+        self.pin("rev-two", {"SKILL.md": b"changed"})
+        for raw in (b"9" * 5000, b"[" * 150_000 + b"]" * 150_000):
+            with self.subTest(prefix=raw[:1]):
+                (target / skills.MANIFEST_NAME).write_bytes(raw)
+                [entry] = skills.refresh()
+                self.assertEqual("codex", entry["client"])
+                self.assertEqual("installed", self.state("codex"))
+                self.assertEqual("drifted", self.state("claude"))
+                self.assertEqual(raw, (target / skills.MANIFEST_NAME).read_bytes())
+                self.assertEqual(SKILL, (target / "SKILL.md").read_bytes())
+
     def test_a_launcher_install_moves_only_the_copies_valkama_manages(self) -> None:
         self.client("claude")
         self.client("codex")

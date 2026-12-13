@@ -28,6 +28,7 @@ import hashlib
 import json
 import ntpath
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -191,18 +192,25 @@ def _manifest(
         if raw is None:
             return None, {}, None
         document = json.loads(raw.decode("utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         return None, {}, f"its manifest cannot be read: {error}"
-    files = document.get("files") if isinstance(document, dict) else None
+    if not isinstance(document, dict):
+        return None, {}, "its manifest is not a JSON object"
+    version = document.get("schema_version")
+    files = document.get("files")
     if (
-        not isinstance(document, dict)
-        or document.get("schema_version") != SCHEMA_VERSION
+        type(version) is not int
+        or version != SCHEMA_VERSION
         or document.get("skill") != SKILL_NAME
         or not isinstance(files, dict)
-        or not all(isinstance(value, str) and _owned(path, name) for name, value in files.items())
+        or "SKILL.md" not in files
+        or not all(
+            isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) and _owned(path, name)
+            for name, digest in files.items()
+        )
     ):
         return None, {}, "its manifest is not one this build wrote"
-    return document, {str(name): str(digest) for name, digest in files.items()}, None
+    return document, files, None
 
 
 def _contents(path: Path) -> set[str]:
