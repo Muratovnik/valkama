@@ -7,14 +7,13 @@ import type { Locator, Page } from '@playwright/test'
 
 import { drawnColours } from './contrast.ts'
 import { expectActionPlacement } from './lineEnd.ts'
-import { expectDateHeld } from './metaLine.ts'
+import { expectDateHeld, LONG_AUTHOR, overflowingAuthor } from './metaLine.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { asked, QUESTION_ID, routeField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
 import { reply, root, talkedOn } from './threadFixtures.ts'
 
-const LONG = 'an-agent-with-a-remarkably-long-working-name-that-runs-past-the-line'
 const ANSWERED_ID = '44444444-4444-4444-8444-444444444445'
 const WORDS = {
   en: {
@@ -57,14 +56,19 @@ const answered = asked({
   answer_version: 1,
 })
 
-async function openDiscussion(page: Page, locale: Locale = 'en', width = 1280) {
+async function openDiscussion(
+  page: Page,
+  locale: Locale = 'en',
+  width = 1280,
+  author = LONG_AUTHOR,
+) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.setViewportSize({ width, height: 900 })
   const opened = await openQuestion(page, [asked(), answered])
   opened.backend.item.comments.push(
     ...talkedOn(),
-    root(40, 'Who wrote this?', { author: `${LONG} (session 019a2b3c-4d5e)` }),
-    reply(41, 40, 'And this?', { author: `${LONG}-again (session 019a2b3c-4d5e)` }),
+    root(40, 'Who wrote this?', { author: `${author} (session 019a2b3c-4d5e)` }),
+    reply(41, 40, 'And this?', { author: `${author}-again (session 019a2b3c-4d5e)` }),
   )
   await page.reload()
   const { drawer } = opened
@@ -170,6 +174,7 @@ for (const locale of ['en', 'ru'] as const) {
         page,
         locale,
         width,
+        overflowingAuthor(width),
       )
       const long = threadOf('Who wrote this?')
       await expectActionPlacement(

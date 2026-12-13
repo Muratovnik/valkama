@@ -8,7 +8,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { drawnColours } from './contrast.ts'
 import { openCard } from './editorPage.ts'
-import { expectDateHeld } from './metaLine.ts'
+import { expectDateHeld, overflowingAuthor } from './metaLine.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { asked, openQuestion, QUESTION_ID } from './questionPage.ts'
 import { test } from './test.ts'
@@ -228,7 +228,7 @@ for (const width of [1500, 390]) {
     page,
   }) => {
     const { backend, drawer } = await openTalkedOn(page, width)
-    const long = 'an-agent-with-a-remarkably-long-working-name-that-runs-past-the-line'
+    const long = overflowingAuthor(width)
     backend.item.comments.push(
       root(40, 'Who wrote this?', { author: `${long} (session 019a2b3c-4d5e)` }),
       reply(41, 40, 'And this?', { author: `${long}-again (session 019a2b3c-4d5e)` }),

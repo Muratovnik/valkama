@@ -97,7 +97,7 @@ describe('spaces and conversations', () => {
     expect(rows()[0].isVisible()).toBe(true)
     await rows()[0].trigger('click')
     expect(wrapper.emitted('open-session')).toEqual([
-      [{ session_id: 'chat-1', client: 'claude' }, 'Build preview'],
+      [{ session_id: 'chat-1', client: 'claude' }, 'Build preview', 'MAIN'],
     ])
     await wrapper.setProps({ activeSession: 'chat-1' })
     expect(rows()[0].attributes('aria-current')).toBe('page')

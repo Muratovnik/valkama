@@ -122,6 +122,7 @@ const countId = `${useId()}-count`
   max-inline-size: 100%;
   padding-inline: var(--space-1);
   font: var(--font-detail);
+  writing-mode: vertical-rl;
 }
 
 .fold-count {

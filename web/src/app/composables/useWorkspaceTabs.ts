@@ -14,7 +14,7 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 type Content =
   | { kind: 'module'; manifest: ModuleManifest }
   | { kind: 'card'; reference: string }
-  | { kind: 'conversation'; target: TranscriptTarget; title: string }
+  | { kind: 'conversation'; space: string; target: TranscriptTarget; title: string }
   | { kind: 'link'; link: TranscriptLink }
 type Entry = { key: string; route: PlatformRoute } & Content
 type Card = { readonly dirty: boolean; readonly selectedId: string | null; close: () => void }
@@ -62,7 +62,14 @@ export function useWorkspaceTabs({
       const project = row.route.scope.kind === 'space' && row.route.scope.project_ref
       return project ? [row.reference, project.project_id].join(' · ') : row.reference
     }
-    if (row.kind === 'conversation') return row.title
+    if (row.kind === 'conversation') {
+      const duplicate = entries.value.some(
+        (other) => other !== row && other.kind === 'conversation' && other.title === row.title,
+      )
+      return duplicate
+        ? [row.space || row.target.session_id.slice(-8), row.title].join(' · ')
+        : row.title
+    }
     if (row.kind === 'link') return linkLabel(row.link)
     const { scope } = row.route
     const name = translate(row.manifest)
@@ -150,7 +157,7 @@ export function useWorkspaceTabs({
     if (key !== active.value && find(key)) side.value = key
   }
 
-  function openConversation(target: TranscriptTarget, title: string) {
+  function openConversation(target: TranscriptTarget, title: string, space = '') {
     const row =
       entries.value.find(
         (entry) =>
@@ -159,7 +166,11 @@ export function useWorkspaceTabs({
           entry.target.agent_id === target.agent_id &&
           entry.target.via === target.via &&
           (!entry.target.client || !target.client || entry.target.client === target.client),
-      ) ?? append({ kind: 'conversation', target, title })
+      ) ?? append({ kind: 'conversation', target, title, space })
+    if (row.kind === 'conversation') {
+      row.title = title
+      row.space = space
+    }
     show(row.key)
   }
 

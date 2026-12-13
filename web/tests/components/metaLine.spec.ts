@@ -1,12 +1,17 @@
 import { mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 
+import { i18n } from '@/shared/i18n/index.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 
 import { hintOf } from '../support/hint.ts'
 
 const line = (session?: string) =>
-  mount(MetaLine, { props: { when: 'Aug 13', session }, slots: { default: 'worker-b' } })
+  mount(MetaLine, {
+    global: { plugins: [i18n] },
+    props: { when: 'Aug 13', session },
+    slots: { default: 'worker-b' },
+  })
 
 // The id is one token the line may not break inside, set apart from the name by a no-break
 // space: a reader hears two words, and the line does not break between them, which stood the

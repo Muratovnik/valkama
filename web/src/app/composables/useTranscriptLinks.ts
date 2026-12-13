@@ -1,4 +1,4 @@
-import { inject, onScopeDispose, provide, shallowRef } from 'vue'
+import { inject, onScopeDispose, provide, shallowRef, watch } from 'vue'
 import type { InjectionKey, Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -47,6 +47,7 @@ export type TranscriptLink =
 export function useTranscriptLinks(
   target: TranscriptTarget,
   open: (link: TranscriptLink, from: HTMLElement | null) => void,
+  active: () => boolean = () => true,
 ) {
   const provided = inject(SHELL)
   if (!provided) throw new Error('The transcript reader needs its shell')
@@ -78,8 +79,24 @@ export function useTranscriptLinks(
     const item = await fetchWorkItem(context.work_item, space)
     if (present && item.reference === context.work_item) attached.value = item
   }
-  // With no binding, the transcript is still readable. Unresolved hashes remain plain text.
-  void resolve().catch(() => {})
+  // A retained reader may have opened offline. Retry missing context on return,
+  // keeping the transcript mounted and its references plain until verified.
+  let reading = false
+  watch(
+    active,
+    async (visible) => {
+      if (!visible || reading || attached.value) return
+      reading = true
+      try {
+        await resolve()
+      } catch {
+        // The transcript is still readable without linked files or commits.
+      } finally {
+        reading = false
+      }
+    },
+    { immediate: true },
+  )
 
   const outer = useDocumentOpener()
   const opener = {

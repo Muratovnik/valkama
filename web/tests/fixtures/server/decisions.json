@@ -31,6 +31,7 @@
         "projects": []
       },
       "session": "claude (session 00000000-0000-4000-8000-000000000049)",
+      "session_id": "00000000-0000-4000-8000-000000000049",
       "what": "accepted MAIN-18",
       "what_message": {
         "key": "accepted",
@@ -52,6 +53,7 @@
         "projects": []
       },
       "session": "claude (session 00000000-0000-4000-8000-000000000021)",
+      "session_id": "00000000-0000-4000-8000-000000000021",
       "what": "accepted MAIN-8 under MAIN-7",
       "what_message": {
         "key": "accepted",
@@ -73,6 +75,7 @@
         "projects": []
       },
       "session": "claude agent a7c3e9f1d2b4a608 (session 00000000-0000-4000-8000-000000000018)",
+      "session_id": "00000000-0000-4000-8000-000000000018",
       "what": "accepted MAIN-4",
       "what_message": {
         "key": "accepted",
@@ -94,6 +97,7 @@
         "projects": []
       },
       "session": "claude (session 00000000-0000-4000-8000-000000000012)",
+      "session_id": "00000000-0000-4000-8000-000000000012",
       "what": "accepted MAIN-3",
       "what_message": {
         "key": "accepted",
