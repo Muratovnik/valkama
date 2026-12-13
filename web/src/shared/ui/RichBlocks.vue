@@ -17,7 +17,7 @@ import { useI18n } from 'vue-i18n'
 
 import { keyScroll } from '@/shared/lib/keyScroll.ts'
 import { inlineWords } from '@/shared/lib/richText.ts'
-import type { RichAlign, RichBlock, RichListItem } from '@/shared/lib/richText.ts'
+import type { RichAlign, RichBlock, RichInline, RichListItem } from '@/shared/lib/richText.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 
 type List = Extract<RichBlock, { kind: 'list' }>
@@ -61,7 +61,13 @@ const isTask = (item: RichListItem) => item.checked !== null
 const isDone = (item: RichListItem) => item.checked === true
 /** The words of a task item, which name its checkbox. */
 const itemId = (block: number, item: number) => `${id}-${block}-${item}`
-const alignClass = (align: RichAlign) => ({ center: align === 'center', end: align === 'right' })
+function cellClass(align: RichAlign, cell: RichInline[]) {
+  return {
+    center: align === 'center',
+    end: align === 'right',
+    single: (props.document || props.keepTableWords) && !/\s/u.test(inlineWords(cell)),
+  }
+}
 type Heading = Extract<RichBlock, { kind: 'heading' }>
 const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
 </script>
@@ -158,7 +164,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
                 v-for="(cell, column) in block.header"
                 :key="column"
                 class="rich-cell rich-head"
-                :class="alignClass(block.align[column] ?? null)"
+                :class="cellClass(block.align[column] ?? null, cell)"
               >
                 <span class="rich-cell-words"><RichInlines :nodes="cell" /></span>
               </th>
@@ -173,7 +179,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
                 v-for="(cell, column) in row"
                 :key="column"
                 class="rich-cell"
-                :class="alignClass(block.align[column] ?? null)"
+                :class="cellClass(block.align[column] ?? null, cell)"
               >
                 <span class="rich-cell-words"><RichInlines :nodes="cell" /></span>
               </td>
@@ -321,6 +327,10 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
       width: max-content;
       min-width: min-content;
       max-width: 32ch;
+    }
+
+    & .rich-cell.single {
+      white-space: nowrap;
     }
 
     /* On a phone that measure is the whole frame, and a column of labels set at it hid

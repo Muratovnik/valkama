@@ -247,9 +247,12 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
 
 /* A code span wraps as words do, and each of its lines keeps the ground's inset and corners. */
 .rich-code {
+  --whole-word-align: baseline;
+
   padding: 0 var(--space-1);
   font-size: var(--font-size-dense);
   overflow-wrap: var(--rich-inline-wrap, anywhere);
+  white-space-collapse: preserve;
   background: var(--color-surface-recess);
   border-radius: var(--radius-status);
   box-decoration-break: clone;
