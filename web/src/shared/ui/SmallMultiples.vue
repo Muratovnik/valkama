@@ -3,7 +3,9 @@
  * One small chart of the span per value, all on one scale whose top is said once over them, so
  * a short column means less in every chart alike: each a name on one line (cut with an ellipsis,
  * a name of two parts in its first part, `PairName`; whole in its hint), its figure for the whole
- * span, and a column per period. The categories come first, in the order given, then the folded
+ * span, and a column per period. The first and last columns keep their supplied labels below
+ * the plot (`data-period-label`), once for a single column. The named marks already announce
+ * them to screen readers. The categories come first, in the order given, then the folded
  * tail; work with nothing to file it under and work nobody can place close the chart in a list of
  * their own set apart by air, by name and figure, with no chart and no part in the scale
  * (`placeMultiples`). `SmallMultiplesTable` is the same numbers as a table.
@@ -50,7 +52,7 @@ const props = defineProps<{
   label: string
   multiples: readonly SmallMultiple[]
   words: MultiplesWords
-  /** The periods the columns stand for, in order, for each column's hint. */
+  /** The periods in column order, for the time axis and each column's hint. */
   periods?: readonly MultiplePeriod[]
   /** The scale, where its top is other than a round step said as `formatValue` says it. */
   valueAxis?: ValueAxis
@@ -146,6 +148,11 @@ const periodWalk = (one: PlacedMultiple, index: number) => `period:${one.key}:${
 /** Whether the periods are named, which gives each its hint and makes it a mark of the walk. */
 const named = computed(() => Boolean(props.periods?.length))
 const periodNamed = (index: number) => props.periods?.[index] !== undefined
+function periodLabels(one: PlacedMultiple) {
+  const last = one.heights.length - 1
+  return props.periods?.filter((_, index) => index <= last && (index === 0 || index === last))
+}
+
 const charts = ref<HTMLElement | null>(null)
 /** A chart a line: its name, then its periods where they are named; the names apart after them. */
 const { markAttrs } = useMarkWalk(charts, () => [
@@ -227,6 +234,18 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
               />
             </span>
           </span>
+          <span
+            v-if="named && one.heights.length"
+            class="multiple-axis"
+            aria-hidden="true"
+          >
+            <span
+              v-for="period in periodLabels(one)"
+              :key="period.key"
+              data-period-label
+              >{{ period.label }}</span
+            >
+          </span>
         </li>
       </ul>
       <ul
@@ -271,7 +290,20 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
   margin: 0;
 }
 
-.multiples-scale {
+.multiple-axis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+
+  & > :only-child {
+    margin-inline: auto;
+  }
+}
+
+.multiples-scale,
+.multiple-axis {
   margin: 0;
   color: var(--color-text-tertiary);
   font: var(--font-detail);

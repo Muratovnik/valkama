@@ -25,6 +25,9 @@ for (const width of WIDTHS) {
     const section = page.locator('[data-harness="multiples"]')
     await expect(section.locator('.multiple').first()).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
+    const labels = section.locator('[data-period-label]')
+    await expect(labels).toHaveText(Array.from({ length: 5 }, () => ['Oct 24', 'Oct 30']).flat())
+    for (const tick of await labels.all()) await expect(tick).toBeVisible()
     const seen = await section.evaluate((root) => {
       // This body is serialized and evaluated in the page, so a module-scope helper would not
       // be in scope here.
