@@ -2,7 +2,11 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { shot } from './boardPage.ts'
-import { expectExpandedMeasurement } from './conversationReading.ts'
+import {
+  conversations,
+  expectExpandedMeasurement,
+  openFirstConversation,
+} from './conversationReading.ts'
 import { settledBox } from './editorPage.ts'
 import { openCard, openedLinks } from './openSessionPage.ts'
 import { workItemRef } from './planningFixtures.ts'
@@ -25,64 +29,12 @@ async function expectReadable(entry: Locator) {
   expect(clear).toBe(true)
 }
 
-const conversations = [
-  {
-    locale: 'en' as const,
-    read: /Read transcript for/,
-    panel: 'Session transcript',
-    destination: 'Open in VS Code',
-    feed: 'Conversation',
-    output: 'Tool output',
-    child: 'Read subagent transcript',
-    children: 'Subagents (2)',
-    ended: 'Ended',
-    parent: 'Back to parent conversation',
-    agents: 'Agents 3',
-    navigate: 'Jump within conversation',
-    loaded: 'In loaded entries',
-    user: 'Last user message',
-    error: 'Last tool error',
-    assistant: 'Last assistant message',
-    speaker: 'Assistant',
-    expand: 'Show all',
-    collapse: 'Show less',
-    back: 'Back to reading position',
-  },
-  {
-    locale: 'ru' as const,
-    read: /Читать переписку, /,
-    panel: 'Переписка сессии',
-    destination: 'Открыть в VS Code',
-    feed: 'Разговор',
-    output: 'Вывод инструмента',
-    child: 'Читать переписку субагента',
-    children: 'Субагенты (2)',
-    ended: 'Завершён',
-    parent: 'К разговору родительской сессии',
-    agents: /Агент.*3/u,
-    navigate: 'Перейти в переписке',
-    loaded: 'Среди загруженных записей',
-    user: 'Последнее сообщение пользователя',
-    error: 'Последняя ошибка инструмента',
-    assistant: 'Последний ответ ассистента',
-    speaker: 'Ассистент',
-    expand: 'Показать полностью',
-    collapse: 'Свернуть',
-    back: 'Вернуться к месту чтения',
-  },
-]
-
 test('a short conversation keeps the active turn by the last entry and reports gaps separately', async ({
   page,
 }) => {
   await openCard(page, { locale: 'en', width: 1280 })
   await shortConversation(page)
-  await page.getByRole('tab', { name: 'Agents 3' }).click()
-  await page
-    .getByRole('button', { name: /Read transcript for/ })
-    .first()
-    .click()
-  const panel = page.getByRole('dialog', { name: 'Session transcript' })
+  const panel = await openFirstConversation(page)
   const last = panel.getByRole('listitem').filter({ hasText: 'Checking the report' })
   const active = panel.getByRole('status').filter({ hasText: 'Session active' })
   const gap = panel.getByRole('note').filter({ hasText: 'Skipped records: 1' })
@@ -153,9 +105,7 @@ for (const setup of conversations) {
     await openCard(page, { ...setup, width })
     await page.setViewportSize({ width, height: width === 390 ? 844 : 720 })
     const calls = await transcriptFixture(page, true)
-    await page.getByRole('tab', { name: setup.agents }).click()
-    await page.locator('.drawer .agents').getByRole('button', { name: setup.read }).first().click()
-    return { calls, panel: page.getByRole('dialog', { name: setup.panel }) }
+    return { calls, panel: await openFirstConversation(page, setup) }
   }
 
   test(`keeps the assistant's table and exact command readable after expansion at ${width}`, async ({
@@ -390,13 +340,7 @@ for (const setup of conversations) {
       await openCard(page, { ...setup, width })
       await page.setViewportSize({ width, height: 911 })
       const calls = await transcriptFixture(page, false, 87)
-      await page.getByRole('tab', { name: setup.agents }).click()
-      await page
-        .locator('.drawer .agents')
-        .getByRole('button', { name: setup.read })
-        .first()
-        .click()
-      const panel = page.getByRole('dialog', { name: setup.panel })
+      const panel = await openFirstConversation(page, setup)
       const feed = panel.getByRole('region', { name: setup.feed, exact: true })
       const children = panel.locator('.transcript-children')
       const toggle = children.getByRole('button', { name: /\(87\)/u })

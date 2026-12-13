@@ -7,6 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { answersTap } from './commentListBackend.ts'
+import { openFirstConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
 import { settledBox } from './editorPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
@@ -83,12 +84,7 @@ async function openReader(page: Page, width: number) {
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  await page.getByRole('tab', { name: 'Agents 3' }).click()
-  await page
-    .getByRole('button', { name: /Read transcript for/ })
-    .first()
-    .click()
-  return page.getByRole('dialog', { name: 'Session transcript' })
+  return openFirstConversation(page)
 }
 
 const edge = async (target: Locator, side: 'left' | 'right' | 'width' | 'top') =>

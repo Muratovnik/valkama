@@ -1,8 +1,68 @@
 import { expect } from '@playwright/test'
-import type { Locator, TestInfo } from '@playwright/test'
+import type { Locator, Page, TestInfo } from '@playwright/test'
 
 import { shot } from './boardPage.ts'
 import { drawnBox } from './edges.ts'
+
+export const conversations = [
+  {
+    locale: 'en',
+    read: /Read transcript for/,
+    panel: 'Session transcript',
+    destination: 'Open in VS Code',
+    feed: 'Conversation',
+    output: 'Tool output',
+    child: 'Read subagent transcript',
+    children: 'Subagents (2)',
+    ended: 'Ended',
+    parent: 'Back to parent conversation',
+    agents: 'Agents 3',
+    navigate: 'Jump within conversation',
+    loaded: 'In loaded entries',
+    user: 'Last user message',
+    error: 'Last tool error',
+    assistant: 'Last assistant message',
+    speaker: 'Assistant',
+    expand: 'Show all',
+    collapse: 'Show less',
+    back: 'Back to reading position',
+  },
+  {
+    locale: 'ru',
+    read: /Читать переписку, /,
+    panel: 'Переписка сессии',
+    destination: 'Открыть в VS Code',
+    feed: 'Разговор',
+    output: 'Вывод инструмента',
+    child: 'Читать переписку субагента',
+    children: 'Субагенты (2)',
+    ended: 'Завершён',
+    parent: 'К разговору родительской сессии',
+    agents: /Агент.*3/u,
+    navigate: 'Перейти в переписке',
+    loaded: 'Среди загруженных записей',
+    user: 'Последнее сообщение пользователя',
+    error: 'Последняя ошибка инструмента',
+    assistant: 'Последний ответ ассистента',
+    speaker: 'Ассистент',
+    expand: 'Показать полностью',
+    collapse: 'Свернуть',
+    back: 'Вернуться к месту чтения',
+  },
+] as const
+
+export async function openFirstConversation(
+  page: Page,
+  labels: (typeof conversations)[number] = conversations[0],
+) {
+  await page.getByRole('tab', { name: labels.agents }).click()
+  await page
+    .getByRole('tabpanel', { name: labels.agents })
+    .getByRole('button', { name: labels.read })
+    .first()
+    .click()
+  return page.getByRole('dialog', { name: labels.panel })
+}
 
 const firstLetterTop = (part: Locator) =>
   part.evaluate((element) => {
