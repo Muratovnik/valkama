@@ -2589,7 +2589,13 @@ says it. «Spent» excludes cancelled work. «Including cancelled» appears only
 or measurement coverage changes. Each shows agent time and the
 tokens processed anew, «—» with its hint where usage was not counted, never 0. The list,
 card and Volumes table compare the full amounts before rounding. If compact numbers hide
-a difference, show exact token counts or the missing time units for that pair. The list reads
+a difference, show exact token counts or the missing time units for that pair.
+On the card, show each total once. Keep elapsed time and cost for the whole tree
+together. If cancellation changes the totals or their coverage, group the two amounts
+under «Agent time and tokens», explicitly excluding and including cancelled work.
+Keep the primary figures and explain the gap while the two reads disagree on agent
+seconds or newly processed tokens. Compare the underlying amounts before rounding.
+The list reads
 those rows in one read for the goals and stages it draws, a list that draws more as it scrolls
 asking for the new ones, and a row without its figures yet, or whose read failed, has no line:
 the list never waits on them. A space of an attached store, which that read does not answer

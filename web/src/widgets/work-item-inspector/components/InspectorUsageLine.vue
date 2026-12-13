@@ -20,6 +20,7 @@ import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/
 
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 
+const props = defineProps<{ separateAgentTotals?: boolean }>()
 const emit = defineEmits<{ details: [] }>()
 
 const { t } = useI18n()
@@ -41,14 +42,14 @@ const facts = computed(() => {
   const shown = usage.value
   if (!shown) return []
   const label = t(shown.scope === 'item' ? 'workItem.usage.work' : 'workItem.usage.workTree')
-  const agents = sideBySide(shown) ? agentTime(shown) : ''
+  const agents = !props.separateAgentTotals && sideBySide(shown) ? agentTime(shown) : ''
   return [
     { key: 'time', text: time(shown.elapsed_seconds, isEstimated(shown)), label },
     { key: 'agents', text: agents, label: t('workItem.usage.allAgents') },
     { key: 'cost', text: itemCost(shown), label: t('workItem.usage.cost') },
     {
       key: 'tokens',
-      text: tokenFigure(shown.tokens),
+      text: props.separateAgentTotals ? '' : tokenFigure(shown.tokens),
       label: t('workItem.usage.tokensLabel'),
     },
   ].filter((fact) => fact.text)
@@ -77,7 +78,10 @@ const explanation = computed(() => {
       :aria-description="explanation"
       @click="emit('details')"
     >
-      <span class="usage-facts metric-group">
+      <span
+        class="usage-facts metric-group"
+        :class="{ paired: separateAgentTotals }"
+      >
         <span
           v-for="fact in facts"
           :key="fact.key"
@@ -128,7 +132,7 @@ const explanation = computed(() => {
 }
 
 @container drawer (width >= 640px) {
-  .usage-facts {
+  .usage-facts:not(.paired) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

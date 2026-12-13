@@ -138,14 +138,19 @@ describe('a task’s figures of all time', () => {
   })
 
   it('marks a cost that leaves models out, in Russian', async () => {
-    serveWith(
-      richUsage({ estimated_api_cost_usd: 9.5, unpriced_models: ['model-x'], quality: 'observed' }),
-    )
+    const usage = richUsage({
+      estimated_api_cost_usd: 9.5,
+      unpriced_models: ['model-x'],
+      quality: 'observed',
+    })
+    serveWith(usage)
     const host = await mountPage({ by: 'work_item', detail: TASK }, 'ru')
     expect(figures(host)).toEqual({
       agents: ['Время агентов', '11 ч 14 мин'],
-      cost: ['Стоимость', '≈ 9,50 $+'],
+      cost: ['Стоимость', '≈ 9,50 $ (частично)'],
     })
+    const line = mountSummary(usage, { part: InspectorUsageLine, locale: 'ru' })
+    expect(figures(host).cost?.[1]).toBe(words(line.get('[data-fact="cost"] .metric-value').text()))
   })
 
   it('reads a goal with its whole tree, as its card does, and says so as the card does', async () => {
