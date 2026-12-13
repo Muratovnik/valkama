@@ -40,6 +40,8 @@ const items = [
 ]
 
 async function open(page: Page, width: number, locale = 'en') {
+  // A previous year adds the year to the date and changes the space the table needs.
+  await page.clock.setFixedTime(new Date(now))
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.setViewportSize({ width, height: 800 })
   await installBackend(page)
@@ -155,7 +157,7 @@ async function sizeList(page: Page, width: number) {
   return seen
 }
 
-const expectedFit = (room: number, need: number) => (room >= need ? 'full' : 'wide')
+const expectedFit = (room: number, need: number) => (room >= Math.round(need) ? 'full' : 'wide')
 
 for (const [locale, goal, project, filterName] of [
   ['en', 'Goal and stage', 'Project', 'Filter work'],
@@ -164,8 +166,6 @@ for (const [locale, goal, project, filterName] of [
   test(`down to what its table needs «Project» stands beside «Goal and stage», and the title keeps 36 characters in ${locale}`, async ({
     page,
   }, info) => {
-    // A previous year adds the year to the date and changes the space the table needs.
-    await page.clock.setFixedTime(new Date(now))
     await open(page, 1600, locale)
     const gutter = await list(page).evaluate(
       (node) => (node as HTMLElement).offsetWidth - node.clientWidth,
@@ -195,11 +195,19 @@ for (const [locale, goal, project, filterName] of [
     )
     const outer = await sizeList(page, 1270)
     expect(outer.fit, JSON.stringify({ outer, need })).toBe(expectedFit(outer.room, need))
-    const below = await sizeList(page, Math.floor(need) + gutter - 2)
+    // Approach the last pixel from both sides. A one-pixel tolerance on the way down
+    // used to leave a horizontal scrollbar at the same width that folded on the way up.
+    const boundary = Math.round(need) + gutter
+    const shrinking = await sizeList(page, boundary)
+    expect(shrinking.fit).toBe('full')
+    const below = await sizeList(page, boundary - 1)
     expect(below.fit).toBe('wide')
     await expect(heads.nth(1).getByRole('button')).toHaveText([/\S/u, goal, project])
-    const above = await sizeList(page, Math.ceil(need) + gutter)
-    expect(above.fit).toBe('full')
+    await sizeList(page, boundary - 2)
+    const growing = await sizeList(page, boundary - 1)
+    expect(growing).toEqual(below)
+    const above = await sizeList(page, boundary)
+    expect(above).toEqual(shrinking)
     await info.attach('list fit', {
       body: JSON.stringify({ gutter, need, full, filtered, reset, outer, below, above }),
       contentType: 'application/json',
