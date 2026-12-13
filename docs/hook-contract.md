@@ -1615,7 +1615,7 @@ as the retention rule below allows.
 | Event | Copied | Archive file |
 | --- | --- | --- |
 | `session_end` | `transcript_path` | `<session>/main-<hash>.jsonl` |
-| `subagent_stop` | `agent_transcript_path`, only when the client reports it | `<session>/agent-<agent>-<hash>.jsonl` |
+| `subagent_stop` | `agent_transcript_path` or the child's own recognised filename for a deferred copy | `<session>/agent-<agent>-<hash>.jsonl` |
 
 The archive is `transcripts/` beside the store file, created owner-only where
 the OS supports file modes. `<hash>` is the first 16 hex digits of the copy's
@@ -1648,6 +1648,12 @@ final name therefore always holds a complete copy. Then one row is appended to
 The content itself never enters the store, the spool, a log or `doctor`.
 
 ### In the hook, or later
+
+The immediate copy of a subagent uses its explicit path. A stop also
+identifies the journal for a later copy. Without the explicit path, the
+common field counts only when the client recognises the filename as the
+stopped agent's. A parent's journal is never requested on the strength
+of a stop alone. An earlier child event can already name the same file.
 
 The hook copies only after it has written the event directly, so a copy never
 costs the event. It copies only when the source is at most 8 MiB and the copy

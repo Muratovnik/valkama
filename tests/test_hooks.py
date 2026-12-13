@@ -30,7 +30,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from server import housekeeping, mcp_surface, sessions, store
+from server import housekeeping, mcp_surface, sessions, store, transcripts
 from server.hooks import entry, held_note, ingest, normalize, pairs, spool
 from server.planning import service
 
@@ -916,6 +916,46 @@ class IngestTests(StoreCase):
             ("active", "2026-10-31T10:00:09Z"), (parent["status"], parent["last_seen"])
         )
         self.assertEqual("C:/t/agent-a1.jsonl", self.events()[-1]["transcript_path"])
+
+    def test_an_isolated_stop_only_owes_its_own_file_to_the_archive(self) -> None:
+        root, parent, child = (numbered_uid(5, n) for n in range(3))
+        main, caller, own = (
+            f"C:/runs/rollout-2026-10-31T10-00-00-{key}.jsonl" for key in (root, parent, child)
+        )
+        for index, common in enumerate((main, caller, own)):
+            self.spool_event(
+                lifecycle(
+                    "codex",
+                    "subagent-stop",
+                    session_id=root,
+                    agent_id=child,
+                    uid=numbered_uid(6, index),
+                    transcript_path=common,
+                )
+            )
+            self.assertEqual(1, ingest.drain(self.conn, self.spool).inserted)
+            self.assertEqual(
+                [own] if common == own else [],
+                [record.transcript_path for record in transcripts.pending(self.conn)],
+            )
+        parent_row = self.session(root)
+        assert parent_row is not None
+        self.assertEqual(main, parent_row["transcript_path"])
+        self.write(
+            lifecycle(
+                "claude",
+                "subagent-stop",
+                session_id="S",
+                agent_id="a1",
+                uid=UID_A,
+                transcript_path="C:/t/S.jsonl",
+                agent_transcript_path="C:/t/special.jsonl",
+            )
+        )
+        self.assertEqual(
+            [own, "C:/t/special.jsonl"],
+            [record.transcript_path for record in transcripts.pending(self.conn)],
+        )
 
     def test_child_paths_and_folders_leave_the_codex_parent_intact(self) -> None:
         top, agent, nested = (numbered_uid(2, n) for n in range(3))
