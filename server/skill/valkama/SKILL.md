@@ -108,8 +108,8 @@ A transition to any state but an active or blocked one releases it: no release.
    closing summary for flow friction, give it in `friction` (`none`, or a line
    per hindrance), never at the end of `done` or `why`, in the `summary` group.
 3. Transition to the completed state, or to review when the owner must check the
-   result first. Review needs the same ticks and summary and `to_check`, what the
-   owner is to check; the owner's answer completes the item or returns it to work.
+   result first. Review needs `to_check`, what the owner is to check; the owner's
+   answer completes the item or returns it to work.
    Review is for a check the owner can make now: one possible only after a
    condition (a day, another item's close, new comments) is put off instead, with
    `defer` in place of `transition`, `until` the condition and `reason` what to
@@ -121,12 +121,14 @@ Steps 1 to 3 go in one `apply_work_item_changes` call. The transition to a
 completed or cancelled state also ends your claim and any step claims in that
 write, so the item stops reading as held; `applied.transition.released` names the
 holder, and the item's `last_claim_ref` keeps it. Reopening the item restores no
-claim: claim it again to work it. A terminal state is refused while a step is open
-or without a summary. It is also refused with `person_spoke` while the owner did
-something on the item you were not told of (by an answer to a write of yours, or a
-notice of Valkama's hook while you held it): read what it quotes, write what you did
-about it as a comment in a call of its own, then close in the next. `force: true`
-carries a refusal through as `overridden`: use it only when the record stays true.
+claim: claim it again to work it. Review and completed moves require every checklist
+step done and a summary; a cancelled move requires a summary but may leave undone
+steps open. An agent's move to completed or cancelled is also refused with
+`person_spoke` while the owner did something on the item you were not told of (by an
+answer to a write of yours, or a notice of Valkama's hook while you held it): read
+what it quotes, write what you did about it as a comment in a call of its own, then
+close in the next. `force: true` carries a refusal through as `overridden`: use it
+only when the record stays true.
 
 **A goal or stage** completes only with nothing open under it (`children`). When
 the last item under one closes, it awaits confirmation and you hear it (the

@@ -87,23 +87,17 @@ steps and postconditions in one transaction and reports each with its time. Thos
 five take what they need as arguments, because a second answer to "where is the store" is the failure the
 one configuration resolution exists to end.
 
-Planning is the domain the Board era left behind, and it lives in `planning/`:
-one space, its workflow, its work items and the links between them. `board.py`,
-`launches.py` and `graph.py` are gone — the first two replaced by
-`planning/service.py` and `executions/`, and the third by a projection every
-view takes from one read model rather than a second fetch. `planning/service.py`
-writes and `planning/read_model.py` shapes what a caller sees; the dependency
-runs that way only.
+`planning/` owns spaces, workflows, items and links. Keep the dependency one
+way. `planning/service.py` writes, and `planning/read_model.py` shapes the
+result. All views project the same read model without a second fetch.
+`planning/service.py` and `executions/` replaced `board.py` and `launches.py`.
+The shared projection replaced `graph.py`.
 
-A write there reads its item through `service._row_for_write`, which takes the
-write lock before it reads, so nothing lands between the decision and the write
-and a revision is compared only when the caller names one. Read first and locked
-second, four agents reporting on one item were refused for revisions they never
-named, and a merge dropped a step added in between. The write still names the
-revision it read, in the `WHERE` clause of the one UPDATE `service._write`
-issues, which is why it takes the row rather than the id: that clause is the
-backstop for a row read outside the lock. `tests/test_planning_concurrency.py`
-drives both with two connections, and it is what proves them.
+Read through `service._row_for_write` under the write lock so a concurrent
+merge cannot lose a step. Compare a caller's revision only if supplied.
+Always pass the row to `service._write`. Its single UPDATE uses the row's
+revision in the `WHERE` clause to guard against a read outside the lock.
+`tests/test_planning_concurrency.py` verifies both guards with two connections.
 
 One attempt at a work item is `executions/`: its own tables, its lifecycle, the
 Git baseline it started from, and one driver per agent client. A driver owns that
@@ -164,35 +158,25 @@ Agent decisions' and Volumes', to none of the old one's read models, events, act
 capability. Removing those screens does not remove session identity, work-item history, execution links or
 installed client skills and settings.
 
-The extension registry (services, connections, assignments, grants, actions,
-packages, relations) is gone from the code. An external adapter is a record
-under `~/.valkama/adapters/` held to `platform/adapter_contract.py`: a manifest
-of exactly four fields and a transport the owner supplies. Schema 9 dropped the
-registry's tables, the module rows (`platform_modules`) with their audit
-(`platform_registry_audit`), and `integration_settings`; a fresh store never
-has them. A store older than the one Valkama 2.9 leaves is refused with "open it
-with Valkama 2.9 first" and left as it was: 2.9 carries a store of any earlier
-schema to its own, and this build brings up no older one. Their DDL still sits,
-frozen as schema 8 declared it, in `platform/migrations.py` beside the historical
-migrations (validators in `platform/legacy_records.py`, the rename carry-over),
-which no store this build opens reaches. Do not declare those tables anywhere
-else, and do not add a reader.
+External adapters live under `~/.valkama/adapters/`. Each has a four-field
+manifest per `platform/adapter_contract.py` and an owner-supplied transport.
+The extension registry for services, connections, assignments, grants, actions,
+packages and relations is retired. Schema 9 removed its tables, the module
+rows (`platform_modules`), their audit (`platform_registry_audit`) and
+`integration_settings`. Never recreate or read those tables. Keep schema 8
+definitions frozen in `platform/migrations.py` and the historical validators
+in `platform/legacy_records.py`. No supported store reaches those migrations.
+Refuse stores older than Valkama 2.9 without changing them. Tell the owner
+"open it with Valkama 2.9 first" so 2.9 upgrades them to its schema.
 
-The product has now been renamed twice — Kanban, then Agent Hub, then this —
-and the lesson of the second one is written into the gates here: it renamed the
-sources and stopped, leaving the tray looking for its script beside the wrong
-module and the desktop launcher pointing at an install path that no longer
-existed. Neither failed loudly. A rename is finished when the runtime agrees,
-not when the strings do.
+Verify renames in the running product, including the tray script location
+and desktop launcher install path. Both have failed silently after a rename.
 
-The public configuration has one resolution, in `server/ops/configuration.py`:
-environment, then `~/.valkama/config.json`, then the caller's own default. A
-value in the file may be a `${VAR}` or `${VAR:-default}` reference, which is
-Claude Code's `.mcp.json` syntax including its behaviour for an unresolved
-one — the text stays and the failure is reported rather than going blank.
-Add a setting there and nowhere else; a second reader once moved the Kernel's
-view of the projects registry and nothing else's. Defaults stay with the module that owns them, so
-the store's path is not in a module the store imports.
+Resolve all public settings only in `server/ops/configuration.py`. Use the
+environment, then `~/.valkama/config.json`, then the caller's default. Expand
+`${VAR}` and `${VAR:-default}` as in Claude Code's `.mcp.json`. Keep unresolved
+text and report the failure. Each module owns its defaults. Keep the store
+path out of modules the store imports.
 
 The project inventory and its schema-v4 projection are Valkama-owned user state,
 written only by `registry_owner`, which `valkama.py projects` and the server's
