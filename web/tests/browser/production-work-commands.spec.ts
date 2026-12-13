@@ -99,7 +99,9 @@ for (const words of CASES) {
       page,
       [
         brief(101, stateOf(0), { title: 'Review the revised delivery schedule' }),
-        ...Array.from({ length: 17 }, (_, index) => brief(102 + index, deferred)),
+        ...Array.from({ length: 17 }, (_, index) =>
+          brief(102 + index, stateOf(0), { state: deferred }),
+        ),
       ],
       [],
       { states: [{ ...deferred, position: 6 }] },
