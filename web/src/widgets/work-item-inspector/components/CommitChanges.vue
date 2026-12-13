@@ -388,9 +388,11 @@ const canMark = computed(() => {
   padding-block: var(--space-1);
 
   &[aria-expanded='true'] {
-    color: var(--color-text);
+    --color-button-ink: var(--color-text);
+    --color-button-fill: var(--color-surface-active);
+    --color-button-fill-hover: var(--color-button-fill);
+
     font-weight: 700;
-    background: var(--color-surface-active);
   }
 }
 
