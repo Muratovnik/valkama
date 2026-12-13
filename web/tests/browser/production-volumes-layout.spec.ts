@@ -385,3 +385,75 @@ for (const lang of ['en', 'ru'] as const)
         })
       })
     })
+
+test('sort headings stay with the visible figures until the last goal leaves', async ({
+  page,
+}, info) => {
+  await openPage(page, 1280)
+  await page.getByRole('radio', { name: WORDS.en.all, exact: true }).click()
+  const outside = page.getByRole('region', { name: WORDS.en.outside, exact: true })
+  await expect(outside).toBeVisible()
+  const last = page.locator('tr[data-reference="MAIN-17"]')
+  const frame = page.locator('[data-region="table-frame"]').filter({ has: last })
+  const panel = page.locator('.volumes-panel')
+  const headings = frame.getByRole('columnheader')
+  const sort = headings.nth(4)
+  const button = sort.getByRole('button')
+  await expect(headings).toHaveCount(7)
+  await button.press('Enter')
+  await expect(sort).toHaveAttribute('aria-sort', 'descending')
+
+  const edge = await panel.evaluate((box) => box.getBoundingClientRect().top + box.clientTop)
+  const top = () =>
+    headings.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().top))
+  const pinned = () =>
+    expect
+      .poll(async () => {
+        const positions = await top()
+        return positions.map((y) => Math.abs(y - edge) <= 1)
+      })
+      .toEqual(Array.from({ length: 7 }, () => true))
+  await frame.evaluate((box) => box.scrollIntoView({ block: 'start' }))
+  await pinned()
+  await panel.evaluate((box) => box.scrollBy(0, 160))
+  await expect
+    .poll(() => frame.evaluate((box) => box.getBoundingClientRect().top))
+    .toBeLessThan(edge - 150)
+  await pinned()
+  await expect(button).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Enter')
+  await expect(sort).toHaveAttribute('aria-sort', 'ascending')
+  await frame.evaluate((box) => {
+    box.scrollTop = box.scrollHeight
+  })
+  expect(await frame.evaluate((box) => box.scrollTop)).toBeGreaterThan(0)
+  await pinned()
+  await last.focus()
+  await page.keyboard.press('ArrowUp')
+  const previous = page.locator('tr[data-reference="MAIN-16"]')
+  await expect(previous).toBeFocused()
+  await pinned()
+  const above = await sort.evaluate((cell) => cell.getBoundingClientRect().bottom)
+  expect(await previous.evaluate((row) => row.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
+    above - 1,
+  )
+  await record(info, 'goal headings', {
+    edge,
+    frame: await frame.boundingBox(),
+    headings: await top(),
+    above,
+    row: await previous.boundingBox(),
+  })
+
+  const leave = await last.evaluate((row) => row.getBoundingClientRect().top)
+  await panel.evaluate((box, dy) => box.scrollBy(0, dy), leave - edge - 8)
+  await expect(outside.getByRole('heading').first()).toBeInViewport({ ratio: 1 })
+  await expect
+    .poll(() => sort.evaluate((cell) => cell.getBoundingClientRect().top))
+    .toBeLessThan(edge - 1)
+  const end = await last.evaluate((row) => row.getBoundingClientRect().top)
+  expect(end).toBeGreaterThan(edge)
+  expect(await sort.evaluate((cell) => cell.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    end + 1,
+  )
+})

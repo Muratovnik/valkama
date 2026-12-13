@@ -10,7 +10,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { record, serve, TASK_REPORT } from './analyticsPage.ts'
+import { LONG_TAIL, openReport, record, serve, TASK_REPORT } from './analyticsPage.ts'
 import { test } from './test.ts'
 
 /** The tasks of the fixture, a row each. */
@@ -83,4 +83,62 @@ test('at 1280×600 a table taller than its hold by more than a row scrolls by mo
     at.tallest,
   )
   expect(at.scroll, 'the table scrolls by less than a row').toBeGreaterThanOrEqual(at.tallest)
+})
+
+test('the last task remains between the column names and the total as the panel narrows', async ({
+  page,
+}, info) => {
+  await serve(page, LONG_TAIL)
+  const report = await openReport(page, 1280)
+  const frame = report
+    .locator('[data-region="table-frame"]')
+    .filter({ has: page.locator('tfoot [data-total]') })
+  const rows = frame.locator('tbody tr[data-key]')
+  await expect(rows).toHaveCount(LONG_TAIL.length)
+  const sort = frame.getByRole('columnheader').first().getByRole('button')
+  await sort.focus()
+  await expect(sort).toBeInViewport({ ratio: 1 })
+  await rows
+    .nth(LONG_TAIL.length - 2)
+    .getByRole('link')
+    .focus()
+  await page.keyboard.press('Tab')
+  await expect(rows.last().getByRole('link')).toBeFocused()
+  await page.setViewportSize({ width: 390, height: 1000 })
+  await expect(rows.last().getByRole('link')).toBeFocused()
+  const panel = report.locator('.analytics-panel')
+  await panel.evaluate((box) => {
+    box.scrollTop = box.scrollHeight
+  })
+  const edge = await panel.evaluate((box) => box.getBoundingClientRect().top + box.clientTop)
+  const head = frame.getByRole('columnheader').first()
+  await expect
+    .poll(() => frame.evaluate((box) => box.getBoundingClientRect().top))
+    .toBeLessThan(edge - 10)
+  await expect
+    .poll(() => head.evaluate((box) => box.getBoundingClientRect().top))
+    .toBeCloseTo(edge, 0)
+  await expect(sort).toBeInViewport({ ratio: 1 })
+  const tail = await rows.last().evaluate((row) => row.getBoundingClientRect())
+  const bottom = await head.evaluate((box) => box.getBoundingClientRect().bottom)
+  const total = await frame.locator('tfoot').evaluate((box) => box.getBoundingClientRect().top)
+  expect(tail.top).toBeGreaterThanOrEqual(bottom - 1)
+  expect(tail.bottom).toBeLessThanOrEqual(total + 1)
+  const inside = await frame.evaluate((box) => box.scrollTop)
+  expect(inside).toBeGreaterThan(0)
+  await record(info, 'last task', {
+    edge,
+    frame: await frame.boundingBox(),
+    bottom,
+    tail,
+    total,
+    inside,
+  })
+  await frame.evaluate((box) => {
+    box.scrollTop /= 2
+  })
+  expect(await frame.evaluate((box) => box.scrollTop)).toBeLessThan(inside)
+  await expect(sort).toBeInViewport({ ratio: 1 })
+  await sort.press('Enter')
+  await expect(head).toHaveAttribute('aria-sort', /ascending|descending/u)
 })
