@@ -49,12 +49,35 @@ async function expectNamedAmount(table: Locator, name: string, amount: RegExp) {
     return range.getBoundingClientRect().toJSON()
   })
   const full = await hint(page).boundingBox()
+  const box = await row.boundingBox()
+  assert.ok(full && box)
+  const end = full.y + full.height
+  const inside = full.y >= box.y - 1 && end <= box.y + box.height + 1
+  const beside = end < box.y || full.y > box.y + box.height
+  expect(inside || beside, 'a label does not run from one record into the next').toBe(true)
+  expect(Boolean(await hint(page).getAttribute('data-row-preview'))).toBe(beside)
+  if (inside) {
+    expect(full.x + full.width, 'the expanded name ends before its amount').toBeLessThanOrEqual(
+      text.left,
+    )
+    expect(full.y).toBeLessThan(text.bottom)
+    expect(end).toBeGreaterThan(text.top)
+  }
+}
+
+async function expectOtherRowClear(name: Locator) {
+  const full = await hint(name.page()).boundingBox()
+  const row = await name.evaluate((button) => {
+    const record = button.closest('tr')
+    if (!record) throw new Error('Missing neighbouring record')
+    const { top, bottom } = record.getBoundingClientRect()
+    return { top, bottom }
+  })
   assert.ok(full)
-  expect(full.x + full.width, 'the expanded name ends before its amount').toBeLessThanOrEqual(
-    text.left,
-  )
-  expect(full.y).toBeLessThan(text.bottom)
-  expect(full.y + full.height).toBeGreaterThan(text.top)
+  expect(
+    full.y + full.height <= row.top + 1 || full.y >= row.bottom - 1,
+    'the complete name and the amount on the adjacent row are both readable',
+  ).toBe(true)
 }
 
 async function detail(page: Page) {
@@ -162,8 +185,16 @@ for (const [locale, width, heading, category] of [
       await expectNamedAmount(table, last.label, /^1\s*(?:min|мин)$/u)
       const previous = pairs.at(-2)
       assert.ok(previous)
+      await page.keyboard.press('Shift+Tab')
+      await expect(names.nth(34)).toBeFocused()
+      await names.last().hover()
+      await expectNamedAmount(table, last.label, /^1\s*(?:min|мин)$/u)
+      await expectOtherRowClear(names.nth(34))
+      await page.keyboard.press('Tab')
+      await expect(names.last()).toBeFocused()
       await names.nth(34).hover()
       await expectNamedAmount(table, previous.label, /^2\s*(?:min|мин)$/u)
+      await expectOtherRowClear(names.last())
       await expect(names.last()).toBeFocused()
       await expect(table.getByRole('row').filter({ hasText: last.label })).toContainText(
         /1\s*(?:min|мин)/u,

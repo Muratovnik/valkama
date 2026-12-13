@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 import { test } from 'vitest'
 
-import { placeHint, placeWhole } from '@/shared/ui/hintPlacement.ts'
+import { placeHint, placeRowPreview, placeWhole } from '@/shared/ui/hintPlacement.ts'
 
 test('over a clamp narrower than a readable line the whole words are a readable line wide and cover the next column', () => {
   // A name clamped in a column 80px wide, under a readable line of 128px; the whole words' box
@@ -68,6 +68,29 @@ test('a full row name wraps before the figures and still fits a readable line an
   assert.equal(placeWhole({ ...row, beforeFigures: 85 }).widest, 136)
   assert.equal(placeWhole({ ...row, window: 174 }).widest, 146)
   assert.equal(placeWhole({ ...row, scale: 0.5 }).widest, 368)
+})
+
+test('a long name points to its own record without covering the focused one in either direction', () => {
+  const row = { left: 12, right: 204, top: 834, bottom: 881 }
+  const settings = { row, height: 48, rem: 16, window: { height: 1000, width: 390 } }
+  const next = { ...row, top: 881, bottom: 928 }
+  const above = placeRowPreview({ ...settings, keep: next })
+  assert.equal(above.rowPreview, 'top')
+  assert.equal(above.top + settings.height, row.top - 6)
+  assert.equal(above.left + above.widest, 382)
+  const first = placeRowPreview({
+    ...settings,
+    heading: { ...row, top: 780, bottom: 834 },
+    keep: null,
+  })
+  assert.equal(first.top, row.bottom + 6)
+  const below = placeRowPreview({ ...settings, row: next, keep: row })
+  assert.equal(below.rowPreview, 'bottom')
+  assert.equal(below.top, next.bottom + 6)
+  const short = placeRowPreview({ ...settings, row: next, keep: row, height: 96 })
+  assert.equal(short.top + 96, row.top - 6)
+  const atTop = placeRowPreview({ ...settings, row: { ...row, top: 8, bottom: 55 }, keep: null })
+  assert.equal(atTop.top, 61)
 })
 
 const day = (left: number, right: number) => ({

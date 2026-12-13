@@ -2,8 +2,8 @@
  * A cut text says itself whole where it stands, in the built app: its whole words are laid over
  * the cut ones, their first letter on the cut text's first letter, in the same type and ink, and
  * run on to 8px short of the window's edge or to the figures beside the name. A cut name in
- * the rail, a holder in the list, a task's
- * name in the Analytics table and a goal's lane head on the board are each pointed at, at 1440px
+ * the rail, a holder in the list, a task's name in the Analytics table and a goal's lane head on
+ * the board are each pointed at, at 1440px
  * and 1024px.
  *
  * Before, every one of them stood again in a hint beside its element: above it and centred, or
@@ -22,6 +22,7 @@ import { task } from '../fixtures/analytics.ts'
 import { openReport, pageAt, record, serve as serveAnalytics, serveTask } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { openBoard, openList } from './boardPage.ts'
+import { tokenInk } from './contrast.ts'
 import { openRail } from './cutRailPage.ts'
 import { pass, watched, watchHints, wholeText as whole } from './hintFramesPage.ts'
 import { identity } from './planningFixtures.ts'
@@ -58,6 +59,8 @@ interface Laid {
   offset: { x: number; y: number }
   /** The type of the element's first letter, and of the whole text's. */
   own: Type
+  /** An expanded name too tall to share its row points to it instead. */
+  preview: string | null
   /** What it says, and what the element's hint says. */
   text: string
   words: string
@@ -97,7 +100,7 @@ const laidOver = (anchor: Locator, rows: string) =>
       }
       return null
     }
-    const whole = document.querySelector('.whole-text')
+    const whole = document.querySelector<HTMLElement>('.whole-text')
     const own = letterOf(element)
     const laid = whole ? letterOf(whole) : null
     if (!whole || !own || !laid) return null
@@ -110,6 +113,7 @@ const laidOver = (anchor: Locator, rows: string) =>
       (other) => other !== row && !other.contains(row) && covers(other.getBoundingClientRect()),
     )
     return {
+      preview: whole.dataset.rowPreview ?? null,
       offset: { x: laid.box.left - own.box.left, y: laid.box.top - own.box.top },
       own: own.type,
       laid: laid.type,
@@ -176,17 +180,22 @@ async function pointAt(page: Page, anchor: Locator, rows: string) {
 }
 
 /** What every whole text must be against its element, at `width`. */
-function expectLaid(laid: Laid, width: number) {
+function expectLaid(laid: Laid, width: number, previewInk?: string) {
   expect(laid.lines).toBeGreaterThan(0)
   expect(laid.text).toBe(laid.words.trim())
-  expect(Math.abs(laid.offset.x), 'first letters apart across, in px').toBeLessThanOrEqual(1)
-  expect(Math.abs(laid.offset.y), 'first letters apart down, in px').toBeLessThanOrEqual(1)
-  expect(laid.laid).toEqual(laid.own)
+  expect(Boolean(laid.preview)).toBe(Boolean(previewInk))
+  if (previewInk) {
+    expect(laid.laid).toEqual({ ...laid.own, color: previewInk })
+  } else {
+    expect(Math.abs(laid.offset.x), 'first letters apart across, in px').toBeLessThanOrEqual(1)
+    expect(Math.abs(laid.offset.y), 'first letters apart down, in px').toBeLessThanOrEqual(1)
+    expect(laid.laid).toEqual(laid.own)
+    if (laid.lines === 1) expect(laid.neighbours, 'other rows it covers on one line').toBe(0)
+  }
   expect(laid.box.right, 'its right edge, 8px inside the window').toBeLessThanOrEqual(
     width - 8 + 0.5,
   )
   expect(laid.box.left).toBeGreaterThanOrEqual(0)
-  if (laid.lines === 1) expect(laid.neighbours, 'other rows it covers on one line').toBe(0)
 }
 
 /** One element whose text is cut, the rows of its list, and how it answers a press. */
@@ -204,7 +213,11 @@ async function check(page: Page, info: TestInfo, { anchor, answered, name, rows 
   await record(info, `whole text ${name} ${width}`, { changes, laid })
   // Opened under a still pointer, it changed the count of hints once: it never closed under it.
   expect(changes, 'changes of the count of hints').toEqual([1])
-  expectLaid(laid, width)
+  expectLaid(
+    laid,
+    width,
+    name === 'analytics' ? await tokenInk(page, '--color-tooltip-text') : undefined,
+  )
   // A press where it lies over its element lands on that element.
   await page.mouse.move(at.x + 1, at.y)
   await page.mouse.down()
@@ -293,7 +306,7 @@ for (const width of [1440, 1024]) {
       })
     })
 
-    test('a task’s name the Analytics table cuts reads on over its row, and a press opens its side panel', async ({
+    test('a task’s name the Analytics table cuts points to its own row, and a press opens its side panel', async ({
       page,
     }, info) => {
       await serveAnalytics(page, [
@@ -306,12 +319,11 @@ for (const width of [1440, 1024]) {
       await name.scrollIntoViewIfNeeded()
       await pass(page, 300)
       const before = page.url()
-      const firstFigure = await name.evaluate((link) => {
-        const amount = link.closest('tr')?.querySelector('td[data-numeric="true"]')
-        if (!amount) throw new Error('Missing the amount beside the task')
-        const range = document.createRange()
-        range.selectNodeContents(amount)
-        return range.getBoundingClientRect().left
+      const row = await name.evaluate((link) => {
+        const record = link.closest('tr')
+        if (!record) throw new Error('Missing the task row')
+        const { top, bottom } = record.getBoundingClientRect()
+        return { top, bottom }
       })
       const laid = await check(page, info, {
         anchor: name,
@@ -322,8 +334,9 @@ for (const width of [1440, 1024]) {
         name: 'analytics',
         rows: '.spending-table tbody tr',
       })
-      expect(laid.box.right).toBeLessThanOrEqual(firstFigure)
-      expect(laid.lines).toBeGreaterThan(1)
+      const gap = { top: row.top - laid.box.bottom, bottom: laid.box.top - row.bottom }
+      expect(Object.keys(gap)).toContain(laid.preview)
+      expect(gap[laid.preview as keyof typeof gap]).toBeCloseTo(6, 0)
     })
 
     test('a goal’s title its lane head cuts reads on over the head, and a press folds the lane', async ({

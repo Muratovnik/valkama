@@ -71,7 +71,7 @@ import {
   wordsOf,
 } from '@/shared/ui/focusWords.ts'
 import { closeHint, focusedPart, shownHint, useHintKind } from '@/shared/ui/hintManager.ts'
-import { placeWhole } from '@/shared/ui/hintPlacement.ts'
+import { placeRowPreview, placeWhole } from '@/shared/ui/hintPlacement.ts'
 import type { WholePlace } from '@/shared/ui/hintPlacement.ts'
 import { previewAnchorOf } from '@/shared/ui/referencePreviewAnchors.ts'
 import {
@@ -224,8 +224,8 @@ const boxStyle = computed(() => {
   return at && seen
     ? {
         ...seen.type,
-        color: seen.ink,
-        backgroundColor: seen.ground,
+        color: at.rowPreview ? undefined : seen.ink,
+        backgroundColor: at.rowPreview ? undefined : seen.ground,
         left: `${at.left}px`,
         top: `${at.top}px`,
         maxInlineSize: `${at.widest}px`,
@@ -355,15 +355,41 @@ function sideOf(align: string): 'start' | 'center' | 'end' {
 
 /** A row's full name must still be read against its figures. In a stacked record the figures
  * follow below the name, so they give it no edge across. */
-function endBeforeFigures(element: HTMLElement) {
+function headingBesideFigures(element: HTMLElement) {
   const heading = element.closest('th[scope="row"]')
   const figure = heading?.nextElementSibling
   if (!heading || !figure?.matches('[data-numeric="true"]')) return null
   const name = heading.getBoundingClientRect()
   const next = figure.getBoundingClientRect()
-  return next.top < name.bottom && next.bottom > name.top && next.right > name.right
-    ? name.right
-    : null
+  return next.top < name.bottom && next.bottom > name.top && next.right > name.right ? name : null
+}
+
+/** A full name across two records put its distinguishing last words next to the wrong amount.
+ * Keep the normal in-place reading only as long as it fits its own cell. */
+async function previewRow(element: HTMLElement, row: DOMRect) {
+  const focused = document.activeElement?.closest('tr')
+  const table = element.closest('table')
+  const setting = {
+    heading: table?.tHead?.querySelector('th')?.getBoundingClientRect(),
+    keep:
+      focused && table?.contains(focused) && !focused.contains(element)
+        ? focused.getBoundingClientRect()
+        : null,
+    rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+    row,
+    window: {
+      width: document.documentElement.clientWidth,
+      height: document.documentElement.clientHeight,
+    },
+  }
+  matched.value = 0
+  place.value = placeRowPreview({ ...setting, height: 0 })
+  await nextTick()
+  if (anchor.value !== element) return
+  const under = await joinDetails()
+  const line = drawnLine()
+  if (!line || anchor.value !== element) return
+  place.value = placeRowPreview({ ...setting, height: line.height + under })
 }
 
 /**
@@ -395,14 +421,14 @@ async function lay(element: HTMLElement) {
     type: Object.fromEntries(TYPE.map((name) => [name, style.getPropertyValue(name)])),
   }
   const lines = cutLinesOf(element)
-  const beforeFigures = endBeforeFigures(element)
+  const row = headingBesideFigures(element)
   const font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ')
   const setting = {
     align: sideOf(style.textAlign),
-    beforeFigures,
+    beforeFigures: row?.right,
     letter: letter.box,
     lines,
-    readable: lines || beforeFigures !== null ? readableWidth(font) : 0,
+    readable: lines || row ? readableWidth(font) : 0,
     scale: look.value.scale,
     window: document.documentElement.clientWidth,
   }
@@ -423,7 +449,15 @@ async function lay(element: HTMLElement) {
   const laidBox = surface.value?.getBoundingClientRect()
   if (!laidBox || anchor.value !== element) return
   const tall = { drawn: laidBox.height + under, window: document.documentElement.clientHeight }
-  place.value = placeWhole({ ...laid, tall })
+  const final = placeWhole({ ...laid, tall })
+  if (
+    row &&
+    (final.top < row.top - 1 ||
+      final.top + tall.drawn > row.bottom + 1 ||
+      laidBox.right > row.right + 1)
+  )
+    await previewRow(element, row)
+  else place.value = final
   if (!under) return
   await nextTick()
   if (anchor.value === element) await joinDetails()
@@ -498,6 +532,7 @@ useEventListener(window, 'resize', relay, { passive: true })
       :class="{ 'whole-text-joined': detailsPlace }"
       :style="boxStyle"
       :data-opened="opened"
+      :data-row-preview="place?.rowPreview"
       data-hint-surface
     >
       <span
@@ -557,6 +592,40 @@ useEventListener(window, 'resize', relay, { passive: true })
      Passing on from a neighbour, or brought by a key, it is already there. */
   &[data-opened='after-rest'] {
     animation: whole-text-appear var(--duration-quick) var(--ease-out);
+  }
+}
+
+/* Point at the row whose full name is shown. The pointer can still reach the row. */
+.whole-text[data-row-preview] {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-tooltip-text);
+  background: var(--color-tooltip-surface);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: var(--space-4);
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border-block-end: 1px solid var(--color-tooltip-border);
+    border-inline-end: 1px solid var(--color-tooltip-border);
+    background: inherit;
+    transform: translateY(50%) rotate(45deg);
+  }
+
+  &[data-row-preview='top'] {
+    box-shadow:
+      inset 0 0 0 1px var(--color-tooltip-border),
+      0 -4px 12px var(--color-shadow);
+
+    &::before {
+      inset-block-end: 0;
+    }
+  }
+
+  &[data-row-preview='bottom']::before {
+    inset-block-start: 0;
+    transform: translateY(-50%) rotate(225deg);
   }
 }
 

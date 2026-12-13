@@ -272,6 +272,48 @@ export interface WholePlace {
   widest: number
   /** How large it is drawn at least, so that it covers every line the cut text shows, in px of its own type. */
   least?: { block: number; inline: number }
+  /** A name too tall for one record stands clear of it, pointing to the record. */
+  rowPreview?: 'bottom' | 'top'
+}
+
+/** Leave both the record under the pointer and the one with keyboard focus readable.
+ * The name is measured again at this width before the browser paints the preview. */
+export function placeRowPreview({
+  heading,
+  height,
+  keep,
+  rem,
+  row,
+  window,
+}: {
+  height: number
+  keep: Box | null
+  rem: number
+  row: Box
+  window: { height: number; width: number }
+  heading?: Box
+}): WholePlace {
+  const end = window.width - EDGE
+  const left = Math.max(EDGE, Math.min(row.left, end - WIDEST * rem))
+  const widest = Math.min(end - left, WIDEST_IN_ROW * rem)
+  const above = row.top - OFFSET - height
+  const below = row.bottom + OFFSET
+  const floor = window.height - EDGE
+  const fitsAbove = above >= EDGE
+  const fitsBelow = below + height <= floor
+  const hitsFocusAbove = keep && keep.bottom <= row.top && keep.bottom > above
+  const hitsFocusBelow = keep && keep.top >= row.bottom && keep.top < below + height
+  const coversHeading = heading && above < heading.bottom && row.top - OFFSET > heading.top
+  const useBelow = fitsBelow && !hitsFocusBelow
+  if (fitsAbove && !hitsFocusAbove && !(coversHeading && useBelow))
+    return { left, top: above, widest, rowPreview: 'top' }
+  if (useBelow) return { left, top: below, widest, rowPreview: 'bottom' }
+  // Near the edge of a short window the only room may be past the pair of rows.
+  const before = hitsFocusAbove ? keep.top - OFFSET - height : above
+  const after = hitsFocusBelow ? keep.bottom + OFFSET : below
+  return before >= EDGE || before - EDGE >= floor - after - height
+    ? { left, top: Math.max(EDGE, before), widest, rowPreview: 'top' }
+    : { left, top: Math.max(EDGE, Math.min(after, floor - height)), widest, rowPreview: 'bottom' }
 }
 
 /**
