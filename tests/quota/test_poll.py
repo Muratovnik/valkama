@@ -18,6 +18,7 @@ import tempfile
 import threading
 import unittest
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
@@ -692,6 +693,122 @@ class SwitchingTests(_Listener):
         self.assertTrue(
             _wait(lambda: poll.THREAD_NAME not in [thread.name for thread in threading.enumerate()])
         )
+
+    def test_reenable_during_stop_after_an_external_setting_change(self) -> None:
+        stopping = threading.Event()
+        release = threading.Event()
+        resumed = threading.Event()
+
+        def publish(_path: str, status: poll.Status) -> None:
+            if status.state == poll.STOPPED:
+                stopping.set()
+                release.wait(8)
+
+        def step(_poller: poll.Poller, _conn: sqlite3.Connection) -> bool:
+            resumed.set()
+            _poller.hold(poll.LOGIN_RECHECK)
+            return False
+
+        with (
+            mock.patch.object(poll, "write_status", publish),
+            mock.patch.object(poll.Poller, "step", step),
+        ):
+            try:
+                # A second process turned the setting off before the first read.
+                quota_settings.write(self.conn, {"poll": False})
+                self.supervisor.apply(True)
+                self.assertTrue(stopping.wait(4))
+                self.assertEqual(200, self.call("PUT", {"poll": True})[0])
+                release.set()
+                self.assertTrue(resumed.wait(4))
+            finally:
+                release.set()
+                self.supervisor.stop()
+
+    def test_only_one_listener_polls_a_store_and_the_next_takes_over(self) -> None:
+        first = threading.Event()
+        second = threading.Event()
+        other = poll.Supervisor(self.path, self.reported.append, open_store=self.open_store)
+
+        def step(_poller: poll.Poller, _conn: sqlite3.Connection) -> bool:
+            (second if first.is_set() else first).set()
+            _poller.hold(poll.LOGIN_RECHECK)
+            return False
+
+        with mock.patch.object(poll.Poller, "step", step):
+            try:
+                self.assertEqual(200, self.call("PUT", {"poll": True})[0])
+                self.assertTrue(first.wait(4))
+                other.apply(True)
+                self.assertFalse(second.wait(0.5), "two simultaneous polls")
+                self.supervisor.stop()
+                self.assertTrue(second.wait(5), "the other listener never took over")
+            finally:
+                other.stop()
+                self.supervisor.stop()
+
+    def test_a_slow_poll_retires_before_another_can_publish(self) -> None:
+        entered = threading.Event()
+        release = threading.Event()
+        restarted = threading.Event()
+        overlap: list[bool] = []
+
+        def step(_poller: poll.Poller, _conn: sqlite3.Connection) -> bool:
+            if not entered.is_set():
+                entered.set()
+                release.wait(8)
+            else:
+                overlap.append(not release.is_set())
+                restarted.set()
+            return False
+
+        with (
+            mock.patch.object(poll.Poller, "step", step),
+            ThreadPoolExecutor(1) as requests,
+        ):
+            try:
+                self.assertEqual(200, self.call("PUT", {"poll": True})[0])
+                self.assertTrue(entered.wait(5))
+                self.assertEqual(200, self.call("PUT", {"poll": False})[0])
+                started = requests.submit(self.call, "PUT", {"poll": True})
+                self.assertEqual(200, started.result(3)[0])
+                self.assertFalse(restarted.is_set())
+            finally:
+                release.set()
+            self.assertTrue(restarted.wait(5))
+            self.assertEqual([False], overlap)
+            self.assertTrue(self.supervisor.running)
+
+    def test_overlapping_writes_apply_in_commit_order(self) -> None:
+        first_saved = threading.Event()
+        second_applied = threading.Event()
+        applied: list[bool] = []
+
+        def apply(on: bool) -> None:
+            if on:
+                first_saved.set()
+                second_applied.wait(1)
+            applied.append(on)
+            if not on:
+                second_applied.set()
+
+        with mock.patch.object(poll, "apply_setting", apply), ThreadPoolExecutor(2) as requests:
+            first = requests.submit(self.call, "PUT", {"poll": True})
+            self.assertTrue(first_saved.wait(5))
+            second = requests.submit(self.call, "PUT", {"poll": False})
+            self.assertEqual((200, {"poll": True}), first.result(8))
+            self.assertEqual((200, {"poll": False}), second.result(8))
+        self.assertEqual([True, False], applied)
+        self.assertEqual((200, {"poll": applied[-1]}), self.call("GET"))
+
+    def test_the_listener_cannot_apply_a_different_stores_setting(self) -> None:
+        self.server.runner_identity = (self.path, "different-scope")
+        with mock.patch.object(poll, "apply_setting") as apply:
+            status, answer = self.call("PUT", {"poll": True})
+            self.assertEqual(409, status)
+            self.assertEqual("store_changed", answer["error"]["code"])
+            apply.assert_not_called()
+        self.assertEqual((200, {"poll": False}), self.call("GET"))
 
     def test_an_unknown_setting_is_a_400_and_writes_nothing(self) -> None:
         status, answer = self.call("PUT", {"poll": True, "interval": 1})

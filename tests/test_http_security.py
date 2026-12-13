@@ -3,6 +3,7 @@ from __future__ import annotations
 import http.client
 import io
 import json
+import os
 import socket
 import tempfile
 import threading
@@ -471,6 +472,36 @@ class HttpSecurityBoundaryTests(unittest.TestCase):
         self.assertEqual(415, status)
         self.assertEqual("close", response_headers.get("connection"))
         dispatch.assert_not_called()
+
+    def test_a_second_listener_or_a_changed_store_cannot_take_an_execution(self) -> None:
+        headers = self.browser_headers(self.server.security_context.browser_session_token)
+        path = str(Path(self._temporary.name) / "other.sqlite3")
+        with (
+            mock.patch.dict(os.environ, VALKAMA_DB=path),
+            mock.patch.object(
+                http_surface.execution_lifecycle, "launch_work_item", return_value={}
+            ) as launch,
+            mock.patch.object(
+                http_surface.execution_lifecycle, "stop_work_item", return_value={}
+            ) as stop,
+        ):
+            http_surface.connect().close()
+            for owns, identity in ((False, None), (True, (path, "another-scope"))):
+                self.server.owns_runner = owns
+                self.server.runner_identity = identity
+                for verb in ("launch", "stop"):
+                    with self.subTest(owns=owns, verb=verb):
+                        status, _, body = self.request(
+                            "POST",
+                            f"/api/execution/{verb}",
+                            host=self.authority,
+                            request_headers=headers,
+                            body=b"{}",
+                        )
+                        self.assertEqual(422, status, body)
+                        self.assertEqual("launch_refused", json.loads(body)["error"])
+            launch.assert_not_called()
+            stop.assert_not_called()
 
     def test_post_and_put_not_found_responses_use_the_bounded_error_envelope(self) -> None:
         request_headers = self.browser_headers(self.server.security_context.browser_session_token)

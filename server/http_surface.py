@@ -33,6 +33,7 @@ from . import (
     session_open,
     session_transcript,
     static_assets,
+    store_lock,
     ui_state,
     watchers,
 )
@@ -72,6 +73,7 @@ from .refs import resolve_ref, show_commit
 from .sessions import op_ingest_session_event, session_context
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import STORE_SCHEMA_VERSION, connect, connect_for_read, db_path, open_read_only
+from .store_identity import metadata as store_metadata
 from .store_identity.primitives import ContractError
 
 CLIENT_DISCONNECT_ERRORS = (
@@ -335,6 +337,8 @@ class _Call(NamedTuple):
     query: str
     parameters: Mapping[str, list[str]]
     payload: dict
+    owns_runner: bool = True
+    runner_identity: tuple[str, str] | None = None
 
     def store(self) -> sqlite3.Connection:
         """This request's connection, for a boundary whose policy declares one."""
@@ -670,10 +674,22 @@ def _quota_settings_read(call: _Call) -> _Answer | None:
     return 200, dict(quota_settings.read(call.store()))
 
 
+# Two handlers must not apply their settings in the reverse of SQLite's commit order.
+_QUOTA_CHANGE = threading.Lock()
+
+
 def _quota_settings_write(call: _Call) -> _Answer | None:
-    settings = quota_settings.write(call.store(), call.payload)
-    # The listener's own poll starts or stops at once; any other process has none.
-    quota_poll.apply_setting(settings["poll"])
+    with _QUOTA_CHANGE:
+        conn = call.store()
+        if call.runner_identity is not None and _runner_store(conn) != call.runner_identity:
+            return 409, {
+                "error": {
+                    "code": "store_changed",
+                    "message": "The store changed. Restart the listener before changing polling.",
+                }
+            }
+        settings = quota_settings.write(conn, call.payload)
+        quota_poll.apply_setting(settings["poll"])
     return 200, dict(settings)
 
 
@@ -703,8 +719,17 @@ def _alerts_error(error: Exception) -> _Answer:
     return _generic_failure(500)
 
 
+def _runner_store(conn: sqlite3.Connection) -> tuple[str, str]:
+    path = os.path.realpath(store_metadata.database_file(conn))
+    return path, store_metadata.read_store_metadata(conn)["data_scope_id"]
+
+
 def _execution_lifecycle_write(call: _Call) -> _Answer | None:
+    if not call.owns_runner:
+        raise runner.LaunchError("another listener owns this store's launches; use that listener")
     conn = call.store()
+    if call.runner_identity is not None and _runner_store(conn) != call.runner_identity:
+        raise runner.LaunchError("the store changed; restart the listener before managing launches")
     if call.path == "/api/execution/launch":
         result = execution_lifecycle.launch_work_item(conn, call.payload)
     else:
@@ -953,6 +978,8 @@ class PlatformHTTPServer(ThreadingHTTPServer):
 
     runtime_snapshot: static_assets.RuntimeSnapshot
     security_context: http_security.SecurityContext
+    owns_runner = True
+    runner_identity: tuple[str, str] | None = None
 
     # `HTTPServer` sets SO_REUSEADDR, which on Windows does not mean "rebind
     # over TIME_WAIT" as it does elsewhere: it lets a second socket bind a port
@@ -977,6 +1004,7 @@ class PlatformHTTPServer(ThreadingHTTPServer):
         token_path: Path = http_security.INSTALLATION_TOKEN_PATH,
         development_origin: str | None = None,
         adopted: socket.socket | None = None,
+        defer_security: bool = False,
     ) -> None:
         """`adopted` is a socket already bound and listening, which stays its caller's
         until this returns: a failure here leaves it open for the caller to answer on."""
@@ -990,16 +1018,18 @@ class PlatformHTTPServer(ThreadingHTTPServer):
             host, bound_port = adopted.getsockname()[:2]
             self.server_address = (host, bound_port)
             self.server_port = bound_port
-        try:
-            self.security_context = http_security.SecurityContext.create(
-                self.server_port,
-                token_path=token_path,
-                development_origin=development_origin,
-            )
-        except Exception:
-            if adopted is None:
-                self.server_close()
-            raise
+        if not defer_security:
+            try:
+                self.configure_security(token_path, development_origin)
+            except Exception:
+                if adopted is None:
+                    self.server_close()
+                raise
+
+    def configure_security(self, token_path: Path, development_origin: str | None) -> None:
+        self.security_context = http_security.SecurityContext.create(
+            self.server_port, token_path=token_path, development_origin=development_origin
+        )
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1137,7 +1167,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
         try:
             call = _Call(
-                conn, path, query, parameters or {}, payload if payload is not None else {}
+                conn,
+                path,
+                query,
+                parameters or {},
+                payload if payload is not None else {},
+                self.server.owns_runner,
+                self.server.runner_identity,
             )
             try:
                 answer = boundary.handler(call)
@@ -1892,10 +1928,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send(405, b"method not allowed", "text/plain", headers={"Allow": "GET, POST, PUT"})
 
 
-def _quota_poll_store() -> sqlite3.Connection:
+def _quota_poll_store(store_path: str) -> sqlite3.Connection:
     """The poll thread's own connection: one that commits nothing by itself."""
 
-    conn = hook_ingest.open_light(db_path(), STORE_SCHEMA_VERSION)
+    conn = hook_ingest.open_light(store_path, STORE_SCHEMA_VERSION)
     # Nobody waits for that thread, so it may wait for a writer.
     conn.execute("PRAGMA busy_timeout = 5000")
     return conn
@@ -1919,76 +1955,66 @@ def serve_main(
             f"warning: {DIST_DIR} has no build; run 'npm ci && npm run build' in web",
             file=sys.stderr,
         )
-    # A launch lives in the process that spawned it, so a previous listener's
-    # attempts are unreachable to this one: it cannot poll them, stop them, or
-    # ever reap them. Left open they would make the newest attempt on an item
-    # look live forever. This is the only process that owns a runner, which is
-    # why the sweep belongs here and not in `connect()`, where every MCP session
-    # would run it and cancel the live attempts of the listener that owns them.
-    startup = connect()
-    try:
-        closed = execution_service.close_open_executions(startup, "the platform restarted")
-        startup.commit()
-        maintenance = housekeeping.start_up(startup)
-        # Unbounded, so beside the listener rather than before it.
-        housekeeping.start_transcript_sweep(startup, lambda line: print(line, file=sys.stderr))  # noqa: T201
-        poll_on = quota_settings.read(startup)["poll"]
-    finally:
-        startup.close()
-    for line in maintenance:
-        print(line, file=sys.stderr)  # noqa: T201
-    if closed:
-        print(  # noqa: T201
-            f"closed {closed} execution(s) left open by a previous process", file=sys.stderr
+    # Only a listener which has acquired the endpoint may recover orphaned launches.
+    # A second start on a busy port must leave the running listener's launches alone.
+    with contextlib.ExitStack() as cleanup:
+        server = PlatformHTTPServer(
+            ("127.0.0.1", port), Handler, adopted=adopted, defer_security=True
         )
-    server = PlatformHTTPServer(
-        ("127.0.0.1", port), Handler, development_origin=development_origin, adopted=adopted
-    )
-    threading.Thread(
-        target=watchers.WATCHERS.run,
-        kwargs={"alerts": server.server_port == configuration.listener_port()},
-        daemon=True,
-    ).start()
-    pulse = housekeeping.start_pulse(lambda line: print(line, file=sys.stderr))  # noqa: T201
-    # The start-up pass ran above; this repeats it while the listener serves.
-    planning_sweep = housekeeping.start_planning_sweep(
-        lambda line: print(line, file=sys.stderr)  # noqa: T201
-    )
-    backups = None
-    if server.server_port == configuration.listener_port():
-        backups = housekeeping.start_backups(lambda line: print(line, file=sys.stderr))  # noqa: T201
-    usage = housekeeping.start_usage(
-        lambda line: print(line, file=sys.stderr),  # noqa: T201
-        alerts=server.server_port == configuration.listener_port(),
-    )
-    # The quota poll runs only where the owner switched it on, and from then on a
-    # write of the setting starts or stops it here without a restart.
-    poll = quota_poll.Supervisor(
-        db_path(),
-        lambda line: print(line, file=sys.stderr),  # noqa: T201
-        open_store=_quota_poll_store,
-    )
-    quota_poll.SUPERVISOR = poll
-    poll.apply(poll_on)
-    # Handler reads only this immutable startup capture. The mutable dist tree
-    # can be rebuilt for the next process without changing this listener.
-    server.runtime_snapshot = runtime_snapshot
-    print(  # noqa: T201
-        f"Valkama on http://127.0.0.1:{server.server_port}/", file=sys.stderr
-    )
-    if ready is not None:
-        ready()
-    try:
+        if adopted is None:
+            cleanup.callback(server.server_close)
+        server.runtime_snapshot = runtime_snapshot
+        with contextlib.closing(connect()) as startup:
+            # Creating the token directory before the legacy store is adopted makes
+            # a first launch look like a fresh installation with an empty board.
+            server.configure_security(http_security.INSTALLATION_TOKEN_PATH, development_origin)
+            server.runner_identity = _runner_store(startup)
+            runner_path, _ = server.runner_identity
+            server.owns_runner = cleanup.enter_context(store_lock.listener_lease(runner_path))
+            closed = 0
+            if server.owns_runner:
+                closed = execution_service.close_open_executions(startup, "the platform restarted")
+                startup.commit()
+            maintenance = housekeeping.start_up(startup)
+            housekeeping.start_transcript_sweep(startup, _report)
+            poll_on = quota_settings.read(startup)["poll"]
+        for line in maintenance:
+            _report(line)
+        if closed:
+            _report(f"closed {closed} execution(s) left open by a previous process")
+
+        primary = server.server_port == configuration.listener_port()
+        cleanup.callback(analytics_api.close)
+        cleanup.callback(housekeeping.start_pulse(_report).stop)
+        cleanup.callback(housekeeping.start_planning_sweep(_report).stop)
+        if primary:
+            backups = housekeeping.start_backups(_report)
+            if backups is not None:
+                cleanup.callback(backups.stop)
+        cleanup.callback(housekeeping.start_usage(_report, alerts=primary).set)
+        poll = quota_poll.Supervisor(
+            runner_path, _report, open_store=lambda: _quota_poll_store(runner_path)
+        )
+        cleanup.callback(poll.stop)
+        quota_poll.SUPERVISOR = poll
+        cleanup.callback(setattr, quota_poll, "SUPERVISOR", None)
+        poll.apply(poll_on)
+        threading.Thread(
+            target=watchers.WATCHERS.run,
+            kwargs={"alerts": primary, "store_path": runner_path},
+            daemon=True,
+        ).start()
+        _report(f"Valkama on http://127.0.0.1:{server.server_port}/")
+        if ready is not None:
+            ready()
+        # Until this point on-demand owns its original socket. It can still
+        # return 503 and retry if loading the store or a service failed.
+        if adopted is not None:
+            cleanup.callback(server.server_close)
         if waiting is not None:
             server.process_request(*waiting)
         server.serve_forever()
-    finally:
-        pulse.stop()
-        planning_sweep.stop()
-        if backups is not None:
-            backups.stop()
-        usage.set()
-        quota_poll.SUPERVISOR = None
-        poll.stop()
-        analytics_api.close()
-        server.server_close()
+
+
+def _report(line: str) -> None:
+    print(line, file=sys.stderr)  # noqa: T201

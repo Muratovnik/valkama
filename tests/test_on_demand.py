@@ -103,6 +103,7 @@ class AgreementTests(unittest.TestCase):
         self.assertEqual(configuration.DEFAULT_LISTENER_PORT, on_demand.DEFAULT_PORT)
         self.assertEqual(launcher.LAUNCHER_ENV, on_demand._LAUNCHER_ENV)
         self.assertEqual(launcher.MANIFEST_NAME, on_demand._MANIFEST_NAME)
+        self.assertEqual(launcher.SHIM_NAME, on_demand._SHIM_NAME)
 
     def test_its_failure_page_may_not_be_framed_any_more_than_the_app_s(self) -> None:
         from server import http_surface
@@ -492,6 +493,32 @@ class LoadFailureTests(unittest.TestCase):
             connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         listener.close()
 
+    def test_an_inaccessible_store_preserves_the_listener_and_answers_the_pending_request(
+        self,
+    ) -> None:
+        from server import http_surface
+
+        attempts = []
+
+        def load(
+            listener: socket.socket, _port: int, _origin: str | None, waiting: on_demand.Waiting
+        ) -> None:
+            attempts.append(listener)
+            if len(attempts) == 1:
+                with mock.patch.object(http_surface, "connect", side_effect=RuntimeError("store")):
+                    http_surface.serve_main(self.port, adopted=listener, waiting=waiting)
+            else:
+                self.serve_one(listener, waiting)
+
+        with mock.patch.object(on_demand, "RELOAD_AFTER_SECONDS", 0):
+            thread = self.run_with(load)
+            self.assert_told_it_failed()
+            self.assertEqual(200, _get(self.port)[0])
+            thread.join(5)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(2, len(attempts))
+            self.assertIs(attempts[0], attempts[1])
+
     def test_every_way_a_load_can_fail_answers_the_caller_and_logs_the_reason(self) -> None:
         for failure in (
             ImportError("no module named the server"),
@@ -650,6 +677,78 @@ class FollowReleaseTests(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         load.assert_not_called()
         start.assert_called_once()
+
+    def test_uninstall_during_bind_retires_the_waiter_before_loading(self) -> None:
+        self.check_uninstall("/", during_bind=True)
+
+    def test_uninstall_before_a_presence_answer_retires_the_waiter_too(self) -> None:
+        self.check_uninstall("/api/alerts/presence?work_item=a", during_bind=False)
+
+    def check_uninstall(self, path: str, *, during_bind: bool) -> None:
+        self.name_release(on_demand._OWN_ENTRY)
+        shim = self.directory / launcher.SHIM_NAME
+        shim.touch()
+
+        def uninstall() -> None:
+            shim.unlink()
+            (self.directory / launcher.MANIFEST_NAME).unlink()
+
+        def bind(_port):
+            if during_bind:
+                uninstall()
+            return listener
+
+        peek = on_demand._peek_request
+
+        def read(connection):
+            request = peek(connection)
+            if not during_bind:
+                uninstall()
+            return request
+
+        load = mock.Mock(side_effect=lambda *args: args[-1][0].close())
+        with (
+            on_demand._bind(0) as listener,
+            socket.create_connection(listener.getsockname(), timeout=5) as client,
+            mock.patch.object(on_demand, "_bind", side_effect=bind),
+            mock.patch.object(on_demand, "_peek_request", side_effect=read) as received,
+            mock.patch.object(
+                on_demand, "_answer_presence", wraps=on_demand._answer_presence
+            ) as answer,
+            mock.patch.object(launcher, "start_on_demand_listener") as start,
+            mock.patch.object(on_demand, "select") as polling,
+        ):
+            port = listener.getsockname()[1]
+            client.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+            polling.select.side_effect = [([listener], [], []), AssertionError("still waiting")]
+            self.assertEqual(0, on_demand.run(port, load=load))
+            self.assertEqual(int(not during_bind), received.call_count)
+            load.assert_not_called()
+            answer.assert_not_called()
+            start.assert_not_called()
+            self.assertEqual(-1, listener.fileno())
+
+    def test_a_waiter_cannot_reclaim_the_port_after_uninstall(self) -> None:
+        self.name_release(on_demand._OWN_ENTRY)
+        shim = self.directory / launcher.SHIM_NAME
+        shim.touch()
+        port = 8673
+
+        def uninstall(_delay):
+            shim.unlink()
+            (self.directory / launcher.MANIFEST_NAME).unlink()
+
+        with (
+            mock.patch.object(
+                on_demand,
+                "_bind",
+                side_effect=[OSError("taken"), AssertionError("binding after uninstall")],
+            ),
+            mock.patch.object(on_demand.time, "sleep", side_effect=uninstall),
+            mock.patch.object(launcher, "start_on_demand_listener") as start,
+        ):
+            self.assertEqual(0, on_demand.run(port, retry_seconds=0.01))
+        start.assert_not_called()
 
 
 class ChildWindowTests(unittest.TestCase):

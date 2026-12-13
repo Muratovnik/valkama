@@ -61,7 +61,7 @@ from dataclasses import asdict, dataclass
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from .. import atomic_files
+from .. import atomic_files, store_lock
 from ..ops import skills
 from . import samples, seats
 from . import settings as quota_settings
@@ -681,8 +681,6 @@ class Poller:
 
 #: The longest the thread sleeps between looks at its setting and its schedule.
 _LONGEST_PAUSE = 60.0
-#: How long switching the poll on waits for a thread still stopping.
-_STOP_SECONDS = TIMEOUT_SECONDS * 2 + 5
 
 
 class Supervisor:
@@ -713,6 +711,7 @@ class Supervisor:
         )
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
+        self._restart = False
         self._stop = threading.Event()
 
     @property
@@ -721,33 +720,59 @@ class Supervisor:
         return thread is not None and thread.is_alive() and not self._stop.is_set()
 
     def apply(self, on: bool) -> None:
-        """Start the thread when `on` and none runs; stop it when not `on`."""
+        """Never block a settings write on a network call in the retiring worker."""
 
         with self._lock:
-            thread = self._thread
             if not on:
+                self._restart = False
                 self._stop.set()
-                return
-            if thread is not None and thread.is_alive():
-                if not self._stop.is_set():
-                    return
-                thread.join(_STOP_SECONDS)
-            self._stop = threading.Event()
-            self._thread = threading.Thread(
-                target=self._run, args=(self._stop,), name=THREAD_NAME, daemon=True
-            )
-            self._thread.start()
+            elif self._thread is None:
+                self._start()
+            elif self._stop.is_set():
+                self._restart = True
+
+    def _start(self) -> None:
+        """Start one worker under the lock, after its predecessor published its last status."""
+
+        self._stop = threading.Event()
+        thread = threading.Thread(
+            target=self._run, args=(self._stop,), name=THREAD_NAME, daemon=True
+        )
+        thread.start()
+        self._thread = thread
 
     def stop(self, wait: float = 5.0) -> None:
         """End the thread, waiting up to `wait` seconds for a pass under way."""
 
         with self._lock:
             thread = self._thread
+            self._restart = False
             self._stop.set()
         if thread is not None:
             thread.join(wait)
 
     def _run(self, stop: threading.Event) -> None:
+        try:
+            # Ports sharing one store also share the status file and request budget.
+            # Waiters never publish STOPPED, even when their listener shuts down.
+            while not stop.is_set():
+                try:
+                    with store_lock.listener_lease(self._path, role="quota-poll") as owner:
+                        if owner:
+                            self._poll(stop)
+                            return
+                except OSError as error:
+                    self._report(f"cannot supervise quota poll: {type(error).__name__}")
+                    return
+                stop.wait(2)
+        finally:
+            with self._lock:
+                self._thread = None
+                if self._restart:
+                    self._restart = False
+                    self._start()
+
+    def _poll(self, stop: threading.Event) -> None:
         poller = self._make_poller(self._report)
         conn: sqlite3.Connection | None = None
         said = ""
@@ -757,6 +782,13 @@ class Supervisor:
                     if conn is None:
                         conn = self._open_store()
                     if not quota_settings.read(conn)["poll"]:
+                        # Another process switched us off. Serialize retirement with
+                        # apply(True), which either won the race or must restart us.
+                        with self._lock:
+                            if not quota_settings.read(conn)["poll"]:
+                                stop.set()
+                                return
+                    if stop.is_set():
                         return
                     if poller.step(conn):
                         write_status(self._path, poller.status())

@@ -22,7 +22,7 @@ def _refusal(winerror: int) -> PermissionError:
 
     error = PermissionError(13, "Access is denied")
     vars(error)["winerror"] = winerror
-    if os.name == "nt":
+    if sys.platform == "win32":
         error.winerror = winerror
     return error
 
@@ -359,6 +359,56 @@ class LauncherTests(unittest.TestCase):
         ):
             self.assertEqual(self.checkout, launcher.default_checkout())
         self.assertEqual(Path(launcher.__file__).resolve().parents[1], launcher.default_checkout())
+
+    def test_same_revision_reinstalled_after_a_move_follows_the_new_checkout(self) -> None:
+        installed = self.install()
+        source = Path(str(installed["source_script"]))
+        record = source.parent / launcher.RELEASE_RECORD
+        original = record.read_bytes()
+        moved = self.checkout.rename(self.root / "moved")
+        self.install(checkout=moved)
+        self.assertEqual(original, record.read_bytes())
+        next_revision = commit(moved, "print('new')\n", "new")
+        with (
+            mock.patch.dict(os.environ, {launcher.LAUNCHER_ENV: str(self.directory)}),
+            mock.patch.object(launcher, "source_script", return_value=source),
+        ):
+            result = launcher.install(self.directory, releases=self.releases)
+            self.assertEqual(next_revision, result["revision"])
+            self.assertEqual(str(moved), result["checkout"])
+            # An old process cannot borrow an unrelated pin's checkout.
+            self.assertEqual(self.checkout, launcher.default_checkout())
+
+    def test_only_the_verified_pin_of_this_release_can_override_the_original_checkout(self) -> None:
+        installed = self.install()
+        source = Path(str(installed["source_script"]))
+        manifest = Path(str(installed["manifest"]))
+        original = json.loads(manifest.read_bytes())
+        moved = self.root / "other"
+        with (
+            mock.patch.dict(os.environ, {launcher.LAUNCHER_ENV: str(self.directory)}),
+            mock.patch.object(launcher, "source_script", return_value=source),
+        ):
+            for change in ({"revision": "a" * 40}, {"checkout": "../relative"}):
+                manifest.write_text(json.dumps({**original, "checkout": str(moved), **change}))
+                self.assertEqual(self.checkout, launcher.default_checkout())
+            manifest.write_text(json.dumps({**original, "checkout": str(moved)}))
+            Path(str(installed["shim"])).write_bytes(b"edited")
+            self.assertEqual(self.checkout, launcher.default_checkout())
+
+    def test_install_and_uninstall_exclude_other_writers_until_the_operation_ends(self) -> None:
+        self.install()
+        observed: list[str] = []
+
+        def while_removing() -> None:
+            for change in (self.install, lambda: launcher.uninstall(self.directory)):
+                with self.assertRaisesRegex(launcher.LauncherError, "another"):
+                    change()
+                observed.append(str(launcher.status(self.directory)["state"]))
+
+        launcher.uninstall(self.directory, before_removal=while_removing)
+        self.assertEqual(["installed", "installed"], observed)
+        self.assertEqual("installed", self.install()["state"])
 
     def test_a_pinned_process_learns_that_the_launcher_moved_on(self) -> None:
         first = git(self.checkout, "rev-parse", "HEAD")
