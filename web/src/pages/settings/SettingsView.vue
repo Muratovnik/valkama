@@ -9,6 +9,7 @@ import { QUOTA_POLL_FIELD } from '@/pages/settings/utils/doctorField.ts'
 
 import type { DoctorReport } from '@/shared/api/doctorApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { useQuotaSettingsStore } from '@/shared/stores/quotaSettingsStore.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
@@ -44,11 +45,7 @@ const sectionOptions = computed(() =>
 const tabs = useTabIds()
 
 const lastReport = shallowRef<DoctorReport | null>(null)
-let pendingSetting = Promise.resolve()
-const waitForSetting = () => pendingSetting
-const rememberWrite = (write: Promise<void>) => {
-  pendingSetting = write
-}
+const pollStore = useQuotaSettingsStore()
 let returning = false
 
 function openField() {
@@ -93,7 +90,6 @@ const quotaFocused = computed(() => props.query === QUOTA_POLL_FIELD)
         v-if="activeSection === 'general'"
         :locale="locale"
         :quota-focused="quotaFocused"
-        @quota-write="rememberWrite"
         @diagnostics="returnToReport"
         @locale="(value) => emit('locale', value)"
       />
@@ -105,7 +101,7 @@ const quotaFocused = computed(() => props.query === QUOTA_POLL_FIELD)
         v-else
         :previous="lastReport"
         :returning="returning"
-        :before-check="waitForSetting"
+        :before-check="pollStore.settled"
         @checked="(report) => (lastReport = report)"
         @open-field="openField"
       />

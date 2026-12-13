@@ -21,9 +21,8 @@ import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 
 defineProps<{ locale: string; quotaFocused?: boolean }>()
 const emit = defineEmits<{
-  'diagnostics': []
-  'locale': [locale: 'en' | 'ru']
-  'quota-write': [write: Promise<void>]
+  diagnostics: []
+  locale: [locale: 'en' | 'ru']
 }>()
 const { t } = useI18n()
 const { settings } = storeToRefs(useSettingsStore())
@@ -110,7 +109,6 @@ function emitLocale(value: string) {
       <SettingsQuota
         class="settings-general-group"
         :focused="quotaFocused"
-        @writing="(write) => emit('quota-write', write)"
         @diagnostics="emit('diagnostics')"
       />
     </SettingsSheet>
