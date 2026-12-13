@@ -100,9 +100,11 @@ withDefaults(
   .usage-facts.in-columns {
     display: contents;
 
-    &.has-headings .missing-label,
-    &.has-headings .time-label {
-      display: none;
+    &.has-headings {
+      .missing-label,
+      .time-label {
+        display: none;
+      }
     }
 
     .usage-fact {
