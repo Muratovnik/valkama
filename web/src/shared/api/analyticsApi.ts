@@ -251,8 +251,9 @@ async function readAnalytics(
   path: string,
   query: URLSearchParams,
   init: RequestInit,
+  timeoutMs?: number,
 ): Promise<unknown> {
-  const { response, payload } = await readJsonResponse(`${path}?${query}`, init)
+  const { response, payload } = await readJsonResponse(`${path}?${query}`, init, timeoutMs)
   if (response.ok) return payload
   const refusal = readRefusal(payload)?.error
   throw Object.assign(new Error(`${path}: HTTP ${response.status}`), {
@@ -262,15 +263,21 @@ async function readAnalytics(
   })
 }
 
+// The service computes usage reports one at a time. A daily series can span the entire
+// history, and its last tile waits for the selected report and the other tiles.
+const DAILY_USAGE_TIMEOUT_MS = 60_000
+
 /** Both usage views abandon the answer when navigation or the read deadline closes the fetch. */
 export function readUsagePayload(
   parameters: URLSearchParams,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  return readAnalytics('/api/analytics/usage', parameters, {
-    signal,
-    headers: { 'X-Valkama-Cancel-On-Close': '1' },
-  })
+  return readAnalytics(
+    '/api/analytics/usage',
+    parameters,
+    { signal, headers: { 'X-Valkama-Cancel-On-Close': '1' } },
+    parameters.get('step') === 'day' ? DAILY_USAGE_TIMEOUT_MS : undefined,
+  )
 }
 
 export async function fetchUsage(query: UsageQuery, signal?: AbortSignal): Promise<Usage> {
