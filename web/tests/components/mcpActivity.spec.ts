@@ -245,7 +245,7 @@ describe('MCP activity', () => {
       const q = new URL(requestUrl(fetch.mock.calls[0][0]), 'http://localhost').searchParams
       expect(q.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/u)
       expect(q.get('to')).toMatch(/:00\.000Z$/u)
-      expect(page.text()).toContain('Recorded tunnel reads: 4')
+      expect(page.text()).toContain('Recorded tunnel reads:\u{A0}4')
       expect(page.text()).toContain(messages.en.mcpActivity.emptyDetail)
       reads = 0
       await page.setProps({ refreshes: 1 })

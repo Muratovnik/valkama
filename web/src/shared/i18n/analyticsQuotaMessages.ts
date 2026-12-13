@@ -134,7 +134,7 @@ export const analyticsQuotaMessages = {
     },
     spent: {
       title: 'Window breakdown: {from} – {to}',
-      titleTotal: 'Window breakdown: {from} – {to} · {total}',
+      titleTotal: 'Window breakdown: {from} – {to}\u{A0}·\u{A0}{total}',
       by: 'Breakdown of {window}',
       breakdowns: {
         work_item: 'Tasks',
@@ -319,7 +319,7 @@ export const analyticsQuotaMessages = {
     },
     spent: {
       title: 'Детализация окна: {from} – {to}',
-      titleTotal: 'Детализация окна: {from} – {to} · {total}',
+      titleTotal: 'Детализация окна: {from} – {to}\u{A0}·\u{A0}{total}',
       by: 'Разбивка окна «{window}»',
       breakdowns: {
         work_item: 'Задачи',
