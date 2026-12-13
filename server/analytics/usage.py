@@ -621,6 +621,36 @@ def _source_edge(
     return shares
 
 
+def _whole_interval(started: int, ended: int, bounds: Sequence[int], intervals: range) -> bool:
+    return (
+        len(intervals) == 1
+        and bounds[intervals.start] <= started
+        and ended <= bounds[intervals.stop]
+    )
+
+
+def _context_totals(row: Sequence) -> tuple[int | None, ...]:
+    cost = row[_COST]
+    micro_usd = None if cost is None else item_usage.whole_units(float(cost) * _SECOND)
+    return (*row[_FIRST_TOKEN:_ORGANIZATION], micro_usd)
+
+
+def _whole_stretches(
+    batch: Sequence[tuple[Sequence, bool]], bounds: Sequence[int]
+) -> dict[int, context_parts.Whole]:
+    """Only for a single context dimension: within a step the destination then depends
+    on placement and running state alone. Crossed dimensions keep each stretch separate."""
+    whole = {}
+    for row, placed in batch:
+        started, ended = _stored(str(row[_STARTED])), _stored(str(row[_ENDED]))
+        intervals = _intervals(started, ended, bounds)
+        if _whole_interval(started, ended, bounds, intervals):
+            whole[int(row[_SEGMENT])] = context_parts.Whole(
+                intervals.start, placed, bool(row[_PROVISIONAL]), _context_totals(row)
+            )
+    return whole
+
+
 def _context_parts(
     row: Sequence,
     stored: context_parts.Stored,
@@ -634,19 +664,17 @@ def _context_parts(
     is what the parts up to it have spent by them, less what those before it have.
     """
 
+    segment = int(row[_SEGMENT])
+    combined = stored.combined.get(segment)
+    if combined is not None:
+        return [combined]
     started, ended = _stored(str(row[_STARTED])), _stored(str(row[_ENDED]))
-    cost = row[_COST]
-    micro_usd = None if cost is None else item_usage.whole_units(float(cost) * _SECOND)
-    tokens = [None if count is None else int(count) for count in row[_FIRST_TOKEN:_ORGANIZATION]]
-    parts = stored.whole(int(row[_SEGMENT]), tokens, micro_usd)
+    expected = _context_totals(row)
+    parts = stored.whole(segment, expected[:-1], expected[-1])
     intervals = _intervals(started, ended, bounds)
     # Almost every stretch fits in one step. Its whole parts already sum to the
     # stretch, so no cumulative rounding or second subtraction is necessary.
-    if (
-        len(intervals) == 1
-        and bounds[intervals.start] <= started
-        and ended <= bounds[intervals.stop]
-    ):
+    if _whole_interval(started, ended, bounds, intervals):
         return [parts]
 
     totals = [
@@ -1329,6 +1357,7 @@ def _with_context(
     rows: Iterable[tuple[Sequence, bool]],
     *,
     context: bool,
+    combine: Sequence[int] | None,
     listing: bool,
     checkpoint: Callable[[], None] | None,
 ) -> Iterable[tuple[Sequence, bool, context_parts.Stored | None, Sequence[tuple]]]:
@@ -1340,7 +1369,8 @@ def _with_context(
                 yield row, placed, None, ()
             continue
         segments = [int(row[_SEGMENT]) for row, _ in batch]
-        stored = context_parts.Stored(conn, segments, listing=listing)
+        whole = _whole_stretches(batch, combine) if combine and len(batch) > 1 else None
+        stored = context_parts.Stored(conn, segments, listing=listing, whole=whole)
         windows = skill_windows.stored(conn, segments)
         for row, placed in batch:
             yield row, placed, stored, windows.get(int(row[_SEGMENT]), ())
@@ -1411,9 +1441,15 @@ def _group_tally[K](groups: dict[K, Tally], key: K, *, context: bool) -> Tally:
 
 
 def _collect(
-    conn: sqlite3.Connection, request: UsageQuery, checkpoint: Callable[[], None] | None = None
+    conn: sqlite3.Connection,
+    request: UsageQuery,
+    checkpoint: Callable[[], None] | None = None,
+    *,
+    series: bool = True,
 ) -> _Pass:
-    bounds, first = _bounds(request)
+    # A totals-only read has no comparison or graph. The ends of the selected
+    # period still cut partial stretches exactly as they do in a series.
+    bounds, first = _bounds(request) if series else ([request.start, request.end], 0)
     needed = {*request.group_by, *request.filters}
     needs_projects = PROJECT in needed or request.space is not None
     cursor = conn.cursor()
@@ -1470,7 +1506,12 @@ def _collect(
     steps = [Tally() for _ in range(len(bounds) - 1 - first)]
     by_step: list[dict[tuple[Value, ...], Tally]] = [{} for _ in steps]
     for row, placed, stored, windows in _with_context(
-        conn, admitted, context=split is not None, listing=request.listing, checkpoint=checkpoint
+        conn,
+        admitted,
+        context=split is not None,
+        combine=bounds if len(grouping) == 1 else None,
+        listing=request.listing,
+        checkpoint=checkpoint,
     ):
         parts = _parts(row, bounds)
         if not parts:
@@ -1569,7 +1610,7 @@ def tallies(
     read that writes them its own way (`context`)."""
 
     with _ONE_AT_A_TIME, request.snapshot(conn):
-        found = _collect(conn, request)
+        found = _collect(conn, request, series=False)
     for skill, tally in found.listing.items():
         found.main.groups[(LISTED + (skill or ""),)] = tally
     return found.main.total, found.main.groups, found.main.skills

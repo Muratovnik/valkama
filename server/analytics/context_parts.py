@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from ..planning import usage as item_usage
@@ -54,18 +54,45 @@ FIGURES = KINDS + 4
 #: records may be `None` on a skill's share of the listing, whose records name every skill.
 Figures = list[int | None]
 
-#: The parts of the stretches of a period, grouped by source and listing version: the stretch,
-#: class, subject, listing version, the six token kinds, the cost in whole millionths, records,
-#: appended and estimated tokens, and the stretch's run. The period read selects the stretches.
-PARTS = (
-    "SELECT p.segment_id, p.class, p.subject, p.listing_version,"
+#: Exactly the same whole units for checking a stretch and adding its parts.
+_SPEND = (
     " SUM(p.input_tokens), SUM(p.cached_read_tokens), SUM(p.cache_write_5m_tokens),"
     " SUM(p.cache_write_1h_tokens), SUM(p.output_tokens), SUM(p.reasoning_tokens),"
-    " SUM(CAST(ROUND(p.estimated_api_cost_usd * 1000000) AS INTEGER)),"
-    " SUM(p.calls), SUM(p.appended_tokens), SUM(p.estimated_tokens), s.run_id"
-    " FROM usage_context_parts p JOIN usage_segments s ON s.id = p.segment_id"
-    " WHERE p.segment_id IN (SELECT value FROM json_each(?))"
-    " GROUP BY p.segment_id, p.class, p.subject, p.listing_version"
+    " SUM(CAST(ROUND(p.estimated_api_cost_usd * 1000000) AS INTEGER))"
+)
+_BY_SEGMENT = "SELECT p.segment_id,"
+_PARTS = " FROM usage_context_parts p"
+_IN_BATCH = " WHERE p.segment_id IN (SELECT value FROM json_each(?))"
+_RUN = " JOIN usage_segments s ON s.id = p.segment_id"
+_TOTALS = _BY_SEGMENT + _SPEND + _PARTS + _IN_BATCH + " GROUP BY p.segment_id"
+_SOURCE = (
+    " p.class, p.subject, p.listing_version,"
+    + _SPEND
+    + ", SUM(p.calls), SUM(p.appended_tokens), SUM(p.estimated_tokens),"
+    " CASE WHEN p.listing_version IS NOT NULL THEN s.run_id END"
+)
+#: One row per stretch, source and listing version, before correction or cutting.
+PARTS = (
+    _BY_SEGMENT
+    + _SOURCE
+    + _PARTS
+    + _RUN
+    + _IN_BATCH
+    + " GROUP BY p.segment_id, p.class, p.subject, p.listing_version"
+)
+#: Each inner array holds stretches with the same destination. A listing must still
+#: round its shares once per stretch, even for the same version of the same run.
+_BUCKETS = (
+    " FROM json_each(?) bucket CROSS JOIN json_each(bucket.value) selected"
+    " CROSS JOIN usage_context_parts p ON p.segment_id = selected.value"
+)
+_TOGETHER = (
+    "SELECT bucket.key,"
+    + _SOURCE
+    + _BUCKETS
+    + _RUN
+    + " GROUP BY bucket.key, p.class, p.subject, p.listing_version,"
+    " CASE WHEN p.listing_version IS NOT NULL THEN p.segment_id END"
 )
 #: Each skill's characters in each listing version of the runs named.
 SHARES = (
@@ -94,30 +121,99 @@ class Part:
     figures: Figures
 
 
+@dataclass(frozen=True, slots=True)
+class Whole:
+    """Where the entire stretch goes and what its parts must add up to."""
+
+    interval: int
+    placed: bool
+    running: bool
+    totals: tuple[int | None, ...]
+
+
+def _parts(cursor: sqlite3.Cursor) -> Iterator[tuple[int, Part]]:
+    sources: dict[tuple, Source] = {}
+    for row in cursor:
+        key, klass, subject, version = row[:4]
+        listed = klass == SKILL and subject == ALL_SKILLS and version is not None
+        run = int(row[14]) if listed else None
+        identity = (klass, subject, version, run)
+        source = sources.get(identity)
+        if source is None:
+            source = sources[identity] = Source(klass, subject, version, run)
+        yield key, Part(source, [value or 0 for value in row[4:14]])
+
+
+def _together(cursor: sqlite3.Cursor, whole: Mapping[int, Whole]) -> dict[int, list[Part]]:
+    """Add exact stretches by destination, keeping absent figures distinct from zero.
+
+    Return each bucket's parts once, on its first stretch. An empty list marks the other
+    contributors. A stretch not returned here still needs the individual read below.
+    """
+    if len(whole) < 2:
+        return {}
+    groups: dict[tuple, list[int]] = {}
+    for row in cursor.execute(_TOTALS, (json.dumps(list(whole)),)):
+        segment = row[0]
+        target = whole[segment]
+        if any(
+            total is not None and total != (value or 0)
+            for total, value in zip(target.totals, row[1:], strict=True)
+        ):
+            continue
+        absent = tuple(i for i, count in enumerate(target.totals) if count is None)
+        key = (target.interval, target.placed, target.running, absent)
+        groups.setdefault(key, []).append(segment)
+    buckets = [(ids, key[-1]) for key, ids in groups.items() if len(ids) > 1]
+    if not buckets:
+        return {}
+    combined: dict[int, list[Part]] = {segment: [] for ids, _ in buckets for segment in ids}
+    selections = json.dumps([ids for ids, _ in buckets])
+    for index, part in _parts(cursor.execute(_TOGETHER, (selections,))):
+        ids, absent = buckets[index]
+        for column in absent:
+            part.figures[column] = None
+        combined[ids[0]].append(part)
+    return combined
+
+
 class Stored:
     """The parts and the listing's shares of a batch of selected stretches."""
 
-    def __init__(self, conn: sqlite3.Connection, segments: Sequence[int], *, listing: bool) -> None:
-        self._parts: dict[int, list[tuple[Source, Figures]]] = {}
-        sources: dict[tuple, Source] = {}
-        runs: set[int] = set()
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        segments: Sequence[int],
+        *,
+        listing: bool,
+        whole: Mapping[int, Whole] | None = None,
+    ) -> None:
         cursor = conn.cursor()
         cursor.row_factory = None
-        for row in cursor.execute(PARTS, (json.dumps(segments),)):
-            segment, klass, subject, version = int(row[0]), str(row[1]), row[2], row[3]
-            listed = klass == SKILL and subject == ALL_SKILLS
-            run = int(row[14]) if listed and version is not None else None
-            if run is not None:
-                runs.add(run)
-            key = (klass, subject, version, run)
-            source = sources.get(key)
-            if source is None:
-                source = sources[key] = Source(klass, subject, version, run)
-            figures: Figures = [value or 0 for value in row[4:14]]
-            self._parts.setdefault(segment, []).append((source, figures))
+        try:
+            self.combined = _together(cursor, whole or {})
+        except sqlite3.OperationalError as error:
+            # An individual part may fit in SQLite while their sum needs Python integers.
+            if str(error) != "integer overflow":
+                raise
+            self.combined = {}
+        self._parts: dict[int, list[Part]] = {}
+        individual = [segment for segment in segments if segment not in self.combined]
+        if individual:
+            for segment, part in _parts(cursor.execute(PARTS, (json.dumps(individual),))):
+                self._parts.setdefault(segment, []).append(part)
         #: Each skill's characters, by run and version.
         self.shares: dict[tuple[int, int], dict[str, int]] = {}
-        if listing and runs:
+        if not listing:
+            return
+        runs = {
+            part.source.run
+            for groups in (self._parts, self.combined)
+            for parts in groups.values()
+            for part in parts
+            if part.source.run is not None
+        }
+        if runs:
             for run, version, skill, chars in conn.execute(SHARES, (json.dumps(sorted(runs)),)):
                 self.shares.setdefault((int(run), int(version)), {})[str(skill)] = int(chars)
 
@@ -126,7 +222,7 @@ class Stored:
     ) -> list[Part]:
         """The parts of one stretch, made whole against its tokens and cost (see the module)."""
 
-        stored = sorted(self._parts.get(segment, ()), key=lambda found: found[0].order())
+        stored = sorted(self._parts.get(segment, ()), key=lambda found: found.source.order())
         if not stored:
             if all(count is None for count in tokens) and micro_usd is None:
                 return []
@@ -136,7 +232,7 @@ class Stored:
                     [*tokens, micro_usd, 0, 0, 0],
                 )
             ]
-        parts = [Part(source, figures.copy()) for source, figures in stored]
+        parts = [Part(part.source, part.figures.copy()) for part in stored]
         for index, whole_figure in enumerate((*tokens, micro_usd)):
             if whole_figure is None:
                 for part in parts:
