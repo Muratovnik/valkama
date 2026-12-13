@@ -1094,6 +1094,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   A tree holds the measured widths of its value columns across folds. A new read, font or
   frame width lets them fit again. Keyboard navigation reserves the actual height of the
   sorting controls and the space for a total only where a total stands.
+  When a panel scrolls past the top of a section table, its column headings stay at the
+  visible top of the frame. They leave with the last row, clear of it and of any total.
+  A stacked record already names its values, so its sort controls stay at the frame's own top.
   In Analytics the headings over figures keep two lines. The
   Model section wraps words with counts before scrolling (`wrap`). The other sections also
   bring the figures closer and wrap the words a cell says in a figure's place (`close`). If the
@@ -1715,7 +1718,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   day — and its name beside it.
   A table that is the subject of its panel, as a dimension's breakdown, is held to about the
   window's height, so it and its heading line stand in the window together, and scrolls both
-  ways inside its own frame: its heading row stays at the frame's top, its total row at its
+  ways inside its own frame: its heading row stays at the frame's visible top, its total at its
   bottom and its names at its start, each a sticky cell of the frame. A shorter table stands at
   its own height. Held at the edges of the panel's scroll instead, moved there by a
   scroll-driven animation, the heading row lagged a frame behind the rows and shook as the page

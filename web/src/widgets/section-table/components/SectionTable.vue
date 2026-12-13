@@ -2,7 +2,7 @@
 /**
  * A table that fills its section: the page's heading over it (`head`), its notes (the default
  * slot), and its frame, held to about the window's height and scrolling inside itself both ways.
- * Its heading row stays at the frame's top edge and the names heading its rows at its start, each
+ * Its column headings stay at the frame's visible top edge and the names heading its rows at its start, each
  * held there by the browser as the frame scrolls (`position: sticky`), and a row brought into view
  * by the focus stands clear of the heading row and of a total the page keeps at the bottom edge
  * (`foot`). A table shorter than that height stands at its own. It holds no words of its own: its
@@ -50,12 +50,11 @@
  */
 import { computed, ref } from 'vue'
 
-import { useResizeObserver } from '@vueuse/core'
-
 import type { SortMark } from '@/widgets/section-table/composables/useColumnSort.ts'
 import { useHeldHeight } from '@/widgets/section-table/composables/useHeldHeight.ts'
 import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 import type { TableFitRule } from '@/widgets/section-table/composables/useTableFit.ts'
+import { useVisibleHead } from '@/widgets/section-table/composables/useVisibleHead.ts'
 
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -139,12 +138,6 @@ defineSlots<{
 const root = ref<HTMLElement | null>(null)
 const head = ref<HTMLTableSectionElement | null>(null)
 
-/** Sort buttons can take several lines. Reserve the actual heading over a focused row. */
-useResizeObserver(head, () => {
-  if (head.value)
-    root.value?.style.setProperty('--size-section-table-head', `${head.value.offsetHeight}px`)
-})
-
 /**
  * A table with figures has headings to give room, and scrolls with them on two lines where even
  * its least does not fit, or at its closest where it takes no least (`close`); one of words alone
@@ -161,6 +154,7 @@ const fit = useTableFit(root, [() => props.holds, () => props.held], () => {
   if (props.stack) return { ...rule.value, otherwise: 'stack' }
   return props.wrap ? { ...rule.value, otherwise: 'wrap' } : rule.value
 })
+useVisibleHead(head, () => fit.value === 'stack')
 const stackSort = computed(() => (fit.value === 'stack' ? props.stackSortLabel : undefined))
 /** A frame that would scroll up and down by less than a row stands at its table's height. */
 useHeldHeight(root, [() => props.holds, () => props.held], () => props.slack)
@@ -252,7 +246,6 @@ defineExpose({ reveal })
 /* The heading, the notes and the frame, top to bottom, each as tall as it is. Its headings ask it
    how wide it is. Focused from a link to it, it rings itself inside its edge. */
 .section-table {
-  --size-section-table-head: 4rem;
   --section-table-figure-size: 1px;
 
   display: grid;
@@ -272,7 +265,7 @@ defineExpose({ reveal })
    both ways. A shorter table stands at its own height. Its heading row and a total stay at its
    edges and its names at its start, held by the browser as it scrolls: moved by the panel's scroll
    through a view timeline instead, they lagged a frame behind the rows and shook. The room kept at
-   its edges (`scroll-padding`) is the measured heading row and a total, or the room of the
+   its edges (`scroll-padding`) covers the visible heading (`useVisibleHead`) and a total, or the
    page's foot where it holds more (`--size-section-table-foot`), so a row the focus brings into
    view stands clear of both. A table taller than its hold by less than a row is given that row's
    room (`--section-table-slack`, `useHeldHeight`), so the frame never scrolls by less. */
@@ -283,7 +276,7 @@ defineExpose({ reveal })
     100dvh - var(--size-section-table-over, 13rem) + var(--section-table-slack, 0px)
   );
   overflow: auto;
-  scroll-padding-block-start: var(--size-section-table-head);
+  scroll-padding-block-start: 4rem;
 
   &.section-table-with-foot {
     scroll-padding-block-end: var(--size-section-table-foot, 3rem);
@@ -307,7 +300,7 @@ defineExpose({ reveal })
 /* The heading row over the rows, the names' corner over both. */
 .table-head .chart-cell {
   position: sticky;
-  inset-block-start: 0;
+  inset-block-start: var(--section-table-inset, 0px);
   z-index: 3;
   background: var(--color-chart-table-ground, var(--color-canvas));
   box-shadow: inset 0 -1px var(--color-rule);
