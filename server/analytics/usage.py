@@ -89,6 +89,7 @@ from ..quota import accounts, seats
 from ..telemetry import usage_reread
 from ..telemetry.usage_states import BACKGROUND
 from . import context_parts, skill_windows, space_scope
+from .context_parts import KINDS, OUTPUT, REASONING
 from .timeline_intervals import Interval, joined
 
 ACCOUNT = "account"
@@ -130,18 +131,10 @@ MAX_FILTER_VALUES = 100
 MAX_VALUE_LENGTH = 512
 _CLIENT_ENVIRONMENT = "client:"
 
-_TOKENS = len(item_usage.TOKEN_KINDS)
-#: Where each priced kind sits among the token columns.
-_PRICED = tuple(
-    index
-    for index, (_, column) in enumerate(item_usage.TOKEN_KINDS)
-    if column in item_usage.PRICED_COLUMNS
-)
-
 # The one read of the period's stretches, with what each dimension needs.
 _STARTED, _ENDED, _SECONDS, _QUALITY, _COST, _MODEL = range(6)
 _FIRST_TOKEN = 6
-_ORGANIZATION = _FIRST_TOKEN + _TOKENS
+_ORGANIZATION = _FIRST_TOKEN + KINDS
 _ITEM, _SESSION, _LAUNCH, _EFFORT, _ENVIRONMENT, _ITEM_HELD, _AGENT, _ADVISOR = range(
     _ORGANIZATION + 1, _ORGANIZATION + 9
 )
@@ -325,7 +318,7 @@ class Tally:
     milliseconds: int = 0
     estimated: int = 0
     #: By kind, in `TOKEN_KINDS` order; `None` while no part reported that kind.
-    tokens: list[int | None] = field(default_factory=lambda: [None] * _TOKENS)
+    tokens: list[int | None] = field(default_factory=lambda: [None] * KINDS)
     #: Millionths of a dollar; `None` while no part had a price.
     micro_usd: int | None = None
     unpriced: int = 0
@@ -341,7 +334,7 @@ class Tally:
 
     def _spending(self, tokens: Sequence[int | None], micro_usd: int | None, unpriced: int) -> None:
         # A context part holds the same token columns first, followed by its own figures.
-        for index in range(_TOKENS):
+        for index in range(KINDS):
             count = tokens[index]
             if count is not None:
                 held = self.tokens[index]
@@ -380,7 +373,7 @@ class Tally:
     def priced(self) -> int:
         """Its tokens of the priced kinds: `reasoning` is part of `output`."""
 
-        return sum(int(self.tokens[index] or 0) for index in _PRICED)
+        return context_parts.priced(self.tokens)
 
     def measures(self) -> dict:
         spent = {
@@ -490,25 +483,47 @@ def _spent(total: int, moment: int, started: int, ended: int) -> int:
     return (2 * total * (moment - started) + length) // (2 * length)
 
 
+def _counts_at(
+    totals: Sequence[int | None], moment: int, started: int, ended: int, *, tokens_at: int | None
+) -> list[int]:
+    """Spend reasoning as output arrives. A cut with no new output spends no reasoning."""
+
+    counts = [_spent(total or 0, moment, started, ended) for total in totals]
+    if tokens_at is not None:
+        output = totals[tokens_at + OUTPUT]
+        reasoning = totals[tokens_at + REASONING]
+        if output and reasoning and reasoning <= output:
+            counts[tokens_at + REASONING] = _spent(reasoning, counts[tokens_at + OUTPUT], 0, output)
+    return counts
+
+
 def _cut(
-    totals: Sequence[int | None], started: int, ended: int, bounds: Sequence[int]
+    totals: Sequence[int | None],
+    started: int,
+    ended: int,
+    bounds: Sequence[int],
+    *,
+    tokens_at: int | None,
 ) -> list[tuple[int, list[int | None]]]:
     """What a stretch's whole counts spend in each interval it falls in, by time: a count
     `None` stays `None`."""
 
+    intervals = _intervals(started, ended, bounds)
+    if not intervals:
+        return []
+    if (
+        len(intervals) == 1
+        and bounds[intervals.start] <= started
+        and ended <= bounds[intervals.stop]
+    ):
+        return [(intervals.start, list(totals))]
     found = []
-    for interval in _intervals(started, ended, bounds):
-        low, high = bounds[interval], bounds[interval + 1]
-        if low <= started and ended <= high:
-            share: list[int | None] = list(totals)
-        else:
-            share = [
-                None
-                if total is None
-                else _spent(total, high, started, ended) - _spent(total, low, started, ended)
-                for total in totals
-            ]
+    low = _counts_at(totals, bounds[intervals.start], started, ended, tokens_at=tokens_at)
+    for interval in intervals:
+        high = _counts_at(totals, bounds[interval + 1], started, ended, tokens_at=tokens_at)
+        share = [None if total is None else high[i] - low[i] for i, total in enumerate(totals)]
         found.append((interval, share))
+        low = high
     return found
 
 
@@ -518,7 +533,7 @@ def segment_work_milliseconds(
     """The period share of one ledger segment, using the same rounding as the summary."""
 
     totals = [item_usage.whole_units(seconds * _MILLISECOND)]
-    parts = _cut(totals, _stored(started_at), _stored(ended_at), (start, end))
+    parts = _cut(totals, _stored(started_at), _stored(ended_at), (start, end), tokens_at=None)
     return int(parts[0][1][0] or 0) if parts else 0
 
 
@@ -535,7 +550,7 @@ def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
     ]
     totals = [milliseconds, estimated, micro_usd, *tokens]
     parts = []
-    for interval, share in _cut(totals, started, ended, bounds):
+    for interval, share in _cut(totals, started, ended, bounds, tokens_at=3):
         spent_tokens = share[3:]
         parts.append(
             (
@@ -545,11 +560,7 @@ def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
                     estimated=int(share[1] or 0),
                     tokens=spent_tokens,
                     micro_usd=share[2],
-                    unpriced=(
-                        0
-                        if micro_usd is not None
-                        else sum(int(spent_tokens[i] or 0) for i in _PRICED)
-                    ),
+                    unpriced=0 if micro_usd is not None else context_parts.priced(spent_tokens),
                 ),
             )
         )
@@ -574,11 +585,21 @@ def _source_edge(
     if moment >= ended and moment > started:
         return [part.figures for part in parts]
     whole = list(totals)
-    budget = [_spent(total, moment, started, ended) for total in totals]
+    budget = _counts_at(totals, moment, started, ended, tokens_at=0)
+    # Split two disjoint counts so a source can only gain reasoning along with output.
+    # A missing output count provides no basis for splitting it.
+    nested = totals[REASONING] > 0 and all(
+        (part.figures[REASONING] or 0) <= (part.figures[OUTPUT] or 0) for part in parts
+    )
+    if nested:
+        whole[OUTPUT] -= whole[REASONING]
+        budget[OUTPUT] -= budget[REASONING]
     shares = []
     for part in reversed(parts):
         figures: context_parts.Figures = []
         for index, value in enumerate(part.figures):
+            if nested and index == OUTPUT and value is not None:
+                value -= part.figures[REASONING] or 0
             if not value:
                 figures.append(value)
                 continue
@@ -586,6 +607,8 @@ def _source_edge(
             prior = _spent(prefix, budget[index], 0, whole[index])
             figures.append(budget[index] - prior)
             whole[index], budget[index] = prefix, prior
+        if nested and (reasoning := figures[REASONING]):
+            figures[OUTPUT] = (figures[OUTPUT] or 0) + reasoning
         # An estimate is a subset of this source's tokens. Its progress follows
         # those tokens, excluding reasoning already counted in output.
         estimated = part.figures[context_parts.ESTIMATED]
@@ -1533,7 +1556,7 @@ def _add_windows(
 
     started, ended = _stored(str(row[_STARTED])), _stored(str(row[_ENDED]))
     for skill, figures in windows:
-        for interval, share in _cut(figures, started, ended, bounds):
+        for interval, share in _cut(figures, started, ended, bounds, tokens_at=0):
             into = earlier if interval < first else main
             into.skills.setdefault(skill, skill_windows.Window()).add(share)
 

@@ -34,7 +34,16 @@ from ..telemetry.usage_sources import ALL_SKILLS, SKILL, UNATTRIBUTED
 
 #: The figures of a part, in this order: the token kinds of `TOKEN_KINDS`, then millionths of a
 #: dollar, records, appended tokens and estimated tokens.
-KINDS = len(item_usage.TOKEN_KINDS)
+_NAMES = tuple(kind for kind, _ in item_usage.TOKEN_KINDS)
+KINDS = len(_NAMES)
+OUTPUT = _NAMES.index("output")
+REASONING = _NAMES.index("reasoning")
+#: Reasoning is included in output and never increases the priced count.
+PRICED = tuple(
+    index
+    for index, (_, column) in enumerate(item_usage.TOKEN_KINDS)
+    if column in item_usage.PRICED_COLUMNS
+)
 MICROS = KINDS
 CALLS = KINDS + 1
 APPENDED = KINDS + 2
@@ -165,7 +174,7 @@ def largest_remainder(whole: int, weights: Mapping[str, int]) -> dict[str, int]:
     return shares
 
 
-_SHARED = (*range(KINDS), MICROS, APPENDED)
+_SHARED = (*PRICED, MICROS, APPENDED)
 
 
 class Listing:
@@ -178,6 +187,7 @@ class Listing:
     def __init__(self, chars: Mapping[str, int]) -> None:
         self.chars = chars
         self.amounts: dict[int, Counter[int]] = {index: Counter() for index in _SHARED}
+        self.reasoning: Counter[tuple[int | None, int]] = Counter()
         self.running = False
 
     def add(self, figures: Figures, *, running: bool) -> None:
@@ -185,6 +195,9 @@ class Listing:
             value = figures[index]
             if value is not None:
                 amounts[value] += 1
+        reasoning = figures[REASONING]
+        if reasoning is not None:
+            self.reasoning[figures[OUTPUT], reasoning] += 1
         self.running |= running
 
 
@@ -198,32 +211,40 @@ def split_listing(listing: Listing) -> list[tuple[str, Figures]]:
     """
 
     shared: dict[str, Figures] = {skill: [None] * FIGURES for skill in listing.chars}
+
+    def add(index: int, count: int, shares: Mapping[str, int]) -> None:
+        for skill, share in shares.items():
+            found = shared[skill]
+            found[index] = (found[index] or 0) + share * count
+
     for index, amounts in listing.amounts.items():
         for value, count in amounts.items():
-            for skill, share in largest_remainder(value, listing.chars).items():
-                found = shared[skill]
-                found[index] = (found[index] or 0) + share * count
+            add(index, count, largest_remainder(value, listing.chars))
+    for (output, reasoning), count in listing.reasoning.items():
+        shares = largest_remainder(reasoning, listing.chars)
+        if output is not None and 0 < reasoning < output:
+            # A larger total can give a skill fewer units by largest remainder.
+            # Only then share reasoning by the output each skill actually received.
+            available = largest_remainder(output, listing.chars)
+            if any(share > available[skill] for skill, share in shares.items()):
+                shares = largest_remainder(reasoning, available)
+        add(REASONING, count, shares)
     for found in shared.values():
         found[ESTIMATED] = priced(found)
     return sorted(shared.items())
 
 
-def priced(figures: Figures) -> int:
+def priced(figures: Sequence[int | None]) -> int:
     """The tokens of the priced kinds: `reasoning` is part of `output` and is not counted again."""
 
     return sum(figures[index] or 0 for index in PRICED)
 
 
-#: Where each priced kind stands among a part's figures.
-PRICED = tuple(
-    index
-    for index, (_, column) in enumerate(item_usage.TOKEN_KINDS)
-    if column in item_usage.PRICED_COLUMNS
-)
-
-
 __all__ = [
     "FIGURES",
+    "KINDS",
+    "OUTPUT",
+    "REASONING",
     "Listing",
     "Part",
     "Source",

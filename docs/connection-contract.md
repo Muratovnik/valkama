@@ -2345,7 +2345,15 @@ token, and the figures are published at that precision.
 A stretch of work that crosses a step boundary or an edge of the period is split in
 proportion to its time. What it has spent of a figure by a moment is that figure times
 the share of its time before the moment, rounded half up to a whole unit; what it spends
-between two moments is the difference. So what falls between two moments depends on
+between two moments is the difference.
+
+Reasoning tokens are part of the output. When both counts are known, first round the
+output spent by a moment. Round reasoning half up in proportion to that output. For a
+stretch lasting three seconds with two output tokens including one reasoning token,
+the successive seconds have output counts 1, 0, 1 and reasoning counts 1, 0, 0.
+The same rule applies within a skill window. A missing count stays missing.
+
+What falls between two moments depends on
 those moments alone: a period's total is the same by the minute, by the hour and by the
 day, with `compare` and without, and two adjacent periods add up to the one they make. A stretch
 with no length, a model called on the side, counts whole in the step that holds its
@@ -2398,8 +2406,10 @@ period read cuts those parts by time as it cuts the stretch: what the parts up t
 spent by a moment, less what those before it have, in whole tokens and millionths of a
 dollar. At each boundary the stretch's rounded spend is split between its last source and
 the preceding sources in proportion to their whole counts, rounding the preceding share
-half up. This repeats for the preceding sources with their share as the budget. As time
-advances no source can lose a unit. So in every step a stretch's parts add up to it
+half up. This repeats for the preceding sources with their share as the budget. The
+reader splits reasoning and the rest of the output separately, then adds them to get
+each source's output. A source can gain a reasoning token only along with an output token.
+As time advances no source can lose a unit. So in every step a stretch's parts add up to it
 exactly, and the groups add up to
 `total`, a point's `groups` to the point and the `rows` of `comparison` to its `total`, for
 any period and filters, as the other dimensions' do. A stretch with tokens and no recorded
@@ -2488,7 +2498,9 @@ period read has them; reasoning is part of `output` and counts once. By `source`
 the source `skill/*`, is shared out among its skills by the characters of each skill's
 lines in the listing version each stretch had: every kind, the cost and the appended
 tokens in whole units, the largest remainders taking the odd ones, so `sources` and `rest`
-add up to the listing exactly. The split uses the part of each stretch inside the selected
+add up to the listing exactly. If rounding would give a skill more reasoning than output,
+the reader shares that part's reasoning by each skill's allocated output instead.
+The split uses the part of each stretch inside the selected
 period once, whatever step is used to draw the chart. A skill's tokens there are all
 estimated, and its `calls`
 are `null`: each record of the listing names every skill.
