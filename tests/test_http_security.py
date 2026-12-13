@@ -113,6 +113,13 @@ class JsonFramingTests(unittest.TestCase):
             with self.subTest(media_type=media_type):
                 self.assert_refused(415, headers(Content_Length="2", Content_Type=media_type))
 
+    def test_a_decoder_limit_failure_is_a_malformed_request(self) -> None:
+        for error in (ValueError("integer too long"), RecursionError("too deep")):
+            with self.subTest(error=error), mock.patch.object(json, "loads", side_effect=error):
+                self.assert_refused(
+                    400, headers(Content_Length="2", Content_Type="application/json")
+                )
+
     def test_truncated_malformed_and_non_object_json_are_refused(self) -> None:
         self.assert_refused(
             400, headers(Content_Length="3", Content_Type="application/json"), b"{}"
@@ -528,6 +535,34 @@ class HttpSecurityBoundaryTests(unittest.TestCase):
         self.assertEqual(404, status)
         self.assertEqual("application/json", response_headers["content-type"])
         self.assertEqual(expected, json.loads(body))
+
+    def test_a_broken_response_never_turns_a_commit_into_a_second_answer(self) -> None:
+        handler = object.__new__(http_surface.Handler)
+        handler.server = self.server
+        for after in (False, True):
+            with self.subTest(after_answer=after):
+                events = mock.Mock()
+                events.send.side_effect = BrokenPipeError
+                boundary = http_surface._Boundary(
+                    handler=lambda _call: (200, {}),
+                    errors=lambda _error: (500, {}),
+                    commit=http_surface._Commit.SURFACE,
+                    notify=http_surface._Notify(after_answer=after),
+                )
+                with (
+                    mock.patch.object(handler, "_open_store", return_value=events.connection),
+                    mock.patch.object(handler, "_answer", events.send),
+                    mock.patch.object(http_surface.watchers.WATCHERS, "publish", events.notify),
+                    self.assertRaises(BrokenPipeError),
+                ):
+                    handler._dispatch(boundary, "/committed")
+                send = mock.call.send((200, {}))
+                notify = mock.call.notify("changed")
+                order = [send, notify] if after else [notify, send]
+                self.assertEqual(
+                    [mock.call.connection.commit(), *order, mock.call.connection.close()],
+                    events.mock_calls,
+                )
 
     def test_generic_post_failure_is_stable_json_and_does_not_expose_exception(self) -> None:
         payload = json.dumps({"id": "session-1"}).encode()

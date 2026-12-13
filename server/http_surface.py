@@ -360,6 +360,34 @@ class _Boundary(NamedTuple):
     #: Runs once the write is committed, with the call still bound.
     after_commit: Callable[[_Call], None] | None = None
 
+    def run(self, call: _Call) -> _Answer | None:
+        """Finish the domain work before the transport writes any bytes."""
+
+        answer = self.handler(call)
+        if answer is None:
+            return None
+        if self.commit is _Commit.SURFACE:
+            conn = call.store()
+            conn.commit()
+            # A deleted item's pictures go only once the delete has committed.
+            planning_images.settle(conn)
+        if self.after_commit is not None:
+            self.after_commit(call)
+        return answer
+
+    def refusal(self, error: Exception) -> _Answer:
+        """Domains re-raise errors they do not own. HTTP still owes one safe answer."""
+
+        try:
+            return self.errors(error)
+        except Exception:
+            # SQLite extended result codes retain the primary code in the low byte.
+            if isinstance(error, sqlite3.Error):
+                code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+                if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    return _generic_failure(503)
+            return _generic_failure(500)
+
 
 #: Any extensionless path under one module receives `index.html`. Which paths
 #: name a place is the web app's word, read where it parses the address, so an
@@ -485,10 +513,6 @@ def _document_answer(path: str, parameters: Mapping[str, list[str]]) -> tuple[in
         return 200, documents.read_markdown(project, relative)
     except documents.DocumentError as error:
         return _DOCUMENT_REFUSALS[error.code], {"error": {"code": error.code, **error.details}}
-
-
-def _publishes(notify: _Notify | None, path: str) -> bool:
-    return notify is not None and (notify.paths is None or path in notify.paths)
 
 
 # The handlers. Each names the one call its boundary makes; everything around
@@ -1075,12 +1099,11 @@ class Handler(BaseHTTPRequestHandler):
         *,
         headers: Mapping[str, str] | None = None,
     ) -> None:
-        self._send(
-            code,
-            json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
-            "application/json",
-            headers=headers,
-        )
+        # An escaped lone surrogate can appear in a field a refusal quotes.
+        # Preserve its JSON escape without expanding ordinary Unicode text.
+        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        body = text.encode("utf-8", errors="backslashreplace")
+        self._send(code, body, "application/json", headers=headers)
 
     def _refuse(self, error: http_security.RequestRefusedError) -> None:
         self._send_json(
@@ -1176,31 +1199,32 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.runner_identity,
             )
             try:
-                answer = boundary.handler(call)
-                if answer is None:
-                    self._answer(_NOT_FOUND)
-                    return
-                if boundary.commit is _Commit.SURFACE and conn is not None:
-                    conn.commit()
-                    # A deleted item's pictures go only now that its delete has committed.
-                    planning_images.settle(conn)
-                if boundary.after_commit is not None:
-                    boundary.after_commit(call)
-                publishes = _publishes(boundary.notify, path)
-                after_answer = boundary.notify is not None and boundary.notify.after_answer
-                if publishes and not after_answer:
-                    watchers.WATCHERS.publish("changed")
-                self._answer(answer)
-                if publishes and after_answer:
-                    watchers.WATCHERS.publish("changed")
-            except Exception as error:  # the boundary's own normalized contract
+                answer = boundary.run(call)
+            except Exception as error:
                 if boundary.commit in _ROLLED_BACK_AT_SURFACE and conn is not None:
                     conn.rollback()
                 if conn is not None:
-                    # Before the answer: a caller that has its refusal must find no note
-                    # of the write left, and the `finally` below runs after it has it.
+                    # The caller must find no pending image as soon as it sees the refusal.
                     planning_images.forget(conn)
-                self._answer(boundary.errors(error))
+                self._answer(boundary.refusal(error))
+                return
+
+            # A broken response is not a failed transaction. Never send a second
+            # answer, and still notify observers of a write that committed.
+            if answer is None:
+                self._answer(_NOT_FOUND)
+                return
+            notify = boundary.notify
+            if notify is None or (notify.paths is not None and path not in notify.paths):
+                self._answer(answer)
+            elif notify.after_answer:
+                try:
+                    self._answer(answer)
+                finally:
+                    watchers.WATCHERS.publish("changed")
+            else:
+                watchers.WATCHERS.publish("changed")
+                self._answer(answer)
         finally:
             if conn is not None:
                 # Whatever a write that never reached `settle` noted goes with it.

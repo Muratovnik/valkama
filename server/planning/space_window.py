@@ -135,7 +135,11 @@ def _edited(conn: sqlite3.Connection, scope: str, value: object) -> sqlite3.Row 
 
     if value is None:
         return None
-    if not isinstance(value, Mapping) or set(value) != {"data_scope_id", "space_key"}:
+    if (
+        not isinstance(value, Mapping)
+        or set(value) != {"data_scope_id", "space_key"}
+        or not all(isinstance(part, str) for part in value.values())
+    ):
         raise _invalid("space must be {data_scope_id, space_key}")
     if value["data_scope_id"] != scope:
         raise SpaceWindowError(
