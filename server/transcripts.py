@@ -389,10 +389,11 @@ class Pending:
 _PENDING_SQL = """
 WITH paths AS (
     SELECT session_id, transcript_path,
-           MAX(COALESCE(agent_id,'') = '' OR kind IN ('session_start', 'session_end')) AS root
+           MAX(COALESCE(agent_id,'') = '' OR kind IN ('session_start', 'session_end')) AS root,
+           MAX(kind <> 'subagent_stop') OR MIN(agent_id) <> MAX(agent_id) AS shared
     FROM execution_events
     WHERE session_id IS NOT NULL AND transcript_path IS NOT NULL
-      AND kind NOT IN ('subagent_stop', 'transcript_archived', 'transcript_purged')
+      AND kind NOT IN ('transcript_archived', 'transcript_purged')
     GROUP BY session_id, transcript_path
 ),
 ends AS (
@@ -409,7 +410,7 @@ copies AS (
     WHERE kind = 'transcript_archived' AND session_id IS NOT NULL AND transcript_path IS NOT NULL
     GROUP BY session_id, agent_id, transcript_path
 )
-SELECT e.id, e.client, e.session_id, e.archive_agent, e.transcript_path, p.root
+SELECT e.id, e.client, e.session_id, e.archive_agent, e.transcript_path, p.shared
 FROM ends e
 LEFT JOIN paths p ON p.session_id = e.session_id AND p.transcript_path = e.transcript_path
 LEFT JOIN copies c
@@ -425,10 +426,8 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
     """Every copy still owed, oldest end first."""
 
     owed = []
-    for event_id, client, session, agent, path, root in conn.execute(_PENDING_SQL):
-        if agent is not None and not _agent_path(
-            client, session, agent, path, shared=root is not None
-        ):
+    for event_id, client, session, agent, path, shared in conn.execute(_PENDING_SQL):
+        if agent is not None and not _agent_path(client, session, agent, path, shared=bool(shared)):
             continue
         owed.append(Pending(event_id, client, session, agent, path))
     return owed

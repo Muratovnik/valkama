@@ -246,6 +246,14 @@ class HookArchiveTests(ArchiveCase):
         self.assertEqual(2, len(children))
         self.assertFalse(any(row["transcript_path"] for row in children))
 
+    def legacy_stop(self, agent: str, path: str) -> None:
+        self.conn.execute(
+            "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,"
+            "client,session_id,agent_id,transcript_path)"
+            " VALUES (?, 'subagent_stop','confirmed','hook','codex',?,?,?)",
+            (next(self.uids), SESSION, agent, path),
+        )
+
     def test_an_older_stop_with_only_one_path_keeps_custom_files_but_not_other_journals(
         self,
     ) -> None:
@@ -257,16 +265,22 @@ class HookArchiveTests(ArchiveCase):
         )
         child = next(self.uids)
         for path in (main, sibling, own):
-            self.conn.execute(
-                "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,"
-                "client,session_id,agent_id,transcript_path)"
-                " VALUES (?, 'subagent_stop','confirmed','hook','codex',?,?,?)",
-                (next(self.uids), SESSION, child, path),
-            )
+            self.legacy_stop(child, path)
         self.conn.commit()
         self.assertEqual([own], [row.transcript_path for row in transcripts.pending(self.conn)])
         swept = self.sweep()
         self.assertEqual(1, swept.archived, swept.stopped)
+        self.assertEqual([own], [row["transcript_path"] for row in self.rows()])
+
+    def test_legacy_stops_from_different_children_cannot_share_a_custom_journal(self) -> None:
+        shared = self.transcript("shared.jsonl", synthetic(1))
+        own = self.transcript("custom.jsonl", synthetic(2))
+        first, second = next(self.uids), next(self.uids)
+        for agent, path in ((first, shared), (second, shared), (first, own), (first, own)):
+            self.legacy_stop(agent, path)
+        self.conn.commit()
+        self.assertEqual([own], [row.transcript_path for row in transcripts.pending(self.conn)])
+        self.assertEqual(1, self.sweep().archived)
         self.assertEqual([own], [row["transcript_path"] for row in self.rows()])
 
     def test_spooled_codex_stops_copy_only_the_named_child_after_each_end(self) -> None:
