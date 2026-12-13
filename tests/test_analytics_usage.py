@@ -6,6 +6,7 @@ import json
 import sqlite3
 import threading
 import unittest
+from collections.abc import Callable
 from unittest import mock
 
 from server import store
@@ -221,8 +222,10 @@ class ConcurrencyTests(UsageStore):
         self.addCleanup(writer.close)
         collect = usage._collect
 
-        def during_read(conn: sqlite3.Connection, query: usage.UsageQuery) -> usage._Pass:
-            found = collect(conn, query)
+        def during_read(
+            conn: sqlite3.Connection, query: usage.UsageQuery, checkpoint: Callable[[], None] | None
+        ) -> usage._Pass:
+            found = collect(conn, query, checkpoint)
             writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(2 * HOUR),))
             writer.commit()
             return found
@@ -261,13 +264,15 @@ class ConcurrencyTests(UsageStore):
         work_out = usage._read
         answers: list[dict] = []
 
-        def held_open(conn: sqlite3.Connection, query: usage.UsageQuery) -> dict:
+        def held_open(
+            conn: sqlite3.Connection, query: usage.UsageQuery, checkpoint: Callable[[], None] | None
+        ) -> dict:
             if not first_inside.is_set():
                 first_inside.set()
                 first_may_finish.wait(10)
             else:
                 second_inside.set()
-            return work_out(conn, query)
+            return work_out(conn, query, checkpoint)
 
         def one() -> None:
             conn = store.connect_for_read()
