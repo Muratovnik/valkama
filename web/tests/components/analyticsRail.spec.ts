@@ -488,6 +488,6 @@ describe('a tile of «Now»', () => {
     expect(count(page, 'work_item').exists()).toBe(false)
     // Work nobody can place is no work with no value: its tile keeps its count of none.
     expect(lead(page, 'model')).toBe('Unknown')
-    expect(count(page, 'model').text()).toBe('0 values')
+    expect(count(page, 'model').text()).toBe('0 known values')
   })
 })

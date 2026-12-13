@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test'
 
 import { pageAt, record, serve } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
+import { hint } from './hintFramesPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
 
@@ -101,10 +102,53 @@ for (const width of [1440, 1024, 390])
       await entry.hover()
       expect(await tiles(page), 'pointed at').toEqual(reading)
     }
+    const task = page.locator('.analytics-rail-entry[data-section="work_item"]')
+    const lead = task.locator('.rail-tile-lead')
+    const count = task.locator('[data-rail-count]')
+    await expect(count).toHaveText('12 values')
+    const summary = await lead.evaluate((line) => {
+      const before = line
+        .closest('button')
+        ?.querySelector('[data-rail-count]')
+        ?.getBoundingClientRect()
+      if (!before) throw new Error('Missing the count')
+      const box = line.getBoundingClientRect()
+      return {
+        gap: box.top - before.bottom,
+        lines: box.height / Number.parseFloat(getComputedStyle(line).lineHeight),
+        clipped: line.scrollHeight > line.clientHeight || line.scrollWidth > line.clientWidth,
+      }
+    })
+    expect.soft(summary.gap).toBeGreaterThanOrEqual(4)
+    expect.soft(width !== 390 || summary.lines >= 1.95).toBe(true)
+    // In the full-width list the whole task fits. Beside the panel both ways to the full name work.
+    const full = /Rework the import of very long planning documents into the board, part 1/u
+    await expect(task).toHaveAccessibleDescription(full)
+    await expect(lead).toContainText(full)
+    expect(summary.clipped).toBe(width === 1440)
+    await task.scrollIntoViewIfNeeded()
     await expectNoSilentClipping(page, `rail at ${width}px`, '.analytics-rail')
     await page.locator('.analytics-rail').screenshot(shot(info, `analytics-rail-${width}.png`))
     await record(info, `analytics rail ${width}`, { tiles: reading.length, words })
   })
+
+test('a clipped task beside a report is readable by keyboard and pointer', async ({ page }) => {
+  await serve(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(pageAt())
+  await settled(page)
+  const task = page.locator('.analytics-rail-entry[data-section="work_item"]')
+  const full = /Rework the import of very long planning documents into the board, part 1/u
+  await task.focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(task).toBeFocused()
+  await expect(hint(page)).toContainText(full)
+  await page.keyboard.press('Escape')
+  await expect(hint(page)).toBeHidden()
+  await task.locator('.rail-tile-lead').hover()
+  await expect(hint(page)).toContainText(full)
+})
 
 test('a new measure changes what the tiles say, in the same boxes, and asks nothing', async ({
   page,

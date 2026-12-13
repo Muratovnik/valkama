@@ -35,7 +35,7 @@ const props = defineProps<{
   /** The chart the tile draws, which sets the height kept for it in every state. */
   chart: 'shares' | 'trend' | 'window'
   tile: RailTileModel
-  /** Reserve two lines for a potentially long leading name beside the report. */
+  /** Reserve two lines for a long task or a narrow leading name beside the report. */
   wrapLead: boolean
 }>()
 

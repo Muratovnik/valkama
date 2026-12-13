@@ -179,8 +179,8 @@ const entries = computed(() =>
       showCount: value !== OVERVIEW && value !== PAUSES_SECTION,
       accountLine: forecast || value === 'seat',
       wrapLead:
-        !props.list &&
-        (forecast || value === 'seat' || value === 'work_item' || value === 'executor'),
+        value === 'work_item' ||
+        (!props.list && (forecast || value === 'seat' || value === 'executor')),
     }
   }),
 )
@@ -396,6 +396,7 @@ defineExpose({ focusSelected, revealSelected })
 /* The figures take the name's column without deciding its width. */
 .analytics-rail-figures {
   display: grid;
+  row-gap: var(--space-1);
   contain: inline-size;
 }
 
@@ -434,7 +435,7 @@ defineExpose({ focusSelected, revealSelected })
 /* Keep the count's line before its first read so arriving figures leave the list still. */
 .analytics-rail-count {
   min-block-size: 1lh;
-  color: var(--color-text-muted);
+  color: var(--color-text-tertiary);
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;

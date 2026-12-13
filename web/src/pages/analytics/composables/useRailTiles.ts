@@ -133,6 +133,13 @@ export function useRailTiles(options: {
     }
   }
 
+  /** An unknown value can account for the whole measure without a single named category. */
+  function valueCount(count: number, first: SpendingLine) {
+    if (count === 0 && first.kind === 'none') return ''
+    if (count === 0 && first.kind === 'unknown') return t('analytics.rail.noKnownValues')
+    return t('analytics.rail.values', { count }, count)
+  }
+
   function dimensionTile(dimension: UsageDimension, read: RailRead | undefined, measure: Measure) {
     if (!read || read.status === 'loading') return reading()
     if (read.status === 'failed') return failed()
@@ -167,11 +174,7 @@ export function useRailTiles(options: {
       leadRuns: words.lineRuns(dimension, first.line),
       quiet: first.line.kind !== 'category',
       aside: first.share === null ? words.figure(measure, first.line.spent) : share(first.share),
-      // A count of none beside work with no value, the session itself in «Now», says nothing.
-      count:
-        figures.count === 0 && first.line.kind === 'none'
-          ? ''
-          : t('analytics.rail.values', { count: figures.count }, figures.count),
+      count: valueCount(figures.count, first.line),
       busy: read.refreshing,
       shares: {
         label: t('analytics.rail.shares', {
