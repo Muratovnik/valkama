@@ -82,7 +82,7 @@
         margin-top: 2px;
       }
       .sk-list .sk-work {
-        margin-top: 24px;
+        margin-top: 12px;
       }
       .sk-entry::before,
       .sk-entry::after {
@@ -122,6 +122,19 @@
         min-width: 0;
         min-height: 0;
         container: sk-main / inline-size;
+      }
+      .sk-tabs {
+        flex: none;
+        height: 44px;
+        padding: 4px 12px;
+      }
+      .sk-tabs::before {
+        content: '';
+        display: block;
+        width: 112px;
+        height: 36px;
+        border-radius: 8px;
+        background: var(--color-navigation-raised);
       }
       .sk-bar {
         flex: none;
@@ -277,6 +290,7 @@
           <div class="sk-foot"><i class="sk-entry"></i></div>
         </div>
         <div class="sk-main">
+          <div class="sk-tabs"></div>
           <div class="sk-bar">
             <div class="sk-title-row"><i class="sk-title"></i></div>
             <span class="sk-scope"><i class="sk-choice"></i><i class="sk-menu"></i></span>

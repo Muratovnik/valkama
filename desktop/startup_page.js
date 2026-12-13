@@ -238,7 +238,7 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 .sk-foot { margin-top: auto; padding: 0 12px 16px; }
 .sk-entry { position: relative; display: block; height: 40px; }
 .sk-entry + .sk-entry { margin-top: 2px; }
-.sk-list .sk-work { margin-top: 24px; }
+.sk-list .sk-work { margin-top: 12px; }
 .sk-entry::before, .sk-entry::after { content: ''; position: absolute; border-radius: 5px; background: ${c.raised}; }
 /* An entry's icon and the bar of its label stand where the shell's icon and the line of its words do: the words of a work action start at 44px, a module's at 46px. */
 .sk-entry::before { left: 12px; top: 10px; width: 20px; height: 20px; }
@@ -247,6 +247,8 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 .sk-work::after { left: 46px; width: 56px; }
 .sk-foot .sk-entry::after { left: 46px; width: 72px; }
 .sk-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; container: sk-main / inline-size; }
+.sk-tabs { flex: none; height: 44px; padding: 4px 12px; }
+.sk-tabs::before { content: ''; display: block; width: 112px; height: 36px; border-radius: 8px; background: ${c.raised}; }
 .sk-bar { flex: none; display: flex; gap: 16px; align-items: center; justify-content: space-between; height: 64px; padding: 12px 20px; }
 .sk-title-row { display: flex; align-items: center; height: 26px; }
 .sk-title { display: block; width: 80px; height: 12px; border-radius: 6px; background: ${c.raised}; }
@@ -286,6 +288,7 @@ p { margin: 0; color: ${c.muted}; }
 <div class="sk-foot"><i class="sk-entry"></i></div>
 </div>
 <div class="sk-main">
+<div class="sk-tabs" aria-hidden="true"></div>
 <div class="sk-bar" aria-hidden="true"><div class="sk-title-row"><i class="sk-title"></i></div><span class="sk-scope"><i class="sk-choice"></i><i class="sk-menu"></i></span></div>
 <div class="sk-panel"><div class="sk-status">${status}</div></div>
 </div>
