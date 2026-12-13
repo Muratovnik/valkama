@@ -22,7 +22,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const emit = defineEmits<{ details: [] }>()
 const { t } = useI18n()
-const words = useGoalSpendWords(true)
+const words = useGoalSpendWords()
 const usage = injectInspectorUsage()
 const { rows } = useGoalVolumes({
   enabled: () => Boolean(usage?.readable() && usage.isContainer.value),

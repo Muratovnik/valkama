@@ -115,13 +115,13 @@ describe('a goal’s row of the Work list', () => {
       spent: figure(page, 'MAIN-1', 'spent').text(),
       all: figure(page, 'MAIN-1', 'spent-all').text(),
     }
-    expect(onPage).toEqual({ spent: '2\u{A0}h · 30K', all: '4\u{A0}h · 50K' })
+    expect(onPage).toEqual({ spent: '2\u{A0}h · 30K tokens', all: '4\u{A0}h · 50K tokens' })
 
     await list()
     expect(spendOfRows()).toEqual({
       'MAIN-1': [
-        ['spent', `Spent ${onPage.spent} tokens`],
-        ['spent-all', `Including cancelled ${onPage.all} tokens`],
+        ['spent', `Spent ${onPage.spent}`],
+        ['spent-all', `Including cancelled ${onPage.all}`],
       ],
       'MAIN-2': [['spent', 'Spent —']],
       'MAIN-3': [],
@@ -166,8 +166,8 @@ describe('a goal’s row of the Work list', () => {
     }
     const page = mountPage(volumesDouble(() => volumesAnswer({ goals: [close] })))
     await flushPromises()
-    expect(figure(page, 'MAIN-1', 'spent').text()).toBe('2\u{A0}h · 10,200,000')
-    expect(figure(page, 'MAIN-1', 'spent-all').text()).toBe('2\u{A0}h · 10,201,000')
+    expect(figure(page, 'MAIN-1', 'spent').text()).toBe('2\u{A0}h · 10,200,000 tokens')
+    expect(figure(page, 'MAIN-1', 'spent-all').text()).toBe('2\u{A0}h · 10,201,000 tokens')
     page.unmount()
     serveGoalVolumes([close])
     await list('ru')

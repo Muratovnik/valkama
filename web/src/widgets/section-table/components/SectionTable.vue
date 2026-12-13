@@ -19,7 +19,7 @@
  * letting its own columns give way there; a page may keep its headings to two lines instead
  * (`least` off), with figures closer together at `close`. Where even that does not fit, a table
  * of figures scrolls sideways at `two` with `least` enabled, or at `close` without it. The
- * first column holds at its start. Where the page marks a `core`, the columns after it stay
+ * first column stays at the start while a full value fits beside it. With a `core`, the columns after it stay
  * reachable by scrolling and do not decide whether the table fits. A page whose cells may take more
  * lines asks to (`wrap`): where two lines over its figures do not fit, the table stands at
  * `wrap`, its headings as at `two` and the page's cells wrapped, before it scrolls; a page that
@@ -49,6 +49,8 @@
  * and 760.
  */
 import { computed, ref } from 'vue'
+
+import { useResizeObserver } from '@vueuse/core'
 
 import type { SortMark } from '@/widgets/section-table/composables/useColumnSort.ts'
 import { useHeldHeight } from '@/widgets/section-table/composables/useHeldHeight.ts'
@@ -135,6 +137,13 @@ defineSlots<{
 }>()
 
 const root = ref<HTMLElement | null>(null)
+const head = ref<HTMLTableSectionElement | null>(null)
+
+/** Sort buttons can take several lines. Reserve the actual heading over a focused row. */
+useResizeObserver(head, () => {
+  if (head.value)
+    root.value?.style.setProperty('--size-section-table-head', `${head.value.offsetHeight}px`)
+})
 
 /**
  * A table with figures has headings to give room, and scrolls with them on two lines where even
@@ -185,12 +194,14 @@ defineExpose({ reveal })
     <ChartTable
       v-else
       class="section-table-frame"
+      :class="{ 'section-table-with-foot': $slots.foot }"
       :label="label"
       :empty="empty"
       :words="emptyWords"
       :tree="tree"
     >
       <thead
+        ref="head"
         class="section-table-head"
         :data-stack-sort="stackSort"
       >
@@ -241,6 +252,9 @@ defineExpose({ reveal })
 /* The heading, the notes and the frame, top to bottom, each as tall as it is. Its headings ask it
    how wide it is. Focused from a link to it, it rings itself inside its edge. */
 .section-table {
+  --size-section-table-head: 4rem;
+  --section-table-figure-size: 1px;
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
@@ -258,7 +272,7 @@ defineExpose({ reveal })
    both ways. A shorter table stands at its own height. Its heading row and a total stay at its
    edges and its names at its start, held by the browser as it scrolls: moved by the panel's scroll
    through a view timeline instead, they lagged a frame behind the rows and shook. The room kept at
-   its edges (`scroll-padding`) is the heading row's two lines and a total's, or the room of the
+   its edges (`scroll-padding`) is the measured heading row and a total, or the room of the
    page's foot where it holds more (`--size-section-table-foot`), so a row the focus brings into
    view stands clear of both. A table taller than its hold by less than a row is given that row's
    room (`--section-table-slack`, `useHeldHeight`), so the frame never scrolls by less. */
@@ -269,7 +283,11 @@ defineExpose({ reveal })
     100dvh - var(--size-section-table-over, 13rem) + var(--section-table-slack, 0px)
   );
   overflow: auto;
-  scroll-padding-block: 4rem var(--size-section-table-foot, 3rem);
+  scroll-padding-block-start: var(--size-section-table-head);
+
+  &.section-table-with-foot {
+    scroll-padding-block-end: var(--size-section-table-foot, 3rem);
+  }
 }
 
 /* A tree's rows open and close in place, so its frame keeps its scrollbar's room whether its rows
@@ -278,6 +296,12 @@ defineExpose({ reveal })
    figure of «Context composition» 10px left at 1280 and 1024, and back as the rows closed. */
 .section-table[data-tree='true'] .section-table-frame {
   scrollbar-gutter: stable;
+}
+
+/* Before a tree's titles have to shrink, use the dense table gap and short indent. */
+.section-table[data-tree='true'][data-fit='least'] .section-table-frame {
+  --space-tree-step: var(--space-4);
+  --chart-table-padding-reduced: var(--space-2);
 }
 
 /* The heading row over the rows, the names' corner over both. */
@@ -328,7 +352,7 @@ defineExpose({ reveal })
    Where the headings on one line would widen the table past its frame, they take a second line
    instead (`fit`). */
 .chart-cell[data-numeric='true'] {
-  inline-size: 1px;
+  inline-size: var(--section-table-figure-size);
 }
 
 .chart-heading[data-numeric='true'] {
@@ -401,6 +425,8 @@ defineExpose({ reveal })
 
   & .chart-cell {
     position: static;
+    inline-size: auto;
+    min-inline-size: 0;
     padding: 0;
     box-shadow: none;
   }

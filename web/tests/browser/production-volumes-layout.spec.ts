@@ -24,8 +24,10 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { goalRow, spentOf, volumesAnswer } from '../support/volumesDouble.ts'
 import { record } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
+import { shot } from './boardPage.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { expectGoalMeasures } from './volumesSpendPage.ts'
 
 const WIDTHS = [1280, 1024, 760, 620, 390] as const
 
@@ -58,15 +60,6 @@ const TITLE =
 
 /** The least width a goal's words keep whatever its indent while the table has room: 11rem. */
 const WORDS_LEAST = 11 * 16
-
-/**
- * How far a column of the goals may stand past the frame, by width: none at the layouts' desktop;
- * at the narrower ones they scroll where even their least does not fit.
- */
-const GOALS_PAST: Partial<Record<number, number>> = { 1280: 0.5 }
-
-/** The least width of a goal's words by the goals' step: their longest word's alone at `least`. */
-const WORDS_LEAST_AT: Partial<Record<string, number>> = { least: 0 }
 
 /** A goal six levels deep, each level under a title of a sentence and a half, with large figures. */
 function deepGoals() {
@@ -368,18 +361,17 @@ for (const lang of ['en', 'ru'] as const)
         }
         const goalsFit = await tableFit(page, words.goals)
         expect(goalsFit).not.toBeNull()
-        // The words keep 11rem unless every column stands in the frame only without it, and are
-        // never narrower than their longest word.
-        expect
-          .soft(goal.title)
-          .toBeGreaterThanOrEqual((WORDS_LEAST_AT[goalsFit?.fit ?? ''] ?? WORDS_LEAST) - 0.5)
+        // Even the deeply nested title keeps its reading width beside the labelled measures.
+        expect.soft(goal.title).toBeGreaterThanOrEqual(WORDS_LEAST - 0.5)
         expect.soft(goalsFit?.broken).toEqual([])
         expect.soft(goal.detailOff).toBeLessThanOrEqual(0.5)
         expect.soft(goal.referenceOff).toBeLessThanOrEqual(0.5)
-        // At the layouts' desktop every column of the goals stands in the frame, «Left ≈» with them.
-        const whole = GOALS_PAST[width] ?? Number.POSITIVE_INFINITY
-        expect.soft(goalsFit?.past).toBeLessThanOrEqual(whole)
-        expect.soft(goalsFit?.sideways).toBeLessThanOrEqual(whole)
+        expect.soft(goalsFit?.past).toBeLessThanOrEqual(0.5)
+        expect.soft(goalsFit?.sideways).toBe(0)
+        expect.soft(width > 390 || goalsFit?.fit === 'stack').toBe(true)
+        expect.soft(width < 1280 || goalsFit?.fit !== 'stack').toBe(true)
+        await expectGoalMeasures(deepest, lang)
+        await page.screenshot(shot(info, `volumes-goals-${lang}-${width}.png`))
 
         await record(info, `volumes layout ${lang} ${width}`, {
           spreads,

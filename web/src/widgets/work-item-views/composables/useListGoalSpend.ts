@@ -44,7 +44,7 @@ export function useListGoalSpend(
   tree: { isGroup: (item: WorkItemBrief) => boolean },
 ) {
   const { t } = useI18n()
-  const words = useGoalSpendWords(true)
+  const words = useGoalSpendWords()
 
   const isGoal = (item: WorkItemBrief) => !tree.isGroup(item) && WORK_ITEM_TREE.isContainer(item)
   const { rows } = useGoalVolumes({

@@ -40,7 +40,7 @@ interface GoalTotals {
   spent_with_cancelled: GoalSpent
 }
 
-export function useGoalSpendWords(withTokenUnit = false) {
+export function useGoalSpendWords() {
   const { locale, t } = useI18n()
 
   const compact = (value: number) =>
@@ -48,6 +48,13 @@ export function useGoalSpendWords(withTokenUnit = false) {
       value,
     )
   const { span, preciseSpan, needsPrecision } = useUsageSpan()
+
+  /** A quantity beside a duration needs its own unit, even below a shared heading. */
+  function tokenAmount(anew: number, exact = false): string {
+    const value = exact ? new Intl.NumberFormat(locale.value).format(anew) : compact(anew)
+    const tokenForms = anew >= 1000 && !exact ? 5 : anew
+    return t('volumes.goals.tokensUnit', { value }, tokenForms)
+  }
 
   /** Time and tokens of a spend, joined; empty where nothing was counted. */
   function amount(
@@ -59,11 +66,7 @@ export function useGoalSpendWords(withTokenUnit = false) {
     const anew = tokensAnew(tokens) ?? 0
     const formatTime = exactTime ? preciseSpan : span
     const time = seconds > 0 ? formatTime(seconds) : ''
-    if (!anew) return time
-    const value = exactTokens ? new Intl.NumberFormat(locale.value).format(anew) : compact(anew)
-    const tokenForms = anew >= 1000 && !exactTokens ? 5 : anew
-    const tokensWord = withTokenUnit ? t('volumes.goals.tokensUnit', { value }, tokenForms) : value
-    return [time, tokensWord].filter(Boolean).join(PARTS)
+    return anew ? [time, tokenAmount(anew, exactTokens)].filter(Boolean).join(PARTS) : time
   }
 
   /**
@@ -125,5 +128,5 @@ export function useGoalSpendWords(withTokenUnit = false) {
     return figures
   }
 
-  return { compact, span, comparison, summary }
+  return { compact, span, tokenAmount, comparison, summary }
 }

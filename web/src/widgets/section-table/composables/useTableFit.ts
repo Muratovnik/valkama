@@ -51,10 +51,21 @@ import type { Ref, WatchSource } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
-import { CHART_TABLE_LEAST_SCROLL, fitChartTables } from '@/shared/ui/chartTableGive.ts'
+import {
+  CHART_TABLE_LEAST_SCROLL,
+  chartHeadings,
+  fitChartTables,
+} from '@/shared/ui/chartTableGive.ts'
 
 /** The width the box's tables share for their names' column, set on each of them. */
 const NAMES = '--table-names-inline-size'
+
+/** A fold can take away the widest number without changing either the answer or its frame. */
+const FIGURE = '--section-table-figure-size'
+
+function treeFigures(table: HTMLTableElement) {
+  return chartHeadings(table).filter((cell) => cell.dataset.numeric === 'true')
+}
 
 /** The steps a table is laid out at, narrowest last, its block layout (`stack`) and its cells
  * wrapped (`wrap`). */
@@ -143,11 +154,19 @@ export function useTableFit(
       return table ? [{ frame, table }] : []
     })
     if (!tables.length) return
+    const figures =
+      section.dataset.tree === 'true' ? tables.flatMap(({ table }) => treeFigures(table)) : []
+    for (const cell of figures) cell.style.removeProperty(FIGURE)
     const { steps, otherwise } = rule()
     // Measure each step with the shared widths already applied.
     const accepted = steps.find((at) => !past(tables, at) && stands(section, tables, at))
     fit.value = accepted ?? otherwise
     if (!accepted) fitTables(section, tables, otherwise)
+    if (fit.value !== 'stack') {
+      // Read before writing. A change of data, fonts or frame lets the table choose again.
+      const sizes = figures.map((cell) => cell.getBoundingClientRect().width)
+      for (const [at, cell] of figures.entries()) cell.style.setProperty(FIGURE, `${sizes[at]}px`)
+    }
     widths = widthsOf(frames)
   }
 

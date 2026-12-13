@@ -165,6 +165,8 @@ const HEADINGS: Record<Column, string> = {
 const columns = computed(() =>
   COLUMNS.map((key) => ({ key, text: t(HEADINGS[key]), numeric: NUMERIC.has(key) })),
 )
+const figureHeading = (key: FigureCell['key']) =>
+  t(HEADINGS[key === 'spent-all' ? 'spentAll' : key])
 const sortWords = (column: string) => t('volumes.goals.sortBy', { column })
 const emptyWords = computed(() => ({
   empty: t('volumes.goals.noGoals'),
@@ -206,6 +208,8 @@ const { tabStop, toggle } = keys
       :label="t('volumes.goals.label')"
       :marks="marks"
       :sort-words="sortWords"
+      :stack-sort-label="t('volumes.goals.sort')"
+      stack
       tree
       @sort="sortBy"
     >
@@ -263,6 +267,7 @@ const { tabStop, toggle } = keys
           <td
             class="chart-cell"
             tabindex="-1"
+            :data-label="t(HEADINGS.state)"
           >
             <SemanticState
               dimension="work-item-state"
@@ -278,6 +283,7 @@ const { tabStop, toggle } = keys
             data-numeric="true"
             tabindex="-1"
             :data-figure="figure.key"
+            :data-label="figureHeading(figure.key)"
             :aria-description="figure.description"
           >
             <span
@@ -396,11 +402,18 @@ const { tabStop, toggle } = keys
 /* Where the table is too narrow for its headings on one line (`SectionTable`), a spend stands on
    two lines, its time over its tokens, and the column of names takes the room that gives: on one
    line the spends took 171px a column and left the names 276. */
-.volumes-goals-table:is([data-fit='two'], [data-fit='least']) .volumes-figure-part {
+.volumes-goals-table:not([data-fit='one']) .volumes-figure-part {
   display: block;
+
+  & + .volumes-figure-part {
+    margin-block-start: var(--space-1);
+    color: var(--color-text-muted);
+    font: var(--font-detail);
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-.volumes-goals-table:is([data-fit='two'], [data-fit='least']) .volumes-figure-joint {
+.volumes-goals-table:not([data-fit='one']) .volumes-figure-joint {
   display: none;
 }
 
@@ -417,6 +430,53 @@ const { tabStop, toggle } = keys
   & :is(.volumes-figure-words, .volumes-figure-basis) {
     overflow-wrap: normal;
     white-space: normal;
+  }
+}
+
+.volumes-figure-basis {
+  margin-block-start: var(--space-1);
+}
+
+/* The title, status and labelled measures stay together once the columns cannot fit.
+   The same row still owns focus, expansion and the route to the goal. */
+.volumes-goals-table[data-fit='stack'] {
+  --space-tree-step: var(--space-3);
+
+  & .volumes-goal-row {
+    gap: var(--space-2) var(--space-4);
+    padding-block: var(--space-4);
+  }
+
+  & .volumes-goal {
+    flex-basis: 100%;
+  }
+
+  & .volumes-goal-words {
+    min-inline-size: 0;
+  }
+
+  & .volumes-goal-row > [data-label] {
+    display: grid;
+    flex: 1 1 18rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    column-gap: var(--space-3);
+    align-content: start;
+    padding: 0;
+    text-align: end;
+    white-space: normal;
+
+    &::before {
+      content: attr(data-label) / '';
+      grid-area: 1 / 1;
+      color: var(--color-text-muted);
+      font: var(--font-detail);
+      text-align: start;
+    }
+
+    & > * {
+      grid-column: 2;
+      justify-self: end;
+    }
   }
 }
 </style>

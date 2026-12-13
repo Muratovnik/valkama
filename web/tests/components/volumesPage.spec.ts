@@ -218,7 +218,7 @@ describe('the Volumes page’s goals', () => {
     expect(figure(page, 'MAIN-10', 'closed').text()).toBe('3 of 6')
     expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('5')
     expect(figure(page, 'MAIN-10', 'remaining').text()).toBe(
-      '≈\u{A0}5\u{A0}h · 40K from 7 done tasks',
+      '≈\u{A0}5\u{A0}h · 40K tokens from 7 done tasks',
     )
   })
 
@@ -227,12 +227,12 @@ describe('the Volumes page’s goals', () => {
     await flushPromises()
 
     // The sums the fixture writes out: 1 h + 2 h and 10K + 20K; 2 h + 2 h and 30K + 20K.
-    expect(figure(page, 'MAIN-11', 'spent').text()).toBe('1\u{A0}h · 10K')
-    expect(figure(page, 'MAIN-12', 'spent').text()).toBe('2\u{A0}h · 20K')
-    expect(figure(page, 'MAIN-10', 'spent').text()).toBe('3\u{A0}h · 30K')
-    expect(figure(page, 'MAIN-11', 'spent-all').text()).toBe('2\u{A0}h · 30K')
-    expect(figure(page, 'MAIN-12', 'spent-all').text()).toBe('2\u{A0}h · 20K')
-    expect(figure(page, 'MAIN-10', 'spent-all').text()).toBe('4\u{A0}h · 50K')
+    expect(figure(page, 'MAIN-11', 'spent').text()).toBe('1\u{A0}h · 10K tokens')
+    expect(figure(page, 'MAIN-12', 'spent').text()).toBe('2\u{A0}h · 20K tokens')
+    expect(figure(page, 'MAIN-10', 'spent').text()).toBe('3\u{A0}h · 30K tokens')
+    expect(figure(page, 'MAIN-11', 'spent-all').text()).toBe('2\u{A0}h · 30K tokens')
+    expect(figure(page, 'MAIN-12', 'spent-all').text()).toBe('2\u{A0}h · 20K tokens')
+    expect(figure(page, 'MAIN-10', 'spent-all').text()).toBe('4\u{A0}h · 50K tokens')
   })
 
   it('draws a goal of five levels, each under the one over it', async () => {

@@ -28,7 +28,7 @@ const HOUR = 3600
 
 export function useVolumesWords() {
   const { t, locale } = useI18n()
-  const { compact, comparison, span } = useGoalSpendWords()
+  const { compact, comparison, span, tokenAmount } = useGoalSpendWords()
 
   /** Volumes alone knows when the store first counted work towards a card. */
   const spendOf = (goal: VolumesGoal, measuredFrom: string | null) =>
@@ -84,7 +84,7 @@ export function useVolumesWords() {
     }
     const hours = Math.max(1, Math.round(left.agent_seconds / HOUR))
     const anew = tokensAnew(left.tokens)
-    const text = [span(hours * HOUR), anew ? compact(anew) : ''].filter(Boolean).join(PARTS)
+    const text = [span(hours * HOUR), anew ? tokenAmount(anew) : ''].filter(Boolean).join(PARTS)
     const basis = t('volumes.goals.basis', { count: left.basis }, left.basis)
     const hint =
       left.unestimated > 0
