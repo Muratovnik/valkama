@@ -152,6 +152,16 @@ function holdFocus() {
   body.value?.focus({ preventScroll: true })
 }
 
+// A second press on a task as it opens can land on the host before
+// the body is ready. It still owns the same reading keys as the bar.
+useEventListener(
+  () => frame.value?.parentElement,
+  'keydown',
+  (event: KeyboardEvent) => {
+    if (event.target === event.currentTarget && READING_KEYS.has(event.key)) holdFocus()
+  },
+)
+
 /** Where the scroller is read to, for a host that will bring the reader back to it. */
 function position() {
   return body.value?.scrollTop ?? 0

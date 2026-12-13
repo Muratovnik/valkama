@@ -269,16 +269,18 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   )
     return
   const target = event.target instanceof Element ? event.target : null
-  const pane = target?.closest<HTMLElement>('[data-workspace-card]')
-  const key = pane?.dataset.workspaceCard
+  const pane = target?.closest<HTMLElement>('[data-workspace-card], [data-workspace-link]')
+  const key = pane?.dataset.workspaceCard ?? pane?.dataset.workspaceLink
   if (key) close(key)
   else if (
     (target === document.body || target?.closest('[data-workspace-tabs]')) &&
-    current.value?.kind === 'card'
+    (current.value?.kind === 'card' || current.value?.kind === 'link')
   )
     close(active.value)
 })
-const cardKey = (key: string, kind: string) => (isCard(kind) ? key : undefined)
+const paneKey = (key: string, kind: string, type: 'card' | 'link') =>
+  kind === type ? key : undefined
+const cardFocus = (kind: string) => (isCard(kind) ? -1 : undefined)
 function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
   if (entity) openEntity(address, entity)
   else remove(key)
@@ -644,7 +646,9 @@ usePlatformEntryRestore({
               v-else
               class="module-stage"
               :class="{ drawer: isCard(tab.kind) }"
-              :data-workspace-card="cardKey(tab.key, tab.kind)"
+              :data-workspace-card="paneKey(tab.key, tab.kind, 'card')"
+              :data-workspace-link="paneKey(tab.key, tab.kind, 'link')"
+              :tabindex="cardFocus(tab.kind)"
             >
               <PlanningCardOverlay
                 v-if="tab.kind === 'card'"
@@ -792,8 +796,9 @@ usePlatformEntryRestore({
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-}
-.workspace-main:focus-visible {
-  outline: none;
+
+  &:focus-visible {
+    outline: none;
+  }
 }
 </style>

@@ -96,43 +96,38 @@ test('a row of another space opens its card there and keeps the view', async ({ 
   )
 })
 
-test('one press on another rail row replaces the card while the list stays behind the scrim', async ({
+test('one press on another rail row keeps the previous task and list available in tabs', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await serveTwoSpaces(page)
   const streams = await installLiveStreams(page)
   await page.goto(firstSpace({ view: 'list' }))
-  const list = page.locator('.work-item-list')
+  const list = page.locator('.work-item-list:visible')
   await expect(list).toBeVisible()
   await shown(page, streams)
 
   const first = liveRow(page, 'MAIN-12').locator('.nav-row-link')
   const second = liveRow(page, 'NEXT-5').locator('.nav-row-link')
-  const card = page.locator('.drawer[role="dialog"]')
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  const card = page.locator('[data-workspace-card]:visible')
   await first.click()
   await expect(card).toBeVisible()
   await expect(first).toHaveAttribute('aria-current', 'page')
-
-  const protectedPoint = await list.evaluate((element) => {
-    const box = element.getBoundingClientRect()
-    const x = box.left + 20
-    const y = box.top + 20
-    return document.elementFromPoint(x, y)?.hasAttribute('data-overlay-scrim')
-  })
-  expect(protectedPoint).toBe(true)
-
+  await expect(list).toHaveCount(0)
+  await expect(page.locator('[data-overlay-scrim]')).toHaveCount(0)
   await second.click({ timeout: 5000 })
   await expect(card).toHaveCount(1)
   await expect(second).toHaveAttribute('aria-current', 'page')
-  await page.keyboard.press('Tab')
-  await expect(card.locator(':focus')).toHaveCount(1)
-  // Escape on a control with a shown hint closes that hint first.
+  await expect(tabs.getByRole('tab', { name: 'NEXT-5' })).toHaveAttribute('aria-selected', 'true')
+  await expect(tabs.getByRole('tab', { name: 'MAIN-12' })).toHaveAttribute('aria-selected', 'false')
   await page.mouse.move(400, 50)
-  await card.focus()
   await page.keyboard.press('Escape')
-  await expect(card).toHaveCount(0)
-  await expect(first).toBeFocused()
+  await expect(tabs.getByRole('tab', { name: 'NEXT-5' })).toHaveCount(0)
+  await expect(first).toHaveAttribute('aria-current', 'page')
+  await expect(tabs.getByRole('tab', { name: 'MAIN-12' })).toHaveAttribute('aria-selected', 'true')
+  await tabs.getByRole('tab', { name: /Work.*MAIN/ }).click()
+  await expect(list).toBeVisible()
 })
 
 test('marks the open card’s row as the page, and the entry it stands under as the place', async ({

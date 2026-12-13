@@ -68,6 +68,20 @@ describe('workspace destinations', () => {
     state.remove(key)
     expect(state.tabs.value).toHaveLength(3)
   })
+  it('returns to the last task instead of an unseen board added for a link', async () => {
+    const state = workspace()
+    state.route.value = { ...board, entity: planningWorkItemEntity(item) }
+    await nextTick()
+    const first = state.active.value
+    const space = { ...space_ref, space_key: 'NEXT' }
+    state.openLink({ kind: 'item', item: { space_ref: space, reference: 'NEXT-1' } })
+    await nextTick()
+    expect(state.tabs.value).toHaveLength(4)
+    state.close(state.active.value)
+    await nextTick()
+    expect(state.active.value).toBe(first)
+    expect(state.route.value.entity).toEqual(planningWorkItemEntity(item))
+  })
   it('keeps independent route state for a board on the right, and promotes it when the left tab closes', async () => {
     const state = workspace()
     const first = state.active.value

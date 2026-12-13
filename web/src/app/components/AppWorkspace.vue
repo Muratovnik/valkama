@@ -9,10 +9,12 @@ import { useI18n } from 'vue-i18n'
 import { useElementSize } from '@vueuse/core'
 
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { INSPECTOR_KEYBOARD_STEP, INSPECTOR_MIN_WIDTH } from '@/shared/lib/shellLayout.ts'
 import ChoiceStrip from '@/shared/ui/ChoiceStrip.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
+import { overlayTop } from '@/shared/ui/overlayStack.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
@@ -62,11 +64,33 @@ function focusSelected() {
     ?.focus({ preventScroll: true })
 }
 
-watch([() => props.active, right, compact], async () => {
+// Returning from a document or a related card should land on the link that
+// opened it. The panel owns that memory and releases it on unmount.
+const lastFocus = new WeakMap<Element, HTMLElement>()
+watch([() => props.active, right, compact], async ([key], [previous]) => {
   const focused = document.activeElement
-  if (!focused || !workspace.value?.contains(focused)) return
+  const origin = focused?.closest('.workspace-panel')
+  if (origin && focused instanceof HTMLElement) lastFocus.set(origin, focused)
+  const inside = focused && workspace.value?.contains(focused)
   await nextTick()
-  if (focusOnNothing() || (document.activeElement === focused && focused.closest('[inert]')))
+  if (key !== props.active || overlayTop() !== null) return
+  const panel = workspace.value?.querySelector(`[data-key="${key}"]`)
+  if (previous !== key && panel && !focused?.closest('[data-workspace-tabs]')) {
+    const remembered = lastFocus.get(panel)
+    if (origin && remembered && panel.contains(remembered))
+      placeFocus(remembered, { preventScroll: true })
+    // A task opened from the rail or board owns the reading keys. The tab
+    // strip keeps them when the reader is moving through its tabs.
+    const card = panel.querySelector<HTMLElement>('[data-workspace-card]')
+    if (card && !card.contains(document.activeElement))
+      placeFocus(card.querySelector<HTMLElement>('.drawer-frame-body') ?? card, {
+        preventScroll: true,
+      })
+  }
+  if (
+    inside &&
+    (focusOnNothing() || (document.activeElement === focused && focused.closest('[inert]')))
+  )
     focusSelected()
 })
 

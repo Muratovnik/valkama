@@ -186,7 +186,9 @@ function show(reference: string | null) {
       : planningWorkItemEntity({ space_ref: at, reference }),
   )
 }
-const trail = usePlanningCardTrail({ open: () => open.value, show })
+// A retained editor opens a separate tab. Its own history must not point back
+// to itself when the reader returns to it.
+const trail = usePlanningCardTrail({ open: () => (props.retained ? null : open.value), show })
 // Closed from outside the card, by Back or by another module: the walk ends with it.
 watch(open, (reference) => {
   if (reference === null) trail.reset()

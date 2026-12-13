@@ -95,7 +95,12 @@ export function useWorkspaceTabs({
     return row
   }
 
+  // A direct link can add a board the reader has never visited. Return to the
+  // last tab they actually used, even when it is on the other side of that board.
+  const recent = new Set<string>()
   function show(key: string) {
+    recent.delete(key)
+    recent.add(key)
     if (side.value === key) side.value = active.value
     active.value = key
   }
@@ -186,16 +191,19 @@ export function useWorkspaceTabs({
   function remove(key: string) {
     const row = find(key)
     if (!row) return
-    const index = entries.value.indexOf(row)
+    recent.delete(key)
     entries.value = entries.value.filter((tab) => tab !== row)
     if (side.value === key) side.value = null
     if (active.value !== key) return
-    const next = (side.value && find(side.value)) || entries.value[index - 1] || entries.value[0]
+    const previous = [...recent].at(-1)
+    const next =
+      (side.value && find(side.value)) || (previous && find(previous)) || entries.value[0]
     side.value = null
-    active.value = next?.key ?? ''
     if (next) {
+      show(next.key)
       if (next.kind === 'module' || next.kind === 'card') write(next.route)
     } else {
+      active.value = ''
       const { module_id, scope, state } = row.route
       write({ module_id, scope, state }, 'replace')
     }

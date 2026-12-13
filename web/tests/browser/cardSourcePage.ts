@@ -54,7 +54,9 @@ export async function openCard(
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  const drawer = page.getByRole('dialog').filter({ has: page.locator('.head-reference') })
+  const drawer = page
+    .locator('[data-workspace-card]:visible')
+    .filter({ has: page.locator('.head-reference') })
   await expect(drawer.locator('.card-identity')).toBeVisible()
   await expect(drawer).toHaveCSS('transform', 'none')
   return drawer
@@ -67,7 +69,7 @@ export async function toRelations(drawer: Locator, name = 'Relations') {
 
 /** The viewer stands at the anchor's block, which holds focus and is on screen. */
 export async function expectViewerAtAnchor(page: Page) {
-  const viewer = page.locator('.document-drawer')
+  const viewer = page.locator('.linked-reader .document-viewer:visible')
   await expect(viewer).toHaveCSS('transform', 'none')
   await expect(viewer.locator('.overlay-header-name')).toHaveText('The platform plan')
   const target = viewer.locator('.document-block.is-target')

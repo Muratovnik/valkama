@@ -1,14 +1,15 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { planningSpaceEntity, planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, cell, drag, shot } from './boardPage.ts'
 import { installDocuments } from './documentBackend.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
-import { identity, spaceRef, workItemRef } from './planningFixtures.ts'
+import { blockedWorkItem, identity, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
@@ -108,6 +109,34 @@ test('space names switch between open boards without losing the first board', as
   await page.locator('[data-nav-space="MAIN"]').getByRole('link').click()
   await expect(filter(page)).toHaveValue(workItemRef.reference)
   await expect(strip(page).getByRole('tab')).toHaveCount(2)
+})
+
+test('following a related task preserves the source draft and leaves no self-referencing Back', async ({
+  page,
+}) => {
+  await installBackend(page)
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'planning',
+      scope: spaceScope,
+      entity: planningWorkItemEntity(workItemRef),
+    }),
+  )
+  const card = page.locator('[data-workspace-card]:visible')
+  const draft = card.locator('.discussion-form').getByRole('textbox')
+  await draft.fill('Check this after reading')
+  const link = card.locator(`[data-open-reference="${blockedWorkItem.reference}"]`).first()
+  await link.click()
+  await expect(card.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
+  await expect(page.locator('.confirm-strip')).toHaveCount(0)
+  await expect(card.locator('.head-back')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(card.locator('.head-reference')).toHaveText(workItemRef.reference)
+  await expect(card.locator('.head-back')).toHaveCount(0)
+  await expect(link).toBeFocused()
+  await expect(draft).toHaveValue('Check this after reading')
+  await page.keyboard.press('Escape')
+  await expect(card.locator('.confirm-strip')).toContainText('Unsaved changes will be lost')
 })
 
 test('switching tasks keeps a draft until its own tab is closed', async ({ page }) => {

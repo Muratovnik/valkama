@@ -168,7 +168,9 @@ export function provideDraftGuard() {
     window.removeEventListener('beforeunload', holdUnload)
   })
 
-  return { asking, discard, keep, leave, unsaved, stash, recoverable, storageError }
+  // Opening a different task replaces a modal editor, but a tab remains mounted.
+  const follow = (action: () => void) => (retained ? action() : leave(action))
+  return { asking, discard, keep, leave, follow, unsaved, stash, recoverable, storageError }
 }
 
 /** A section's side: it says what its draft is and when it differs from what is saved. */
