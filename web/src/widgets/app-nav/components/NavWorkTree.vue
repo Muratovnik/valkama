@@ -209,8 +209,10 @@ const emptyLabel = computed(() => t(query.value ? 'liveWork.noMatches' : 'liveWo
 /** A number as wide as the list's longest drawn, folded or not, which sizes every number column. */
 const widest = computed(() => {
   const entries = trees.value.flatMap(({ list }) => Object.values(list).flat())
-  const numbers = entries.map((entry) => (entry.kind === 'item' ? entry.row.reference : '0'))
-  return '0'.repeat(Math.max(1, ...numbers.map((reference) => rowNumber(reference).length)))
+  let width = 1
+  for (const entry of entries)
+    if (entry.kind === 'item') width = Math.max(width, rowNumber(entry.row.reference).length)
+  return '0'.repeat(width)
 })
 
 /** A name cut short says itself beside the rail; the phone's panel has no room beside it. */

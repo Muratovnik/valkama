@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowReactive, shallowRef } from 'vue'
 
 import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
-import { pinWorkItem } from '@/shared/api/planningApi.ts'
+import { CutoverPendingError, pinWorkItem, planningRefusal } from '@/shared/api/planningApi.ts'
 import { departures, liveCount, shownSpaces } from '@/shared/lib/liveWorkRows.ts'
 import type { DepartedRow } from '@/shared/lib/liveWorkRows.ts'
 
@@ -10,9 +10,9 @@ import type { DepartedRow } from '@/shared/lib/liveWorkRows.ts'
 export const FADING_MS = 20_000
 
 interface Fading extends DepartedRow {
-  reference: string
   /** Its time is up, and it waits only for the pointer or focus to leave it. */
   spent: boolean
+  timer: ReturnType<typeof setTimeout>
 }
 
 /**
@@ -20,7 +20,7 @@ interface Fading extends DepartedRow {
  * that shows it: the rail's list, the phone's panel and a card's pin.
  *
  * The frame arrives through whichever stream the tab holds, and a pin answers with
- * one too; each replaces the last whole. The frame keeps no memory of a row it
+ * one too. The stream settles a disagreement. The frame keeps no memory of a row it
  * dropped, so this does: such a row stays, muted, for twenty seconds, and longer
  * while the pointer or focus is on it, so a row never leaves from under the hand
  * that is about to press it.
@@ -32,47 +32,42 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
    * as it starts lives until then, so the list never stands without a source at the handover.
    */
   const spaceDelivered = ref(false)
-  const fading = ref<Fading[]>([])
+  const fading = shallowReactive(new Map<string, Fading>())
   /** How many surfaces hold each row: the pointer over it, focus in it. */
   const held = new Map<string, number>()
-  const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  const timers = new Set<ReturnType<typeof setTimeout>>()
 
-  const spaces = computed(() => shownSpaces(frame.value, fading.value))
+  const spaces = computed(() => shownSpaces(frame.value, [...fading.values()]))
   /** The sessions whose folder lies under no space; one that leaves goes at once. */
   const elsewhere = computed(() => frame.value?.elsewhere ?? [])
   const count = computed(() => liveCount(frame.value))
 
-  function forget(reference: string) {
-    clearTimeout(timers.get(reference))
-    timers.delete(reference)
-    fading.value = fading.value.filter((entry) => entry.reference !== reference)
-  }
-
-  function expire(reference: string) {
-    timers.delete(reference)
-    if ((held.get(reference) ?? 0) > 0) {
-      const entry = fading.value.find((candidate) => candidate.reference === reference)
-      if (entry) entry.spent = true
-      return
-    }
-    forget(reference)
-  }
+  onScopeDispose(() => {
+    for (const timer of timers) clearTimeout(timer)
+    timers.clear()
+  })
 
   function accept(next: LiveFrame) {
     const left = frame.value === null ? [] : departures(spaces.value, next)
-    const back = new Set(next.spaces.flatMap((space) => space.rows.map((row) => row.reference)))
-    for (const entry of fading.value) if (back.has(entry.reference)) forget(entry.reference)
+    if (fading.size) {
+      for (const space of next.spaces) for (const row of space.rows) fading.delete(row.reference)
+    }
     frame.value = next
     if (left.length === 0) return
-    fading.value = [
-      ...fading.value,
-      ...left.map(({ reference, departed }) => ({ ...departed, reference, spent: false })),
-    ]
-    for (const { reference } of left)
-      timers.set(
-        reference,
-        setTimeout(() => expire(reference), FADING_MS),
-      )
+    // A batch leaves together. A row can return and leave again before its old timer fires.
+    const references = left.map(({ reference }) => reference)
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      for (const reference of references) {
+        const entry = fading.get(reference)
+        if (entry?.timer !== timer) continue
+        if (held.has(reference)) entry.spent = true
+        else fading.delete(reference)
+      }
+    }, FADING_MS)
+    timers.add(timer)
+    for (const { reference, departed } of left)
+      fading.set(reference, { ...departed, timer, spent: false })
   }
 
   /** A frame from a space's stream, which ends the shell's start. */
@@ -87,8 +82,7 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
     held.set(reference, now)
     if (now > 0) return
     held.delete(reference)
-    if (fading.value.some((entry) => entry.reference === reference && entry.spent))
-      forget(reference)
+    if (fading.get(reference)?.spent) fading.delete(reference)
   }
 
   /** Whether the item is pinned; null until a frame says. Every pinned item is a row. */
@@ -100,9 +94,34 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
     )
   }
 
-  /** Pin an item or take its pin away; the answer is the frame as it now stands. */
-  async function pin(reference: string, on: boolean) {
-    accept(await pinWorkItem({ id: reference, pinned: on }))
+  // Pin replies and stream frames have no common revision. A different reply may
+  // predate a frame already delivered, or a change that the stream never sampled.
+  // Ask the current stream for its initial frame again, never replay the write.
+  const reread = ref(0)
+  let writes: Promise<unknown> = Promise.resolve()
+
+  async function writePin(reference: string, on: boolean) {
+    const before = frame.value
+    let answer: LiveFrame
+    try {
+      answer = await pinWorkItem({ id: reference, pinned: on })
+    } catch (error) {
+      // A lost response can hide an applied write. A known refusal cannot.
+      const refusal = planningRefusal(error)
+      if (!(error instanceof CutoverPendingError) && (!refusal || refusal.status >= 500))
+        reread.value += 1
+      throw error
+    }
+    if (JSON.stringify(answer) === JSON.stringify(frame.value)) return
+    if (frame.value === before) accept(answer)
+    reread.value += 1
+  }
+
+  /** Each reply describes the entire list, so order writes even across different items. */
+  function pin(reference: string, on: boolean) {
+    const result = writes.then(() => writePin(reference, on))
+    writes = result.catch(() => null)
+    return result
   }
 
   return {
@@ -114,6 +133,7 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
     hold,
     pin,
     pinned,
+    reread,
     spaceDelivered,
     spaces,
   }

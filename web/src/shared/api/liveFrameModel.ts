@@ -14,7 +14,6 @@
 
 import {
   blankable,
-  boundedList,
   boundedText,
   parseContract,
   positiveInt,
@@ -96,18 +95,18 @@ const liveSpaceSchema = strictObject({
   key: boundedText(SPACE_KEY, 8),
   name: boundedText(TITLE, 200),
   /** The projects the registry binds to the space, its default first; null when unread. */
-  projects: boundedList(spaceProjectSchema, 500).nullable(),
+  projects: z.array(spaceProjectSchema).nullable(),
   /** The space's default project; null when it has none or the registry was unread. */
   default_project: boundedText(PROJECT_ID, 160).nullable(),
-  rows: boundedList(liveRowSchema, 2000),
+  rows: z.array(liveRowSchema),
   /** The sessions under this space on no row, freshest first. */
-  sessions: boundedList(liveSessionSchema, 500),
+  sessions: z.array(liveSessionSchema),
 })
 
 const liveFrameSchema = strictObject({
-  spaces: boundedList(liveSpaceSchema, 200),
+  spaces: z.array(liveSpaceSchema),
   /** The same list for sessions whose folder lies under no space. */
-  elsewhere: boundedList(liveSessionSchema, 500),
+  elsewhere: z.array(liveSessionSchema),
 })
 
 export type LiveFrame = z.infer<typeof liveFrameSchema>
