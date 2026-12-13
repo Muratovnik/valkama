@@ -156,6 +156,9 @@ _PROVISIONAL = _SEGMENT + 1
 _SEAT = _PROVISIONAL + 1
 #: The recorded run client, selected only for client detail or a paired filter.
 _CLIENT = _SEAT + 1
+#: Only work on no item can take its project from the run's folder. Keep the column
+#: in the same position, without decoding run state for any other report or row.
+_RUN_FOLDER = "json_extract(r.state, '$.folder')"
 #: The token columns stand in `TOKEN_KINDS` order. `i.work_item_id` says whether the store
 #: still holds the item; its projects are read for the items the period holds, in one walk.
 _SEGMENT_COLUMNS = (
@@ -163,8 +166,8 @@ _SEGMENT_COLUMNS = (
     " s.input_tokens, s.cached_read_tokens, s.cache_write_5m_tokens, s.cache_write_1h_tokens,"
     " s.output_tokens, s.reasoning_tokens,"
     " s.organization, s.work_item_id, s.session_id, r.launch_class, s.effort, s.environment,"
-    " i.work_item_id, s.agent_id, s.advisor, json_extract(r.state, '$.folder'), s.id,"
-    " s.provisional"
+    " i.work_item_id, s.agent_id, s.advisor,"
+    " CASE WHEN s.work_item_id IS NULL THEN {folder} END, s.id, s.provisional"
 )
 _SEGMENT_SOURCE = (
     " FROM usage_segments s"
@@ -172,9 +175,7 @@ _SEGMENT_SOURCE = (
     " LEFT JOIN work_items i ON i.work_item_id = s.work_item_id"
     " WHERE s.started_at < ? AND s.ended_at >= ?"
 )
-SEGMENTS = _SEGMENT_COLUMNS + _SEGMENT_SOURCE
-# The NULL keeps the seat slot at the same offset before the optional client column.
-_SEGMENTS_WITH_CLIENT = _SEGMENT_COLUMNS + ", NULL, r.client" + _SEGMENT_SOURCE
+SEGMENTS = _SEGMENT_COLUMNS.format(folder=_RUN_FOLDER) + _SEGMENT_SOURCE
 _COLUMN_OF = {
     ACCOUNT: _ORGANIZATION,
     WORK_ITEM: _ITEM,
@@ -885,10 +886,14 @@ def _client_environment(row: Sequence) -> str | None:
     return None
 
 
-def _segment_read(filters: Mapping[str, frozenset[Value]], *, client: bool = False) -> str:
+def _segment_read(
+    filters: Mapping[str, frozenset[Value]], *, client: bool = False, projects: bool = False
+) -> str:
+    columns = _SEGMENT_COLUMNS.format(folder=_RUN_FOLDER if projects else "NULL")
     if client or any(_is_client_environment(value) for value in filters.get(ENVIRONMENT, ())):
-        return _SEGMENTS_WITH_CLIENT
-    return SEGMENTS
+        # The NULL keeps the seat slot at the same offset before the optional client column.
+        columns += ", NULL, r.client"
+    return columns + _SEGMENT_SOURCE
 
 
 def _filters(
@@ -922,7 +927,7 @@ places(run_id, item) AS (
     SELECT t.run_id, t.work_item_id FROM usage_run_calls t JOIN selected s ON s.id = t.run_id
     WHERE t.started_at < :end AND (t.ended_at >= :start OR t.ended_at IS NULL)
 )
-SELECT p.item, r.session_id, r.agent_id, r.launch_class, json_extract(r.state, '$.folder'),
+SELECT p.item, r.session_id, r.agent_id, r.launch_class, CASE WHEN p.item IS NULL THEN {folder} END,
        i.work_item_id
 FROM places p JOIN usage_runs r ON r.id = p.run_id
 LEFT JOIN work_items i ON i.work_item_id = p.item
@@ -957,10 +962,6 @@ def track_windows(
     }
     cursor = conn.cursor()
     cursor.row_factory = None
-    places = [
-        _track_filter_row(row)
-        for row in cursor.execute(_TRACK_PLACES, {**bounds, "runs": json.dumps(runs)})
-    ]
     static = {
         key: values for key, values in request.filters.items() if key in _TRACK_LOCATION_DIMENSIONS
     }
@@ -968,6 +969,11 @@ def track_windows(
     listing = (
         project_registry.read_registry() if PROJECT in static or request.space is not None else None
     )
+    location_sql = _TRACK_PLACES.format(folder=_RUN_FOLDER if listing is not None else "NULL")
+    places = [
+        _track_filter_row(row)
+        for row in cursor.execute(location_sql, {**bounds, "runs": json.dumps(runs)})
+    ]
     projects = None if listing is None else _ProjectReads(conn, places, listing)
     location = _filters(_readers(projects, set(static)), projects, static)
     if request.space is not None and listing is not None and projects is not None:
@@ -1371,21 +1377,22 @@ def _group_tally[K](groups: dict[K, Tally], key: K, *, context: bool) -> Tally:
 
 def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     bounds, first = _bounds(request)
+    needed = {*request.group_by, *request.filters}
+    needs_projects = PROJECT in needed or request.space is not None
     cursor = conn.cursor()
     cursor.row_factory = None
     # Stored to the millisecond: rounded outward, the range holds every stretch that can
     # spend time inside, and `_parts` decides exactly.
     rows = cursor.execute(
-        _segment_read(request.filters, client=request.environment_by_client),
+        _segment_read(
+            request.filters, client=request.environment_by_client, projects=needs_projects
+        ),
         (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)),
     ).fetchall()
-    needed = {*request.group_by, *request.filters}
     seat_names: dict[str, dict] = {}
     if SEAT in needed:
         rows, seat_names = _with_seats(conn, rows)
-    listing = (
-        project_registry.read_registry() if PROJECT in needed or request.space is not None else None
-    )
+    listing = project_registry.read_registry() if needs_projects else None
     projects = [] if listing is None else listing["projects"]
     project_reads = None if listing is None else _ProjectReads(conn, rows, listing)
     readers = _readers(project_reads, needed)
