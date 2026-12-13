@@ -76,9 +76,6 @@ const sessionsHint = computed(() =>
       : 'workItem.usage.sessionsNote',
   ),
 )
-const mcpDimension = computed<'work_item' | undefined>(() =>
-  recorded.value?.scope === 'item' ? 'work_item' : undefined,
-)
 const failed = computed(() => Boolean(read?.failed.value))
 /** A goal's rows read their own runs; when those fail, the rows say so and Retry reads both. */
 const runsFailed = computed(() => Boolean(runs?.failed.value))
@@ -376,7 +373,7 @@ const breakdownTitle = computed(() =>
     v-if="recorded?.mcp?.writes"
     :counts="recorded.mcp"
     :measured="Boolean(usage)"
-    :dimension="mcpDimension"
+    :scope="recorded.scope"
     :value="recorded.work_item_id"
   />
   <p
@@ -396,6 +393,14 @@ const breakdownTitle = computed(() =>
 </template>
 
 <style scoped>
+/* The summary has several roots. Each is a full row of the surrounding
+   sessions grid, including a failure shown beside a previous reading. */
+.work-usage,
+.work-usage-failed {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
 /* One grid for the whole summary: a name, then the three columns of figures its lists stand in
    through `subgrid`, so that a figure of one list stands in the column of the same figure of the
    other, however wide the widest of either is. Everything else spans the grid. */
@@ -403,7 +408,6 @@ const breakdownTitle = computed(() =>
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, auto);
   gap: var(--space-heading-content) var(--space-3);
-  min-width: 0;
 }
 
 .work-usage-figures,

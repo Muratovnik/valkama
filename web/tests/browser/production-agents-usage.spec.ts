@@ -10,7 +10,7 @@ import type { Locator } from '@playwright/test'
 
 import { agentsUsageExample } from '../fixtures/agentsUsageExample.ts'
 import { noUsage, richUsage, usageAnswer } from '../fixtures/usage.ts'
-import { CARD, openAgents, serve, serveGoal } from './agentsUsagePage.ts'
+import { CARD, narrowUsageRows, openAgents, serve, serveGoal } from './agentsUsagePage.ts'
 import { record } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -235,6 +235,7 @@ for (const width of [620, 760, 1024, 1280])
       await expect(section.locator('.session-usage.is-waiting')).toBeVisible()
       await expect(section.locator('.session-progress')).toContainText('Loading session usage')
       await expect(section.locator('.session-usage')).toHaveAttribute('aria-busy', 'true')
+      expect(await narrowUsageRows(section)).toEqual([])
       const waiting = await firstAgentTop(section)
       answer()
       await expect(section.locator('.session-usage-row')).toHaveCount(3)
@@ -270,6 +271,7 @@ test('a failed read says so on the tab and reads again on request', async ({ pag
   await expect(section.locator('.agent')).toHaveCount(1)
   const failure = section.getByRole('alert')
   await expect(failure).toContainText('Could not read how much work this took.')
+  expect(await narrowUsageRows(section)).toEqual([])
   await page.unroute('**/api/planning/work-item/usage?*')
   await page.route('**/api/planning/work-item/usage?*', (route) =>
     route.fulfill({
@@ -302,6 +304,7 @@ test('a later read that fails keeps the numbers, says so and reads again on requ
   const failure = section.getByRole('alert')
   await expect(failure).toContainText('Could not read how much work this took.')
   await expect(section.locator('.work-usage')).toBeVisible()
+  expect(await narrowUsageRows(section)).toEqual([])
 
   await page.unroute('**/api/planning/work-item/usage?*')
   await page.route('**/api/planning/work-item/usage?*', (route) =>

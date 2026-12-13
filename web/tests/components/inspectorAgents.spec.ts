@@ -57,25 +57,15 @@ function agent(overrides: Partial<WorkItemAgent> = {}): WorkItemAgent {
   }
 }
 
+const utcFormats = {
+  clock: { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' },
+  day: { month: 'short', day: '2-digit', timeZone: 'UTC' },
+  activity: { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' },
+} as const
+const datetimeFormats = { en: utcFormats, ru: utcFormats }
+
 function mountAgents(agents: WorkItemAgent[], locale: 'en' | 'ru' = 'en') {
-  const i18n = createI18n({
-    legacy: false,
-    locale,
-    messages,
-    pluralRules,
-    datetimeFormats: {
-      en: {
-        clock: { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' },
-        day: { month: 'short', day: '2-digit', timeZone: 'UTC' },
-        activity: { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' },
-      },
-      ru: {
-        clock: { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' },
-        day: { month: 'short', day: '2-digit', timeZone: 'UTC' },
-        activity: { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' },
-      },
-    },
-  })
+  const i18n = createI18n({ legacy: false, locale, messages, pluralRules, datetimeFormats })
   return mount(InspectorAgents, {
     attachTo: document.body,
     global: { plugins: [i18n] },
@@ -128,6 +118,22 @@ describe('a row', () => {
     expect(text).toContain('ended 11:40')
     expect(text).toContain('40\u{A0}min from the start')
     expect(text).not.toContain('last activity')
+  })
+
+  it('names a past day once, and names both days when the run crosses midnight', () => {
+    const started_at = '2026-11-01T11:00:00Z'
+    const sameDay = '2026-11-01T11:40:00Z'
+    for (const ended_at of [sameDay, null]) {
+      const wrapper = mountAgents([agent({ started_at, ended_at, last_activity_at: sameDay })])
+      const times = wrapper.findAll('.agent-times time')
+      expect(times.map((time) => time.text())).toEqual(['Nov 01', '11:40'])
+      expect(times[1]?.attributes('datetime')).toBe(sameDay)
+    }
+    const overnight = mountAgents([agent({ started_at, ended_at: '2026-11-02T11:40:00Z' })])
+    expect(overnight.findAll('.agent-times time').map((time) => time.text())).toEqual([
+      'Nov 01',
+      'Nov 02',
+    ])
   })
 
   it('an agent silent since its start says so rather than a span of nothing', () => {

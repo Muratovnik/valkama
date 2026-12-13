@@ -16,7 +16,15 @@ export const mcpActivityMessages = {
     noUsage: 'Нет измерений',
     usage: 'Есть измерения',
     heading: 'Активность MCP',
-    open: 'Посмотреть записи MCP',
+    open: 'Журнал MCP',
+    openItem: 'Журнал MCP по этой задаче',
+    openSession: 'Журнал MCP по сессии {session}',
+    scope: {
+      item: 'По задаче',
+      tree: 'С подзадачами',
+      chain: 'Вся цепочка',
+      session: 'Вся сессия',
+    },
     intro:
       'Успешный вызов инструмента записи может ничего не изменить. В числе изменённых задач каждая карточка с сохранённой правкой учитывается один раз.',
     tunnelNote:
@@ -48,7 +56,7 @@ export const mcpActivityMessages = {
     remote: 'Журнал MCP доступен для основного хранилища.',
     failed: 'Не удалось загрузить записи MCP.',
     stale: 'Не удалось обновить записи MCP. Показаны предыдущие данные.',
-    note: 'Успешных вызовов записи MCP — {count}.',
+    note: 'Успешных вызовов инструментов записи — {count}.',
     noMeter: 'Время, токены и стоимость не измерены.',
     partial: 'Сессий без измерений расхода: {count}.',
   },
@@ -69,7 +77,15 @@ export const mcpActivityMessages = {
     noUsage: 'No measurements',
     usage: 'Measured',
     heading: 'MCP activity',
-    open: 'View MCP records',
+    open: 'MCP log',
+    openItem: 'MCP log for this task',
+    openSession: 'MCP log for session {session}',
+    scope: {
+      item: 'This task',
+      tree: 'Including subtasks',
+      chain: 'Whole chain',
+      session: 'Whole session',
+    },
     intro:
       'A successful write tool call may leave the task unchanged. Each task with a recorded change counts once.',
     tunnelNote:
@@ -101,7 +117,7 @@ export const mcpActivityMessages = {
     remote: 'MCP records are available for the primary store.',
     failed: 'Could not load MCP writes.',
     stale: 'The refresh failed. The previous MCP records are still shown.',
-    note: 'Successful MCP write calls — {count}.',
+    note: 'Successful write tool calls — {count}.',
     noMeter: 'Time, token use and cost were not measured.',
     partial: 'Sessions without usage measurements: {count}.',
   },

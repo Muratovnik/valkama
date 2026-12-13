@@ -27,6 +27,8 @@ withDefaults(
     columns?: boolean
     /** A shared header identifies the columns in the wide layout. */
     headings?: boolean
+    /** A run can also show elapsed time, including pauses, on its next line. */
+    timeLabel?: string
   }>(),
   { columns: false },
 )
@@ -47,6 +49,10 @@ withDefaults(
         v-if="fact.label"
         class="usage-fact-label"
         >{{ fact.label }}&nbsp;</span
+      ><span
+        v-else-if="timeLabel && fact.key === 'time'"
+        class="usage-fact-label time-label"
+        >{{ timeLabel }}&nbsp;</span
       ><span
         v-else-if="fact.missingLabel"
         class="usage-fact-label missing-label"
@@ -94,7 +100,8 @@ withDefaults(
   .usage-facts.in-columns {
     display: contents;
 
-    &.has-headings .missing-label {
+    &.has-headings .missing-label,
+    &.has-headings .time-label {
       display: none;
     }
 

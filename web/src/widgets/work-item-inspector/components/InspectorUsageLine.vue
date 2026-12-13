@@ -28,9 +28,6 @@ const { agentTime, itemCost, notes, pricingGap, sideBySide, time, tokenFigure } 
 const context = injectInspectorUsage()
 const read = context?.read
 const usage = computed(() => read?.usage.value ?? null)
-const mcpDimension = computed<'work_item' | undefined>(() =>
-  usage.value?.scope === 'item' ? 'work_item' : undefined,
-)
 const timeline = computed(() =>
   context && !context.isContainer.value
     ? itemTimelineLink(context.reference(), 'item', usage.value)
@@ -108,7 +105,7 @@ const explanation = computed(() => {
     v-else-if="usage?.mcp?.writes"
     :counts="usage.mcp"
     :measured="false"
-    :dimension="mcpDimension"
+    :scope="usage.scope"
     :value="usage.work_item_id"
   />
 </template>

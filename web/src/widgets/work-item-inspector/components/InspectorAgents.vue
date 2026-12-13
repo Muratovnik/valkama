@@ -122,6 +122,7 @@ function groupAmbiguity(agents: readonly WorkItemAgent[]): string {
 /** The runs the rows name: a goal's own, which the whole read of a goal would widen. */
 const spent = computed(() => inspector?.rows.value ?? null)
 const estimated = computed(() => Boolean(spent.value && isEstimated(spent.value)))
+const timeLabel = (elapsed?: string) => (elapsed ? t('workItem.usage.measuredTime') : undefined)
 
 const groups = computed(() =>
   agentRowGroups(props.agents, spent.value?.agents ?? []).map((group) => ({
@@ -264,6 +265,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
             v-if="spentFigures.length"
             class="agent-spent"
             :facts="spentFigures"
+            :time-label="timeLabel(facts?.elapsed)"
             columns
             headings
           />

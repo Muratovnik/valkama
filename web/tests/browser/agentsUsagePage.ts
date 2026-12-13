@@ -3,7 +3,7 @@
  * record names one agent, and the usage routes the interface really reads answer with what a
  * spec hands them.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import type { ItemUsage, SessionUsage } from '@/shared/api/planningUsageApi.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
@@ -18,6 +18,24 @@ export const CARD = serializePlatformRoute({
   scope: spaceScope,
   entity: planningWorkItemEntity(workItemRef),
 })
+
+/**
+ * Vue fragments put several siblings directly into a grid. A paragraph
+ * wrapped one letter per line still fits its own box, so compare to the row.
+ */
+export function narrowUsageRows(section: Locator) {
+  return section.evaluate((root) => {
+    const grids = [root, ...root.querySelectorAll('.agent-group')]
+    return grids.flatMap((grid) =>
+      [...grid.children]
+        .filter((child) => {
+          const { width } = child.getBoundingClientRect()
+          return width > 0 && width < grid.getBoundingClientRect().width - 1
+        })
+        .map((child) => child.className),
+    )
+  })
+}
 
 /** The one agent the record names, the same run the read counts first. */
 const named = {
@@ -37,8 +55,9 @@ export async function serve(
   page: Page,
   item: ItemUsage | null,
   session: SessionUsage | SessionUsage[] = sessionUsage(),
+  endedAt = named.ended_at,
 ) {
-  await installBackend(page, { agents: () => [named] })
+  await installBackend(page, { agents: () => [{ ...named, ended_at: endedAt }] })
   await page.route('**/api/planning/work-item/usage?*', (route) =>
     item
       ? route.fulfill({ contentType: 'application/json', body: JSON.stringify(usageAnswer(item)) })

@@ -77,7 +77,7 @@ for (const width of [1440, 390]) {
       'ambiguous: the coordinator held 19 items',
     ])
     await expect(section.locator('.agent').first()).not.toContainText('ambiguous')
-    await expect(page.locator('.drawer').getByRole('button', { name: /^Show /u })).toHaveCount(0)
+    await expect(section.getByRole('button', { name: /^Show /u })).toHaveCount(0)
     // The tab names it and counts it; nothing under the tab says it again.
     await expect(section.getByRole('heading')).toHaveCount(0)
     await expect(section.locator('.section-header-count')).toHaveCount(0)

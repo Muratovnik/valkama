@@ -22,7 +22,7 @@ interface AgentMoment {
   at: string
   /** With its date whatever the distance, for the tooltip. */
   full: string
-  /** As short as the distance from today lets it be. */
+  /** Omit the date when it is understood from today or the start of the row. */
   text: string
 }
 
@@ -72,14 +72,13 @@ export function agentsByParent(agents: readonly WorkItemAgent[]): AgentGroup[] {
   return [...groups.values()]
 }
 
-function shortMoment(date: Date, today: Date, words: TimeWords): string {
-  if (date.toDateString() === today.toDateString()) return words.clock(date)
-  return date.getFullYear() === today.getFullYear() ? words.day(date) : words.year(date)
-}
-
-function moment(at: string, now: number, words: TimeWords): AgentMoment {
+function moment(at: string, now: number, words: TimeWords, relativeTo = now): AgentMoment {
   const date = new Date(at)
-  return { at, full: words.year(date), text: shortMoment(date, new Date(now), words) }
+  const full = words.year(date)
+  let text = full
+  if (date.toDateString() === new Date(relativeTo).toDateString()) text = words.clock(date)
+  else if (date.getFullYear() === new Date(now).getFullYear()) text = words.day(date)
+  return { at, full, text }
 }
 
 /**
@@ -95,7 +94,7 @@ export function agentFacts(agent: WorkItemAgent, now: number, words: TimeWords):
   const lastAt = Date.parse(agent.last_activity_at ?? start)
   const started = moment(start, now, words)
   const shortId = agentIdStart(agent.agent_id)
-  const ended = agent.ended_at ? moment(agent.ended_at, now, words) : null
+  const ended = agent.ended_at ? moment(agent.ended_at, now, words, startAt) : null
   if (agent.ended_at !== null) {
     return {
       shortId,
@@ -123,7 +122,7 @@ export function agentFacts(agent: WorkItemAgent, now: number, words: TimeWords):
     started,
     quiet: '',
     ended: null,
-    activity: moment(agent.last_activity_at ?? start, now, words),
+    activity: moment(agent.last_activity_at ?? start, now, words, startAt),
     ago: agoWords(lastAt, now, words),
     elapsed: spanWords(lastAt - startAt, words),
   }

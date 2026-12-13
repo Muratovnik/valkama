@@ -314,6 +314,67 @@ describe('MCP activity', () => {
     }
   })
 
+  it.each([
+    [
+      'ru',
+      {
+        task: 'По задаче',
+        tree: 'С подзадачами',
+        chain: 'Вся цепочка',
+        whole: 'Вся сессия',
+        log: 'Журнал MCP',
+      },
+    ],
+    [
+      'en',
+      {
+        task: 'This task',
+        tree: 'Including subtasks',
+        chain: 'Whole chain',
+        whole: 'Whole session',
+        log: 'MCP log',
+      },
+    ],
+  ] as const)(
+    'names the scope of each write count in %s',
+    async (locale, { task, tree, chain, whole, log }) => {
+      i18n.global.locale.value = locale
+      const part = mount(McpUsageNote, {
+        props: { counts, measured: false, scope: 'item', value: item },
+        global: { plugins: [i18n] },
+      })
+      try {
+        expect(part.text()).toContain(task)
+        expect(part.get('a').text()).toBe(log)
+        expect(part.get('a').attributes('aria-label')).toContain(log)
+        const session = 'abcd1234-5678-4000-8000-012345678901'
+        await part.setProps({ scope: 'session', value: session })
+        expect(part.text()).toContain(whole)
+        expect(part.get('a').attributes('aria-label')).toContain('abcd1234-5678')
+        const selected = readAddress(
+          parsePlatformRoute(part.get('a').attributes('href') ?? '').state,
+        )
+        expect(selected.filters.executor).toEqual([session])
+        expect(selected.filters.work_item).toBeUndefined()
+        await part.setProps({ scope: 'tree', value: item })
+        expect(part.text()).toContain(tree)
+        expect(part.find('a').exists()).toBe(false)
+        await part.setProps({ scope: 'chain' })
+        expect(part.text()).toContain(chain)
+        expect(part.find('a').exists()).toBe(false)
+        await part.setProps({
+          scope: 'session',
+          value: session,
+          counts: { ...counts, first_at: null },
+        })
+        expect(part.text()).toContain(whole)
+        expect(part.find('a').exists()).toBe(false)
+      } finally {
+        part.unmount()
+      }
+    },
+  )
+
   it('preserves the section in the address, rejects malformed counts and links only bounded card/session activity', () => {
     expect(readAddress(writeAddress(view)).by).toBe('mcp_activity')
     expect(() =>
@@ -330,7 +391,7 @@ describe('MCP activity', () => {
     ).toThrow()
     i18n.global.locale.value = 'en'
     const part = mount(McpUsageNote, {
-      props: { counts, measured: false, dimension: 'work_item', value: item },
+      props: { counts, measured: false, scope: 'item', value: item },
       global: { plugins: [i18n] },
     })
     try {

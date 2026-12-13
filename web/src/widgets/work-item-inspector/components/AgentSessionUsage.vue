@@ -140,7 +140,7 @@ const busyMark = computed(() => props.waiting || undefined)
   </div>
   <McpUsageNote
     v-if="session?.mcp?.writes"
-    dimension="executor"
+    scope="session"
     :counts="session.mcp"
     :measured="saysAnything({ ...session, seconds: session.agent_seconds })"
     :value="session.session_id"
