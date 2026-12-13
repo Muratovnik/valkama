@@ -161,7 +161,8 @@ const measure = (page: Page) =>
     }
   }, CHAIN)
 
-for (const locale of ['en', 'ru']) {
+const updated = { en: /^Updated · .+\d+:\d{2}/u, ru: /^Обновлено · .+\d+:\d{2}/u }
+for (const locale of ['en', 'ru'] as const) {
   test(`a tree five levels deep fits its frame at 1280px in ${locale}`, async ({ page }, info) => {
     await openDeep(page, locale, 1280)
     const seen = await measure(page)
@@ -193,6 +194,27 @@ for (const locale of ['en', 'ru']) {
     const seen = await measure(page)
     const said = JSON.stringify(seen)
     expect(seen.fit, said).toBe('narrow')
+    const row = page.locator(`tr[data-reference="${DEEPEST}"]`)
+    const name = row.getByText(TITLES[1], { exact: true })
+    const date = row.getByText(updated[locale])
+    await expect(date).toBeVisible()
+    const titleLines = await name.evaluate(
+      (node) =>
+        node.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(node).lineHeight),
+    )
+    expect(titleLines).toBeLessThanOrEqual(2)
+    const height = await row.evaluate((node) => node.getBoundingClientRect().height)
+    const listHeight = await page
+      .locator('[data-fit="narrow"]')
+      .evaluate((node) => node.clientHeight)
+    expect(height * 3).toBeLessThanOrEqual(listHeight)
+    expect(await date.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
+      1,
+    )
+    await info.attach('phone row', {
+      body: JSON.stringify({ height, listHeight, titleLines }),
+      contentType: 'application/json',
+    })
     expect(seen.past, said).toBeLessThanOrEqual(0)
     expect(seen.sideways, said).toBeLessThanOrEqual(0)
     // No word of any title broken inside, and the title's heading on its titles' edge.

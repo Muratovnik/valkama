@@ -70,7 +70,7 @@ import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
 import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
-import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
+import { EMPTY_WORK_FILTER, isWorkFilterEmpty } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -130,7 +130,11 @@ const columns = drawnColumns({ goal: drawsGoal, project: drawsProject })
 const root = ref<HTMLElement | null>(null)
 // The table's own width decides the fit: drawn from the rows, in a language and an order.
 const order = () => `${locale.value} ${props.sort.key} ${props.sort.descending}`
-const { fit, level, measured, narrow, width } = useListFit(root, { order, rows: () => rows.value })
+const { fit, level, measured, minimums, narrow, width } = useListFit(root, {
+  filtered: () => !isWorkFilterEmpty(props.filter),
+  order,
+  rows: () => rows.value,
+})
 
 const tree = useListTreeRows({
   items: () => props.items,
@@ -295,6 +299,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
         </caption>
         <WorkItemListHead
           :columns="shownColumns"
+          :minimums="minimums"
           :folded="foldedColumns"
           :level="level"
           :sort="props.sort"

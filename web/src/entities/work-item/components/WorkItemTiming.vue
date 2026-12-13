@@ -12,29 +12,34 @@ const props = defineProps<{ timing: NonNullable<WorkItemBrief['timing']>; compac
 const { t, d } = useI18n()
 const wordsOf = useWorkTimingWords()
 const words = computed(() => wordsOf(props.timing))
+const combined = computed(
+  () => props.compact && props.timing.last_activity_at === props.timing.state_since,
+)
 const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), 'activity'))
 </script>
 
 <template>
   <span class="work-timing">
     <time
-      v-if="timing.state_since"
+      v-if="timing.state_since && !combined"
       :datetime="timing.state_since"
     >
       {{ words.state }}
     </time>
     <time
-      v-if="!compact || timing.last_activity_at !== timing.state_since"
       v-tooltip.detail="lastActivity"
-      class="activity-age"
+      :class="{ 'activity-age': !combined }"
       :datetime="timing.last_activity_at"
     >
-      <VIcon
-        name="clock"
-        :size="14"
-      />
-      <span class="visually-hidden">{{ t('workTiming.activity', { age: words.age }) }}</span>
-      <span aria-hidden="true">{{ words.age }}</span>
+      <template v-if="combined">{{ words.state }}</template>
+      <template v-else>
+        <VIcon
+          name="clock"
+          :size="14"
+        />
+        <span class="visually-hidden">{{ t('workTiming.activity', { age: words.age }) }}</span>
+        <span aria-hidden="true">{{ words.age }}</span>
+      </template>
     </time>
   </span>
 </template>

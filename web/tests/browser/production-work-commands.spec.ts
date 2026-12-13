@@ -4,13 +4,19 @@ import type { Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { openBoard, openList } from './boardPage.ts'
 import { contrastOf, painted } from './kindColorsPage.ts'
-import { brief, serveSpace, stateOf } from './longSpace.ts'
+import { brief, identity, serveSpace, stateOf } from './longSpace.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const CASES = [
   {
+    columns: 'Columns',
+    deferred: 'Deferred · 17',
+    groupings: ['No grouping', 'By goal', 'By stage', 'By project'],
+    save: 'Save view…',
+    sort: 'Sort: Queue order…',
+    view: 'View',
     apply: 'Apply (51)',
     bulk: 'Bulk edit tasks…',
     commands: 'Work commands',
@@ -31,6 +37,12 @@ const CASES = [
     width: 1440,
   },
   {
+    columns: 'Колонки',
+    deferred: 'Отложено · 17',
+    groupings: ['Без группировки', 'По цели', 'По этапу', 'По проекту'],
+    save: 'Сохранить вид…',
+    sort: 'Сортировка: Порядок очереди…',
+    view: 'Вид',
     apply: 'Применить (51)',
     bulk: 'Массовое редактирование…',
     commands: 'Команды',
@@ -63,6 +75,67 @@ const commands = (page: Page, name: string) => page.getByRole('button', { name, 
 async function openCommand(page: Page, name: string, entry: string) {
   await commands(page, name).press('Enter')
   await page.getByRole('menuitem', { name: entry, exact: true }).press('Enter')
+}
+
+const deferred = {
+  state_id: identity(950),
+  key: 'deferred',
+  category: 'deferred',
+  name: 'Deferred',
+  is_terminal: false,
+} as const
+
+for (const words of CASES) {
+  test(`View fits at 720px and Columns reaches a distant fold in ${words.locale}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: words.width, height: 720 })
+    await page.addInitScript(
+      (locale) => localStorage.setItem('valkama-locale', locale),
+      words.locale,
+    )
+    await installBackend(page)
+    await serveSpace(
+      page,
+      [
+        brief(101, stateOf(0), { title: 'Review the revised delivery schedule' }),
+        ...Array.from({ length: 17 }, (_, index) =>
+          brief(102 + index, stateOf(0), { state: deferred }),
+        ),
+      ],
+      [],
+      { states: [{ ...deferred, position: 6 }] },
+    )
+    await openBoard(page, { group: 'none' })
+    await commands(page, words.view).click()
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    for (const name of words.groupings)
+      await expect(menu.getByRole('menuitemradio', { name, exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+    for (const name of [words.sort, words.save])
+      await expect(menu.getByRole('menuitem', { name, exact: true })).toBeInViewport({ ratio: 1 })
+    const bulk = menu.getByRole('menuitem', { name: words.bulk, exact: true })
+    await expect(bulk).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await commands(page, words.commands).click()
+    await expect(bulk).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Escape')
+
+    const fold = page.locator(`[data-column-fold="${deferred.state_id}"][aria-expanded="false"]`)
+    await expect(fold).toBeVisible()
+    await expect(fold).not.toBeInViewport()
+    await commands(page, words.columns).click()
+    const target = menu.getByRole('menuitem', { name: words.deferred, exact: true })
+    await expect(target).toBeInViewport({ ratio: 1 })
+    expect(await target.evaluate((node) => getComputedStyle(node).writingMode)).toBe(
+      'horizontal-tb',
+    )
+    await target.click()
+    await expect(menu).toBeHidden()
+    await expect(fold).toBeInViewport({ ratio: 1 })
+  })
 }
 
 for (const words of CASES)

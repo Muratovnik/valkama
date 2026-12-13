@@ -46,6 +46,24 @@ describe('waiting in a state', () => {
     line.unmount()
   })
 
+  it('keeps the activity detail when a board tile combines two identical timestamps', async () => {
+    const line = mount(WorkItemTiming, {
+      props: { compact: true, timing: oldest.timing },
+      global: { plugins: [createAppI18n('en')] },
+    })
+    const last = oldest.timing.last_activity_at
+    const hint = line.get('time[data-tooltip]').attributes('data-tooltip')
+    expect(hint).toContain('2026')
+    expect(line.findAll('time')).toHaveLength(2)
+    await line.setProps({ timing: { state_since: last, last_activity_at: last } })
+    expect(line.findAll('time')).toHaveLength(1)
+    expect(line.get('time').text()).toContain('In state for')
+    expect(line.get('time').attributes('data-tooltip')).toBe(hint)
+    await line.setProps({ compact: false })
+    expect(line.findAll('time')).toHaveLength(2)
+    line.unmount()
+  })
+
   it('finds and highlights the visible last activity in time-in-state order', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2027-01-02T10:00:00Z'))
