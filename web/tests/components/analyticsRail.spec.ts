@@ -62,6 +62,11 @@ const byId = (id = '') => document.querySelector(`[id="${id}"]`)
 const railReads = (asked: readonly URLSearchParams[]) =>
   asked.filter((query) => !query.get('compare') && !query.get('from')?.includes('T'))
 
+const groups = (queries: readonly URLSearchParams[]) =>
+  queries.map((query) => query.get('group_by') ?? '')
+const expectOnePerDimension = (queries: readonly URLSearchParams[]) =>
+  expect(groups(queries).toSorted()).toEqual([...USAGE_DIMENSIONS].toSorted())
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
 })
@@ -140,35 +145,25 @@ describe('the reads', () => {
   it('ask one read a dimension, and again for a new period or filter, never for a section', async () => {
     const reads = stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics()
-    const byDimension = Object.fromEntries(
-      USAGE_DIMENSIONS.map((dimension) => [
-        dimension,
-        railReads(reads.asked).filter((query) => query.get('group_by') === dimension).length,
-      ]),
-    )
     // The page's own read of the week by task, and its read by account, ask what two tiles do,
     // and each is asked once for both.
-    expect(byDimension).toEqual(Object.fromEntries(USAGE_DIMENSIONS.map((one) => [one, 1])))
+    expectOnePerDimension(railReads(reads.asked))
 
     // Another section: the page reads it, by model, beside the week before; its read of the week
     // by model is the rail's tile of models, and its read by account the one the view has.
     const opened = reads.asked.length
     await page.setProps({ routeState: { by: 'model' } })
     await flushPromises()
-    const groups = (from: number) =>
-      reads.asked.slice(from).map((query) => query.get('group_by') ?? '')
-    expect(groups(opened)).toEqual(['model'])
+    expect(groups(reads.asked.slice(opened))).toEqual(['model'])
 
     const before = reads.asked.length
     await page.setProps({ routeState: { by: 'model', period: 'weeks4' } })
     await flushPromises()
     // One read per dimension. The models tile receives the current part of the page's comparison.
     const check = (requests: URLSearchParams[]) => {
-      expect(requests.map((query) => query.get('group_by') ?? '').toSorted()).toEqual(
-        [...USAGE_DIMENSIONS].toSorted(),
-      )
+      expectOnePerDimension(requests)
       const compared = requests.filter((query) => query.get('compare') === 'true')
-      expect(compared.map((query) => query.get('group_by'))).toEqual(['model'])
+      expect(groups(compared)).toEqual(['model'])
       expect(lead(page, 'model')).toBe('model-a')
     }
     check(reads.asked.slice(before))
