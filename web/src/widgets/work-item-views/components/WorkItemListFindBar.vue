@@ -89,7 +89,7 @@ defineExpose({
 <template>
   <div
     ref="root"
-    class="list-find"
+    class="list-find reach-compact-row"
     role="search"
     :aria-label="t('workItem.list.find.region')"
   >
@@ -174,7 +174,6 @@ defineExpose({
   inset-inline-end: calc(var(--list-gutter) + var(--space-2));
   z-index: 2;
   display: flex;
-  gap: var(--space-1);
   align-items: center;
   inline-size: min(24rem, calc(100% - var(--list-gutter) - 2 * var(--space-2)));
   padding: var(--space-1);
@@ -233,3 +232,5 @@ defineExpose({
   }
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

@@ -21,11 +21,13 @@ import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { documentParts } from '@/shared/lib/textReferences.ts'
 import type { DocumentReference } from '@/shared/lib/textReferences.ts'
+import LineEnd from '@/shared/ui/LineEnd.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ hash: string; item: WorkItem; repository: string; space?: string }>()
 const { t } = useI18n()
@@ -165,6 +167,7 @@ const comparison = computed(() => {
     : t('commits.initial', { revision })
 })
 const fileSelected = (file: string) => file === selected.value
+const fileSign = (file: string) => (fileSelected(file) ? 'disclosure-open' : 'disclosure-closed')
 const chooseFile = (file: string) => read(fileSelected(file) ? '' : file)
 function fileReviewed(index: number) {
   const id = listing.value?.file_ids?.[index]
@@ -230,16 +233,24 @@ const canMark = computed(() => {
               @keydown="step"
               @click="chooseFile(file)"
             >
-              <span
-                class="path"
-                dir="auto"
-                >{{ file }}</span
-              >
-              <span
-                v-if="fileReviewed(index)"
-                class="reviewed"
-                >{{ t('commits.reviewed') }}</span
-              >
+              <LineEnd>
+                <VIcon
+                  :name="fileSign(file)"
+                  :size="16"
+                />
+              </LineEnd>
+              <span class="file-label">
+                <span
+                  class="path"
+                  dir="auto"
+                  >{{ file }}</span
+                >
+                <span
+                  v-if="fileReviewed(index)"
+                  class="reviewed"
+                  >{{ t('commits.reviewed') }}</span
+                >
+              </span>
             </VButton>
           </li>
         </ul>
@@ -362,8 +373,10 @@ const canMark = computed(() => {
 }
 
 .files {
+  align-self: start;
   min-width: 0;
   min-height: 0;
+  max-height: 100%;
   padding: var(--space-2);
   background: var(--color-surface-recess);
   overflow: auto;
@@ -381,8 +394,11 @@ const canMark = computed(() => {
 }
 
 .file-toggle {
-  flex-wrap: wrap;
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1);
+  align-content: center;
+  align-items: first baseline;
   width: 100%;
   max-width: 100%;
   padding-block: var(--space-1);
@@ -394,6 +410,14 @@ const canMark = computed(() => {
 
     font-weight: 700;
   }
+}
+
+.file-label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: first baseline;
+  min-width: 0;
 }
 
 .path {
@@ -439,7 +463,7 @@ const canMark = computed(() => {
 
 @container changes (width < 700px) {
   .workspace.has-file {
-    grid-template-rows: minmax(0, 1fr) minmax(0, 3fr);
+    grid-template-rows: fit-content(25%) minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
   }
 }

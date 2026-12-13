@@ -51,7 +51,7 @@ defineSlots<{ actions?: (scope: { size: typeof ACTION_SIZE }) => unknown }>()
     </SectionHeading>
     <div
       v-if="$slots.actions"
-      class="section-header-actions"
+      class="section-header-actions reach-compact-row"
     >
       <slot
         name="actions"
@@ -89,7 +89,8 @@ defineSlots<{ actions?: (scope: { size: typeof ACTION_SIZE }) => unknown }>()
 .section-header-actions {
   display: flex;
   flex: 0 0 auto;
-  gap: var(--space-1);
   align-items: center;
 }
 </style>
+
+<style scoped src="./reach.css"></style>
