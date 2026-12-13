@@ -223,7 +223,12 @@ class ConsumerTests(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._dir.cleanup)
-        self.path = os.path.join(self._dir.name, "config.json")
+        # Exercise the real configuration lookup, outside both protected profiles.
+        profile = mock.patch.dict(os.environ, HOME=self._dir.name, USERPROFILE=self._dir.name)
+        profile.start()
+        self.addCleanup(profile.stop)
+        self.path = configuration.config_path()
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         Path(self.path).write_text(
             json.dumps(
                 {
@@ -235,9 +240,6 @@ class ConsumerTests(unittest.TestCase):
             encoding="utf-8",
             newline="\n",
         )
-        patch = mock.patch.object(configuration, "config_path", return_value=self.path)
-        patch.start()
-        self.addCleanup(patch.stop)
 
     def test_the_registry_is_not_a_public_override(self) -> None:
         self.assertNotIn("projects_registry", configuration.SETTING_KEYS)
