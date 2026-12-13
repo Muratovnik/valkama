@@ -503,11 +503,11 @@ test('the narrow primitive owners remain explicit exceptions', () => {
     ['shared/ui/VTextInput.vue', '<template><input type="text" /><textarea /></template>'],
     [
       'shared/ui/DialogFrame.vue',
-      '<script setup>import OverlayHost from "./OverlayHost.vue"</script><template><OverlayHost /></template>',
+      '<script setup>import OverlayHost from "@/shared/ui/OverlayHost.vue"</script><template><OverlayHost /></template>',
     ],
     [
       'shared/ui/ResizableInspector.vue',
-      '<script setup>import OverlayHost from "./OverlayHost.vue"</script><template><OverlayHost /></template>',
+      '<script setup>import OverlayHost from "@/shared/ui/OverlayHost.vue"</script><template><OverlayHost /></template>',
     ],
     ['shared/ui/OverlayHost.vue', '<template><section role="dialog" /></template>'],
     [
