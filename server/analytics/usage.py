@@ -541,6 +541,41 @@ def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
     return parts
 
 
+def _source_edge(
+    parts: Sequence[context_parts.Part],
+    totals: Sequence[int],
+    moment: int,
+    started: int,
+    ended: int,
+) -> list[context_parts.Figures]:
+    """Each source's cumulative share of the stretch's rounded spend at one moment.
+
+    Split the budget between the last source and the prefix before it, then repeat
+    on that prefix. One more unit can only raise a prefix by zero or one, so neither
+    side loses units as time advances. Rounding each prefix independently by time
+    could give a source a negative share between two moments.
+    """
+
+    if moment >= ended and moment > started:
+        return [part.figures for part in parts]
+    whole = list(totals)
+    budget = [_spent(total, moment, started, ended) for total in totals]
+    shares = []
+    for part in reversed(parts):
+        figures: context_parts.Figures = []
+        for index, value in enumerate(part.figures):
+            if not value:
+                figures.append(value)
+                continue
+            prefix = whole[index] - value
+            prior = _spent(prefix, budget[index], 0, whole[index])
+            figures.append(budget[index] - prior)
+            whole[index], budget[index] = prefix, prior
+        shares.append(figures)
+    shares.reverse()
+    return shares
+
+
 def _context_parts(
     row: Sequence,
     stored: context_parts.Stored,
@@ -569,33 +604,22 @@ def _context_parts(
     ):
         return [parts]
 
-    reached: list[list[int | None]] = []
-    running: list[int | None] = [0] * context_parts.FIGURES
-    for part in parts:
-        running = [
-            None if figure is None else int(held or 0) + figure
-            for held, figure in zip(running, part.figures, strict=True)
-        ]
-        reached.append(running)
+    totals = [
+        sum(part.figures[index] or 0 for part in parts) for index in range(context_parts.FIGURES)
+    ]
+    before = _source_edge(parts, totals, bounds[intervals.start], started, ended)
     found = []
     for interval in intervals:
-        low, high = bounds[interval], bounds[interval + 1]
-        before: list[int | None] = [0] * context_parts.FIGURES
+        after = _source_edge(parts, totals, bounds[interval + 1], started, ended)
         cut = []
-        for part, upto in zip(parts, reached, strict=True):
-            now = [
-                total
-                if total is None
-                else _spent(total, high, started, ended) - _spent(total, low, started, ended)
-                for total in upto
-            ]
+        for part, low, high in zip(parts, before, after, strict=True):
             figures = [
                 None if value is None else value - int(earlier or 0)
-                for value, earlier in zip(now, before, strict=True)
+                for value, earlier in zip(high, low, strict=True)
             ]
-            before = now
             cut.append(context_parts.Part(part.source, figures))
         found.append(cut)
+        before = after
     return found
 
 
@@ -1270,7 +1294,27 @@ class _ListingShares:
         self._listings: dict[tuple[_SkillWeights, bool], context_parts.Listing] = {}
         self._unknown: Tally | None = None
 
-    def add(self, part: context_parts.Part, stored: context_parts.Stored, running: bool) -> None:
+    def add_stretch(
+        self,
+        cuts: Sequence[Sequence[context_parts.Part]],
+        stored: context_parts.Stored,
+        running: bool,
+    ) -> None:
+        """Allocate once per selected stretch, independently of the chart's step."""
+        if not cuts:
+            return
+        for index, part in enumerate(cuts[0]):
+            if part.source.run is None:
+                continue
+            if len(cuts) > 1:
+                figures = [
+                    None if value is None else sum(cut[index].figures[kind] or 0 for cut in cuts)
+                    for kind, value in enumerate(part.figures)
+                ]
+                part = context_parts.Part(part.source, figures)
+            self._add(part, stored, running)
+
+    def _add(self, part: context_parts.Part, stored: context_parts.Stored, running: bool) -> None:
         chars = stored.skills(part.source)
         if not chars:
             if self._unknown is None:
@@ -1378,6 +1422,9 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
             _add_windows(row, windows, bounds, first, main, earlier)
         # Only a group of what the context held says its turn is still running.
         running = cuts is not None and bool(row[_PROVISIONAL])
+        if request.listing and placed and cuts and stored is not None:
+            # The comparison occupies at most one interval, before the first step.
+            shares.add_stretch(cuts[1:] if parts[0][0] < first else cuts, stored, running)
         unpriced_model = (
             _model_name(row)
             if row[_COST] is None and any(row[_FIRST_TOKEN:_ORGANIZATION])
@@ -1396,13 +1443,12 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
                 steps[interval - first].add(part)
                 if key:
                     step = by_step[interval - first]
-            if cuts is None or split is None or stored is None:
+            if cuts is None or split is None:
                 _group_tally(window.groups, key, context=False).add(part)
                 if step is not None:
                     _group_tally(step, key, context=False).add(part)
                 continue
-            # Add a source once, to the step when it has one. The listing's
-            # duplicate breakdown belongs only to the selected period.
+            # Add a source once, to the step when it has one.
             groups = step if step is not None else window.groups
             for entry in cuts[at]:
                 source = entry.source
@@ -1416,8 +1462,6 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
                 if running:
                     # The running marker belongs to the source for the period only.
                     _group_tally(window.groups, group, context=True).running = True
-                if request.listing and window is main and source.run is not None:
-                    shares.add(entry, stored, running)
     if split is not None:
         for groups in by_step:
             for key, tally in groups.items():

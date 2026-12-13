@@ -2390,7 +2390,11 @@ held rather than a set of stretches of work. The usage reader records, for each 
 how its tokens and cost share out among the sources of its requests' context, and the
 period read cuts those parts by time as it cuts the stretch: what the parts up to one have
 spent by a moment, less what those before it have, in whole tokens and millionths of a
-dollar. So in every step a stretch's parts add up to it exactly, and the groups add up to
+dollar. At each boundary the stretch's rounded spend is split between its last source and
+the preceding sources in proportion to their whole counts, rounding the preceding share
+half up. This repeats for the preceding sources with their share as the budget. As time
+advances no source can lose a unit. So in every step a stretch's parts add up to it
+exactly, and the groups add up to
 `total`, a point's `groups` to the point and the `rows` of `comparison` to its `total`, for
 any period and filters, as the other dimensions' do. A stretch with tokens and no recorded
 parts, read before they were kept and not read again yet, is one `unattributed` part with
@@ -2478,7 +2482,9 @@ period read has them; reasoning is part of `output` and counts once. By `source`
 the source `skill/*`, is shared out among its skills by the characters of each skill's
 lines in the listing version each stretch had: every kind, the cost and the appended
 tokens in whole units, the largest remainders taking the odd ones, so `sources` and `rest`
-add up to the listing exactly. A skill's tokens there are all estimated, and its `calls`
+add up to the listing exactly. The split uses the part of each stretch inside the selected
+period once, whatever step is used to draw the chart. A skill's tokens there are all
+estimated, and its `calls`
 are `null`: each record of the listing names every skill.
 
 The tool's answer is at most 12 000 characters as one line of JSON, the form a tool's

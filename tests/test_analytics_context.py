@@ -180,6 +180,106 @@ class ContextCase(UsageStore):
         return command, body["context"], tool
 
 
+class SourceRoundingTests(UsageStore):
+    def test_changing_the_step_keeps_the_skill_shares_of_the_selected_stretch(self) -> None:
+        self.session("listing")
+        # The first hour belongs to the comparison. Two tokens are in the selected
+        # period, so rounding the slice once gives each equal skill a token.
+        tokens = (3, 0, 0, 0, 0, 0)
+        segment = self.segment("listing", 0, 3 * HOUR, tokens=tokens, cost=0.000003)
+        self.part(
+            segment, "skill", "*", "listing", tokens=tokens, cost=0.000003, appended=3, version=1
+        )
+        self.listing_shares("listing", 1, {"A": 1, "B": 1})
+        options = {
+            "from": stamp(HOUR),
+            "to": stamp(3 * HOUR),
+            "group_by": "context_source",
+            "listing": "true",
+            "compare": "true",
+        }
+        hourly = self.read(step="hour", **options)
+        daily = self.read(step="day", **options)
+        self.assertEqual(["A", "B"], [row["skill"] for row in daily["listing"]])
+        self.assertEqual([1, 1], [row["tokens"]["input"] for row in daily["listing"]])
+        self.assertEqual(daily["listing"], hourly["listing"])
+        self.assertEqual(whole(hourly["total"]), added(hourly["listing"]))
+
+    def test_rejoining_adjacent_slices_restores_each_source(self) -> None:
+        self.session("uneven")
+        amounts = (1, 7, 0, 3, 9, 1)
+        segment = self.segment(
+            "uneven", 0, 13, tokens=(sum(amounts), 0, 0, None, 0, None), cost=None
+        )
+        for n, amount in enumerate(amounts):
+            self.part(
+                segment,
+                "tool",
+                f"name-{n}",
+                "result",
+                tokens=(amount, 0, 0, 0, 0, 0),
+                appended=amount,
+                calls=amount,
+            )
+        collected = [0] * len(amounts)
+        for start, end in zip((0, 1, 3, 4, 8, 10), (1, 3, 4, 8, 10, 13), strict=True):
+            sliced = self.read(
+                **{"from": stamp(start), "to": stamp(end), "group_by": "context_source"}
+            )
+            self.assertEqual(whole(sliced["total"]), added(sliced["rows"]))
+            for row in sliced["rows"]:
+                value = row["tokens"]["input"]
+                self.assertGreaterEqual(value, 0)
+                self.assertEqual(value, row["unpriced_tokens"])
+                self.assertEqual(value, row["calls"])
+                self.assertEqual(value, row["appended_tokens"])
+                collected[int(row["group"]["context_source"]["subject"].split("-")[1])] += value
+        self.assertEqual(list(amounts), collected)
+
+    def test_short_periods_never_borrow_a_token_or_call_from_another_source(self) -> None:
+        self.session("pair")
+        segment = self.segment("pair", 0, 3 * HOUR, tokens=(2, 0, 0, None, 0, 0), cost=0.000002)
+        for name in ("A", "B"):
+            self.part(
+                segment,
+                "tool",
+                name,
+                "result",
+                tokens=(1, 0, 0, 0, 0, 0),
+                calls=1,
+                appended=1,
+                estimated=1,
+                cost=0.000001,
+            )
+        groups = {"group_by": "context_source", "step": "hour"}
+        period = self.read(**groups, **{"from": stamp(0), "to": stamp(3 * HOUR)})
+        self.assertEqual([1, 0, 1], [step["tokens"]["input"] for step in period["series"]])
+        for index, step in enumerate(period["series"]):
+            with self.subTest(hour=index):
+                section = self.read(
+                    **groups,
+                    **{
+                        "from": stamp(index * HOUR),
+                        "to": stamp((index + 1) * HOUR),
+                        "compare": "true",
+                    },
+                )
+                rows = section["rows"]
+                self.assertEqual(step["groups"], rows)
+                self.assertEqual(whole(step), added(rows))
+                if index:
+                    self.assertEqual(
+                        period["series"][index - 1]["groups"], section["comparison"]["rows"]
+                    )
+                for row in rows:
+                    self.assertIn(row["tokens"]["input"], (0, 1))
+                    self.assertIsNone(row["tokens"]["cache_write_1h"])
+                    self.assertEqual(row["tokens"]["input"], micros(row["estimated_api_cost_usd"]))
+                    for column in ("calls", "appended_tokens", "estimated_tokens"):
+                        self.assertEqual(row["tokens"]["input"], row[column])
+        self.assertEqual([1, 1], [row["calls"] for row in period["rows"]])
+
+
 class GroupsAddUpTests(ContextCase):
     """For any period and filters the context's groups add up to the read's own total."""
 
