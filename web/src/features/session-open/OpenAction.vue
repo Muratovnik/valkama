@@ -43,6 +43,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import type { SessionFamily } from '@/shared/lib/settings.ts'
 import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -322,6 +323,10 @@ watch(
         ></span>
       </span>
     </span>
+    <SessionCopy
+      v-if="name"
+      :session="session"
+    />
     <TranscriptAction
       v-if="transcript"
       :session="session"
@@ -346,6 +351,9 @@ watch(
 /* The one root, so a host's class lands here: it can place this, and shrinks to its row. */
 .open-action-root {
   display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
   min-width: 0;
   max-width: 100%;
 }
@@ -360,10 +368,7 @@ watch(
   text-align: start;
 }
 
-/* One line while the name and the place both fit whole, and two after that: the place takes
-   a line of its own before the name gives a letter. A holder's name is already its short
-   form, the client and the start of its session, so cutting it again leaves two holders
-   that read alike; it is cut only where it alone is wider than the line, as on a phone. */
+/* Unavailable sessions and actions with no name can explain themselves over several lines. */
 .open-action-words {
   display: flex;
   flex-wrap: wrap;
@@ -383,17 +388,22 @@ watch(
   }
 }
 
-/* A holder's name is a value of the line it stands on, in that line's weight; an action's
-   words keep the button's. At the button's weight a holder read as a size larger than the
-   words before it. */
+/* Reserve room for the copy and transcript controls beside a holder. A named button
+   grows only to its content. Below the space for a readable name with its signs, the
+   controls can still wrap; above it only the name shortens, with the full ID on copy. */
 .open-action.named {
+  flex: 1 1 10em;
+  max-width: max-content;
   font-weight: inherit;
+
+  .open-action-words {
+    flex-wrap: nowrap;
+    column-gap: var(--space-1);
+  }
 }
 
-/* The glyphs give way to no name: where a line cannot hold both they take a line of their
-   own. They are a line of the name's text, holding a zero-width letter for its baseline, and
-   line up with the name by it; each glyph stands its middle on the middle of the capitals
-   (`--size-text-middle`), as a facet's glyph does. Centred on the name's line box, the client's
+/* The glyphs hold a zero-width letter for their baseline; each glyph stands its middle on
+   the middle of the capitals (`--size-text-middle`), as a facet's glyph does. Centred on the name's line box, the client's
    sign stood 0.8px under the capitals of the holder's name. */
 .open-action-marks {
   display: inline-block;

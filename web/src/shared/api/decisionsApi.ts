@@ -33,6 +33,8 @@ const decisionSchema = strictObject({
   }),
   /** Who decided: the session the call proved, named as a holder is, or the event's author. */
   session: z.string().min(1).max(512),
+  /** Absent on historical labels and calls with no confirmed client session. */
+  session_id: boundedText(/^[^\u{0}]{1,200}$/u, 200).optional(),
   /** What the point said was decided, up to 300 characters. */
   what: z.string().min(1).max(300),
   /**

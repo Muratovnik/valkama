@@ -18,6 +18,7 @@
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 
+import { useExecutionWords } from '@/pages/analytics/composables/useExecutionWords.ts'
 import type { PerHour } from '@/pages/analytics/utils/panelAnswer.ts'
 import type { OverviewFigures } from '@/pages/analytics/utils/railFigures.ts'
 import { dayOf, named, withinToday } from '@/pages/analytics/utils/readMoments.ts'
@@ -30,21 +31,16 @@ import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { UsageDimension, UsageGroupValue, UsageStep } from '@/shared/api/analyticsApi.ts'
-import type { UsageTokens } from '@/shared/api/planningUsageApi.ts'
 import { aliasOf } from '@/shared/lib/accountAliases.ts'
 import { accountLabel } from '@/shared/lib/accountLabel.ts'
 import type { AnsweredNames } from '@/shared/lib/accountLabel.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
-import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import { REMARK_JOINT } from '@/shared/ui/chartGeometry.ts'
 import { durationAxis } from '@/shared/ui/durationAxis.ts'
 import type { TrendPoint } from '@/shared/ui/MiniTrend.vue'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
-
-/** How much of a session's id names it beside its client: enough to tell two apart. */
-const SESSION_PREFIX = 8
 
 /** A period shorter than this is named by its clock times, a longer one by its days. */
 const DAY = 24 * 3_600_000
@@ -80,21 +76,6 @@ const NO_BREAK = '\u{A0}'
 /** A share is said in whole percents: what rounds away at either end is said as more or less. */
 const SHARE_STEP = 0.01
 
-/** A session as it is named when its client gave it no title: «claude · 1a2b3c4d». */
-const sessionPlace = (value: UsageGroupValue & { id: string }) =>
-  [value.family, value.id.slice(0, SESSION_PREFIX)].filter(Boolean).join(' · ')
-
-/**
- * What a value's name leaves out, for its hint and its table: the client and the start of the id
- * of a session named by its title; nothing for any other value. An account's whole id is no
- * hint: it is the owner's to copy where the account's menu offers it, never a line to read.
- */
-function valueDetail(name: UsageDimension, value: UsageGroupValue | null): string | undefined {
-  const id = value?.id
-  if (!value || !id) return
-  if (name === 'executor') return value.title ? sessionPlace({ ...value, id }) : undefined
-}
-
 /**
  * A value's name as the runs it is drawn in, where it holds a task's title: its reference whole
  * and its title's code as code (`referencedTitleRuns`); undefined for a name that holds no title,
@@ -124,6 +105,7 @@ export function useSpendingWords() {
   const i18n = useI18n()
   const { t } = i18n
   const usage = useUsageWords()
+  const { executionName, valueDetail } = useExecutionWords()
   const { names } = storeToRefs(useAccountNamesStore())
 
   /** The owner's name for an account or an organization, by its id, or null where it has none. */
@@ -217,27 +199,6 @@ export function useSpendingWords() {
   })
 
   /**
-   * What the tokens figure counts, by kind — input, output, cache writes, what was processed
-   * anew — and the cache reads it leaves apart; nothing when no request reported a token.
-   */
-  function tokenKinds(split: UsageTokens): string[] {
-    if (tokensAnew(split) === null) return []
-    const writes = [split.cache_write_5m, split.cache_write_1h].filter((count) => count !== null)
-    const kinds = {
-      input: split.input,
-      output: split.output,
-      cacheWrites: writes.length ? writes.reduce((sum, count) => sum + count, 0) : null,
-    }
-    const counted = Object.entries(kinds).flatMap(([kind, count]) =>
-      count === null ? [] : [t(`analytics.figures.kinds.${kind}`, { count: compact(count) })],
-    )
-    const apart = split.cached_read
-      ? [t('analytics.figures.cacheReads', { count: compact(split.cached_read) })]
-      : []
-    return [t('analytics.figures.anew', { kinds: counted.join(', ') }), ...apart]
-  }
-
-  /**
    * A period as its moments name it: by its first and last day, «2 – 8 Nov», or, shorter than a
    * day, by its clock times, «20:26 – 21:25», the end being the last minute it holds. Clock times
    * alone read as today's, so a short period not wholly within today names its day before them:
@@ -315,9 +276,8 @@ export function useSpendingWords() {
         ? [value.reference, value.title].filter(Boolean).join(' ')
         : t('analytics.values.deleted')
     if (name === 'project') return value.name ?? value.id
-    if (name === 'executor') return value.title ?? sessionPlace(value)
-    if (name === 'role' && i18n.te(`analytics.roles.${value.id}`))
-      return t(`analytics.roles.${value.id}`)
+    if (name === 'executor' || name === 'effort' || name === 'environment' || name === 'role')
+      return executionName(name, value)
     if (name === 'account') return accountName(value.id) ?? agentIdStart(value.id)
     if (name === 'seat') {
       const said = seatLabel(value.id, value.weekly_reset ?? null)
@@ -660,7 +620,6 @@ export function useSpendingWords() {
     pairEnd,
     pairLabel,
     pairRuns,
-    tokenKinds,
     unpriced,
     valueDetail,
     valueLabel,

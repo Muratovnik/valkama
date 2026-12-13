@@ -67,6 +67,24 @@ describe('SegmentedControl', () => {
     expect(wrapper.findAll('[tabindex="0"]').map((node) => node.text())).toEqual(['Graph'])
   })
 
+  it('icons keep the label as a hint and move one keyboard stop and the value together', async () => {
+    const choices = [
+      { value: 'bars', label: 'Bars', icon: 'chart-bars' },
+      { value: 'ring', label: 'Ring', icon: 'chart-pie' },
+      { value: 'table', label: 'Table', icon: 'table' },
+    ]
+    const { chosen, press, segment, wrapper } = render('bars', choices)
+    expect(wrapper.findAll('[role="radio"] svg')).toHaveLength(3)
+    expect(segment('Ring').attributes('data-tooltip-kind')).toBe('name')
+    expect(segment('Ring').attributes('data-tooltip')).toBe('Ring')
+    ;(segment('Bars').element as HTMLElement).focus()
+    await press('ArrowRight')
+    expect(focusedText()).toBe('Ring')
+    expect(chosen.value).toBe('ring')
+    expect(segment('Ring').attributes('aria-checked')).toBe('true')
+    expect(wrapper.findAll('[tabindex="0"]').map((node) => node.text())).toEqual(['Ring'])
+  })
+
   it('moves focus and the choice with the arrows, past what cannot be chosen', async () => {
     const { chosen, press, segment } = render()
     ;(segment('Board').element as HTMLElement).focus()

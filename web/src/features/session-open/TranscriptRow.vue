@@ -2,9 +2,11 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import TranscriptByline from '@/features/session-open/TranscriptByline.vue'
+
 import { transcriptDetail } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
-import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
+import RichText from '@/shared/ui/RichText.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
@@ -12,9 +14,9 @@ import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   entry: TranscriptEntry
-  followsCall: boolean
   target: TranscriptTarget
-  toolName?: string
+  partner?: TranscriptEntry | null
+  previous?: TranscriptEntry
 }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
 const { t, d } = useI18n()
@@ -24,24 +26,37 @@ const failed = ref(false)
 const retry = ref(0)
 const userMessage = computed(() => props.entry.kind === 'user')
 const toolMessage = computed(() => props.entry.kind === 'tool' || props.entry.kind === 'result')
+const toolName = computed(() => (props.entry.kind === 'result' ? props.partner?.name : undefined))
 const adjacentTool = computed(() =>
-  props.followsCall && (!props.entry.name || props.entry.name === props.toolName)
-    ? props.toolName
+  props.partner === props.previous && (!props.entry.name || props.entry.name === toolName.value)
+    ? toolName.value
     : undefined,
 )
 const speaker = computed(() => {
   if (adjacentTool.value) return t('transcript.result')
   const name = props.entry.name || t(`transcript.${props.entry.kind}`)
-  return props.toolName && props.toolName !== name ? `${name} · ${props.toolName}` : name
+  return toolName.value && toolName.value !== name ? `${name} · ${toolName.value}` : name
+})
+const result = computed<'ok' | 'error' | 'received' | 'unknown' | undefined>(() => {
+  if (props.entry.kind === 'tool')
+    return props.partner ? (props.partner.status ?? 'received') : 'unknown'
+  if (props.entry.kind === 'result') return props.entry.status ?? 'received'
+  return props.entry.status
 })
 const detailLabel = computed(() =>
   props.entry.kind === 'tool' ? t('transcript.input') : t('transcript.output'),
 )
-const pair = computed(() => props.entry.pair_id?.slice(0, 8))
 const timestamp = computed(() => {
   const value = new Date(props.entry.at ?? '')
   return Number.isNaN(value.valueOf()) ? '' : d(value, 'activity')
 })
+const byline = computed(() => ({
+  at: props.entry.at,
+  pair: props.entry.pair_id?.slice(0, 8),
+  result: result.value,
+  speaker: speaker.value,
+  timestamp: timestamp.value,
+}))
 watch([opened, retry, () => props.entry.detail_token], async ([show, , token], _, cleanup) => {
   detail.value = null
   failed.value = false
@@ -49,8 +64,8 @@ watch([opened, retry, () => props.entry.detail_token], async ([show, , token], _
   const controller = new AbortController()
   cleanup(() => controller.abort())
   try {
-    const result = await transcriptDetail(props.target, token, controller.signal)
-    if (!controller.signal.aborted) detail.value = result
+    const response = await transcriptDetail(props.target, token, controller.signal)
+    if (!controller.signal.aborted) detail.value = response
   } catch {
     if (!controller.signal.aborted) failed.value = true
   }
@@ -69,19 +84,10 @@ function openChild(event: MouseEvent) {
       'tool-message': toolMessage,
     }"
   >
-    <div class="transcript-byline">
-      <CollapsibleText
-        v-if="toolMessage && speaker.length > 36"
-        class="transcript-speaker"
-        :reset-key="speaker"
-        :lines="1"
-        ><strong>{{ speaker }}</strong></CollapsibleText
-      >
-      <strong
-        v-else
-        class="transcript-speaker"
-        >{{ speaker }}</strong
-      >
+    <TranscriptByline
+      v-if="!entry.detail_token"
+      v-bind="byline"
+    >
       <VButton
         v-if="entry.child"
         v-tooltip.name="t('transcript.child')"
@@ -96,30 +102,24 @@ function openChild(event: MouseEvent) {
           :size="16"
         />
       </VButton>
-      <span v-if="pair">#{{ pair }}</span>
-      <span v-if="entry.status">{{ t(`transcript.${entry.status}`) }}</span>
-      <time
-        v-if="timestamp"
-        class="transcript-time"
-        :datetime="entry.at"
-        >{{ timestamp }}</time
-      >
-    </div>
-    <CollapsibleText
+    </TranscriptByline>
+    <RichText
       v-if="
         entry.text &&
         (entry.kind === 'user' || entry.kind === 'assistant' || entry.kind === 'subagent')
       "
       class="transcript-text"
-      :text="entry.text"
-      :lines="16"
+      :source="entry.text"
     />
-    <small v-if="entry.truncated && !detail?.truncated">{{ t('transcript.clipped') }}</small>
     <VDisclosure
       v-if="entry.detail_token"
       v-model:open="opened"
+      trailing
     >
-      <template #summary>{{ detailLabel }}</template>
+      <template #summary>
+        <span class="visually-hidden">{{ detailLabel }}</span>
+        <TranscriptByline v-bind="byline" />
+      </template>
       <template v-if="opened">
         <pre
           v-if="detail"
@@ -149,6 +149,7 @@ function openChild(event: MouseEvent) {
         >
       </template>
     </VDisclosure>
+    <small v-if="entry.truncated && !detail?.truncated">{{ t('transcript.clipped') }}</small>
   </li>
 </template>
 <style scoped>
@@ -169,24 +170,6 @@ function openChild(event: MouseEvent) {
   &.tool-message {
     gap: var(--space-1);
     padding-block: 0;
-  }
-}
-
-.transcript-byline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  align-items: baseline;
-  color: var(--color-text-muted);
-  font: var(--font-note);
-
-  & .transcript-time {
-    margin-inline-start: auto;
-  }
-
-  & .transcript-speaker {
-    min-width: 0;
-    color: var(--color-text);
   }
 }
 

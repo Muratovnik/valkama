@@ -52,6 +52,17 @@ describe('a disclosure', () => {
     wrapper.unmount()
   })
 
+  it('keeps the command and its trailing arrow in one control', async () => {
+    const wrapper = disclosure({ trailing: true })
+    const toggle = wrapper.get('button')
+    expect(wrapper.findAll('button')).toHaveLength(1)
+    expect(toggle.get('svg').classes().join(' ')).toContain('chevron-right')
+    await toggle.trigger('click')
+    expect(toggle.get('svg').classes().join(' ')).toContain('chevron-down')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('holds what its host says is open', () => {
     const wrapper = disclosure({ open: true })
     expect(wrapper.get('button').attributes('aria-expanded')).toBe('true')

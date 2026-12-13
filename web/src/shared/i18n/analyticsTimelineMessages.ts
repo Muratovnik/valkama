@@ -25,6 +25,10 @@ export const analyticsTimelineMessages = {
     readFailed: 'The timeline could not load',
     retry: 'Try again',
     unavailable: '{count} run unavailable | {count} runs unavailable',
+    gestures:
+      'Drag across the overview to zoom in. Drag its edges to change the interval or drag the ruler to move it. Double-click to reset. With the overview focused, W and S zoom, A and D pan.',
+    partial: 'Partial data',
+    omitted: 'Calls below the timeline resolution: {count}',
     extraTracks: '{count} more track | {count} more tracks',
     agentTrack: 'Subagent {id}',
     sessionTrack: '{client} session {id}',
@@ -123,6 +127,10 @@ export const analyticsTimelineMessages = {
     retry: 'Повторить',
     unavailable:
       '{count} прогон недоступен | {count} прогона недоступны | {count} прогонов недоступно',
+    gestures:
+      'Выделите интервал на обзоре. Потяните за края рамки, чтобы изменить интервал, или сдвиньте шкалу за линейку времени. Двойной щелчок вернёт весь период. В фокусе обзора W и S меняют масштаб, A и D сдвигают интервал.',
+    partial: 'Неполные данные',
+    omitted: 'Вызовов за пределами разрешения шкалы — {count}',
     extraTracks: 'Ещё {count} дорожка | Ещё {count} дорожки | Ещё {count} дорожек',
     agentTrack: 'Субагент {id}',
     sessionTrack: 'Сессия {client} {id}',

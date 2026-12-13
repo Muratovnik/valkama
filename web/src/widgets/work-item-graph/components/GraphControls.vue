@@ -51,7 +51,11 @@ const fitHint = computed(() => (floored.value ? t('graph.zoomFloor') : ''))
 </script>
 
 <template>
-  <div class="graph-controls">
+  <div
+    class="graph-controls"
+    role="group"
+    :aria-label="t('graph.zoom')"
+  >
     <ControlButton
       class="control-button"
       :disabled="atMax"
@@ -144,7 +148,7 @@ const fitHint = computed(() => (floored.value ? t('graph.zoomFloor') : ''))
   font: var(--font-chip);
 }
 
-/* A phone-wide field is about three hundred pixels: the four controls keep one
+/* A phone-wide field is about three hundred pixels: the three controls keep one
    row there by giving up some of the air round them, the glyph buttons a
    little width, and the labelled ones some of their inner air. */
 @container workspace (width <= 586px) {

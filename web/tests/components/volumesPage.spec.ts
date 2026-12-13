@@ -10,7 +10,9 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import type { OptionRow } from '@/shared/ui/choiceControls.ts'
+import FacetFilter from '@/shared/ui/FacetFilter.vue'
+import type { FacetSource } from '@/shared/ui/facetMenu.ts'
 
 import { goalRow, spentOf, volumesAnswer, volumesDouble } from '../support/volumesDouble.ts'
 import { figure, forgetShell, mountPage, PROJECT, SPACE } from './volumesPageHost.ts'
@@ -131,6 +133,7 @@ describe('the Volumes page’s goals', () => {
     const double = volumesDouble((query) =>
       volumesAnswer({
         filter: query.getAll('kind').length ? filtered : null,
+        outside: { byLabel: [{ label: 'ui', tasks: 1 }] },
         goals: [
           goalRow({
             reference: 'MAIN-10',
@@ -144,10 +147,10 @@ describe('the Volumes page’s goals', () => {
     await flushPromises()
     expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('2')
 
-    const [kind, label] = page.findAllComponents(ChoiceSelect)
-    kind.vm.$emit('update:modelValue', 'task')
+    const field = page.getComponent(FacetFilter)
+    field.vm.$emit('pick', 'kind:task', 'kind', '')
     await flushPromises()
-    label.vm.$emit('update:modelValue', 'ui')
+    field.vm.$emit('pick', 'label:ui', 'label', '')
     await flushPromises()
 
     const last = double.asked.at(-1)
@@ -160,27 +163,33 @@ describe('the Volumes page’s goals', () => {
   })
 
   it('offers the labels the read names, and keeps the one chosen', async () => {
-    const page = mountPage(
-      volumesDouble(() =>
-        volumesAnswer({
-          categories: { ready: 2 },
-          outside: {
-            byLabel: [
-              { label: 'ui', tasks: 1 },
-              { label: null, tasks: 1 },
-            ],
-          },
-        }),
-      ),
-      SPACE,
-      { state: { label: 'docs' } },
+    const double = volumesDouble(() =>
+      volumesAnswer({
+        categories: { ready: 2 },
+        outside: {
+          byLabel: [
+            { label: 'ui', tasks: 1 },
+            { label: null, tasks: 1 },
+          ],
+        },
+      }),
     )
+    const page = mountPage(double, SPACE, { state: { label: 'docs' } })
     await flushPromises()
 
-    const label = page.findAllComponents(ChoiceSelect)[1]
-    const { options } = label.props() as { options: { value: string }[] }
-    const offered = options.map((option) => option.value)
-    expect(offered).toEqual(['all', 'docs', 'ui'])
+    const field = page.getComponent(FacetFilter)
+    const { source } = field.props() as { source: FacetSource<OptionRow> }
+    const rows = source.values('label').rows
+    expect(rows.map((option) => [option.text, option.selected])).toEqual([
+      ['docs', true],
+      ['ui', false],
+    ])
+    field.vm.$emit('pick', 'label:ui', 'label', '')
+    await flushPromises()
+    expect(double.asked.at(-1)?.getAll('label')).toEqual(['docs', 'ui'])
+    field.vm.$emit('remove-last')
+    await flushPromises()
+    expect(double.asked.at(-1)?.getAll('label')).toEqual(['docs'])
   })
 })
 
@@ -202,7 +211,7 @@ describe('the Volumes page’s states', () => {
     await flushPromises()
     const active = '[data-number="active"] [data-part="figure"]'
     expect(page.get(active).text()).toBe('7')
-    page.findAllComponents(ChoiceSelect)[0].vm.$emit('update:modelValue', 'task')
+    page.getComponent(FacetFilter).vm.$emit('pick', 'kind:task', 'kind', '')
     await flushPromises()
     expect(page.find(active).exists()).toBe(false)
     fail = false
@@ -274,7 +283,8 @@ describe('the Volumes page’s states', () => {
     expect(page.findAll('tr[data-reference]')).toHaveLength(0)
     expect(page.get('tr[data-row="alpha"] [data-category="ready"]').text()).toBe('2')
     expect(page.get('tr[data-row="-"]').text()).toContain('No project')
-    expect(page.text()).toContain('3 tasks outside goals')
+    expect(page.get('.volumes-outside .volumes-heading-count').text()).toBe('3 tasks')
+    expect(page.get('.volumes-outside-summary').text()).toContain('Open now 3')
   })
 
   it('says a project’s goal that spent nothing spent nothing, neither «—» nor 0', async () => {

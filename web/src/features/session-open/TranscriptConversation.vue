@@ -7,18 +7,22 @@
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import TranscriptChildren from '@/features/session-open/TranscriptChildren.vue'
 import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
 import { useTranscriptHistory } from '@/features/session-open/useTranscriptHistory.ts'
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
+
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
 const { t } = useI18n()
 const feed = useTemplateRef<HTMLElement>('feed')
 const {
   entries,
+  live,
   state,
   verifiedOnly,
   prepending,
@@ -35,23 +39,28 @@ const {
 // Each mounted page keeps its own reading position while a child conversation is on top.
 const jumps = useTranscriptJumps(feed, entries, t)
 
-// A result can arrive before the reader has paged back to its tool call.
-const toolNames = computed(() => {
-  const names = new Map<string, string | undefined>()
+// Results and their calls can appear on different pages, out of order. An ambiguous id
+// cannot supply either a tool name or a status, even when two rows are adjacent.
+const pairs = computed(() => {
+  const calls = new Map<string, TranscriptEntry | null>()
+  const results = new Map<string, TranscriptEntry | null>()
   for (const row of entries.value) {
-    if (row.kind !== 'tool' || !row.pair_id) continue
-    names.set(row.pair_id, names.has(row.pair_id) ? undefined : row.name)
+    if (!row.pair_id || (row.kind !== 'tool' && row.kind !== 'result')) continue
+    const index = row.kind === 'tool' ? calls : results
+    index.set(row.pair_id, index.has(row.pair_id) ? null : row)
   }
-  return names
+  return { calls, results }
 })
-function resultTool(entry: TranscriptEntry) {
-  return entry.kind === 'result' && entry.pair_id ? toolNames.value.get(entry.pair_id) : undefined
+function partner(entry: TranscriptEntry) {
+  const id = entry.pair_id
+  if (!id) return null
+  const { calls, results } = pairs.value
+  if (entry.kind === 'tool' && calls.get(id) === entry) return results.get(id) ?? null
+  if (entry.kind === 'result' && results.get(id) === entry) return calls.get(id) ?? null
+  return null
 }
-// Only the call immediately above the result can stand in for its name.
-function followsCall(entry: TranscriptEntry, index: number) {
-  const previous = entries.value[index - 1]
-  return entry.kind === 'result' && previous?.kind === 'tool' && previous.pair_id === entry.pair_id
-}
+
+const activeSession = computed(() => state.value === 'ready' && live.value && !failed.value)
 
 defineExpose({ jumps })
 </script>
@@ -93,8 +102,8 @@ defineExpose({ jumps })
           tabindex="-1"
           :data-transcript-entry="entry.id"
           :entry="entry"
-          :tool-name="resultTool(entry)"
-          :follows-call="followsCall(entry, index)"
+          :partner="partner(entry)"
+          :previous="entries[index - 1]"
           :target="target"
           @child="(target, trigger) => emit('child', target, trigger)"
         />
@@ -106,10 +115,32 @@ defineExpose({ jumps })
       role="status"
       >{{ t('transcript.earlier') }}</small
     >
+    <TranscriptChildren
+      :entries="entries"
+      @child="(target, trigger) => emit('child', target, trigger)"
+    />
     <div
-      v-if="hasNewer || unread || skipped || failed || state === 'reset' || state === 'unavailable'"
+      v-if="
+        activeSession ||
+        hasNewer ||
+        unread ||
+        skipped ||
+        failed ||
+        state === 'reset' ||
+        state === 'unavailable'
+      "
       class="transcript-status"
     >
+      <span
+        v-if="activeSession && !hasNewer"
+        class="transcript-live"
+        role="status"
+      >
+        <VIcon
+          name="more"
+          :size="16"
+        />{{ t('transcript.active') }}
+      </span>
       <span
         v-if="failed && state === 'ready'"
         role="status"
@@ -147,7 +178,7 @@ defineExpose({ jumps })
 .transcript-conversation {
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
@@ -183,6 +214,12 @@ defineExpose({ jumps })
   background: var(--color-surface-sheet);
   border-radius: var(--radius-control);
   pointer-events: none;
+}
+
+.transcript-live {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
 }
 
 .transcript-status {

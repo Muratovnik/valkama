@@ -39,8 +39,8 @@ export type VolumesTarget =
 
 /** The page's filter of tasks, as the read was asked for it, and its period. */
 interface PageFilter extends PeriodView {
-  kind: TaskKind | null
-  label: string | null
+  kinds: TaskKind[]
+  labels: string[]
 }
 
 /** The categories that count what came to stand in them in the period, not what stands there now. */
@@ -52,16 +52,14 @@ export const CLOSED: readonly Category[] = ['completed', 'cancelled']
  * is no bound.
  */
 function workState(filter: PageFilter, category: Category) {
-  let kinds: TaskKind[] = []
-  if (filter.kind) kinds = [filter.kind]
-  else if (filter.label) kinds = [...TASK_KINDS]
+  const kinds = filter.kinds.length || !filter.labels.length ? filter.kinds : [...TASK_KINDS]
   const { period, from, to } = filter
   const work: WorkFilter = {
     text: '',
     category: [category],
     ...(CLOSED.includes(category) ? { closed: { period, from, to } } : {}),
     ...(kinds.length ? { kind: kinds } : {}),
-    ...(filter.label ? { labels: [filter.label] } : {}),
+    ...(filter.labels.length ? { labels: filter.labels } : {}),
   }
   return writeWorkFilter(undefined, work, Number.MAX_SAFE_INTEGER).state
 }

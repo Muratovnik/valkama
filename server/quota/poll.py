@@ -7,19 +7,20 @@ and stops when it is switched off, so a clean install never starts it.
 
 The sign-in. Claude Code keeps its login in `.credentials.json` in its home
 (`CLAUDE_CONFIG_DIR`, else `~/.claude`): `claudeAiOauth.accessToken`, and `expiresAt` in
-milliseconds. The file is read again for every request and the token is held only for
-that request: it goes into one `Authorization` header, to `api.anthropic.com` over HTTPS,
-and nowhere else -- not the store, the status file, a report line or an exception's text.
+milliseconds. The file is read again for every request. Only the current poll step may
+hold a token: the two reads must agree before it asks for usage. A token goes into one
+`Authorization` header, to `api.anthropic.com` over HTTPS, and nowhere else -- not the
+store, the status file, a report line or an exception's text.
 The poll never refreshes or rewrites a login; an expired one waits for Claude Code to
 refresh it. The Claude desktop app's own login is not read.
 
-Between requests a login is known by its file's modification time and size and the
-expiry it states, never by the token or anything made from it. That is enough to ask a
-new login's profile once and to leave a refused login alone until the file changes.
+Between poll steps a login is known by its file's metadata and the expiry it states,
+never by the token or anything made from it. A replaced file calls for a new profile
+even if the replacement has the same size, modification time and expiry.
 
 The profile gives the organization, which is what the usage rows and every other source
-key an account by, the account's UUID and the plan. It also names an e-mail address and a
-name; neither is read out of the answer, so neither can reach the store.
+key an account by, the account's UUID and the plan. Only the listener's current profile
+can supply a display address. It never enters the sample, status, report or store.
 
 The pace follows what the endpoint was seen to tolerate: a request a minute was answered
 for about twenty minutes before it refused with 429 and a `Retry-After` of zero, and
@@ -60,6 +61,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from .. import atomic_files
 from ..ops import skills
@@ -127,22 +129,49 @@ def _stamp(moment: dt.datetime | None) -> str | None:
     return None if moment is None else samples.instant(moment.isoformat())
 
 
+class _LoginIdentity(NamedTuple):
+    """What the poll can keep across steps, without retaining anything derived from a token."""
+
+    modified: int
+    size: int
+    expires: int | None
+    device: int | None = None
+    inode: int | None = None
+    changed: int | None = None
+
+
+def _identity(stat: os.stat_result, expires: int | None) -> _LoginIdentity:
+    # A replacement may preserve mtime. On Windows ctime can be creation time, so
+    # compare the file id as well. A display check needs only this same stat.
+    return _LoginIdentity(
+        stat.st_mtime_ns,
+        stat.st_size,
+        expires,
+        getattr(stat, "st_dev", None),
+        getattr(stat, "st_ino", None),
+        getattr(stat, "st_ctime_ns", None),
+    )
+
+
 class Login:
     """A Claude Code sign-in as its file holds it, for one request.
 
     The token is behind a property and out of `repr`, so printing a login, or a
     traceback's account of one, never shows it. `identity` is what the poll remembers
-    instead: the file's modification time and size, and the expiry it states.
+    instead: the file's metadata and the expiry it states.
     """
 
     __slots__ = ("_token", "expires_at", "identity")
 
     def __init__(
-        self, token: str, expires_at: dt.datetime | None, identity: tuple[int, int, int | None]
+        self,
+        token: str,
+        expires_at: dt.datetime | None,
+        identity: _LoginIdentity | tuple[int, int, int | None],
     ) -> None:
         self._token = token
         self.expires_at = expires_at
-        self.identity = identity
+        self.identity = _LoginIdentity(*identity)
 
     @property
     def token(self) -> str:
@@ -191,7 +220,7 @@ def read_login(path: Path | None = None) -> Login | None:
             expires_at = dt.datetime.fromtimestamp(expires / 1000, dt.UTC)
         except OverflowError, OSError, ValueError:
             expires = None
-    return Login(token, expires_at, (stat.st_mtime_ns, stat.st_size, expires))
+    return Login(token, expires_at, _identity(stat, expires))
 
 
 @dataclass(frozen=True)
@@ -289,6 +318,42 @@ def _json(body: bytes) -> object:
 
 def _id(value: object) -> str | None:
     return value if isinstance(value, str) and _ID.fullmatch(value) else None
+
+
+@dataclass(frozen=True, repr=False)
+class DisplayAccount:
+    """The current login's label, held only in memory, never a quota reading."""
+
+    profile: Profile
+    email: str
+    identity: _LoginIdentity
+
+    def current(self) -> bool:
+        """A sign-out or renewal hides the label even between two scheduled requests."""
+
+        expires = self.identity.expires
+        if expires is not None and expires <= _utc_now().timestamp() * 1000:
+            return False
+        try:
+            stat = credentials_path().stat()
+        except OSError:
+            return False
+        return self.identity == _identity(stat, expires)
+
+
+def _display_account(
+    profile: Profile, body: bytes, identity: _LoginIdentity
+) -> DisplayAccount | None:
+    if not profile.account_uuid:
+        return None
+    document = _json(body)
+    account = document.get("account") if isinstance(document, dict) else None
+    email = account.get("email") if isinstance(account, dict) else None
+    if not isinstance(email, str) or len(email) > 254 or not email.isprintable():
+        return None
+    if not re.fullmatch(r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+", email):
+        return None
+    return DisplayAccount(profile, email, identity)
 
 
 def parse_profile(body: bytes) -> Profile | None:
@@ -542,8 +607,9 @@ class Poller:
         self.asked_at: dt.datetime | None = None
         self.last_reading_at: dt.datetime | None = None
         self._profile: Profile | None = None
-        self._profile_of: tuple[int, int, int | None] | None = None
-        self._refused: tuple[int, int, int | None] | None = None
+        self.display: DisplayAccount | None = None
+        self._profile_of: _LoginIdentity | None = None
+        self._refused: _LoginIdentity | None = None
 
     def status(self) -> Status:
         return Status(
@@ -576,6 +642,8 @@ class Poller:
         """The sign-in to ask with now; None, with the state settled, when there is none."""
 
         login = self._read_login()
+        if login is None or login.expired(now) or login.identity != self._profile_of:
+            self._profile = self._profile_of = self.display = None
         if login is None:
             self._settle(NO_LOGIN, LOGIN_RECHECK)
         elif login.expired(now):
@@ -586,7 +654,7 @@ class Poller:
             return login
         return None
 
-    def _answered(self, fetched: Fetched, identity: tuple[int, int, int | None]) -> bool:
+    def _answered(self, fetched: Fetched, identity: _LoginIdentity) -> bool:
         """Whether a request came back with a body; otherwise the state it leaves is settled."""
 
         if fetched.status == 200 and fetched.body is not None:
@@ -594,7 +662,7 @@ class Poller:
         if fetched.status in (401, 403):
             # Signed out, or replaced by a newer sign-in: this one is not tried again.
             self._refused = identity
-            self._profile = self._profile_of = None
+            self._profile = self._profile_of = self.display = None
             self.failures = 0
             self._settle(REFUSED, LOGIN_RECHECK, fetched.status)
         elif fetched.status == 429:
@@ -626,7 +694,8 @@ class Poller:
         login = self._login(now)
         if login is None:
             return True
-        if self._profile is None or self._profile_of != login.identity:
+        profile = self._profile
+        if profile is None or self._profile_of != login.identity:
             identity = login.identity
             fetched = self._transport(PROFILE_PATH, login.token)
             if not self._answered(fetched, identity):
@@ -636,11 +705,17 @@ class Poller:
                 self._fail(FAILING, fetched, FAILURE_WAIT)
                 return True
             self._profile, self._profile_of = profile, identity
-            # The file is read again for the next request: a token serves one.
-            login = self._login(self._clock())
-            if login is None:
+            self.display = _display_account(profile, fetched.body or b"", identity)
+            # Compare the two reads here, while both logins are local to this step.
+            # A change in place may be invisible to a coarse filesystem clock.
+            next_login = self._login(self._clock())
+            if next_login is None:
                 return True
-        profile = self._profile
+            if next_login.identity != identity or next_login.token != login.token:
+                self._profile = self._profile_of = self.display = None
+                self.hold(LOGIN_RECHECK)
+                return True
+            login = next_login
         if self._covered(conn, profile.organization, now):
             self.next_at = (self.asked_at or now) + IDLE_INTERVAL
             return True
@@ -713,12 +788,23 @@ class Supervisor:
         )
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
+        self._display: DisplayAccount | None = None
         self._stop = threading.Event()
 
     @property
     def running(self) -> bool:
         thread = self._thread
         return thread is not None and thread.is_alive() and not self._stop.is_set()
+
+    def display_for(self, conn: sqlite3.Connection) -> DisplayAccount | None:
+        """Only the listener's own live database can use this ephemeral label."""
+
+        current = self._display
+        if current is None or not self.running or not current.current():
+            return None
+        databases = conn.execute("PRAGMA database_list")
+        main = next((row[2] for row in databases if row[1] == "main"), "")
+        return current if main and Path(main) == Path(self._path).absolute() else None
 
     def apply(self, on: bool) -> None:
         """Start the thread when `on` and none runs; stop it when not `on`."""
@@ -759,6 +845,7 @@ class Supervisor:
                     if not quota_settings.read(conn)["poll"]:
                         return
                     if poller.step(conn):
+                        self._display = poller.display
                         write_status(self._path, poller.status())
                     said = ""
                 except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
@@ -767,6 +854,7 @@ class Supervisor:
                     if text != said:
                         self._report(f"quota poll did not finish a pass: {text}")
                         said = text
+                    self._display = None
                     poller.hold(LOGIN_RECHECK)
                     if conn is not None:
                         conn.close()
@@ -775,6 +863,7 @@ class Supervisor:
                 if stop.wait(min(max(pause, 1.0), _LONGEST_PAUSE)):
                     return
         finally:
+            self._display = None
             if conn is not None:
                 conn.close()
             try:

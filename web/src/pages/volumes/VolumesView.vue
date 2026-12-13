@@ -40,6 +40,7 @@ import VolumesGoals from '@/pages/volumes/components/VolumesGoals.vue'
 import VolumesNumbers from '@/pages/volumes/components/VolumesNumbers.vue'
 import VolumesOutside from '@/pages/volumes/components/VolumesOutside.vue'
 import VolumesOwnStore from '@/pages/volumes/components/VolumesOwnStore.vue'
+import { useVolumesFilter } from '@/pages/volumes/composables/useVolumesFilter.ts'
 import { useVolumesRead } from '@/pages/volumes/composables/useVolumesRead.ts'
 import type { VolumesTarget } from '@/pages/volumes/utils/volumesTargets.ts'
 import { readView, writeView } from '@/pages/volumes/utils/volumesView.ts'
@@ -49,11 +50,11 @@ import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { TASK_KINDS } from '@/shared/api/volumesReadApi.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 import { customDays, localDay, periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
 import type { Period } from '@/shared/lib/periodDays.ts'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import FacetFilter from '@/shared/ui/FacetFilter.vue'
+import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -115,21 +116,6 @@ function choosePeriod(period: Period) {
   change(period === 'custom' ? { period, ...customDays(new Date()) } : { period })
 }
 
-const ALL = 'all'
-const kinds = computed(() => [
-  { value: ALL, label: t('volumes.filter.allKinds') },
-  ...TASK_KINDS.map((value) => ({ value, label: t(`workItem.kind.${value}`) })),
-])
-function chooseKind(value: string) {
-  change({ kind: TASK_KINDS.find((kind) => kind === value) ?? null })
-}
-
-/** The page's filter of tasks, which its read and the questions window it opens both take. */
-const tasks = computed(() => ({
-  kinds: view.value.kind ? [view.value.kind] : [],
-  labels: view.value.label ? [view.value.label] : [],
-}))
-
 /** What the line gives up while it has no room for all it holds. */
 const ORDER = ['words', 'gaps', 'span'] as const
 
@@ -140,7 +126,8 @@ const read = useVolumesRead({
     if (!days) return null
     return {
       ...days,
-      ...tasks.value,
+      kinds: view.value.kinds,
+      labels: view.value.labels,
       project: project.value,
       space: space.value,
     }
@@ -163,25 +150,16 @@ const section = computed<Section | 'all'>({
 })
 const showsSection = (value: Section) => section.value === 'all' || section.value === value
 
-/** The labels the read names, and the one chosen, which the read may no longer name. */
-const labels = computed(() => {
-  const named = new Set<string>()
-  for (const row of shown.value?.outside.by_label ?? []) if (row.label) named.add(row.label)
-  for (const row of shown.value?.estimates.rows ?? []) if (row.label) named.add(row.label)
-  if (view.value.label) named.add(view.value.label)
-  return [
-    { value: ALL, label: t('volumes.filter.allLabels') },
-    ...[...named]
-      .sort((left, right) => left.localeCompare(right))
-      .map((value) => ({
-        value,
-        label: value,
-      })),
-  ]
+const filter = useVolumesFilter({
+  change,
+  view: () => view.value,
+  shown: () => shown.value,
+  scope: () => JSON.stringify(props.scope),
 })
-function chooseLabel(value: string) {
-  change({ label: value === ALL ? null : value })
-}
+const { tasks, chips, field, row, text, refused } = filter
+const filtered = computed(() => chips.value.length > 0)
+const focusChips = () => row.value?.focusLast()
+const focusField = () => field.value?.takeFocus()
 
 /** Whether the commits on no card are shown, and whether their list could not be read. */
 const commitsOpen = ref(false)
@@ -240,7 +218,9 @@ function refresh() {
     <PeriodBar
       class="volumes-bar"
       :from="view.from"
-      :line-room="52"
+      :line-room="40"
+      :under="filtered"
+      :refused="refused"
       :order="ORDER"
       :period="view.period"
       :periods="periods"
@@ -250,24 +230,42 @@ function refresh() {
       @days="(next) => change(next)"
       @period="choosePeriod"
     >
-      <div class="volumes-filters">
-        <ChoiceSelect
-          class="volumes-filter"
-          size="compact"
-          :label="t('volumes.filter.kind')"
-          :model-value="view.kind ?? ALL"
-          :options="kinds"
-          @update:model-value="chooseKind"
-        />
-        <ChoiceSelect
-          class="volumes-filter"
-          size="compact"
-          :label="t('volumes.filter.label')"
-          :model-value="view.label ?? ALL"
-          :options="labels"
-          @update:model-value="chooseLabel"
-        />
-      </div>
+      <FacetFilter
+        ref="field"
+        v-model:text="text"
+        class="volumes-filter"
+        :chips="chips.length"
+        :clear-label="t('workItem.filter.clearText')"
+        :label="t('volumes.filter.field')"
+        :menu-label="t('workItem.filter.menuLabel')"
+        :placeholder="t('volumes.filter.placeholder')"
+        :short-placeholder="t('workItem.filter.placeholderShort')"
+        :source="filter.source"
+        :words="filter.words.value"
+        @chips="focusChips"
+        @pick="filter.pick"
+        @remove-last="filter.takeOutLast"
+      />
+      <template #under>
+        <div
+          v-if="chips.length"
+          class="volumes-chips"
+        >
+          <FacetFilterChips
+            ref="row"
+            :chips="chips"
+            :label="t('workItem.filter.tokens')"
+            @leave="focusField"
+            @remove="filter.pick"
+          />
+          <VButton
+            size="compact"
+            variant="ghost"
+            @click="filter.clear"
+            >{{ t('workItem.filter.reset') }}</VButton
+          >
+        </div>
+      </template>
       <template #end>
         <VButton
           v-tooltip.name="t('volumes.refresh')"
@@ -405,23 +403,31 @@ function refresh() {
   transition: opacity var(--duration-quick) var(--ease-out);
 }
 
-/* The kind and the label side by side, each as wide as its row leaves it. */
-.volumes-filters {
-  display: flex;
-  flex: 0 1 auto;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
 .volumes-filter {
-  flex: 0 1 auto;
+  --size-facet-filter-menu-width: min(24rem, 100%);
+
   min-width: 0;
 }
 
-/* A phone: the filters stand under the periods, as wide as their row leaves them. */
+.volumes-chips {
+  --filter-chip-shrink: 1;
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-inline-size: 0;
+  max-block-size: 20dvh;
+  overflow-y: auto;
+}
+
 @container (width <= 30rem) {
-  .volumes-filters {
+  .volumes-filter {
     grid-area: 2 / 1 / 3 / 4;
+  }
+
+  .volumes-chips {
+    grid-area: 3 / 1 / 4 / -1;
   }
 
   .volumes-refresh {

@@ -1,27 +1,21 @@
 <script setup lang="ts">
 /**
- * What stops an item, at the top of Overview, before anything else on it: each open blocker as
- * «Ждёт MAIN-12» and its title, and work put off as «Отложено до 20 ноября», «Отложено до
- * 3 новых комментариев», both with «что наступит раньше», or «Отложено до закрытия MAIN-12», with
- * why it waits. A closed item is neither blocked nor waiting
- * (`openBlockers`), and the record names a put-off only while the item stands put off.
+ * Open blockers on Overview. A deferred state carries its own explanation beside its
+ * state control, even on tabs that do not show Overview.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
-import { putOffWords } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
-import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ item: WorkItem }>()
 
 const { t } = useI18n()
-const day = usePutOffDay()
 
 const blockers = computed(() => openBlockers(props.item))
 /** A blocker as the facet registry words a wait: «Ждёт MAIN-12», then what it is. */
@@ -29,46 +23,13 @@ const blockerTone = semanticStatePresentation({
   dimension: 'work-item-readiness',
   state: 'blocked',
 }).tone
-
-/**
- * Until when it is put off, as the owner reads a day, the count of new comments or both, or the
- * card whose close it waits on.
- */
-const deferral = computed(() => {
-  const put = props.item.deferred
-  if (!put || props.item.state?.category !== 'deferred') return null
-  const until = putOffWords(
-    { comments: put.until_comments, item: put.until_item, until: put.until },
-    t,
-    day,
-  )
-  const line = `${t('workItem.closeActions.deferred.label')} ${until}`
-  return put.reason ? `${line} — ${put.reason}` : line
-})
 </script>
 
 <template>
   <ul
-    v-if="blockers.length || deferral"
+    v-if="blockers.length"
     class="blockers"
   >
-    <li
-      v-if="deferral"
-      class="blocker"
-      data-hindrance="deferred"
-    >
-      <VIcon
-        class="blocker-glyph"
-        name="pause"
-        :size="14"
-        :stroke-width="2"
-      />
-      <RichText
-        class="blocker-text"
-        :source="deferral"
-        inline
-      />
-    </li>
     <li
       v-for="link in blockers"
       :key="link.reference"

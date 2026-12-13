@@ -221,6 +221,7 @@ export function useTranscriptHistory(
   })
   return {
     entries,
+    live,
     state,
     verifiedOnly,
     prepending,

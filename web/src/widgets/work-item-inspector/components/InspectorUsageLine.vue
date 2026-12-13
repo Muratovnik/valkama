@@ -100,19 +100,18 @@ const explanation = computed(() => {
 .usage-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-half) var(--space-3);
+  gap: var(--space-2) var(--space-3);
   align-items: baseline;
   font: var(--font-detail);
 }
 
-/* A line of text and not a control: it gives back the height a button is given, and takes only
-   the ink under the pointer. */
+/* Keep the hover fill inside the line, including when its figures wrap. */
 .usage-line {
   display: flex;
   align-items: center;
   max-width: 100%;
   min-block-size: var(--size-control-inline);
-  padding: 0;
+  padding: var(--space-1) var(--space-fill-inset);
   border: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
@@ -123,6 +122,7 @@ const explanation = computed(() => {
 
   &:hover {
     color: var(--color-text);
+    background: var(--color-surface-hover);
   }
 
   &:focus-visible {

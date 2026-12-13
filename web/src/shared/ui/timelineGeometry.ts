@@ -159,6 +159,7 @@ export interface TimelineTrack {
   name: string
   parentId: string | null
   segments: readonly TimelineSegment[]
+  session?: string
 }
 
 /** A row of a card's strip over its tracks. */

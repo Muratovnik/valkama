@@ -40,7 +40,7 @@ const href = computed(() =>
 .mcp-usage-note {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-2) var(--space-3);
   align-items: baseline;
   min-width: 0;
   color: var(--color-text-muted);

@@ -72,12 +72,8 @@ const controls = computed(() => (open.value ? bodyId : undefined))
   min-width: 0;
 }
 
-/* Its chevron stands on the section's edge, as a heading's first letter does: the margin takes
-   back the inset the toggle's fill keeps under the pointer, and the glyph is drawn from its
-   square's edge. */
 .chain-details-toggle {
   justify-self: start;
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 
 .chain-details-body {

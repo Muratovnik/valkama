@@ -221,18 +221,31 @@ function press(number: VolumesNumber) {
    in a frame of their own they did on a phone, and opening the commits' list under them scrolled
    the frame to the pressed number, moving every other one. */
 .volumes-numbers {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(10, minmax(min-content, 1fr));
+  grid-auto-rows: 1fr;
   gap: var(--space-2);
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
+@container volumes-panel (width < 60rem) {
+  .volumes-numbers {
+    grid-template-columns: repeat(5, minmax(min-content, 1fr));
+  }
+}
+
+@container volumes-panel (width < 38rem) {
+  .volumes-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .volumes-number-place {
   display: flex;
-  flex: 1 1 0;
-  min-width: min-content;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* A number: its figure over its name over its age, the figure in the ink of the figures. The

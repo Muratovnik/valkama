@@ -23,6 +23,7 @@ import QuotaWindowSpend from '@/pages/analytics/components/QuotaWindowSpend.vue'
 import type { QuotaRead } from '@/pages/analytics/composables/useQuotaRead.ts'
 import { useQuotaWords } from '@/pages/analytics/composables/useQuotaWords.ts'
 import { accountKey, answerMoment, windowKey } from '@/pages/analytics/utils/quotaFigures.ts'
+import { chartOptions } from '@/pages/analytics/utils/splitView.ts'
 
 import { isShareWindow } from '@/shared/api/analyticsApi.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -68,9 +69,7 @@ watch(title, (named) => emit('named', named), { immediate: true })
 type Shown = 'chart' | 'table'
 const chosen = ref<Shown | null>(null)
 const shown = computed<Shown>(() => chosen.value ?? 'chart')
-const options = computed(() =>
-  (['chart', 'table'] as const).map((value) => ({ value, label: t(`analytics.shown.${value}`) })),
-)
+const options = computed(() => chartOptions(['chart', 'table'], t))
 function choose(value: Shown) {
   chosen.value = value
 }

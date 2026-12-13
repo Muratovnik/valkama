@@ -92,6 +92,7 @@ const tracks = computed<TimelineTrack[]>(() => {
   if (!timeline) return []
   return timeline.tracks.map((track) => ({
     id: track.id,
+    session: track.agent_id ? undefined : track.session_id,
     name: track.agent_id
       ? t('analytics.timeline.agentTrack', { id: track.agent_id.slice(0, 8) })
       : t('analytics.timeline.sessionTrack', {
@@ -179,6 +180,18 @@ const counted = computed(() =>
     : null,
 )
 const extra = computed(() => data.value?.more_tracks.count ?? 0)
+const omitted = computed(
+  () => data.value?.tracks.reduce((sum, track) => sum + track.calls_outside_resolution, 0) ?? 0,
+)
+const coverage = computed(() =>
+  [
+    unavailable.value
+      ? t('analytics.timeline.unavailable', { count: unavailable.value }, unavailable.value)
+      : '',
+    extra.value ? t('analytics.timeline.extraTracks', { count: extra.value }, extra.value) : '',
+    omitted.value ? t('analytics.timeline.omitted', { count: omitted.value }) : '',
+  ].filter(Boolean),
+)
 const open = (reference: string) =>
   resolveReference({ kind: 'work-item', value: reference })?.open()
 </script>
@@ -187,9 +200,15 @@ const open = (reference: string) =>
   <PanelLevel
     level="section"
     :title="heading"
+    :about="[t('analytics.timeline.gestures'), ...coverage]"
   >
     <template #beside>
       <SectionScope />
+      <span
+        v-if="coverage.length"
+        class="timeline-coverage"
+        >{{ t('analytics.timeline.partial') }}</span
+      >
     </template>
     <div
       ref="frame"
@@ -241,18 +260,6 @@ const open = (reference: string) =>
         data-part="timeline-moment"
       >
         {{ t('analytics.waits.moment', { time: d(chosenMoment, 'clock') }) }}
-      </p>
-      <p
-        v-if="unavailable"
-        class="timeline-coverage"
-      >
-        {{ t('analytics.timeline.unavailable', { count: unavailable }, unavailable) }}
-      </p>
-      <p
-        v-if="extra"
-        class="timeline-coverage"
-      >
-        {{ t('analytics.timeline.extraTracks', { count: extra }, extra) }}
       </p>
     </div>
   </PanelLevel>

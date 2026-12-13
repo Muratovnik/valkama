@@ -341,6 +341,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                 <WorkItemTiming
                   v-if="entry.row.timing && props.sort.key === 'waiting'"
                   :timing="entry.row.timing"
+                  waiting
                 />
                 <component :is="spendLine(entry.row)" />
               </td>

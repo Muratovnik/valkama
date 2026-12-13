@@ -395,10 +395,4 @@ defineExpose({ revealQuestion })
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
-
-/* Bringing back what the view hides is reading: bare, its words one gap after the count,
-   the margin taking back the inset its fill keeps under the pointer. */
-.thread-hidden-show {
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
-}
 </style>

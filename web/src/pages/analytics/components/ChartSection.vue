@@ -27,6 +27,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
+import { chartOptions } from '@/pages/analytics/utils/splitView.ts'
 import type { SplitView } from '@/pages/analytics/utils/splitView.ts'
 
 import FieldError from '@/shared/ui/FieldError.vue'
@@ -73,9 +74,7 @@ const chosen = ref<Shown | null>(null)
 const shown = computed<Shown>(() => {
   return chosen.value && offered.value.includes(chosen.value) ? chosen.value : opening.value
 })
-const options = computed(() =>
-  offered.value.map((value) => ({ value, label: t(`analytics.shown.${value}`) })),
-)
+const options = computed(() => chartOptions(offered.value, t))
 function choose(value: Shown) {
   chosen.value = value
 }

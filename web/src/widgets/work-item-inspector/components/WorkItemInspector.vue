@@ -421,6 +421,7 @@ defineExpose({ close, openFrom })
         v-if="timing"
         class="inspector-timing"
         :timing="timing"
+        details
       />
       <InspectorTriageDecision
         v-if="writable && triageQueue"

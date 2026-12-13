@@ -3,6 +3,7 @@
  * The questions waiting for an answer, every space's or one scope's (`scope`), with a document
  * opened from one standing beside them.
  */
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import DocumentViewer from '@/widgets/document-viewer/components/DocumentViewer.vue'
@@ -27,6 +28,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const resultLabel = ref('')
 const documentBeside = useDocumentPane('hub', () => t('requests.title'))
 </script>
 
@@ -34,6 +36,7 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
   <InputRequestsHub
     :open="open"
     :scope="scope"
+    :results-label="resultLabel"
     :pane="documentBeside.pane"
     @all="emit('all')"
     @close="emit('close')"
@@ -52,6 +55,7 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
       <TurnResults
         v-if="open"
         :scope="scope ?? null"
+        @summary="resultLabel = $event"
       />
     </template>
     <template #pane>

@@ -2,6 +2,7 @@
 import { strictObject, z } from '@/shared/api/contract.ts'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { eventSchema } from '@/shared/api/planningEventActions.ts'
+import { readRefusal } from '@/shared/api/planningRefusal.ts'
 import { planningTargetRoute, planningTargetSchema } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
@@ -36,8 +37,15 @@ export async function fetchTurnResults(scope: QuestionScope | null, signal: Abor
   const { payload, response } = await readJsonResponse(`/api/planning/turn-results?${query}`, {
     signal,
   })
-  if (!response.ok) throw new Error('Could not read turn results')
-  return list.parse(payload)
+  if (!response.ok)
+    throw Object.assign(new Error('Could not read turn results'), {
+      code: readRefusal(payload)?.error.code ?? 'request_failed',
+      status: response.status,
+    })
+  const parsed = list.safeParse(payload)
+  if (!parsed.success)
+    throw Object.assign(new Error('Invalid turn result page'), { code: 'contract_invalid' })
+  return parsed.data
 }
 
 export async function recordOpenedResult(row: TurnResult) {

@@ -10,6 +10,7 @@ import { sessionStart } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 const props = withDefaults(defineProps<{ target: TranscriptTarget; active?: boolean }>(), {
@@ -78,6 +79,7 @@ async function back(index: number) {
         v-if="trail.length === 1"
         name="actions"
       />
+      <SessionCopy :session="selected.session_id" />
       <VMenu
         v-if="jumps.length"
         icon="format-list"

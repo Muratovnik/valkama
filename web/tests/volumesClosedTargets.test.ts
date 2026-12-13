@@ -42,7 +42,11 @@ describe('Done and Cancelled on the Volumes page', () => {
     const listed: Record<string, string[]> = {}
     for (const [label, volumes] of reads) {
       for (const category of ['completed', 'cancelled'] as const) {
-        const target = categoryTarget(SCOPE, category, { ...DAYS, kind: null, label })
+        const target = categoryTarget(SCOPE, category, {
+          ...DAYS,
+          kinds: [],
+          labels: label ? [label] : [],
+        })
         if (target.kind !== 'list') throw new Error(`${category} opens ${target.kind}`)
         expect(target.route.state?.view).toBe('list')
         const filter = readWorkFilter(target.route.state)

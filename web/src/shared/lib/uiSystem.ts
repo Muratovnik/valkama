@@ -9,6 +9,7 @@ export type ClosedStateDimension =
   | 'project-binding'
   | 'session-feed-result'
   | 'session-sign'
+  | 'transcript-result'
   | 'work-item-chain-group'
   | 'work-item-facet'
   | 'work-item-node-marker'
@@ -174,6 +175,13 @@ export const STATE_PRESENTATION = {
     recent: { tone: 'neutral', emphasis: 'quiet' },
     ended: { tone: 'neutral', emphasis: 'quiet' },
   },
+  // A loaded result can lack an outcome. An absent or ambiguous match is not a failure.
+  'transcript-result': {
+    ok: { tone: 'success', emphasis: 'quiet' },
+    error: { tone: 'danger', emphasis: 'strong' },
+    received: { tone: 'info', emphasis: 'quiet' },
+    unknown: { tone: 'neutral', emphasis: 'quiet' },
+  },
   'session-feed-result': {
     normal: { tone: 'neutral', emphasis: 'quiet' },
     failed: { tone: 'danger', emphasis: 'strong' },
@@ -264,6 +272,7 @@ type ConnectionLifecycleState = keyof (typeof STATE_PRESENTATION)['connection-li
 type PlatformUiState = keyof (typeof STATE_PRESENTATION)['platform-ui-state']
 type ProjectBindingState = keyof (typeof STATE_PRESENTATION)['project-binding']
 type SessionFeedResultState = keyof (typeof STATE_PRESENTATION)['session-feed-result']
+type TranscriptResultState = keyof (typeof STATE_PRESENTATION)['transcript-result']
 type SessionSignState = keyof (typeof STATE_PRESENTATION)['session-sign']
 type WorkItemChainGroupState = keyof (typeof STATE_PRESENTATION)['work-item-chain-group']
 type WorkItemFacetState = keyof (typeof STATE_PRESENTATION)['work-item-facet']
@@ -284,6 +293,7 @@ export type SemanticStatePair =
   | { dimension: 'project-binding'; state: ProjectBindingState }
   | { dimension: 'session-feed-result'; state: SessionFeedResultState }
   | { dimension: 'session-sign'; state: SessionSignState }
+  | { dimension: 'transcript-result'; state: TranscriptResultState }
   | { dimension: 'work-item-chain-group'; state: WorkItemChainGroupState }
   | { dimension: 'work-item-facet'; state: WorkItemFacetState }
   | { dimension: 'work-item-node-marker'; state: WorkItemNodeMarkerState }
@@ -299,6 +309,7 @@ const CLOSED_STATE_DIMENSIONS = {
   'project-binding': true,
   'session-feed-result': true,
   'session-sign': true,
+  'transcript-result': true,
   'work-item-chain-group': true,
   'work-item-facet': true,
   'work-item-node-marker': true,

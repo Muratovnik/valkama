@@ -23,6 +23,25 @@ import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 /** The two drawings of one whole's split. */
 export type SplitView = 'ring' | 'bars'
 
+const VIEW_ICONS = {
+  bars: 'chart-bars',
+  chart: 'chart-no-axes-combined',
+  ring: 'chart-pie',
+  table: 'table',
+} as const
+
+/** The same drawing has the same icon and spoken name, in a section or in a detail drawer. */
+export function chartOptions<T extends keyof typeof VIEW_ICONS>(
+  views: readonly T[],
+  t: (key: string) => string,
+) {
+  return views.map((value) => ({
+    value,
+    label: t(`analytics.shown.${value}`),
+    icon: VIEW_ICONS[value],
+  }))
+}
+
 /** The dimensions whose values are named by free text, which are drawn as a list only. */
 export const FREE_TEXT_DIMENSIONS: ReadonlySet<UsageDimension> = new Set(['work_item', 'executor'])
 

@@ -162,6 +162,7 @@ const stageWords = computed(() =>
     ? t('workItem.grouped.stage', { reference: props.stage.reference, title: props.stage.title })
     : '',
 )
+const timingId = `${id}-timing`
 const factsId = `${id}-facts`
 /**
  * The title is the target's name; the priority and the kind, what stops the
@@ -173,6 +174,7 @@ const describedBy = computed(() => {
     leadId.value ?? '',
     props.stage ? stageId : '',
     exceptions.value ? exceptionsId : '',
+    props.item.timing ? timingId : '',
     factRun.value.length ? factsId : '',
     props.hintId ?? '',
   ].filter(Boolean)
@@ -246,6 +248,7 @@ const describedBy = computed(() => {
     />
     <WorkItemTiming
       v-if="item.timing"
+      :id="timingId"
       :timing="item.timing"
     />
     <component

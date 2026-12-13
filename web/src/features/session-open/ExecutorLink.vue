@@ -9,7 +9,8 @@ import { computed } from 'vue'
 import OpenAction from '@/features/session-open/OpenAction.vue'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = withDefaults(
@@ -25,6 +26,7 @@ const props = withDefaults(
 )
 
 const name = computed(() => holderName(props.holder))
+const visible = computed(() => sessionStart(actorSession(props.holder)))
 /** The holder as it was written, where the line shortens it; nothing where it says it all. */
 const whole = computed(() => (props.holder === name.value ? undefined : props.holder))
 /** The holder as it was written, which the line shortens, and what they are to the item. */
@@ -45,8 +47,12 @@ const lines = computed(() => [props.holder, props.detail].filter(Boolean).join('
     v-else
     v-tooltip.detail="whole"
     class="executor-link-name"
-    >{{ name }}</span
-  >
+    >{{ name
+    }}<SessionCopy
+      v-if="visible"
+      :session="visible"
+      visible-only
+  /></span>
 </template>
 
 <style scoped>

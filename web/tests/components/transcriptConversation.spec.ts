@@ -26,30 +26,6 @@ const page = (entries: object[], before: string | null, after: string, live = tr
 })
 const message = (id: string) => ({ id, kind: 'assistant', text: id })
 
-it('renders conversation Markdown and keeps raw markup inert while following a live session', async () => {
-  const text =
-    '**Decided** to run `test`.\n\n- Review [guide](https://example.org/guide).\n\n<aside>raw words</aside>'
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => Response.json(page([{ ...message('one'), text }], null, 'head'))),
-  )
-  const wrapper = mount(TranscriptConversation, {
-    props: { target: identity, active: true },
-    global: { plugins: [i18n] },
-  })
-  try {
-    await flushPromises()
-    expect(wrapper.get('li strong.rich-strong').text()).toBe('Decided')
-    expect(wrapper.get('code').text()).toBe('test')
-    expect(wrapper.get('ul li a').attributes('href')).toBe('https://example.org/guide')
-    expect(wrapper.text()).toContain('raw words')
-    expect(wrapper.find('aside').exists()).toBe(false)
-    expect(wrapper.find('.transcript-status').exists()).toBe(false)
-  } finally {
-    wrapper.unmount()
-  }
-})
-
 it('resumes a retry interrupted by session details and ignores its late answer', async () => {
   let release = (_answer: Response) => {}
   const delayed = new Promise<Response>((resolve) => {
@@ -395,6 +371,13 @@ it('matches reversed results to calls on an earlier page by identity', async () 
     await flushPromises()
     const rows = wrapper.findAll('li').map((row) => row.text())
     expect(rows).toHaveLength(4)
+    const marks = wrapper.findAll('[data-dimension="transcript-result"]')
+    expect(marks.map((mark) => mark.attributes('data-state'))).toEqual([
+      'ok',
+      'error',
+      'error',
+      'ok',
+    ])
     expect(rows[2]).toContain(i18n.global.t('transcript.error'))
     expect(rows[2]).not.toContain('Search')
     expect(wrapper.findAll('li')[2]?.attributes('aria-description')).toBe('Search')

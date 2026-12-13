@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * One small chart of the span per value, all on one scale whose top is said once over them, so
+ * One small chart of the span per value, all on one scale whose top is read once by assistive technology, so
  * a short column means less in every chart alike: each a name on one line (cut with an ellipsis,
  * a name of two parts in its first part, `PairName`; whole in its hint), its figure for the whole
  * span, and a column per period. The categories come first, in the order given, then the folded
@@ -177,7 +177,7 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
       compact
     />
     <template v-else>
-      <p class="multiples-scale">{{ words.scale }} {{ top }}</p>
+      <p class="multiples-scale visually-hidden">{{ words.scale }} {{ top }}</p>
       <ul class="multiples-grid">
         <li
           v-for="one in placed.shared"
@@ -269,13 +269,6 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
   gap: var(--space-3);
   min-width: 0;
   margin: 0;
-}
-
-.multiples-scale {
-  margin: 0;
-  color: var(--color-text-tertiary);
-  font: var(--font-detail);
-  font-variant-numeric: tabular-nums;
 }
 
 /* As many charts to a row as keep each one wide enough for a name and its days. */

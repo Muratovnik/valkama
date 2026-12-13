@@ -393,7 +393,7 @@ const breakdownTitle = computed(() =>
 .work-usage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-  gap: var(--space-heading-content) var(--space-3);
+  gap: var(--space-4) var(--space-3);
   min-width: 0;
 }
 
@@ -413,7 +413,7 @@ const breakdownTitle = computed(() =>
 .work-usage-totals {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-2) var(--space-4);
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
@@ -487,6 +487,7 @@ const breakdownTitle = computed(() =>
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
+  row-gap: var(--space-1);
   align-items: baseline;
   min-width: 0;
 }

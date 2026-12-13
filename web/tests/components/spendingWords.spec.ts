@@ -207,6 +207,78 @@ const seat = (tail: string, weekly_reset: string | null, shared = false) => ({
 })
 const UUID = 'a1a1a1a1-2222-4333-8444-555566667777'
 
+describe('efforts and environments in charts, table labels and filters', () => {
+  const efforts = [
+    'none',
+    'minimal',
+    'low',
+    'medium',
+    'high',
+    'xhigh',
+    'max',
+    'persistent',
+    'ultracode',
+    'new-level',
+  ]
+  for (const [locale, expected] of [
+    [
+      'en',
+      [
+        'none',
+        'minimal',
+        'low',
+        'medium',
+        'high',
+        'very high',
+        'maximum',
+        'persistent',
+        'UltraCode',
+        'new-level',
+      ],
+    ],
+    [
+      'ru',
+      [
+        'нет',
+        'минимальное',
+        'низкое',
+        'среднее',
+        'высокое',
+        'очень высокое',
+        'максимальное',
+        'постоянное',
+        'UltraCode',
+        'new-level',
+      ],
+    ],
+  ] as const)
+    it(`names every known effort once, keeping unknown ids in ${locale}`, () => {
+      const words = wordsIn(locale)
+      expect(efforts.map((id) => words.valueLabel('effort', { id, unknown: false }))).toEqual(
+        expected,
+      )
+      expect(efforts.map((id) => words.idLabel('effort', id))).toEqual(expected)
+    })
+
+  it('only names a desktop client or a specific editor with evidence', () => {
+    const words = wordsIn('ru')
+    expect(words.idLabel('environment', 'app')).toBe('Настольное приложение')
+    expect(words.idLabel('environment', 'ide@wsl:Ubuntu')).toBe('Редактор · WSL · Ubuntu')
+    expect(words.idLabel('environment', 'remote')).toBe('remote')
+    expect(words.valueLabel('environment', { id: 'app', family: 'codex', unknown: false })).toBe(
+      'Codex Desktop',
+    )
+    const editor = { ...session(null), opened_in: 'ide' }
+    expect(words.valueLabel('executor', editor)).toBe('Claude Code · Редактор · 1a2b3c4d')
+    expect(words.valueLabel('executor', { ...editor, opened_host: 'vscode' })).toBe(
+      'Claude Code · VS Code · 1a2b3c4d',
+    )
+    expect(
+      words.valueDetail('executor', { ...editor, opened_host: 'cursor', title: 'Review' }),
+    ).toBe('Claude Code · Cursor · 1a2b3c4d')
+  })
+})
+
 describe('the name of an executor and an account', () => {
   afterEach(() => localStorage.clear())
 

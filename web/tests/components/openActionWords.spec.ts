@@ -92,6 +92,27 @@ describe('a button’s hint', () => {
     })
   })
 
+  it('only names Codex once when the app is itself the destination', () => {
+    const view = {
+      ...inEditor,
+      place: 'codex-app',
+      text: 'Codex',
+      where: 'in Codex',
+      state: 'running',
+    }
+    expect(openTip(t, view, { client: 'codex' })).toEqual({ text: 'Open in Codex', note: '' })
+    expect(openTip(t, { ...view, setting: true }, { client: 'codex' }).note).toBe('by your setting')
+    i18n.global.locale.value = 'ru'
+    try {
+      expect(openTip(t, { ...view, where: 'в Codex' }, { client: 'codex' })).toEqual({
+        text: 'Открыть в Codex',
+        note: '',
+      })
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
+  })
+
   it('is the signs’ line alone on a button that says its action', () => {
     const plain = { ...inEditor, place: '', text: '', where: '', setting: true }
     expect(openTip(t, plain, { action: 'Resume', client: 'claude' })).toEqual({

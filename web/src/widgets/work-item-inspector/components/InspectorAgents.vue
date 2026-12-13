@@ -44,6 +44,7 @@ import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import RichText from '@/shared/ui/RichText.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{ agents: readonly WorkItemAgent[] }>()
@@ -192,6 +193,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
           class="agent-group-id agent-id"
           >{{ group.shortSession }}</span
         >
+        <SessionCopy :session="group.session" />
       </div>
       <AgentSessionUsage
         :session="sessionOf(group)"
@@ -352,7 +354,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 .agent-group {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-heading-content);
+  gap: var(--space-4);
   min-width: 0;
 
   &.has-usage {
@@ -368,7 +370,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 .agent-group-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-2);
   align-items: center;
   min-width: 0;
 }
@@ -393,7 +395,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 .agent-list {
   display: grid;
   grid-template-columns: subgrid;
-  row-gap: var(--space-4);
+  row-gap: var(--space-5);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -405,7 +407,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: var(--space-1);
+  row-gap: var(--space-2);
   align-items: baseline;
   min-width: 0;
 
@@ -417,8 +419,8 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 .agent-name {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: baseline;
+  gap: var(--space-2);
+  align-items: center;
   color: var(--color-text);
   font: var(--font-field-label);
   overflow-wrap: anywhere;
@@ -450,6 +452,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 .agent-times {
   display: flex;
   flex-wrap: wrap;
+  row-gap: var(--space-1);
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
@@ -459,6 +462,7 @@ const hasUsage = (group: Group) => group.spends || sessionOf(group) !== null
 .agent-source {
   display: flex;
   flex-wrap: wrap;
+  row-gap: var(--space-1);
   margin: 0;
   color: var(--color-text-tertiary);
   font: var(--font-detail);

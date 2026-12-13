@@ -28,14 +28,7 @@
  * What a reader of the page selects it by: the account is `data-account`, its name; the parts of
  * its head are `data-account-head`, `name` for its name, `field` for the field that renames it,
  * which stands in the name's place while the name is kept for the outline unseen, `menu` for its
- * menu, `name-it` for «Name» and `facts` for what stands beside it.
- *
- * An account with no name of its own — the start of an id, a time its week resets — is no account
- * a person recognizes, so beside its menu stands «Name», which opens the field, and its menu has
- * no «Rename»; once the account has a name the button is gone and «Rename» is in the menu. One
- * naming action stands for each state: both at once said the same thing twice. The menu and
- * «Name» are one unit of the heading row, on one centre line at every width: beside the name while
- * both fit there, and on the next line together where they do not, the name keeping its own.
+ * menu and `facts` for what stands beside it. Naming always starts from that menu.
  */
 import { computed, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -62,7 +55,6 @@ import { MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
-import VButton from '@/shared/ui/VButton.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 import WindowBarTable from '@/shared/ui/WindowBarTable.vue'
@@ -103,13 +95,10 @@ const actions = useAccountActions({
   focusMenu: () => placeFocus(menuBox.value?.querySelector<HTMLElement>('button')),
   renamed: () => emit('renamed'),
 })
-const { draft, entries, failure, note, noteFailed, unnamed } = actions
+const { draft, entries, failure, note, noteFailed } = actions
 /** Whether the field stands in the name's place, the name kept unseen for the outline. */
 const renaming = computed(() => draft.value !== null)
 const menuLabel = computed(() => t('analytics.quota.actions.menu', { account: name.value }))
-const nameItLabel = computed(() =>
-  t('analytics.quota.actions.nameItLabel', { account: name.value }),
-)
 const windows = computed(() => sectionWindows(props.account, props.section))
 // The credits line spans every track, keeping even unused auto-fit columns open.
 const columns = computed(() => (windows.value.length > 1 ? 'fit' : 'one'))
@@ -210,44 +199,44 @@ const lineOf = (window: QuotaShareWindow) => props.lines?.get(lineKey(props.acco
         @keydown="actions.press"
         @focusout="actions.save"
       />
-      <span class="quota-account-controls">
-        <span
-          ref="menuBox"
-          class="quota-account-menu"
-          data-account-head="menu"
-        >
-          <VMenu
-            size="compact"
-            align="start"
-            :label="menuLabel"
-            :entries="entries"
-          />
-          <IdentityNote
-            :failed="noteFailed"
-            :text="note"
-          />
-        </span>
-        <VButton
-          v-if="unnamed && !renaming"
+      <span
+        ref="menuBox"
+        class="quota-account-menu"
+        data-account-head="menu"
+      >
+        <VMenu
           size="compact"
-          data-account-head="name-it"
-          :aria-label="nameItLabel"
-          @click="actions.rename"
-        >
-          {{ t('analytics.quota.actions.nameIt') }}
-        </VButton>
+          align="start"
+          :label="menuLabel"
+          :entries="entries"
+        />
+        <IdentityNote
+          :failed="noteFailed"
+          :text="note"
+        />
       </span>
       <p
-        v-if="account.plan || account.shared"
+        v-if="account.plan || account.shared || (account.email && name !== account.email)"
         class="quota-account-facts"
         data-account-head="facts"
       >
+        <span v-if="account.email && name !== account.email">{{ account.email }}</span>
         <span v-if="account.plan">{{
           t('analytics.quota.panel.plan', { plan: account.plan })
         }}</span>
         <span v-if="account.shared">{{ t('analytics.quota.panel.shared') }}</span>
       </p>
     </template>
+    <p
+      v-if="account.current_login"
+      class="quota-account-none"
+      data-state="current-login"
+    >
+      {{ t('analytics.quota.panel.signedIn', { email: account.current_login.email }) }}
+      <span v-if="account.current_login.plan">
+        · {{ t('analytics.quota.panel.plan', { plan: account.current_login.plan }) }}</span
+      >
+    </p>
     <p
       v-if="account.no_source"
       class="quota-account-none"
@@ -343,17 +332,6 @@ const lineOf = (window: QuotaShareWindow) => props.lines?.get(lineKey(props.acco
   }
 }
 
-/* The account's controls, its menu and «Name», are one item of the heading row: on the name's line
-   while both fit beside it, and on the next line together where they do not, centred on one line
-   at the row's gap apart. As two items of the row, a phone's wrapped «Name» alone and left the menu
-   at the name's end, 40px above it. */
-.quota-account-controls {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: var(--space-3);
-  align-items: center;
-}
-
 /* The menu at the name, with a copy's note after it on the name's line. */
 .quota-account-menu {
   display: inline-flex;
@@ -380,6 +358,22 @@ const lineOf = (window: QuotaShareWindow) => props.lines?.get(lineKey(props.acco
 .quota-account-table,
 .quota-account-others {
   grid-column: 1 / -1;
+}
+
+/* Reserve a place for the menu even when an address occupies two lines. */
+.quota-account {
+  container-type: inline-size;
+}
+
+.quota-account-name {
+  display: block;
+  max-inline-size: calc(100cqi - var(--size-control-height-compact) - var(--space-3));
+}
+
+.quota-account-name,
+.quota-account-none,
+.quota-account-facts {
+  overflow-wrap: anywhere;
 }
 
 .quota-account-facts {

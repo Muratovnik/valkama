@@ -33,6 +33,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{
@@ -76,6 +77,7 @@ const leaseText = computed(() => {
   return detail ? `${said} — ${detail}` : said
 })
 const holder = computed(() => holderRef(props.item))
+const visibleId = computed(() => sessionStart(actorSession(holder.value)))
 /** What the row calls its holder: who is on it, or on finished work who was. */
 const holderLabel = computed(() =>
   props.item.open ? t('workItem.head.holder') : t('workItem.previousOwner'),
@@ -119,13 +121,13 @@ function participantHint(participant: NonNullable<WorkItem['participants']>[numb
 }
 
 /** A name cut into its words, the dot kept with the word before it, a comma after all but the last. */
-function namesOf(labels: string[]) {
-  return labels.map((label, index) => {
+function namesOf(labels: { label: string; session: string }[]) {
+  return labels.map(({ label, session }, index) => {
     const comma = index < labels.length - 1 ? ',' : ''
     const words = `${holderName(label)}${comma}`
       .split(/ (?!·)/)
       .map((text, at) => ({ before: at ? ' ' : '', text }))
-    return { label, words }
+    return { label, words, session }
   })
 }
 
@@ -135,15 +137,11 @@ function namesOf(labels: string[]) {
  * than the line breaks only between its words.
  */
 const followers = computed(() =>
-  namesOf(
-    (props.item.subscribers ?? [])
-      .map(({ label }) => label)
-      .filter((label) => label !== holder.value),
-  ),
+  namesOf((props.item.subscribers ?? []).filter(({ label }) => label !== holder.value)),
 )
 const participants = computed(() => {
   const all = working.value ?? []
-  return namesOf(all.map(({ label }) => label)).map((name, at) => ({
+  return namesOf(all).map((name, at) => ({
     ...name,
     hint: participantHint(all[at]),
   }))
@@ -170,7 +168,7 @@ defineExpose({ actionCell })
     >
       <span
         v-for="participant in participants"
-        :key="participant.label"
+        :key="participant.session"
         v-tooltip.detail="participant.hint"
         class="card-subscriber"
         data-participant
@@ -178,8 +176,10 @@ defineExpose({ actionCell })
           v-for="(word, at) in participant.words"
           :key="at"
           >{{ word.before }}<span class="card-subscriber-word">{{ word.text }}</span></template
-        ></span
-      >
+        ><SessionCopy
+          v-if="participant.session"
+          :session="participant.session"
+      /></span>
     </p>
     <div
       v-else
@@ -204,6 +204,11 @@ defineExpose({ actionCell })
         surface="card"
         :item="item"
         :facets="['holder']"
+      />
+      <SessionCopy
+        v-if="!holderExecutor?.session && visibleId"
+        :session="visibleId"
+        visible-only
       />
       <SemanticState
         v-if="lease?.state === 'stale'"
@@ -245,15 +250,17 @@ defineExpose({ actionCell })
     >
       <span
         v-for="follower in followers"
-        :key="follower.label"
+        :key="follower.session || follower.label"
         v-tooltip.detail="nameHint(follower.label)"
         class="card-subscriber"
         ><template
           v-for="(word, at) in follower.words"
           :key="at"
           >{{ word.before }}<span class="card-subscriber-word">{{ word.text }}</span></template
-        ></span
-      >
+        ><SessionCopy
+          v-if="follower.session"
+          :session="follower.session"
+      /></span>
     </p>
   </div>
 </template>

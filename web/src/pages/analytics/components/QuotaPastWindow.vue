@@ -379,8 +379,7 @@ async function close() {
    lines of detail above it; a button's own leading set them 1.3px closer. */
 .quota-past-line {
   justify-self: start;
-  max-width: calc(100% + var(--space-fill-inset));
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
+  max-width: 100%;
   line-height: var(--line-height-snug);
   text-align: start;
   white-space: normal;

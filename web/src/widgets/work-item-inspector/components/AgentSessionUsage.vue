@@ -127,13 +127,13 @@ const rows = computed(() => {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: var(--space-half);
+  row-gap: var(--space-2);
   color: var(--color-text-muted);
   font: var(--font-detail);
 
   &.is-waiting {
     /* The three totals and the timeline link arrive with the same read. */
-    min-height: calc(4lh + 3 * var(--space-half));
+    min-height: calc(4lh + 3 * var(--space-2));
   }
 }
 
@@ -141,6 +141,7 @@ const rows = computed(() => {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
+  row-gap: var(--space-1);
   align-items: baseline;
   min-width: 0;
   margin: 0;

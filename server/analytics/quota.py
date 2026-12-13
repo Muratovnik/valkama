@@ -64,7 +64,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ..planning import usage
-from ..quota import accounts, forecast, names, samples, seats
+from ..quota import accounts, forecast, names, poll, samples, seats
 from ..quota import settings as quota_settings
 from ..quota import store as quota_store
 
@@ -536,12 +536,26 @@ def read(
         _entry(conn, account, windows, clock, named, past, start)
         for account, windows in found.items()
     ]
+    polling = quota_settings.read(conn)["poll"]
+    supervisor = poll.SUPERVISOR
+    display = supervisor.display_for(conn) if polling and supervisor else None
+    if display is not None:
+        profile = display.profile
+        for entry in entries:
+            if entry["organization"] != profile.organization:
+                continue
+            # A login can identify itself without identifying who did the unplaced work.
+            if entry["no_source"]:
+                entry["current_login"] = {"email": display.email, "plan": profile.plan}
+            elif entry["account_uuid"] == profile.account_uuid and not entry["shared"]:
+                entry["email"] = display.email
+                entry["plan"] = profile.plan or entry["plan"]
     return {
         "now": clock.time(clock.now),
         "utc_offset": utc_offset,
         "fresh_for_seconds": forecast.FRESH_FOR // 1000,
         "retained_from": clock.time(retained),
-        "poll": {"on": quota_settings.read(conn)["poll"], "only": sorted(samples.POLL_ONLY)},
+        "poll": {"on": polling, "only": sorted(samples.POLL_ONLY)},
         "accounts": sorted(entries, key=lambda entry: entry["account"]),
     }
 
