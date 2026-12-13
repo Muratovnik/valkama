@@ -246,6 +246,7 @@ defineExpose({ reveal })
 /* The heading, the notes and the frame, top to bottom, each as tall as it is. Its headings ask it
    how wide it is. Focused from a link to it, it rings itself inside its edge. */
 .section-table {
+  --section-table-inset: 0;
   --section-table-figure-size: 1px;
 
   display: grid;
@@ -300,7 +301,7 @@ defineExpose({ reveal })
 /* The heading row over the rows, the names' corner over both. */
 .table-head .chart-cell {
   position: sticky;
-  inset-block-start: var(--section-table-inset, 0);
+  inset-block-start: var(--section-table-inset);
   z-index: 3;
   background: var(--color-chart-table-ground, var(--color-canvas));
   box-shadow: inset 0 -1px var(--color-rule);
