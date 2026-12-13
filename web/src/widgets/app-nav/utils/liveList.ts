@@ -31,7 +31,7 @@ export interface ItemEntry {
 }
 
 /** A session on no item, as the list draws it. */
-export interface SessionEntry {
+interface SessionEntry {
   kind: 'session'
   session: LiveSession
   /** Distinguishes two names that would otherwise read alike. */

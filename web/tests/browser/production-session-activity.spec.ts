@@ -25,7 +25,7 @@ const card = serializePlatformRoute({
 const languages = [
   {
     locale: 'ru',
-    read: 'Читать переписку · ',
+    read: 'Читать переписку, ',
     copy: 'Скопировать ID сессии',
     overview: 'Обзор',
     panel: 'Переписка сессии',
@@ -82,7 +82,7 @@ for (const words of languages) {
         const parent = panel.getByRole('button', { name: words.read + session, exact: true })
         await expect(parent).toHaveText(parents[i])
         const child = panel.getByRole('button', {
-          name: words.read + [agent.label, children[i], parents[i]].join(' · '),
+          name: words.read + [agent.label, children[i], parents[i]].join(', '),
           exact: true,
         })
         await expect(child).toBeVisible()
@@ -107,6 +107,8 @@ for (const words of languages) {
           expect(fits).toBe(true)
         }
       }
+      await expect(panel.locator('.session-usage')).toHaveCount(0)
+      await expect(panel.locator('.agent-columns')).toHaveCount(0)
       await page.screenshot(shot(info, `identities-${words.locale}-${width}.png`))
       const secondId = '6f1c2a8e-0000-4000-8000-000000000002'
       const second = panel.getByRole('button', { name: words.read + secondId, exact: true })
@@ -119,7 +121,7 @@ for (const words of languages) {
       expect(parentRead?.get('agent_id')).toBeNull()
       await page.keyboard.press('Escape')
       await expect(second).toBeFocused()
-      await panel.getByRole('button', { name: /Agent number 2 · agent…0002/u }).click()
+      await panel.getByRole('button', { name: /Agent number 2, agent…0002/u }).click()
       await expect(page.getByRole('dialog', { name: words.panel })).toContainText(
         'Fictional child response',
       )
@@ -191,7 +193,7 @@ for (const words of languages)
     }, info) => {
       const { holder, show, since } = await session(page, words.locale, width)
       const id = holder.getByRole('button', {
-        name: `${words.read}claude · 6f1c2a8e-0000`,
+        name: `${words.read}claude, 6f1c2a8e-0000`,
         exact: true,
       })
       await expect(id).toHaveText('6f1c2a8e-0000')

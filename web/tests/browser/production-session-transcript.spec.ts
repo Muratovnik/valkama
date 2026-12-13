@@ -49,7 +49,7 @@ const conversations = [
   },
   {
     locale: 'ru' as const,
-    read: /Читать переписку ·/,
+    read: /Читать переписку, /,
     panel: 'Переписка сессии',
     destination: 'Открыть в VS Code',
     feed: 'Разговор',
