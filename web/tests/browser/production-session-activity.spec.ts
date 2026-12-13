@@ -107,6 +107,8 @@ for (const words of languages) {
           expect(fits).toBe(true)
         }
       }
+      await expect(panel.locator('.session-usage')).toHaveCount(0)
+      await expect(panel.locator('.agent-columns')).toHaveCount(0)
       await page.screenshot(shot(info, `identities-${words.locale}-${width}.png`))
       const secondId = '6f1c2a8e-0000-4000-8000-000000000002'
       const second = panel.getByRole('button', { name: words.read + secondId, exact: true })

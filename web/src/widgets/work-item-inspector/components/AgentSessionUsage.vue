@@ -89,13 +89,16 @@ const rows = computed(() => {
 const problem = computed(() =>
   t(rows.value.length ? 'workItem.usage.staleSession' : 'workItem.usage.failedSession'),
 )
+// Placeholders reserve the same columns as readings. A failed read alone has none.
+const hasRows = computed(() => props.waiting || rows.value.length > 0)
 // There is no live read for a finished row.
 const busyMark = computed(() => props.waiting || undefined)
 </script>
 
 <template>
+  <slot :has-rows="hasRows" />
   <div
-    v-if="waiting || failed || rows.length"
+    v-if="hasRows || failed"
     class="session-usage usage-rows"
     :class="{ 'is-waiting': waiting && !rows.length }"
     :aria-busy="busyMark"

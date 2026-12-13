@@ -164,8 +164,6 @@ type Group = (typeof groups.value)[number]
 const sessionOf = (group: Group) => sessions.answers.value.get(group.usageSession) ?? null
 const sessionWaits = (group: Group) => sessions.waiting.value.has(group.usageSession)
 const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSession)
-/** Reserve the labels while the totals are on their way. */
-const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessionOf(group) !== null
 </script>
 
 <template>
@@ -204,19 +202,21 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
           activity
         />
       </div>
-      <div
-        v-if="hasUsage(group)"
-        class="agent-columns"
-      >
-        <span>{{ t('workItem.usage.measuredTime') }}</span>
-        <span>{{ t('workItem.usage.tokensLabel') }}</span>
-        <span>{{ t('workItem.usage.cost') }}</span>
-      </div>
       <AgentSessionUsage
+        v-slot="{ hasRows }"
         :session="sessionOf(group)"
         :waiting="sessionWaits(group)"
         :failed="sessionFailed(group)"
-      />
+      >
+        <div
+          v-if="hasRows || group.spends"
+          class="agent-columns"
+        >
+          <span>{{ t('workItem.usage.measuredTime') }}</span>
+          <span>{{ t('workItem.usage.tokensLabel') }}</span>
+          <span>{{ t('workItem.usage.cost') }}</span>
+        </div>
+      </AgentSessionUsage>
       <p
         v-if="group.ambiguity"
         class="agent-group-link"
