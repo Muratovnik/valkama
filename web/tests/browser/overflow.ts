@@ -1,6 +1,8 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { frames } from './frames.ts'
+
 /**
  * Content that is being cut off without saying so.
  *
@@ -23,6 +25,9 @@ import type { Page } from '@playwright/test'
  * frame clips by design: the graph's flow is a camera onto a larger field.
  */
 export async function expectNoSilentClipping(page: Page, where: string, within = 'body') {
+  // setViewportSize can resolve before resize. In that interval a phone still reserves
+  // the desktop sidebar. Measure the painted layout once, including observer updates.
+  await frames(page.locator('body'))
   const clipped = await page.evaluate((root) => {
     const findings: { overflow: number; selector: string; text: string }[] = []
     // This body is serialized and evaluated in the page, so a module-scope
