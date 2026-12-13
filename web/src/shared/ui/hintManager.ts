@@ -327,7 +327,10 @@ function point(event: PointerEvent) {
     drag()
     return
   }
-  if (moved && scrolledBy && (event.movementX || event.movementY)) resume()
+  if (moved && (event.movementX || event.movementY)) {
+    keyed = false
+    if (scrolledBy) resume()
+  }
   const at = { x: event.clientX, y: event.clientY }
   lastAt = at
   // A move within the element already heard changes nothing else, unless it crosses the edge of
@@ -358,10 +361,10 @@ function drag() {
   if (shown.value?.by === 'pointer' && !held()) close()
 }
 
-/** The pointer moved after a scroll, so it no longer rests under what the scroll brought there. */
+/** Scrolling ended or the pointer moved again. Resume hints at the current anchor. */
 function resume() {
   scrolledBy = null
-  if (hovered) enter(hovered)
+  if (hovered?.anchor.isConnected) enter(hovered)
 }
 
 /**
@@ -511,9 +514,7 @@ function scrolled(event: Event) {
 }
 
 function scrollEnded(event: Event) {
-  if (!scrolledBy || event.target !== scrolledBy) return
-  scrolledBy = null
-  if (hovered?.anchor.isConnected) enter(hovered)
+  if (scrolledBy && event.target === scrolledBy) resume()
 }
 
 /** Closes whatever hint shows: another surface took the reader, or its anchor went. */

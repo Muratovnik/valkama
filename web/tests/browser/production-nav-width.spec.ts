@@ -131,9 +131,36 @@ test('the phone gives the workspace its full width and opens labelled destinatio
   await expect(menu).toBeFocused()
 })
 
-for (const locale of ['en-US', 'ru-RU']) {
+for (const [locale, resize, work] of [
+  ['en-US', 'Navigation width', 'Work going on now'],
+  ['ru-RU', 'Ширина навигации', 'Работа сейчас'],
+] as const) {
   test.describe(`compact navigation in ${locale}`, () => {
     test.use({ locale })
+
+    test('the work switch keeps its count and arrow inside and reveals only cut words', async ({
+      page,
+    }) => {
+      await open(page, { width: 1024, height: 800 })
+      const edge = page.getByRole('separator', { name: resize })
+      const fold = page.getByRole('button', { name: `${work}: 7`, exact: true })
+      const whole = page.locator('.whole-text')
+      await edge.press('Home')
+      await expect(fold).toBeVisible()
+      expect(await fold.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0)
+      await fold.hover()
+      await expect(whole).toHaveText(work)
+      await edge.press('End')
+      await expect(whole).toHaveCount(0)
+      await edge.press('Home')
+      await expect(whole).toHaveText(work)
+      await page.keyboard.press('Escape')
+      await expect(whole).toHaveCount(0)
+      await expect(edge).toBeFocused()
+      await fold.press('Enter')
+      await expect(fold).toHaveAttribute('aria-expanded', 'false')
+      await expect(fold).toBeFocused()
+    })
 
     test('the top controls and both counts fit at narrow widths', async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 844 })
