@@ -87,3 +87,61 @@ export const bodyOverflows = (dialog: Locator) =>
     const body = node.querySelector('[data-part="dialog-body"]')
     return Boolean(body && body.scrollHeight > body.clientHeight + 1)
   })
+
+/** What the body shows of what it holds, top to lower edge, the words' top while they stand. */
+export const shownRoom = (dialog: Locator) =>
+  dialog.evaluate((node) => {
+    const body = node.querySelector('[data-part="dialog-body"]')
+    if (!body) return null
+    const top = body.getBoundingClientRect().top + body.clientTop
+    const words = node.querySelector('[data-part="said"]')?.getBoundingClientRect().top
+    const edge = top + body.clientHeight
+    return { top, lower: words === undefined ? edge : Math.min(edge, words) }
+  })
+
+/**
+ * The line the caret is on in `field`, read off the field's own box and how far its text is
+ * scrolled, for a caret at the start of its text or at its end: the first line stands under the
+ * text's top padding, the last over its lower padding at the end of all it scrolls. `caret` is
+ * where the caret is, which makes it that line.
+ */
+export const caretAtEdge = (field: Locator, edge: 'end' | 'start') =>
+  field.evaluate((node, at) => {
+    const area = node as HTMLTextAreaElement
+    const style = getComputedStyle(area)
+    const line = Number.parseFloat(style.lineHeight)
+    const box = area.getBoundingClientRect()
+    const start = at === 'start'
+    // Where the text's own top stands, scrolled as it is.
+    const text = box.top + area.clientTop - area.scrollTop
+    const top = start
+      ? text + Number.parseFloat(style.paddingTop)
+      : text + area.scrollHeight - Number.parseFloat(style.paddingBottom) - line
+    return {
+      top,
+      bottom: top + line,
+      height: box.height,
+      caret: area.selectionEnd === area.selectionStart ? area.selectionStart : -1,
+      expected: start ? 0 : area.value.length,
+    }
+  }, edge)
+
+/**
+ * The first or the last line `field` shows, read off its own box: what stands for the caret's
+ * line once the field's own scroll has taken that line out of its view.
+ */
+export const shownAtEdge = (field: Locator, edge: 'end' | 'start') =>
+  field.evaluate((node, at) => {
+    const area = node as HTMLTextAreaElement
+    const line = Number.parseFloat(getComputedStyle(area).lineHeight)
+    const box = area.getBoundingClientRect()
+    const shown = box.top + area.clientTop
+    const top = at === 'start' ? shown : shown + area.clientHeight - line
+    return {
+      top,
+      bottom: top + line,
+      height: box.height,
+      caret: area.selectionEnd === area.selectionStart ? area.selectionStart : -1,
+      expected: at === 'start' ? 0 : area.value.length,
+    }
+  }, edge)

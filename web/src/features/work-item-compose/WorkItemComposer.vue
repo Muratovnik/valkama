@@ -379,19 +379,23 @@ async function submit() {
         :off-label="triageLabel"
         :disabled="busy"
       />
-      <VButton
-        :disabled="busy"
-        @click="emit('close')"
-        >{{ t('workItem.cancel') }}</VButton
-      >
-      <VButton
-        variant="primary"
-        type="submit"
-        :disabled="!submittable"
-        :aria-describedby="submitDescription"
-      >
-        {{ t('compose.createAction') }}
-      </VButton>
+      <div class="composer-actions">
+        <VButton
+          class="composer-action"
+          :disabled="busy"
+          @click="emit('close')"
+          >{{ t('workItem.cancel') }}</VButton
+        >
+        <VButton
+          class="composer-action"
+          variant="primary"
+          type="submit"
+          :disabled="!submittable"
+          :aria-describedby="submitDescription"
+        >
+          {{ t('compose.createAction') }}
+        </VButton>
+      </div>
     </template>
   </DialogFrame>
 </template>
@@ -410,6 +414,22 @@ async function submit() {
   max-inline-size: 100%;
   margin-inline-end: auto;
   overflow-wrap: anywhere;
+}
+
+/* Beside the retry acknowledgement and destination, let the label break at a word before
+   the whole pair moves down. Another footer row can cost the editor its last visible line. */
+.composer-actions {
+  display: grid;
+  flex: 1 1 min-content;
+  grid-template-columns: max-content minmax(min-content, max-content);
+  gap: var(--space-2);
+  justify-content: end;
+  align-items: center;
+
+  & .composer-action {
+    padding-inline: var(--space-3);
+    white-space: normal;
+  }
 }
 
 .composer-pair {
