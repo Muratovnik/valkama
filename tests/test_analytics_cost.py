@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import random
+import sqlite3
 from functools import partial
 
 from tests.analytics_fixtures import DAY, HOUR, UsageStore, day, stamp
@@ -88,6 +89,30 @@ class CostCase(UsageStore):
 
 
 class CostTests(CostCase):
+    def test_only_project_lookups_read_saved_run_state(self) -> None:
+        self.segment("run", 0, 60, environment="app")
+        observed: list[str] = []
+
+        def watch(
+            action: int, table: str | None, column: str | None, _: str | None, __: str | None
+        ) -> int:
+            if action == sqlite3.SQLITE_READ and table == "usage_runs" and column == "state":
+                observed.append(column)
+            return sqlite3.SQLITE_OK
+
+        self.addCleanup(self.conn.set_authorizer, None)
+        for grouping in ("context_source", "work_item,executor", "environment", "project"):
+            with self.subTest(grouping):
+                observed.clear()
+                # Reset before each read so SQLite prepares even a cached statement again.
+                self.conn.set_authorizer(watch)
+                params = self.period(grouping)
+                if grouping == "environment":
+                    params["environment_detail"] = "client"
+                read = self.read(**params)
+                self.assertEqual(60, read["total"]["agent_seconds"])
+                self.assertEqual(grouping == "project", bool(observed))
+
     def test_ninety_days_of_25000_stretches_by_two_dimensions_read_within_budget(self) -> None:
         self.build()
         statements: list[str] = []
