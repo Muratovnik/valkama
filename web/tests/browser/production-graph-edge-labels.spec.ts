@@ -35,6 +35,7 @@ import {
 import type { Point, Rect } from './graphRowField.ts'
 import { spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { dismissNumberHint } from './workspacePage.ts'
 
 /** Every label at the field's edge, by the hook that names the tasks it stands for. */
 const LABEL = '[data-edge-label]'
@@ -190,7 +191,7 @@ for (const width of [1440, 1024]) {
     await expect(drawer).toBeVisible()
     await selected.focus()
     await page.keyboard.press('F6')
-    await expect(drawer.locator('.drawer:focus-within')).toBeVisible()
+    await dismissNumberHint(page, drawer)
     await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
   })

@@ -46,6 +46,7 @@ for (const [width, words] of [
     await drawer
       .getByRole('button', { name: `Копировать ссылку на ${workItemRef.reference}` })
       .click()
+    await expect(drawer.locator('.identity-note-glyph')).toBeVisible()
     await expectNote(page, drawer, 'Ссылка не скопирована', { words, glyph: 'circle-alert' })
   })
 }

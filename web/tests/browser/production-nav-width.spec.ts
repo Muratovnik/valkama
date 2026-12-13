@@ -131,12 +131,14 @@ test('the phone gives the workspace its full width and opens labelled destinatio
   await expect(menu).toBeFocused()
 })
 
-for (const [locale, resize, work] of [
-  ['en-US', 'Navigation width', 'Work going on now'],
-  ['ru-RU', 'Ширина навигации', 'Работа сейчас'],
+for (const [locale, resize, work, stale] of [
+  ['en-US', 'Navigation width', 'Work going on now', 'Activity unavailable'],
+  ['ru-RU', 'Ширина навигации', 'Работа сейчас', 'Нет свежих данных'],
 ] as const) {
   test.describe(`compact navigation in ${locale}`, () => {
     test.use({ locale })
+    // The shorter Russian label fits even at the rail's minimum width.
+    const narrow = locale === 'en-US' ? [work] : []
 
     test('the work switch keeps its count and arrow inside and reveals only cut words', async ({
       page,
@@ -148,12 +150,16 @@ for (const [locale, resize, work] of [
       await edge.press('Home')
       await expect(fold).toBeVisible()
       expect(await fold.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0)
+      const label = fold.locator('.one-line')
+      const clipped = () => label.evaluate((node) => node.scrollWidth > node.clientWidth)
+      expect(await clipped()).toBe(narrow.length > 0)
       await fold.hover()
-      await expect(whole).toHaveText(work)
+      await expect(whole).toHaveText(narrow)
       await edge.press('End')
+      expect(await clipped()).toBe(false)
       await expect(whole).toHaveCount(0)
       await edge.press('Home')
-      await expect(whole).toHaveText(work)
+      await expect(whole).toHaveText(narrow)
       await page.keyboard.press('Escape')
       await expect(whole).toHaveCount(0)
       await expect(edge).toBeFocused()
@@ -213,7 +219,8 @@ for (const [locale, resize, work] of [
       await streams.drop()
       await expect(head.locator('.nav-refresh')).toBeVisible()
       await expect(requests).toContainText('99+')
-      await expect(queue).toContainText('99+')
+      await expect(queue).toHaveAccessibleName(stale)
+      await expect(queue.locator('.nav-work-rail-count')).toHaveCount(0)
       await checkWidths(5)
     })
   })

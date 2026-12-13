@@ -55,6 +55,7 @@ const props = defineProps<{
   hideProjects?: boolean
   hideScopes?: boolean
   inlineTarget?: HTMLElement | null
+  suspended?: boolean
 }>()
 
 const emit = defineEmits<{ scope: [value: OperatingScope] }>()
@@ -64,7 +65,8 @@ const { t } = useI18n()
 const [DefineChoices, Choices] = createReusableTemplate()
 const inline = computed(() => (props.hideScopes ? null : props.inlineTarget))
 const choosing = ref(false)
-watch(inline, () => {
+// A retained board keeps its toolbar in place. Only its open chooser leaves on a tab switch.
+watch([inline, () => props.suspended], () => {
   choosing.value = false
 })
 type SpaceAction = Extract<MenuEntry, { kind: 'action' }>

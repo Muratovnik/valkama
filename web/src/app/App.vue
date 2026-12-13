@@ -224,10 +224,9 @@ const {
 })
 const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boardKey ?? key
 const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
+const inlineTarget = (key: string) => moduleViews.get(key)?.scopeTarget
 const boardFor = (key: string | undefined, reference: string) =>
   key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
-const inlineTarget = (key: string, visible: boolean) =>
-  visible ? moduleViews.get(key)?.scopeTarget : null
 function boardVisible(key: string) {
   return (
     workspaceReady.value &&
@@ -611,7 +610,8 @@ usePlatformEntryRestore({
               <AppContextBar
                 :title="moduleName(tab.manifest)"
                 :scope="tab.route.scope"
-                :inline-target="inlineTarget(tab.key, visible)"
+                :inline-target="inlineTarget(tab.key)"
+                :suspended="!visible"
                 :hide-scopes="hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
                 :spaces="barSpaces"

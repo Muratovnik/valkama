@@ -417,9 +417,9 @@ for (const width of [1440, 390]) {
 
     await row.focus()
     await page.keyboard.press('Enter')
-    await expect(
-      page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true }),
-    ).toHaveText(reference)
+    const tab = page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true })
+    await expect(tab).toHaveAccessibleName(reference)
+    await expect(tab.locator('.workspace-label')).toHaveText(reference)
     await expect(row).toBeHidden()
     await page.keyboard.press('Escape')
     await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
