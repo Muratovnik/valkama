@@ -1197,7 +1197,7 @@ def _unplaced_seats(admitted: frozenset[Value] | None) -> frozenset[Value]:
 def read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     """What agent work spent in the period, in total, by group and by step, in one pass."""
 
-    with _ONE_AT_A_TIME:
+    with _ONE_AT_A_TIME, item_usage.read_snapshot(conn):
         return _read(conn, request)
 
 
@@ -1463,7 +1463,7 @@ def tallies(
     held, in each skill's window, before anything names it: the figures `read` publishes, for a
     read that writes them its own way (`context`)."""
 
-    with _ONE_AT_A_TIME:
+    with _ONE_AT_A_TIME, item_usage.read_snapshot(conn):
         found = _collect(conn, request)
     for skill, tally in found.listing.items():
         found.main.groups[(LISTED + (skill or ""),)] = tally

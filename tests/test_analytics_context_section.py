@@ -25,14 +25,15 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import sqlite3
 import sys
 import unittest
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from unittest import mock
 
-from server import cli
-from server.analytics import api, usage
+from server import cli, store
+from server.analytics import api, context_parts, usage
 from server.telemetry.usage_store import READING
 from tests.analytics_fixtures import HOUR, UsageStore, day
 
@@ -325,6 +326,51 @@ class ListingTests(SectionStore):
 
 
 class PeriodReadTests(SectionStore):
+    def test_a_write_between_batches_is_visible_only_to_the_next_read(self) -> None:
+        original = context_parts.Stored
+
+        def update_after_first(
+            connection: sqlite3.Connection, segments: Sequence[int], *, listing: bool
+        ) -> context_parts.Stored:
+            batch = original(connection, segments, listing=listing)
+            if not changed:
+                with contextlib.closing(sqlite3.connect(store.db_path())) as writer, writer:
+                    writer.execute("UPDATE usage_context_parts SET calls = calls + 1")
+                changed.append(True)
+            return batch
+
+        for read in (self.section, lambda: self.command("source")):
+            with self.subTest(read=read.__name__):
+                before = read()
+                changed: list[bool] = []
+                with (
+                    mock.patch.object(usage, "_CONTEXT_BATCH", 1),
+                    mock.patch.object(context_parts, "Stored", update_after_first),
+                ):
+                    during = read()
+                self.assertEqual([True], changed)
+                self.assertFalse(self.conn.in_transaction)
+                self.assertNotEqual(before, read())
+                self.assertEqual(before, during)
+
+    def test_the_callers_changes_remain_visible_and_theirs_to_roll_back(self) -> None:
+        before = self.section()
+        self.conn.execute("UPDATE usage_context_parts SET calls = calls + 1")
+        self.assertNotEqual(before, self.section())
+        self.assertTrue(self.conn.in_transaction)
+        self.conn.rollback()
+        self.assertEqual(before, self.section())
+
+    def test_a_failed_read_releases_its_own_snapshot(self) -> None:
+        with (
+            mock.patch.object(
+                context_parts, "Stored", side_effect=sqlite3.OperationalError("read")
+            ),
+            self.assertRaisesRegex(sqlite3.OperationalError, "read"),
+        ):
+            self.section()
+        self.assertFalse(self.conn.in_transaction)
+
     def test_an_empty_selection_reads_no_context_or_skill_details(self) -> None:
         queries: list[str] = []
         self.conn.set_trace_callback(queries.append)
