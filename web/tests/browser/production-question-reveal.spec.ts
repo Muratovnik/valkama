@@ -24,7 +24,7 @@ import {
 } from './planningFixtures.ts'
 import { asked, installQuestions, QUESTION_ID } from './questionBackend.ts'
 import { test } from './test.ts'
-import { visibleCard as drawerOf } from './workspacePage.ts'
+import { cardTabClose, visibleCard as drawerOf } from './workspacePage.ts'
 
 const ASKED = workItemRef.reference
 const OTHER = blockedWorkItem.reference
@@ -164,7 +164,7 @@ test('the short address means the same in a browser, and Back does not ask again
   await expectBroughtToQuestion(page)
   await expect(page).toHaveURL(cardRoute(ASKED))
 
-  await drawerOf(page).getByRole('button', { name: 'Close' }).first().click()
+  await cardTabClose(page).click()
   await expect(cardOf(page)).toHaveCount(0)
   await page.goBack()
   await expect(page).toHaveURL(cardRoute(ASKED))
@@ -189,7 +189,7 @@ test('a row of the board opens the card at its top, after a toast has been follo
   await installLongCard(page, [asked()])
   await page.goto(askingRoute(ASKED))
   await expectBroughtToQuestion(page)
-  await drawerOf(page).getByRole('button', { name: 'Close' }).first().click()
+  await cardTabClose(page).click()
   await expect(cardOf(page)).toHaveCount(0)
   await page.locator(`.work-item-column .work-item-tile`).filter({ hasText: ASKED }).first().click()
   await expectLeftAtItsTop(page)
@@ -236,7 +236,7 @@ test.describe('a page that is up', () => {
 
     // And every time: the reader went away from it and another toast came.
     await scrollerOf(page).evaluate((element) => element.scrollTo({ top: 0 }))
-    await drawerOf(page).locator('.drawer-frame-close').focus()
+    await drawerOf(page).getByRole('button', { name: 'More', exact: true }).focus()
     await app.handOver(askingRoute(ASKED))
     await expectBroughtToQuestion(page)
     await expect(page).toHaveURL(cardRoute(ASKED))

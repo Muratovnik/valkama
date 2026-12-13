@@ -141,6 +141,7 @@ defineExpose({ close, openFrom, dirty, requestMove, pendingMove })
       v-if="card"
       ref="inspector"
       :key="identity"
+      :embedded="embedded"
       :reference="card.reference"
       :resource-ref="card.resourceRef"
       :project-id="card.projectId"

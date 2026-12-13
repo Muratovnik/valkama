@@ -15,3 +15,9 @@ export async function openBoardScope(page: Page) {
   await boardScope(page).click()
   return page.getByRole('dialog').filter({ has: page.locator('[data-scope-choice="space"]') })
 }
+
+/** In a workspace with one open card, its tab owns the way out. */
+export const cardTabClose = (page: Page) =>
+  page
+    .locator('[data-workspace-tabs]')
+    .getByRole('button', { name: /^(?:Close|Закрыть) MAIN-\d+/u })

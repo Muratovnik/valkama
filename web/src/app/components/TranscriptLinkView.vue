@@ -104,6 +104,7 @@ defineExpose({ close, dirty })
     <DocumentViewer
       v-else-if="view"
       :view="view"
+      embedded
       beside
     />
     <InspectorCommitContent

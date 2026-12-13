@@ -12,6 +12,7 @@ const props = defineProps<{
   title: string
   /** What the `action` slot stands in for: it shows once this has scrolled away. */
   actionAnchor?: HTMLElement | null
+  embedded?: boolean
   /** The record has not been read, so there is no head yet: no title, no facts. */
   headless?: boolean
   /** The host is about to put the reader back at a place; the scroller shows after that. */
@@ -35,7 +36,7 @@ const emit = defineEmits<{ close: [] }>()
  * repair. A tall pinned head ate the drawer, which is what the flip was for; a bar and
  * one row of tabs pin less than it did.
  *
- * The bar's controls, the host's and then Close, stand in `data-drawer-controls`: the first of
+ * The bar's controls, including Close in standalone drawers, stand in `data-drawer-controls`: the first of
  * them is the first control a Tab into the drawer reaches.
  */
 const frame = ref<HTMLElement | null>(null)
@@ -192,6 +193,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
       >
         <slot name="controls" />
         <button
+          v-if="!embedded"
           class="drawer-frame-close"
           type="button"
           :aria-label="closeLabel"

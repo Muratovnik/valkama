@@ -300,7 +300,7 @@ function barGeometry(drawer: Locator) {
     [
       bar,
       ...bar.querySelectorAll(
-        '.drawer-frame-close, .drawer-frame-identity, .drawer-frame-pinned-title, .drawer-frame-action',
+        '[data-drawer-controls], .drawer-frame-identity, .drawer-frame-pinned-title, .drawer-frame-action',
       ),
     ].map((node) => {
       const { x, y, width, height } = node.getBoundingClientRect()
@@ -423,7 +423,7 @@ test('a control the keyboard holds in the bar stays until the keyboard moves on'
   const drawer = await openLongCard(page, 1024)
   const bar = inBar(drawer)
   const reference = bar.locator('.head-reference')
-  await drawer.locator('.drawer-frame-close').focus()
+  await drawer.locator('[data-drawer-controls]').getByRole('button').last().focus()
   await page.keyboard.press('Tab')
   await expect(reference).toBeFocused()
 

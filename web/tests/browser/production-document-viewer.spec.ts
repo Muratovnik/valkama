@@ -134,7 +134,7 @@ test('a file gone since the text was written says so, and Close comes back to th
   await expect(viewer).toContainText('The file docs/gone.md is no longer in the project')
   await expect(viewer.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
   await requestedShot(page, 'gone-1100')
-  await viewer.getByRole('button', { name: 'Close the document' }).click()
+  await page.getByRole('button', { name: 'Close docs/gone.md' }).click()
   await expect(viewer).toHaveCount(0)
   await expect(link).toBeFocused()
 })
@@ -173,8 +173,6 @@ test('the keyboard walks the head and the links, then returns to the same link a
   await expect(viewer.getByRole('button', { name: 'Open in VS Code', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(viewer.getByRole('button', { name: 'Open in a new window' })).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(viewer.getByRole('button', { name: 'Close the document' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(linkIn(viewer, 'notes.md')).toBeFocused()
 

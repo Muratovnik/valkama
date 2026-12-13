@@ -7,7 +7,7 @@ import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 
 const props = defineProps<{ active: boolean; target: TranscriptTarget; openings?: number }>()
-const emit = defineEmits<{ close: []; link: [link: TranscriptLink] }>()
+const emit = defineEmits<{ link: [link: TranscriptLink] }>()
 
 useTranscriptLinks(
   props.target,
@@ -24,6 +24,5 @@ useTranscriptLinks(
     :target="target"
     :active="active"
     inline
-    @close="emit('close')"
   />
 </template>

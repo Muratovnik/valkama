@@ -11,6 +11,7 @@ import { box, settledBox } from './editorPage.ts'
 import { asked, crowdedField, mixedField, routeField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 type Asked = NonNullable<Parameters<typeof asked>[0]>
 
@@ -302,8 +303,8 @@ for (const width of WIDTHS) {
 /** The list of everything waiting on one question, in a window it exactly fits while folded. */
 async function openHub(page: Page, change: Asked, width: number) {
   await page.setViewportSize({ width, height: 1600 })
-  const { drawer } = await openQuestion(page, [asked(change)])
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await openQuestion(page, [asked(change)])
+  await cardTabClose(page).click()
   await page.getByRole('button', { name: /^Needs my answer/u }).click()
   const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
   const scroller = dialog.locator('.dialog-frame-body')
