@@ -21,6 +21,7 @@ import {
   workItemRef,
 } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 /** The address of the fixture space's Planning, with nothing after it. */
 const SPACE_ADDRESS = new RegExp(`/modules/planning/space/${dataScopeId}/${spaceRef.space_key}$`)
@@ -180,7 +181,7 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
-  const drawer = page.locator('[data-workspace-card]:visible')
+  const drawer = visibleCard(page)
   await expect(drawer).toBeVisible()
   // An item opened from a column is the root of its trail: nowhere to go back to.
   await expect(drawer.locator('.head-back')).toHaveCount(0)
@@ -209,7 +210,7 @@ async function openRelatedCard(page: Page, width: number) {
   await installBackend(page, { longRead: true })
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
-  const drawer = page.locator('[data-workspace-card]:visible')
+  const drawer = visibleCard(page)
   await drawer.getByRole('tab', { name: /Relations/i }).click()
   await drawer.locator('.link-open').first().click()
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)

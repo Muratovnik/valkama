@@ -126,11 +126,11 @@ const WIDTHS = [
 const LOCALES = { en: 'en-US', ru: 'ru-RU' } as const
 const LANGUAGE = { en: 'English', ru: 'Russian' } as const
 /**
- * A tool's name wider than its line at every width, one word to a browser but for its `/`, and
+ * A tool's name wider than its line at every width, one word to a browser but for its slashes, and
  * the item's cost a hundred times the fixture's, so that each source's cost is too.
  */
 const LONG_NAME =
-  'mcp:archive_Remote_Docs_Reader_for_Teams/get_annotated_revision_source_with_all_parameters'
+  'mcp:archive_Remote_Docs_Reader_for_Teams/shared_workspace_documents/annotated_revisions_and_attachments/get_annotated_revision_source_with_all_parameters'
 const LARGE_COST = 24_067
 /** The unattributed share while 40 % of the runs are still read again: 1 − 0.97 × 0.6. */
 const REREAD_SHARE = { en: '42%', ru: '42\u{A0}%' } as const
@@ -211,7 +211,7 @@ for (const language of ['en', 'ru'] as const) {
     }
 
     for (const { width, height } of WIDTHS.filter((one) => one.layout === 'columns')) {
-      test(`a long name and large costs keep the roles’ columns at ${width}px, the name breaking after its slash`, async ({
+      test(`a long name and large costs keep the roles’ columns at ${width}px, the name breaking after a slash`, async ({
         page,
       }, info) => {
         await page.setViewportSize({ width, height })
@@ -252,7 +252,7 @@ for (const language of ['en', 'ru'] as const) {
         )
         expect(offsets.costEnd, 'a cost ending off the roles’ cost column').toBeLessThanOrEqual(0.5)
         expect(columnsOf(measured).edge, 'the costs off the summary’s edge').toBeLessThanOrEqual(1)
-        // The name is wider than its line and goes on to the next after its «/», nowhere else.
+        // The name is wider than its line and goes on to the next after a «/», nowhere else.
         expect(breaks.count).toBeGreaterThanOrEqual(1)
         expect(breaks.inside, 'a break inside a word').toEqual([])
         // The place to break is no text: the name, its copy and what a screen reader reads of the

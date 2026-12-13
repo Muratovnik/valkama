@@ -6,6 +6,7 @@ import { boardRoute, centre } from './boardPage.ts'
 import { LONG_TITLE, whole } from './cutFieldPage.ts'
 import { blockedWorkItem, planningReadModel, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const timing = { state_since: '2026-03-08T11:00:00Z', last_activity_at: '2026-04-04T10:17:00Z' }
 
@@ -36,7 +37,7 @@ async function tabToTime(page: Page, time: Locator) {
 }
 
 const cardTime = (page: Page) =>
-  page.getByRole('dialog').locator(`time[datetime="${timing.last_activity_at}"]`)
+  visibleCard(page).locator(`time[datetime="${timing.last_activity_at}"]`)
 
 for (const { locale, name, date } of [
   { locale: 'ru-RU', name: /Последнее событие/, date: /04 апр\. 2026.*10:17/ },
@@ -149,7 +150,7 @@ for (const { locale, name, date } of [
         await expect(age).toBeFocused()
         await age.tap()
         await expect(detail).toBeVisible()
-        await page.getByRole('dialog').locator(`time[datetime="${timing.state_since}"]`).tap()
+        await visibleCard(page).locator(`time[datetime="${timing.state_since}"]`).tap()
         await expect(detail).toBeHidden()
         await expect(age).toHaveAttribute('aria-expanded', 'false')
       })

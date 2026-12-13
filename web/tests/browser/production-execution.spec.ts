@@ -14,6 +14,7 @@ import { enableExecutionTab, launchedSessionId } from './executionFixtures.ts'
 import { heldWrites } from './heldWrite.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 test.beforeEach(({ page }) => enableExecutionTab(page))
 
@@ -29,7 +30,7 @@ test('the execution section shows the attempt and the launch form is built per c
     }),
   )
   await page.locator('.work-item-list .list-open').first().click()
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   await expect(drawer).toBeVisible()
   await drawer.getByRole('tab', { name: /^Execution$/i }).click()
 
@@ -77,7 +78,7 @@ test('the memory section offers exactly what the provider says it can do', async
     }),
   )
   await page.locator('.work-item-list .list-open').first().click()
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   await drawer.getByRole('tab', { name: /^Memory$/i }).click()
 
   await drawer.getByLabel(/Search knowledge/i).fill('ratchet')
@@ -114,7 +115,7 @@ test('an old exact session link resolves its work, and its attempt opens the ses
       entity: { kind: 'session', session_id: launchedSessionId, client_family: 'codex' },
     }),
   )
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   await expect(drawer).toBeVisible()
   await expect(drawer).toContainText(workItemRef.reference)
   await drawer.getByRole('tab', { name: /^Execution$/i }).click()
@@ -166,7 +167,7 @@ test('a launch waits for confirmation and keeps the packet after an unreadable a
     }),
   )
   await page.locator('.work-item-list .list-open').first().click()
-  const drawer = page.getByRole('dialog')
+  const drawer = visibleCard(page)
   await drawer.getByRole('tab', { name: 'Execution', exact: true }).click()
   await drawer.getByRole('button', { name: 'Start an attempt', exact: true }).click()
 

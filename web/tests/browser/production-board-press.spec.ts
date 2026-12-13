@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { centre, openBoard, serve } from './boardPage.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 /**
  * A board press in the moment after something has come back into view, before the browser
@@ -99,7 +100,7 @@ test('a press on what a lane says keeps focus in that lane, with no ring', async
 
 /** The card is open and the keys that read it work, so focus is still inside it. */
 async function readable(page: Page) {
-  await expect(page.locator('[data-workspace-card]:visible')).toHaveCSS('transform', 'none')
+  await expect(visibleCard(page)).toHaveCSS('transform', 'none')
   await expect(page.locator('.drawer-frame-body > *').first()).toBeVisible()
   // A card long enough to have somewhere to go.
   await page.addStyleTag({

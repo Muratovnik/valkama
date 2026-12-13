@@ -102,7 +102,7 @@ const busyMark = computed(() => props.waiting || undefined)
   >
     <div
       v-if="waiting && !rows.length"
-      class="session-progress"
+      class="session-progress usage-rows"
     >
       <span>{{ t('workItem.usage.readingSession') }}</span>
       <span
@@ -164,9 +164,7 @@ const busyMark = computed(() => props.waiting || undefined)
 }
 
 .session-progress {
-  display: grid;
   grid-template-rows: repeat(4, 1lh);
-  row-gap: var(--space-1);
   align-items: center;
 }
 

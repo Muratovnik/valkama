@@ -18,6 +18,7 @@ import {
 import { thirtyRemarks } from './served/cardParts.ts'
 import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -25,7 +26,6 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-const activeCard = (page: Page) => page.locator('[data-workspace-card]:visible')
 const selectedTab = (page: Page) =>
   page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab', { selected: true })
 
@@ -41,7 +41,7 @@ for (const [index, from] of ['header', 'relations'].entries()) {
     await page.setViewportSize({ width: 390, height: 700 })
     await installBackend(page)
     await page.goto(CARD)
-    const drawer = activeCard(page)
+    const drawer = visibleCard(page)
     await drawer.getByRole('tab', { name: /Relations/u }).click()
     const links = drawer.locator(`[data-open-reference="${blockedWorkItem.reference}"]`)
     await expect(links).toHaveCount(2)
@@ -65,7 +65,7 @@ async function leftFromDepth(page: Page, comments?: unknown[]) {
   await serve(page, chain)
   await page.goto(CARD)
   await showChain(page)
-  const drawer = activeCard(page)
+  const drawer = visibleCard(page)
   const body = drawer.locator('.drawer-frame-body')
   const group = drawer.getByRole('region', { name: 'Triage', exact: true })
   await expect(drawer).toHaveCSS('transform', 'none')
@@ -237,7 +237,7 @@ test('Back at normal speed lands once, exactly where the card was left', async (
   )
   await page.goto(CARD)
   await showChain(page)
-  const drawer = activeCard(page)
+  const drawer = visibleCard(page)
   const body = drawer.locator('.drawer-frame-body')
   await expect(drawer.locator('.branch-map-canvas')).toBeVisible()
   await expect(drawer).toHaveCSS('transform', 'none')

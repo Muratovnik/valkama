@@ -13,6 +13,7 @@ import { blockedWorkItem, identity, spaceRef, spaceScope, workItemRef } from './
 import { planningReadFor } from './planningReadFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const title = 'Check the import plan'
 const session = 'ac848f44-7286-429c-8dca-3a93aa4b34eb'
@@ -122,7 +123,7 @@ test('following a related task preserves the source draft and leaves no self-ref
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  const card = page.locator('[data-workspace-card]:visible')
+  const card = visibleCard(page)
   const draft = card.locator('.discussion-form').getByRole('textbox')
   await draft.fill('Check this after reading')
   const link = card.locator(`[data-open-reference="${blockedWorkItem.reference}"]`).first()

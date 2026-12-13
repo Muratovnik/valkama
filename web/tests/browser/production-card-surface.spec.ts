@@ -9,6 +9,7 @@ import { largeChainHere, serve, showChain } from './chainFixtures.ts'
 import { clickDrawerScrim, framesOfLeaving, openDetail, scrim, xOf } from './drawerScrim.ts'
 import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -17,7 +18,6 @@ const CARD = serializePlatformRoute({
 })
 const BOARD = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
 
-const activeCard = (page: Page) => page.locator('[data-workspace-card]:visible')
 const tabs = (page: Page) => page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab')
 const closeTab = (page: Page) =>
   page.getByRole('button', { name: `Close ${workItemRef.reference}` })
@@ -29,7 +29,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await installBackend(page)
     await page.goto(CARD)
-    const card = activeCard(page)
+    const card = visibleCard(page)
     await card.getByRole('tab', { name: /Relations/iu }).click()
     const source = card.locator(`.link-open[data-open-reference="${blockedWorkItem.reference}"]`)
     await card.evaluate((node) => {
@@ -57,7 +57,7 @@ test('closing a card guards its draft, switching to a linked card keeps it', asy
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   await page.goto(CARD)
-  const drawer = activeCard(page)
+  const drawer = visibleCard(page)
   const strip = drawer.locator('.confirm-strip')
   const comment = drawer.getByRole('textbox', { name: 'Comment', exact: true })
   await comment.fill('Half a thought')
@@ -120,7 +120,7 @@ async function openFromBoard(page: Page, width: number) {
   const opener = page.locator('.work-item-column[data-state="dev"] .tile-open').first()
   await opener.click()
 
-  const drawer = activeCard(page)
+  const drawer = visibleCard(page)
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   await expect(opener).toBeHidden()
   await expect(scrim(page)).toHaveCount(0)
@@ -131,7 +131,7 @@ for (const width of [1440, 390]) {
   for (const { way, leave, remaining } of [
     {
       way: 'Close',
-      leave: (page: Page) => activeCard(page).locator('.drawer-frame-close').click(),
+      leave: (page: Page) => visibleCard(page).locator('.drawer-frame-close').click(),
       remaining: 0,
     },
     { way: 'Escape', leave: (page: Page) => page.keyboard.press('Escape'), remaining: 0 },
@@ -354,7 +354,7 @@ async function framesOfLink(page: Page, slow: boolean) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   await page.goto(CARD)
-  const drawer = activeCard(page)
+  const drawer = visibleCard(page)
   await expect(drawer.locator('.card-facts')).toBeVisible()
   await drawer.getByRole('tab', { name: /Relations/iu }).click()
   const left = await drawer.locator('.drawer-frame-name').textContent()
@@ -414,7 +414,7 @@ test('Back to a card read far down shows it at that place and at no other first'
   await serve(page, largeChainHere())
   await page.goto(CARD)
   await showChain(page)
-  const drawer = activeCard(page)
+  const drawer = visibleCard(page)
   const group = drawer.locator('section.chain-group[aria-label="Triage"]')
   await expect(drawer).toHaveCSS('transform', 'none')
   await group.locator('.chain-more').click()

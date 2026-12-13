@@ -28,6 +28,7 @@ import {
 import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
 import { drawnLines } from './textLines.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -35,7 +36,7 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-const tabs = (page: Page) => page.locator('.drawer .inspector-tabs').getByRole('tab')
+const tabs = (page: Page) => visibleCard(page).locator('.inspector-tabs').getByRole('tab')
 const WITHOUT_AGENTS = ['Overview', 'Memory', 'Relations', 'System events']
 
 /** The card's Agents tab, chosen as a reader chooses it. */
@@ -260,7 +261,7 @@ async function leftFromTheTab(page: Page, then: { agentsOnReturn: number }) {
   })
   await page.goto(CARD)
   const section = await openAgents(page)
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   await section.getByRole('link', { name: blockedWorkItem.reference }).click()
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
   left = true
@@ -278,20 +279,22 @@ test('another card opens on Overview, and one with no agents offers no tab', asy
   )
 })
 
-test('Back returns to the tab the card was left on, before the read has said it has agents', async ({
-  page,
-}) => {
+test('Closing a linked card returns to the Agents tab the source was left on', async ({ page }) => {
   const drawer = await leftFromTheTab(page, { agentsOnReturn: 1 })
-  await drawer.locator('.head-back').click()
+  await page.keyboard.press('Escape')
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   await expect(tabs(page).nth(1)).toHaveText('Agents 1')
   await expect(tabs(page).nth(1)).toHaveAttribute('aria-selected', 'true')
   await expect(drawer.locator('.agents .agent')).toHaveCount(1)
 })
 
-test('Back to a card whose agents are gone by then lands on Overview', async ({ page }) => {
+test('Closing a linked card after the source lost its agents returns to Overview', async ({
+  page,
+}) => {
+  const stream = await installStreamDouble(page)
   const drawer = await leftFromTheTab(page, { agentsOnReturn: 0 })
-  await drawer.locator('.head-back').click()
+  await stream.signal('agents')
+  await page.keyboard.press('Escape')
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   await expect(tabs(page)).toHaveText(WITHOUT_AGENTS)
   await expect(tabs(page).first()).toHaveAttribute('aria-selected', 'true')

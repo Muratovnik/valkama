@@ -15,6 +15,7 @@ import { installLiveStreams, liveRow, servePins } from './liveWorkPage.ts'
 import { dataScopeId, globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
 const PORTFOLIO = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
@@ -110,7 +111,7 @@ test('one press on another rail row keeps the previous task and list available i
   const first = liveRow(page, 'MAIN-12').locator('.nav-row-link')
   const second = liveRow(page, 'NEXT-5').locator('.nav-row-link')
   const tabs = page.getByRole('tablist', { name: 'Open tabs' })
-  const card = page.locator('[data-workspace-card]:visible')
+  const card = visibleCard(page)
   await first.click()
   await expect(card).toBeVisible()
   await expect(first).toHaveAttribute('aria-current', 'page')
