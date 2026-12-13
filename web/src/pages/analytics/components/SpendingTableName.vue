@@ -9,7 +9,7 @@
  *
  * On two lines (`lines`), as a narrow table of free text asks, the name breaks between its words
  * and ends in an ellipsis past its second line, so a task's reference and the start of its title
- * stand together; a pair takes a line a part, each cut at its own end (`PairName`'s `stacked`),
+ * stand together; a pair takes a line a part, keeping a project's distinguishing endings,
  * and a detail a line of its own under the name, since a press is one box the line cannot break.
  *
  * A model's id is never cut (`modelId`): the table keeps its column as wide as the longest id
@@ -60,6 +60,14 @@ const wraps = computed(() => props.lines === 2)
 /** Whether the name is a model's id, kept whole: cut, «claude-fa…» named two models. */
 const modelId = computed(() => props.by === 'model')
 const stacked = computed(() => wraps.value && Boolean(props.line.nameEnd))
+const pair = computed(() => ({
+  name: props.line.name,
+  end: props.line.nameEnd,
+  runs: props.line.nameRuns,
+  stacked: stacked.value,
+  keepEnds: props.by === 'project',
+  whole: modelId.value,
+}))
 /** How the name's words keep to their lines: one, cut; two, clamped; stacked, a part a line. */
 const wordsRule = computed(() => {
   if (modelId.value) return 'whole-words'
@@ -106,12 +114,7 @@ function inspect() {
         <span
           class="press-words"
           :class="wordsRule"
-          ><PairName
-            :name="line.name"
-            :end="line.nameEnd"
-            :runs="line.nameRuns"
-            :stacked="stacked"
-            :whole="modelId"
+          ><PairName v-bind="pair"
         /></span>
       </a>
       <button
@@ -125,24 +128,14 @@ function inspect() {
         <span
           class="press-words"
           :class="wordsRule"
-          ><PairName
-            :name="line.name"
-            :end="line.nameEnd"
-            :runs="line.nameRuns"
-            :stacked="stacked"
-            :whole="modelId"
+          ><PairName v-bind="pair"
         /></span>
       </button>
       <span
         v-else
         class="plain-words"
         :class="wraps && wordsRule"
-        ><PairName
-          :name="line.name"
-          :end="line.nameEnd"
-          :runs="line.nameRuns"
-          :stacked="stacked"
-          :whole="modelId"
+        ><PairName v-bind="pair"
       /></span>
       <span
         v-if="line.detail"
