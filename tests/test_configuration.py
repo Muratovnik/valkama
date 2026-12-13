@@ -37,10 +37,26 @@ class ConfigurationFileTests(unittest.TestCase):
         replaced, which is the one failure a configuration file must not have.
         """
 
-        for content in ("{ not json", '"a string"', "[1, 2]"):
-            self.write(content)
-            with self.assertRaises(configuration.ConfigurationError):
-                configuration.read_file(self.path)
+        for content in (
+            "{ not json",
+            '"a string"',
+            "[1, 2]",
+            "9" * 5000,
+            "[" * 30_000 + "]" * 30_000,
+        ):
+            with self.subTest(prefix=content[:12]):
+                self.write(content)
+                with self.assertRaises(configuration.ConfigurationError):
+                    configuration.read_file(self.path)
+
+    def test_a_decoder_stack_limit_gets_the_same_configuration_diagnostic(self) -> None:
+        # Depending on the thread stack, the file size limit can be reached first.
+        self.write({})
+        with (
+            mock.patch.object(json, "loads", side_effect=RecursionError),
+            self.assertRaisesRegex(configuration.ConfigurationError, "not valid JSON"),
+        ):
+            configuration.read_file(self.path)
 
     def test_an_unknown_setting_is_refused_and_named(self) -> None:
         # Named, because the likely cause is a guess at the key rather than a
