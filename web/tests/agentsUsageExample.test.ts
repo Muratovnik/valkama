@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 
 import type { UsageTokens } from '@/shared/api/planningUsageApi.ts'
 
-import { agentsUsageExample } from './fixtures/usage.ts'
+import { agentsUsageExample } from './fixtures/agentsUsageExample.ts'
 
-type Spend = { tokens: UsageTokens; estimated_api_cost_usd: number | null; unpriced_tokens: number }
+type Spend = { estimated_api_cost_usd: number | null; tokens: UsageTokens; unpriced_tokens: number }
 
 function expectSpendOf(whole: Spend, parts: readonly Spend[]) {
   for (const kind of Object.keys(whole.tokens) as (keyof UsageTokens)[]) {
@@ -71,6 +71,6 @@ it('reconciles item and session spending before display rounding', () => {
   expect(secondTask.tokens.output).toBeNull()
   expect(secondTask.estimated_api_cost_usd).toBeNull()
   expect(second.tokens.output).toBe(0)
-  expect(second.estimated_api_cost_usd).toBe(2.15)
+  expect(second.estimated_api_cost_usd).toBeCloseTo(2.15, 9)
   expect(second.unpriced_tokens).toBe(42)
 })

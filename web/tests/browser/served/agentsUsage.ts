@@ -5,9 +5,9 @@
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 
+import { agentsUsageExample } from '../../fixtures/agentsUsageExample.ts'
 import { usageAnswer as analyticsAnswer } from '../../fixtures/analytics.ts'
 import {
-  agentsUsageExample,
   NO_TOKENS,
   NOTHING_LEFT_OUT,
   noUsage,
