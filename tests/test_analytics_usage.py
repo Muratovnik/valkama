@@ -181,6 +181,41 @@ class TotalsTests(UsageStore):
 
 
 class ConcurrencyTests(UsageStore):
+    def test_usage_and_last_event_read_one_revision(self) -> None:
+        self.session("s-1")
+        self.segment("s-1", 0, HOUR)
+        request = usage.query(start=day(0), end=day(1), step="day", utc_offset=0)
+        writer = store.connect()
+        self.addCleanup(writer.close)
+        collect = usage._collect
+
+        def during_read(conn: sqlite3.Connection, query: usage.UsageQuery) -> usage._Pass:
+            found = collect(conn, query)
+            writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(2 * HOUR),))
+            writer.commit()
+            return found
+
+        with mock.patch.object(usage, "_collect", during_read):
+            self.assertEqual(stamp(HOUR), usage.read(self.conn, request)["last_event_at"])
+        self.assertFalse(self.conn.in_transaction)
+        self.assertEqual(stamp(2 * HOUR), usage.read(self.conn, request)["last_event_at"])
+
+    def test_read_neither_ends_nor_discards_the_callers_transaction(self) -> None:
+        self.session("s-1")
+        self.segment("s-1", 0, HOUR)
+        request = usage.query(start=day(0), end=day(1), step="day", utc_offset=0)
+        self.conn.execute("BEGIN")
+        self.conn.execute("UPDATE usage_runs SET last_at = ?", (stamp(2 * HOUR),))
+        with (
+            mock.patch.object(usage, "_collect", side_effect=RuntimeError("interrupted")),
+            self.assertRaisesRegex(RuntimeError, "interrupted"),
+        ):
+            usage.read(self.conn, request)
+        self.assertEqual(stamp(2 * HOUR), usage.read(self.conn, request)["last_event_at"])
+        self.assertTrue(self.conn.in_transaction)
+        self.conn.rollback()
+        self.assertEqual(stamp(HOUR), usage.read(self.conn, request)["last_event_at"])
+
     def test_reads_sent_together_are_worked_out_one_after_another(self) -> None:
         """Side by side, the reads of one page traded the interpreter lock on every row
         and each cost several times its own work; one at a time, the first is answered

@@ -13,6 +13,7 @@ from ..planning import item_projects
 from ..planning import mcp_activity as activity
 from ..planning import usage as item_usage
 from ..projects import project_registry
+from ..sqlite_snapshot import read_snapshot
 from . import space_scope, usage, uses
 
 FILTERS = frozenset({usage.PROJECT, usage.WORK_ITEM, usage.EXECUTOR})
@@ -207,10 +208,5 @@ def _report(conn: sqlite3.Connection, request: usage.UsageQuery) -> dict:
 def read(conn: sqlite3.Connection, request: usage.UsageQuery) -> dict:
     """Read call facts and matching journal coverage at the same store revision."""
 
-    if conn.in_transaction:
+    with read_snapshot(conn):
         return _report(conn, request)
-    conn.execute("BEGIN")
-    try:
-        return _report(conn, request)
-    finally:
-        conn.rollback()

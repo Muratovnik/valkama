@@ -83,6 +83,7 @@ from ..planning import usage as item_usage
 from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
 from ..quota import accounts, seats
+from ..sqlite_snapshot import read_snapshot
 from ..telemetry import usage_reread
 from ..telemetry.usage_states import BACKGROUND
 from . import context_parts, skill_windows, space_scope
@@ -1158,7 +1159,7 @@ def _unplaced_seats(admitted: frozenset[Value] | None) -> frozenset[Value]:
 def read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     """What agent work spent in the period, in total, by group and by step, in one pass."""
 
-    with _ONE_AT_A_TIME:
+    with _ONE_AT_A_TIME, read_snapshot(conn):
         return _read(conn, request)
 
 
@@ -1180,6 +1181,73 @@ class _Pass:
     projects: Sequence[Mapping]
     seat_names: dict[str, dict]
 
+    def add_segment(
+        self,
+        row: Sequence,
+        key: tuple[Value, ...],
+        parts: list[tuple[int, _Part]],
+        *,
+        placed: bool,
+        split: int | None,
+        cuts: list[list[tuple[Value, _Part]]] | None,
+    ) -> None:
+        """Allocate each time slice to a period and, for placed work, its current step."""
+
+        previous, current = (
+            (self.earlier, self.main) if placed else (self.loose_earlier, self.loose)
+        )
+        # Only a group of what the context held says its turn is still running.
+        running = cuts is not None and bool(row[_PROVISIONAL])
+        unpriced_model = (
+            row[_MODEL]
+            if row[_COST] is None
+            and row[_MODEL] is not None
+            and any(row[_FIRST_TOKEN:_ORGANIZATION])
+            else None
+        )
+        for at, (interval, part) in enumerate(parts):
+            window = previous if interval < self.first else current
+            window.total.add(part)
+            if unpriced_model is not None:
+                window.unpriced_models.add(unpriced_model)
+            step = interval - self.first if placed else -1
+            if step >= 0:
+                self.steps[step].add(part)
+            if cuts is None or split is None:
+                self._add_share(window, step, key, part)
+                continue
+            for value, share in cuts[at]:
+                group = (*key[:split], value, *key[split + 1 :])
+                self._add_share(window, step, group, share, context=True, running=running)
+
+    def _add_share(
+        self,
+        window: _Window,
+        step: int,
+        group: tuple[Value, ...],
+        share: _Part,
+        *,
+        context: bool = False,
+        running: bool = False,
+    ) -> None:
+        tally = _group_tally(window.groups, group, context=context)
+        tally.add(share)
+        if running:
+            tally.running = True
+        if step >= 0 and group:
+            _group_tally(self.by_step[step], group, context=context).add(share)
+
+
+def _group_tally(
+    groups: dict[tuple[Value, ...], Tally], key: tuple[Value, ...], *, context: bool
+) -> Tally:
+    """Create the token counters once per distinct group in each period or step."""
+
+    tally = groups.get(key)
+    if tally is None:
+        groups[key] = tally = Tally(context=context)
+    return tally
+
 
 def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     bounds, first = _bounds(request)
@@ -1187,18 +1255,23 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     cursor.row_factory = None
     # Stored to the millisecond: rounded outward, the range holds every stretch that can
     # spend time inside, and `_parts` decides exactly.
-    rows = cursor.execute(
-        SEGMENTS, (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False))
-    ).fetchall()
+    cursor.execute(SEGMENTS, (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)))
     needed = {*request.group_by, *request.filters}
     seat_names: dict[str, dict] = {}
-    if SEAT in needed:
-        rows, seat_names = _with_seats(conn, rows)
     listing = (
         project_registry.read_registry() if PROJECT in needed or request.space is not None else None
     )
     projects = [] if listing is None else listing["projects"]
-    project_reads = None if listing is None else _ProjectReads(conn, rows, listing)
+    # Only dimensions that need a preliminary pass keep every segment in memory.
+    project_reads = None
+    rows: Iterable[Sequence] = cursor
+    if SEAT in needed or listing is not None:
+        batch: Sequence[Sequence] = cursor.fetchall()
+        if SEAT in needed:
+            batch, seat_names = _with_seats(conn, batch)
+        if listing is not None:
+            project_reads = _ProjectReads(conn, batch, listing)
+        rows = batch
     readers = _readers(project_reads, needed)
     grouping = [readers[dimension] for dimension in request.group_by]
     filters = _filters(
@@ -1250,6 +1323,20 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     loose, loose_earlier = _Window(), _Window()
     steps = [Tally() for _ in range(len(bounds) - 1 - first)]
     by_step: list[dict[tuple[Value, ...], Tally]] = [{} for _ in steps]
+    found = _Pass(
+        bounds=bounds,
+        first=first,
+        main=main,
+        earlier=earlier,
+        loose=loose,
+        loose_earlier=loose_earlier,
+        loose_seats=loose_seats,
+        steps=steps,
+        by_step=by_step,
+        combinations=combinations,
+        projects=projects,
+        seat_names=seat_names,
+    )
     for row in rows:
         if not all(admits(row) for admits in filters):
             continue
@@ -1272,57 +1359,8 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
             combinations.setdefault(key, set()).add(project_reads.of(row) or frozenset())
         if windows is not None and placed:
             _add_windows(row, windows.get(int(row[_SEGMENT]), ()), bounds, first, main, earlier)
-        # Only a group of what the context held says its turn is still running.
-        running = cuts is not None and bool(row[_PROVISIONAL])
-        unpriced_model = (
-            row[_MODEL]
-            if row[_COST] is None
-            and row[_MODEL] is not None
-            and any(row[_FIRST_TOKEN:_ORGANIZATION])
-            else None
-        )
-        for at, (interval, part) in enumerate(parts):
-            if placed:
-                window = earlier if interval < first else main
-            else:
-                window = loose_earlier if interval < first else loose
-            window.total.add(part)
-            # Grouped by what the context held, the stretch's groups are its parts'.
-            grouped = (
-                [(key, part)]
-                if cuts is None or split is None
-                else [
-                    ((*key[:split], value, *key[split + 1 :]), share) for value, share in cuts[at]
-                ]
-            )
-            for group, share in grouped:
-                tally = window.groups.setdefault(group, Tally(context=cuts is not None))
-                tally.add(share)
-                if running:
-                    tally.running = True
-            if unpriced_model is not None:
-                window.unpriced_models.add(unpriced_model)
-            if placed and interval >= first:
-                steps[interval - first].add(part)
-                if key:
-                    for group, share in grouped:
-                        by_step[interval - first].setdefault(
-                            group, Tally(context=cuts is not None)
-                        ).add(share)
-    return _Pass(
-        bounds=bounds,
-        first=first,
-        main=main,
-        earlier=earlier,
-        loose=loose,
-        loose_earlier=loose_earlier,
-        loose_seats=loose_seats,
-        steps=steps,
-        by_step=by_step,
-        combinations=combinations,
-        projects=projects,
-        seat_names=seat_names,
-    )
+        found.add_segment(row, key, parts, placed=placed, split=split, cuts=cuts)
+    return found
 
 
 def _add_windows(
@@ -1339,7 +1377,9 @@ def _add_windows(
     for skill, figures in windows:
         for interval, share in _cut(figures, started, ended, bounds):
             into = earlier if interval < first else main
-            into.skills.setdefault(skill, skill_windows.Window()).add(share)
+            if skill not in into.skills:
+                into.skills[skill] = skill_windows.Window()
+            into.skills[skill].add(share)
 
 
 def tallies(
@@ -1349,7 +1389,7 @@ def tallies(
     held, in each skill's window, before anything names it: the figures `read` publishes, for a
     read that writes them its own way (`context`)."""
 
-    with _ONE_AT_A_TIME:
+    with _ONE_AT_A_TIME, read_snapshot(conn):
         found = _collect(conn, request)
     return found.main.total, found.main.groups, found.main.skills
 
@@ -1399,7 +1439,7 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     background = _executor_background(conn, request) if request.group_by == (EXECUTOR,) else None
     if background is not None:
         for session in background["executors"]:
-            main.groups.setdefault((session,), Tally())
+            _group_tally(main.groups, (session,), context=False)
     namer = _Namer(
         conn,
         request.group_by,

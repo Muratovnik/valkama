@@ -54,11 +54,11 @@ import json
 import math
 import re
 import sqlite3
-from collections.abc import Callable, Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
 from ..projects import project_registry
+from ..sqlite_snapshot import read_snapshot
 from . import chain, mcp_activity, model, read_model
 
 ITEM_SCOPE = "item"
@@ -487,20 +487,6 @@ def _item_line(item: str | None, names: dict[str, dict], rows: Sequence[sqlite3.
     }
 
 
-@contextmanager
-def _read_snapshot(conn: sqlite3.Connection) -> Iterator[None]:
-    """Read usage and its MCP evidence at one revision, including a caller's pending writes."""
-
-    if conn.in_transaction:
-        yield
-        return
-    conn.execute("BEGIN")
-    try:
-        yield
-    finally:
-        conn.rollback()
-
-
 def for_item(
     conn: sqlite3.Connection,
     reference: object,
@@ -512,7 +498,7 @@ def for_item(
     """One item's usage, or with `scope` chain or tree its whole chain's, root first; with
     `quota` and `context`, what each answers for the same rows (see the module)."""
 
-    with _read_snapshot(conn):
+    with read_snapshot(conn):
         return _for_item(conn, reference, scope, quota, context)
 
 
@@ -571,7 +557,7 @@ def for_session(
     """One session's usage with its subagents', by item, with what no item took as a line;
     with `context`, what it answers for the same rows."""
 
-    with _read_snapshot(conn):
+    with read_snapshot(conn):
         return _for_session(conn, session_id, context)
 
 
