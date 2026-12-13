@@ -43,8 +43,9 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Sequence
 
+from ..sqlite_snapshot import read_snapshot
 from . import model
 
 #: The index itself, and the plain table that marks what it lags behind on.
@@ -455,6 +456,111 @@ def _question_text(request: sqlite3.Row) -> str:
     )
 
 
+def _thread(conn: sqlite3.Connection, first: sqlite3.Row, older: str) -> Iterator[sqlite3.Row]:
+    """Only read older entries when needed.
+
+    Keep both cursors in one read snapshot. A concurrent merge could otherwise
+    move the first question away and OFFSET 1 would skip the one left behind.
+    """
+
+    yield first
+    if first["has_older"]:
+        yield from conn.execute(older, (first["work_item_id"],))
+
+
+def _comments(
+    conn: sqlite3.Connection, ids: Iterable[str]
+) -> Iterator[tuple[str, Iterator[sqlite3.Row]]]:
+    keys = list(ids)
+    if not keys:
+        return
+    # Probe the item/id index twice without loading old bodies. A grouped scan
+    # would have to read the entire thread even if the first entry matched.
+    latest = conn.execute(
+        "SELECT c.*, EXISTS (SELECT 1 FROM work_item_comments"
+        " WHERE work_item_id=c.work_item_id AND id<c.id) AS has_older"
+        " FROM work_item_comments c WHERE c.id IN ("
+        " SELECT (SELECT id FROM work_item_comments WHERE work_item_id=j.value"
+        " ORDER BY id DESC LIMIT 1) FROM json_each(?) j)",
+        (json.dumps(keys),),
+    )
+    older = (
+        "SELECT * FROM work_item_comments WHERE work_item_id=? ORDER BY id DESC LIMIT -1 OFFSET 1"
+    )
+    for row in latest:
+        yield _identity(row), _thread(conn, row, older)
+
+
+def _questions(
+    conn: sqlite3.Connection, ids: Iterable[str]
+) -> Iterator[tuple[str, Iterator[sqlite3.Row]]]:
+    keys = list(ids)
+    if (
+        not keys
+        or not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_item_requests'"
+        ).fetchone()
+    ):
+        return
+    # Preserve the former backwards index order for questions with equal timestamps.
+    latest = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM work_item_requests"
+        " WHERE work_item_id=q.work_item_id LIMIT 1 OFFSET 1) AS has_older,"
+        " work_item_id, prompt, fields_json, answers_json FROM work_item_requests q"
+        " WHERE q.rowid IN (SELECT (SELECT rowid FROM work_item_requests"
+        " WHERE work_item_id=j.value ORDER BY created_at DESC, rowid DESC LIMIT 1)"
+        " FROM json_each(?) j)",
+        (json.dumps(keys),),
+    )
+    older = (
+        "SELECT work_item_id, prompt, fields_json, answers_json FROM work_item_requests"
+        " WHERE work_item_id=? ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET 1"
+    )
+    for row in latest:
+        yield _identity(row), _thread(conn, row, older)
+
+
+def _identity(row: sqlite3.Row) -> str:
+    return str(row["work_item_id"])
+
+
+def _said(comments: Iterator[sqlite3.Row], found: list[str]) -> str | None:
+    """A matching body or report takes precedence over even a more recent decision."""
+
+    decision = None
+    for comment in comments:
+        if holds(comment["body"], found) or holds(comment["report"], found):
+            return comment["report"] or comment["body"]
+        if decision is None and "resolution" in comment.keys():  # noqa: SIM118
+            resolution = comment["resolution"]
+            if resolution and holds(resolution, found):
+                decision = resolution
+    return decision
+
+
+def page_hits(
+    conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], found: list[str]
+) -> dict[str, dict[str, object]]:
+    """Keep only the selected fragments, even for items with long histories."""
+
+    answers: dict[str, dict[str, object]] = {_identity(row): {} for row in rows}
+    with read_snapshot(conn):
+        for identity, comments in _comments(conn, answers):
+            said = _said(comments, found)
+            if said:
+                answers[identity]["comment_hit"] = excerpt(said, found)
+        for identity, questions in _questions(conn, answers):
+            for question in questions:
+                if holds(_question_text(question), found):
+                    if question["prompt"]:
+                        answers[identity]["question_hit"] = excerpt(question["prompt"], found)
+                    break
+    for row in rows:
+        if holds(row["summary"], found):
+            answers[_identity(row)]["summary_hit"] = True
+    return answers
+
+
 def hits(conn: sqlite3.Connection, row: sqlite3.Row, found: list[str]) -> dict[str, object]:
     """Where an item a word search found holds every word, as a phrase hit says it.
 
@@ -465,61 +571,10 @@ def hits(conn: sqlite3.Connection, row: sqlite3.Row, found: list[str]) -> dict[s
     nothing there.
     """
 
-    answer: dict[str, object] = {}
-    identity = str(row["work_item_id"])
-    comments = conn.execute(
-        "SELECT * FROM work_item_comments WHERE work_item_id = ? ORDER BY id DESC", (identity,)
-    ).fetchall()
-    said = next(
-        (
-            comment["report"] or comment["body"]
-            for comment in comments
-            if holds(comment["body"], found) or holds(comment["report"], found)
-        ),
-        None,
-    ) or next(
-        (
-            comment["resolution"]
-            for comment in comments
-            if "resolution" in comment.keys()  # noqa: SIM118 - a Row has no __contains__ by name
-            and comment["resolution"]
-            and holds(comment["resolution"], found)
-        ),
-        None,
-    )
-    if said:
-        answer["comment_hit"] = excerpt(said, found)
-    asked = (
-        conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_item_requests'"
-        ).fetchone()
-        is not None
-    )
-    if asked:
-        question = next(
-            (
-                request["prompt"]
-                for request in conn.execute(
-                    "SELECT prompt, fields_json, answers_json FROM work_item_requests"
-                    " WHERE work_item_id = ? ORDER BY created_at DESC",
-                    (identity,),
-                )
-                if holds(_question_text(request), found)
-            ),
-            None,
-        )
-        if question:
-            answer["question_hit"] = excerpt(question, found)
-    if holds(row["summary"], found):
-        answer["summary_hit"] = True
-    return answer
+    return page_hits(conn, [row], found)[_identity(row)]
 
 
-def _finder_fields(
-    conn: sqlite3.Connection, row: sqlite3.Row, item: dict
-) -> Iterator[tuple[str, str]]:
-    """The texts actually indexed for this item, fetched only until one explains the hit."""
-
+def _item_fields(row: sqlite3.Row, item: dict) -> Iterator[tuple[str, str]]:
     yield "title", row["title"]
     yield "description", row["description"]
     yield "summary", _plain(row["summary"] or "")
@@ -528,46 +583,67 @@ def _finder_fields(
     yield "source", row["source"]
     for project in item["projects"]:
         yield "project", project["project_id"]
-    for comment in conn.execute(
-        "SELECT * FROM work_item_comments WHERE work_item_id = ? ORDER BY id DESC",
-        (row["work_item_id"],),
-    ):
+
+
+def _comment_fields(comments: Iterator[sqlite3.Row]) -> Iterator[tuple[str, str]]:
+    for comment in comments:
         yield "report", _plain(comment["report"] or "")
         yield "comment", comment["body"]
         if "resolution" in comment.keys():  # noqa: SIM118 - sqlite3.Row keys are not its values
             yield "decision", comment["resolution"]
-    if conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_item_requests'"
-    ).fetchone():
-        for request in conn.execute(
-            "SELECT prompt, fields_json, answers_json FROM work_item_requests"
-            " WHERE work_item_id = ? ORDER BY created_at DESC",
-            (row["work_item_id"],),
-        ):
-            yield "question", request["prompt"]
-            for field in _strings(_json(request["fields_json"]), _FIELD_TEXT):
-                yield "question", field
-            for answer in _strings(_json(request["answers_json"])):
-                yield "answer", answer
-    yield "reference", item["reference"]
 
 
-def finder_detail(
+def _question_fields(questions: Iterator[sqlite3.Row]) -> Iterator[tuple[str, str]]:
+    for request in questions:
+        yield "question", request["prompt"]
+        for field in _strings(_json(request["fields_json"]), _FIELD_TEXT):
+            yield "question", field
+        for answer in _strings(_json(request["answers_json"])):
+            yield "answer", answer
+
+
+def finder_details(
     conn: sqlite3.Connection,
-    row: sqlite3.Row,
-    item: dict,
+    rows: Sequence[sqlite3.Row],
+    items: list[dict],
     query: str,
     found: list[str] | None,
-) -> dict:
-    """One bounded, attributable fragment for the ranked result, in its actual search mode."""
+) -> None:
+    """Explain local fields first, then load history only for unexplained matches."""
 
-    if model.names_exactly(query, item["reference"]):
-        return {
-            "match": {"source": "reference", "before": "", "hit": item["reference"], "after": ""}
-        }
     phrase = re.compile(re.escape(query), re.IGNORECASE | re.ASCII) if found is None else None
     prefixes = tuple(found or ())
-    for source, value in _finder_fields(conn, row, item):
+    waiting: dict[str, dict] = {}
+    for row, item in zip(rows, items, strict=True):
+        if model.names_exactly(query, item["reference"]):
+            item["match"] = {
+                "source": "reference",
+                "before": "",
+                "hit": item["reference"],
+                "after": "",
+            }
+            continue
+        detail = _match(_item_fields(row, item), phrase, prefixes)
+        if detail:
+            item.update(detail)
+        else:
+            waiting[_identity(row)] = item
+    if not waiting:
+        return
+    with read_snapshot(conn):
+        for history, fields in ((_comments, _comment_fields), (_questions, _question_fields)):
+            for identity, entries in history(conn, waiting):
+                detail = _match(fields(entries), phrase, prefixes)
+                if detail:
+                    waiting.pop(identity).update(detail)
+    for item in waiting.values():
+        item.update(_match([("reference", item["reference"])], phrase, prefixes))
+
+
+def _match(
+    fields: Iterable[tuple[str, str]], phrase: re.Pattern[str] | None, prefixes: tuple[str, ...]
+) -> dict:
+    for source, value in fields:
         if not value:
             continue
         if phrase is not None:
@@ -779,10 +855,12 @@ __all__ = [
     "any_stems",
     "bring_current",
     "excerpt",
+    "finder_details",
     "hits",
     "holds",
     "migrate",
     "migration_needed",
+    "page_hits",
     "search_rows",
     "similar",
     "stems",

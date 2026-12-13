@@ -23,6 +23,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import cast
 
+from ..sqlite_snapshot import read_snapshot
 from . import agents as planning_agents
 from . import (
     baselines,
@@ -532,19 +533,21 @@ def search_work_items(
     the items whose title or description holds any of its words, best first.
     """
 
-    rows, present = _search_rows(
-        conn,
-        model.text_field(query, "query", limit=MAX_QUERY),
-        space_id=_space_id(conn, space),
-        label=_label(label) if label is not None else None,
-        closed=None if open_items is None else not open_items,
-        exact=exact,
-        similar=similar,
-        limit=limit,
-        offset=offset,
-        finder=finder,
-    )
-    return present(rows)
+    # A merge may transfer a matching question between ranking and presentation.
+    with read_snapshot(conn):
+        rows, present = _search_rows(
+            conn,
+            model.text_field(query, "query", limit=MAX_QUERY),
+            space_id=_space_id(conn, space),
+            label=_label(label) if label is not None else None,
+            closed=None if open_items is None else not open_items,
+            exact=exact,
+            similar=similar,
+            limit=limit,
+            offset=offset,
+            finder=finder,
+        )
+        return present(rows)
 
 
 #: The rows one query found, best first, and how a list shows them.
@@ -607,9 +610,7 @@ def _search_rows(
         if rows is not None:
             if finder:
                 return rows, lambda shown: _presented(conn, shown, finder=(text, found))
-            return rows, lambda shown: _presented(
-                conn, shown, lambda row: words.hits(conn, row, found)
-            )
+            return rows, lambda shown: _presented(conn, shown, stems=found)
     return _phrase_rows(
         conn,
         text,
@@ -628,6 +629,7 @@ def _presented(
     rows: Sequence[sqlite3.Row],
     why: Callable[[sqlite3.Row], dict[str, object]] | None = None,
     *,
+    stems: list[str] | None = None,
     finder: tuple[str, list[str] | None] | None = None,
 ) -> list[dict]:
     """The items a search found as a list shows them, each with what `why` says of it,
@@ -635,10 +637,14 @@ def _presented(
 
     tree = item_tree.of_spaces(conn, {str(row["planning_space_id"]) for row in rows})
     items = read_model.briefs(conn, rows, tree=tree, search=True)
-    for row, item in zip(rows, items, strict=True):
-        if finder is not None:
-            item.update(words.finder_detail(conn, row, item, *finder))
-        elif why is not None:
+    if finder is not None:
+        words.finder_details(conn, rows, items, *finder)
+    elif stems is not None:
+        details = words.page_hits(conn, rows, stems)
+        for row, item in zip(rows, items, strict=True):
+            item.update(details[str(row["work_item_id"])])
+    elif why is not None:
+        for row, item in zip(rows, items, strict=True):
             item.update(why(row))
     return items
 
@@ -770,53 +776,54 @@ def search_work_items_page(
     texts = list(dict.fromkeys(model.text_field(text, "query", limit=MAX_QUERY) for text in asked))
     many = len(texts) > 1
     size = max(1, min(int(limit), MAX_SEARCH_PAGE))
-    if many:
-        page, read = _merged_page(
-            conn,
-            texts,
-            space_id=_space_id(conn, space),
-            label=_label(label) if label is not None else None,
-            closed=None if open_items is None else not open_items,
-            exact=exact,
-            similar=similar,
-            size=size,
-            offset=model.count_field(offset, "offset"),
-        )
-        truncated = any(count > offset + size for count in read.values())
-    else:
-        found = search_work_items(
-            conn,
-            texts[0],
-            space=space,
-            limit=size + 1,
-            offset=offset,
-            label=label,
-            exact=exact,
-            open_items=open_items,
-            similar=similar,
-        )
-        page = {str(item["work_item_id"]): item for item in found[:size]}
-        read = {texts[0]: len(found)}
-        truncated = len(found) > size
-    loosen = [
-        text
-        for text in texts
-        if any_word and not (exact or similar or offset) and read[text] < ANY_WORD_BELOW
-    ]
-    answer: dict = {
-        "work_items": list(page.values()),
-        "truncated": truncated,
-        "next_offset": offset + size if truncated else None,
-    }
-    loose: dict[str, dict] = {}
-    for text in loosen:
-        found = _any_word(
-            conn, text, space=space, label=label, open_items=open_items, seen=[*page, *loose]
-        )
-        _gather(loose, found, text if many else None)
-    if loose:
-        answer["any_word"] = list(loose.values())
-    return answer
+    with read_snapshot(conn):
+        if many:
+            page, read = _merged_page(
+                conn,
+                texts,
+                space_id=_space_id(conn, space),
+                label=_label(label) if label is not None else None,
+                closed=None if open_items is None else not open_items,
+                exact=exact,
+                similar=similar,
+                size=size,
+                offset=model.count_field(offset, "offset"),
+            )
+            truncated = any(count > offset + size for count in read.values())
+        else:
+            found = search_work_items(
+                conn,
+                texts[0],
+                space=space,
+                limit=size + 1,
+                offset=offset,
+                label=label,
+                exact=exact,
+                open_items=open_items,
+                similar=similar,
+            )
+            page = {str(item["work_item_id"]): item for item in found[:size]}
+            read = {texts[0]: len(found)}
+            truncated = len(found) > size
+        loosen = [
+            text
+            for text in texts
+            if any_word and not (exact or similar or offset) and read[text] < ANY_WORD_BELOW
+        ]
+        answer: dict = {
+            "work_items": list(page.values()),
+            "truncated": truncated,
+            "next_offset": offset + size if truncated else None,
+        }
+        loose: dict[str, dict] = {}
+        for text in loosen:
+            found = _any_word(
+                conn, text, space=space, label=label, open_items=open_items, seen=[*page, *loose]
+            )
+            _gather(loose, found, text if many else None)
+        if loose:
+            answer["any_word"] = list(loose.values())
+        return answer
 
 
 def _merged_page(
