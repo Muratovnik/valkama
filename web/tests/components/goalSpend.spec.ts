@@ -265,7 +265,7 @@ describe('a goal’s card', () => {
     expect(card.get('.usage-line').text()).toContain('Agent time')
     expect(card.get('.usage-line').text()).toContain('30K')
     expect(figures()).toEqual([])
-    expect(card.get('a').text()).toBe('Timeline')
+    expect(card.get('a').text()).toBe('Goal timeline')
   })
 
   it('does not pair a stale breakdown with a different tree total', async () => {

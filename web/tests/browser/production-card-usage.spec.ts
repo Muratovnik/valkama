@@ -74,7 +74,7 @@ test('the line says the time, the estimated cost and the tokens processed anew',
   expect(said).toContain('rebuilt from transcripts')
   expect(said).toContain('Agents worked in parallel')
 
-  const timeline = page.locator('.drawer').getByRole('link', { name: 'Timeline', exact: true })
+  const timeline = page.locator('.drawer').getByRole('link', { name: 'Task timeline', exact: true })
   await timeline.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Timeline', exact: true })).toBeVisible()

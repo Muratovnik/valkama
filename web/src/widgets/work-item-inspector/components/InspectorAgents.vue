@@ -135,6 +135,8 @@ const groups = computed(() =>
       agent,
       /** The run's short id, where the record names no agent to call it by. */
       runId: agentIdStart(run?.agent_id ?? ''),
+      name: agent?.label === agent?.agent_type ? '' : agent?.label,
+      type: agent?.agent_type ? t('workItem.agents.type', { type: agent.agent_type }) : '',
       childId: agent?.agent_id || run?.agent_id,
       figures: run ? figures({ ...run }, estimated.value) : [],
       ...(agent
@@ -230,7 +232,9 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
             hint,
             key,
             link,
+            name,
             runId,
+            type,
           } in group.rows"
           :key="key"
           class="agent"
@@ -239,16 +243,16 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
           <!-- The name carries the hint, not the row: the row holds links of its own. -->
           <div class="agent-name">
             <RichText
-              v-if="agent?.label"
+              v-if="name"
               v-tooltip.detail="hint"
-              :source="agent.label"
+              :source="name"
               inline
             />
             <span
               v-else-if="agent"
               v-tooltip.detail="hint"
-              :class="{ 'agent-id': !agent.agent_type }"
-              >{{ agent.agent_type || facts?.shortId }}</span
+              :class="{ 'agent-id': !type }"
+              >{{ type || facts?.shortId }}</span
             >
             <span
               v-else
@@ -261,7 +265,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
               :session="agent?.session_id || group.usageSession"
               :client="agent?.executor?.family"
               :agent="childId"
-              :label="agent?.label || agent?.agent_type || childId"
+              :label="name || type || childId"
             />
           </div>
           <UsageFacts
@@ -334,12 +338,12 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
             </p>
             <p class="agent-source">
               <span
-                v-if="agent.label && agent.agent_type"
+                v-if="name && type"
                 class="agent-fact"
-                >{{ agent.agent_type }}</span
+                >{{ type }}</span
               >
               <span
-                v-if="agent.label || agent.agent_type"
+                v-if="name || type"
                 class="agent-fact"
                 ><span
                   v-tooltip.detail="agent.agent_id"

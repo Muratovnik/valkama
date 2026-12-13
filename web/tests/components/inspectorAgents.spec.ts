@@ -143,15 +143,26 @@ describe('a row', () => {
     expect(text).not.toContain('from the start')
   })
 
-  it('a row with no label stands on its type, and on its id when it has no type', () => {
-    const typed = mountAgents([agent({ label: '' })])
-    expect(typed.get('.agent-name').text()).toBe('Explore')
-    expect(typed.get('.agent-source').text()).toContain('a4d2c8f1')
-    expect(typed.get('.agent-source').text()).not.toContain('Explore')
+  it.each([
+    ['en', 'Type: Explore'],
+    ['ru', 'Тип: Explore'],
+  ] as const)('identifies the type once with and without a distinct name in %s', (locale, type) => {
+    for (const label of ['Check the export', '', 'Explore']) {
+      const typed = mountAgents([agent({ label })], locale)
+      expect(typed.get('.agent-name').text()).toBe(label === 'Check the export' ? label : type)
+      expect(row(typed)).toContain(type)
+      expect(row(typed).match(/Explore/gu)).toHaveLength(1)
+      expect(typed.get('.agent-source').text()).toContain('a4d2c8f1')
+    }
+  })
 
-    const bare = mountAgents([agent({ label: '', agent_type: '' })])
-    expect(bare.get('.agent-name').text()).toBe('a4d2c8f1')
-    expect(bare.get('.agent-source').text()).not.toContain('a4d2c8f1')
+  it('omits a missing type and uses the id only once when the name is missing too', () => {
+    for (const label of ['Check the export', '']) {
+      const bare = mountAgents([agent({ label, agent_type: '' })])
+      expect(bare.get('.agent-name').text()).toBe(label || 'a4d2c8f1')
+      expect(row(bare)).not.toContain('Type:')
+      expect(row(bare).match(/a4d2c8f1/gu)).toHaveLength(1)
+    }
   })
 
   it('names the step it holds', () => {
