@@ -46,7 +46,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from .. import store
+from .. import store, transcript_roots
 from ..hooks.light import UnwritableError, open_light
 from . import liveness, usage_prices, usage_rebuild
 from .usage_collect import PASS_SECONDS, Collector, Rereading
@@ -158,6 +158,15 @@ def standing(conn: sqlite3.Connection) -> Standing:
     )
 
 
+@dataclasses.dataclass(frozen=True)
+class _Prepared:
+    """One run whose discovery spent the pass. Never keep a settled finder."""
+
+    inputs: tuple
+    target: Target | None
+    coverage: liveness.Coverage
+
+
 class Reader:
     """One store's background reader."""
 
@@ -166,6 +175,8 @@ class Reader:
         self.conn = conn
         self.store_path = store_path
         self._priced = False
+        self._prepared: _Prepared | None = None
+        self._roots: tuple[str, ...] = ()
         #: A run read in part, the collector reading it and how far it got: resumed first.
         self._unfinished: tuple[int, Collector, Rereading] | None = None
         #: Runs whose reading in part was dropped because they moved: they go last.
@@ -181,7 +192,9 @@ class Reader:
         if not self._priced:
             mark_priced(self.conn)
             self._priced = True
-        if self.collector.run_pass(report, seconds):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or self.collector.run_pass(report, remaining):
+            self._prepared = None
             return True
         return self._reread(report, deadline)
 
@@ -189,6 +202,7 @@ class Reader:
         return [int(row[0]) for row in self.conn.execute(_WAITING, (READING, READING))]
 
     def _reread(self, report: Callable[[str], None], deadline: float) -> bool:
+        prepared, self._prepared = self._prepared, None
         if not os.path.isfile(liveness.path_for(self.store_path)):
             return False
         waiting = self._waiting()
@@ -200,25 +214,91 @@ class Reader:
         if liveness.recovery_point(self.store_path) is None:
             snapshot = usage_rebuild.take_snapshot(self.conn, self.store_path)
             report(f"usage reader: recovery point before reading runs again: {snapshot}")
+        if time.monotonic() >= deadline:
+            return True
+        # Neither a prepared target nor a partially read transcript can carry
+        # permission to open a file across a change of the configured roots.
+        roots = transcript_roots.read_roots()
+        if roots != self._roots:
+            prepared = self._unfinished = None
+            self._roots = roots
         unfinished, self._unfinished = self._unfinished, None
         if unfinished is not None and unfinished[0] in waiting:
             run_id, collector, again = unfinished
             waiting.remove(run_id)
-            if self._one(collector, run_id, again.target, again.work.coverage, deadline, again):
+            run = self._run(run_id)
+            if run is not None and self._one(
+                collector, run, again.target, again.work.coverage, deadline, again
+            ):
                 return True
+        waiting.sort(key=self._moving.__contains__)
+        if not waiting:
+            return bool(self._waiting())
+        if time.monotonic() >= deadline:
+            return True
+
         # A collector of its own: the targets it finds settle nothing for the live one.
         history = Collector(self.conn, self.store_path)
-        targets = {
-            (target.session, target.agent): target for target in history.finder.targets(set())
-        }
+        if prepared is not None:
+            run = self._run(waiting[0])
+            if run is not None and prepared.inputs == self._inputs(run):
+                # The live pass refreshed the archive index used to count subagent time.
+                session = run["session_id"]
+                history.finder.archives[session] = self.collector.finder.archives.get(session, {})
+                waiting.pop(0)
+                if self._one(history, run, prepared.target, prepared.coverage, deadline, None):
+                    return True
+        if not waiting:
+            return bool(self._waiting())
+        if time.monotonic() >= deadline:
+            return True
+        return self._batch(history, waiting, deadline)
+
+    def _inputs(self, run: sqlite3.Row) -> tuple:
+        """A prepared target belongs only to the same run, session and allowed sources."""
+
+        session = run["session_id"]
+        owner = self.conn.execute(
+            "SELECT client, transcript_path, parent_session_id FROM sessions WHERE id = ?",
+            (session,),
+        ).fetchone()
+        return (
+            run["id"],
+            session,
+            run["agent_id"],
+            run["client"],
+            run["status"],
+            run["path"],
+            run["read_offset"],
+            tuple(owner) if owner else None,
+            self.collector.finder.archives.get(session, {}).get(run["agent_id"]),
+        )
+
+    def _batch(self, history: Collector, waiting: list[int], deadline: float) -> bool:
+        first = self._run(waiting[0])
+        if first is None:
+            return True
+        inputs = self._inputs(first)
+        key = (first["session_id"], first["agent_id"])
         coverage = liveness.Coverage(liveness.intervals(self.store_path))
-        waiting.sort(key=self._moving.__contains__)
+        targets = {}
+        for found in history.finder.targets(set()):
+            targets[found.session, found.agent] = found
+            if key in targets and time.monotonic() >= deadline:
+                break
+        if time.monotonic() >= deadline:
+            # Rediscovering everything on every pass can leave even the first run
+            # waiting forever. Only this one target survives until the next pass.
+            self._prepared = _Prepared(inputs, targets.get(key), coverage)
+            return True
         for run_id in waiting:
             if time.monotonic() >= deadline:
                 return True
             run = self._run(run_id)
-            target = None if run is None else targets.get((run["session_id"], run["agent_id"]))
-            if self._one(history, run_id, target, coverage, deadline, None):
+            if run is None:
+                continue
+            target = targets.get((run["session_id"], run["agent_id"]))
+            if self._one(history, run, target, coverage, deadline, None):
                 return True
         return bool(self._waiting())
 
@@ -228,7 +308,7 @@ class Reader:
     def _one(
         self,
         collector: Collector,
-        run_id: int,
+        run: sqlite3.Row,
         target: Target | None,
         coverage: liveness.Coverage,
         deadline: float,
@@ -236,9 +316,11 @@ class Reader:
     ) -> bool:
         """Read one waiting run again, or go on with it; whether it is left unfinished."""
 
-        run = self._run(run_id)
-        if run is None:
-            return False
+        run_id = int(run["id"])
+        if time.monotonic() >= deadline:
+            if resume is not None:
+                self._unfinished = (run_id, collector, resume)
+            return True
         line = usage_rebuild.rebuild_run(
             collector, run, target, coverage, deadline=deadline, resume=resume
         )

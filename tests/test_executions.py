@@ -1287,11 +1287,32 @@ class ExecutionRecordTests(LaunchHarness):
         attempt = self.attempts(reference)[0]
         self.assertEqual("cancelled", attempt["status"])
         self.assertIn("restarted", str(attempt["result"]["oracle"]))
+        stored = self.conn.execute(
+            "SELECT result_json FROM executions WHERE execution_id = ?", (attempt["execution_id"],)
+        ).fetchone()
+        self.assertEqual("cancelled", json.loads(stored[0])["outcome"])
         self.assertEqual(
             0,
             execution_service.close_open_executions(self.conn),
             "a second sweep has nothing left to close",
         )
+
+    def test_history_includes_the_outcome_of_a_restart_recorded_without_it(self) -> None:
+        reference = self.item("closed by a previous restart")
+        started = executions.launch_work_item(self.conn, self.packet(reference))
+        old_result = {"delivery": "", "oracle": "restarted", "unresolved": "", "structured": False}
+        execution_service.close_execution(
+            self.conn,
+            started["execution_id"],
+            status="cancelled",
+            outcome="cancelled",
+            result=old_result,
+        )
+        self.conn.commit()
+        self.assertEqual(
+            {**old_result, "outcome": "cancelled"}, self.attempts(reference)[0]["result"]
+        )
+        self.assertFalse(self.conn.in_transaction)
 
     def test_waiting_is_derived_from_the_session_rather_than_stored(self) -> None:
         reference = self.item("wait for me")
@@ -1405,6 +1426,123 @@ class ResultClassificationTests(unittest.TestCase):
                 self.assertEqual(
                     "partial", self.classify(delivery=delivery, exit_code=exit_code)["outcome"]
                 )
+
+    def test_delivery_must_match_the_shape_sent_to_the_client(self) -> None:
+        claim = {"outcome": "complete", "expected_effect": "change_required"}
+        full = {**claim, "delivery": "done", "oracle": "checked", "unresolved": ""}
+        for result in (
+            claim,
+            {**full, "delivery": 12},
+            {**full, "oracle": None},
+            {**full, "unresolved": []},
+            {**full, "extra": True},
+            {**full, "review_verdict": {}},
+            {**full, "dispositions": "none"},
+        ):
+            with self.subTest(result=result):
+                self.assertEqual("partial", self.classify(delivery=result)["outcome"])
+
+        for finding in (
+            {"status": "resolved"},
+            {"finding": "F-1", "status": "resolved", "rationale": False},
+            {"finding": "F-1", "status": "resolved", "rationale": "done", "extra": 1},
+        ):
+            with self.subTest(finding=finding):
+                result = {**full, "review_verdict": "ship", "dispositions": [finding]}
+                self.assertEqual(
+                    "partial",
+                    self.classify(delivery=result, review_mode="acceptance_review")["outcome"],
+                )
+
+    def test_a_review_verdict_is_text_even_when_the_client_returns_a_collection(self) -> None:
+        for verdict in (["ship"], {"ship": True}):
+            with self.subTest(verdict=verdict):
+                result = self.classify(
+                    delivery={
+                        "outcome": "complete",
+                        "expected_effect": "change_required",
+                        "delivery": "done",
+                        "oracle": "checked",
+                        "unresolved": "",
+                        "review_verdict": verdict,
+                        "dispositions": [],
+                    },
+                    review_mode="acceptance_review",
+                )
+                self.assertEqual("partial", result["outcome"])
+                self.assertEqual("", result["review_verdict"])
+
+    def test_an_unreadable_result_is_distinct_from_a_missing_delivery(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "result.json")
+
+            def read() -> dict:
+                return execution_results.classify(
+                    client="codex",
+                    expected_effect="change_required",
+                    review_mode="",
+                    exit_code=0,
+                    lines=[],
+                    result_path=path,
+                )
+
+            self.assertEqual("unexpected_no_change", read()["outcome"])
+            with open(path, "wb") as handle:
+                handle.write(bytes([255]))
+            for failure in (PermissionError, OSError, FileNotFoundError):
+                with (
+                    self.subTest(failure=failure),
+                    mock.patch("builtins.open", side_effect=failure),
+                ):
+                    result = read()
+                    absent = failure is FileNotFoundError
+                    self.assertEqual(
+                        "unexpected_no_change" if absent else "partial", result["outcome"]
+                    )
+                    self.assertFalse(result["structured"])
+                    if not absent:
+                        self.assertIn("could not", result["oracle"])
+            self.assertEqual("partial", read()["outcome"])
+
+    def test_only_the_driver_transport_can_deliver_a_result(self) -> None:
+        claim = {
+            "outcome": "complete",
+            "expected_effect": "change_required",
+            "delivery": "owned change",
+            "oracle": "tests passed",
+            "unresolved": "",
+        }
+
+        def classify(client: str, path: str, lines: list[str]) -> dict:
+            return execution_results.classify(
+                client=client,
+                expected_effect="change_required",
+                review_mode="",
+                exit_code=0,
+                lines=lines,
+                result_path=path,
+            )
+
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "result.json")
+            narration = [json.dumps(claim)]
+            self.assertFalse(classify("codex", path, narration)["structured"])
+            for content in ("not JSON", "9" * 5000, "[" * 1500 + "]" * 1500):
+                with self.subTest(first=content[0]):
+                    with open(path, "w", encoding="utf-8") as handle:
+                        handle.write(content)
+                    self.assertFalse(classify("codex", path, narration)["structured"])
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(claim, handle)
+            self.assertEqual("complete", classify("codex", path, [])["outcome"])
+            self.assertFalse(classify("claude", path, [])["structured"])
+            bad = ["[" * 1500 + "]" * 1500, "9" * 5000]
+            self.assertEqual(
+                "complete",
+                classify("claude", path, [json.dumps({"result": json.dumps(claim)}), *bad])[
+                    "outcome"
+                ],
+            )
 
     def test_review_delivery_without_typed_verdict_is_partial(self) -> None:
         delivery = {

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from collections.abc import Sequence
 
 from .drivers import driver_for, json_object
@@ -72,7 +73,7 @@ MAX_RESULT_CHARS = 16000
 #: not a review of a bounded packet.
 MAX_DISPOSITIONS = 100
 
-RESULT_SCHEMA = {
+RESULT_SCHEMA: dict = {
     "type": "object",
     "additionalProperties": False,
     "required": ["outcome", "expected_effect", "delivery", "oracle", "unresolved"],
@@ -160,7 +161,10 @@ def classify(
     as stopped rather than failed.
     """
 
-    candidate = _candidate(client, lines, result_path)
+    try:
+        candidate = _candidate(client, lines, result_path)
+    except OSError, UnicodeError:
+        return unreadable(expected_effect, stop_asked=stop_asked)
     if candidate is None and stop_asked:
         return stopped(expected_effect)
     if candidate is None:
@@ -180,38 +184,26 @@ def classify(
             "structured": False,
         }
 
-    outcome = str(candidate.get("outcome", ""))
-    expected = str(candidate.get("expected_effect", ""))
-    if outcome not in OUTCOMES or expected not in EXPECTED_EFFECTS:
+    outcome = candidate.get("outcome", "")
+    review_verdict = candidate.get("review_verdict", "")
+    raw = candidate.get("dispositions", [])
+    dispositions = _dispositions(raw)
+    if (
+        not _fields_match(candidate, RESULT_SCHEMA)
+        or outcome not in OUTCOMES
+        or candidate.get("expected_effect") != expected_effect
+        or expected_effect not in EXPECTED_EFFECTS
+        or not isinstance(review_verdict, str)
+        or not isinstance(raw, list)
+        or len(dispositions) != len(raw)
+    ):
         outcome = "partial"
-    if expected != expected_effect:
+    if review_mode and (
+        review_verdict not in REVIEW_VERDICTS[review_mode] or "dispositions" not in candidate
+    ):
         outcome = "partial"
     if outcome == "expected_no_change" and expected_effect == "change_required":
         outcome = "unexpected_no_change"
-    review_verdict = str(candidate.get("review_verdict", ""))
-    raw_dispositions = candidate.get("dispositions")
-    valid_dispositions = []
-    if isinstance(raw_dispositions, list):
-        for value in raw_dispositions[:MAX_DISPOSITIONS]:
-            if not isinstance(value, dict) or value.get("status") not in DISPOSITIONS:
-                continue
-            valid_dispositions.append(
-                {
-                    "finding": str(value.get("finding", ""))[:2000],
-                    "status": value["status"],
-                    "rationale": str(value.get("rationale", ""))[:4000],
-                }
-            )
-    dispositions_valid = (
-        isinstance(raw_dispositions, list)
-        and len(valid_dispositions) == len(raw_dispositions[:MAX_DISPOSITIONS])
-        and len(raw_dispositions) <= MAX_DISPOSITIONS
-    )
-    dispositions = valid_dispositions
-    if review_mode and (
-        review_verdict not in REVIEW_VERDICTS[review_mode] or not dispositions_valid
-    ):
-        outcome = "partial"
     if exit_code and outcome in ("complete", "expected_no_change"):
         outcome = "partial"
     return {
@@ -220,9 +212,49 @@ def classify(
         "delivery": str(candidate.get("delivery", ""))[:MAX_RESULT_CHARS],
         "oracle": str(candidate.get("oracle", ""))[:MAX_RESULT_CHARS],
         "unresolved": str(candidate.get("unresolved", ""))[:MAX_RESULT_CHARS],
-        "review_verdict": review_verdict[:64],
+        "review_verdict": review_verdict[:64] if isinstance(review_verdict, str) else "",
         "dispositions": dispositions,
         "structured": True,
+    }
+
+
+def _fields_match(value: dict, schema: dict) -> bool:
+    """Check the closed set of fields and the required strings of one result or finding."""
+
+    return value.keys() <= schema["properties"].keys() and all(
+        isinstance(value.get(key), str) for key in schema["required"]
+    )
+
+
+def _dispositions(raw: object) -> list[dict]:
+    if not isinstance(raw, list):
+        return []
+    schema = RESULT_SCHEMA["properties"]["dispositions"]["items"]
+    return [
+        {
+            "finding": item["finding"][:2000],
+            "status": item["status"],
+            "rationale": item["rationale"][:4000],
+        }
+        for item in raw[:MAX_DISPOSITIONS]
+        if isinstance(item, dict) and _fields_match(item, schema) and item["status"] in DISPOSITIONS
+    ]
+
+
+def unreadable(expected_effect: str, *, stop_asked: bool) -> dict:
+    """A failure to interpret a client's output cannot establish delivery."""
+
+    if stop_asked:
+        return stopped(expected_effect)
+    return {
+        "outcome": "partial",
+        "expected_effect": expected_effect,
+        "delivery": "",
+        "oracle": "The platform could not read or classify the client result.",
+        "unresolved": "The primary must inspect the checkout and run the packet oracle.",
+        "review_verdict": "",
+        "dispositions": [],
+        "structured": False,
     }
 
 
@@ -244,26 +276,28 @@ def stopped(expected_effect: str = "") -> dict:
 def _candidate(client: str, lines: Sequence[str], result_path: str) -> dict | None:
     """The structured result this attempt returned, wherever its client puts one.
 
-    The named file first, because a client that was given one was told to write
-    the result there and its stdout is then narration. Stdout is read newest
-    first, and what a line of it means is asked of the driver.
+    The driver chooses one transport. A file client's stdout is narration,
+    even if a line looks exactly like a result and the file is absent.
     """
 
-    if result_path and os.path.isfile(result_path):
-        try:
-            with open(result_path, encoding="utf-8") as handle:
-                candidate = json_object(handle.read(MAX_RESULT_CHARS + 1))
-            if candidate is not None:
-                return candidate
-        except OSError, UnicodeError:
-            pass
     driver = driver_for(client)
-    for line in reversed(lines):
+    if driver.capabilities().result_transport == "file":
+        if not result_path:
+            return None
         try:
-            envelope = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(envelope, dict):
+            # isfile() also reports False on permission errors. Only a file that
+            # never arrived or disappeared is an absent delivery.
+            if not stat.S_ISREG(os.stat(result_path).st_mode):
+                raise OSError("the client result is not a regular file")
+            with open(result_path, encoding="utf-8") as handle:
+                content = handle.read(MAX_RESULT_CHARS + 1)
+        except FileNotFoundError:
+            return None
+        return json_object(content) if len(content) <= MAX_RESULT_CHARS else None
+
+    for line in reversed(lines):
+        envelope = json_object(line)
+        if envelope is None:
             continue
         reading = driver.read_stdout_event(envelope)
         if reading.result is not None:
@@ -289,4 +323,5 @@ __all__ = [
     "contract_prompt",
     "result_schema",
     "stopped",
+    "unreadable",
 ]

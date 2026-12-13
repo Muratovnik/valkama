@@ -373,15 +373,66 @@ class RunnerLifecycleTests(unittest.TestCase):
                 self.assertEqual(["QA-20"], [item["reference"] for item in handed])
                 self.runner.recorded(handed[0]["launch_id"])
 
-        # A reap that raised hands nothing over, so nothing is left to record.
+        # A process interruption still escapes and hands nothing over.
         self.process = FakeProcess(code=0)
         self.runner.launch("QA-20", self.packet())
-        unreadable = mock.patch.object(
-            runner.results, "classify", side_effect=OSError("unreadable")
-        )
-        with unreadable, self.assertRaises(OSError):
+        unreadable = mock.patch.object(runner.results, "classify", side_effect=KeyboardInterrupt)
+        with unreadable, self.assertRaises(KeyboardInterrupt):
             self.runner.reap()
         self.runner.launch("QA-20", self.packet())
+
+    def test_a_classifier_failure_still_hands_over_every_ending_for_recording(self) -> None:
+        os.environ["VALKAMA_CODEX_BIN"] = sys.executable
+        self.addCleanup(os.environ.pop, "VALKAMA_CODEX_BIN", None)
+        self.process = FakeProcess(code=0)
+        self.runner.launch("QA-43", self.packet(client="codex"))
+        runtime = os.path.dirname(self.runner._running["QA-43"].result_path)
+        self.process = FakeProcess(code=2)
+        self.runner.launch("QA-44", self.packet())
+        classify = runner.results.classify
+
+        def fail_first(**fields):
+            if fields["result_path"]:
+                raise OSError("private client output")
+            return classify(**fields)
+
+        with (
+            mock.patch.object(runner.results, "classify", side_effect=fail_first),
+            mock.patch.object(sys, "stderr", io.StringIO()) as log,
+        ):
+            ended = self.runner.reap()
+        self.assertIn("QA-43", log.getvalue())
+        self.assertNotIn("private client output", log.getvalue())
+        self.assertFalse(os.path.exists(runtime))
+        self.assertEqual(["QA-43", "QA-44"], [item["reference"] for item in ended])
+        self.assertEqual(["partial", "refused"], [item["result"]["outcome"] for item in ended])
+        self.assertFalse(ended[0]["result"]["structured"])
+        self.assertEqual([], self.runner.reap())
+        for item in ended:
+            with self.assertRaisesRegex(runner.LaunchError, "is still ending"):
+                self.runner.launch(item["reference"], self.packet())
+            self.runner.recorded(item["launch_id"])
+
+    def test_bad_output_does_not_hide_the_next_identity_or_split_a_long_line(self) -> None:
+        driver = runner.drivers.driver_for("codex")
+        capture = runner.OutputCapture(read_event=driver.read_stdout_event)
+        false_event = b'{"type":"thread.started","thread_id":"tail"}'
+        identity = b'{"type":"thread.started","thread_id":"real"}'
+        lines = [
+            b"[" * 1500 + b"]" * 1500,
+            b"9" * 5000,
+            b" " * 200000 + false_event,
+            identity,
+        ]
+        stream = io.BytesIO(b"\n".join(lines))
+        with mock.patch.object(stream, "readline", wraps=stream.readline) as read:
+            runner._drain_output(stream, capture)
+        self.assertTrue(stream.closed)
+        self.assertEqual("real", capture.client_session_id)
+        self.assertEqual(identity.decode(), capture.lines[-1])
+        self.assertTrue(
+            all(call.args and 0 < call.args[0] < 200000 for call in read.call_args_list)
+        )
 
     def test_each_ending_of_one_item_holds_it_until_that_ending_is_recorded(self) -> None:
         # A relaunch keeps the earlier attempt's unseen end for the reap, so one item

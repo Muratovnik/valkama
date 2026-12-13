@@ -22,6 +22,7 @@ unbounded walk over one is a request that never returns.
 
 from __future__ import annotations
 
+import codecs
 import os
 from pathlib import Path, PurePosixPath
 
@@ -64,7 +65,7 @@ class MarkdownKnowledgeProvider:
         return "ready", None
 
     def search(self, query: str, *, limit: int = MAX_RESULTS) -> dict:
-        """Files whose name or text contains the query, newest match first.
+        """Files whose name or text contains the query, in path order.
 
         Substring matching, deliberately. Ranking is §16.6's first forbidden
         thing, and a provider that cannot rank is one whose results a reader can
@@ -82,16 +83,20 @@ class MarkdownKnowledgeProvider:
         walked = 0
         truncated = False
         bounded = max(1, min(int(limit), MAX_RESULTS))
-        for path in sorted(self._files()):
+        for path in self._files():
             walked += 1
             if walked > MAX_FILES:
                 truncated = True
                 break
             relative = self._relative(path)
-            text = self._read(path)
-            if needle not in relative.lower() and needle not in text.lower():
+            try:
+                text, _ = self._read(self._resolve(relative))
+                if needle not in relative.lower() and needle not in text.lower():
+                    continue
+                results.append(self._entry(relative, text, needle))
+            except contracts.KnowledgeError, OSError:
+                # A stale link or a name the pointer cannot express is not a result.
                 continue
-            results.append(self._entry(relative, text, needle))
             if len(results) >= bounded:
                 truncated = True
                 break
@@ -100,28 +105,38 @@ class MarkdownKnowledgeProvider:
     def read(self, external_id: str) -> dict:
         """One file's bounded text, refusing anything outside the root."""
 
-        path = self._resolve(external_id)
+        text, truncated = self._read(self._resolve(external_id))
         return {
             "ref": contracts.memory_ref(
                 connection_id="local",
                 resource_type="markdown-document",
                 external_id=external_id,
-                label=self._title(self._read(path)) or external_id,
+                label=self._title(text) or external_id,
             ),
-            "markdown": self._read(path),
-            "truncated": path.stat().st_size > MAX_BYTES,
+            "markdown": text,
+            "truncated": truncated,
         }
 
     def _files(self):
-        for base, directories, names in os.walk(self.root):
-            # Nothing generated, nothing hidden: a knowledge root is authored
-            # text, and a walk into `node_modules` is a walk that never ends.
-            directories[:] = [
-                name for name in directories if not name.startswith((".", "node_modules"))
-            ]
-            for name in names:
-                if name.lower().endswith(SUFFIXES):
-                    yield Path(base) / name
+        # Sort one directory at a time. Sorting the whole walk would visit even
+        # the subtrees past the search limit before reading the first document.
+        pending = [self.root]
+        while pending:
+            path = pending.pop()
+            if not path.is_dir():
+                if path.name.lower().endswith(SUFFIXES):
+                    yield path
+                continue
+            if path != self.root and (
+                path.name.startswith((".", "node_modules"))
+                or path.is_symlink()
+                or path.is_junction()
+            ):
+                continue
+            try:
+                pending.extend(sorted(path.iterdir(), reverse=True))
+            except OSError:
+                continue
 
     def _resolve(self, external_id: str) -> Path:
         """The file this pointer names, or a refusal.
@@ -144,12 +159,18 @@ class MarkdownKnowledgeProvider:
     def _relative(self, path: Path) -> str:
         return str(PurePosixPath(path.relative_to(self.root).as_posix()))
 
-    def _read(self, path: Path) -> str:
+    @staticmethod
+    def _read(path: Path) -> tuple[str, bool]:
         try:
-            with open(path, encoding="utf-8", errors="replace") as handle:
-                return handle.read(MAX_BYTES)
+            with path.open("rb") as handle:
+                data = handle.read(MAX_BYTES + 1)
         except OSError:
-            return ""
+            return "", False
+        truncated = len(data) > MAX_BYTES
+        # Only an actual end of file makes an incomplete UTF-8 suffix malformed.
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        text = decoder.decode(data[:MAX_BYTES], final=not truncated)
+        return text.replace("\r\n", "\n").replace("\r", "\n"), truncated
 
     def _entry(self, relative: str, text: str, needle: str) -> dict:
         return {

@@ -21,7 +21,7 @@ sys.path.insert(0, ROOT)
 from server import http_surface, store
 from server.memory import api as memory_api
 from server.memory import contracts, service
-from server.memory.markdown import MarkdownKnowledgeProvider
+from server.memory.markdown import MAX_BYTES, MarkdownKnowledgeProvider
 from server.planning import service as planning_service
 from server.projects import project_registry
 from tests.registry_fixtures import project_entry, registry_bytes
@@ -88,6 +88,40 @@ class MarkdownProviderTests(unittest.TestCase):
 
         by_path = self.provider.search("decisions/")
         self.assertEqual(1, len(by_path["results"]))
+
+    def test_a_result_limit_stops_discovery_before_the_next_file(self) -> None:
+        def files():
+            yield Path(self.root, "readme.md")
+            self.fail("continued discovering files after the first match")
+
+        with mock.patch.object(self.provider, "_files", files):
+            answer = self.provider.search("cutover", limit=1)
+        self.assertEqual(["readme.md"], [item["external_id"] for item in answer["results"]])
+        self.assertTrue(answer["truncated"])
+
+    def test_search_does_not_read_through_an_outside_link(self) -> None:
+        outside = Path(self._dir.name, "outside.md")
+        outside.write_text("# Outside\n\ncutover", encoding="utf-8")
+        try:
+            Path(self.root, "shortcut.md").symlink_to(outside)
+        except OSError as error:
+            self.skipTest(f"cannot create a symbolic link here: {error}")
+        self.assertEqual([], self.provider.search("shortcut")["results"])
+        self.assertEqual([], self.provider.search("outside")["results"])
+        self.assertEqual(1, len(self.provider.search("cutover")["results"]))
+
+    def test_read_and_search_share_a_byte_limit_without_a_partial_character(self) -> None:
+        prefix = "ю" * (MAX_BYTES // 2 - 1)
+        self.write("exact.md", prefix + "я")
+        self.write("large.md", prefix + "€" + "overshoot")
+        exact = self.provider.read("exact.md")
+        self.assertFalse(exact["truncated"])
+        self.assertEqual(prefix + "я", exact["markdown"])
+        large = self.provider.read("large.md")
+        self.assertTrue(large["truncated"])
+        self.assertEqual(MAX_BYTES - 2, len(large["markdown"].encode("utf-8")))
+        self.assertEqual(prefix, large["markdown"])
+        self.assertEqual([], self.provider.search("overshoot")["results"])
 
     def test_only_markdown_is_knowledge_here(self) -> None:
         answer = self.provider.search("cutover")

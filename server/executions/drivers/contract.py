@@ -38,7 +38,8 @@ def json_object(value: object) -> dict | None:
     if isinstance(value, str):
         try:
             parsed = json.loads(value)
-        except json.JSONDecodeError:
+        except ValueError, RecursionError:
+            # Oversized numbers and excessive nesting are malformed events too.
             return None
         return parsed if isinstance(parsed, dict) else None
     return None
