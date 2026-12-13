@@ -40,6 +40,7 @@ import VolumesGoals from '@/pages/volumes/components/VolumesGoals.vue'
 import VolumesNumbers from '@/pages/volumes/components/VolumesNumbers.vue'
 import VolumesOutside from '@/pages/volumes/components/VolumesOutside.vue'
 import VolumesOwnStore from '@/pages/volumes/components/VolumesOwnStore.vue'
+import { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCommits.ts'
 import { useVolumesRead } from '@/pages/volumes/composables/useVolumesRead.ts'
 import type { VolumesTarget } from '@/pages/volumes/utils/volumesTargets.ts'
 import { readView, writeView } from '@/pages/volumes/utils/volumesView.ts'
@@ -183,19 +184,13 @@ function chooseLabel(value: string) {
   change({ label: value === ALL ? null : value })
 }
 
-/** Whether the commits on no card are shown, and whether their list could not be read. */
-const commitsOpen = ref(false)
-const commitsUnread = ref(false)
-/** The list is read again for another scope. */
+const commits = useVolumesCommits(() => ({ project: project.value, space: space.value }), refresh)
+const { open: commitsOpen, unread: commitsUnread, notice: attachNotice } = commits
 const commitsScope = computed(() => JSON.stringify([space.value, project.value]))
 watch(commitsScope, () => {
-  commitsOpen.value = false
-  commitsUnread.value = false
+  commits.reset()
   pickedSection.value = null
 })
-function hearUnread(unread: boolean) {
-  commitsUnread.value = unread
-}
 
 function open(target: VolumesTarget) {
   if (read.pending.value) return
@@ -215,8 +210,7 @@ function open(target: VolumesTarget) {
       break
     }
     case 'commits': {
-      commitsOpen.value = !commitsOpen.value
-      commitsUnread.value = false
+      commits.toggle()
       break
     }
     case 'none': {
@@ -291,6 +285,13 @@ function refresh() {
       :aria-busy="read.pending.value"
       :class="{ 'volumes-pending': read.pending.value }"
     >
+      <p
+        v-if="(!shown || !commitsOpen) && attachNotice"
+        class="volumes-attach-result"
+        role="status"
+      >
+        {{ attachNotice }}
+      </p>
       <PlatformStatePanel
         :state="read.state.value"
         :empty-description="t('volumes.emptyDescription')"
@@ -311,10 +312,7 @@ function refresh() {
             <VolumesCommits
               v-if="commitsOpen"
               :key="commitsScope"
-              :project="project"
-              :space="space"
-              @attached="refresh"
-              @unread="hearUnread"
+              :commits="commits"
             />
             <SegmentedControl
               v-model="section"
@@ -392,6 +390,12 @@ function refresh() {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   min-width: 0;
+}
+
+.volumes-attach-result {
+  margin: 0;
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 
 .volumes-sections {
