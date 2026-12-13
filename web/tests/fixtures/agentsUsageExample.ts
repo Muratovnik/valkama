@@ -1,23 +1,15 @@
 /** A reconciled item and its session detail for the Agents tab and its arithmetic checks. */
 import type { ItemUsage, UsageLine, UsageTokens } from '@/shared/api/planningUsageApi.ts'
 
-import { NO_TOKENS, NOTHING_LEFT_OUT, richUsage, sessionUsage, SPENT, usageLine } from './usage.ts'
-
-/** These tokens cut in the given shares of each kind, the last part taking what is left. */
-function splitTokens(tokens: UsageTokens, shares: readonly number[]): UsageTokens[] {
-  const parts = shares.map(() => ({ ...NO_TOKENS }))
-  for (const kind of Object.keys(tokens) as (keyof UsageTokens)[]) {
-    const whole = tokens[kind]
-    if (whole === null) continue
-    let left = whole
-    for (const [index, share] of shares.entries()) {
-      const count = index === shares.length - 1 ? left : Math.round(whole * share)
-      parts[index][kind] = count
-      left -= count
-    }
-  }
-  return parts
-}
+import {
+  NO_TOKENS,
+  NOTHING_LEFT_OUT,
+  richUsage,
+  sessionUsage,
+  SPENT,
+  splitTokens,
+  usageLine,
+} from './usage.ts'
 
 type Spend = Pick<UsageLine, 'tokens' | 'estimated_api_cost_usd' | 'unpriced_tokens'>
 type AgentSpend = ItemUsage['agents'][number]

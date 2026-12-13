@@ -127,6 +127,22 @@ export function richUsage(overrides: Partial<ItemUsage> = {}): ItemUsage {
   })
 }
 
+/** These tokens cut in the given shares of each kind, the last part taking what is left. */
+export function splitTokens(tokens: UsageTokens, shares: readonly number[]): UsageTokens[] {
+  const parts = shares.map(() => ({ ...NO_TOKENS }))
+  for (const kind of Object.keys(tokens) as (keyof UsageTokens)[]) {
+    const whole = tokens[kind]
+    if (whole === null) continue
+    let left = whole
+    for (const [index, share] of shares.entries()) {
+      const count = index === shares.length - 1 ? left : Math.round(whole * share)
+      parts[index][kind] = count
+      left -= count
+    }
+  }
+  return parts
+}
+
 const account = (id: string | null) => ({ id, unknown: id === null })
 
 export const ORG_A = '3fa1b2c4-0000-4000-8000-00000000000a'
