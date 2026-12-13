@@ -57,10 +57,17 @@ param(
     [Parameter(ParameterSetName = "Plan")][switch]$AppExists,
     [string]$AppPath = "$env:LOCALAPPDATA\Programs\valkama-desktop\Valkama.exe",
     [string]$LauncherDirectory = "$env:LOCALAPPDATA\Valkama\bin",
-    [int]$Port = 8642
+    [ValidateRange(1, 65535)][int]$Port = 8642
 )
 
 $ErrorActionPreference = "Stop"
+# Match listener_port even when a previous launcher starts this tray without -Port.
+if (-not $PSBoundParameters.ContainsKey('Port') -and $env:VALKAMA_PORT -match '\A[0-9]{1,5}\z') {
+    $candidate = [int]$env:VALKAMA_PORT
+    if ($candidate -ge 1 -and $candidate -le 65535) { $Port = $candidate }
+}
+# The app and launcher children inherit the same port the worker probes.
+$env:VALKAMA_PORT = [string]$Port
 $LogPath = Join-Path $env:TEMP "valkama-tray.log"
 $script:Busy = $false
 $script:LastClickAt = [DateTime]::MinValue

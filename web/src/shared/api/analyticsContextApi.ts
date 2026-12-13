@@ -15,6 +15,7 @@
  */
 
 import {
+  readUsagePayload,
   usageMeasures,
   usageMoment,
   usageParameters,
@@ -25,7 +26,6 @@ import type { UsageQuery } from '@/shared/api/analyticsApi.ts'
 import { boundedText, parseContract, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { tokensSchema } from '@/shared/api/planningUsageApi.ts'
 import { enumField, invalid } from '@/shared/api/platformApiGuards.ts'
-import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 
 const VALUE = /^[^\u{0}]{1,512}$/u
 /** A class of the vocabulary: a short lowercase word (`server/telemetry/usage_sources.py`). */
@@ -127,11 +127,8 @@ export async function fetchContextUsage(
   query: ContextQuery,
   signal?: AbortSignal,
 ): Promise<ContextUsage> {
-  const path = '/api/analytics/usage'
   const parameters = usageParameters({ ...query, compare: false, groupBy: [] })
   parameters.set('group_by', 'context_source')
   parameters.set('listing', 'true')
-  const { response, payload } = await readJsonResponse(`${path}?${parameters}`, { signal })
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
-  return validateContextAnswer(payload)
+  return validateContextAnswer(await readUsagePayload(parameters, signal))
 }

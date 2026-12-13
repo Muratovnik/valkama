@@ -181,6 +181,102 @@ class ContextCase(UsageStore):
 
 
 class SourceRoundingTests(UsageStore):
+    def test_reasoning_spends_only_the_output_of_the_same_slice(self) -> None:
+        self.session("small")
+        tokens = (0, 0, 0, 0, 2, 1)
+        segment = self.segment("small", 0, 3, tokens=tokens, cost=0.000003)
+        self.part(segment, "output", "response", "response", tokens=tokens, cost=0.000003)
+        self.skill_window(segment, "planning", requests=1, tokens=tokens, cost=0.000003)
+        expected = [(1, 1), (0, 0), (1, 0)]
+
+        def pair(line: Mapping) -> tuple[int, int]:
+            return line["tokens"]["output"], line["tokens"]["reasoning"]
+
+        for start, counts in enumerate(expected):
+            with self.subTest(second=start):
+                period = {"from": stamp(start), "to": stamp(start + 1)}
+                plain = self.read(**period)
+                section = self.read(**period, group_by="context_source", compare="true")
+                reported = context.read(
+                    self.conn, context.query(since=period["from"], until=period["to"])
+                )
+                for line in (
+                    plain["total"],
+                    section["total"],
+                    section["rows"][0],
+                    section["series"][0],
+                    section["series"][0]["groups"][0],
+                    section["skill_windows"][0],
+                    reported["total"],
+                    reported["skill_windows"][0],
+                ):
+                    self.assertEqual(counts, pair(line))
+                    self.assertEqual(1, micros(line["estimated_api_cost_usd"]))
+                if start:
+                    self.assertEqual(expected[start - 1], pair(section["comparison"]["total"]))
+                    self.assertEqual(expected[start - 1], pair(section["comparison"]["rows"][0]))
+        full = self.read(**{"from": stamp(0), "to": stamp(3)})
+        self.assertEqual((2, 1), pair(full["total"]))
+        self.assertEqual(3, micros(full["total"]["estimated_api_cost_usd"]))
+
+    def test_each_source_keeps_its_own_output_including_reasoning(self) -> None:
+        self.session("pieces")
+        segment = self.segment("pieces", 0, 3 * HOUR, tokens=(0, 0, 0, 0, 2, 1), cost=None)
+        for name, reasoning in (("A", 0), ("B", 1)):
+            self.part(
+                segment,
+                "tool",
+                name,
+                "result",
+                tokens=(0, 0, 0, 0, 1, reasoning),
+                estimated=reasoning,
+            )
+        options = {"from": stamp(0), "to": stamp(3 * HOUR), "group_by": "context_source"}
+        hourly = self.read(**options, step="hour")
+        self.assertEqual(self.read(**options, step="day")["rows"], hourly["rows"])
+        self.assertEqual([1, 0, 1], [step["tokens"]["output"] for step in hourly["series"]])
+        self.assertEqual([1, 0, 0], [step["tokens"]["reasoning"] for step in hourly["series"]])
+        for point in hourly["series"]:
+            self.assertEqual(whole(point), added(point["groups"]))
+            for line in point["groups"]:
+                is_reasoning = line["group"]["context_source"]["subject"] == "B"
+                output = line["tokens"]["output"]
+                self.assertIn(output, (0, 1))
+                self.assertEqual(output if is_reasoning else 0, line["tokens"]["reasoning"])
+                self.assertEqual(output if is_reasoning else 0, line["estimated_tokens"])
+        self.assertEqual(2, hourly["total"]["unpriced_tokens"])
+
+    def test_missing_counts_stay_missing_when_the_period_cuts_a_stretch(self) -> None:
+        self.session("incomplete")
+        for index, (output, reasoning, expected) in enumerate(
+            ((2, None, (1, None)), (None, 2, (None, 1)), (None, None, (None, None)), (0, 0, (0, 0)))
+        ):
+            start = index * 3
+            tokens = (0, 0, 0, 0, output, reasoning)
+            segment = self.segment("incomplete", start, start + 3, tokens=tokens)
+            self.skill_window(segment, "planning", requests=1, tokens=tokens)
+            found = self.read(
+                **{"from": stamp(start), "to": stamp(start + 1), "group_by": "context_source"}
+            )
+            for line in (found["total"], found["rows"][0], found["skill_windows"][0]):
+                self.assertEqual(expected, (line["tokens"]["output"], line["tokens"]["reasoning"]))
+
+    def test_a_listing_cannot_give_reasoning_to_a_skill_with_no_output(self) -> None:
+        self.session("weights")
+        tokens = (0, 0, 0, 0, 5, 4)
+        segment = self.segment("weights", 0, HOUR, tokens=tokens)
+        self.part(segment, "skill", "*", "listing", tokens=tokens, version=1)
+        # Rounding 5 and 4 separately by character count gives C no output but one reasoning.
+        self.listing_shares("weights", 1, {"A": 5, "B": 3, "C": 1})
+        section = self.read(
+            **{"from": day(0), "to": day(1), "group_by": "context_source", "listing": "true"}
+        )
+        by_skill = {row["skill"]: row["tokens"] for row in section["listing"]}
+        self.assertEqual({"A": 3, "B": 2, "C": 0}, {k: v["output"] for k, v in by_skill.items()})
+        self.assertEqual(4, sum(v["reasoning"] for v in by_skill.values()))
+        for counts in by_skill.values():
+            self.assertLessEqual(counts["reasoning"], counts["output"])
+
     def test_estimates_follow_the_tokens_of_their_source_at_each_boundary(self) -> None:
         self.session("estimates")
         segment = self.segment("estimates", 0, 4, tokens=(3, 0, 0, None, 0, 0))

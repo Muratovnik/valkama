@@ -204,8 +204,10 @@ for (const setup of conversations.flatMap((labels) =>
     const open = panel.getByRole('button', { name: setup.destination, exact: true })
     await expect(open).toHaveText('')
     const close = panel.locator('.overlay-header-close')
+    const copy = panel.locator('.overlay-header .session-copy')
     const surfaces = []
-    for (const button of [open, close]) {
+    for (const button of [open, close, copy, navigate]) {
+      await expectReadable(button)
       await button.hover()
       surfaces.push(
         await button.evaluate((element) => {
@@ -215,7 +217,8 @@ for (const setup of conversations.flatMap((labels) =>
         }),
       )
     }
-    expect(surfaces[0]).toEqual(surfaces[1])
+    expect(surfaces[0]).toMatchObject({ width: 44, height: 44 })
+    for (const surface of surfaces.slice(1)) expect(surface).toEqual(surfaces[0])
     await page.mouse.move(1, 1)
     const heading = panel.getByRole('heading', { name: setup.panel })
     const centers = await Promise.all(

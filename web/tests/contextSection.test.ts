@@ -24,8 +24,10 @@ import {
 } from '@/pages/analytics/utils/contextLines.ts'
 import type { ContextFigures, ContextLine } from '@/pages/analytics/utils/contextLines.ts'
 
+import { fetchQuota, fetchUsage } from '@/shared/api/analyticsApi.ts'
 import { fetchContextUsage, validateContextAnswer } from '@/shared/api/analyticsContextApi.ts'
 
+import { usageAnswer } from './fixtures/analytics.ts'
 import { requestUrl, withSecurityBootstrap } from './support/request.ts'
 
 const fixture = (name: string): unknown =>
@@ -118,7 +120,10 @@ function serve(body: unknown, status = 200) {
   return fetchMock
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('the section’s figures', () => {
   it('say the command’s total', () => {
@@ -266,6 +271,96 @@ describe('skill listing, loads and activity', () => {
 })
 
 describe('the section’s read', () => {
+  const history = { from: '2030-03-01', to: '2030-07-01', utcOffset: 0, filters: {} }
+
+  it('lets the selected report finish before the last daily tile in a serial queue', async () => {
+    vi.useFakeTimers()
+    const tile = usageAnswer({
+      first: new Date('2030-03-01T00:00:00Z'),
+      days: 122,
+      groupBy: ['model'],
+      stretches: [],
+    })
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const source = requestUrl(input).includes('group_by=context_source')
+      await new Promise((resolve) => setTimeout(resolve, source ? 16_000 : 24_000))
+      return Response.json(source ? answer : tile)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const context = fetchContextUsage(history)
+    const model = fetchUsage({ ...history, compare: false, groupBy: ['model'] })
+    const done = Promise.allSettled([context, model])
+    await vi.advanceTimersByTimeAsync(16_000)
+    await expect(context).resolves.toMatchObject({ rows: expect.any(Array) })
+    await vi.advanceTimersByTimeAsync(8000)
+    const results = await done
+    expect(results.map((read) => read.status)).toEqual(['fulfilled', 'fulfilled'])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('bounds a stalled daily reading without extending the quota or hourly deadlines', async () => {
+    vi.useFakeTimers()
+    const waiting = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', waiting)
+    const historyRead = fetchContextUsage(history)
+    const shortRead = fetchUsage({
+      ...history,
+      to: '2030-03-02',
+      step: 'hour',
+      compare: false,
+      groupBy: ['seat'],
+    })
+    const done = Promise.allSettled([historyRead, shortRead, fetchQuota(0)])
+    const aborted = () => waiting.mock.calls.map(([, init]) => init?.signal?.aborted)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(aborted()).toEqual([false, true, true])
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(aborted()).toEqual([true, true, true])
+    for (const result of await done) {
+      expect(result).toMatchObject({ status: 'rejected', reason: { code: 'request_timeout' } })
+    }
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it.each([
+    [0, 15_000],
+    [58_000, 60_000],
+  ])('bounds the daily body and the entire read with headers at %i ms', async (wait, limit) => {
+    vi.useFakeTimers()
+    const response = new Response('{}')
+    vi.spyOn(response, 'json').mockReturnValue(new Promise(() => {}))
+    const client = vi.fn<typeof fetch>(async () => {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      return response
+    })
+    vi.stubGlobal('fetch', client)
+    const refusal = expect(fetchContextUsage(history)).rejects.toMatchObject({
+      code: 'request_timeout',
+    })
+    await vi.advanceTimersByTimeAsync(limit - 1)
+    expect(client.mock.calls[0]?.[1]?.signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await refusal
+    expect(client.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('lets the server drop both kinds of abandoned usage read without changing quota reads', async () => {
+    const calls = serve({}, 500)
+    const range = { from: '2030-03-04', to: '2030-03-05', utcOffset: 0, filters: {} }
+    const marker = () =>
+      new Headers(calls.mock.calls.at(-1)?.[1]?.headers).get('X-Valkama-Cancel-On-Close')
+    await expect(fetchContextUsage(range)).rejects.toThrow(/HTTP 500/u)
+    expect(marker()).toBe('1')
+    await expect(fetchUsage({ ...range, compare: false, groupBy: ['model'] })).rejects.toThrow(
+      /HTTP 500/u,
+    )
+    expect(marker()).toBe('1')
+    await expect(fetchQuota(0)).rejects.toThrow(/HTTP 500/u)
+    expect(marker()).toBeNull()
+  })
+
   it('asks the period by source with the listing, the page’s filters and its space', async () => {
     const fetchMock = serve(answer)
     await fetchContextUsage({

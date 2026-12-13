@@ -12,6 +12,7 @@ import { CARD, narrowUsageRows, openAgents, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { hint } from './hintFramesPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
+import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 
 const counts = (writes: number, sessions: number) => ({
@@ -36,7 +37,10 @@ async function address(link: Locator) {
 }
 
 async function read(page: Page, opener: Locator, session: string, agent: string | null) {
-  const request = page.waitForRequest('**/api/session-transcript?*')
+  const request = page.waitForRequest((call) => {
+    const url = new URL(call.url())
+    return url.pathname === '/api/session-transcript' && !url.searchParams.has('progress')
+  })
   await opener.click()
   const sent = await request
   const query = new URL(sent.url()).searchParams
@@ -44,9 +48,13 @@ async function read(page: Page, opener: Locator, session: string, agent: string 
   expect(query.get('agent_id')).toBe(agent)
   const conversation = page.locator('.transcript-pages')
   await expect(conversation).toBeVisible()
+  await expect(conversation).toContainText(
+    agent ? 'Fictional child response' : 'Fictional message 12',
+  )
   await page.keyboard.press('Escape')
   await expect(conversation).toHaveCount(0)
   await expect(opener).toBeVisible()
+  await expect(opener).toBeFocused()
 }
 
 for (const locale of ['ru', 'en'] as const) {
@@ -64,6 +72,7 @@ for (const locale of ['ru', 'en'] as const) {
       for (const [index, session] of sessions.entries()) session.mcp = counts(writes[index], 1)
       // The named run has 8 h 20 min of work in an 8 h 40 min interval.
       await serve(page, item, sessions, '2026-08-13T16:40:00Z')
+      await transcriptFixture(page)
       await page.goto(CARD)
       const section = await openAgents(page)
       const groups = section.locator('.agent-group')

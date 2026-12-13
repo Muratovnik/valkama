@@ -399,16 +399,11 @@ watch(
 }
 
 .open-action {
-  &[data-header-inline] {
-    width: var(--size-control-target);
-    height: var(--size-control-target);
-  }
-
   &:not(.icon-only) {
     justify-content: flex-start;
+    min-width: 0;
   }
 
-  min-width: 0;
   max-width: 100%;
   text-align: start;
 }

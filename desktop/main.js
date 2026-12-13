@@ -43,7 +43,9 @@ const { createStartupLog } = require('./startup_log')
 const { resolveLocale, startupAction, startupPageUrl } = require('./startup_page')
 const { guardWindow } = require('./window_policy')
 
-const PORT = Number(process.env.VALKAMA_PORT || 8642)
+// Match the managed launcher's listener_port, including malformed overrides.
+const rawPort = process.env.VALKAMA_PORT
+const PORT = /^[0-9]{1,5}$/.test(rawPort) && rawPort > 0 && rawPort <= 65535 ? Number(rawPort) : 8642
 const HOST = '127.0.0.1'
 const URL = `http://${HOST}:${PORT}/`
 
@@ -472,6 +474,9 @@ const EVERY_WINDOW = {
 }
 
 function createWindow() {
+  showingValkama = false
+  pageListens = false
+  uiLoadedOnce = false
   mainWindow = new BrowserWindow({
     width: 1500,
     height: 950,
@@ -502,6 +507,7 @@ function createWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null
   })
+  void startValkama()
 }
 
 if (refusesLaunch(process.argv)) {
@@ -530,22 +536,22 @@ if (refusesLaunch(process.argv)) {
     if (requested) requestedPath = requested
     if (!mainWindow) {
       focusWhenCreated = true
+      if (app.isReady()) createWindow()
       return
     }
     raiseWindow()
-    if (requested) openRequestedPath()
+    // A tray restart can have repaired a failed or stale startup. Recheck
+    // without authorizing a restart, joining any check already in flight.
+    if (!showingValkama) void startValkama()
+    else if (requested) openRequestedPath()
   })
 
   app.whenReady().then(() => {
     log('app-ready', { path: requestedPath })
     Menu.setApplicationMenu(null)
-    createWindow()
-    void startValkama()
+    if (!mainWindow) createWindow()
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createWindow()
-        void startValkama()
-      }
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })
   })
 
