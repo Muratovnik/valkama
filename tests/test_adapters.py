@@ -11,11 +11,13 @@ from __future__ import annotations
 import http.server
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from server.platform import adapter_contract, external, transports
 from server.store_identity.primitives import (
@@ -290,6 +292,22 @@ class BodyTests(unittest.TestCase):
                     self.transport().get_json("/v1/x", opener=_Opener(payload))
                 self.assertEqual(code, refused.exception.code)
 
+    def test_a_decoder_limit_is_a_transport_failure_for_both_byte_transports(self) -> None:
+        for error in (ValueError("integer too long"), RecursionError("too deep")):
+            with (
+                mock.patch.object(json, "loads", side_effect=error),
+                self.assertRaises(transports.TransportError) as http,
+            ):
+                self.transport().get_json("/v1/x", opener=_Opener(b"{}"))
+            self.assertEqual("transport_body_unreadable", http.exception.code)
+            with (
+                mock.patch.object(transports.CliTransport, "exchange_bytes", return_value=b"{}"),
+                mock.patch.object(json, "loads", side_effect=error),
+                self.assertRaises(transports.TransportError) as cli,
+            ):
+                transports.CliTransport(command=(sys.executable,)).run_json({})
+            self.assertEqual("transport_body_unreadable", cli.exception.code)
+
     def test_a_query_reaches_the_address_the_base_declared(self) -> None:
         opener = _Opener(json.dumps({"data": []}).encode("utf-8"))
         self.transport().get_json("/v1/projects", {"limit": "2"}, opener=opener)
@@ -325,6 +343,7 @@ class RedirectTests(unittest.TestCase):
         with self.assertRaises(transports.TransportError) as refused:
             transport.get_json("/anything")
         self.assertEqual("transport_http_error", refused.exception.code)
+        self.assertEqual(302, refused.exception.status)
 
 
 class CliTransportTests(unittest.TestCase):
@@ -368,6 +387,42 @@ class CliTransportTests(unittest.TestCase):
         with self.assertRaises(transports.TransportError) as refused:
             transports.CliTransport(command=())
         self.assertEqual("transport_command_refused", refused.exception.code)
+
+    def test_an_unavailable_pipe_worker_leaves_no_child(self) -> None:
+        with (
+            mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("busy")),
+            mock.patch.object(subprocess, "Popen") as start,
+            self.assertRaises(transports.TransportError) as refused,
+        ):
+            self.program("pass").run_json({})
+        self.assertEqual("transport_unreachable", refused.exception.code)
+        start.assert_not_called()
+
+    def test_a_failed_spawn_leaves_no_waiting_worker_or_temporary_directory(self) -> None:
+        workers = []
+        start = threading.Thread.start
+
+        def record(worker):
+            workers.append(worker)
+            start(worker)
+
+        with (
+            mock.patch.object(threading.Thread, "start", record),
+            mock.patch.object(subprocess, "Popen", side_effect=OSError("cannot start")) as spawn,
+            self.assertRaises(transports.TransportError) as refused,
+        ):
+            self.program("pass").run_json({})
+        self.assertEqual("transport_unreachable", refused.exception.code)
+        self.assertFalse(Path(spawn.call_args.kwargs["cwd"]).exists())
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+
+    def test_a_failed_temporary_directory_is_an_unavailable_adapter(self) -> None:
+        with (
+            mock.patch.object(tempfile, "mkdtemp", side_effect=OSError("full")),
+            self.assertRaises(transports.TransportError) as refused,
+        ):
+            self.program("pass").run_json({})
+        self.assertEqual("transport_unreachable", refused.exception.code)
 
     def test_a_child_that_never_answers_is_stopped_rather_than_waited_on(self) -> None:
         # `subprocess`'s own timeout kills the child and leaves its children
@@ -472,6 +527,70 @@ for line in sys.stdin:
 """
 
 
+_MCP_DIALOGUE = """
+import json, sys, time
+mode = sys.argv[1]
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message["method"]
+    with open("requests", "a", encoding="utf-8") as log:
+        print(method, file=log)
+    if method == "notifications/initialized":
+        continue
+    answer = {"jsonrpc": "2.0", "id": message["id"]}
+    if method == "initialize":
+        if mode == "eof":
+            break
+        if mode == "silent":
+            time.sleep(60)
+        result = {
+            "protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
+            "serverInfo": {"name": "example", "version": "1"},
+        }
+        answer["result"] = result
+        if mode == "init-error":
+            del answer["result"]
+            answer["error"] = {"code": -32602, "message": "no initialize"}
+        if mode == "bool-id":
+            answer["id"] = True
+        if mode == "wrong-rpc":
+            answer["jsonrpc"] = "1.0"
+        if mode == "wrong-version":
+            result["protocolVersion"] = "unknown"
+        if mode == "empty-init":
+            answer["result"] = {}
+        print("starting", flush=True)
+        print(json.dumps({"jsonrpc": "2.0", "method": "notifications/message"}), flush=True)
+    else:
+        if mode == "silent-tool":
+            time.sleep(60)
+        if mode == "tool-error":
+            answer["error"] = {"code": -32602, "message": "unknown arguments"}
+        elif mode == "refused":
+            answer["result"] = {"structuredContent": {"error": "declined"}, "isError": True}
+        elif mode in ("plain-text", "text-refusal"):
+            answer["result"] = {"content": [{"type": "text", "text": "ready"}]}
+            if mode == "text-refusal":
+                answer["result"]["isError"] = True
+        elif mode == "both":
+            answer["error"] = {"code": -32602, "message": "no"}
+            answer["result"] = {"structuredContent": {"status": "ready"}}
+        elif mode == "empty":
+            answer["result"] = {}
+        elif mode == "bad-content":
+            answer["result"] = {"content": 1}
+        elif mode == "bad-text":
+            answer["result"] = {"content": [{"type": "text", "text": 1}]}
+        elif mode == "large-integer":
+            answer["result"] = {"content": [{"type": "text", "text": "9" * 5000}]}
+        elif mode == "empty-content":
+            answer["result"] = {"content": []}
+        else:
+            answer["result"] = {"structuredContent": {"status": "ready"}}
+    print(json.dumps(answer), flush=True)
+"""
+
+
 class McpTransportTests(unittest.TestCase):
     """EXT-003: MCP's own client/server standard, not a private one in its clothes.
 
@@ -494,8 +613,115 @@ class McpTransportTests(unittest.TestCase):
 
     def test_a_server_that_never_answers_initialize_is_named_as_that(self) -> None:
         with self.assertRaises(transports.TransportError) as refused:
-            self.server("silent").call_tool("valkama.health", {})
+            self.server("silent", timeout_ms=500).call_tool("valkama.health", {})
         self.assertEqual("mcp_no_handshake", refused.exception.code)
+
+    def dialogue(self, mode: str, **kwargs) -> transports.McpTransport:
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.transcript = Path(directory) / "requests"
+        return transports.McpTransport(
+            command=(sys.executable, "-c", _MCP_DIALOGUE, mode),
+            cwd=directory,
+            timeout_ms=kwargs.pop("timeout_ms", 3000),
+            **kwargs,
+        )
+
+    def requests(self) -> list[str]:
+        return self.transcript.read_text(encoding="utf-8").splitlines()
+
+    def test_a_failed_handshake_never_sends_the_notification_or_the_tool(self) -> None:
+        for mode in ("init-error", "bool-id", "wrong-rpc", "wrong-version", "empty-init", "eof"):
+            with self.subTest(mode=mode):
+                transport = self.dialogue(mode)
+                with self.assertRaises(transports.TransportError) as refused:
+                    transport.call_tool("memory.open", {})
+                self.assertEqual(["initialize"], self.requests())
+                self.assertIsNone(refused.exception.rpc_code)
+                self.assertEqual(
+                    "mcp_error" if mode == "init-error" else "mcp_no_handshake",
+                    refused.exception.code,
+                )
+
+    def test_a_tool_is_sent_once_after_initialize_even_when_refused(self) -> None:
+        for mode in ("ready", "refused", "tool-error"):
+            with self.subTest(mode=mode):
+                transport = self.dialogue(mode)
+                if mode == "ready":
+                    self.assertEqual({"status": "ready"}, transport.call_tool("valkama.health", {}))
+                else:
+                    with self.assertRaises(transports.TransportError) as refused:
+                        transport.call_tool("valkama.health", {})
+                    self.assertEqual(
+                        "adapter_refused" if mode == "refused" else "mcp_error",
+                        refused.exception.code,
+                    )
+                    self.assertEqual(
+                        -32602 if mode == "tool-error" else None, refused.exception.rpc_code
+                    )
+                self.assertEqual(
+                    ["initialize", "notifications/initialized", "tools/call"], self.requests()
+                )
+
+    def test_an_unreadable_tool_result_cannot_report_health_or_a_refusal(self) -> None:
+        for mode in ("bad-content", "empty", "empty-content", "bad-text", "large-integer"):
+            with self.subTest(mode=mode):
+                transport = self.dialogue(mode)
+                with self.assertRaises(transports.TransportError) as refused:
+                    transport.call_tool("valkama.health", {})
+                self.assertEqual("mcp_result_unreadable", refused.exception.code)
+                provider = external.ExternalProvider(_MANIFEST, external.McpChannel(transport))
+                self.assertEqual("unavailable", provider.health()[0])
+
+    def test_only_a_marked_text_refusal_can_prove_the_probe_was_declined(self) -> None:
+        for mode, code in (
+            ("plain-text", "mcp_result_unreadable"),
+            ("text-refusal", "adapter_refused"),
+        ):
+            with self.subTest(mode=mode):
+                transport = self.dialogue(mode, require_explicit_refusal=True)
+                with self.assertRaises(transports.TransportError) as refused:
+                    transport.call_tool("memory.open", {})
+                self.assertEqual(code, refused.exception.code)
+        structured = self.server("text-only", require_explicit_refusal=True)
+        self.assertEqual({"status": "ready"}, structured.call_tool("memory.open", {}))
+
+    def test_an_error_alongside_a_result_is_no_evidence_of_refusal(self) -> None:
+        with self.assertRaises(transports.TransportError) as refused:
+            self.dialogue("both").call_tool("memory.open", {})
+        self.assertEqual("mcp_error", refused.exception.code)
+        self.assertIsNone(refused.exception.rpc_code)
+
+    def test_all_lines_in_both_replies_share_one_byte_limit(self) -> None:
+        with self.assertRaises(transports.TransportError) as refused:
+            self.dialogue("ready", max_payload_bytes=250).call_tool("valkama.health", {})
+        self.assertEqual("transport_body_too_large", refused.exception.code)
+        self.assertIn("tools/call", self.requests())
+
+    def test_a_silent_server_is_reaped_with_its_pipes_closed(self) -> None:
+        children = []
+        popen = subprocess.Popen
+
+        def record(*args, **kwargs):
+            child = popen(*args, **kwargs)
+            children.append(child)
+            return child
+
+        for mode, code, last_request in (
+            ("silent", "mcp_no_handshake", "initialize"),
+            ("silent-tool", "transport_timed_out", "tools/call"),
+        ):
+            with self.subTest(mode=mode):
+                with (
+                    mock.patch.object(subprocess, "Popen", side_effect=record),
+                    self.assertRaises(transports.TransportError) as refused,
+                ):
+                    self.dialogue(mode, timeout_ms=1000).call_tool("valkama.health", {})
+                self.assertEqual(code, refused.exception.code)
+                self.assertEqual(last_request, self.requests()[-1])
+                child = children.pop()
+                self.assertIsNotNone(child.returncode)
+                self.assertTrue(child.stdin.closed)
+                self.assertTrue(child.stdout.closed)
 
     def test_a_text_only_result_is_parsed_rather_than_refused(self) -> None:
         # MCP returns content blocks, and a server without structured output is

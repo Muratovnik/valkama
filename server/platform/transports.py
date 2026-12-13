@@ -51,7 +51,7 @@ that is removed afterwards, so an adapter that needs files has to say where.
 ever parsed as a command line.
 
 **The whole tree.** A timeout terminates the child *and* its children through
-`processes.stop_process_tree`; `subprocess`'s own timeout leaves grandchildren
+`processes.contained`; `subprocess`'s own timeout leaves grandchildren
 running with the pipe open, which is how a hung adapter becomes a hung server.
 """
 
@@ -61,12 +61,14 @@ import contextlib
 import ipaddress
 import json
 import os
+import queue
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from typing import IO
 from urllib import error, parse, request
 
 from .. import processes
@@ -96,10 +98,16 @@ class TransportError(Exception):
     health contract already speaks.
     """
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(
+        self, code: str, message: str, *, status: int | None = None, rpc_code: int | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message[:512]
+        # An HTTP response or a tools/call error may be evidence of refusal.
+        # An initialization error says nothing about the requested tool.
+        self.status = status
+        self.rpc_code = rpc_code
 
 
 class _NoRedirect(request.HTTPRedirectHandler):
@@ -258,7 +266,7 @@ class HttpTransport:
             # sweep against a down adapter is exactly a stream of those.
             failure.close()
             raise TransportError(
-                "transport_http_error", f"{failure.code} from the adapter"
+                "transport_http_error", f"{failure.code} from the adapter", status=failure.code
             ) from failure
         except (error.URLError, TimeoutError, OSError) as failure:
             raise TransportError("transport_unreachable", "the adapter did not answer") from failure
@@ -269,7 +277,7 @@ class HttpTransport:
             )
         try:
             payload = json.loads(raw.decode("utf-8", errors="strict"))
-        except (UnicodeError, json.JSONDecodeError) as failure:
+        except (ValueError, RecursionError) as failure:
             raise TransportError(
                 "transport_body_unreadable", "the answer was not UTF-8 JSON"
             ) from failure
@@ -352,7 +360,7 @@ class CliTransport:
         raw = self.exchange_bytes(json.dumps(body).encode("utf-8"), environ=environ)
         try:
             payload = json.loads(raw.decode("utf-8", errors="strict"))
-        except (UnicodeError, json.JSONDecodeError) as failure:
+        except (ValueError, RecursionError) as failure:
             raise TransportError(
                 "transport_body_unreadable", "the answer was not UTF-8 JSON"
             ) from failure
@@ -363,99 +371,99 @@ class CliTransport:
     def exchange_bytes(
         self, request_bytes: bytes, *, environ: dict[str, str] | None = None
     ) -> bytes:
-        """Write one request, read one bounded answer, and never leave a tree behind.
+        """Write one request and read at most one byte past the ceiling."""
 
-        Bytes rather than JSON, because the MCP bridge writes several
-        line-delimited messages and reads several back. Everything a child
-        process needs bounding is bounded here and once.
-        """
+        def exchange(stdin: IO[bytes], stdout: IO[bytes]) -> bytes:
+            with contextlib.suppress(BrokenPipeError):
+                stdin.write(request_bytes)
+                stdin.close()
+            raw = stdout.read(self.max_payload_bytes + 1)
+            if len(raw) > self.max_payload_bytes:
+                raise TransportError(
+                    "transport_body_too_large",
+                    f"the answer exceeded {self.max_payload_bytes} bytes",
+                )
+            return raw
 
-        located = self.executable()
-        environment = self.resolved_environment(environ)
-        directory = self.cwd or tempfile.mkdtemp(prefix="valkama-adapter-")
+        return _communicate(self, exchange, environ=environ)
+
+
+def _communicate[T](
+    transport: CliTransport,
+    exchange: Callable[[IO[bytes], IO[bytes]], T],
+    *,
+    environ: dict[str, str] | None,
+) -> T:
+    """Bound the whole conversation, including every write and read."""
+
+    try:
+        with (
+            contextlib.nullcontext(transport.cwd)
+            if transport.cwd
+            else tempfile.TemporaryDirectory(prefix="valkama-adapter-", ignore_cleanup_errors=True)
+        ) as directory:
+            return _exchange(transport, directory, exchange, environ)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as failure:
+        raise TransportError("transport_unreachable", "the adapter did not answer") from failure
+
+
+def _exchange[T](
+    transport: CliTransport,
+    directory: str,
+    exchange: Callable[[IO[bytes], IO[bytes]], T],
+    environ: dict[str, str] | None,
+) -> T:
+    located = transport.executable()
+    environment = transport.resolved_environment(environ)
+    # Start the reader first. If threads are exhausted there is no child
+    # waiting on a pipe nobody can service.
+    source: queue.SimpleQueue[subprocess.Popen[bytes] | None] = queue.SimpleQueue()
+    reply: T | None = None
+    failure: Exception | None = None
+
+    def read() -> None:
+        nonlocal reply, failure
+        child = source.get()
+        if child is None:
+            return
         try:
-            return self._exchange(located, environment, request_bytes, directory)
-        finally:
-            if not self.cwd:
-                shutil.rmtree(directory, ignore_errors=True)
+            if child.stdin is None or child.stdout is None:
+                raise TransportError("transport_unreachable", "the adapter has no pipes")
+            with child.stdin as stdin, child.stdout as stdout:
+                reply = exchange(stdin, stdout)
+        except Exception as error:  # noqa: BLE001 -- relay the failure to the calling thread
+            failure = error
 
-    def _exchange(
-        self, located: str, environment: dict[str, str], request_bytes: bytes, directory: str
-    ) -> bytes:
-        try:
-            child = subprocess.Popen(
-                [located, *self.command[1:]],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                cwd=directory,
-                env=environment,
-                shell=False,
-                creationflags=processes.NO_WINDOW,
-                # Its own session on POSIX, so the tree a timeout stops is the
-                # adapter's and everything it started; Windows ignores it.
-                start_new_session=sys.platform != "win32",
-            )
-        except OSError as failure:
-            raise TransportError("transport_unreachable", "the adapter did not start") from failure
-        raw = self._read_bounded(child, request_bytes)
-        if len(raw) > self.max_payload_bytes:
-            raise TransportError(
-                "transport_body_too_large", f"the answer exceeded {self.max_payload_bytes} bytes"
-            )
-        return raw
-
-    def _read_bounded(self, child: subprocess.Popen, request_bytes: bytes) -> bytes:
-        """Read at most the ceiling plus one byte, and stop the tree on a timeout.
-
-        A thread rather than `communicate(timeout=...)`, for two reasons that
-        are the same reason: `communicate` reads everything an adapter cares to
-        emit, and its timeout kills the child while its children keep the pipe
-        open. Neither is a bound.
-        """
-
-        chunks: list[bytes] = []
-
-        def read() -> None:
-            with contextlib.suppress(OSError, ValueError):
-                if child.stdin is not None:
-                    child.stdin.write(request_bytes)
-                    child.stdin.close()
-                remaining = self.max_payload_bytes + 1
-                while remaining > 0 and child.stdout is not None:
-                    block = child.stdout.read(remaining)
-                    if not block:
-                        break
-                    chunks.append(block)
-                    remaining -= len(block)
-
-        worker = threading.Thread(target=read, daemon=True)
-        worker.start()
-        worker.join(self.timeout_ms / 1000)
-        # The overrun is the *reader* still waiting. `child.poll()` is still
-        # None the instant after a child writes and exits, because nothing has
-        # reaped it yet, and treating that as a timeout reported every healthy
-        # adapter as hung.
-        overran = worker.is_alive()
-        if overran or child.poll() is None:
-            # A child that is still running once its answer is complete gets
-            # stopped either way: it wrote and stayed, or it filled the pipe
-            # past the ceiling and is blocked on a write nobody will read.
-            processes.stop_process_tree(child)
-            worker.join(1)
-        with contextlib.suppress(OSError):
-            if child.stdout is not None:
-                child.stdout.close()
-        if overran:
-            # Raised on the fact of the overrun, not on whether the reader then
-            # finished. Killing the tree closes the pipe, so the reader always
-            # returns a moment later — and reporting what it collected made a
-            # hung adapter read as `the answer was not UTF-8 JSON`, which sends
-            # somebody to look at the wrong thing entirely.
-            raise TransportError(
-                "transport_timed_out", f"the adapter did not answer in {self.timeout_ms} ms"
-            )
-        return b"".join(chunks)
+    worker = threading.Thread(target=read, daemon=True)
+    worker.start()
+    try:
+        with processes.contained(
+            [located, *transport.command[1:]],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            cwd=directory,
+            env=environment,
+            shell=False,
+            creationflags=processes.NO_WINDOW,
+        ) as child:
+            source.put(child)
+            worker.join(transport.timeout_ms / 1000)
+            if worker.is_alive():
+                raise TransportError(
+                    "transport_timed_out",
+                    f"the adapter did not answer in {transport.timeout_ms} ms",
+                )
+    finally:
+        # Wake a reader still waiting for a failed spawn. On timeout,
+        # ending the tree has closed the far ends of both pipes.
+        source.put(None)
+        worker.join(1)
+    if failure is not None:
+        raise failure
+    if reply is None:
+        raise TransportError("transport_unreachable", "the adapter did not answer")
+    return reply
 
 
 #: The handshake version this client opens with. A legacy one on purpose: every
@@ -494,6 +502,9 @@ class McpTransport:
     timeout_ms: int = 15_000
     max_payload_bytes: int = 131_072
     environment: dict[str, str] = field(default_factory=dict)
+    #: A conformance probe needs evidence. Unmarked prose can be a
+    #: diagnostic for a caller but says nothing about accepting a request.
+    require_explicit_refusal: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         # Constructing it is the validation: the bounds and the argv rules are
@@ -512,18 +523,34 @@ class McpTransport:
     def call_tool(self, name: str, arguments: dict, *, environ=None) -> dict:
         """Handshake, call one tool, and read what it returned."""
 
-        answers = self._session(
-            [
-                {
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": MCP_PROTOCOL,
-                        "capabilities": {},
-                        "clientInfo": {"name": "valkama", "version": "1.0.0"},
-                    },
+        initialized = False
+
+        def dialogue(stdin: IO[bytes], stdout: IO[bytes]) -> dict:
+            nonlocal initialized
+            messages = _mcp_messages(stdout, self.max_payload_bytes)
+            start = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": MCP_PROTOCOL,
+                    "capabilities": {},
+                    "clientInfo": {"name": "valkama", "version": "1.0.0"},
                 },
+            }
+            stdin.write((json.dumps(start) + "\n").encode("utf-8"))
+            stdin.flush()
+            server = _mcp_answer(messages, 1, "initialize")
+            if (
+                server.get("protocolVersion") != MCP_PROTOCOL
+                or not isinstance(server.get("capabilities"), dict)
+                or not isinstance(server.get("serverInfo"), dict)
+            ):
+                raise TransportError("mcp_no_handshake", "incompatible initialize result")
+            initialized = True
+            # A tool may have effects. Nothing about the call crosses the
+            # pipe until initialize succeeds, and the call is never replayed.
+            for message in (
                 {"jsonrpc": "2.0", "method": "notifications/initialized"},
                 {
                     "jsonrpc": "2.0",
@@ -531,80 +558,123 @@ class McpTransport:
                     "method": "tools/call",
                     "params": {"name": name, "arguments": arguments},
                 },
-            ],
-            environ=environ,
-        )
-        if 1 not in answers:
-            raise TransportError("mcp_no_handshake", "the server did not answer initialize")
-        if 2 not in answers:
-            raise TransportError("mcp_no_answer", f"the server did not answer {name}")
-        return _mcp_result(answers[2], name)
+            ):
+                stdin.write((json.dumps(message) + "\n").encode("utf-8"))
+            stdin.flush()
+            answer = _mcp_result(
+                _mcp_answer(messages, 2, name),
+                name,
+                require_explicit_refusal=self.require_explicit_refusal,
+            )
+            stdin.close()
+            # Charge trailing output to the same budget as the two answers.
+            for _ in messages:
+                pass
+            return answer
 
-    def _session(self, messages: list[dict], *, environ=None) -> dict[int, dict]:
-        """Write the whole exchange, read every answer, and keep nothing open."""
-
-        request = "".join(json.dumps(message) + "\n" for message in messages).encode("utf-8")
-        raw = self._process().exchange_bytes(request, environ=environ)
         try:
-            # Strict, and named as a refusal rather than salvaged. These bytes
-            # route decisions — every answer the session is built from is read
-            # out of them — so the lenient decode this repository allows for
-            # diagnostics a human reads is exactly wrong here: a replacement
-            # character inside a JSON-RPC id or a tool result is a made-up
-            # answer. `run_json` already refuses the same way; before this the
-            # bare `decode` raised `UnicodeDecodeError`, which is not a
-            # `TransportError`, so one adapter writing rubbish to stdout failed
-            # every read that reconstructs the registry.
-            decoded = raw.decode("utf-8", errors="strict")
+            return _communicate(self._process(), dialogue, environ=environ)
+        except TransportError as failure:
+            if failure.code == "transport_timed_out" and not initialized:
+                raise TransportError(
+                    "mcp_no_handshake", f"initialize timed out after {self.timeout_ms} ms"
+                ) from failure
+            raise
+
+
+def _mcp_messages(stdout: IO[bytes], limit: int) -> Iterator[dict]:
+    """A single byte budget covers both replies, notifications and startup chatter."""
+
+    remaining = limit
+    while line := stdout.readline(remaining + 1):
+        remaining -= len(line)
+        if remaining < 0:
+            raise TransportError("transport_body_too_large", f"the answer exceeded {limit} bytes")
+        try:
+            message = json.loads(line.decode("utf-8", errors="strict"))
         except UnicodeError as failure:
             raise TransportError(
                 "mcp_stream_unreadable", "the server's stdout was not UTF-8"
             ) from failure
-        answers: dict[int, dict] = {}
-        for line in decoded.splitlines():
-            if not line.strip():
-                continue
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                # A server may write anything to stdout before it behaves. A
-                # line that is not JSON-RPC is not an answer, and refusing the
-                # whole session over it would make a chatty server unusable.
-                continue
-            if isinstance(message, dict) and isinstance(message.get("id"), int):
-                answers[message["id"]] = message
-        return answers
+        except ValueError, RecursionError:
+            continue
+        if isinstance(message, dict) and "id" in message:
+            yield message
 
 
-def _mcp_result(message: dict, name: str) -> dict:
-    """One `tools/call` answer, as the adapter protocol's JSON object.
+def _mcp_answer(messages: Iterator[dict], expected: int, name: str) -> dict:
+    """Only the answer to the outstanding request can advance the dialogue."""
 
-    MCP returns content blocks rather than a typed body, so the structured half
-    is preferred and the text half is parsed only when there is no other. An
-    `isError` result becomes a refusal, which is the same rule the other two
-    transports follow: the shape of the answer says no, not a status line.
-    """
-
+    missing = "mcp_no_handshake" if expected == 1 else "mcp_no_answer"
+    message = next(messages, {})
+    identifier = message.get("id")
+    if (
+        message.get("jsonrpc") != "2.0"
+        or type(identifier) is not int
+        or identifier != expected
+        or "method" in message
+    ):
+        raise TransportError(missing, f"the server did not answer {name}")
     if "error" in message:
-        raise TransportError("mcp_error", str(message["error"])[:300])
+        error = message["error"]
+        if (
+            "result" in message
+            or not isinstance(error, dict)
+            or type(error.get("code")) is not int
+            or not isinstance(error.get("message"), str)
+        ):
+            raise TransportError("mcp_error", f"invalid error from {name}")
+        raise TransportError(
+            "mcp_error", error["message"][:300], rpc_code=error["code"] if expected == 2 else None
+        )
     result = message.get("result")
     if not isinstance(result, dict):
-        raise TransportError("mcp_result_unreadable", f"{name} returned no result object")
+        code = "mcp_no_handshake" if expected == 1 else "mcp_result_unreadable"
+        raise TransportError(code, f"{name} returned no result object")
+    return result
+
+
+def _mcp_result(result: dict, name: str, *, require_explicit_refusal: bool) -> dict:
+    """Prefer a structured tool result, falling back to a text block."""
+
     payload = result.get("structuredContent")
-    if not isinstance(payload, dict):
-        text = ""
-        for block in result.get("content") or []:
-            if isinstance(block, dict) and block.get("type") == "text":
-                text = str(block.get("text") or "")
-                break
+    blocks = result.get("content", [])
+    if (
+        not isinstance(blocks, list)
+        or not isinstance(result.get("isError", False), bool)
+        or ("structuredContent" in result and not isinstance(payload, dict))
+    ):
+        raise TransportError("mcp_result_unreadable", f"{name} returned invalid content")
+    if payload is None:
+        text = next(
+            (
+                block.get("text")
+                for block in blocks
+                if isinstance(block, dict) and block.get("type") == "text"
+            ),
+            None,
+        )
+        if not isinstance(text, str) or not text.strip():
+            raise TransportError("mcp_result_unreadable", f"{name} returned no text")
         try:
             payload = json.loads(text)
-        except TypeError, json.JSONDecodeError:
-            payload = {"error": text or f"{name} returned nothing readable"}
+        except json.JSONDecodeError as failure:
+            if require_explicit_refusal and not result.get("isError"):
+                raise TransportError(
+                    "mcp_result_unreadable", f"{name} returned text without an error flag"
+                ) from failure
+            payload = {"error": text}
+        except (ValueError, RecursionError) as failure:
+            raise TransportError(
+                "mcp_result_unreadable", f"{name} exceeded JSON limits"
+            ) from failure
     if not isinstance(payload, dict):
         raise TransportError("mcp_result_unexpected", f"{name} did not return an object")
     if result.get("isError"):
-        raise TransportError("adapter_refused", str(payload.get("error") or payload)[:300])
+        detail = payload.get("error")
+        raise TransportError(
+            "adapter_refused", detail[:300] if isinstance(detail, str) else f"{name} refused"
+        )
     return payload
 
 
