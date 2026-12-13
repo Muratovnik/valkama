@@ -155,6 +155,23 @@ const mountMultiples = (named = true) =>
     attachTo: document.body,
   })
 
+describe('period labels under the small charts', () => {
+  it('keeps the first and last period even when their figures are missing', async () => {
+    const chart = mountMultiples()
+    const labels = () => chart.findAll('[data-period-label]').map((tick) => tick.text())
+    expect(labels()).toEqual(['May 1', 'May 3', 'May 1', 'May 3'])
+    const line = { key: 'a', label: 'Alpha', valueText: '2' }
+    await chart.setProps({ multiples: [{ ...line, values: [null, 2, null] }] })
+    expect(labels()).toEqual(['May 1', 'May 3'])
+    await chart.setProps({ multiples: [{ ...line, values: [2] }], periods: periods.slice(0, 1) })
+    expect(labels()).toEqual(['May 1'])
+    await chart.setProps({ periods: [] })
+    expect(labels()).toEqual([])
+    await chart.setProps({ periods, multiples: [] })
+    expect(labels()).toEqual([])
+  })
+})
+
 describe('small charts from the keyboard', () => {
   it('are one stop: each chart its name, then its periods, the names apart last', () => {
     const chart = mountMultiples()
