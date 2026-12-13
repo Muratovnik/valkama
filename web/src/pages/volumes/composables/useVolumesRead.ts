@@ -12,7 +12,9 @@
  * panel's empty state: «There is no work in this scope», unless a source was not read: then it may
  * hold work the read could not see, and the page draws its zeros under the words that say so.
  */
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
+
+import { usePeriodRead } from '@/widgets/period-bar/composables/usePeriodRead.ts'
 
 import { coverageIncomplete } from '@/shared/api/planningTarget.ts'
 import { uiDegraded, uiEmpty, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
@@ -42,23 +44,16 @@ export function useVolumesRead(options: {
   const state = shallowRef<PlatformUiState<Volumes>>(uiLoading())
   /** The last view is drawn, dimmed, while another view's answer is on its way. */
   const pending = ref(false)
-  const reading = ref(false)
-  let controller: AbortController | null = null
   let shownKey: string | null = null
-  onScopeDispose(() => controller?.abort())
 
   const drawn = () => {
     const now = state.value
     return now.status === 'ready' || now.status === 'degraded' ? now.payload : null
   }
 
-  async function read() {
-    controller?.abort()
-    const asked = new AbortController()
-    controller = asked
+  async function read(signal: AbortSignal) {
     const wanted = options.query()
     if (wanted === null) {
-      reading.value = false
       pending.value = false
       shownKey = null
       state.value = uiEmpty('volumes.incomplete')
@@ -67,34 +62,27 @@ export function useVolumesRead(options: {
     const key = JSON.stringify(options.view())
     pending.value = drawn() !== null && key !== shownKey
     if (drawn() === null) state.value = uiLoading()
-    reading.value = true
     try {
-      const volumes = await readVolumes(wanted, asked.signal)
-      if (asked.signal.aborted) return null
+      const volumes = await readVolumes(wanted, signal)
+      if (signal.aborted) return null
       pending.value = false
       shownKey = key
       state.value = holdsWork(volumes) ? uiReady(volumes) : uiEmpty('volumes.empty')
       return true
     } catch {
-      if (asked.signal.aborted) return null
+      if (signal.aborted) return null
       pending.value = false
       const kept = key === shownKey ? drawn() : null
       state.value = kept
         ? uiDegraded(kept, new Date().toISOString(), 'volumes.refreshFailed')
         : uiError('volumes.failed')
       return false
-    } finally {
-      if (!asked.signal.aborted) reading.value = false
     }
   }
 
-  watch(() => JSON.stringify(options.view()), read, { immediate: true })
-
   return {
+    ...usePeriodRead(options.view, read),
     pending: computed(() => pending.value),
-    reading: computed(() => reading.value),
-    /** Read the view on show again. */
-    refresh: read,
     state: computed(() => state.value),
   }
 }

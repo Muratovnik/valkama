@@ -27,6 +27,7 @@ import { periodBounds, readView, writeView } from '@/pages/decisions/utils/decis
 import type { DecisionsView } from '@/pages/decisions/utils/decisionsView.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
+import PeriodRefresh from '@/widgets/period-bar/components/PeriodRefresh.vue'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
 import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
@@ -35,9 +36,6 @@ import { customDays, localDay, PERIODS } from '@/shared/lib/periodDays.ts'
 import type { Period } from '@/shared/lib/periodDays.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
-import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -96,6 +94,7 @@ const ORDER = ['words', 'gaps', 'span'] as const
 const read = useDecisionsRead({
   view: () => ({ ...view.value, space: props.space, project: props.projectId }),
   query: () => {
+    now.value = new Date()
     const bounds = periodBounds(view.value, now.value)
     if (!bounds) return null
     return {
@@ -107,12 +106,7 @@ const read = useDecisionsRead({
   },
 })
 
-/** Read the view again as of now. */
-function refresh() {
-  now.value = new Date()
-  return read.refresh()
-}
-defineExpose({ refresh })
+defineExpose({ refresh: read.refresh })
 </script>
 
 <template>
@@ -143,19 +137,11 @@ defineExpose({ refresh })
             :options="points"
             @update:model-value="choosePoint"
           />
-          <VButton
-            v-tooltip.name="t('decisions.refresh')"
-            size="compact"
-            :aria-label="t('decisions.refresh')"
-            :disabled="read.reading.value"
-            icon
-            @click="refresh"
-          >
-            <VIcon
-              name="refresh"
-              :size="16"
-            />
-          </VButton>
+          <PeriodRefresh
+            :label="t('decisions.refresh')"
+            :reading="read.reading.value"
+            @click="read.refresh"
+          />
         </div>
       </template>
     </PeriodBar>
@@ -168,7 +154,7 @@ defineExpose({ refresh })
       <PlatformStatePanel
         :state="read.state.value"
         :empty-description="t('decisions.emptyDescription')"
-        @retry="refresh"
+        @retry="read.refresh"
       >
         <template #default="{ payload }">
           <DecisionsTable

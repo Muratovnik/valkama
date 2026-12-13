@@ -17,6 +17,7 @@ import type { Page, TestInfo } from '@playwright/test'
 
 import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { deferred } from '../fixtures/workItem.ts'
 import { goalRow, spentOf, volumesAnswer } from '../support/volumesDouble.ts'
 import { record, shortfalls } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
@@ -27,6 +28,7 @@ const WORDS = {
   en: {
     noGoals: 'There are no goals in this scope',
     empty: 'No work matches these filters',
+    refreshing: 'Refreshing…',
     refreshFailed: 'Could not refresh.',
     closed: '3 of 6',
     left: '≈\u{A0}5\u{A0}h · 40K',
@@ -42,6 +44,7 @@ const WORDS = {
   ru: {
     noGoals: 'В этом охвате нет целей',
     empty: 'По этим условиям задач нет',
+    refreshing: 'Обновление…',
     refreshFailed: 'Не удалось обновить.',
     closed: '3 из 6',
     left: '≈\u{A0}5\u{A0}ч · 40\u{A0}тыс.',
@@ -355,11 +358,31 @@ for (const size of SIZES) {
     test('a refresh that fails keeps what was shown and says so', async ({ page }, info) => {
       await openPage(page, size, () => volumesAnswer({ ...READY, goals: goals() }))
       await expect(page.locator('[data-number]')).toHaveCount(10)
-      await page.route('**/api/planning/volumes?*', (route) =>
-        route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'busy' } } }),
-      )
-      await page.locator('.volumes-refresh').click()
+      const held = deferred<void>()
+      let requests = 0
+      await page.route('**/api/planning/volumes?*', async (route) => {
+        requests += 1
+        await held.promise
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: 'unavailable', message: 'busy' } },
+        })
+      })
+      const refresh = page.locator('.volumes-refresh')
+      await refresh.click()
+      try {
+        await expect(refresh).toBeDisabled()
+        await expect(refresh).toHaveAccessibleName(words.refreshing)
+        await expect(refresh).toBeInViewport()
+        await expect(page.locator('[data-number]')).toHaveCount(10)
+        await refresh.evaluate((button: HTMLButtonElement) => button.click())
+        await shoot(page, info, `refresh-pending-${tag}`)
+      } finally {
+        held.resolve()
+      }
       await expect(page.getByText(words.refreshFailed)).toBeVisible()
+      await expect(refresh).toBeEnabled()
+      expect(requests).toBe(1)
       await expect(page.locator('[data-number]')).toHaveCount(10)
       await shoot(page, info, `refresh-failed-${tag}`)
     })

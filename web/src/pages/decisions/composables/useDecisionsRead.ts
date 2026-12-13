@@ -13,7 +13,9 @@
  *
  * Reading stops at `MOST` decisions, the newest, and the table says how many there are in all.
  */
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
+
+import { usePeriodRead } from '@/widgets/period-bar/composables/usePeriodRead.ts'
 
 import { readDecisions } from '@/shared/api/decisionsApi.ts'
 import type { Decision, DecisionsQuery } from '@/shared/api/decisionsApi.ts'
@@ -39,23 +41,16 @@ export function useDecisionsRead(options: {
   const state = shallowRef<PlatformUiState<DecisionsShown>>(uiLoading())
   /** The last view is drawn, dimmed, while another view's first page is on its way. */
   const pending = ref(false)
-  const reading = ref(false)
-  let controller: AbortController | null = null
   let shownKey: string | null = null
-  onScopeDispose(() => controller?.abort())
 
   const drawn = () => {
     const now = state.value
     return now.status === 'ready' || now.status === 'degraded' ? now.payload : null
   }
 
-  async function read() {
-    controller?.abort()
-    const asked = new AbortController()
-    controller = asked
+  async function read(signal: AbortSignal) {
     const wanted = options.query()
     if (wanted === null) {
-      reading.value = false
       pending.value = false
       shownKey = null
       state.value = uiEmpty('decisions.incomplete')
@@ -70,21 +65,20 @@ export function useDecisionsRead(options: {
       pending.value = false
       state.value = total === 0 ? uiEmpty('decisions.empty') : uiReady({ items, total, reading })
     }
-    reading.value = true
     try {
       const whole = await readDecisions(wanted, {
         most: MOST,
-        signal: asked.signal,
+        signal,
         landed: (page) => {
-          if (asked.signal.aborted || again) return
+          if (signal.aborted || again) return
           show(page.items, page.total, page.items.length < Math.min(page.total, MOST))
         },
       })
-      if (asked.signal.aborted) return null
+      if (signal.aborted) return null
       show(whole.items, whole.total, false)
       return true
     } catch {
-      if (asked.signal.aborted) return null
+      if (signal.aborted) return null
       pending.value = false
       const kept = key === shownKey ? drawn() : null
       state.value = kept
@@ -95,18 +89,12 @@ export function useDecisionsRead(options: {
           )
         : uiError('decisions.failed')
       return false
-    } finally {
-      if (!asked.signal.aborted) reading.value = false
     }
   }
 
-  watch(() => JSON.stringify(options.view()), read, { immediate: true })
-
   return {
+    ...usePeriodRead(options.view, read),
     pending: computed(() => pending.value),
-    reading: computed(() => reading.value),
-    /** Read the view on show again. */
-    refresh: read,
     state: computed(() => state.value),
   }
 }

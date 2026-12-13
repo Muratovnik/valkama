@@ -16,6 +16,7 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
 import { goalRow, spentOf, volumesAnswer, volumesDouble } from '../support/volumesDouble.ts'
+import { checkReportRefresh } from './reportRefresh.ts'
 import { figure, forgetShell, mountPage, PROJECT, SPACE } from './volumesPageHost.ts'
 
 afterEach(() => {
@@ -58,6 +59,15 @@ function goalOfTwoStages() {
     children: [first, second],
   })
 }
+
+it('joins a pending Volumes refresh and allows retry after failure', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const page = mountPage(volumesDouble(() => volumesAnswer({ categories: { active: 4 } })))
+  await flushPromises()
+  await checkReportRefresh(page, page.getComponent(VolumesView).vm.refresh, () => {
+    expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('4')
+  })
+})
 
 it('reports a failed refresh to the shell while keeping the last data available', async () => {
   let failing = false
