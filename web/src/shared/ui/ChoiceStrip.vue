@@ -1,17 +1,14 @@
 <script setup lang="ts">
 /**
- * A row of choices that scrolls sideways where its room is narrower than it: a card's sections,
- * the Analytics periods on a phone. It is the box that scrolls, the row in its slot, and its
- * choices are the buttons the row holds; `chosen` is the place of the one chosen among them.
- * Both strips had grown their own: the card's faded its cut ends and kept its section in view, and
- * the periods kept the chosen one in view by the browser's nearest edge and faded nothing, so a
- * phone's row began and ended at a cut word, a letter of the first period at its start, with
- * nothing to say more lay past either end.
+ * A row of choices that scrolls sideways where its room is narrower than it. Its choices are the
+ * buttons the slot holds; `chosen` is the place of the one chosen among them.
  *
  * A strip cut by its width fades out at each end where a choice is cut, and at no other. A
- * scrollbar alone did not say so: an overlay one shows only while the strip moves. The fade is
- * keyed to that cut, never to how far the strip has scrolled: a strip moved two pixels had faded
- * the start over a whole first choice, since the row's own inset hides nothing.
+ * scrollbar alone did not say so: an overlay one shows only while the strip moves. Each cut end
+ * also has a chevron that scrolls the row without choosing a tab. It sits outside the scrolling
+ * box, in the overlay's inset, so a cut choice is still pressable. Where the inset is too small,
+ * the frame keeps the extra room at both ends while the row overflows its original width.
+ * The fade and chevrons follow the cut: scrolling away the row's inset alone hides nothing.
  *
  * The one chosen is brought into the row whenever it changes and whenever the strip or its row
  * changes width, and so is each one the keyboard reaches, which the browser leaves where it is
@@ -26,19 +23,26 @@
  * draws its bar, read off the strip as it stands: none where the bar lies over the row and draws
  * no room of its own, as a phone's does, or where a host hides it.
  *
- * The strip is `data-choice-strip`, the box that scrolls, its fade the `mask-image` it computes and
- * its width `--size-strip-fade`, which is what a check reads.
+ * `data-choice-strip` marks the scrolling box with the mask and its `--size-strip-fade` width.
+ * `data-choice-strip-frame` contains that box and the two scroll actions.
  */
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
+
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** The place of the chosen choice among the row's buttons; -1 for none. */
   chosen: number
 }>()
 
+const { t } = useI18n()
+const frame = ref<HTMLElement | null>(null)
 const strip = ref<HTMLElement | null>(null)
+const overflowing = ref(false)
 
 /** A zoomed page scrolls by fractions and never quite reaches its end: a pixel is no cut. */
 const SLACK = 1
@@ -49,21 +53,36 @@ const choicesIn = (node: HTMLElement) => [...node.querySelectorAll('button')]
 const more = reactive({ before: false, after: false })
 /** How tall the strip draws its bar, in pixels: the room it takes under the row. */
 const bar = ref(0)
+const ends = [
+  { side: 'before', chevron: 'chevron-left', direction: -1 },
+  { side: 'after', chevron: 'chevron-right', direction: 1 },
+] as const
+
 function measure() {
   const node = strip.value
-  if (!node) return
+  const outer = frame.value
+  if (!node || !outer) return
   bar.value = node.offsetHeight - node.clientHeight
   const row = node.getBoundingClientRect()
   const choices = choicesIn(node)
   const first = choices[0]?.getBoundingClientRect()
   const last = choices.at(-1)?.getBoundingClientRect()
+  // Compare to the original width so using room for the buttons cannot keep them around.
+  overflowing.value =
+    last !== undefined &&
+    last.right - row.left + node.scrollLeft - outer.getBoundingClientRect().width > SLACK
   more.before = first !== undefined && row.left - first.left > SLACK
   more.after = last !== undefined && last.right - row.right > SLACK
+}
+
+function scrollChoices(direction: -1 | 1) {
+  const node = strip.value
+  if (node) node.scrollLeft += direction * Math.floor(node.clientWidth * 0.75)
 }
 // The strip changes width with its host, and its row with the choices it holds: the one chosen
 // widens as it takes the heavier weight, after the pick that brought it in.
 useResizeObserver(
-  computed(() => [strip.value, strip.value?.firstElementChild as HTMLElement | null]),
+  computed(() => [frame.value, strip.value, strip.value?.firstElementChild as HTMLElement | null]),
   () => {
     measure()
     revealChosen()
@@ -150,22 +169,82 @@ function focused(event: FocusEvent) {
 
 <template>
   <div
-    ref="strip"
-    class="choice-strip"
-    :class="{ 'more-before': more.before, 'more-after': more.after }"
+    ref="frame"
+    class="choice-strip-frame"
+    :class="{ 'is-overflowing': overflowing }"
     :style="{ '--size-strip-bar': `${bar}px` }"
-    data-choice-strip
-    @focusin="focused"
-    @scroll="measure"
+    data-choice-strip-frame
   >
-    <slot />
+    <div
+      ref="strip"
+      class="choice-strip"
+      :class="{ 'more-before': more.before, 'more-after': more.after }"
+      data-choice-strip
+      @focusin="focused"
+      @scroll="measure"
+    >
+      <slot />
+    </div>
+    <template
+      v-for="end in ends"
+      :key="end.side"
+    >
+      <VButton
+        v-if="overflowing && more[end.side]"
+        class="scroll-choice"
+        size="inline"
+        variant="ghost"
+        tabindex="-1"
+        :class="end.side"
+        :aria-label="t(`choiceStrip.${end.side}`)"
+        icon
+        @mousedown.prevent
+        @click="scrollChoices(end.direction)"
+      >
+        <VIcon
+          :name="end.chevron"
+          :size="18"
+        />
+      </VButton>
+    </template>
   </div>
 </template>
 
 <style scoped>
+.choice-strip-frame {
+  --size-strip-bar: 0px;
+  --size-strip-button: var(--space-6);
+  --space-strip-start: max(0px, var(--size-strip-button) - var(--space-dialog-inset));
+  --space-strip-end: max(
+    0px,
+    var(--size-strip-button) - var(--space-dialog-inset) + var(--size-scrollbar)
+  );
+
+  position: relative;
+  min-width: 0;
+
+  &.is-overflowing {
+    padding-inline: var(--space-strip-start) var(--space-strip-end);
+  }
+}
+
+.scroll-choice {
+  --size-control-inline: var(--size-strip-button);
+
+  position: absolute;
+  inset-block: 0 var(--size-strip-bar);
+
+  &.before {
+    inset-inline-start: calc(var(--space-strip-start) - var(--size-strip-button));
+  }
+
+  &.after {
+    inset-inline-end: calc(var(--space-strip-end) - var(--size-strip-button));
+  }
+}
+
 .choice-strip {
   --size-strip-fade: var(--space-8);
-  --size-strip-bar: 0px;
   --strip-fade-start: black;
   --strip-fade-end: black;
 

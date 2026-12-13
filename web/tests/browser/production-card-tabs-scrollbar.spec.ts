@@ -82,6 +82,16 @@ for (const [end, at] of Object.entries(ENDS))
     const { box, bar, fade, thumb } = await rowParts(strip)
     expect(bar, 'the row draws a scrollbar').toBeGreaterThanOrEqual(8)
     expect(fade, 'the fade has a width').toBeGreaterThan(0)
+    const frame = page.locator('[data-choice-strip-frame]')
+    await expect(frame).toHaveCount(1)
+    for (const name of ['Показать вкладки слева', 'Показать вкладки справа']) {
+      const arrow = frame.getByRole('button', { name, exact: true })
+      await expect(arrow).toBeInViewport({ ratio: 1 })
+      const bottom = await arrow.evaluate((node) => node.getBoundingClientRect().bottom)
+      expect(bottom, 'the scroll button leaves the scrollbar below it').toBeLessThanOrEqual(
+        box.bottom - bar + 0.5,
+      )
+    }
     // The thumb runs under the fade at this end: over a part of it, if not the whole.
     expect(at.under(box, fade, thumb), 'the thumb reaches into the fade').toBeGreaterThan(0)
 

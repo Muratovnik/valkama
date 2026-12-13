@@ -70,7 +70,7 @@ test('at 390px a card with a chain scrolls its row of six sections to the last, 
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  const strip = page.locator('.drawer .inspector-tabs')
+  const strip = page.locator('.drawer [data-choice-strip]')
   const tabs = strip.getByRole('tab')
   await expect(tabs).toHaveText([
     'Обзор',
