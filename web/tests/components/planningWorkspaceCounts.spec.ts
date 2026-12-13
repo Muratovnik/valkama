@@ -230,9 +230,9 @@ describe('one population above the stage', () => {
   it('says how many goals the grouped board draws as rows, and counts the rest in its columns', () => {
     const wrapper = workspace({ grouping: 'goal' })
     expect(countsLine(wrapper)).toBe('5 open of 7 · 2 parents as rows')
-    const columns = wrapper
-      .findAll('.lanes-state-count')
-      .reduce((sum, count) => sum + Number(count.text()), 0)
+    const totals = wrapper.findAll('[data-column-total]')
+    expect(totals).toHaveLength(boardWorkflow.states.length)
+    const columns = totals.reduce((sum, count) => sum + Number(count.text()), 0)
     // Two goals head lanes: the number the lanes' own head is to say.
     expect(columns + 2).toBe(7)
   })

@@ -16,7 +16,16 @@ import type { Page } from '@playwright/test'
 import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { boardRoute, cell, drag, lane, shot, sight, tiles } from './boardPage.ts'
+import {
+  boardRoute,
+  cell,
+  drag,
+  expectColumnActivity,
+  lane,
+  shot,
+  sight,
+  tiles,
+} from './boardPage.ts'
 import { activity, GOAL, serve, STAGE, toggle, WORDS } from './columnFoldFixture.ts'
 import type { Move } from './columnFoldFixture.ts'
 import { test } from './test.ts'
@@ -39,9 +48,8 @@ for (const locale of ['en', 'ru'] as const)
       const strip = board(page).locator('.column-fold')
       await expect(strip).toHaveCount(1)
       await expect(board(page).locator('.work-item-column')).toHaveCount(7)
-      const active = board(page).locator('[data-state="dev"] > .column-head')
-      await expect(active.locator('.column-count')).toHaveText('1')
-      await expect(active.locator('.column-working')).toHaveText(activity[locale])
+      const active = page.locator('[data-column-track][data-state="dev"] > header')
+      await expectColumnActivity(active, '1', activity[locale])
       expect(await active.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       const unfold = toggle(page, words.unfold)
       await expect(unfold).toHaveAttribute('aria-expanded', 'false')

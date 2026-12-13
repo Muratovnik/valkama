@@ -101,13 +101,12 @@ useIntersectionObserver(
           />
           <span class="visually-hidden">{{ name }}</span>
         </h2>
-        <span class="column-count">{{ props.items.length }}</span>
+        <ColumnActivity
+          :category="props.state.category"
+          :items="props.items"
+          :live="props.live"
+        />
       </div>
-      <ColumnActivity
-        v-if="props.state.category === 'active' && props.items.length"
-        :items="props.items"
-        :live="props.live"
-      />
       <VButton
         v-if="props.foldable"
         v-tooltip.name="foldLabel"
@@ -207,12 +206,6 @@ useIntersectionObserver(
   .column-name {
     min-width: 0;
     margin: 0;
-  }
-
-  .column-count {
-    color: var(--color-text-muted);
-    font: var(--font-count);
-    font-variant-numeric: tabular-nums;
   }
 
   .column-fold-button {

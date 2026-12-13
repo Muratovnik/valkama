@@ -1,12 +1,17 @@
 <script setup lang="ts">
+/**
+ * Keep the stage total (`data-column-total`) and the part currently working together in a heading.
+ * The grouped and plain boards supply the same set of matching cards.
+ */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
-import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{
+  category: WorkflowState['category']
   items: readonly WorkItemBrief[]
   live: Readonly<Record<string, LiveWork>>
 }>()
@@ -27,17 +32,24 @@ const label = computed(() =>
 
 <template>
   <span
-    v-tooltip.detail="hint"
-    class="column-working"
-    >{{ label }}</span
+    class="column-count"
+    data-column-total
+    >{{ items.length }}</span
   >
-  <span class="visually-hidden">{{ hint }}</span>
+  <template v-if="category === 'active' && items.length">
+    <span
+      v-tooltip.detail="hint"
+      class="column-working"
+      >{{ label }}</span
+    >
+    <span class="visually-hidden">{{ hint }}</span>
+  </template>
 </template>
 
 <style scoped>
+.column-count,
 .column-working {
   flex: none;
-  margin-inline-start: auto;
   color: var(--color-text-muted);
   font: var(--font-count);
   font-variant-numeric: tabular-nums;

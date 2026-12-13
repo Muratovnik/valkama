@@ -67,13 +67,12 @@ const foldLabel = (state: WorkflowState) =>
             :state="state.category"
             :label="stateName(state)"
           />
-          <span class="lanes-state-count">{{ countOf(state) }}</span>
+          <ColumnActivity
+            :category="state.category"
+            :items="itemsOf(state)"
+            :live="props.live"
+          />
         </span>
-        <ColumnActivity
-          v-if="state.category === 'active' && countOf(state)"
-          :items="itemsOf(state)"
-          :live="props.live"
-        />
         <VButton
           v-if="canFold(state)"
           v-tooltip.name="foldLabel(state)"
@@ -148,11 +147,5 @@ const foldLabel = (state: WorkflowState) =>
       calc((var(--board-fold-width) - var(--size-control-inline)) / 2)
     );
   }
-}
-
-.lanes-state-count {
-  color: var(--color-text-muted);
-  font: var(--font-count);
-  font-variant-numeric: tabular-nums;
 }
 </style>

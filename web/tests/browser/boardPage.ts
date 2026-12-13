@@ -44,6 +44,20 @@ export async function openBoard(page: Page, state: Record<string, string> = { gr
   await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
 }
 
+/** Activity describes a subset of this total, even when the next column is closer to the edge. */
+export async function expectColumnActivity(header: Locator, count: string, label: string) {
+  const total = header.getByText(count, { exact: true })
+  const activity = header.getByText(label, { exact: true })
+  await expect(total).toBeVisible()
+  await expect(activity).toBeVisible()
+  const [a, b] = await Promise.all([total.boundingBox(), activity.boundingBox()])
+  if (!a || !b) throw new Error('The active column lost a count')
+  const gap = b.x - (a.x + a.width)
+  expect(gap).toBeGreaterThanOrEqual(4)
+  expect(gap).toBeLessThanOrEqual(12)
+  expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(1)
+}
+
 /** The middle of something on screen, where a hand picks it up. */
 export async function centre(what: Locator) {
   const box = await what.boundingBox()

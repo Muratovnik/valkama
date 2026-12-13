@@ -13,8 +13,19 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
-import { LONG_GOAL } from './boardFixtures.ts'
-import { cell, centre, drag, lane, openBoard, routeState, serve, shot, tiles } from './boardPage.ts'
+import { DEV, LONG_GOAL } from './boardFixtures.ts'
+import {
+  cell,
+  centre,
+  drag,
+  expectColumnActivity,
+  lane,
+  openBoard,
+  routeState,
+  serve,
+  shot,
+  tiles,
+} from './boardPage.ts'
 import { overlaps } from './laneHeadGeometry.ts'
 import { readHeading } from './laneHeadRows.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -32,6 +43,8 @@ for (const [width, oneRow] of [
     await openBoard(page)
     const lanes = page.locator('.board-lane')
     await expect(lanes).toHaveCount(4)
+    const active = page.locator(`[data-column-track="${DEV.state_id}"]`)
+    await expectColumnActivity(active, '3', 'No signal')
     await expect(lanes.locator('.lane-reference')).toHaveText(['MAIN-401', 'MAIN-410', 'MAIN-420'])
     await expect(lanes.nth(3)).toHaveAttribute('aria-label', 'No goal')
     await expect(lanes.locator('.lane-counts')).toHaveText([
