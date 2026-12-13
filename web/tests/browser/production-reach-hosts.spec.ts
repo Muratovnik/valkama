@@ -1,5 +1,5 @@
 /**
- * The finger's target of a question's own presses, asked where every other control asks it
+ * The finger's target of a card's presses, asked where every other control asks it
  * (`reach.css`): a field label's comment press grows its box, a list's comment press and a dense
  * row's fold reach past what they draw. Under a finger, and on a window a phone's width with a
  * mouse, each answers a tap across 44px; under a mouse at 1280 none answers past its box. Each of
@@ -20,6 +20,7 @@ const LIST = [
   ['a dense row’s fold', '.comment-list .is-dense .request-option-toggle', 28],
 ] as const
 const LEGEND = ['a field label’s comment press', '.request-legend-note', 28] as const
+const DESCRIPTION = ['description history and edit', '.description-heading button', 36] as const
 
 async function settle(page: Page, scope: Locator) {
   await page.evaluate(async () => document.fonts.ready)
@@ -50,9 +51,10 @@ async function everyPress(page: Page, width: number) {
   const fields = [routeField, { ...routeField, id: 'second', label: 'Second' }]
   const { drawer } = await openList(page, [listEntry(), asked({ fields })])
   await expect(drawer.locator(LEGEND[1])).toHaveCount(2)
+  await expect(drawer.locator(DESCRIPTION[1])).toHaveCount(2)
   await settle(page, drawer)
   const found: [string, number, Awaited<ReturnType<typeof measured>>][] = []
-  for (const [what, selector, side] of [...LIST, LEGEND])
+  for (const [what, selector, side] of [...LIST, LEGEND, DESCRIPTION])
     found.push([what, side, await measured(drawer, selector)])
   return found
 }
@@ -87,4 +89,20 @@ test('under a mouse at 1280 each keeps the box it draws and answers no further',
   for (const [what, side, controls] of await everyPress(page, 1280))
     for (const control of controls)
       expect(control, what).toEqual({ tap: false, width: side, height: side })
+})
+
+test('one folded description cannot take the tap for the row above', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  const options = Array.from({ length: 7 }, (_, index) => ({
+    id: `item-${index}`,
+    label: `Item ${index}`,
+    description: `Details ${index}`,
+  }))
+  const fields = listEntry().request.fields.map((field) => ({ ...field, options }))
+  const { list } = await openList(page, [listEntry({ fields })])
+  const selector = '.is-dense .request-option-toggle'
+  await expect(list.locator(selector)).toHaveCount(options.length)
+  await settle(page, list)
+  const disclosures = await measured(list, selector)
+  expect(disclosures.filter((control) => !control.tap)).toEqual([])
 })

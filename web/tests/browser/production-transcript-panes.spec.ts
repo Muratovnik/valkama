@@ -6,6 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
+import { answersTap } from './commentListBackend.ts'
 import { installDocuments } from './documentBackend.ts'
 import { settledBox } from './editorPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
@@ -93,6 +94,26 @@ async function openReader(page: Page, width: number) {
 const edge = async (target: Locator, side: 'left' | 'right' | 'width' | 'top') =>
   target.evaluate((element, property) => element.getBoundingClientRect()[property], side)
 
+test('a narrow reader keeps each header and linked tab target separate', async ({ page }) => {
+  const panel = await openReader(page, 390)
+  const link = panel.locator('[data-transcript-entry]').getByRole('button', { name: /f123a456/ })
+  await expect(link).toBeVisible()
+  await link.click()
+  await expect(panel.getByText(commit.subject, { exact: true })).toBeVisible()
+  const tools = panel.locator('.reader-tools > button')
+  await expect(tools).toHaveCount(3)
+  for (const tool of await tools.all())
+    expect.soft(await answersTap(tool), (await tool.getAttribute('aria-label')) ?? '').toBe(true)
+  await panel.getByRole('button', { name: 'Back to conversation' }).click()
+  await expect(link).toBeFocused()
+  const actions = panel.locator('.overlay-header-actions button.reach:visible')
+  await expect(actions.nth(1)).toBeVisible()
+  for (const action of await actions.all())
+    expect
+      .soft(await answersTap(action), (await action.getAttribute('aria-label')) ?? '')
+      .toBe(true)
+})
+
 test('a pinned document stays open while a commit is inspected, dragged and resized', async ({
   page,
 }, info) => {
@@ -112,8 +133,11 @@ test('a pinned document stays open while a commit is inspected, dragged and resi
   await expect
     .poll(async () => (await edge(reading, 'left')) - (await edge(conversation, 'right')))
     .toBeGreaterThan(0)
-  const first = await edge(reading, 'width')
+  const first = Number(await split.getAttribute('aria-valuenow'))
+  expect(first).toBeGreaterThan(16)
+  await expect.poll(async () => edge(reading, 'width')).toBe(first)
   await split.press('ArrowRight')
+  await expect(split).toHaveAttribute('aria-valuenow', String(first - 16))
   await expect.poll(async () => edge(reading, 'width')).toBe(first - 16)
   await page.keyboard.press('F6')
   await expect(plan).toBeFocused()
@@ -150,6 +174,7 @@ test('a pinned document stays open while a commit is inspected, dragged and resi
   await expect(reading.getByRole('button', { name: 'Unpin this tab' })).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 840 })
   await expect(split).toBeVisible()
+  await expect(split).toHaveAttribute('aria-valuenow', String(first - 16))
   expect(await edge(reading, 'width')).toBe(first - 16)
 })
 

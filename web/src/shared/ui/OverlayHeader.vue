@@ -100,7 +100,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
     </div>
     <div
       v-if="$slots.actions"
-      class="overlay-header-actions"
+      class="overlay-header-actions reach-compact-row"
     >
       <slot name="actions" />
     </div>
@@ -197,7 +197,6 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
 .overlay-header-actions {
   display: flex;
   flex: 0 0 auto;
-  gap: var(--space-1);
   align-items: center;
   min-height: var(--size-control-target);
 
@@ -241,3 +240,5 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
   height: var(--size-control-target);
 }
 </style>
+
+<style scoped src="./reach.css"></style>

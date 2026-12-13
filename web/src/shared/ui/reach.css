@@ -17,6 +17,8 @@
  *   each answers across: its inline box until a finger presses (`WorkItemLaneHead`), and so
  *   does a press that draws its own target, as a graph frame's fold does in the field's units
  *   (`GraphFrameFold`).
+ * - `.reach-compact-row` — the gap between compact icons accommodates both half-targets.
+ *   Two 36px icons 4px apart shared a 4px strip: the last one received the first one's tap.
  *
  * A comment's press grows (`RequestNoteToggle`) or reaches, and a dense row's fold reaches as
  * the icon button it is (`RequestOption`). Those three hosts asked a coarse pointer for
@@ -25,6 +27,10 @@
  */
 .reach-room {
   --reach-target: var(--size-control-inline);
+}
+
+.reach-compact-row {
+  gap: var(--space-1);
 }
 
 @media (pointer: coarse), (width <= 620px) {
@@ -44,5 +50,9 @@
 
   .reach-room {
     --reach-target: var(--size-control-target);
+  }
+
+  .reach-compact-row {
+    gap: max(var(--space-1), var(--size-control-target) - var(--size-control-height-compact));
   }
 }
