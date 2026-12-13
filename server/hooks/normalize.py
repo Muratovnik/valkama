@@ -249,6 +249,10 @@ def lifecycle_event(
         launched = _launched_agent(payload)
         if launched is None:
             return None
+        # A nested caller's location belongs to neither the root nor the
+        # agent just launched. The answer replaces the caller's id below.
+        if fields["agent_id"]:
+            fields["cwd"] = fields["transcript_path"] = None
         fields.update(launched)
     if kind == _SESSION_START and place is not None:
         fields.update(

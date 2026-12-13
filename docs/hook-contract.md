@@ -254,8 +254,9 @@ read from this column; see
 [Claims are leases](connection-contract.md#claims-are-leases).
 
 **Subagents.** Inside a subagent, a client reports the parent's `session_id`
-plus the subagent's `agent_id`. The parent row is updated first (heartbeat
-only). Its working directory and transcript stay its own. In a Codex child
+plus the subagent's `agent_id`. The parent row gets the heartbeat first.
+It can take its own journal from the common field when the filename matches,
+as on a Claude Code stop. It never takes a child's working directory. In a Codex child
 event the common `transcript_path` may name the child, or on a nested stop
 its immediate parent. The child's own row takes `agent_transcript_path` if
 supplied, otherwise the common path only when the driver recognises the
@@ -370,6 +371,11 @@ launches cannot exchange labels. The cost is when it arrives: at the launch for 
 background agent, which is what Claude Code starts from a main conversation unless
 told otherwise, and at the end for an agent the session waits for. Until then the
 agent has no label.
+
+The answer names the agent launched. The common fields describe the caller.
+A launch in the main conversation can supply the session's own journal and
+working directory. On a nested launch neither location is kept, since the
+caller's id gives way to the new agent's id.
 
 The input is read for these four things and nothing else: `tool_input.description`,
 `tool_input.subagent_type`, `tool_response.agentId` and `tool_response.status`. The
