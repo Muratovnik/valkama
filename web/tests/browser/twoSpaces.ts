@@ -13,14 +13,12 @@ import { installBackend } from './backend.ts'
 import {
   dataScopeId,
   globalScope,
-  planningReadModel,
   planningReadyFor,
-  planningSpace,
   shellSpaceFor,
   spaceRef,
   spaceScope,
 } from './planningFixtures.ts'
-import { planningReadFor } from './planningReadFixture.ts'
+import { emptyBoardFor, planningReadFor } from './planningReadFixture.ts'
 import { boardScope, openBoardScope, visibleWorkspace } from './workspacePage.ts'
 
 export const SECOND_KEY = 'NEXT'
@@ -69,16 +67,9 @@ export async function serveTwoSpaces(page: Page, hold?: () => Promise<unknown>) 
     const query = new URL(route.request().url()).searchParams
     if (query.get('space_key') === SECOND_KEY) {
       await hold?.()
-      const space = { ...planningSpace, key: SECOND_KEY, name: SECOND_TITLE }
       await route.fulfill({
         contentType: 'application/json',
-        body: JSON.stringify({
-          ...planningReadModel,
-          planning_spaces: [{ ...planningReadModel.planning_spaces[0], ...space }],
-          planning_space: space,
-          work_items: [],
-          links: [],
-        }),
+        body: JSON.stringify(emptyBoardFor(SECOND_KEY, SECOND_TITLE)),
       })
       return
     }

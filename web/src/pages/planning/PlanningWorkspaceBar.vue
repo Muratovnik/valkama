@@ -517,6 +517,19 @@ defineExpose({ focusField, scopeTarget })
   }
 }
 
+/* Leave enough room for the filter before the view switch also becomes a menu. */
+@container workspace (width <= 700px) {
+  /* The action is its sign alone here, so it reaches as an icon button does (`reach`). */
+  .workspace-action-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 /* A phone: the view becomes a menu and the action its sign, so the view, its
    menu, the filter and the action hold the first line. The two rows give up their
    own boxes and wrap as one: the picked facets and the counts share the second
@@ -549,18 +562,13 @@ defineExpose({ focusField, scopeTarget })
     display: block;
   }
 
-  .workspace-action {
-    margin-inline-start: 0;
+  /* Give the two neighbouring icon buttons distinct touch targets. */
+  .workspace-scope {
+    margin-inline-start: var(--space-1);
   }
 
-  /* The action is its sign alone here, so it reaches as an icon button does (`reach`). */
-  .workspace-action-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    white-space: nowrap;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .workspace-action {
+    margin-inline-start: 0;
   }
 
   /* The second line: what the filter lets through. As tall as the reset that joins

@@ -346,7 +346,8 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
       />
       <span
         v-if="selectedProject"
-        class="scope-project-name"
+        v-tooltip.clipped="selectedProject.label"
+        class="scope-project-name one-line"
         >{{ selectedProject.label }}</span
       >
     </VButton>
@@ -438,11 +439,9 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
 
 .scope-project-name {
   max-width: 16cqi;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-@container workspace (width <= 764px) {
+@container workspace (width <= 840px) {
   .scope-project-name {
     display: none;
   }

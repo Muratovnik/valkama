@@ -27,7 +27,7 @@ import {
   workItem,
   workItemRef,
 } from './planningFixtures.ts'
-import { planningReadFor } from './planningReadFixture.ts'
+import { emptyBoardFor, planningReadFor } from './planningReadFixture.ts'
 import { listed } from './savedViewsPage.ts'
 import { test } from './test.ts'
 import { boardScope, openBoardScope, visibleWorkspace } from './workspacePage.ts'
@@ -103,20 +103,14 @@ async function serveScopes(page: Page, lang = 'ru') {
 
 /** The side space, with nothing in it yet. */
 function emptySide() {
-  const space = { ...planningSpace, key: SIDE.space_key, name: 'Side space' }
   return {
-    ...planningReadModel,
-    planning_spaces: [{ ...planningReadModel.planning_spaces[0], ...space }],
-    planning_space: space,
+    ...emptyBoardFor(SIDE.space_key, 'Side space'),
     workflow: {
       ...planningReadModel.workflow,
       states: planningReadModel.workflow.states.map((state) =>
         state.category === 'triage' ? { ...state, key: 'side-inbox', name: 'Side inbox' } : state,
       ),
     },
-    work_items: [],
-    links: [],
-    stale_claims: [],
   }
 }
 

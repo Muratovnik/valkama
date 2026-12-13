@@ -8,6 +8,7 @@ import type { Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { dataScopeId, globalScope } from './planningFixtures.ts'
+import { emptyBoardFor } from './planningReadFixture.ts'
 
 interface DoubleSpace {
   /** It has issued a number, so its key is locked. */
@@ -302,6 +303,21 @@ export async function installSpaceWindowBackend(page: Page, state: World) {
       ? route.fulfill(ok(directory(state)))
       : route.fallback(),
   )
+  await page.route('**/api/planning?*', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const space = state.spaces.find(({ key }) => key === params.get('space_key'))
+    if (!space || params.get('data_scope_id') !== dataScopeId || params.has('project'))
+      return route.fallback()
+    const projects = membersOf(state, space.key).map(
+      ({ project_id, display_name, root, default: primary }) => ({
+        project_id,
+        display_name,
+        root,
+        default: primary,
+      }),
+    )
+    return route.fulfill(ok(emptyBoardFor(space.key, space.name, projects)))
+  })
   await page.route('**/api/planning/projects', (route) => route.fulfill(ok(registered(state))))
   await page.route('**/api/planning/space/key?*', (route) =>
     route.fulfill(ok(derivedKey(query(route.request().url(), 'name') ?? ''))),
