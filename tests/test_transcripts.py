@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from server import store, transcripts
-from server.hooks import ingest, normalize
+from server.hooks import ingest, normalize, spool
 from server.planning import service as planning
 
 SESSION = "6f1c2a8e-0000-4000-8000-0000000000aa"
@@ -205,6 +205,68 @@ class HookArchiveTests(ArchiveCase):
         self.deliver("subagent-stop", agent_id=AGENT, transcript_path=main)
         self.assertEqual([], self.rows())
         self.assertEqual([], transcripts.pending(self.conn))
+
+    def spooled(self, client: str, kind: str, agent: str, path: str, **fields: str) -> None:
+        now = time.time_ns()
+        event = normalize.lifecycle_event(
+            client,
+            kind,
+            dict(session_id=SESSION, agent_id=agent, transcript_path=path, **fields),
+            event_uid=next(self.uids),
+            occurred_at=normalize.timestamp(now),
+        )
+        assert event is not None
+        directory = spool.directory(self.path)
+        spool.write(directory, event, occurred_ns=now, spooled_at=event.occurred_at, reason="busy")
+        self.assertEqual(1, ingest.drain(self.conn, directory).inserted)
+
+    def test_spooled_codex_stops_copy_only_the_named_child_after_each_end(self) -> None:
+        child, nested, sibling = (next(self.uids) for _ in range(3))
+        data = synthetic(3, "nested")
+        main, parent, own = (
+            self.transcript(f"rollout-2026-01-01T10-00-00-{key}.jsonl", content)
+            for key, content in ((SESSION, synthetic(1)), (child, synthetic(2)), (nested, data))
+        )
+        self.spooled("codex", "subagent-start", child, parent)
+        self.spooled("codex", "subagent-start", nested, own)
+        self.spooled("codex", "subagent-start", sibling, main)
+        self.spooled("codex", "subagent-stop", sibling, main)
+        self.spooled("codex", "subagent-stop", sibling, own)
+        self.spooled("codex", "subagent-stop", nested, parent)
+        for _ in range(2):
+            self.spooled("codex", "subagent-stop", nested, parent, agent_transcript_path=own)
+        (owed,) = transcripts.pending(self.conn)
+        self.assertEqual((nested, own), (owed.agent_id, owed.transcript_path))
+        self.assertEqual(1, self.sweep().archived)
+        (row,) = self.rows()
+        self.assertEqual(data, self.read_copy(row["archive_path"]))
+        self.spooled("codex", "pre-compact", nested, own)
+        self.assertEqual(0, self.sweep().archived)
+        updated = synthetic(4, "nested")
+        self.transcript(own, updated)
+        self.spooled("codex", "subagent-stop", nested, own)
+        self.assertEqual(1, self.sweep().archived)
+        self.assertEqual([sha(data), sha(updated)], [r["archive_sha256"] for r in self.rows()])
+        self.assertEqual([], transcripts.pending(self.conn))
+
+    def test_claude_deferred_copy_distinguishes_child_path_from_shared_path(self) -> None:
+        main = self.transcript(f"{SESSION}.jsonl", synthetic(1))
+        os.makedirs(os.path.join(self.client, SESSION, "subagents"))
+        own = self.transcript(
+            os.path.join(SESSION, "subagents", f"agent-{AGENT}.jsonl"), synthetic(2)
+        )
+        self.deliver("session-start", transcript_path=main)
+        self.deliver("subagent-start", agent_id=AGENT, transcript_path=own)
+        self.deliver("subagent-start", agent_id="other", transcript_path=main)
+        self.deliver("subagent-stop", agent_id="other", transcript_path=main)
+        with mock.patch.object(transcripts, "HOOK_MAX_BYTES", 1):
+            self.deliver(
+                "subagent-stop", agent_id=AGENT, transcript_path=main, agent_transcript_path=own
+            )
+        self.assertEqual([], self.rows())
+        self.assertEqual(1, self.sweep().archived)
+        (row,) = self.rows()
+        self.assertEqual((AGENT, own), (row["agent_id"], row["transcript_path"]))
 
     def test_a_large_transcript_is_left_owed_and_the_sweep_copies_it(self) -> None:
         data = synthetic(200)

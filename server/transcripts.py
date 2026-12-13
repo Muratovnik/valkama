@@ -347,21 +347,25 @@ class Pending:
 
 
 #: The latest end per session, agent and path that no later archive row
-#: answers. A subagent stop counts only for the subagent's own transcript: a
-#: stop without one stores the parent's path, which other events of the same
-#: session carry too. `MAX(id)` with bare columns takes them from that row.
+#: answers. The stop stores one path, which may be the immediate parent's.
+#: Root events identify the root's path. Other events can carry either
+#: journal, so pending checks shared paths against the client's naming rule.
+#: `MAX(id)` with bare columns takes them from that row.
 #:
 #: Each part is one pass over the table, grouped, and the parts are joined
-#: afterwards: the paths a session's own events carry, the latest end of each
+#: afterwards: the paths other events carry, the latest end of each
 #: transcript, and its latest copy. An end is owed when no copy came after it.
 #: Searching the session again for every end, as a correlated subquery does,
 #: cost the length of a session for each of its subagent stops, which on a
 #: store of tens of thousands of events took seconds.
 _PENDING_SQL = """
-WITH own AS (
-    SELECT DISTINCT session_id, transcript_path FROM execution_events
+WITH paths AS (
+    SELECT session_id, transcript_path,
+           MAX(agent_id IS NULL OR kind IN ('session_start', 'session_end')) AS root
+    FROM execution_events
     WHERE session_id IS NOT NULL AND transcript_path IS NOT NULL
       AND kind NOT IN ('subagent_stop', 'transcript_archived', 'transcript_purged')
+    GROUP BY session_id, transcript_path
 ),
 ends AS (
     SELECT MAX(id) AS id, client, session_id,
@@ -369,9 +373,7 @@ ends AS (
            transcript_path
     FROM execution_events
     WHERE session_id IS NOT NULL AND transcript_path IS NOT NULL
-      AND (kind = 'session_end'
-           OR (kind = 'subagent_stop' AND agent_id IS NOT NULL
-               AND (session_id, transcript_path) NOT IN (SELECT * FROM own)))
+      AND (kind = 'session_end' OR (kind = 'subagent_stop' AND agent_id IS NOT NULL))
     GROUP BY session_id, archive_agent, transcript_path
 ),
 copies AS (
@@ -379,12 +381,14 @@ copies AS (
     WHERE kind = 'transcript_archived' AND session_id IS NOT NULL AND transcript_path IS NOT NULL
     GROUP BY session_id, agent_id, transcript_path
 )
-SELECT e.id, e.client, e.session_id, e.archive_agent, e.transcript_path
+SELECT e.id, e.client, e.session_id, e.archive_agent, e.transcript_path, p.root
 FROM ends e
+LEFT JOIN paths p ON p.session_id = e.session_id AND p.transcript_path = e.transcript_path
 LEFT JOIN copies c
   ON c.session_id = e.session_id AND c.agent_id IS e.archive_agent
  AND c.transcript_path = e.transcript_path
-WHERE c.id IS NULL OR c.id < e.id
+WHERE (c.id IS NULL OR c.id < e.id)
+  AND (e.archive_agent IS NULL OR p.root IS NOT 1)
 ORDER BY 1
 """
 
@@ -392,9 +396,17 @@ ORDER BY 1
 def pending(conn: sqlite3.Connection) -> list[Pending]:
     """Every copy still owed, oldest end first."""
 
-    return [
-        Pending(int(row[0]), row[1], row[2], row[3], row[4]) for row in conn.execute(_PENDING_SQL)
-    ]
+    from .executions import drivers
+
+    owed = []
+    for event_id, client, session, agent, path, root in conn.execute(_PENDING_SQL):
+        if agent is not None and root is not None:
+            if client not in drivers.CLIENTS or not drivers.driver_for(client).transcript_filename(
+                path, session_id=session, agent_id=agent
+            ):
+                continue
+        owed.append(Pending(event_id, client, session, agent, path))
+    return owed
 
 
 #: Every end `_PENDING_SQL` can take, without the searches that decide whether
