@@ -105,8 +105,10 @@ describe('destinations and the separate live queue', () => {
     const labels = wrapper.findAll('.nav-row-link').map((row) => row.attributes('aria-label'))
     expect(labels).toHaveLength(2)
     expect(labels[0]).toContain('00000846 · Atlas')
-    expect(labels[0]).toContain('asking')
+    expect(labels[0]).toContain('needs input')
+    expect(labels[0]).toContain('a request interrupted the turn')
     expect(labels[1]).toContain('00000845 · Atlas')
+    expect(labels[1]).not.toContain('needs input')
     wrapper.unmount()
   })
 

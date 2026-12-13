@@ -33,6 +33,7 @@ import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
+import WaitStatus from '@/shared/ui/WaitStatus.vue'
 
 import { boardItem, boardWorkflow } from '../fixtures/board.ts'
 import { largeGoalChain } from '../fixtures/chain.ts'
@@ -102,6 +103,10 @@ let answerRead: () => void = () => {}
 const text = (element: Element | undefined) => (element?.textContent ?? '').trim()
 /** The element a selector finds, or nothing where there is none. */
 const at = (wrapper: VueWrapper, selector: string) => wrapper.findAll(selector)[0]?.element
+
+/** Placement has a second, independent live region on the same board. */
+const waitRegion = (wrapper: VueWrapper) =>
+  wrapper.get('.workspace-stage').getComponent(WaitStatus).get('[role="status"]').element
 
 function workspace(props: Record<string, unknown>) {
   const model: PlanningReadModel = {
@@ -263,7 +268,7 @@ const surfaces: Surface[] = [
     answer: async () => {
       await current?.setProps({ chainPending: false })
     },
-    region: (wrapper) => at(wrapper, '.workspace-stage > [role="status"]'),
+    region: waitRegion,
     word: (wrapper) => text(at(wrapper, '.workspace-stage .platform-state-title')),
     content: (wrapper) => wrapper.find('.work-item-board').exists(),
   },
@@ -326,17 +331,20 @@ describe.each(surfaces)('$name', (surface) => {
 describe('a read the board starts again over what it drew', () => {
   it('is announced in the status region that stood beside the board before it', async () => {
     const wrapper = workspace({})
-    const region = wrapper.get('.workspace-stage > [role="status"]').element
+    const region = waitRegion(wrapper)
+    const placement = wrapper.get('[data-board-placement][role="status"]').element
+    expect(placement).not.toBe(region)
     expect(text(region)).toBe('')
     await wrapper.setProps({ reading: true })
-    expect(wrapper.get('.workspace-stage > [role="status"]').element).toBe(region)
+    expect(waitRegion(wrapper)).toBe(region)
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS - 1)
     expect(text(region)).toBe('')
     await vi.advanceTimersByTimeAsync(1)
     expect(text(region)).toBe(WORD)
+    expect(text(placement)).toBe('')
     await wrapper.setProps({ reading: false })
     await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS)
-    expect(wrapper.get('.workspace-stage > [role="status"]').element).toBe(region)
+    expect(waitRegion(wrapper)).toBe(region)
     expect(text(region)).toBe('')
     expect(wrapper.find('.work-item-board').exists()).toBe(true)
     wrapper.unmount()

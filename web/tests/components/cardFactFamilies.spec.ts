@@ -132,9 +132,21 @@ describe('a card’s facts, each where the record gives it', () => {
     expect(names[0].text()).toContain('4f2a91c0')
     expect(row(wrapper, 'holder').exists()).toBe(false)
     expect(wrapper.findAll('button').filter((button) => button.text() === 'Take')).toHaveLength(0)
-    // A goal nobody works on keeps the held-by row; a task has a holder, never participants.
-    expect(row(facts(goal({ participants: [] })), 'participants').exists()).toBe(false)
-    expect(row(facts(task()), 'participants').exists()).toBe(false)
+  })
+
+  it('explains assignment on an empty open goal without offering the goal itself to take', () => {
+    const open = facts(goal({ participants: [] }))
+    const assignment = row(open, 'participants')
+    expect(assignment.get('.card-row-label').text()).toBe('Assignment')
+    expect(assignment.text()).toContain('Work is assigned on the tasks inside.')
+    expect(assignment.find('[data-participant]').exists()).toBe(false)
+    expect(row(open, 'holder').exists()).toBe(false)
+    expect(open.findAll('button').some((button) => button.text() === 'Take')).toBe(false)
+    const closed = facts(goal({ open: false, participants: [] }))
+    expect(row(closed, 'participants').exists()).toBe(false)
+    const single = facts(task())
+    expect(row(single, 'participants').exists()).toBe(false)
+    expect(row(single, 'holder').exists()).toBe(true)
   })
 })
 
