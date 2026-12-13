@@ -105,6 +105,46 @@ test("a chart's table a sliver wider than its frame gives it rather than scroll 
   expect(whole.scroll, 'a frame as wide as its table').toBeLessThanOrEqual(1)
 })
 
+test('a scrolling table keeps the names only with room for a whole value beside them', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tests/browser/harness.html?lang=en&surface=charts')
+  const days = page.locator('[data-harness="days-table"] [data-region="table-frame"]')
+  const widths = await days.evaluate((frame) => {
+    frame.style.inlineSize = '1px'
+    const row = frame.querySelector('thead tr')
+    if (!row) throw new Error('Missing headings')
+    const [name, ...values] = [...row.children].map((cell) => cell.getBoundingClientRect().width)
+    if (!name || values.length < 2) throw new Error('Expected names and several days')
+    return { name, widest: Math.max(...values) }
+  })
+  const narrow = widths.widest + 4
+  const roomy = narrow + widths.name
+  for (const room of [roomy, narrow, roomy]) {
+    await days.evaluate((frame, size) => {
+      frame.style.inlineSize = `${size}px`
+    }, room)
+    await expect
+      .poll(() =>
+        days.evaluate((frame) => {
+          frame.scrollLeft = frame.scrollWidth
+          const name = frame.querySelector('.chart-name')
+          const last = frame.querySelector('tbody tr td:last-child')
+          if (!name || !last) throw new Error('Missing table row')
+          const edge = frame.getBoundingClientRect().left
+          const pinned = Math.abs(name.getBoundingClientRect().left - edge) < 1
+          return {
+            pinned,
+            scrolls: frame.scrollLeft > 0,
+            lastClear: last.getBoundingClientRect().left >= name.getBoundingClientRect().right - 1,
+          }
+        }),
+      )
+      .toEqual({ pinned: room === roomy, scrolls: true, lastClear: true })
+  }
+})
+
 test('a chart table gives a sliver to its core columns and keeps the remaining columns scrollable', async ({
   page,
 }) => {

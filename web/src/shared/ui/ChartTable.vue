@@ -50,7 +50,7 @@ const tableStyle = computed(() =>
 )
 
 const frame = ref<HTMLElement | null>(null)
-useChartTableGive(computed(() => (props.fitInSection ? null : frame.value)))
+useChartTableGive(frame, () => Boolean(props.fitInSection))
 </script>
 
 <template>

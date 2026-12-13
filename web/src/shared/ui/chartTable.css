@@ -15,6 +15,8 @@
    table: placed against the panel instead, the comma before a quota share's remark, in a table
    scrolled past its frame, stood 150px past the panel at 390px and scrolled the panel sideways. */
 .chart-table-frame {
+  --chart-table-name-start: 0px;
+
   /* What the headings over figures give from their floor; the frame sets it as it measures
      (`chartTableGive.ts`), and a frame inside another starts from none. */
   --chart-table-give: 0px;
@@ -140,14 +142,19 @@
   inline-size: var(--table-names-inline-size);
 }
 
-/* In a table wider than its frame the name heading each row, and the heading over the names,
-   stay at the frame's start while the figures scroll under them, so a row never loses its day.
+/* The name and its heading stay together. Release only the inline edge where the names would
+   cover the figures even after scrolling to them. A section's top row remains sticky. */
+.chart-table-frame[data-scroll-names] {
+  --chart-table-name-start: auto;
+}
+
+/* In a table wider than its frame, keep the day beside the figures while there is room.
    They are laid on the ground the table stands on (`--color-chart-table-ground`: the canvas, or
    the surface a host names), which covers what passes under them. */
 .chart-name,
 .chart-heading:first-child {
   position: sticky;
-  inset-inline-start: 0;
+  inset-inline-start: var(--chart-table-name-start);
   z-index: 1;
   background: var(--color-chart-table-ground, var(--color-canvas));
 }

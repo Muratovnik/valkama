@@ -54,11 +54,14 @@ function atFloor(cell: HTMLTableCellElement) {
   return least > 0 && cell.getBoundingClientRect().width <= least + 0.5
 }
 
+/** The columns of the table itself, without the headings of any nested records. */
+export const chartHeadings = (table: HTMLTableElement) => [
+  ...table.querySelectorAll<HTMLTableCellElement>(':scope > thead > tr:first-child > th'),
+]
+
 /** A width the small adjustment can bring into view and the headings it can use. */
 function giveTarget(frame: HTMLElement, table: HTMLTableElement) {
-  const headings = [
-    ...table.querySelectorAll<HTMLTableCellElement>(':scope > thead > tr:first-child > th'),
-  ]
+  const headings = chartHeadings(table)
   const wholePast = () => table.getBoundingClientRect().width - frame.clientWidth
   if (wholePast() < CHART_TABLE_LEAST_SCROLL) return { headings, pastOf: wholePast }
   let coreIndex = headings.length - 1
@@ -117,13 +120,33 @@ export function fitChartTables(tables: readonly { frame: HTMLElement; table: HTM
   }
 }
 
-export function useChartTableGive(frame: Readonly<Ref<HTMLElement | null>>) {
+/** A held name must leave room to read a complete column. Otherwise scroll it with the row. */
+function fitRowNames(frame: HTMLElement, table: HTMLTableElement) {
+  const [name, ...figures] = chartHeadings(table)
+  const scrolls = frame.scrollWidth > frame.clientWidth
+  const width = scrolls && name ? name.getBoundingClientRect().width : 0
+  const room = frame.clientWidth - width
+  const moves = scrolls && figures.some((cell) => cell.getBoundingClientRect().width > room + 0.5)
+  frame.toggleAttribute('data-scroll-names', moves)
+  frame.style.scrollPaddingInlineStart = moves || !width ? '' : `${width}px`
+}
+
+export function useChartTableGive(
+  frame: Readonly<Ref<HTMLElement | null>>,
+  fitInSection: () => boolean,
+) {
   const table = computed(() => frame.value?.querySelector('table') ?? null)
 
   useResizeObserver(
-    computed(() => [frame.value, table.value]),
-    () => {
-      if (frame.value && table.value) fitChartTableGive(frame.value, table.value)
+    // Columns can trade width without changing the table's overall size.
+    computed(() => [frame.value, table.value, ...(table.value ? chartHeadings(table.value) : [])]),
+    (changes) => {
+      const box = frame.value
+      const grid = table.value
+      if (!box || !grid) return
+      if (!fitInSection() && changes.some(({ target }) => target === box || target === grid))
+        fitChartTableGive(box, grid)
+      fitRowNames(box, grid)
     },
   )
 }
