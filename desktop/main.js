@@ -14,7 +14,6 @@ const { app, BrowserWindow, Menu, clipboard, ipcMain, shell } = require('electro
 const { spawn } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { readFileSync, statSync } = require('node:fs')
-const { request: httpRequest } = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
 const {
@@ -34,6 +33,7 @@ const {
   saysItListens,
 } = require('./open_path')
 const { claudeLiveness } = require('./live_sessions')
+const { readListener } = require('./listener_request')
 const { discoverSupportedOpeners } = require('./opener_catalog')
 const { fetchOpenPlan } = require('./open_plan_request')
 const { establishServer, verifyStartedOwnership } = require('./server_startup')
@@ -199,43 +199,16 @@ function runLauncherJson(launcher, args) {
   return runJsonProcess(launcher.python, [launcher.shim, ...args])
 }
 
-function readListenerRuntime(timeout) {
-  return new Promise((resolve) => {
-    let settled = false
-    const finish = (value) => {
-      if (settled) return
-      settled = true
-      resolve(value)
-    }
-    let request
-    try {
-      request = httpRequest(
-        { host: HOST, port: PORT, path: '/api/runtime', timeout },
-        (response) => {
-          let output = ''
-          response.setEncoding('utf8')
-          response.on('data', (chunk) => {
-            output += chunk
-          })
-          response.on('end', () =>
-            finish({
-              reachable: true,
-              payload: response.statusCode === 200 ? parseRuntimeJson(output) : null,
-            }),
-          )
-          response.on('error', () => finish({ reachable: true, payload: null }))
-        },
-      )
-      request.once('error', () => finish({ reachable: false, payload: null }))
-      request.once('timeout', () => {
-        request.destroy()
-        finish({ reachable: false, payload: null })
-      })
-      request.end()
-    } catch {
-      finish({ reachable: false, payload: null })
-    }
-  })
+async function readListenerRuntime(timeout) {
+  const { reachable, status, body } = await readListener(
+    { host: HOST, port: PORT, path: '/api/runtime' },
+    timeout,
+  )
+  return {
+    reachable,
+    incomplete: status === 0,
+    payload: status === 200 ? parseRuntimeJson(body) : null,
+  }
 }
 
 /**
