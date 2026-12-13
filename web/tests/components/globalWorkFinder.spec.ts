@@ -61,6 +61,25 @@ describe('global task finder', () => {
     expect(wrapper.emitted('select')).toEqual([[finderTarget()]])
   })
 
+  it('shows a title match once and keeps the task and space identifiable', async () => {
+    const response = finderResponse()
+    const entry = present(response.items[0], 'search result')
+    entry.item.match = {
+      source: 'title',
+      before: '',
+      hit: 'Needle',
+      after: ' from the attached project',
+    }
+    vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
+    const wrapper = finder()
+    await search(wrapper)
+    const option = wrapper.get('[role="option"]')
+    expect(option.text().match(/Needle/gu)).toEqual(['Needle'])
+    expect(option.text()).toContain('Needle from the attached project')
+    expect(option.text()).toContain('TASK-7')
+    expect(option.find('.finder-context').exists()).toBe(false)
+  })
+
   it('labels and highlights the matched comment without interpreting its text as markup', async () => {
     const response = finderResponse('needle')
     const entry = present(response.items[0], 'search result')

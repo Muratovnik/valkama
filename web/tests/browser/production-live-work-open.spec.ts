@@ -10,6 +10,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import { NAV_WIDTH_STORAGE_KEY } from '@/shared/lib/shellLayout.ts'
 
 import { busyFrame, liveSession } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
@@ -193,23 +194,67 @@ for (const { locale, name } of [
   })
 }
 
-test('a phone distinguishes sessions with the same title and puts the one asking for an answer first', async ({
-  page,
-}) => {
-  const { within, streams } = await open(page, 390)
-  const sharedTitle = 'Проверка рабочего представления и возврат к списку задач'
-  const sameNamed = frame()
-  sameNamed.spaces[0].sessions = [
-    liveSession('00000000-0000-4000-8000-000000000311', { title: sharedTitle }),
-    liveSession('00000000-0000-4000-8000-000000000312', {
-      title: sharedTitle,
-      asks: true,
-      wait_reason: 'question',
-    }),
-  ]
-  await streams.live(sameNamed)
-  const sessions = page.locator(within).getByRole('button', { name: new RegExp(sharedTitle, 'u') })
-  await expect(sessions).toHaveCount(2)
-  await expect(sessions.first()).toHaveAccessibleName(/00000312.*awaiting an answer/u)
-  await expect(sessions.last()).toHaveAccessibleName(/00000311.*no activity seen/u)
-})
+/** A matching accessible name alone cannot show whether the identifier survived the clamp. */
+async function visiblePrefix(row: Locator, text: string) {
+  const part = row.getByText(new RegExp(`^${text}`, 'u'))
+  await expect(part).toBeVisible()
+  const fits = await part.evaluate((element, prefix) => {
+    const first = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode()
+    if (!first?.textContent?.startsWith(prefix)) return false
+    const range = document.createRange()
+    range.setStart(first, 0)
+    range.setEnd(first, prefix.length)
+    const word = range.getBoundingClientRect()
+    const line = element.getBoundingClientRect()
+    return word.width > 0 && word.right <= line.right && word.bottom <= line.bottom + 1
+  }, text)
+  expect(fits, text).toBe(true)
+}
+
+for (const { locale, question, complete } of [
+  { locale: 'en-US', question: 'awaiting an answer', complete: 'turn complete' },
+  { locale: 'ru-RU', question: 'ждёт ответа', complete: 'ход завершён' },
+]) {
+  test.describe(`Same folder in ${locale}`, () => {
+    test.use({ locale })
+    for (const width of [390, 1280]) {
+      test(`the queue identifies the session asking for an answer before opening it at ${width}`, async ({
+        page,
+      }) => {
+        await page.addInitScript((key) => localStorage.setItem(key, '288'), NAV_WIDTH_STORAGE_KEY)
+        const { within, streams } = await open(page, width)
+        const sharedTitle = 'Проверка рабочего представления и возврат к списку задач'
+        const sameNamed = frame()
+        const finished = liveSession('00000000-0000-4000-8000-000000000311', { title: sharedTitle })
+        const asking = liveSession('00000000-0000-4000-8000-000000000312', {
+          title: sharedTitle,
+          asks: true,
+          wait_reason: 'question',
+        })
+        sameNamed.spaces[0].sessions = [finished, asking]
+        await streams.live({
+          ...sameNamed,
+          turns: { [finished.session]: { state: 'waiting', since: finished.since } },
+        })
+        await page.mouse.move(1, 1)
+        const sessions = page
+          .locator(within)
+          .getByRole('button', { name: new RegExp(sharedTitle, 'u') })
+        await expect(sessions).toHaveCount(2)
+        await expect(sessions.first()).toHaveAccessibleName(
+          new RegExp(`00000312.*${question}`, 'u'),
+        )
+        await expect(sessions.last()).toHaveAccessibleName(new RegExp(`00000311.*${complete}`, 'u'))
+        await visiblePrefix(sessions.first(), '00000312')
+        await visiblePrefix(sessions.last(), '00000311')
+        await visiblePrefix(sessions.first(), question)
+        await visiblePrefix(sessions.last(), complete)
+        const transcript = page.waitForRequest('**/api/session-transcript?*')
+        await sessions.first().click()
+        const request = await transcript
+        expect(new URL(request.url()).searchParams.get('session_id')).toBe(asking.session)
+        await expect(page.getByRole('region', { name: /Conversation|Разговор/u })).toBeVisible()
+      })
+    }
+  })
+}

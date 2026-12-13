@@ -3,14 +3,13 @@
  * Every space this workstation has, at «All spaces», with its projects.
  *
  * The space's name leads each card and its key stands under it, as the space choice names
- * it. Under them its four numbers, counted as the space's Volumes page counts them: the cards in
- * triage, the tasks ready and in progress, the questions waiting for the owner. Then its work
- * and its projects in one line, and the way in at the foot: a space is a thing you read first
- * and enter second. A space without numbers shows each as «—», never 0, and says why: an
- * earlier build wrote its store, or its store could not be read.
+ * it. The three state counts are aligned across the card. Pending questions stand apart
+ * because they can overlap those states. The work and projects follow, with the way in at
+ * the foot. A space without counts marks the states «—» and says why: an earlier build
+ * wrote its store, or its store could not be read.
  *
- * Each number carries `data-number` (`triage`, `ready`, `active`, `waiting_owner`), its name
- * and figure `data-part` `label` and `figure`; the reason for no numbers is `data-part="absent"`.
+ * Each state carries `data-number` (`triage`, `ready`, `active`), its name and figure `data-part`
+ * `label` and `figure`. The question count uses `data-part="waiting"`, missing data `data-part="absent"`.
  *
  * Above the cards «New space» opens the space window empty, and each card of the main store
  * has its sign «Configure space» beside its way in, which opens the window on that space; a
@@ -51,12 +50,12 @@ type PortfolioSpace = PlatformPlanningReady['spaces'][number]
 const NUMBERS = ['triage', 'ready', 'active'] as const
 const ABSENT = '—'
 
-/** A number's name: a category's own, and the Volumes page's for the questions. */
+/** Each state uses its category's name. */
 function numberLabel(key: (typeof NUMBERS)[number]): string {
   return t(`workItem.category.${key}`)
 }
 
-/** The space's four numbers as drawn, each «—» where the read gives none. */
+/** The space's state counts as drawn, each «—» where the read gives none. */
 function numbersOf(space: PortfolioSpace) {
   return NUMBERS.map((key) => ({
     key,
@@ -65,7 +64,7 @@ function numbersOf(space: PortfolioSpace) {
   }))
 }
 
-/** The space's projects in one line, or that it has none. */
+/** The space's projects, or that it has none. */
 function projectsLine(space: PortfolioSpace): string {
   const names = space.projects.map((project) => project.display_name)
   return names.length ? names.join(' · ') : t('platform.planning.noProjects')
@@ -197,6 +196,7 @@ function projectsLine(space: PortfolioSpace): string {
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
+  overflow-wrap: anywhere;
   background: var(--color-surface);
   border-radius: var(--radius-card);
 }
@@ -215,15 +215,9 @@ function projectsLine(space: PortfolioSpace): string {
   font: var(--font-detail);
 }
 
-/* Four numbers in two rows of two, as a card is never wide enough for four in a row of whole
-   words: a column is never narrower than its longest word, which is never broken. */
 .space-numbers {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2) var(--space-3);
-}
-
-.metric-label {
-  overflow-wrap: anywhere;
 }
 
 .metric-value {
@@ -271,9 +265,7 @@ function projectsLine(space: PortfolioSpace): string {
   margin-block-start: auto;
 }
 
-/* The way in gives way where the card is narrower than the sign and its words, as a phone's in
-   Russian is: its words end in an ellipsis, whole in its hint (One-line labels), so the card keeps
-   to its frame. At their own width they ran the card 49px past a frame of 256 at 320px. */
+/* Let the action wrap when the label and the configure button cannot fit side by side. */
 .open-space {
   min-width: 0;
   white-space: normal;

@@ -4,7 +4,7 @@
  * portfolio's contract in DESIGN.md («Work», the context bar's «All spaces») and the
  * directory's in the connection contract («A space's card in the portfolio»): each card shows
  * the cards in triage, the tasks ready and in progress and the questions waiting for the owner;
- * a space without numbers shows each as «—» and says why; no word of a number is cut and nothing
+ * a space without numbers marks missing states «—» and says why; no word of a number is cut and nothing
  * runs past the page's width. The rows the cards stand in at 1440 and 1024px are the ones they
  * stood in before the cards were held to a phone's frame. Each run prints what it measured and
  * keeps a picture.
@@ -59,12 +59,18 @@ const space = (
   numbers,
   numbers_absent: absent,
   default_project: null,
-  projects: [{ project_id: 'alpha', display_name: 'Alpha' }],
+  projects: [
+    {
+      project_id: 'alpha',
+      display_name: 'VeryLongProjectNameWithoutSpacesForCheckingTheRightEdgeOfEachCard',
+    },
+  ],
 })
 
+const PREFIX = 'ПроектированиеРаспределённыхИнформационныхСистемДляУправленияДокументами'
 const SPACES = [
-  space('MAIN', 'Main work', { triage: 41, ready: 20, active: 5, waiting_owner: 12 }, null),
-  space('OLD', 'Old store', null, 'old_store'),
+  space('MAIN', `${PREFIX}Восток`, { triage: 41, ready: 20, active: 5, waiting_owner: 12 }, null),
+  space('OLD', `${PREFIX}Запад`, null, 'old_store'),
   space('FAR', 'FAR', null, 'unreadable'),
 ]
 
@@ -98,6 +104,25 @@ for (const size of SIZES) {
       const cards = page.locator('.portfolio-space')
       await expect(cards).toHaveCount(3)
 
+      await page.evaluate(() => document.fonts.ready)
+      for (const { title } of SPACES.slice(0, 2)) {
+        const card = page.getByRole('article').filter({ hasText: title })
+        const name = card.getByText(title, { exact: true })
+        await expect(name).toBeVisible()
+        const bounds = await card.evaluate((element) => element.getBoundingClientRect().right)
+        const fits = await name.evaluate((element, right) => {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          const letters = range.getBoundingClientRect()
+          const box = element.getBoundingClientRect()
+          return (
+            letters.right <= box.right + 1 &&
+            letters.bottom <= box.bottom + 1 &&
+            letters.right <= right
+          )
+        }, bounds)
+        expect(fits, title).toBe(true)
+      }
       const read = (index: number) =>
         cards
           .nth(index)
