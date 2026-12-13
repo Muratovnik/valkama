@@ -219,8 +219,8 @@ const sectionStatus = computed(() =>
 }
 
 .ref-meta {
-  overflow-wrap: anywhere;
   color: var(--color-text-tertiary);
   font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 </style>

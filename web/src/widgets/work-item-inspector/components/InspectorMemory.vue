@@ -118,6 +118,9 @@ watch([() => props.projectId, () => props.item.work_item_id], () => {
 /** What is already attached, which is the record rather than the search. */
 const attached = computed(() => props.item.refs.filter((entry) => entry.kind === 'memory'))
 
+const attachmentTitle = computed(() =>
+  t(attached.value.length ? 'memory.attachments' : 'memory.heading'),
+)
 const attachedIds = computed(() => new Set(attached.value.map((entry) => entry.value)))
 const alreadyAttached = (entry: MemoryResult) => attachedIds.value.has(entry.external_id)
 const attachLabel = (entry: MemoryResult) =>
@@ -172,7 +175,7 @@ function when(value: string): string {
 <template>
   <section class="memory">
     <SectionHeader
-      :title="attached.length ? t('memory.attachments') : t('memory.heading')"
+      :title="attachmentTitle"
       :count="attached.length || ''"
     />
     <ul
@@ -386,9 +389,9 @@ function when(value: string): string {
 }
 
 .memory-meta {
-  overflow-wrap: anywhere;
   color: var(--color-text-tertiary);
   font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 
 /* The button lines up with the field's control. Inside the field the hint came
