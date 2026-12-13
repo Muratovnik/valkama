@@ -2242,7 +2242,7 @@ which groups by them, held to 12 000 characters.
 
 For this GET the web client sends `X-Valkama-Cancel-On-Close: 1`. It gives up the
 answer if it closes its sending side of the connection. The server may then skip
-a queued calculation or stop between batches. A client that finishes sending
+a pending calculation or stop between batches. A client that finishes sending
 and still expects an answer must omit this header. Without it a half-close
 leaves the read intact. An older server may finish the calculation either way.
 

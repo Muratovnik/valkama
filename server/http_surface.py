@@ -1142,8 +1142,11 @@ class Handler(BaseHTTPRequestHandler):
             ready, _, _ = select.select([self.connection], [], [], 0)
             if not ready or self.connection.recv(1, socket.MSG_PEEK):
                 return
-        except CLIENT_DISCONNECT_ERRORS as error:
+        except ConnectionError as error:
             raise _ReadAbandonedError from error
+        except OSError, ValueError:
+            # A socket that cannot be polled may still have a waiting reader.
+            return
         raise _ReadAbandonedError
 
     def _dispatch(

@@ -1291,11 +1291,8 @@ def _admitted_stretches(
     filters: Sequence[Callable[[Sequence], bool]],
     seats: frozenset[Value] | None,
     loose_seats: frozenset[Value],
-    checkpoint: Callable[[], None] | None,
 ) -> Iterable[tuple[Sequence, bool]]:
-    for index, row in enumerate(rows):
-        if checkpoint is not None and index % _CONTEXT_BATCH == 0:
-            checkpoint()
+    for row in rows:
         if filters and not all(admits(row) for admits in filters):
             continue
         seat = row[_SEAT] if seats is not None else None
@@ -1310,12 +1307,15 @@ def _with_context(
     *,
     context: bool,
     listing: bool,
+    checkpoint: Callable[[], None] | None,
 ) -> Iterable[tuple[Sequence, bool, context_parts.Stored | None, Sequence[tuple]]]:
-    if not context:
-        for row, placed in rows:
-            yield row, placed, None, ()
-        return
     for batch in batched(rows, _CONTEXT_BATCH, strict=False):
+        if checkpoint is not None:
+            checkpoint()
+        if not context:
+            for row, placed in batch:
+                yield row, placed, None, ()
+            continue
         segments = [int(row[_SEGMENT]) for row, _ in batch]
         stored = context_parts.Stored(conn, segments, listing=listing)
         windows = skill_windows.stored(conn, segments)
@@ -1440,14 +1440,14 @@ def _collect(
     )
     combinations: dict[tuple[Value, ...], set[frozenset[str]]] = {}
     split = request.context_index
-    admitted = _admitted_stretches(rows, filters, seat_admits, loose_seats, checkpoint)
+    admitted = _admitted_stretches(rows, filters, seat_admits, loose_seats)
     shares = _ListingShares()
     main, earlier = _Window(), _Window()
     loose, loose_earlier = _Window(), _Window()
     steps = [Tally() for _ in range(len(bounds) - 1 - first)]
     by_step: list[dict[tuple[Value, ...], Tally]] = [{} for _ in steps]
     for row, placed, stored, windows in _with_context(
-        conn, admitted, context=split is not None, listing=request.listing
+        conn, admitted, context=split is not None, listing=request.listing, checkpoint=checkpoint
     ):
         parts = _parts(row, bounds)
         if not parts:

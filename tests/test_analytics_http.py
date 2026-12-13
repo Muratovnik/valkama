@@ -83,6 +83,17 @@ class AnalyticsHttpTests(UsageStore):
             {row["group"]["work_item"]["reference"] for row in usage["rows"]},
         )
 
+    def test_an_unavailable_socket_probe_keeps_the_requested_answer(self) -> None:
+        path = self.usage_path(**{"from": day(0), "to": day(1), "group_by": "work_item"})
+        headers = self.browser() | {"X-Valkama-Cancel-On-Close": "1"}
+        for error in (ValueError("filedescriptor out of range"), OSError("poll unavailable")):
+            with self.subTest(error=error), mock.patch.object(http_surface, "select") as probe:
+                probe.select.side_effect = error
+                status, _, answer = self.get(path, headers)
+                probe.select.assert_called()
+                self.assertEqual(200, status)
+                self.assertEqual(2 * HOUR, answer["usage"]["total"]["agent_seconds"])
+
     def test_only_an_opted_in_read_leaves_the_queue_when_its_client_closes(self) -> None:
         path = self.usage_path(**{"from": day(0), "to": day(1), "group_by": "work_item"})
         for marker in (None, "0", "1"):
