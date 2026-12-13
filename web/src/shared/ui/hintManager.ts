@@ -318,6 +318,10 @@ function point(event: PointerEvent) {
   if (event.pointerType === 'touch') return
   const target = event.target instanceof Element ? event.target : null
   const moved = event.type === 'pointermove'
+  // Scrolling a focused row into view can put a different row under a stationary pointer.
+  // Keep the keyboard's hint until the pointer really moves.
+  if (shown.value?.by === 'focus' && lastAt?.x === event.clientX && lastAt.y === event.clientY)
+    return
   pointed.value = target
   if (event.buttons !== 0) {
     drag()
@@ -409,13 +413,17 @@ function askAgain(asked: Asked, part: Element | null) {
 function pointerOut(event: PointerEvent) {
   if (event.pointerType === 'touch' || event.relatedTarget !== null) return
   // Out of the window: nothing on the page is under the pointer any more.
+  clearPointer()
+  startGrace()
+}
+
+function clearPointer() {
   pointed.value = null
   lastTarget = null
   onSurface = false
   covering = false
   stopWay()
   leave()
-  startGrace()
 }
 
 function press(event: PointerEvent) {
@@ -446,7 +454,7 @@ function focusIn(event: FocusEvent) {
   walk?.follow(target)
   if (!keyed || !target) return
   // Focus a key moved is where the reader stands now, not where the pointer rests.
-  pointed.value = null
+  clearPointer()
   showFocused(target)
 }
 
@@ -566,18 +574,13 @@ function listen(): () => void {
 function reset() {
   stopRest()
   stopGrace()
-  stopWay()
   lastAt = null
   leftFrom = null
   clearTimeout(coolTimer)
   coolTimer = undefined
   shown.value = null
-  pointed.value = null
+  clearPointer()
   focused.value = null
-  hovered = null
-  lastTarget = null
-  onSurface = false
-  covering = false
   dismissed = null
   keyed = false
   scrolledBy = null

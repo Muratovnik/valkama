@@ -106,8 +106,8 @@ describe('period columns that open nothing', () => {
     ).toBe(false)
   })
 
-  it('traces a legend entry across the periods by pointer and keyboard', async () => {
-    const chart = mountColumns()
+  it('traces only the named series across periods when two share a hue', async () => {
+    const chart = mountColumns({ series: series.map((one) => ({ ...one, slot: 1 })) })
     const entry = chart.get('.chart-entry')
     for (const [enter, leave] of [
       ['pointerenter', 'pointerleave'],

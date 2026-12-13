@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { USAGE_DIMENSIONS } from '@/shared/api/analyticsApi.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
-import { noTask, serveUsage, task, value } from '../fixtures/analytics.ts'
+import { noTask, seatValue, serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 import { saidBy } from '../support/liveRegion.ts'
@@ -70,10 +70,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function openTiles(work = WORLD) {
+  stubAnalyticsReads((query) => serveUsage(work, query))
+  return mountAnalytics()
+}
+
 describe('the tiles', () => {
+  it('identifies the organization when no reading names the account', async () => {
+    const org = 'ca11ab1e-0000-4000-8000-000000000001'
+    const group = { account: value(org), seat: seatValue(`${org}/`) }
+    const page = await openTiles(WORLD.map((row) => ({ ...row, group })))
+    expect(lead(page, 'account')).toBe('ca11ab1e')
+    expect(lead(page, 'seat')).toBe('Unknown · Org ca11ab1e')
+    const bar = tile(page, 'seat').get('.mini-share-bar')
+    expect(bar.attributes('aria-label')).toContain('Unknown · Org ca11ab1e 100%')
+  })
+
   it('say the overview’s total, its change and its days', async () => {
-    stubAnalyticsReads((query) => serveUsage(WORLD, query))
-    const page = await mountAnalytics()
+    const page = await openTiles()
     expect(lead(page, 'overview')).toBe('4\u{A0}h')
     expect(aside(page, 'overview')).toBe('↑ 100%')
     const trend = tile(page, 'overview').get('.mini-trend')
@@ -87,8 +101,7 @@ describe('the tiles', () => {
   })
 
   it('say a dimension’s count of values, its first value with its share and its first shares', async () => {
-    stubAnalyticsReads((query) => serveUsage(WORLD, query))
-    const page = await mountAnalytics()
+    const page = await openTiles()
     expect(count(page, 'work_item').text()).toBe('2 values')
     expect(lead(page, 'work_item')).toBe('MAIN-1 One')
     expect(aside(page, 'work_item')).toBe('75%')
@@ -101,8 +114,7 @@ describe('the tiles', () => {
   })
 
   it('go by the section’s name alone, and are described by their figures', async () => {
-    stubAnalyticsReads((query) => serveUsage(WORLD, query))
-    const page = await mountAnalytics()
+    const page = await openTiles()
     const entry = tile(page, 'model')
     const name = byId(entry.attributes('aria-labelledby'))
     const figures = byId(entry.attributes('aria-describedby'))

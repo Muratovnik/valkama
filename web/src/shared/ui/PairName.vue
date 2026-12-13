@@ -15,6 +15,9 @@
  * end under the start, and each is cut at its own end: a task's title is on either side of a pair
  * there, and each part's start, a task's reference, stays whole on its line.
  *
+ * When identifiers differ at their ends (`keepEnds`), each stacked line keeps its last word or
+ * revision beside the ellipsis. The full label remains the control's text and its hint.
+ *
  * Whole (`whole`), as a model's id asks, the start is never cut, and the end beside it takes
  * what the line leaves, cut at its own end: the host keeps the line as wide as the start.
  *
@@ -38,6 +41,8 @@ const props = defineProps<{
   name: string
   /** The end of `name` that stays whole while the rest gives way, « · high». */
   end?: string
+  /** Keep the suffix of each plain identifier on a stacked line. */
+  keepEnds?: boolean
   /**
    * The name as the runs it is drawn in, where it holds a work item's title; `writtenText` of them
    * is `name`.
@@ -60,6 +65,13 @@ const start = computed(() =>
 const parts = computed(() =>
   props.runs && start.value !== null ? cutRuns(props.runs, start.value.length) : null,
 )
+/** Keep the last part of a name with its separator, as in «Field study 2» or «model-v2». */
+function splitEnd(text: string) {
+  const at = Math.max(text.lastIndexOf(' '), text.lastIndexOf('-'), text.lastIndexOf('_'))
+  return at > 0 && text.slice(0, at).trim() !== '·'
+    ? [text.slice(0, at), text.slice(at)]
+    : [text, '']
+}
 </script>
 
 <template>
@@ -73,6 +85,14 @@ const parts = computed(() =>
         class="pair-start one-line" /><span
         v-text-runs="parts[1]"
         class="pair-end one-line" /></template
+    ><template v-else-if="stacked && keepEnds && end"
+      ><span
+        v-for="([head, tail], index) in [splitEnd(start), splitEnd(end)]"
+        :key="index"
+        class="pair-line"
+        ><span class="one-line">{{ head }}</span
+        ><span class="pair-tail one-line">{{ tail }}</span></span
+      ></template
     ><template v-else
       ><span class="pair-start one-line">{{ start }}</span
       ><span class="pair-end one-line">{{ end }}</span></template
@@ -133,5 +153,15 @@ const parts = computed(() =>
     max-inline-size: 100%;
     white-space: nowrap;
   }
+}
+
+.pair-line {
+  display: flex;
+}
+
+.pair-tail {
+  flex: none;
+  max-inline-size: calc(100% - 2em);
+  white-space: pre;
 }
 </style>

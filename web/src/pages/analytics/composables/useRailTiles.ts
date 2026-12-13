@@ -27,7 +27,9 @@ import { dimensionFigures, overviewFigures } from '@/pages/analytics/utils/railF
 import type { OverviewFigures } from '@/pages/analytics/utils/railFigures.ts'
 import { countedTotal, KIND_SLOTS, kindLines } from '@/pages/analytics/utils/tokenKinds.ts'
 import { spentAnything, spentOf } from '@/pages/analytics/utils/usageFigures.ts'
+import type { SpendingLine } from '@/pages/analytics/utils/usageFigures.ts'
 
+import { readAccountId } from '@/shared/api/accountIds.ts'
 import { OVERVIEW, TOKEN_KINDS_SECTION } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection, AnalyticsView, Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageDimension } from '@/shared/api/analyticsApi.ts'
@@ -145,12 +147,22 @@ export function useRailTiles(options: {
       share: part.share,
       slot: slots.get(part.key) ?? ('other' as const),
     }))
+    const label = (line: SpendingLine) => {
+      const account = dimension === 'seat' && line.value?.id ? readAccountId(line.value.id) : null
+      if (account?.kind === 'unplaced') {
+        const organization = words.valueLabel('account', {
+          id: account.organization,
+          unknown: false,
+        })
+        return t('analytics.rail.unknownAccount', { organization })
+      }
+      return words.lineLabel(dimension, line)
+    }
     const said = figures.parts.map(
-      (part) =>
-        `${part.line ? words.lineLabel(dimension, part.line) : t('analytics.rail.rest')} ${share(part.share)}`,
+      (part) => `${part.line ? label(part.line) : t('analytics.rail.rest')} ${share(part.share)}`,
     )
     return {
-      ...standing('ready', words.lineLabel(dimension, first.line)),
+      ...standing('ready', label(first.line)),
       leadDetail: first.line.value ? words.valueDetail(dimension, first.line.value) : undefined,
       leadRuns: words.lineRuns(dimension, first.line),
       quiet: first.line.kind !== 'category',
