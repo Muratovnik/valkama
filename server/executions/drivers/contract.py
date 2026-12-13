@@ -175,7 +175,12 @@ class ExecutionDriver(Protocol):
     def transcript_identity(self, row: dict) -> tuple[str, str | None] | None: ...
 
     def transcript_filename(
-        self, path: str, *, session_id: str, agent_id: str | None = None
+        self,
+        path: str,
+        *,
+        session_id: str,
+        agent_id: str | None = None,
+        allow_custom: bool = False,
     ) -> bool: ...
 
     def subagent_transcript_path(

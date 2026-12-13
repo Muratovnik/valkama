@@ -127,7 +127,7 @@ def _shared_transcript(event: HookEvent, agent: str | None) -> str:
 
 
 def _child_journal(event: HookEvent) -> str:
-    return event.agent_transcript_path or _shared_transcript(event, event.agent_id)
+    return transcripts.reported_child_path(event) or _shared_transcript(event, event.agent_id)
 
 
 def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:

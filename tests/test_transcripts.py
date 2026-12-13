@@ -228,14 +228,35 @@ class HookArchiveTests(ArchiveCase):
         self.assertEqual([], self.rows())
         self.assertEqual([], transcripts.pending(self.conn))
 
-    def test_an_older_stop_with_only_one_path_keeps_custom_child_files_but_not_the_root(
+    def test_an_explicit_stop_cannot_assign_a_siblings_journal_to_another_child(self) -> None:
+        os.makedirs(os.path.join(self.client, SESSION, "subagents"))
+        sibling = self.transcript(
+            os.path.join(SESSION, "subagents", "agent-sibling.jsonl"), synthetic(1)
+        )
+        self.deliver("subagent-stop", agent_id=AGENT, agent_transcript_path=sibling)
+        other = self.transcript(
+            f"rollout-2026-01-01T10-00-00-{next(self.uids)}.jsonl", synthetic(2)
+        )
+        self.spooled("codex", "subagent-stop", next(self.uids), "", agent_transcript_path=other)
+        self.assertEqual([], self.rows())
+        self.assertEqual([], transcripts.pending(self.conn))
+        children = self.conn.execute(
+            "SELECT transcript_path FROM sessions WHERE parent_session_id = ?", (SESSION,)
+        ).fetchall()
+        self.assertEqual(2, len(children))
+        self.assertFalse(any(row["transcript_path"] for row in children))
+
+    def test_an_older_stop_with_only_one_path_keeps_custom_files_but_not_other_journals(
         self,
     ) -> None:
         # Old stops used a single field for either path. No start survived.
         main = self.transcript(f"rollout-2026-01-01T10-00-00-{SESSION}.jsonl", synthetic(1))
         own = self.transcript("custom.jsonl", synthetic(2))
+        sibling = self.transcript(
+            f"rollout-2026-01-01T10-00-00-{next(self.uids)}.jsonl", synthetic(3)
+        )
         child = next(self.uids)
-        for path in (main, own):
+        for path in (main, sibling, own):
             self.conn.execute(
                 "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,"
                 "client,session_id,agent_id,transcript_path)"

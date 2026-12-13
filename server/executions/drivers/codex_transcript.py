@@ -11,7 +11,7 @@ from pathlib import Path
 from ... import transcript_roots
 from .transcript_text import block, command_text, text_parts, thread_uuid, tool_summary
 
-_ROLLOUT_TIME = re.compile(r"rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-")
+_ROLLOUT_TIME = re.compile(r"rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-", re.IGNORECASE)
 _DIRECTORY_LIMIT = 1024
 _ROLLOUT_DATE_ERRORS = (ValueError, OverflowError, OSError)
 
@@ -66,12 +66,16 @@ def transcript_identity(row: dict) -> tuple[str, str | None] | None:
     return (parent, thread) if thread_uuid(parent) and parent != thread else None
 
 
-def transcript_filename(path: str, *, session_id: str, agent_id: str | None = None) -> bool:
-    if not thread_uuid(session_id) or (agent_id is not None and not thread_uuid(agent_id)):
-        return False
+def transcript_filename(
+    path: str, *, session_id: str, agent_id: str | None = None, allow_custom: bool = False
+) -> bool:
     name = Path(path).name
     prefix = _ROLLOUT_TIME.match(name)
-    return bool(prefix and name[prefix.end() :] == f"{agent_id or session_id}.jsonl")
+    if not prefix:
+        return allow_custom and agent_id is not None
+    if not thread_uuid(session_id) or (agent_id is not None and not thread_uuid(agent_id)):
+        return False
+    return agent_id != session_id and name[prefix.end() :] == f"{agent_id or session_id}.jsonl"
 
 
 def _rollout_folders(parent: Path, child: str) -> list[Path]:
