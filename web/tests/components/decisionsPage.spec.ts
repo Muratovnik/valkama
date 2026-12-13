@@ -1,4 +1,4 @@
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, effectScope, h, ref, watch } from 'vue'
 /**
  * The Agent decisions page against a double of the server's summary (`decisionsDouble`). The
  * oracle is the page's contract in DESIGN.md: the scope is the context bar's, the point and the
@@ -11,6 +11,7 @@ import { createI18n } from 'vue-i18n'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { useDecisionsRead } from '@/pages/decisions/composables/useDecisionsRead.ts'
 import DecisionsView from '@/pages/decisions/DecisionsView.vue'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
@@ -206,6 +207,65 @@ describe('the Agent decisions page', () => {
     expect(rows(page)).toHaveLength(1000)
     expect(new Set(events(page)).size).toBe(1000)
     expect(page.text()).toContain('1000 decisions')
+  })
+
+  it('keeps already validated rows when the next page lands and publishes the last page once', async () => {
+    serve(decisionsDouble(decisionsBack(401, NEWEST)))
+    const scope = effectScope()
+    const snapshots: Decision[][] = []
+    try {
+      scope.run(() => {
+        const { state } = useDecisionsRead({
+          query: () => ({ from: null, to: null, space: 'MAIN', project: null, points: [] }),
+          view: () => 'MAIN',
+        })
+        watch(
+          state,
+          (value) => {
+            if (value.status === 'ready') snapshots.push(value.payload.items)
+          },
+          { flush: 'sync' },
+        )
+      })
+      await flushPromises()
+      expect(snapshots.map((items) => items.length)).toEqual([200, 400, 401])
+      expect(snapshots[2][0]).toBe(snapshots[0][0])
+      expect(snapshots[2][200]).toBe(snapshots[1][200])
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('restarts a shifted page once so the newest decision and its neighbours appear exactly once', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const log = decisionsBack(201, NEWEST)
+    const double = decisionsDouble(log)
+    const read = double.read
+    double.read = (query) => {
+      const current = read(query)
+      if (double.asked.length === 1) log.unshift(decisionAt(NOW, 202))
+      return current
+    }
+    const page = mountPage(double)
+    await flushPromises()
+    expect(double.asked.map((query) => query.get('offset'))).toEqual(['0', '200', '0', '200'])
+    expect(events(page)).toEqual(Array.from({ length: 202 }, (_, index) => String(202 - index)))
+  })
+
+  it('keeps a unique first page if a repeat still overlaps at the same total', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const double = decisionsDouble(decisionsBack(201, NEWEST))
+    const read = double.read
+    double.read = (query) => {
+      const current = read(query)
+      if (query.get('offset') === '200') current.items = [decisionAt(NEWEST, 2)]
+      return current
+    }
+    const page = mountPage(double)
+    await flushPromises()
+    expect(double.asked).toHaveLength(4)
+    expect(events(page)).toEqual(Array.from({ length: 200 }, (_, index) => String(201 - index)))
+    expect(page.text()).toContain('Could not refresh.')
   })
 
   it('says an empty period in the page’s words, in Russian too', async () => {

@@ -63,21 +63,30 @@ export function useDecisionsRead(options: {
     const again = key === shownKey && drawn() !== null
     pending.value = !again && drawn() !== null
     if (drawn() === null) state.value = uiLoading()
-    const show = (items: Decision[], total: number, reading: boolean) => {
+    const show = ({ items, total }: { items: Decision[]; total: number }, offset: number) => {
+      if (asked.signal.aborted) return
+      // Only the suffix is new. The previous prefix already passed the UI payload
+      // checks and its objects remain stable for the table. A restart has offset 0.
+      const reading = offset + items.length < Math.min(total, MOST)
+      const next =
+        total === 0
+          ? uiEmpty<DecisionsShown>('decisions.empty')
+          : uiReady({ items, total, reading })
+      const previous = drawn()
+      if (offset > 0 && previous && next.status === 'ready') {
+        next.payload.items = previous.items.concat(next.payload.items)
+      }
       shownKey = key
       pending.value = false
-      state.value = total === 0 ? uiEmpty('decisions.empty') : uiReady({ items, total, reading })
+      state.value = next
     }
     try {
       const whole = await readDecisions(wanted, {
         most: MOST,
         signal: asked.signal,
-        landed: (page) => {
-          if (asked.signal.aborted || again) return
-          show(page.items, page.total, page.items.length < Math.min(page.total, MOST))
-        },
+        landed: again ? undefined : show,
       })
-      if (!asked.signal.aborted) show(whole.items, whole.total, false)
+      if (again) show(whole, 0)
     } catch {
       if (asked.signal.aborted) return
       pending.value = false
