@@ -270,14 +270,19 @@ for (const [width, height] of [
 }
 
 async function focusEndOfHead(drawer: Locator) {
-  // Start keyboard navigation in the fixed bar. The holder's hint only becomes a tab
-  // stop on the first Tab, and it follows the last button in the head.
+  // Start keyboard navigation in the fixed bar. The holder's hint becomes a stop on the
+  // first Tab. A blocked card puts it before the priority and labels, not at the end.
   const holder = drawer.locator('.drawer-frame-lead .card-holder-name')
   await expect(holder).toBeAttached()
   await drawer.locator('.drawer-frame-close').press('Shift+Tab')
   await expect(holder).toHaveAttribute('tabindex', '0')
-  await holder.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }))
-  await expect(holder).toBeFocused()
+  const last = drawer
+    .locator(
+      '.drawer-frame-lead :is(a[href],button:enabled,[tabindex="0"]):not([tabindex="-1"]):visible',
+    )
+    .last()
+  await last.evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }))
+  await expect(last).toBeFocused()
 }
 
 test('from the head, a Tab into the stuck sections leaves the place alone', async ({ page }) => {

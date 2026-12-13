@@ -157,12 +157,14 @@ describe('the figures of a row', () => {
 })
 
 describe('what the numbers are', () => {
-  it('says once that agents worked in parallel when the two times read differently', () => {
+  it('counts overlap before shortening the two durations', () => {
     const { notes, ...words } = wordsIn('en')
     expect(words.span(27_520)).not.toBe(words.span(40_480))
     expect(notes(richUsage()).filter((note) => note.includes('in parallel'))).toHaveLength(1)
-    const same = richUsage({ elapsed_seconds: 3600, agent_seconds: 3601 })
+    const same = richUsage({ elapsed_seconds: 3600, agent_seconds: 3600 })
     expect(notes(same).filter((note) => note.includes('in parallel'))).toHaveLength(0)
+    const overlap = richUsage({ elapsed_seconds: 3600, agent_seconds: 3601 })
+    expect(notes(overlap).filter((note) => note.includes('in parallel'))).toHaveLength(1)
   })
 
   it('says the cost is no bill only where there is a cost', () => {
@@ -196,8 +198,10 @@ describe('what each figure is', () => {
   it('says the parallel work under all agents, the estimate under work, the basis under cost', () => {
     const { explanations } = wordsIn('en')
     const said = explanations(richUsage({ unpriced_models: ['one'] }))
-    expect(said.agents).toEqual([expect.stringContaining('in parallel')])
-    expect(said.work).toEqual([expect.stringContaining('The time is an estimate')])
+    expect(said.agents.join(' ')).toContain('in parallel')
+    expect(said.agents.join(' ')).toContain('11\u{A0}h\u{A0}14\u{A0}min\u{A0}40\u{A0}s')
+    expect(said.work.join(' ')).toContain('The time is an estimate')
+    expect(said.work.join(' ')).toContain('7\u{A0}h\u{A0}38\u{A0}min\u{A0}40\u{A0}s')
     expect(said.cost).toEqual([expect.stringContaining('not a bill')])
     // What a missing price does to the cost is a line of its own, not part of the cost's why.
     expect(said.unpriced).toBe('The cost is incomplete: no price for one.')
@@ -208,7 +212,7 @@ describe('what each figure is', () => {
     const said = explanations(
       richUsage({
         elapsed_seconds: 3600,
-        agent_seconds: 3601,
+        agent_seconds: 3600,
         quality: 'observed',
         estimated_api_cost_usd: null,
       }),

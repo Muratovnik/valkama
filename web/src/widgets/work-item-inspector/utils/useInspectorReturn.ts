@@ -110,6 +110,20 @@ export function useInspectorReturn(options: ReturnOptions) {
   const restoring = ref((point?.scroll ?? 0) > 0)
   const holding = computed(() => restoring.value && options.read())
 
+  function linksTo(opened: string, area?: 'lead' | 'content') {
+    const within = area ? `.drawer-frame-${area} ` : ''
+    const selector = `${within}[data-open-reference="${CSS.escape(opened)}"]`
+    return [...(options.frame.value?.$el?.querySelectorAll<HTMLElement>(selector) ?? [])]
+  }
+
+  function openingLink(opened: string): InspectorReturn['source'] {
+    const link = document.activeElement?.closest<HTMLElement>('[data-open-reference]')
+    if (link?.dataset.openReference !== opened) return undefined
+    const area = link.closest('.drawer-frame-content') ? 'content' : 'lead'
+    const index = linksTo(opened, area).indexOf(link)
+    return index >= 0 ? { area, index } : undefined
+  }
+
   function capture(opened: string): InspectorReturn {
     const chain = options.chain.value
     return {
@@ -118,6 +132,7 @@ export function useInspectorReturn(options: ReturnOptions) {
       scroll: options.frame.value?.position() ?? 0,
       relations: { ...relationsOpened.value },
       opened,
+      source: openingLink(opened),
       chain: chain ? { ...chain.view(), scope: options.scope.value } : null,
     }
   }
@@ -127,11 +142,8 @@ export function useInspectorReturn(options: ReturnOptions) {
       await nextTick()
       const chain = options.chain.value
       if (at.chain && chain) await chain.restore(at.chain)
-      const row =
-        (chain ? await chain.reveal(at.opened) : null) ??
-        options.frame.value?.$el?.querySelector<HTMLElement>(
-          `[data-open-reference="${CSS.escape(at.opened)}"]`,
-        )
+      const source = at.source && linksTo(at.opened, at.source.area)[at.source.index]
+      const row = source ?? (chain ? await chain.reveal(at.opened) : null) ?? linksTo(at.opened)[0]
       options.frame.value?.restore(at.scroll)
       if (!row) return
       row.focus({ preventScroll: true })

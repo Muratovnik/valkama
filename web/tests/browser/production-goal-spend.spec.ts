@@ -44,6 +44,8 @@ const WORDS = {
     timeline: 'Timeline',
     quota: 'Weekly quota',
     breakdown: 'Usage breakdown',
+    elapsed: /before rounding down is 3\s+h\s+17\s+s/u,
+    parallel: /counts overlapping work once/u,
     percent: `≈${NB}10% of the week`,
   },
   ru: {
@@ -58,6 +60,8 @@ const WORDS = {
     timeline: 'Шкала',
     quota: 'Недельная квота',
     breakdown: 'Разбивка расходов',
+    elapsed: /без сокращения — 3\s+ч\s+17\s+с/u,
+    parallel: /общие минуты учтены один раз/u,
     percent: `≈${NB}10${NB}% недели`,
   },
 } as const
@@ -161,12 +165,12 @@ for (const size of SIZES) {
       await page.route('**/api/modules/planning/work-item?*', (route) =>
         route.fulfill({ json: itemAnswer(spaceScope, workItemRef, READ_DOWN_GOAL) }),
       )
-      // Three sessions overlap for an hour. The card and goal-volumes describe one tree.
+      // Three sessions overlap. The header omits 17 seconds, the explanation keeps them.
       const usage = noUsage({
         reference: workItemRef.reference,
         scope: 'tree',
         agent_seconds: ALL.agent_seconds,
-        elapsed_seconds: 10_800,
+        elapsed_seconds: 10_817,
         tokens: ALL.tokens,
         quality: ALL.quality,
         estimated_api_cost_usd: ALL.estimated_api_cost_usd,
@@ -237,6 +241,12 @@ for (const size of SIZES) {
       await expect(sessionTotal).toContainText(`${words.sessions} 3`)
       await expect(sessionTotal.locator('.work-usage-value')).toHaveText('3')
       await expect(sessionTotal.locator('.work-usage-value')).toBeVisible()
+      const details = drawer.locator('.work-usage-totals').getByRole('button')
+      await expect(details.first()).toHaveAccessibleDescription(words.elapsed)
+      await expect(details.nth(1)).toHaveAccessibleDescription(words.parallel)
+      await details.first().focus()
+      await expect(page.locator('.why-words-why:visible')).toContainText(words.elapsed)
+      await page.keyboard.press('Escape')
       const parts = await shortfalls(page, '.drawer [data-week] > span')
       expect(parts).toHaveLength(3)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])

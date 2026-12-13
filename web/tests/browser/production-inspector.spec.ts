@@ -5,6 +5,7 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { shot } from './boardPage.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -53,8 +54,8 @@ test('Russian relations keep one hierarchy, aligned controls, and narrow content
   const drawer = page.locator('.drawer')
   // The holder is named once, among the facts in the head, and the body holds
   // no fact grid that says it again (a step's own holder is the step's).
-  await expect(drawer.locator('.card-holder')).toContainText(/Исполнитель\s*codex/u)
-  await expect(drawer.locator('.drawer-frame-content')).not.toContainText('Исполнитель')
+  await expect(drawer.locator('.card-holder')).toContainText(/Ответственный\s*codex/u)
+  await expect(drawer.locator('.drawer-frame-content')).not.toContainText(/Ответственный\s*codex/u)
   const result = drawer.getByRole('textbox', { name: 'Комментарий', exact: true })
   const longDraft =
     'Проверены связи между задачами, история решений и подробное описание результата. '.repeat(8)
@@ -250,6 +251,29 @@ for (const width of [1440, 390]) {
     // Back at the top the head is where it was.
     await body.evaluate((node) => node.scrollTo({ top: 0 }))
     expect(await topOf(moved[0])).toBeCloseTo(before[0], 0)
+  })
+
+  test(`on first opening System events the latest two short rows fit under the tabs at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 700 })
+    await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+    await installBackend(page, { events: sixtyEvents(), longRead: true })
+    await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
+    await page.locator('.work-item-column[data-state="dev"] .tile-open').first().click()
+    const drawer = page.locator('.drawer')
+    await settledIn(drawer)
+    const tabs = drawer.locator('.drawer-frame-tabs')
+    const tab = tabs.getByRole('tab', { name: 'Системные события', exact: true })
+    await tab.click()
+    const events = drawer.locator('.activity .entry[data-kind="event"]')
+    await expect(events.first()).toBeVisible()
+    await page.screenshot(shot(info, `card-events-${width}.png`))
+    await expect(tab).toBeInViewport({ ratio: 0.99 })
+    expect(await topOf(events.first())).toBeGreaterThanOrEqual(
+      (await topOf(tabs)) + (await heightOf(tabs)) - 1,
+    )
+    await expect(events.nth(1)).toBeInViewport({ ratio: 0.99 })
   })
 
   test(`a section pressed read far down starts at its own top, the sections where they were, at ${width}px`, async ({

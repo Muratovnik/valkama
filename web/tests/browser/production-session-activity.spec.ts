@@ -12,7 +12,7 @@ import { shot } from './boardPage.ts'
 import { frames, motionsEnded } from './frames.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { IN_VSCODE, openPlanFor, shortHolderCard, threeAgents } from './openSessionFixtures.ts'
-import { spaceScope, workItemRef } from './planningFixtures.ts'
+import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const card = serializePlatformRoute({
@@ -26,6 +26,7 @@ const languages = [
     read: 'Читать переписку · ',
     panel: 'Переписка сессии',
     activity: 'Выполняет запрос',
+    dependency: 'Ждёт ',
     tool: 'Читает файл',
     waiting: 'ждёт разрешения',
     done: 'Ход завершён',
@@ -36,6 +37,7 @@ const languages = [
     read: 'Read transcript for ',
     panel: 'Session transcript',
     activity: 'Working on the request',
+    dependency: 'Waiting on ',
     tool: 'Reading a file',
     waiting: 'awaiting permission',
     done: 'Turn complete',
@@ -115,6 +117,12 @@ for (const words of languages)
       await expect(activity).toHaveText(words.activity)
       await expect(activity).toBeInViewport({ ratio: 1 })
       await expect(id).toBeInViewport({ ratio: 1 })
+      const blocker = page.locator('.drawer [data-hindrance="link"]')
+      const reason = words.dependency + blockedWorkItem.reference
+      await expect(blocker).toContainText(reason)
+      await expect(blocker).toBeInViewport({ ratio: 1 })
+      expect(await middle(blocker)).toBeLessThan(await middle(activity))
+      await expect(blocker).not.toContainText(words.activity)
       // Even at the narrowest width, the long step holder's glyph stays on the name's line.
       const long = /a-coordinator-with-a-name-long-enough-to-run-out-of-a-phone/u
       const mark = page
@@ -154,6 +162,8 @@ for (const words of languages)
       await page.keyboard.press('Escape')
       await expect(id).toBeFocused()
       await expect(activity).toHaveText(words.waiting)
+      await expect(blocker).toContainText(reason)
+      await expect(blocker).not.toContainText(words.waiting)
       await show({ state: 'waiting', since })
       await expect(activity).toHaveText(words.done)
       await expect.poll(() => motion(activity)).toBe(0)

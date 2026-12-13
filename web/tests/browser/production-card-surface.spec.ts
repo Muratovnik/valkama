@@ -7,7 +7,7 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 import { installBackend } from './backend.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
 import { clickDrawerScrim } from './drawerScrim.ts'
-import { spaceScope, workItemRef } from './planningFixtures.ts'
+import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const CARD = serializePlatformRoute({
@@ -41,31 +41,33 @@ for (const width of [1440, 390]) {
     await page.goto(CARD)
     const drawer = page.locator('.drawer')
     const moving = () => drawer.evaluate((node) => node.getAnimations().length)
-    const starts = () =>
-      page.evaluate(() => Number(document.documentElement.dataset.surfaceStarts ?? 0))
+    const starts = () => page.evaluate(() => Number(document.documentElement.dataset.surfaceStarts))
     await expect.poll(starts).toBeGreaterThan(0)
     await expect.poll(moving).toBe(0)
     const opened = await starts()
+    const sameSurface = async () => {
+      await expect(page.locator('.drawer[data-first-surface]')).toHaveCount(1)
+      expect(await moving()).toBe(0)
+      expect(await starts()).toBe(opened)
+    }
     await drawer.evaluate((node) => {
       node.dataset.firstSurface = ''
     })
 
     await drawer.getByRole('tab', { name: /Relations/iu }).click()
-    await drawer.locator('.link-open').first().click()
+    const source = `.link-open[data-open-reference="${blockedWorkItem.reference}"]`
+    await drawer.locator(source).click()
     const back = drawer.locator('.head-back')
     await expect(back).toBeVisible()
-    await expect(page.locator('.drawer[data-first-surface]')).toHaveCount(1)
-    expect(await moving()).toBe(0)
-    expect(await starts()).toBe(opened)
+    await sameSurface()
     // Focus went with the card, to its first control, as it does on any open.
     await expect(back).toBeFocused()
 
     await back.click()
     await expect(back).toHaveCount(0)
-    await expect(page.locator('.drawer[data-first-surface]')).toHaveCount(1)
-    expect(await moving()).toBe(0)
-    expect(await starts()).toBe(opened)
-    await expect(drawer.locator('.drawer-frame-close')).toBeFocused()
+    await sameSurface()
+    // Back restores the source row. Close stays available in the fixed bar.
+    await expect(drawer.locator(source)).toBeFocused()
 
     // Closing leaves through the guard's door and the surface goes with it.
     await drawer.locator('.drawer-frame-close').click()
@@ -113,10 +115,7 @@ test('every way out of a card with a draft asks first, and the panel stays while
   await expect(comment).toHaveValue('')
 })
 
-async function xOf(locator: Locator) {
-  const box = await locator.boundingBox()
-  return box?.x ?? 0
-}
+const xOf = (target: Locator) => target.evaluate((node) => node.getBoundingClientRect().x)
 
 /** The card opened from its tile, standing still, and long enough on the token to be seen. */
 async function openFromBoard(page: Page, width: number) {

@@ -48,13 +48,11 @@ import WhyWords from '@/shared/ui/WhyWords.vue'
 
 const { locale, t, te } = useI18n()
 const {
-  agentTime,
   cost,
+  durations,
   explanations,
   figures: rowFigures,
   itemCost,
-  sideBySide,
-  time,
   tokenFigure,
 } = useUsageWords()
 const inspector = injectInspectorUsage()
@@ -102,20 +100,20 @@ const figures = computed(() => {
   const shown = usage.value
   const why = explained.value
   if (!shown || !why) return []
-  const estimated = isEstimated(shown)
+  const { elapsed, agents } = durations(shown)
   return [
     {
       key: 'work',
       label: t('workItem.usage.work'),
-      value: time(shown.elapsed_seconds, estimated),
+      value: elapsed,
       why: [t('workItem.usage.lineMeaning'), ...why.work],
     },
-    ...(sideBySide(shown)
+    ...(agents
       ? [
           {
             key: 'agents',
             label: t('workItem.usage.allAgents'),
-            value: agentTime(shown),
+            value: agents,
             why: why.agents,
           },
         ]

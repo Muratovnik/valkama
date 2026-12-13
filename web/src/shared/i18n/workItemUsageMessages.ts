@@ -24,6 +24,8 @@ export const workItemUsageMessages = {
       lineMeaning:
         'Time spent includes waiting for a script within a turn. It excludes waiting for background work after a turn, for a person or for a computer to come back online.',
       lineChildren: 'With the work of its items.',
+      fullElapsed: 'Time spent before rounding down is {time}.',
+      fullAgentTime: 'Agent time before rounding down is {time}.',
       lineDetails: 'Details are on the Agents tab.',
       parallel:
         'Agents worked in parallel. Time spent counts overlapping work once. Agent time adds up each agent’s time.',
@@ -112,6 +114,8 @@ export const workItemUsageMessages = {
       lineMeaning:
         'В затраченное время входит ожидание скриптов в ходе работы. Паузы до ответа человека, время при выключенном компьютере и ожидание фоновой работы после завершения хода не учитываются.',
       lineChildren: 'Вместе с работой над составом.',
+      fullElapsed: 'Затраченное время без сокращения — {time}.',
+      fullAgentTime: 'Сумма времени агентов без сокращения — {time}.',
       lineDetails: 'Подробности на вкладке «Агенты».',
       parallel:
         'Агенты работали параллельно. В «Затраченном времени» общие минуты учтены один раз. «Время агентов» складывается из времени каждого.',

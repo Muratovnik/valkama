@@ -37,7 +37,8 @@ const list = (count: number, done: number[] = []) =>
 async function openCard(
   page: Page,
   checklist: unknown[],
-  { closedWith, locale = 'ru', longRead = false, width = 1280 } = {} as {
+  { blocked = false, closedWith, locale = 'ru', longRead = false, width = 1280 } = {} as {
+    blocked?: boolean
     closedWith?: string
     locale?: 'en' | 'ru'
     longRead?: boolean
@@ -49,7 +50,7 @@ async function openCard(
   await installBackend(page, {
     closedWith,
     longRead,
-    card: (read) => ({ ...read, checklist }),
+    card: (read) => ({ ...read, checklist, links: blocked ? read.links : [] }),
   })
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
@@ -100,6 +101,13 @@ test('the last open step of several still counts and still leads to the list', a
   await expect(next.getByRole('button', { name: 'Все условия' })).toBeVisible()
 })
 
+test('a dependency takes precedence over the next open condition', async ({ page }) => {
+  const drawer = await openCard(page, list(3, [0]), { blocked: true })
+  await expect(drawer.locator('[data-hindrance="link"]')).toBeInViewport()
+  await expect(drawer.locator('.checklist')).toContainText('The step number 2')
+  await expect(drawer.locator('.next-step')).toHaveCount(0)
+})
+
 test('with every step done, or on a closed item, there is no next step', async ({ page }) => {
   const drawer = await openCard(page, list(3, [0, 1, 2]))
   await expect(drawer.locator('.checklist')).toBeVisible()
@@ -114,6 +122,7 @@ test('the line is quiet and the words read as a description’s, with little hei
 }) => {
   const drawer = await openCard(page, list(9, [0, 1]))
   const next = drawer.locator('.next-step')
+  await expect(next).toBeVisible()
   const type = (selector: string) =>
     drawer
       .locator(selector)
@@ -155,7 +164,9 @@ for (const width of [1280, 390]) {
       const drawer = await openCard(page, list(9, [0, 1]), { longRead: true, width })
       const checklist = drawer.locator('.checklist')
       await expect(checklist).not.toBeInViewport()
-      await press(drawer.getByRole('button', { name: 'Все условия' }))
+      const all = drawer.getByRole('button', { name: 'Все условия' })
+      await expect(all).toBeVisible()
+      await press(all)
       const head = drawer.locator('.checklist-head')
       await expect(head).toBeFocused()
       await expect(head).toBeInViewport({ ratio: 1 })
@@ -173,6 +184,7 @@ for (const width of [1280, 390]) {
 test('at a phone’s width the block keeps to its line and passes the rules', async ({ page }) => {
   const drawer = await openCard(page, list(9, [0, 1]), { width: 390 })
   const next = drawer.locator('.next-step')
+  await expect(next).toBeVisible()
   const line = await next.evaluate((node) => {
     const label = node.querySelector('.next-step-label')?.getBoundingClientRect()
     const button = node.querySelector('button')?.getBoundingClientRect()

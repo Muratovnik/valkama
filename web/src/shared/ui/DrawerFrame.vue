@@ -101,12 +101,17 @@ function stuckFrom() {
 /**
  * To the start of the content, for a host that swaps what it shows. One position shared
  * by every tab opened the next tab wherever the last one had been read to — the
- * Relations heading above the fold, the newest event below it. The tabs hold their
- * place under the pointer that pressed them: a reader above them has nothing to skip.
+ * Relations heading above the fold, the newest event below it. Keep the tabs in place
+ * unless a fully visible head and its tabs take up more than half of the reading area.
+ * Tuck that head under the bar. Once the reader has scrolled the head, preserve their
+ * position, including when a short section has let the tabs come part of the way back.
  */
 function scrollToContent() {
   const scroller = body.value
-  scroller?.scrollTo({ top: Math.min(scroller.scrollTop, stuckFrom()) })
+  if (!scroller || !content.value) return
+  const start = stuckFrom()
+  const crowded = scroller.scrollTop === 0 && content.value.offsetTop > scroller.clientHeight / 2
+  scroller.scrollTo({ top: crowded ? start : Math.min(scroller.scrollTop, start) })
 }
 
 /**

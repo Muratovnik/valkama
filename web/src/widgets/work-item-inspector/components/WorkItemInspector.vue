@@ -319,12 +319,14 @@ const { capture, holding, relationsOpened } = useInspectorReturn({
   settled,
 })
 
-/** Open another card from this one, after the draft guard, saying where this one was left. */
-const openFrom = (to: string, before?: () => void) =>
+/** Capture focus before the draft guard can take it away from the opening link. */
+function openFrom(to: string, before?: () => void) {
+  const point = capture(to)
   void leave(() => {
     before?.()
-    emit('open', to, capture(to))
+    emit('open', to, point)
   })
+}
 
 const title = computed(() => item.value?.title || props.reference)
 const target = computed(() => inspectorTarget(props))

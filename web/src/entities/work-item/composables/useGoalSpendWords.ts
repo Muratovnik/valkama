@@ -11,8 +11,9 @@
  */
 import { useI18n } from 'vue-i18n'
 
+import { useUsageSpan } from '@/entities/work-item/composables/useUsageSpan.ts'
+
 import type { UsageTokens } from '@/shared/api/planningUsageApi.ts'
-import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 
 /** What stands for a figure the read cannot give. */
@@ -46,19 +47,7 @@ export function useGoalSpendWords(withTokenUnit = false) {
     new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }).format(
       value,
     )
-  const span = (seconds: number) => spanWords(seconds * 1000, spanWordsOf(t))
-
-  /** Restore just the units the two-unit duration hid. Usage is measured in milliseconds. */
-  function preciseSpan(seconds: number): string {
-    const millis = Math.round(seconds * 1000)
-    const minutes = Math.floor(millis / MINUTE) % 60
-    const rest = (millis % MINUTE) / 1000
-    const parts = seconds >= 60 ? [span(seconds)] : []
-    if (seconds >= 86_400 && minutes) parts.push(spanWordsOf(t).minutes(minutes))
-    if (rest)
-      parts.push(t('time.seconds', { count: new Intl.NumberFormat(locale.value).format(rest) }))
-    return parts.join('\u{A0}')
-  }
+  const { span, preciseSpan, needsPrecision } = useUsageSpan()
 
   /** Time and tokens of a spend, joined; empty where nothing was counted. */
   function amount(
@@ -98,7 +87,11 @@ export function useGoalSpendWords(withTokenUnit = false) {
   }
 
   /** Fixed columns and collapsible summaries compare the same unrounded measures. */
-  function comparison({ spent: base, spent_with_cancelled: all }: GoalTotals, measured = true) {
+  function comparison(
+    { spent: base, spent_with_cancelled: all }: GoalTotals,
+    measured = true,
+    elapsed = 0,
+  ) {
     const baseTokens = tokensAnew(base.tokens)
     const allTokens = tokensAnew(all.tokens)
     const exactTokens =
@@ -107,7 +100,9 @@ export function useGoalSpendWords(withTokenUnit = false) {
       baseTokens !== allTokens &&
       compact(baseTokens) === compact(allTokens)
     const timeChanged = base.agent_seconds !== all.agent_seconds
-    const exactTime = timeChanged && span(base.agent_seconds) === span(all.agent_seconds)
+    const exactTime =
+      needsPrecision(base.agent_seconds, all.agent_seconds) ||
+      needsPrecision(elapsed, all.agent_seconds)
     return {
       base: spent(base, measured, exactTokens, exactTime),
       all: spent(all, measured, exactTokens, exactTime),
@@ -117,8 +112,8 @@ export function useGoalSpendWords(withTokenUnit = false) {
   }
 
   /** A second figure adds information only if cancelled work changed a measure or its coverage. */
-  function summary(goal: GoalTotals) {
-    const { base, all, changed } = comparison(goal)
+  function summary(goal: GoalTotals, elapsed = 0) {
+    const { base, all, changed } = comparison(goal, true, elapsed)
     const figures = [{ key: 'spent', label: t('volumes.goals.spent'), figure: base }]
     if (changed) {
       figures.push({

@@ -3233,8 +3233,10 @@ depends on where that scroller stands. Its head waits for the record: going from
 card to a card, what is shown until the read answers is Back, Close and the waiting
 mark, and on Back the scroller stays hidden until the card stands where it was left,
 for about as long as a normal read and no more: a chain that answers later moves the
-card once to its place, unless the reader has moved on. So nothing appears in one place
-and then jumps to another without a reason to. The bar has one height: on
+card once to its place, unless the reader has moved on. Back returns focus to the
+link that opened the card. The same task can appear in the blocking reason and in
+Relations. Remember the area and the occurrence within it before a draft warning
+takes focus. The bar has one height: on
 its left the item
 in one tertiary line — the kind (glyph and word, in its own colour), the reference (it copies itself),
 when it last changed and, where the item has one, its plan anchor as an icon, whose
@@ -3325,6 +3327,9 @@ which item this is and keep the action and every section in reach: keeping the f
 full-width action and two rows of tabs, an earlier head held 279px of a phone. A section
 pressed read far down starts at its own top with the tabs where they were; a section too
 short to scroll that far lets the head back in, with no blank to scroll into.
+When the full head and tabs occupy more than half of the reading area, switching
+sections brings the tabs to the top so records fit below the filters. Preserve a
+partially scrolled head while the reader moves between sections.
 What has to be answered or read wherever the reader is — a refusal in the server's words,
 a failed write, the question before a takeover or before a draft is lost — stands in a
 band between the bar and the scroller, at full width, however far down the write was made.
@@ -3400,7 +3405,10 @@ frame brings its section back with no reload.
 Show time spent, estimated cost and newly processed tokens below the card's
 facts. Keep each label with its figure and wrap complete pairs. Time spent
 counts overlapping intervals once. Show Agent time separately when parallel
-work makes the sum differ. A goal or stage covers its tree. Its card
+work makes the sum differ. Compare the measured durations first. Where two
+different values would have the same short label, show the smaller units for
+both. Otherwise keep omitted seconds and minutes in the calculation details.
+A goal or stage covers its tree. Its card
 adds a line under it with the same distinct figures and token units as the list. The card
 reads its row alone from the Volumes page data, so a
 goal reads the same on its card, in the list and on the page. The «Agents» tab's head adds the

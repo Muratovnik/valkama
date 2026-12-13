@@ -7,7 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { branchedChain } from '../fixtures/chainMap.ts'
 import { installBackend } from './backend.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
-import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import { blockedWorkItem, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { thirtyRemarks } from './served/cardParts.ts'
 import { test } from './test.ts'
 
@@ -32,6 +32,25 @@ const placeOf = (body: Locator) => body.evaluate((node) => node.scrollTop)
 async function topOf(locator: Locator) {
   const box = await locator.boundingBox()
   return box?.y ?? 0
+}
+
+for (const [index, from] of ['header', 'relations'].entries()) {
+  test(`Back restores the ${from} link when both links open the same task`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 })
+    await installBackend(page)
+    await page.goto(CARD)
+    const drawer = page.locator('.drawer')
+    await drawer.getByRole('tab', { name: /Relations/u }).click()
+    const links = drawer.locator(`[data-open-reference="${blockedWorkItem.reference}"]`)
+    await expect(links).toHaveCount(2)
+    const source = links.nth(index)
+    await source.focus()
+    await page.keyboard.press('Enter')
+    await drawer.locator('.head-back').click()
+    await expect(links).toHaveCount(2)
+    await expect(source).toBeFocused()
+    await expect(source).toBeInViewport()
+  })
 }
 
 /** A card read far down its chain, left for a member of it: Back is what is tested. */

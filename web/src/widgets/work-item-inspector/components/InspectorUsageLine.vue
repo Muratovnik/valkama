@@ -16,7 +16,7 @@ import { useI18n } from 'vue-i18n'
 import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
 import { itemTimelineLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
-import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
+import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 
@@ -24,7 +24,7 @@ const props = defineProps<{ separateAgentTotals?: boolean }>()
 const emit = defineEmits<{ details: [] }>()
 
 const { t } = useI18n()
-const { agentTime, itemCost, notes, pricingGap, sideBySide, time, tokenFigure } = useUsageWords()
+const { durations, itemCost, notes, pricingGap, tokenFigure } = useUsageWords()
 const context = injectInspectorUsage()
 const read = context?.read
 const usage = computed(() => read?.usage.value ?? null)
@@ -39,10 +39,14 @@ const facts = computed(() => {
   const shown = usage.value
   if (!shown) return []
   const label = t(shown.scope === 'item' ? 'workItem.usage.work' : 'workItem.usage.workTree')
-  const agents = !props.separateAgentTotals && sideBySide(shown) ? agentTime(shown) : ''
+  const { elapsed, agents } = durations(shown)
   return [
-    { key: 'time', text: time(shown.elapsed_seconds, isEstimated(shown)), label },
-    { key: 'agents', text: agents, label: t('workItem.usage.allAgents') },
+    { key: 'time', text: elapsed, label },
+    {
+      key: 'agents',
+      text: props.separateAgentTotals ? '' : agents,
+      label: t('workItem.usage.allAgents'),
+    },
     { key: 'cost', text: itemCost(shown), label: t('workItem.usage.cost') },
     {
       key: 'tokens',

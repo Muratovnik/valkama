@@ -227,6 +227,36 @@ describe('a goal’s card', () => {
     expect(card.text().split('4\u{A0}ч')).toHaveLength(2)
   })
 
+  it('keeps the duration difference when a breakdown replaces the agent total', async () => {
+    const all = spentOf(3601, 50_000)
+    serveGoalVolumes([{ ...goal, spent: spentOf(1800, 30_000), spent_with_cancelled: all }])
+    const card = mountSummary(tree(all), { container: true, part: InspectorCardUsage })
+    await flushPromises()
+    expect(card.get('[data-fact="time"]').text()).toContain('1\u{A0}h')
+    expect(figures()).toEqual([
+      ['spent', 'Excluding cancelled 30\u{A0}min · 30K tokens'],
+      ['spent-all', 'Including cancelled 1\u{A0}h\u{A0}1\u{A0}s · 50K tokens'],
+    ])
+    expect(card.get('.usage-line').attributes('aria-description')).toContain('in parallel')
+  })
+
+  it('compares measured seconds even below one minute and without a breakdown', async () => {
+    const all = spentOf(23.125, 12)
+    serveGoalVolumes([{ ...goal, spent: all, spent_with_cancelled: all }])
+    const card = mountSummary(
+      { ...tree(all), elapsed_seconds: 23 },
+      {
+        container: true,
+        part: InspectorCardUsage,
+        locale: 'ru',
+      },
+    )
+    await flushPromises()
+    expect(card.get('[data-fact="time"]').text()).toContain('23\u{A0}с')
+    expect(card.get('[data-fact="agents"]').text()).toContain('23,125\u{A0}с')
+    expect(figures()).toEqual([])
+  })
+
   it('keeps only the primary figures when cancelled work changes nothing', async () => {
     const all = spentOf(7200, 30_000)
     serveGoalVolumes([{ ...goal, spent_with_cancelled: all }])

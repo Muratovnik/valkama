@@ -1,7 +1,8 @@
 import { useI18n } from 'vue-i18n'
 
+import { useUsageSpan } from '@/entities/work-item/composables/useUsageSpan.ts'
+
 import type { ItemUsage, SessionUsage, UsageTokens } from '@/shared/api/planningUsageApi.ts'
-import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 
 /**
@@ -50,12 +51,12 @@ export function useUsageWords() {
     )
   const money = (value: number) =>
     new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'USD' }).format(value)
-  const span = (seconds: number) => spanWords(seconds * 1000, spanWordsOf(t))
+  const { span, preciseSpan, needsPrecision } = useUsageSpan()
 
   /** A span of work, marked when it is an estimate; empty where no time was counted. */
-  function time(seconds: number, estimated = false): string {
+  function time(seconds: number, estimated = false, exact = false): string {
     if (seconds <= 0) return ''
-    return `${estimated ? ESTIMATE : ''}${span(seconds)}`
+    return `${estimated ? ESTIMATE : ''}${exact ? preciseSpan(seconds) : span(seconds)}`
   }
 
   /**
@@ -127,16 +128,24 @@ export function useUsageWords() {
     ]
   }
 
-  /**
-   * Whether agents worked side by side, so that the time on the clock and the agents' time say
-   * two figures: where they say one, the agents' time is not said again.
-   */
-  const sideBySide = (usage: Pick<ItemUsage, 'agent_seconds' | 'elapsed_seconds'>) =>
-    span(usage.elapsed_seconds) !== span(usage.agent_seconds)
+  /** The sum of the same intervals as on the card, including in Analytics. */
+  function agentTime(usage: Pick<ItemUsage, 'agent_seconds' | 'elapsed_seconds' | 'quality'>) {
+    return time(
+      usage.agent_seconds,
+      isEstimated(usage),
+      needsPrecision(usage.elapsed_seconds, usage.agent_seconds),
+    )
+  }
 
-  /** The agents' time, the sum of each one's, in the one way the card, its tab and Analytics say it. */
-  const agentTime = (usage: Pick<ItemUsage, 'agent_seconds' | 'quality'>) =>
-    time(usage.agent_seconds, isEstimated(usage))
+  /** Show a distinct sum once, including overlap hidden by compact notation. */
+  function durations(usage: ItemUsage) {
+    const { elapsed_seconds: elapsed, agent_seconds: agents } = usage
+    const precise = needsPrecision(elapsed, agents)
+    return {
+      elapsed: time(elapsed, isEstimated(usage), precise),
+      agents: agents === elapsed ? '' : agentTime(usage),
+    }
+  }
 
   /**
    * What the figures of a read are, one sentence each and only those that apply, by the figure
@@ -144,8 +153,15 @@ export function useUsageWords() {
    */
   function explanations(usage: ItemUsage) {
     const models = usage.unpriced_models.join(', ')
-    const parallel = sideBySide(usage)
+    const { elapsed_seconds: elapsed, agent_seconds: total } = usage
+    const agents = elapsed > 0 && total > elapsed ? [t('workItem.usage.parallel')] : []
     const work: string[] = []
+    if (!needsPrecision(elapsed, total)) {
+      if (elapsed > 0 && span(elapsed) !== preciseSpan(elapsed))
+        work.push(t('workItem.usage.fullElapsed', { time: preciseSpan(elapsed) }))
+      if (total > 0 && total !== elapsed && span(total) !== preciseSpan(total))
+        agents.push(t('workItem.usage.fullAgentTime', { time: preciseSpan(total) }))
+    }
     if (usage.quality === 'estimated') work.push(t('workItem.usage.estimated'))
     if (usage.quality === 'mixed')
       work.push(
@@ -157,7 +173,7 @@ export function useUsageWords() {
     const key = usage.estimated_api_cost_usd === null ? 'unknownCost' : 'unpriced'
     return {
       work,
-      agents: parallel ? [t('workItem.usage.parallel')] : [],
+      agents,
       cost: usage.estimated_api_cost_usd === null ? [] : [t('workItem.usage.costNote')],
       unpriced: [models ? t(`workItem.usage.${key}`, { models }) : '', pricingGap(usage)]
         .filter(Boolean)
@@ -192,12 +208,12 @@ export function useUsageWords() {
     agentTime,
     background,
     cost,
+    durations,
     explanations,
     figures,
     itemCost,
     notes,
     pricingGap,
-    sideBySide,
     span,
     time,
     tokenCount,

@@ -36,4 +36,6 @@ export interface InspectorReturn {
   section: string
   /** The groups of Relations the reader opened or folded, by key. */
   relations?: Record<string, boolean>
+  /** One task can be linked in the head and several times in the section. */
+  source?: { area: 'lead' | 'content'; index: number }
 }
