@@ -42,6 +42,44 @@ test('a layer may not import one above it', () => {
   }
 })
 
+test('a side effect, re-export, type and lazy import obey the same direction in scripts', () => {
+  for (const source of [
+    "import '@/pages/a.ts'",
+    "export { x } from '../../pages/a.ts'",
+    "type X = import('@/pages/a.ts').X",
+    'const lazy = () => import( /* chunk */ `@/pages/a.ts` )',
+    '<script lang="ts">import "@/pages/a.ts"</script><script setup lang="ts">const x = 1</script>',
+    '<template><p>hello</p></template><script setup lang="ts">import "../../pages/a.ts"</script>',
+  ]) {
+    const file = source.startsWith('<') ? 'shared/ui/A.vue' : 'shared/lib/a.ts'
+    const found = scanImportDirection([{ file, source }])
+    assert.equal(found.length, 1, source)
+    assert.match(found[0], /shared\/ must not import pages\//u)
+  }
+  assert.deepEqual(
+    scanImportDirection([
+      { file: 'shared/lib/a.ts', source: `const note = "from '@/pages/a.ts'"` },
+      { file: 'shared/ui/A.vue', source: `<template>from '@/pages/a.ts'</template>` },
+    ]),
+    [],
+  )
+})
+
+function cycle(source: string) {
+  return scanImportCycles([
+    { file: 'shared/lib/a.ts', source },
+    { file: 'shared/lib/b.ts', source: "export { a } from './a'" },
+  ])
+}
+
+test('static side effects and re-exports close a cycle, erased imports do not', () => {
+  assert.match(cycle("import '@/shared/lib/b.ts'").join(' '), /import cycle/u)
+  assert.match(cycle("export * from './b'").join(' '), /import cycle/u)
+  assert.deepEqual(cycle("import type { B } from './b'"), [])
+  assert.deepEqual(cycle("export type { B } from './b'"), [])
+  assert.deepEqual(cycle("type B = import('./b').B"), [])
+})
+
 test('a slice may not import a sibling slice of its own layer', () => {
   const cases: ImportCase[] = [
     [

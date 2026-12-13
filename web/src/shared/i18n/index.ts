@@ -1,7 +1,7 @@
 import { createI18n } from 'vue-i18n'
 
-import { en } from './locales/en.ts'
-import { ru } from './locales/ru.ts'
+import { en } from '@/shared/i18n/locales/en.ts'
+import { ru } from '@/shared/i18n/locales/ru.ts'
 
 export type AppLocale = 'en' | 'ru'
 

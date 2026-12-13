@@ -1,13 +1,13 @@
-import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
-import { validateManifestRouteState } from '@/shared/api/platformRoute.ts'
-import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-
 import {
   filterRouteState,
   readsEveryFilterValue,
   readWorkFilter,
   WORK_FILTER_STATE_KEYS,
-} from './workFilter.ts'
+} from '@/entities/work-item/utils/workFilter.ts'
+
+import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
+import { validateManifestRouteState } from '@/shared/api/platformRoute.ts'
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
 const keys = new Set<string>(Object.values(WORK_FILTER_STATE_KEYS))
 const modes = new Set(['kanban', 'list', 'graph'])

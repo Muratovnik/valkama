@@ -3,11 +3,14 @@
  * and a slice never imports a sibling slice. Plus the runtime cycle check, which
  * is what is left once downward-only imports make a cross-layer cycle impossible.
  *
- * Both read a file without its comments: an import a comment shows, or one commented out, is
- * no import at all, and it named a direction and an edge until now.
+ * Both use the TypeScript syntax tree. A quoted example, a comment and template
+ * text are not module dependencies.
  */
 
-import { uncommented } from './comments.mjs'
+import { posix } from 'node:path'
+
+import ts from 'typescript'
+import { parse } from 'vue/compiler-sfc'
 
 const LAYERS = ['app', 'pages', 'widgets', 'features', 'entities', 'shared']
 
@@ -24,15 +27,13 @@ const SLICED = new Set(['pages', 'widgets', 'features', 'entities'])
  */
 export function scanImportDirection(sources) {
   const violations = []
-  for (const { file, source } of sources) {
+  for (const entry of sources) {
+    const { file } = entry
     const [layer, slice] = file.split('/')
     const rank = LAYERS.indexOf(layer)
     if (rank === -1) continue
-    // A dynamic `import()` is an import too. A lazy view changes when its code
-    // downloads, not which layer it belongs to, and this scan used to skip it.
-    const code = uncommented(file, source)
-    for (const match of code.matchAll(/(?:from\s+|import\(\s*)['"]@\/([^'"]+)['"]/g)) {
-      const [targetLayer, targetSlice] = match[1].split('/')
+    for (const { target, relative } of importsOf(entry)) {
+      const [targetLayer, targetSlice] = target.split('/')
       const targetRank = LAYERS.indexOf(targetLayer)
       if (targetRank === -1) continue
       if (targetRank < rank) {
@@ -41,6 +42,8 @@ export function scanImportDirection(sources) {
         violations.push(
           `${file}: ${layer} slice ${slice} must not import sibling slice ${targetSlice}`,
         )
+      } else if (relative) {
+        violations.push(`${file}: use @/ for the import of ${target}`)
       }
     }
   }
@@ -66,24 +69,67 @@ export function resolveAliasTarget(specifier, known) {
   return null
 }
 
+/** Both passes read exactly the script blocks. A source may be just a script fragment. */
+function scriptBlocks(file, source) {
+  if (!file.endsWith('.vue')) return file.endsWith('.ts') ? [{ content: source }] : []
+  const { descriptor } = parse(source, { filename: file, sourceMap: false })
+  const scripts = [descriptor.script, descriptor.scriptSetup].filter(Boolean)
+  return scripts.length || descriptor.template || descriptor.styles.length
+    ? scripts
+    : [{ content: source }]
+}
+
+function localTarget(file, specifier) {
+  const [name] = specifier.split(/[?#]/u)
+  if (name.startsWith('@/')) return posix.normalize(name.slice(2))
+  if (name.startsWith('./') || name.startsWith('../')) return posix.join(posix.dirname(file), name)
+  return null
+}
+
 /**
- * The `@/` targets one file still imports once the compiler is done with it.
- *
- * `import type` and `export type` are erased, so two contract modules naming
- * each other's types are not a cycle in any sense that can break initialization
- * order. A mixed statement still counts: one value specifier keeps the edge.
+ * A lazy import crosses a layer just as a static one does, but cannot by itself
+ * close a static initialization cycle. With verbatimModuleSyntax a top-level
+ * type-only declaration disappears, while an empty import still runs the module.
  */
-function runtimeAliasTargets(file, source) {
-  const targets = []
-  const code = uncommented(file, source)
-  for (const match of code.matchAll(/from\s+['"]@\/([^'"]+)['"]/g)) {
-    const before = code.slice(0, match.index)
-    const keyword = Math.max(before.lastIndexOf('import'), before.lastIndexOf('export'))
-    if (keyword === -1) continue
-    if (/^(?:import|export)\s+type\b/.test(before.slice(keyword))) continue
-    targets.push(match[1])
+function moduleEdge(node) {
+  if (ts.isImportDeclaration(node))
+    return { specifier: node.moduleSpecifier, runtime: !node.importClause?.isTypeOnly }
+  if (ts.isExportDeclaration(node))
+    return { specifier: node.moduleSpecifier, runtime: !node.isTypeOnly }
+  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument))
+    return { specifier: node.argument.literal, runtime: false }
+  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)
+    return { specifier: node.arguments[0], runtime: false }
+  return null
+}
+
+// The direction and cycle scans receive the same source records. Retain the
+// small edge lists for that lifetime, not a second copy of the syntax trees.
+const importsBySource = new WeakMap()
+
+function importsOf(entry) {
+  const { file, source } = entry
+  const cached = importsBySource.get(entry)
+  if (cached?.source === source && cached.file === file) return cached.edges
+  const edges = []
+  function add(specifier, runtime) {
+    const target = localTarget(file, specifier)
+    if (target !== null) edges.push({ target, runtime, relative: specifier.startsWith('.') })
   }
-  return targets
+  function visit(node) {
+    const edge = moduleEdge(node)
+    if (edge?.specifier && ts.isStringLiteralLike(edge.specifier))
+      add(edge.specifier.text, edge.runtime)
+    ts.forEachChild(node, visit)
+  }
+  for (const script of scriptBlocks(file, source)) {
+    if (script.src) add(script.src, true)
+    visit(
+      ts.createSourceFile(file, script.content, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS),
+    )
+  }
+  importsBySource.set(entry, { file, source, edges })
+  return edges
 }
 
 /**
@@ -113,11 +159,12 @@ function cycleKey(cycle) {
 export function scanImportCycles(sources) {
   const known = new Set(sources.map((entry) => entry.file))
   const imports = new Map(
-    sources.map(({ file, source }) => [
-      file,
-      runtimeAliasTargets(file, source)
-        .map((specifier) => resolveAliasTarget(specifier, known))
-        .filter((target) => target !== null && target !== file),
+    sources.map((entry) => [
+      entry.file,
+      importsOf(entry)
+        .filter((edge) => edge.runtime)
+        .map((edge) => resolveAliasTarget(edge.target, known))
+        .filter((target) => target !== null && target !== entry.file),
     ]),
   )
   const violations = []
