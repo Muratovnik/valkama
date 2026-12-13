@@ -81,6 +81,7 @@ from typing import Any
 from .. import git_worktrees
 from ..hooks import commit_records, notify
 from ..projects import project_registry
+from ..sqlite_snapshot import read_snapshot
 from . import (
     calls,
     held,
@@ -697,7 +698,7 @@ def _files(conn: sqlite3.Connection) -> list[tuple[int, str, str]]:
     store_path = next((str(row[2]) for row in databases if row[1] == "main" and row[2]), None)
     if store_path is None:
         return []
-    return commit_records.every(commit_records.record_directories(store_path, notify.loads))
+    return commit_records.every(commit_records.record_directories(store_path))
 
 
 def sweep_pending(conn: sqlite3.Connection) -> bool:
@@ -1190,18 +1191,19 @@ def unattached(
     )
     scope = f"{_ON_NO_CARD} AND (:since IS NULL OR {_MADE} >= julianday(:since))"
     parameters = {"projects": _projects(projects), "since": after, "limit": limit}
-    counted = f"SELECT COUNT(*) FROM commits c WHERE {scope}"  # noqa: S608 - fixed clauses
-    total = conn.execute(counted, parameters).fetchone()[0]
-    columns = "c.project_id, c.hash, c.subject, c.committed_at, c.session_id, c.agent_id"
-    newest = f"SELECT {columns}, c.client, c.reported_at FROM commits c WHERE {scope}"  # noqa: S608 - fixed clauses
-    # A count alone, as the Volumes read asks for it, lists nothing and reads no rows.
-    rows = (
-        conn.execute(
-            f"{newest} ORDER BY {_MADE} DESC, c.commit_id DESC LIMIT :limit", parameters
-        ).fetchall()
-        if limit
-        else []
-    )
+    with read_snapshot(conn):
+        counted = f"SELECT COUNT(*) FROM commits c WHERE {scope}"  # noqa: S608 - fixed clauses
+        total = conn.execute(counted, parameters).fetchone()[0]
+        columns = "c.project_id, c.hash, c.subject, c.committed_at, c.session_id, c.agent_id"
+        newest = f"SELECT {columns}, c.client, c.reported_at FROM commits c WHERE {scope}"  # noqa: S608 - fixed clauses
+        # A count alone, as the Volumes read asks for it, lists nothing and reads no rows.
+        rows = (
+            conn.execute(
+                f"{newest} ORDER BY {_MADE} DESC, c.commit_id DESC LIMIT :limit", parameters
+            ).fetchall()
+            if limit
+            else []
+        )
     return {
         "total": int(total),
         "items": [

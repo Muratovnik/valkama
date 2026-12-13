@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import cli, store
+from server.hooks import commit_records
 from server.planning import service as planning_service
 from server.projects import project_registry, registry_owner, scopes
 from server.store_identity import metadata as store_metadata
@@ -210,6 +211,57 @@ class RegistryOwnerTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(registry_owner.RegistryOwnerError, "projects upgrade"):
                 call()
+
+    def test_every_reader_refuses_duplicate_registry_keys(self) -> None:
+        raw = registry_owner.render_projection([self.entry])
+        for token in (b'"projects":', b'"project_id":'):
+            with self.subTest(token=token):
+                repeated = raw.replace(token, token + b"null," + token, 1)
+                self.assertNotEqual(raw, repeated)
+                self.target.write_bytes(repeated)
+                self.assertEqual("malformed", project_registry.parse_registry(repeated)["status"])
+                with mock.patch.object(commit_records, "registry_path", return_value=self.target):
+                    self.assertEqual([], commit_records.registry_roots())
+        with self.assertRaisesRegex(registry_owner.RegistryOwnerError, "duplicate key"):
+            registry_owner._decode_snapshot(
+                b'{"inventory":null,"inventory":null,"projection":null}'
+            )
+
+    def test_a_refused_replace_does_not_undo_another_writers_matching_bytes(self) -> None:
+        self.target.write_bytes(b"other")
+        with self.assertRaisesRegex(registry_owner.RegistryOwnerError, "state changed"):
+            registry_owner._replace_all(
+                [(self.inventory, None, b"first"), (self.target, None, b"other")]
+            )
+        self.assertFalse(self.inventory.exists())
+        self.assertEqual(b"other", self.target.read_bytes())
+
+    def test_one_failed_restore_does_not_skip_the_others(self) -> None:
+        backup = registry_owner.rollback_path(self.target)
+        self.inventory.write_bytes(b"before")
+        self.target.write_bytes(b"changed")
+        write = registry_owner.atomic_files.write
+
+        def fail_restore(path: Path, data: bytes) -> None:
+            if data == b"before":
+                raise PermissionError("restore refused")
+            write(path, data)
+
+        with (
+            mock.patch.object(registry_owner.atomic_files, "write", fail_restore),
+            self.assertRaisesRegex(
+                registry_owner.RegistryOwnerError, "state changed.*restore refused"
+            ),
+        ):
+            registry_owner._replace_all(
+                [
+                    (backup, None, b"copy"),
+                    (self.inventory, b"before", b"after"),
+                    (self.target, None, b"project"),
+                ]
+            )
+        self.assertFalse(backup.exists())
+        self.assertEqual(b"changed", self.target.read_bytes())
 
     def test_duplicate_json_keys_are_refused_before_any_write(self) -> None:
         original = b'{"schema_version":4,"projects":[],"projects":[]}'

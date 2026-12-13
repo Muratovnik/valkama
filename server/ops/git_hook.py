@@ -34,7 +34,6 @@ in (`hooks.commit_records`).
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 from collections.abc import Callable, Mapping
@@ -213,7 +212,7 @@ def waiting(store_path: str | None = None) -> dict:
 
     path = store_path if store_path is not None else notify.settings()[0]
     places = [commit_records.store_directory(path)] if path else []
-    places += commit_records.own_fallbacks(commit_records.registry_roots(json.loads))
+    places += commit_records.own_fallbacks(commit_records.registry_roots())
     present = [directory for directory in places if os.path.isdir(directory)]
     rejected = {}
     for directory in present:
