@@ -77,19 +77,21 @@ async function openComposer(page: Page) {
   return dialog
 }
 
-// A phone chooses the view from a menu; a desktop has only the space in one.
+// The first press reaches View directly on a phone and opens the board's scope on a desktop.
 for (const [width, choice, option] of [
   [1280, 'Space', /^MAIN/u],
   [390, 'View', /^List$/u],
 ] as const) {
-  test(`at ${width}px the first press of the page makes a choice and rings nothing`, async ({
-    page,
-  }) => {
+  test(`at ${width}px choosing by pointer from the first press rings nothing`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await installBackend(page)
     await serve(page)
     await page.goto(boardRoute())
     await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
+    if (choice === 'Space') {
+      await page.getByRole('button', { name: 'Space and project' }).click()
+      await expect(page.getByRole('dialog', { name: 'Space and project' })).toBeVisible()
+    }
     await chooseWithPointer(page, page.getByRole('combobox', { name: choice, exact: true }), option)
   })
 }
