@@ -183,6 +183,7 @@ class JournalTests(unittest.TestCase):
                     )
                     + "\n"
                 )
+            stamp = os.stat(directory).st_mtime_ns
             usage = analytics.LocalJournalUsageProvider(
                 codex_roots=[directory],
             ).usage_for_session(session_id, "codex")
@@ -195,9 +196,12 @@ class JournalTests(unittest.TestCase):
                 packed = zstd.compress(handle.read())
             with open(rollout + ".zst", "wb") as handle:
                 handle.write(packed)
+            # A rename or removal can share the timestamp of the last directory scan.
+            os.utime(directory, ns=(stamp, stamp))
             both = analytics.LocalJournalUsageProvider(codex_roots=[directory])
             self.assertEqual(usage["tokens"], both.usage_for_session(session_id, "codex")["tokens"])
             os.remove(rollout)
+            os.utime(directory, ns=(stamp, stamp))
             for path in (None, rollout):
                 with self.subTest(path=path):
                     packed_usage = analytics.LocalJournalUsageProvider(
@@ -205,6 +209,27 @@ class JournalTests(unittest.TestCase):
                     ).usage_for_session(session_id, "codex", path)
                     self.assertTrue(packed_usage["observed"])
                     self.assertEqual(usage["tokens"], packed_usage["tokens"])
+
+    def test_reopened_rollout_rechecks_the_current_session_with_a_cached_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            plain = pathlib.Path(directory) / "rollout-sample.jsonl"
+            self._write_codex_journal(str(plain), "cold-session")
+            packed = plain.with_suffix(".jsonl.zst")
+            packed.write_bytes(zstd.compress(plain.read_bytes()))
+            plain.unlink()
+            stamp = os.stat(directory).st_mtime_ns
+            provider = analytics.LocalJournalUsageProvider(codex_roots=[directory])
+            self.assertTrue(provider.usage_for_session("cold-session", "codex")["observed"])
+
+            self._write_codex_journal(str(plain), "different-session", input_tokens=31)
+            os.utime(directory, ns=(stamp, stamp))
+            for path in (None, str(packed)):
+                with self.subTest(path=path):
+                    self.assertFalse(
+                        provider.usage_for_session("cold-session", "codex", path)["observed"]
+                    )
+                    reopened = provider.usage_for_session("different-session", "codex", path)
+                    self.assertEqual(31, reopened["tokens"]["input_tokens"])
 
     def test_ambiguous_journal_match_stays_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
