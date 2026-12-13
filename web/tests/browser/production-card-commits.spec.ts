@@ -8,6 +8,7 @@ import { installBackend } from './backend.ts'
 import { installDocuments } from './documentBackend.ts'
 import { settled } from './documentBeside.ts'
 import { now, spaceScope, workItemRef } from './planningFixtures.ts'
+import { wheelToItsEnd } from './previewPage.ts'
 import { test } from './test.ts'
 
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
@@ -181,8 +182,27 @@ async function metrics(element: Locator) {
       extra: node.scrollWidth - node.clientWidth,
       tone: getComputedStyle(node).backgroundColor,
       scrolled: node.scrollTop,
+      ring:
+        Number.parseFloat(getComputedStyle(node).outlineWidth) +
+        Number.parseFloat(getComputedStyle(node).outlineOffset),
     }
   })
+}
+
+async function readByWheel(page: Page, patch: Locator, list: Locator) {
+  const beginning = await metrics(patch)
+  const rail = await metrics(list)
+  expect(beginning.extra).toBeLessThanOrEqual(1)
+  await patch.hover()
+  await wheelToItsEnd(page, 600)
+  const middle = await metrics(patch)
+  expect(middle.scrolled).toBeGreaterThan(beginning.scrolled)
+  await wheelToItsEnd(page, -600)
+  const returned = await metrics(patch)
+  const files = await metrics(list)
+  expect(returned.scrolled).toBe(beginning.scrolled)
+  expect(files.scrolled).toBe(rail.scrolled)
+  expect(returned.top).toBe(beginning.top)
 }
 
 const labels = {
@@ -239,9 +259,24 @@ test.describe('reading the patch beside its file list', () => {
         expect(addition.tone).not.toBe(deletion.tone)
         await expect(added.first().getByRole('img', { name: words.added })).toHaveText('+')
         await expect(removed.first().getByRole('img', { name: words.removed })).toHaveText('-')
+        await expect(dialog.getByText('demo', { exact: true })).toHaveCount(1)
+        await expect(dialog.getByRole('heading', { name: revision.subject })).toBeInViewport()
+        const subjects = await dialog
+          .getByText(revision.subject, { exact: true })
+          .evaluateAll(
+            (nodes) => nodes.filter((node) => node.getBoundingClientRect().width > 1).length,
+          )
+        expect(subjects).toBe(1)
+        const content = await dialog.textContent()
+        const hashes = content?.match(/[cf]{8,}/gu)
+        expect(hashes).toEqual(['cccccccccccc', 'ffffffffffff'])
+        await readByWheel(page, patch, list)
+        const action = await metrics(dialog.getByRole('button', { name: words.mark }))
         const code = await metrics(patch)
+        expect(action.bottom).toBeLessThan(code.top)
+        expect(action.left).toBeGreaterThanOrEqual(code.left)
+        expect(action.right).toBeLessThanOrEqual(code.right)
         const surface = await metrics(dialog)
-        expect(code.extra).toBeLessThanOrEqual(1)
         expect(surface.extra).toBeLessThanOrEqual(1)
         await page.keyboard.press('Tab')
         await expect(dialog.getByRole('button', { name: words.mark })).toBeFocused()
@@ -277,6 +312,17 @@ test.describe('reading the patch beside its file list', () => {
         await expect(original).toBeFocused()
         await page.keyboard.press('ArrowDown')
         await expect(other).toBeFocused()
+        await expect(original).toHaveAttribute('aria-expanded', 'true')
+        const focused = await metrics(other)
+        const active = await metrics(original)
+        expect(focused.ring).toBeGreaterThan(0)
+        expect(focused.top - focused.ring).toBeGreaterThan(active.bottom)
+        expect(focused.tone).not.toBe(active.tone)
+        await other.hover()
+        const hover = await metrics(other)
+        await original.hover()
+        const chosen = await metrics(original)
+        expect(chosen.tone).not.toBe(hover.tone)
         await page.keyboard.press('Enter')
         const next = dialog.getByRole('region', { name: longPath })
         await expect(next).toContainText(`old 0 in ${longPath}`)
@@ -284,6 +330,7 @@ test.describe('reading the patch beside its file list', () => {
         await expect(other).toBeInViewport()
         const fresh = await metrics(next)
         expect(fresh.scrolled).toBe(0)
+        await readByWheel(page, next, list)
         await page.keyboard.press('ArrowUp')
         await page.keyboard.press('Enter')
         await expect(original).toHaveAttribute('aria-expanded', 'true')
