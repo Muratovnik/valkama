@@ -3,7 +3,7 @@
  * shell in its place.
  *
  * Before the application's code arrives, `index.html` draws the shell's chrome — the
- * rail with the mark and its first entries, the tabs, the context bar, the empty panel —
+ * rail with the mark and its first entries, the tabs and the empty panel —
  * and the desktop window draws the same chrome from a data URL while it finds the server
  * (`desktop/startup_page.js`). Neither draws a content row: what the workspace will show
  * is the board's to say once it has read it. Each part stands where the shell draws it,
@@ -58,27 +58,6 @@ const PARTS = [
     part: 'tabs',
     skeleton: '.sk-tabs',
     shell: '[data-workspace-tabs]',
-    edges: ['x', 'y', 'w', 'h'],
-  },
-  { part: 'bar', skeleton: '.sk-bar', shell: '.context-bar', edges: ['x', 'y', 'w', 'h'] },
-  { part: 'title', skeleton: '.sk-title', shell: '.module-title', edges: ['x', 'cy'] },
-  {
-    part: 'scope',
-    skeleton: '.sk-scope',
-    shell: '.context-controls',
-    edges: ['x', 'y', 'w', 'h'],
-  },
-  // The space's choice and the menu after it, each where it will stay once the spaces are read.
-  {
-    part: 'choice',
-    skeleton: '.sk-choice',
-    shell: '[data-scope-choice="space"]',
-    edges: ['x', 'y', 'w', 'h'],
-  },
-  {
-    part: 'menu',
-    skeleton: '.sk-menu',
-    shell: '[data-scope-choice="space-menu"]',
     edges: ['x', 'y', 'w', 'h'],
   },
   { part: 'panel', skeleton: '.sk-panel', shell: '.module-stage', edges: ['x', 'y', 'w', 'h'] },
@@ -275,20 +254,34 @@ async function rememberRail(page: Page, rail: number | null) {
   )
 }
 
-/** Whether a frame showed neither the skeleton nor the shell, counted from now on. */
+interface LaunchFrames {
+  bareFrames: number
+  frames: number
+  shiftedPanels: number
+  stop: boolean
+}
+
+/** A frame must keep the workspace immediately below the tabs, even during mount. */
 function watchFrames(page: Page) {
-  return page.evaluate(() => {
-    const record = window as unknown as { bareFrames: number; frames: number; stop: boolean }
+  return page.evaluate((tolerance) => {
+    const record = window as unknown as LaunchFrames
     record.bareFrames = 0
+    record.shiftedPanels = 0
     record.frames = 0
     record.stop = false
     const tick = () => {
       record.frames += 1
       if (!document.querySelector('#app .sk-rail, #app .app-nav-shell')) record.bareFrames += 1
+      const tabs = document.querySelector('#app .sk-tabs, #app [data-workspace-tabs]')
+      const panel = document.querySelector('#app .sk-panel, #app .module-stage')
+      if (tabs?.getClientRects().length && panel) {
+        const gap = panel.getBoundingClientRect().top - tabs.getBoundingClientRect().bottom
+        if (Math.abs(gap - 4) > tolerance) record.shiftedPanels += 1
+      }
       if (!record.stop) requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
-  })
+  }, TOLERANCE)
 }
 
 async function settled(page: Page) {
@@ -347,13 +340,14 @@ for (const size of SIZES) {
       await expect(page.locator('#app .sk')).toHaveCount(0)
       await settled(page)
       const frames = await page.evaluate(() => {
-        const record = window as unknown as { bareFrames: number; frames: number; stop: boolean }
+        const record = window as unknown as LaunchFrames
         record.stop = true
-        return { bare: record.bareFrames, seen: record.frames }
+        return { bare: record.bareFrames, seen: record.frames, shifted: record.shiftedPanels }
       })
       expect(frames.seen).toBeGreaterThan(0)
       expect(frames.bare, 'frames between the skeleton and the shell that showed neither').toBe(0)
 
+      expect(frames.shifted, 'frames with a displaced workspace below the tabs').toBe(0)
       const shell = await measure(page, false)
       expect(mismatches(skeleton, shell, hiddenAt(size.width))).toEqual([])
       const answer = page.locator(commandArea).getByRole('button', {
