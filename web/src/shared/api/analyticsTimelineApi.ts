@@ -111,7 +111,7 @@ export class TimelineSelectionRejected extends Error {
   }
 }
 
-function validateTimelineAnswer(payload: unknown): TimelineRead {
+export function validateTimelineAnswer(payload: unknown): TimelineRead {
   return parseContract(answer, payload, 'analytics.timeline', invalid).timeline
 }
 

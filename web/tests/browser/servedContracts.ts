@@ -18,6 +18,8 @@ import {
   trialSchema as alertTrialSchema,
 } from '@/shared/api/alertsApi.ts'
 import { validateQuotaAnswer, validateUsageAnswer } from '@/shared/api/analyticsApi.ts'
+import { validateTimelineAnswer } from '@/shared/api/analyticsTimelineApi.ts'
+import { validateWaitsAnswer } from '@/shared/api/analyticsWaitsApi.ts'
 import { validateCommentResolved, validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import { parseContract } from '@/shared/api/contract.ts'
 import type { z } from '@/shared/api/contract.ts'
@@ -116,6 +118,8 @@ const GET: Record<string, Check> = {
   '/api/platform/planning': (body) => validatePlatformPlanningPayload(body),
   '/api/analytics/usage': (body) => validateUsageAnswer(body),
   '/api/analytics/quota': (body) => validateQuotaAnswer(body),
+  '/api/analytics/timeline': (body) => validateTimelineAnswer(body),
+  '/api/analytics/waits': (body) => validateWaitsAnswer(body),
   '/api/execution/capabilities': (body) => validateCapabilities(body),
   '/api/execution/history': (body) => validateHistory(body),
   '/api/doctor': (body) => validateDoctorReport(body),

@@ -50,6 +50,10 @@ const answer = strictObject({ interface_version: z.literal('valkama-analytics-ap
 export type WaitReport = z.infer<typeof waits>
 export type WaitExample = z.infer<typeof example>
 
+export function validateWaitsAnswer(payload: unknown): WaitReport {
+  return parseContract(answer, payload, 'analytics.waits', invalid).waits
+}
+
 interface WaitQuery {
   by: WaitGroup
   filters: UsageFilters
@@ -76,5 +80,5 @@ export async function fetchWaits(query: WaitQuery, signal?: AbortSignal): Promis
   appendUsageFilters(parameters, query.filters)
   const { response, payload } = await readJsonResponse(`${path}?${parameters}`, { signal })
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
-  return parseContract(answer, payload, 'analytics.waits', invalid).waits
+  return validateWaitsAnswer(payload)
 }

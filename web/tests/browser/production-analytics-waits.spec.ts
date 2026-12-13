@@ -9,12 +9,10 @@ import { spaceScope, workItemRef } from './planningFixtures.ts'
 import {
   ACTOR,
   MOMENT,
-  RANGE,
-  ranking,
-  REPORT,
+  serveGoalTimeline,
+  serveProjectWaits,
   serveWaits,
   SESSION,
-  TOTALS,
 } from './served/analyticsWaits.ts'
 import { READ_DOWN_GOAL } from './served/cards.ts'
 import { itemAnswer } from './servedAnswers.ts'
@@ -72,63 +70,7 @@ for (const locale of ['en', 'ru'] as const) {
       await serve(page, WORLD)
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       await page.setViewportSize({ width, height: 900 })
-      const goal = '00000000-0000-4000-8000-000000000401'
-      const categories = ['container', 'ready', 'completed', 'cancelled']
-      await page.route('**/api/analytics/timeline?*', (route) => {
-        const query = new URL(route.request().url()).searchParams
-        const ref = query.get('id')
-        if (ref === 'MAIN-404')
-          return route.fulfill({
-            status: 404,
-            json: { error: { code: 'not_found', message: 'Unknown work item' } },
-          })
-        if (ref !== workItemRef.reference || query.get('scope') !== 'goal')
-          return route.fulfill({
-            status: 400,
-            json: {
-              error: {
-                code: 'invalid_request',
-                message: 'the period holds more than 2400 steps of one day',
-              },
-            },
-          })
-        return route.fulfill({
-          json: {
-            ...REPORT,
-            timeline: {
-              ...RANGE,
-              scope: 'goal',
-              tracks: [],
-              coverage: { current: 0, total: 0, unavailable: {} },
-              item_strips: [
-                {
-                  work_item_id: goal,
-                  parent_id: null,
-                  states: categories.map((category, index) => ({
-                    category,
-                    start_at: new Date(MOMENT + index * 3_600_000).toISOString(),
-                    end_at: new Date(MOMENT + (index + 1) * 3_600_000).toISOString(),
-                    unknown_reason: null,
-                  })),
-                  holders: [],
-                  questions: [],
-                  held_idle: [],
-                },
-              ],
-              items: {
-                [goal]: { reference: workItemRef.reference, title: 'Paper mill', own: true },
-              },
-              client_limits: {},
-              seconds_by_state: {},
-              agent_seconds: 0,
-              timeline_agent_seconds: 0,
-              unread_agent_seconds: 0,
-              more_tracks: { count: 0, seconds_by_state: {} },
-              idle_folds: [],
-            },
-          },
-        })
-      })
+      await serveGoalTimeline(page)
       await page.route('**/api/modules/planning/work-item?*', (route) =>
         route.fulfill({ json: itemAnswer(spaceScope, workItemRef, READ_DOWN_GOAL) }),
       )
@@ -185,32 +127,7 @@ for (const locale of ['en', 'ru'] as const) {
       await serve(page)
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       await page.setViewportSize({ width, height: 900 })
-      let failed = false
-      await page.route('**/api/analytics/waits?*', (route) => {
-        const query = new URL(route.request().url()).searchParams
-        const by = query.get('by')
-        const project = query.get('project')
-        if (project === 'second' && !failed) {
-          failed = true
-          return route.fulfill({ status: 503, json: {} })
-        }
-        const measured = project === 'first'
-        const total = measured || !project ? 1 : 0
-        return route.fulfill({
-          json: {
-            ...REPORT,
-            waits: {
-              from: new Date(query.get('from') ?? '').toISOString(),
-              to: new Date(query.get('to') ?? '').toISOString(),
-              scope: 'all',
-              by,
-              coverage: { current: measured ? 1 : 0, total },
-              seconds_by_state: measured ? TOTALS : {},
-              groups: measured && by === 'state' ? ranking(by) : [],
-            },
-          },
-        })
-      })
+      await serveProjectWaits(page)
       const open = (project?: string) =>
         openPanel(
           page,
@@ -250,6 +167,7 @@ for (const width of [1280, 390]) {
   test(`at ${width}px waiting totals and rankings use the scope, and Enter opens the longest example`, async ({
     page,
   }) => {
+    await serve(page, WORLD)
     const { requests, opens, release } = await serveWaits(page)
     await page.setViewportSize({ width, height: 900 })
     await openPanel(

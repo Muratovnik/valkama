@@ -1,16 +1,17 @@
 import type { Page } from '@playwright/test'
 
-import { serve, WORLD } from '../analyticsPage.ts'
+import { workItemRef } from '../planningFixtures.ts'
+import type { DrivenRoutes } from '../servedRoutes.ts'
 
 const AT = '2026-11-11T12:30:04.000Z'
 export const SESSION = '77777777-7777-4777-8777-777777777777'
 export const ACTOR = 'worker-2'
 export const MOMENT = Date.parse(AT)
-export const TOTALS = { model: 64.1, tool: 160.25 }
-export const REPORT = { interface_version: 'valkama-analytics-api' }
-export const RANGE = { from: '2026-11-11T00:00:00.000Z', to: '2026-11-12T00:00:00.000Z' }
+const TOTALS = { model: 64.1, tool: 160.25 }
+const REPORT = { interface_version: 'valkama-analytics-api' }
+const RANGE = { from: '2026-11-11T00:00:00.000Z', to: '2026-11-12T00:00:00.000Z' }
 
-export const ranking = (by: string | null) => [
+const ranking = (by: string | null) => [
   {
     count: 3,
     group: by === 'state' ? 'tool' : 'shell',
@@ -37,7 +38,6 @@ export const ranking = (by: string | null) => [
 export async function serveWaits(page: Page) {
   const requests: URLSearchParams[] = []
   const opens: string[] = []
-  await serve(page, WORLD)
   await page.route('**/api/analytics/uses', (route) => {
     const body = route.request().postDataJSON() as { kind: string }
     opens.push(body.kind)
@@ -142,3 +142,129 @@ export async function serveWaits(page: Page) {
   })
   return { requests, opens, release: () => release?.() }
 }
+
+export async function serveGoalTimeline(page: Page) {
+  const goal = '00000000-0000-4000-8000-000000000401'
+  const categories = ['container', 'ready', 'completed', 'cancelled']
+  await page.route('**/api/analytics/timeline?*', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const ref = query.get('id')
+    if (ref === 'MAIN-404')
+      return route.fulfill({
+        status: 404,
+        json: { error: { code: 'not_found', message: 'Unknown work item' } },
+      })
+    if (ref !== workItemRef.reference || query.get('scope') !== 'goal')
+      return route.fulfill({
+        status: 400,
+        json: {
+          error: {
+            code: 'invalid_request',
+            message: 'the period holds more than 2400 steps of one day',
+          },
+        },
+      })
+    return route.fulfill({
+      json: {
+        ...REPORT,
+        timeline: {
+          ...RANGE,
+          scope: 'goal',
+          tracks: [],
+          coverage: { current: 0, total: 0, unavailable: {} },
+          item_strips: [
+            {
+              work_item_id: goal,
+              parent_id: null,
+              states: categories.map((category, index) => ({
+                category,
+                start_at: new Date(MOMENT + index * 3_600_000).toISOString(),
+                end_at: new Date(MOMENT + (index + 1) * 3_600_000).toISOString(),
+                unknown_reason: null,
+              })),
+              holders: [],
+              questions: [],
+              held_idle: [],
+            },
+          ],
+          items: {
+            [goal]: { reference: workItemRef.reference, title: 'Paper mill', own: true },
+          },
+          client_limits: {},
+          seconds_by_state: {},
+          agent_seconds: 0,
+          timeline_agent_seconds: 0,
+          unread_agent_seconds: 0,
+          more_tracks: { count: 0, seconds_by_state: {} },
+          idle_folds: [],
+        },
+      },
+    })
+  })
+}
+
+export async function serveProjectWaits(page: Page) {
+  let failed = false
+  await page.route('**/api/analytics/waits?*', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const by = query.get('by')
+    const project = query.get('project')
+    if (project === 'second' && !failed) {
+      failed = true
+      return route.fulfill({ status: 503, json: {} })
+    }
+    const measured = project === 'first'
+    const total = measured || !project ? 1 : 0
+    return route.fulfill({
+      json: {
+        ...REPORT,
+        waits: {
+          from: new Date(query.get('from') ?? '').toISOString(),
+          to: new Date(query.get('to') ?? '').toISOString(),
+          scope: 'all',
+          by,
+          coverage: { current: measured ? 1 : 0, total },
+          seconds_by_state: measured ? TOTALS : {},
+          groups: measured && by === 'state' ? ranking(by) : [],
+        },
+      },
+    })
+  })
+}
+
+const period = new URLSearchParams(RANGE).toString()
+const outside = new URLSearchParams({
+  from: '2026-11-09T00:00:00.000Z',
+  to: '2026-11-10T00:00:00.000Z',
+})
+
+/** Exercise the same successful replies as the UI, including time outside the call. */
+export const routes: DrivenRoutes[] = [
+  {
+    name: 'goal with changes of state',
+    install: serveGoalTimeline,
+    reads: [`/api/analytics/timeline?scope=goal&id=${workItemRef.reference}&${period}`],
+  },
+  {
+    name: 'measured work, an empty grouping and a period without a measurement',
+    install: serveProjectWaits,
+    reads: [
+      `/api/analytics/waits?by=state&project=first&${period}`,
+      `/api/analytics/waits?by=hook&project=first&${period}`,
+      `/api/analytics/waits?by=state&${outside}`,
+    ],
+  },
+  {
+    name: 'waits regrouped by tool and the call on its session timeline',
+    install: async (page) => {
+      const table = await serveWaits(page)
+      table.release()
+    },
+    reads: [
+      `/api/analytics/waits?by=state&${period}`,
+      `/api/analytics/waits?by=tool&${period}`,
+      `/api/analytics/timeline?scope=session&id=${SESSION}&${period}`,
+      `/api/analytics/timeline?scope=session&id=${SESSION}&${outside}`,
+    ],
+  },
+]
