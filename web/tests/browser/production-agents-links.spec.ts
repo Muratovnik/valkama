@@ -10,6 +10,7 @@ import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { agentsUsageExample } from '../fixtures/agentsUsageExample.ts'
 import { CARD, narrowUsageRows, openAgents, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
+import { brokenWords } from './brokenWords.ts'
 import { hint } from './hintFramesPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { workItemRef } from './planningFixtures.ts'
@@ -91,6 +92,8 @@ for (const locale of ['ru', 'en'] as const) {
       const task = section.locator(':scope > .mcp-usage-note')
       await expect(task).toContainText(ru ? 'По задаче' : 'This task')
       await expect(task).toContainText('7')
+      const count = /\p{L}+\s+—\s+\d+\./gu
+      expect(await brokenWords(page, '.mcp-usage-note', count)).toEqual([])
       const log = await address(task.getByRole('link'))
       expect(log.by).toBe('mcp_activity')
       expect(log.filters.work_item).toEqual([item.work_item_id])
