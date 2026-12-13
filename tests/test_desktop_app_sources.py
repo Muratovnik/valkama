@@ -220,6 +220,14 @@ class PackedSourcesTests(unittest.TestCase):
         self.assertEqual("unreadable", reading["state"])
         self.assertIn("release", reading["detail"])
 
+    def test_missing_and_external_file_names_are_not_build_inputs(self) -> None:
+        self.machine.install_app(asar(packed_files(SOURCES, SOURCE_MANIFEST)))
+        for name in ("missing.js", "../external.js", "C:/external.js", r"..\external.js"):
+            with self.subTest(name=name):
+                manifest = {**SOURCE_MANIFEST, "build": {"files": ["main.js", name]}}
+                self.machine.write_release(SOURCES, manifest)
+                self.assertEqual("unreadable", self.read()["state"])
+
 
 class WhereTheOwnerSeesItTests(unittest.TestCase):
     """`launcher status` carries the reading for the pinned release, and `doctor` words it."""

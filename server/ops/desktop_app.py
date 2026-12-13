@@ -270,13 +270,31 @@ def _release_files(release: Path) -> dict[str, bytes]:
     patterns = build.get("files") if isinstance(build, dict) else None
     if not isinstance(patterns, list) or not all(isinstance(item, str) for item in patterns):
         raise _UnreadableError("the release's desktop/package.json names no files to pack")
-    sources = sorted(
-        path.relative_to(desktop).as_posix() for path in desktop.rglob("*") if path.is_file()
-    )
+    # The installer also compares a checkout, whose node_modules and build
+    # outputs can dwarf the app. Literal file lists need no tree traversal.
+    sources: list[str] | None = None
     chosen = {"package.json"}
     for pattern in patterns:
         excluded = pattern.startswith("!")
-        matched = {path for path in sources if fnmatch.fnmatchcase(path, pattern.lstrip("!"))}
+        name = pattern.lstrip("!")
+        if any(c in name for c in "*?["):
+            if sources is None:
+                sources = [
+                    path.relative_to(desktop).as_posix()
+                    for path in desktop.rglob("*")
+                    if path.is_file()
+                ]
+            matched = {path for path in sources if fnmatch.fnmatchcase(path, name)}
+        elif (
+            not name
+            or ".." in name.split("/")
+            or name.startswith("/")
+            or "\\" in name
+            or ":" in name
+        ):
+            raise _UnreadableError(f"invalid desktop package path: {name}")
+        else:
+            matched = {name}
         chosen = chosen - matched if excluded else chosen | matched
     return {path: (desktop / path).read_bytes() for path in chosen}
 
@@ -315,11 +333,16 @@ def packed_sources(release: Path | None) -> dict[str, object]:
     app = installed_path()
     if app is None:
         return {"state": "absent"}
-    reading: dict[str, object] = {"app": app}
     if release is None:
-        return {**reading, "state": "no-release", "fix": "Run `valkama launcher install`."}
-    reading["release"] = str(release)
-    archive = Path(app).parent.joinpath(*_ARCHIVE)
+        return {"app": app, "state": "no-release", "fix": "Run `valkama launcher install`."}
+    return compare_sources(release, Path(app))
+
+
+def compare_sources(release: Path, app: Path) -> dict[str, object]:
+    """Compare the archive beside a staged or installed executable with one source tree."""
+
+    reading: dict[str, object] = {"app": str(app), "release": str(release)}
+    archive = app.parent.joinpath(*_ARCHIVE)
     try:
         packed = _archive_files(archive)
     except (OSError, ValueError) as error:
@@ -352,6 +375,7 @@ __all__ = [
     "QUESTIONS",
     "REINSTALL",
     "REVEAL_QUESTION",
+    "compare_sources",
     "installed_path",
     "open_card",
     "opened_page",

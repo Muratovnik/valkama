@@ -9,8 +9,8 @@ installed or, worse, aiming a recursive delete at the wrong directory.
 So two things are held here. Every current name is read from
 `desktop/package.json` rather than written down a second time, which is the same
 ratchet `test_tray_contract.py` puts on the tray's install path. And the only
-recursive delete in the file sits inside the one function that first proves the
-directory is this product's own.
+manual directory cleanup after NSIS is non-recursive and follows proof that
+the directory is this product's own. NSIS itself may remove the entire tree.
 """
 
 from __future__ import annotations
@@ -18,7 +18,15 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
+import uuid
+from pathlib import Path
+
+from tests.test_desktop_app_sources import asar, packed_files
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "windows", "install-desktop.ps1")
@@ -90,25 +98,18 @@ class FormerNameTests(unittest.TestCase):
 
 
 class FencedDeleteTests(unittest.TestCase):
-    """A recursive delete may only run behind the ownership proof."""
+    """Even a registered copy does not own all remaining files."""
 
-    def test_the_only_recursive_delete_is_inside_the_guarded_function(self) -> None:
-        lines = script_source().splitlines()
-        owner = None
-        offenders = []
-        for number, line in enumerate(lines, start=1):
-            if line.startswith("function "):
-                owner = line.split()[1].split("(")[0]
-            if "Remove-Item" in line and "-Recurse" in line and owner != "Remove-Residue":
-                offenders.append(f"{number}: {line.strip()}")
-        self.assertEqual([], offenders, "a recursive delete escaped Remove-Residue")
+    def test_manual_cleanup_never_deletes_recursively(self) -> None:
+        self.assertNotRegex(script_source(), r"(?i)Remove-Item.*-Recurse")
+        self.assertNotRegex(script_source(), r"(?i)Directory\]::Delete\(.*\$true")
 
     def test_the_guarded_function_proves_ownership_before_deleting(self) -> None:
         source = script_source()
         start = source.index("function Remove-Residue")
         body = source[start : source.index("\nfunction ", start + 1)]
         proof = body.index("Test-OwnDirectory")
-        delete = body.index("Remove-Item")
+        delete = body.index("[IO.Directory]::Delete($directory, $false)")
         self.assertLess(proof, delete, "Remove-Residue deletes before it checks whose it is")
 
     def test_ownership_requires_both_the_parent_and_the_folder_name(self) -> None:
@@ -135,6 +136,268 @@ class RuntimeAuthorityTests(unittest.TestCase):
         self.assertIn("spawn(launcher.python, [launcher.shim, 'serve'", main)
         self.assertRegex(main, r"'launcher',\s*'listener',\s*'stop'")
         self.assertNotIn("path.resolve(__dirname, '..', 'valkama.py')", main)
+
+
+class InstallationTests(unittest.TestCase):
+    """Run the actual script with a disposable profile and doubles for Windows effects."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not shutil.which("pwsh"):
+            raise unittest.SkipTest("PowerShell 7.4 is required")
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.script = self.root / "windows" / "install-desktop.ps1"
+        self.script.parent.mkdir()
+        shutil.copyfile(SCRIPT, self.script)
+        desktop = self.root / "desktop"
+        manifest = desktop_package()
+        build = manifest["build"]
+        build["files"] = ["main.js", "package.json"]
+        self.product = build["productName"]
+        namespace = uuid.UUID("50e065bc-3134-11e6-9bab-38c9862bdaf3")
+        self.guid = str(uuid.uuid5(namespace, build["appId"]))
+        self.current = self.root / "Programs" / manifest["name"]
+        self.old = self.root / "Programs" / "agent-hub-desktop"
+        self.shortcut = (
+            self.root / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Agent Hub.lnk"
+        )
+        self.setup = desktop / "release" / f"{self.product} Setup {manifest['version']}.exe"
+        self.staged = self.setup.parent / "win-unpacked" / "resources" / "app.asar"
+        self.archive = self.current / "resources" / "app.asar"
+        self.executable = self.current / f"{self.product}.exe"
+        self.inputs = [
+            desktop / "package-lock.json",
+            desktop / build["nsis"]["include"],
+            desktop / build["win"]["icon"],
+        ]
+        for path in [*self.inputs, self.staged, self.archive, self.shortcut]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (desktop / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (desktop / "main.js").write_bytes(b"new")
+        self.staged.write_bytes(asar(packed_files({"main.js": b"new"}, manifest)))
+        (self.staged.parents[1] / self.executable.name).write_bytes(b"fresh program")
+        self.archive.write_bytes(asar(packed_files({"main.js": b"old"}, manifest)))
+        self.old.mkdir()
+        for directory, product in ((self.old, "Agent Hub"), (self.current, self.product)):
+            (directory / f"{product}.exe").touch()
+            (directory / f"Uninstall {product}.exe").touch()
+        (desktop / "main.test.js").write_bytes(b"not packed")
+        self.setup.write_bytes(b"installer")
+
+    def newer(self, path: Path) -> None:
+        after = self.setup.stat().st_mtime + 60
+        os.utime(path, (after, after))
+
+    def run_installer(self, scenario: str, *switches: str, error: str | None = None) -> list[str]:
+        effects = self.root / "effects.txt"
+        effects.write_text("")
+        env = {
+            **os.environ,
+            "LOCALAPPDATA": str(self.root),
+            "APPDATA": str(self.root),
+            "INSTALL_TEST_GUID": self.guid,
+            "INSTALL_TEST_SCENARIO": scenario,
+            "PYTHONPATH": ROOT,
+            "PATH": os.pathsep.join((str(Path(sys.executable).parent), os.environ["PATH"])),
+        }
+        result = subprocess.run(
+            [
+                "pwsh",
+                "-NoProfile",
+                "-NoLogo",
+                "-File",
+                os.path.join(ROOT, "tests", "fixtures", "desktop_install.ps1"),
+                str(self.script),
+                scenario,
+                *switches,
+            ],
+            env=env,
+            input=b"N\n",
+            capture_output=True,
+            timeout=25,
+            check=False,
+        )
+        log = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+        self.assertIn("Product: ", log, log)
+        self.assertEqual(error is None, result.returncode == 0, log)
+        if error is not None:
+            self.assertIn(error, log, log)
+            self.assertNotIn("Done.", log, log)
+        elif "Preview" not in switches:
+            self.assertIn("Done.", log, log)
+        return effects.read_text(encoding="utf-8").splitlines()
+
+    def test_registered_product_directory_and_actual_command_are_one_claim(self) -> None:
+        for scenario in ("mismatch", "other-uninstaller", "other-quiet", "other-flags"):
+            with self.subTest(scenario=scenario):
+                self.assertEqual([], self.run_installer(scenario, error="Unverified"))
+                self.assertTrue(self.shortcut.exists())
+                self.assertTrue((self.old / "Agent Hub.exe").exists())
+
+    def test_a_reparse_point_cannot_redirect_the_old_installation(self) -> None:
+        moved = self.old.rename(self.root / "other")
+        try:
+            self.old.symlink_to(moved, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f"directory links unavailable: {error}")
+        self.assertEqual([], self.run_installer("normal", error="Unverified uninstaller"))
+        self.assertTrue((moved / "Agent Hub.exe").is_file())
+
+    def test_a_reused_pid_is_not_stopped_or_followed_by_uninstall(self) -> None:
+        self.assertEqual([], self.run_installer("replacement", error="Process 41 changed"))
+
+    def test_a_renderer_that_exits_with_its_parent_does_not_skip_other_processes(self) -> None:
+        self.assertEqual(
+            ["stop 41", "stop 44", "remove", "install"], self.run_installer("renderer-gone")
+        )
+
+    def test_an_exit_during_the_identity_check_needs_no_stop(self) -> None:
+        self.assertEqual(["remove", "install"], self.run_installer("exit-at-cim"))
+
+    def test_an_absent_process_must_not_still_have_a_cim_entry(self) -> None:
+        self.assertEqual(["stop 41"], self.run_installer("reoccupied", error="Process 43 changed"))
+
+    def test_missing_or_unreadable_identity_does_not_prove_exit(self) -> None:
+        for scenario, error in (
+            ("access-denied", "Denied process lookup"),
+            ("hidden", "Process 41 changed"),
+            ("invalid-handle", "Process 41"),
+        ):
+            with self.subTest(scenario=scenario):
+                self.assertEqual([], self.run_installer(scenario, error=error))
+
+    def test_setup_cannot_overwrite_an_unregistered_directory(self) -> None:
+        self.assertEqual([], self.run_installer("unregistered", error="Unverified destination"))
+        self.assertTrue(self.shortcut.exists())
+
+    def test_only_the_proved_process_and_its_own_shortcut_are_removed(self) -> None:
+        self.newer(self.root / "desktop" / "main.test.js")
+        self.assertEqual(["stop 41", "remove", "install"], self.run_installer("normal"))
+        self.assertFalse(self.shortcut.exists())
+        self.assertEqual(self.staged.read_bytes(), self.archive.read_bytes())
+
+    def test_manual_cleanup_leaves_unknown_files_remaining_after_nsis(self) -> None:
+        self.assertEqual(["stop 41", "remove", "install"], self.run_installer("residue"))
+        self.assertEqual(b"mine", (self.old / "notes").read_bytes())
+
+    def test_nsis_choices_must_match_the_proved_copy_before_any_process_is_stopped(self) -> None:
+        for scenario in (
+            "wrong-old-location",
+            "wrong-new-location",
+            "other-display-name",
+            "wrong-name",
+            "wrong-menu",
+        ):
+            with self.subTest(scenario=scenario):
+                self.assertEqual([], self.run_installer(scenario, error="Unverified"))
+                self.assertTrue(self.shortcut.exists())
+
+    def test_a_fresh_install_checks_both_orphaned_preferences_and_the_user_programs_folder(
+        self,
+    ) -> None:
+        shutil.rmtree(self.current)
+        for scenario in ("orphan", "redirected"):
+            with self.subTest(scenario=scenario):
+                self.assertEqual([], self.run_installer(scenario, error="Unverified"))
+                self.assertTrue((self.old / "Agent Hub.exe").exists())
+
+    def test_the_default_known_folder_is_valid_when_no_location_is_recorded(self) -> None:
+        self.assertEqual(["stop 41", "remove", "install"], self.run_installer("no-preference"))
+
+    def test_a_foreign_start_menu_target_refuses_before_nsis_can_delete_it(self) -> None:
+        current = self.shortcut.with_name(f"{self.product}.lnk")
+        current.touch()
+        for scenario in ("foreign-shortcut", "foreign-current-shortcut"):
+            with self.subTest(scenario=scenario):
+                self.assertEqual([], self.run_installer(scenario, error="Unverified shortcut"))
+                self.assertTrue(self.shortcut.exists())
+                self.assertTrue(current.exists())
+
+    def test_declined_build_and_uninstall_cannot_fall_through_to_setup(self) -> None:
+        for switches, error in (
+            (("Confirm",), "Removal declined"),
+            (("Confirm", "Build"), "Build declined"),
+            (("Preview", "Build"), None),
+        ):
+            with self.subTest(switches=switches):
+                self.assertEqual([], self.run_installer("normal", *switches, error=error))
+                self.assertTrue(self.shortcut.exists())
+
+    def test_setup_can_be_declined_independently(self) -> None:
+        self.assertEqual([], self.run_installer("no-old", "Confirm", error="Setup declined"))
+
+    def test_failed_build_cannot_use_an_old_installer(self) -> None:
+        self.assertEqual(
+            ["build"], self.run_installer("old-build", "Build", error="did not produce")
+        )
+
+    def test_a_fresh_build_is_installed(self) -> None:
+        self.assertEqual(
+            ["build", "stop 41", "remove", "install"], self.run_installer("built", "Build")
+        )
+        self.assertEqual(b"fresh program", self.executable.read_bytes())
+
+    def test_stale_inputs_and_a_stale_staged_archive_block_removal(self) -> None:
+        for path in self.inputs:
+            with self.subTest(path=path):
+                stat = path.stat()
+                self.newer(path)
+                try:
+                    self.assertEqual([], self.run_installer("normal", error="is newer than"))
+                finally:
+                    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        self.staged.write_bytes(self.archive.read_bytes())
+        self.setup.touch()
+        self.assertEqual([], self.run_installer("normal", error="Desktop archive does not match"))
+
+    def test_uninstaller_failure_stops_before_shortcut_and_install(self) -> None:
+        self.assertEqual(
+            ["stop 41", "remove"], self.run_installer("uninstall-failed", error="exit code 7")
+        )
+        self.assertTrue(self.shortcut.exists())
+
+    def test_a_previous_executable_cannot_be_left_behind(self) -> None:
+        self.assertEqual(
+            ["stop 41", "remove"],
+            self.run_installer("old-remains", error="Previous application still present"),
+        )
+
+    def test_timeout_does_not_authorize_an_install(self) -> None:
+        self.assertEqual(
+            ["stop 41", "remove"], self.run_installer("timed-out", error="still running")
+        )
+
+    def test_setup_failure_cannot_pass_on_a_preexisting_executable(self) -> None:
+        self.assertEqual(
+            ["stop 41", "remove", "install"],
+            self.run_installer("install-failed", error="exit code 11"),
+        )
+
+    def test_an_old_registration_fails_even_with_a_new_archive(self) -> None:
+        self.assertEqual(
+            ["stop 41", "remove", "install"],
+            self.run_installer("old-registration", error="executable or registration"),
+        )
+        self.assertEqual(self.staged.read_bytes(), self.archive.read_bytes())
+
+    def test_an_old_executable_fails_even_with_a_new_archive(self) -> None:
+        self.assertEqual(
+            ["stop 41", "remove", "install"],
+            self.run_installer("old-exe", error="executable or registration"),
+        )
+        self.assertEqual(self.staged.read_bytes(), self.archive.read_bytes())
+
+    def test_the_same_version_with_older_installed_bytes_still_fails(self) -> None:
+        self.assertEqual(
+            ["stop 41", "remove", "install"],
+            self.run_installer("old-app", error="Desktop archive does not match"),
+        )
+        self.assertNotEqual(self.staged.read_bytes(), self.archive.read_bytes())
 
 
 if __name__ == "__main__":
