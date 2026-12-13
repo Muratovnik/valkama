@@ -159,13 +159,13 @@ const percent = (part: number) => `${part * 100}%`
       </div>
     </div>
     <ul
-      class="account-list"
+      class="account-list usage-rows"
       :aria-label="t('workItem.usage.accounts')"
     >
       <li
         v-for="row in rows"
         :key="row.key"
-        class="account-row"
+        class="account-row usage-row"
       >
         <span
           aria-hidden="true"
@@ -221,6 +221,8 @@ const percent = (part: number) => `${part * 100}%`
 
 <style scoped src="@/shared/ui/seriesFill.css"></style>
 
+<style scoped src="@/widgets/work-item-inspector/components/usageRows.css"></style>
+
 <style scoped>
 .usage-accounts {
   display: grid;
@@ -264,23 +266,14 @@ const percent = (part: number) => `${part * 100}%`
 }
 
 .account-list {
-  display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
   padding: 0;
   margin: 0;
   color: var(--color-text);
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;
   list-style: none;
-}
-
-.account-row {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-column: 1 / -1;
-  align-items: baseline;
-  min-width: 0;
 }
 
 .account-swatch {

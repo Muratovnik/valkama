@@ -1,0 +1,22 @@
+/* A label and its figures belong together, even after the figures move to a line below it.
+   The rows share their parent's columns so amounts can still be compared down the list. */
+.usage-rows {
+  display: grid;
+  row-gap: var(--space-2);
+}
+
+.usage-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  row-gap: var(--space-1);
+  align-items: baseline;
+  min-width: 0;
+  margin: 0;
+}
+
+@container drawer (width < 560px) {
+  .usage-rows {
+    row-gap: var(--space-heading-content);
+  }
+}

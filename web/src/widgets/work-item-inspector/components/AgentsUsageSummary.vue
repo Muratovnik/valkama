@@ -270,14 +270,14 @@ const breakdownTitle = computed(() =>
       >
         <span class="work-usage-caption">{{ t('workItem.usage.roles') }}</span>
         <ul
-          class="work-usage-grid"
+          class="work-usage-grid usage-rows"
           data-breakdown="roles"
           :aria-label="t('workItem.usage.roles')"
         >
           <li
             v-for="row in who"
             :key="row.key"
-            class="work-usage-row"
+            class="work-usage-row usage-row"
           >
             <span class="work-usage-name">{{ row.name }}</span>
             <UsageFacts
@@ -309,14 +309,14 @@ const breakdownTitle = computed(() =>
       >
         <span class="work-usage-caption">{{ context.caption }}</span>
         <ul
-          class="work-usage-grid work-usage-grid-two"
+          class="work-usage-grid work-usage-grid-two usage-rows"
           data-breakdown="context"
           :aria-label="context.caption"
         >
           <li
             v-for="row in context.rows"
             :key="row.key"
-            class="work-usage-row"
+            class="work-usage-row usage-row"
             :data-source="row.key"
           >
             <span
@@ -389,6 +389,8 @@ const breakdownTitle = computed(() =>
     </VButton>
   </p>
 </template>
+
+<style scoped src="@/widgets/work-item-inspector/components/usageRows.css"></style>
 
 <style scoped>
 /* The summary has several roots. Each is a full row of the surrounding
@@ -482,24 +484,14 @@ const breakdownTitle = computed(() =>
    at the end, where they compare down the list and from one list to the other, and otherwise on
    a line of their own under the name. */
 .work-usage-grid {
-  display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: var(--space-2);
   padding: 0;
   margin: 0;
   color: var(--color-text);
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;
   list-style: none;
-}
-
-.work-usage-row {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-column: 1 / -1;
-  align-items: baseline;
-  min-width: 0;
 }
 
 .work-usage-name {
@@ -516,7 +508,6 @@ const breakdownTitle = computed(() =>
 .context-track {
   grid-column: 1 / -1;
   height: var(--space-1);
-  margin-block-start: var(--space-1);
   background: var(--color-surface-muted);
   overflow: clip;
   border-radius: var(--radius-status);

@@ -1,4 +1,6 @@
 /** A task, two parent sessions and a child run have four distinct destinations. */
+import assert from 'node:assert/strict'
+
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
@@ -8,6 +10,7 @@ import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { agentsUsageExample } from '../fixtures/agentsUsageExample.ts'
 import { CARD, narrowUsageRows, openAgents, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
+import { hint } from './hintFramesPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
 
@@ -128,7 +131,38 @@ for (const locale of ['ru', 'en'] as const) {
         groups.first().getByText(label, { exact: true }).filter({ visible: true }).first(),
       ).toBeVisible()
       await expectNoSilentClipping(page, 'groups with a measured run and activity links')
-      await groups.first().scrollIntoViewIfNeeded()
+      const first = groups.first()
+      await first.evaluate((group) => group.scrollIntoView({ block: 'center' }))
+      const trigger = first.locator('.agent-group-id')
+      await trigger.hover()
+      await expect(hint(page)).toContainText(sessions[0].session_id)
+      const cover = await hint(page).boundingBox()
+      const totals = await first.locator('.session-usage').boundingBox()
+      assert.ok(cover && totals, 'Expected the hint and session figures')
+      expect
+        .soft(
+          cover.y + cover.height <= totals.y ||
+            cover.x + cover.width <= totals.x ||
+            cover.x >= totals.x + totals.width,
+          'the session action leaves the figures readable',
+        )
+        .toBe(true)
+      await page.screenshot(shot(info, `agent-hint-${locale}-${width}.png`))
+      await page.mouse.move(0, 0)
+      await expect(hint(page)).toBeHidden()
+      const spacing = await first.locator('.session-usage-row').evaluateAll((rows) => {
+        const [whole, background] = rows
+        const label = whole?.querySelector('.session-usage-label')
+        const value = whole?.querySelector('[data-fact]')
+        if (!whole || !background || !label || !value) throw new Error('Missing usage rows')
+        return {
+          between: background.getBoundingClientRect().top - whole.getBoundingClientRect().bottom,
+          inside: value.getBoundingClientRect().top - label.getBoundingClientRect().bottom,
+        }
+      })
+      expect.soft(spacing.between).toBeGreaterThanOrEqual(width === 390 ? 12 : 8)
+      expect.soft(width !== 390 || spacing.inside >= 4).toBe(true)
+      expect.soft(spacing.inside).toBeLessThan(spacing.between)
       await page.screenshot(shot(info, `agent-links-${locale}-${width}.png`))
       for (const [index, session] of sessions.entries()) {
         await read(

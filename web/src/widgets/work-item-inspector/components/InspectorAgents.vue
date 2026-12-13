@@ -173,6 +173,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
       v-for="group in groups"
       :key="group.session"
       class="agent-group"
+      data-hint-list="rows"
     >
       <div
         v-if="group.session"
@@ -503,9 +504,11 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
   overflow-wrap: anywhere;
 }
 
-.agent-times {
+.agent-times,
+.agent-source {
   display: flex;
   flex-wrap: wrap;
+  row-gap: var(--space-1);
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
@@ -513,12 +516,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
 }
 
 .agent-source {
-  display: flex;
-  flex-wrap: wrap;
-  margin: 0;
   color: var(--color-text-tertiary);
-  font: var(--font-detail);
-  overflow: clip;
 }
 
 /* The dot stands in each fact's own padding, in the room its negative margin takes

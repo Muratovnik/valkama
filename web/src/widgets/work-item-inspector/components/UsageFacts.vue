@@ -68,6 +68,7 @@ withDefaults(
 .usage-facts {
   display: flex;
   flex-wrap: wrap;
+  row-gap: var(--space-1);
   min-width: 0;
   font-variant-numeric: tabular-nums;
   overflow: clip;

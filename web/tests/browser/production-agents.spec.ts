@@ -344,9 +344,15 @@ test("a row's line with its agent's id stands as tall as the line of its times",
   const perLine = []
   for (const line of ['.agent-times', '.agent-source']) {
     const node = row.locator(line)
-    const height = await node.evaluate((box) => box.getBoundingClientRect().height)
+    const { height, gap } = await node.evaluate((box) => ({
+      height: box.getBoundingClientRect().height,
+      gap: Number.parseFloat(getComputedStyle(box).rowGap),
+    }))
     const drawn = await drawnLines(node)
-    perLine.push(height / drawn.length)
+    expect(drawn.length).toBeGreaterThan(0)
+    expect(gap).toBeGreaterThanOrEqual(4)
+    // Measure the lines themselves. Only a wrapped row also has a gap between them.
+    perLine.push((height - gap * (drawn.length - 1)) / drawn.length)
   }
   const [times = 0, source = 0] = perLine
   expect(Math.abs(source - times), `${source}px a line against ${times}px`).toBeLessThanOrEqual(0.1)

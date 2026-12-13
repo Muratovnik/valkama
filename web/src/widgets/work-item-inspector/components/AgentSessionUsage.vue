@@ -96,7 +96,7 @@ const busyMark = computed(() => props.waiting || undefined)
 <template>
   <div
     v-if="waiting || failed || rows.length"
-    class="session-usage"
+    class="session-usage usage-rows"
     :class="{ 'is-waiting': waiting && !rows.length }"
     :aria-busy="busyMark"
   >
@@ -121,7 +121,7 @@ const busyMark = computed(() => props.waiting || undefined)
     <p
       v-for="row in rows"
       :key="row.key"
-      class="session-usage-row"
+      class="session-usage-row usage-row"
     >
       <span class="session-usage-label">{{ row.label }}</span>
       <UsageFacts
@@ -147,13 +147,13 @@ const busyMark = computed(() => props.waiting || undefined)
   />
 </template>
 
+<style scoped src="@/widgets/work-item-inspector/components/usageRows.css"></style>
+
 <style scoped>
 /* The columns are the group's, so its figures stand over its agents' figures. */
 .session-usage {
-  display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: var(--space-1);
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
@@ -192,15 +192,6 @@ const busyMark = computed(() => props.waiting || undefined)
   from {
     opacity: 0.4;
   }
-}
-
-.session-usage-row {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-column: 1 / -1;
-  align-items: baseline;
-  min-width: 0;
-  margin: 0;
 }
 
 .session-usage-label {
