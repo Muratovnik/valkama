@@ -11,6 +11,8 @@ import { boardItem } from '../fixtures/board.ts'
 import { workItemFixture } from '../fixtures/workItem.ts'
 import { count, current, items, list, open, stubHighlights } from '../support/listFind.ts'
 
+const panel = () => document.querySelector('[data-popup-surface][role="tooltip"]')
+
 describe('waiting in a state', () => {
   const oldest = {
     ...workItemFixture('Oldest', 1),
@@ -44,6 +46,24 @@ describe('waiting in a state', () => {
     expect(line.findAll('time')).toHaveLength(1)
     expect(line.text()).toContain('Последнее событие')
     line.unmount()
+  })
+
+  it('opens the exact date only on the card and releases it when the card goes away', async () => {
+    const line = mount(WorkItemTiming, {
+      props: { timing: oldest.timing, standalone: true },
+      global: { plugins: [createAppI18n('en')] },
+    })
+    try {
+      const age = line.get('button')
+      expect(age.text()).toContain('Last activity')
+      await age.trigger('click')
+      expect(panel()?.textContent).toContain('2026')
+      await line.setProps({ standalone: false })
+      expect(panel()).toBeNull()
+      expect(line.find('button').exists()).toBe(false)
+    } finally {
+      line.unmount()
+    }
   })
 
   it('keeps the activity detail when a board tile combines two identical timestamps', async () => {

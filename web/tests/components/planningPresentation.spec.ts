@@ -187,15 +187,14 @@ describe('Planning semantic presentation', () => {
     // the hint waits, since the reference it would repeat is on the line.
     expect(hintOf(waiting)).toBe('Waiting on QA-12')
     expect(tooltipOf(waiting.element)?.kind).toBe('clipped')
-    // The open target names the item and is described by what stops it. Its title is on the
-    // sheet, so its one hint is the title's whole words, shown only while the clamp cuts them,
-    // and assistive technology hears no description that says it again.
+    // The title owns its clipped words so the open target can also show the date on focus.
     const open = wrapper.get('.tile-open')
     const described = open.attributes('aria-describedby') ?? ''
     expect(described.split(' ')).toContain(wrapper.get('.tile-exceptions').attributes('id'))
     expect(open.text()).toContain('QA-340')
-    expect(hintOf(open)).toBe(workItem().title)
-    expect(tooltipOf(open.element)?.kind).toBe('clipped')
+    const title = open.get('.tile-title')
+    expect(hintOf(title)).toBe(workItem().title)
+    expect(tooltipOf(title.element)?.kind).toBe('clipped')
     expect(described.split(' ').some((id) => id.startsWith('tooltip-'))).toBe(false)
   })
 

@@ -163,6 +163,7 @@ const stageWords = computed(() =>
     : '',
 )
 const factsId = `${id}-facts`
+const timingId = `${id}-timing`
 /**
  * The title is the target's name; the priority and the kind, what stops the
  * work and who holds it are read after it, then the stack's hint about moving
@@ -173,6 +174,7 @@ const describedBy = computed(() => {
     leadId.value ?? '',
     props.stage ? stageId : '',
     exceptions.value ? exceptionsId : '',
+    props.item.timing ? timingId : '',
     factRun.value.length ? factsId : '',
     props.hintId ?? '',
   ].filter(Boolean)
@@ -208,11 +210,9 @@ const describedBy = computed(() => {
       class="tile-stage one-line"
       >{{ stageWords }}</span
     >
-    <!-- The open target's whole sheet is its pointer box, so it carries the title's whole
-         words, and the title marks where they rise: on the title alone the pointer never
-         reached them, and over the whole sheet they rose wherever it rested on the tile. -->
+    <!-- A hint on the open target itself would hide the details it describes on focus.
+         Keep the title above its stretched pointer box so the words own the hint. -->
     <button
-      v-tooltip.clipped="props.item.title"
       class="tile-open"
       type="button"
       :tabindex="props.tabStop"
@@ -223,8 +223,8 @@ const describedBy = computed(() => {
       <span class="visually-hidden">{{ `${props.item.reference} ` }}</span>
       <strong
         v-work-item-title="props.item.title"
+        v-tooltip.clipped="props.item.title"
         class="tile-title"
-        data-tooltip-words
       />
     </button>
     <component
@@ -246,8 +246,11 @@ const describedBy = computed(() => {
     />
     <WorkItemTiming
       v-if="item.timing"
+      :id="timingId"
+      class="tile-timing"
       :timing="item.timing"
       compact
+      @click="open"
     />
     <component
       :is="drawMarks(factRun, { surface: 'tile', words })"
@@ -333,7 +336,8 @@ const describedBy = computed(() => {
    the pointer. A press on them, or on the reference between them, opens the
    card all the same. */
 .tile-lead,
-.tile-exceptions {
+.tile-exceptions,
+.tile-timing {
   position: relative;
   z-index: 1;
   cursor: pointer;
@@ -399,6 +403,8 @@ const describedBy = computed(() => {
    in its column. While they cut it, its whole words are laid over them, and the
    card says it whole. */
 .tile-title {
+  position: relative;
+  z-index: 1;
   display: -webkit-box;
   font: var(--font-row-title);
   overflow-wrap: anywhere;
