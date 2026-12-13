@@ -32,7 +32,7 @@ const scopeWords = {
     totals: 'Time by state',
     emptyGroup: 'No waits in this grouping',
     empty: 'No runs in this scope',
-    unmeasured: 'No runs in this scope have been measured yet',
+    unmeasured: 'No runs in this scope have been measured',
     failed: 'Could not load waits',
     request: 'This timeline request was rejected. Check the period and the selected scope.',
     scope: 'This scope could not be opened. Check the ID or reference, or choose another scope.',
@@ -50,7 +50,7 @@ const scopeWords = {
     totals: 'Время по состояниям',
     emptyGroup: 'В этой группировке нет ожиданий',
     empty: 'В выбранном охвате нет прогонов',
-    unmeasured: 'В выбранном охвате пока нет измеренных прогонов',
+    unmeasured: 'В выбранном охвате нет измеренных прогонов',
     failed: 'Не удалось загрузить ожидания',
     request: 'Запрос шкалы отклонён. Проверьте период и выбранный охват.',
     scope:
