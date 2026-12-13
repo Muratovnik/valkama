@@ -95,14 +95,27 @@ def tool_summary(name: object, arguments: object) -> list[dict]:
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         return []
     tool = {"name": name}
-    description = arguments.get("description") if isinstance(arguments, dict) else None
-    if isinstance(description, str) and description.strip():
-        text = " ".join(description.split())
-        tool["description"] = text[:240] + ("…" if len(text) > 240 else "")
+    if description := _description(arguments):
+        tool["description"] = description
     return [tool]
 
 
-def command_text(arguments: object) -> Iterable[str]:
+def _description(arguments: object) -> str:
+    value = arguments.get("description") if isinstance(arguments, dict) else None
+    if not isinstance(value, str):
+        return ""
+    text = _INLINE_MEDIA.sub("[media]", " ".join(value.split()))
+    return text[:240] + ("…" if len(text) > 240 else "")
+
+
+def command_block(row: dict, arguments: object, *, name: object, call_id: object) -> dict:
+    item = block("tool", row, _command_text(arguments), name=name, call_id=call_id)
+    if "name" in item and (description := _description(arguments)):
+        item["description"] = description
+    return item
+
+
+def _command_text(arguments: object) -> Iterable[str]:
     """The command itself, without its environment, tool credentials or other input."""
     if not isinstance(arguments, dict):
         return
