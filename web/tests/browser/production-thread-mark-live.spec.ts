@@ -25,6 +25,9 @@ type Locale = keyof typeof WORDS
 const ASKER = 'codex (session 019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e)'
 const OTHER = 'claude (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
 const AGENT = 'claude agent a7f3c19e0b2d4e50 (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
+// With the labelled actions, this name and session leave room for the date alone.
+// AGENT pushes the date down, where the mark fits beside it again.
+const REVIEWER = 'review-agent (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
 const SHORT = 'codex'
 const LONG_AT = '2026-08-13T09:31:00Z'
 const SHORT_AT = '2026-08-13T09:38:00Z'
@@ -53,6 +56,12 @@ const asked = () => [
   }),
   root(39, 'A short note that asks nothing.', { author: SHORT, at: SHORT_AT }),
   root(51, 'Should the digest wait for the import?', {
+    author: REVIEWER,
+    at: LONG_AT,
+    awaits_reply: true,
+    answered: false,
+  }),
+  root(52, 'Which version is ready for export?', {
     author: AGENT,
     at: LONG_AT,
     awaits_reply: true,
@@ -217,7 +226,14 @@ for (const locale of ['ru', 'en'] as const)
     const opened = await openAsked(page, locale, 1280)
     const before = await placements(page)
     expect(offRule(before), 'before the rename').toEqual([])
-    // The head prints the start of a session, so a long author is one with a long name.
+    expect(before).toHaveLength(MARKED)
+    const shortDate = of(before, 'Does the import')?.dateTop
+    expect(of(before, 'Which version')?.dateTop).toBeGreaterThan(
+      shortDate ?? Number.POSITIVE_INFINITY,
+    )
+    expect(of(before, 'Should the digest')?.dateTop).toBe(shortDate)
+    expect(of(before, 'Which version')?.own).toBe(false)
+    expect(of(before, 'Does the import')?.own).toBe(false)
     expect(
       of(before, 'Should the digest')?.own,
       'the long author keeps the mark off its line',
@@ -226,12 +242,14 @@ for (const locale of ['ru', 'en'] as const)
     const at = (id: number) => comments.find((entry) => entry.id === id)
     // The long author shortened and the short one lengthened: the line keeps its width.
     Object.assign(at(51) ?? {}, { author: SHORT })
-    Object.assign(at(38) ?? {}, { author: AGENT })
+    Object.assign(at(38) ?? {}, { author: REVIEWER })
     await readAgain(page, opened, locale)
     await expect(opened.thread('Should the digest').locator('.meta-who')).toHaveText(SHORT)
     const after = await placements(page)
     expect(offRule(after), 'after the rename').toEqual([])
-    // Renamed short, the author has room for the mark beside the date.
+    expect(after).toHaveLength(MARKED)
+    expect(of(after, 'Does the import')?.own).toBe(true)
+    expect(of(after, 'Which version')?.own).toBe(false)
     expect(of(after, 'Should the digest')?.own, 'the mark beside the date').toBe(false)
     expect(await opened.pageErrors()).toEqual([])
   })
