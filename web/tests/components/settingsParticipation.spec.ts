@@ -44,10 +44,20 @@ describe('the Participation tab', () => {
     expect(ownSwitch(wrapper, 'goal_close').attributes('aria-checked')).toBe('false')
     expect(checked(wrapper, 'launch')).toEqual(['From the space'])
 
+    const shared = wrapper.get('[role="radiogroup"][aria-label="Scope"] [role="radio"]')
+    await shared.trigger('click')
+    await flushPromises()
+    expect(shared.attributes('aria-checked')).toBe('true')
+    const days = () => row(wrapper, 'lease_quiet_days').get('input')
+    await days().setValue('17')
+    expect((days().element as HTMLInputElement).value).toBe('17')
+
     await wrapper.setProps({ space: ATTACHED })
     await flushPromises()
     expect(ownSwitch(wrapper, 'goal_close').attributes('aria-checked')).toBe('true')
     expect(checked(wrapper, 'goal_close')).toEqual(['Person'])
+    expect(row(wrapper, 'lease_quiet_days').find('input').exists()).toBe(false)
+    expect(row(wrapper, 'lease_quiet_days').text()).toContain('silent 3 days')
     expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
     expect(wrapper.get('[role="status"]').text()).toContain('read-only')
 
@@ -55,6 +65,26 @@ describe('the Participation tab', () => {
     await radio(wrapper, 'launch', 'From the space').trigger('click')
     expect(writes).toEqual([])
     expect(launches).toEqual([])
+  })
+
+  it('keeps a late write and its failure with the original store', async () => {
+    const { wrapper, held, writes } = mountTab({}, SPACE, { hold: true })
+    await flushPromises()
+    await ownSwitch(wrapper, 'finding').trigger('click')
+    await flushPromises()
+    expect(writes).toEqual([{ space: SPACE, key: 'finding', value: 'human' }])
+    expect(held).toHaveLength(1)
+
+    await wrapper.setProps({ space: ATTACHED })
+    await flushPromises()
+    held[0]?.release(REFUSED('The first store is busy.'))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('The first store is busy.')
+    expect(checked(wrapper, 'goal_close')).toEqual(['Person'])
+    expect(ownSwitch(wrapper, 'finding').attributes('aria-checked')).toBe('false')
+    await wrapper.setProps({ space: SPACE })
+    await flushPromises()
+    expect(wrapper.text()).toContain('The first store is busy.')
   })
 
   it('says a failed read with no rows, and shows the rows once a retry reads them', async () => {

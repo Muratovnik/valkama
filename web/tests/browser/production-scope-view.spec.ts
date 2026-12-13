@@ -11,7 +11,8 @@ import type { Page } from '@playwright/test'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { dataScopeId, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
+import { participationDouble } from '../support/participationDouble.ts'
+import { dataScopeId, globalScope, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import {
   chooseScope,
@@ -195,16 +196,49 @@ test('a card closed before the move stays closed', async ({ page }) => {
   expect(addressState(page)).toEqual({ view: 'list' })
 })
 
-test('another module’s state is its own: a change of scope hands it nothing', async ({ page }) => {
-  await serveTwoSpaces(page)
-  await page.goto(
-    serializePlatformRoute({
-      module_id: 'settings',
-      scope: spaceScope,
-    }),
-  )
-  await page.getByRole('tab', { name: 'Participation', exact: true }).click()
-  expect(addressState(page)).toEqual({ section: 'participation' })
-  await chooseScope(page, SECOND_TITLE)
-  await expect(page).toHaveURL(secondAddress('settings'))
-})
+for (const { locale, tab, shared, space } of [
+  { locale: 'en', tab: 'Participation', shared: 'Shared values', space: 'Space' },
+  { locale: 'ru', tab: 'Участие', shared: 'Общие значения', space: 'Пространство' },
+]) {
+  for (const width of [390, 1280]) {
+    test(`Participation follows the chosen space in ${locale} at ${width}px`, async ({ page }) => {
+      await page.addInitScript((value) => localStorage.setItem('valkama-locale', value), locale)
+      await page.setViewportSize({ width, height: 844 })
+      await serveTwoSpaces(page)
+      const settings = participationDouble()
+      await page.route(
+        (url) => url.pathname === '/api/planning/participation',
+        (route) => {
+          const key = new URL(route.request().url()).searchParams.get('space_key')
+          return route.fulfill({ json: settings.read(key) })
+        },
+      )
+      await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
+      const participation = page.getByRole('tab', { name: tab, exact: true })
+      await participation.click()
+      const sharedValues = page.getByRole('radio', { name: shared, exact: true })
+      await expect(sharedValues).toBeChecked()
+      await chooseScope(page, spaceRef.space_key)
+      await expect(
+        page.getByRole('radio', { name: `${space} ${spaceRef.space_key}` }),
+      ).toBeChecked()
+      await sharedValues.click()
+      await expect(sharedValues).toBeChecked()
+
+      await chooseScope(page, SECOND_TITLE)
+      await expect(participation).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('radio', { name: `${space} ${SECOND_KEY}` })).toBeChecked()
+      await expect(page.locator('[data-participation-row="launch"]')).toBeVisible()
+      await expect(page).toHaveURL(
+        serializePlatformRoute({
+          module_id: 'settings',
+          scope: {
+            kind: 'space',
+            space_ref: { data_scope_id: dataScopeId, space_key: SECOND_KEY },
+          },
+          state: { section: 'participation' },
+        }),
+      )
+    })
+  }
+}

@@ -6,14 +6,14 @@ import InstallationHealth from '@/pages/settings/components/InstallationHealth.v
 import SettingsGeneral from '@/pages/settings/components/SettingsGeneral.vue'
 import SettingsParticipation from '@/pages/settings/components/SettingsParticipation.vue'
 import { QUOTA_POLL_FIELD } from '@/pages/settings/utils/doctorField.ts'
+import { SETTINGS_SECTIONS, settingsSection } from '@/pages/settings/utils/settingsSections.ts'
+import type { SettingsSection } from '@/pages/settings/utils/settingsSections.ts'
 
 import type { DoctorReport } from '@/shared/api/doctorApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
-
-type SettingsSection = 'general' | 'participation' | 'diagnostics'
 
 const props = defineProps<{
   locale: string
@@ -28,14 +28,9 @@ const emit = defineEmits<{
   state: [state: Record<string, string | number | boolean>, mode?: 'push' | 'replace']
 }>()
 const { t } = useI18n()
-const sectionIds: readonly SettingsSection[] = ['general', 'participation', 'diagnostics']
-const activeSection = computed<SettingsSection>(() =>
-  sectionIds.includes(props.section as SettingsSection)
-    ? (props.section as SettingsSection)
-    : 'general',
-)
+const activeSection = computed(() => settingsSection(props.section) ?? 'general')
 const sectionOptions = computed(() =>
-  sectionIds.map((value) => ({ value, label: t(`settings.section.${value}`) })),
+  SETTINGS_SECTIONS.map((value) => ({ value, label: t(`settings.section.${value}`) })),
 )
 /**
  * The sections are tabs over the page. Diagnostics runs the installation's checks when it is
