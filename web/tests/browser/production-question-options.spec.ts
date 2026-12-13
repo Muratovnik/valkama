@@ -12,6 +12,7 @@ import { expectNoSilentClipping } from './overflow.ts'
 import { answerMark, asked, crowdedField, mixedField, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 const SIZES = [
   [1680, 1050],
@@ -291,8 +292,8 @@ test('the list of everything waiting shows it the same way, and again when reope
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const { drawer } = await openQuestion(page, [asked({ fields: [crowdedField] })])
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await openQuestion(page, [asked({ fields: [crowdedField] })])
+  await cardTabClose(page).click()
   const opener = page.getByRole('button', { name: /^Needs my answer/ })
   await opener.click()
   const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })

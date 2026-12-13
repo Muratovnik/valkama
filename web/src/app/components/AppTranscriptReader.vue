@@ -66,6 +66,7 @@ const fit = (fit: PaneFit | null) => {
   stacked.value = !fit?.fits
   if (!stacked.value) behind.value = false
 }
+const closeLabel = computed(() => t('workspace.close', { label: tab.value?.label }))
 const pinLabel = computed(() =>
   t(tab.value?.pinned ? 'transcript.unpinPane' : 'transcript.pinPane'),
 )
@@ -197,11 +198,10 @@ function swap(event: MouseEvent) {
           />
         </VButton>
         <VButton
-          v-if="tab.link.kind === 'commit'"
-          v-tooltip.name="t('drawer.close')"
+          v-tooltip.name="closeLabel"
           size="compact"
           variant="ghost"
-          :aria-label="t('drawer.close')"
+          :aria-label="closeLabel"
           icon
           @click="close"
         >

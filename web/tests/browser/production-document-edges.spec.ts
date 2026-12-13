@@ -31,7 +31,7 @@ for (const [input, activate] of [
   }) => {
     const { drawer } = await openBesideCard(page)
     await linkIn(drawer, LINK).click()
-    const { pane, body, edge, target, close } = paneOf(page)
+    const { pane, body, edge, target } = paneOf(page)
     await expect(target).toBeFocused()
     await edge.press('ArrowRight')
     await expect(edge).toHaveAttribute('aria-valuenow', '630')
@@ -59,7 +59,7 @@ for (const [input, activate] of [
     await expect(edge).toHaveAttribute('aria-valuenow', '630')
     await expect.poll(() => body.evaluate((node) => node.scrollTop)).toBe(top)
 
-    await close.click()
+    await page.getByRole('button', { name: 'Close docs/plan.md' }).click()
     await expect(page.locator('[data-workspace-link]')).toHaveCount(0)
     await expect(drawer).toBeVisible()
   })
@@ -83,12 +83,11 @@ test('a long path gives up its start, at the narrowest the pane stands', async (
   await path.hover()
   await expect(page.locator('.tooltip-hint .tooltip-words')).toHaveText(LONG_PATH)
   await page.mouse.move(0, 0)
-  // Two rows however long the path: the way out beside the title, the actions under it.
-  const close = await pane.getByRole('button', { name: 'Close the document' }).boundingBox()
+  // Two rows however long the path: the actions stand below it.
+  await expect(pane.getByRole('button', { name: 'Close the document' })).toHaveCount(0)
   const pathBox = await path.boundingBox()
   const refresh = await pane.getByRole('button', { name: 'Refresh' }).boundingBox()
-  expect(close?.y).toBeLessThan((pathBox?.y ?? 0) + (pathBox?.height ?? 0))
-  expect(refresh?.y).toBeGreaterThanOrEqual((close?.y ?? 0) + (close?.height ?? 0))
+  expect(refresh?.y).toBeGreaterThanOrEqual((pathBox?.y ?? 0) + (pathBox?.height ?? 0))
   await shot(page, 'beside-card-threshold-long-path')
 })
 

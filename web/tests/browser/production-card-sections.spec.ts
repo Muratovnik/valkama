@@ -274,7 +274,7 @@ async function focusEndOfHead(drawer: Locator) {
   // first Tab. A blocked card puts it before the priority and labels, not at the end.
   const holder = drawer.locator('.drawer-frame-lead .card-holder-name')
   await expect(holder).toBeAttached()
-  await drawer.locator('.drawer-frame-close').press('Shift+Tab')
+  await drawer.locator('[data-drawer-controls]').getByRole('button').last().press('Shift+Tab')
   await expect(holder).toHaveAttribute('tabindex', '0')
   const last = drawer
     .locator(

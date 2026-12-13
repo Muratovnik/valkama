@@ -92,6 +92,7 @@ import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import TabPanel from '@/shared/ui/TabPanel.vue'
 import TabStrip from '@/shared/ui/TabStrip.vue'
+import { useContentReplaced } from '@/shared/ui/useOverlayFocus.ts'
 
 const props = defineProps<{
   /** True while a related item was opened from inside this drawer. */
@@ -105,6 +106,7 @@ const props = defineProps<{
   writable: boolean
   /** Moves when an agent changed; only the record is read again, not the chain. */
   agentsToken?: number
+  embedded?: boolean
   /** The item's kind as the host's model has it, so its usage can be read with its record. */
   historyEvent?: number
   kind?: string
@@ -203,6 +205,14 @@ const {
   spent,
   state,
 } = useInspectorRecord(props, (failure) => failureText(failure, 'workItem.loadFailed'))
+
+// A tab waiting for its record has no Close to focus. Hand the keys to
+// the first action when it arrives, only if focus still waits on the host.
+const focusReadyCard = useContentReplaced()
+watch(pending, (waiting) => {
+  if (!waiting && props.embedded && frame.value?.$el.parentElement === document.activeElement)
+    focusReadyCard()
+})
 
 // The chain is keyed by the item's own id, which only the loaded record carries,
 // and re-read whenever the inspector itself refreshes: once per open, once per
@@ -407,6 +417,7 @@ defineExpose({ close, openFrom, dirty })
     class="inspector-frame"
     :title="title"
     :action-anchor="facts?.actionCell"
+    :embedded="embedded"
     :close-label="t('drawer.close')"
     :headless="pending"
     :holding="holding"

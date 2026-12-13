@@ -10,6 +10,7 @@ import { watchLoading } from './loadingWatch.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 /**
  * The code the board does not draw downloads when it is needed: the graph,
@@ -326,7 +327,7 @@ test('a card whose code fails to download says so where the card will wait, and 
   expect(card.length).toBeGreaterThan(attempts)
 })
 
-test('a card waiting for its code closes from its bar and with Escape', async ({ page }) => {
+test('a card waiting for its code closes from its tab and with Escape', async ({ page }) => {
   await page.route(CARD_CHUNK, () => {})
   await openBoard(page)
   const drawer = page.locator('.drawer')
@@ -334,7 +335,7 @@ test('a card waiting for its code closes from its bar and with Escape', async ({
 
   await openTile(page)
   await expect(loading).toContainText('Loading')
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await cardTabClose(page).click()
   await expect(drawer).toHaveCount(0)
 
   await openTile(page)

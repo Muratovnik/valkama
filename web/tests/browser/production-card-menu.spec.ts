@@ -1,6 +1,6 @@
 /**
  * «…» in a card's bar, in the built app: the pin lives there, not in the identity line, and
- * the trigger stands with Back and Close on the bar's middle at a desktop's and a phone's
+ * the trigger stands on the bar's middle at a desktop's and a phone's
  * width, in both languages.
  */
 import { expect } from '@playwright/test'
@@ -58,9 +58,7 @@ async function box(locator: Locator) {
 
 for (const locale of ['ru', 'en'] as const)
   for (const width of [1280, 390])
-    test(`the pin is in «…» on the bar, beside Close, at ${width}px in ${locale}`, async ({
-      page,
-    }) => {
+    test(`the pin is in «…» on the bar, at ${width}px in ${locale}`, async ({ page }) => {
       const words = WORDS[locale]
       const { drawer, sent } = await openCard(page, width, locale)
       const bar = drawer.locator('.drawer-frame-bar')
@@ -71,13 +69,12 @@ for (const locale of ['ru', 'en'] as const)
       await expect(drawer.locator('.card-identity button[aria-label*="Work"]')).toHaveCount(0)
       await expect(drawer.locator('.card-identity button[aria-label*="Работ"]')).toHaveCount(0)
 
-      // The trigger stands on the bar's middle, before Close and clear of it and of the identity.
-      const close = await box(bar.getByRole('button', { name: words.close, exact: true }))
+      // The trigger stands on the bar's middle, clear of the identity.
+      await expect(bar.getByRole('button', { name: words.close, exact: true })).toHaveCount(0)
       const sign = await box(trigger)
       const line = await box(bar)
       expect(sign.middle).toBeCloseTo(line.middle, 0)
-      expect(sign.middle).toBeCloseTo(close.middle, 0)
-      expect(sign.right).toBeLessThanOrEqual(close.x)
+      expect(sign.right).toBeLessThanOrEqual(line.right)
       expect(sign.width).toBe(40)
       expect(sign.height).toBe(40)
       const identity = await box(drawer.locator('.card-identity'))

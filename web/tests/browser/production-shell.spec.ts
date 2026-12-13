@@ -238,18 +238,20 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('tab', { name: blockedWorkItem.reference })).toBeVisible()
   })
 
-  test(`More and Close share a row and follow tab order at ${width}px`, async ({ page }) => {
+  test(`More leads to the reference and the tab closes by keyboard at ${width}px`, async ({
+    page,
+  }) => {
     const drawer = await openRelatedCard(page, width)
-    const close = drawer.locator('.drawer-frame-close')
+    const close = page.getByRole('button', { name: `Close ${blockedWorkItem.reference}` })
     const more = drawer.getByRole('button', { name: 'More', exact: true })
     const moreBox = await more.boundingBox()
-    const closeBox = await close.boundingBox()
-    expect(Math.abs(centreY(moreBox) - centreY(closeBox))).toBeLessThan(1)
+    const barBox = await drawer.locator('.drawer-frame-bar').boundingBox()
+    expect(Math.abs(centreY(moreBox) - centreY(barBox))).toBeLessThan(1)
     await expect(drawer.locator('.head-back')).toHaveCount(0)
     await more.focus()
     await page.keyboard.press('Tab')
-    await expect(close).toBeFocused()
-    await page.keyboard.press('Enter')
+    await expect(drawer.locator('.head-reference')).toBeFocused()
+    await close.press('Enter')
     await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   })
 }

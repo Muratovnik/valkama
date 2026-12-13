@@ -8,6 +8,7 @@ import { asRoot } from '../support/threads.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
 import { doneState, now, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 /**
  * Closing an item with no outcome, the one way a person comes to write a report:
@@ -158,7 +159,7 @@ test('an outcome written and stepped back from is not lost without a question', 
   await expect(form).toHaveCount(0)
 
   // Leaving now would lose it, so the way out asks, and it names what would go.
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await cardTabClose(page).click()
   const question = drawer.locator('.drawer-frame-notices')
   await expect(question).toContainText('Unsaved changes will be lost: task outcome')
   await expect(drawer).toBeVisible()
@@ -173,7 +174,7 @@ test('an outcome written and stepped back from is not lost without a question', 
 
   // And answering the question is what lets it go.
   await form.getByRole('button', { name: 'Back to comment', exact: true }).click()
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await cardTabClose(page).click()
   await question.getByRole('button', { name: 'Discard', exact: true }).click()
   await expect(drawer).toHaveCount(0)
 })
@@ -185,7 +186,7 @@ test('an empty outcome stepped back from holds nothing, and asks nothing', async
   await form.getByRole('button', { name: 'Back to comment', exact: true }).click()
   await expect(form).toHaveCount(0)
   await expect(drawer.getByRole('button', { name: 'Back to the unsent outcome' })).toHaveCount(0)
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await cardTabClose(page).click()
   await expect(drawer).toHaveCount(0)
 })
 
@@ -204,7 +205,7 @@ test('an outcome being written outlives a report made the outcome, and is still 
   await expect(form).toHaveCount(0)
   await expectState(drawer, 'Done')
   expect(backend.item.summary_comment_id).toBe(1)
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await cardTabClose(page).click()
   await expect(drawer.locator('.drawer-frame-notices')).toContainText('task outcome')
 })
 

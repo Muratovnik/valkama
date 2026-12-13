@@ -28,6 +28,7 @@ import { drawLined } from './drawnViews.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { globalScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 type Locale = 'en' | 'ru'
 
@@ -371,7 +372,7 @@ test('a task’s panel opens its card over the page, the panel closed under it u
   expect(over).toBe('card')
   await expect.poll(() => uses.filter((kind) => kind === 'task_open')).toHaveLength(1)
 
-  await drawer.locator('.drawer-frame-close').click()
+  await cardTabClose(page).click()
   await expect(drawer).toBeHidden()
   await expect(panel).toBeVisible()
   await expect.poll(() => path(page)).toBe(pageAt(opened))

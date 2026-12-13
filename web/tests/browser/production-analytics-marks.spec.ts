@@ -32,6 +32,7 @@ import { workItem, workItemRef } from './planningFixtures.ts'
 import { expectNoLineOverPlot } from './plotWords.ts'
 import { HELD, HELD_WORLD } from './served/analyticsMarks.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 const path = (page: Page) => page.url().slice(new URL(page.url()).origin.length)
 
@@ -275,7 +276,7 @@ test('a task’s segment opens its panel and from it its card over the page, whi
   expect(planningWorkItemRef(opened.entity)).toEqual(workItemRef)
   await expect.poll(() => uses.filter((kind) => kind === 'task_open')).toHaveLength(1)
 
-  await drawer.locator('.drawer-frame-close').click()
+  await cardTabClose(page).click()
   await expect(drawer).toBeHidden()
   await expect(details).toBeVisible()
   await page.keyboard.press('Escape')
