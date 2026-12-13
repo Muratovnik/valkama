@@ -1,0 +1,10 @@
+.nav-search {
+  --color-control-surface: var(--color-navigation-raised);
+  --color-rule-strong: var(--color-navigation-text-muted);
+  --color-text: var(--color-text-on-dark);
+  --color-text-muted: var(--color-navigation-text-muted);
+  --color-action-primary: var(--color-text-on-dark);
+
+  min-width: 0;
+  color-scheme: dark;
+}

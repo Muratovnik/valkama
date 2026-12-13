@@ -120,55 +120,51 @@ useEventListener(workspace, 'keydown', (event) => {
   if (event.key === 'F6' && !event.defaultPrevented && right.value && overlayTop() === null)
     walkPanes(event)
 })
-watch([() => props.active, right, compact], async ([key, beside], [previous, wasBeside]) => {
-  const focused = document.activeElement
-  const origin = focused?.closest('.workspace-panel')
-  const inside = focused && workspace.value?.contains(focused)
-  await nextTick()
-  if (key !== props.active || overlayTop() !== null) return
-  const panel = workspace.value?.querySelector(`[data-key="${key}"]`)
-  if (
-    (previous !== key || (wasBeside && !beside)) &&
-    panel &&
-    !focused?.closest('[data-workspace-tabs]')
-  ) {
-    const remembered = lastFocus.get(panel)
+// A close may remove the focused button without changing selection. Keep the
+// fallback while the router restores a module after the last reader closes.
+let returnToStrip = false
+watch(
+  [() => props.active, right, compact, () => props.tabs.length],
+  async ([key, beside, , count], [previous, wasBeside, , before]) => {
+    const focused = document.activeElement
+    const origin = focused?.closest('.workspace-panel')
+    const inside = focused && workspace.value?.contains(focused)
+    const inStrip = focused?.closest('[data-workspace-tabs]')
+    if (count < before) returnToStrip = Boolean(inStrip)
+    if (!count) return
+    const fallback = returnToStrip
+    returnToStrip = false
+    await nextTick()
+    if (key !== props.active || overlayTop() !== null) return
+    const panel = workspace.value?.querySelector(`[data-key="${key}"]`)
     if (
-      (origin || focusOnNothing()) &&
-      remembered &&
-      remembered !== panel &&
-      panel.contains(remembered)
+      (previous !== key || (wasBeside && !beside)) &&
+      panel &&
+      (!inStrip || focused?.matches('[data-close-tab]'))
+    ) {
+      const remembered = lastFocus.get(panel)
+      if (
+        (origin || focusOnNothing()) &&
+        remembered &&
+        remembered !== panel &&
+        panel.contains(remembered)
+      )
+        placeFocus(remembered, { preventScroll: true })
+      // A newly mounted card handles its own opening focus, including a lazy
+      // inspector replacing its loading frame. Give it time to do so.
+      if (!fallback && panel.querySelector('[data-workspace-card]')) return
+    }
+    if (
+      ((inside || fallback) && focusOnNothing()) ||
+      (inside && document.activeElement === focused && focused.closest('[inert]'))
     )
-      placeFocus(remembered, { preventScroll: true })
-    // A newly mounted card handles its own opening focus, including a lazy
-    // inspector replacing its loading frame. Give it time to do so.
-    if (panel.querySelector('[data-workspace-card]')) return
-  }
-  if (
-    inside &&
-    (focusOnNothing() || (document.activeElement === focused && focused.closest('[inert]')))
-  )
-    focusSelected()
-})
+      focusSelected()
+  },
+)
 
 function close(key: string) {
   if (closable.value) emit('close', key)
 }
-
-// A background close can remove the focused button without changing selection.
-// Closing the last reader leaves the strip empty until the router restores its module.
-let returnToStrip = false
-watch(
-  () => props.tabs.length,
-  async (count, before) => {
-    if (count < before)
-      returnToStrip = Boolean(document.activeElement?.closest('[data-workspace-tabs]'))
-    if (!returnToStrip || !count) return
-    returnToStrip = false
-    await nextTick()
-    if (focusOnNothing() && overlayTop() === null) focusSelected()
-  },
-)
 
 const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   options.value

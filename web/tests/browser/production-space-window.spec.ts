@@ -48,6 +48,31 @@ async function menuBesideChoice(page: Page) {
   expect(menu.x + menu.width, said).toBeLessThanOrEqual(bar.x + bar.width)
 }
 
+test('the rail edits its own space without switching boards and creates separately', async ({
+  page,
+}) => {
+  const state = world()
+  await installSpaceWindowBackend(page, state)
+  await openPortfolio(page, { width: 1440, height: 900 })
+  await page.locator('[data-nav-space="ATL"]').getByRole('link').click()
+  const selected = page.locator('[data-nav-space="ATL"]').getByRole('link')
+  await expect(selected).toHaveAttribute('aria-current', 'location')
+  const menu = page.getByRole('button', { name: 'Space actions · NW' })
+  await menu.focus()
+  await menu.press('ArrowDown')
+  await expect(page.getByRole('menuitem')).toHaveCount(2)
+  await page.getByRole('menuitem', { name: WORDS.en.configureEntry }).press('Enter')
+  const edit = page.getByRole('dialog', { name: WORDS.en.editTitle('NW') })
+  await expect(edit.getByLabel(WORDS.en.name, { exact: true })).toHaveValue('Northwind')
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await expect(selected).toHaveAttribute('aria-current', 'location')
+  await page.locator('.spaces-heading').getByRole('button', { name: WORDS.en.newSpace }).click()
+  const create = page.getByRole('dialog', { name: WORDS.en.newSpace })
+  await expect(create.getByLabel(WORDS.en.name, { exact: true })).toHaveValue('')
+  expect(state.saves).toEqual([])
+})
+
 test('requires a new key after editing the name, including when its suggestion fails', async ({
   page,
 }) => {
@@ -230,6 +255,12 @@ for (const size of SIZES) {
       const choices = await openBoardScope(page)
       await expect(choices.locator('[data-scope-choice="space"]')).toContainText('ATL')
       await expect(choices.getByRole('button', { name: words.createEntry })).toBeDisabled()
+      await expect(
+        page.locator('[data-nav-space="ATL"]').getByRole('button', { name: /ATL/ }),
+      ).toHaveCount(0)
+      await expect(
+        page.locator('.spaces-heading').getByRole('button', { name: words.newSpace }),
+      ).toHaveCount(0)
       await expect(choices.getByRole('button', { name: words.configureEntry })).toHaveCount(0)
       await expect(choices.getByRole('button', { name: addProject })).toHaveCount(0)
     })

@@ -49,6 +49,20 @@ it('opens a neighbor without replacing the active tab and returns keyboard focus
   expect(document.activeElement).toBe(view.get(selected).element)
 })
 
+it('returns from a closed reader to the control that opened it', async () => {
+  const view = workspace()
+  await nextTick()
+  const source = view.get<HTMLInputElement>('[aria-label="note"]')
+  source.element.focus()
+  await view.setProps({ active: 'board' })
+  const close = view.get<HTMLButtonElement>('[data-close-tab="board"]')
+  close.element.focus()
+  await close.trigger('click')
+  await view.setProps({ active: 'note', tabs: tabs.slice(0, 1) })
+  await nextTick()
+  expect(document.activeElement).toBe(source.element)
+})
+
 it('uses a pane as an F6 landing only while split and never as a return target', async () => {
   const view = workspace()
   const pane = view.get<HTMLElement>('[data-key="board"]')

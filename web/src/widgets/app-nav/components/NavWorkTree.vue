@@ -291,7 +291,7 @@ function escape(event: KeyboardEvent) {
       v-model="words"
       autocomplete="off"
       type="search"
-      class="nav-tree-search"
+      class="nav-search nav-tree-search"
       :label="t('liveWork.search')"
       :placeholder="t('liveWork.search')"
       :short-placeholder="t('liveWork.searchShort')"
@@ -420,6 +420,7 @@ function escape(event: KeyboardEvent) {
   </div>
 </template>
 
+<style scoped src="./navSearch.css"></style>
 <style scoped>
 /* The column the list counts from: the start padding of a space's head and the width of
    the lead its fold stands in. A row indents by one step of 12px from the same start
@@ -436,15 +437,7 @@ function escape(event: KeyboardEvent) {
 }
 
 .nav-tree-search {
-  --color-control-surface: var(--color-navigation-raised);
-  --color-rule-strong: var(--color-navigation-text-muted);
-  --color-text: var(--color-text-on-dark);
-  --color-text-muted: var(--color-navigation-text-muted);
-  --color-action-primary: var(--color-text-on-dark);
-
-  min-width: 0;
   margin: var(--space-1);
-  color-scheme: dark;
 }
 
 .nav-tree-spaces {

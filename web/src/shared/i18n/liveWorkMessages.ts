@@ -24,6 +24,7 @@ export const liveWorkMessages = {
       more: 'Show {count} more',
       less: 'Show less',
       searchSessions: 'Find a conversation',
+      searchSessionsShort: 'Find chat',
       title: 'Work',
       stale: 'Activity unavailable',
       turn: {
@@ -123,6 +124,7 @@ export const liveWorkMessages = {
       more: 'Ещё {count}',
       less: 'Свернуть',
       searchSessions: 'Найти беседу',
+      searchSessionsShort: 'Беседы',
       title: 'Работа',
       stale: 'Нет свежих данных',
       turn: {

@@ -60,6 +60,15 @@ export function useWorkspaceTabs({
   const compact = ref(false)
   const find = (key: string) => entries.value.find((row) => row.key === key)
   const current = computed(() => find(active.value))
+  const activeSession = computed(() =>
+    current.value?.kind === 'conversation' ? current.value.target.session_id : null,
+  )
+  const selectedSpace = computed(() => {
+    const tab = current.value
+    if (tab?.kind !== 'module' && tab?.kind !== 'card') return null
+    const { module_id, scope } = tab.route
+    return module_id === 'planning' && scope.kind === 'space' ? scope.space_ref : null
+  })
   const card = computed(() => cards.get(active.value))
   let serial = 0
 
@@ -293,6 +302,8 @@ export function useWorkspaceTabs({
 
   return {
     active,
+    activeSession,
+    selectedSpace,
     card,
     close,
     compact,

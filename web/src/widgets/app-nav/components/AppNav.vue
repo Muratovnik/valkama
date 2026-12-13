@@ -396,17 +396,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
               :touch="iconsOnly"
               @go="go"
               @open-session="openSession"
-            >
-              <template #space-actions="{ route }">
-                <slot
-                  name="space-actions"
-                  :route="route"
-                />
-              </template>
-              <template #create-space>
-                <slot name="create-space" />
-              </template>
-            </NavSpaces>
+            />
           </section>
         </div>
 

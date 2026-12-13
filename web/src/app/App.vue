@@ -198,6 +198,8 @@ const moduleName = (owner: ModuleManifest) =>
   te(owner.title_key) ? t(owner.title_key) : owner.module_id
 const {
   active,
+  activeSession,
+  selectedSpace,
   card,
   close,
   compact,
@@ -244,10 +246,6 @@ const planningConnection = computed(
     (!compact.value && side.value ? connections.get(ownerKey(side.value)) : null) ??
     null,
 )
-const activeSession = computed(() =>
-  current.value?.kind === 'conversation' ? current.value.target.session_id : null,
-)
-
 const selectedLivePlace = computed(() =>
   current.value?.kind === 'module' || current.value?.kind === 'card' ? liveShown.value : null,
 )
@@ -542,6 +540,7 @@ usePlatformEntryRestore({
       :refreshing="refreshing"
       :pending-request-count="pendingRequestCount"
       :active-session="activeSession"
+      :current-space="selectedSpace"
       :live-shown="selectedLivePlace"
       :live-target="liveTarget"
       @open-session="readSession"
@@ -679,7 +678,6 @@ usePlatformEntryRestore({
                 :target="tab.target"
                 :openings="tab.openings"
                 @link="openLink"
-                @close="close(tab.key)"
               />
               <TranscriptLinkView
                 v-else

@@ -61,7 +61,7 @@ const props = withDefaults(
     icon?: string
     /** A pointer-only trigger outside a drawer keeps the drawer's focus as entries are clicked. */
     keepFocus?: boolean
-    size?: 'default' | 'compact'
+    size?: 'default' | 'compact' | 'inline'
     /** The trigger shows the label as words beside its sign. */
     words?: boolean
   }>(),
@@ -93,7 +93,7 @@ const LAYER = { zIndex: 120 }
 
 /** Without words the trigger is its sign alone, and the label is its hint and its name. */
 const hint = computed(() => (props.words ? undefined : props.label))
-const glyphSize = computed(() => (props.size === 'compact' ? 16 : 20))
+const glyphSize = computed(() => (props.size === 'default' ? 20 : 16))
 
 type Entry<Kind extends MenuEntry['kind']> = Extract<MenuEntry, { kind: Kind }>
 

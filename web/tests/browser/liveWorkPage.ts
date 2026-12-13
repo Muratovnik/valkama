@@ -73,7 +73,6 @@ export async function installLiveStreams(
      * without its first frame for as long as it needs.
      */
     sendOnOpen?: boolean
-    view?: 'spaces' | 'now'
   } = {},
 ): Promise<LiveStreams> {
   await page.addInitScript((sendOnOpen: boolean) => {

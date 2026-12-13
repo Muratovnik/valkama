@@ -29,6 +29,18 @@ function workspace() {
 }
 
 describe('workspace destinations', () => {
+  it('marks the board by its full store and space, then marks only the open conversation', () => {
+    const state = workspace()
+    const first = state.active.value
+    expect(state.selectedSpace.value).toEqual(space_ref)
+    state.openConversation({ session_id: 'one' }, 'Review', 'TEAM')
+    expect(state.activeSession.value).toBe('one')
+    expect(state.selectedSpace.value).toBeNull()
+    state.select(first)
+    expect(state.activeSession.value).toBeNull()
+    expect(state.selectedSpace.value).toEqual(space_ref)
+  })
+
   it('updates the same conversation and distinguishes equal titles from separate spaces', () => {
     const state = workspace()
     const first = { session_id: 'one' }

@@ -12,6 +12,8 @@ import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTr
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { conversations } from '@/widgets/app-nav/utils/conversations.ts'
 
+import { spaceActions, useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
+
 import { planningSpaceRoute } from '@/shared/api/planningTarget.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
@@ -24,6 +26,7 @@ import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
@@ -42,6 +45,9 @@ const emit = defineEmits<{
 const PREVIEW = 5
 const { t } = useI18n()
 const store = useLiveWorkStore()
+const opener = useSpaceWindow()
+const createSpace = computed(() => (opener?.creatable() ? opener.create : null))
+const actionSize = computed(() => (props.touch ? 'default' : 'inline'))
 const spaces = useSpaceNames()
 const prefix = useId()
 const expanded = computed(() => props.touch || props.open.isOpen('spaces'))
@@ -118,6 +124,7 @@ const groups = computed(() => {
 const visible = computed(() =>
   groups.value.flatMap((group) => {
     const { key, label, rows, id } = group
+    const scope = group.route?.scope
     const match = `${key} ${label}`.toLowerCase().includes(query.value)
     const found = match
       ? rows
@@ -130,6 +137,7 @@ const visible = computed(() =>
     return [
       {
         ...group,
+        actions: scope?.kind === 'space' ? spaceActions(opener, scope.space_ref, t) : [],
         rows: (all || query.value ? found : preview).map((row) => ({
           ...row,
           sign: row.status === 'turnComplete' ? ('waiting' as const) : row.status,
@@ -189,7 +197,20 @@ function describe(row: Group['rows'][number]) {
           :size="16"
         />
       </VButton>
-      <slot name="create-space" />
+      <VButton
+        v-if="createSpace"
+        v-tooltip.name="t('spaceWindow.create')"
+        variant="ghost"
+        :size="actionSize"
+        :aria-label="t('spaceWindow.create')"
+        icon
+        @click="createSpace"
+      >
+        <VIcon
+          name="plus"
+          :size="16"
+        />
+      </VButton>
     </div>
     <div
       v-show="expanded"
@@ -200,10 +221,12 @@ function describe(row: Group['rows'][number]) {
     >
       <VTextInput
         v-model="words"
+        class="nav-search"
         type="search"
         autocomplete="off"
         :label="t('liveWork.searchSessions')"
         :placeholder="t('liveWork.searchSessions')"
+        :short-placeholder="t('liveWork.searchSessionsShort')"
         :size="searchSize"
         :spellcheck="false"
         hide-label
@@ -220,7 +243,7 @@ function describe(row: Group['rows'][number]) {
         :key="group.id"
         :data-nav-space="group.key"
       >
-        <header class="space-head">
+        <header class="space-head reveal-row">
           <button
             v-if="group.rows.length"
             class="space-fold"
@@ -250,11 +273,16 @@ function describe(row: Group['rows'][number]) {
             class="space-name one-line"
             >{{ group.label }}</span
           >
-          <slot
-            v-if="group.route"
-            name="space-actions"
-            :route="group.route"
-          />
+          <span
+            v-if="group.actions.length"
+            :class="{ reveal: !touch }"
+          >
+            <VMenu
+              :label="t('spaceWindow.menuNamed', { key: group.key })"
+              :entries="group.actions"
+              :size="actionSize"
+            />
+          </span>
         </header>
         <div
           v-if="group.rows.length"
@@ -303,6 +331,8 @@ function describe(row: Group['rows'][number]) {
   </section>
 </template>
 
+<style scoped src="@/shared/ui/reveal.css"></style>
+<style scoped src="./navSearch.css"></style>
 <style scoped>
 .spaces-panel {
   display: flex;

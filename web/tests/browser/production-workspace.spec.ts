@@ -23,7 +23,7 @@ const filter = (page: Page) => page.getByRole('combobox', { name: 'Filter work' 
 async function start(page: Page, previous = 0) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await serveTwoSpaces(page)
-  const streams = await installLiveStreams(page, { view: 'spaces' })
+  const streams = await installLiveStreams(page)
   await page.route('**/api/session-transcript?*', (route) =>
     route.fulfill({
       json: {
@@ -64,7 +64,7 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   const board = strip(page).getByRole('tab', { name: /MAIN/ })
   const reader = strip(page).getByRole('tab', { name: title })
   const main = page.locator('[data-nav-space="MAIN"]')
-  const fold = main.locator('header').getByRole('button')
+  const fold = main.getByRole('button', { name: /Conversations in/ })
   await expect(conversation).toBeVisible()
   await fold.click()
   await expect(conversation).toBeHidden()
@@ -122,8 +122,12 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   await expect(page.getByRole('button', { name: `Close ${title}` })).toBeInViewport({ ratio: 0.99 })
   await page.screenshot(shot(info, 'phone-conversation.png'))
   await board.click()
-  await expect(scope).toBeHidden()
+  await expect(scope).toBeInViewport()
+  await expect(selectors).toBeHidden()
+  await scope.click()
   await expect(selectors).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(scope).toBeFocused()
   await expect(filter(page)).toHaveValue(workItemRef.reference)
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(edge).toBeVisible()
