@@ -2240,6 +2240,12 @@ MCP tool reads it, for the same reason as above, except through its two context
 dimensions: `read_context_usage` answers the [context read](#what-agent-works-context-held),
 which groups by them, held to 12 000 characters.
 
+For this GET the web client sends `X-Valkama-Cancel-On-Close: 1`. It gives up the
+answer if it closes its sending side of the connection. The server may then skip
+a queued calculation or stop between batches. A client that finishes sending
+and still expects an answer must omit this header. Without it a half-close
+leaves the read intact. An older server may finish the calculation either way.
+
 | Parameter | What it takes |
 | --- | --- |
 | `from`, `to` | required. A date, `2030-03-04`, meaning the start of that day at `utc_offset`, or a time with its own offset, `2030-03-04T09:00:00Z` or `2030-03-04T09:00:00%2B03:00`: in a query string a `+` reads as a space, so it is sent as `%2B`. `to` is not included and must be later than `from`. Both, and with `compare` the period before too, lie between 1970 and the start of 9999 |

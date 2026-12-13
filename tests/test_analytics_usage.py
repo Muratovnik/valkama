@@ -6,6 +6,7 @@ import json
 import sqlite3
 import threading
 import unittest
+from collections.abc import Callable
 from unittest import mock
 
 from server import store
@@ -226,13 +227,15 @@ class ConcurrencyTests(UsageStore):
         work_out = usage._read
         answers: list[dict] = []
 
-        def held_open(conn: sqlite3.Connection, query: usage.UsageQuery) -> dict:
+        def held_open(
+            conn: sqlite3.Connection, query: usage.UsageQuery, checkpoint: Callable[[], None] | None
+        ) -> dict:
             if not first_inside.is_set():
                 first_inside.set()
                 first_may_finish.wait(10)
             else:
                 second_inside.set()
-            return work_out(conn, query)
+            return work_out(conn, query, checkpoint)
 
         def one() -> None:
             conn = store.connect_for_read()

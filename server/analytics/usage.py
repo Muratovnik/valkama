@@ -1245,11 +1245,20 @@ def _unplaced_seats(admitted: frozenset[Value] | None) -> frozenset[Value]:
     )
 
 
-def read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
+def read(
+    conn: sqlite3.Connection,
+    request: UsageQuery,
+    *,
+    checkpoint: Callable[[], None] | None = None,
+) -> dict:
     """What agent work spent in the period, in total, by group and by step, in one pass."""
 
-    with _ONE_AT_A_TIME, request.snapshot(conn):
-        return _read(conn, request)
+    with _ONE_AT_A_TIME:
+        # A report can lose its reader while waiting behind the previous report.
+        if checkpoint is not None:
+            checkpoint()
+        with request.snapshot(conn):
+            return _read(conn, request, checkpoint)
 
 
 @dataclass
@@ -1282,8 +1291,11 @@ def _admitted_stretches(
     filters: Sequence[Callable[[Sequence], bool]],
     seats: frozenset[Value] | None,
     loose_seats: frozenset[Value],
+    checkpoint: Callable[[], None] | None,
 ) -> Iterable[tuple[Sequence, bool]]:
-    for row in rows:
+    for index, row in enumerate(rows):
+        if checkpoint is not None and index % _CONTEXT_BATCH == 0:
+            checkpoint()
         if filters and not all(admits(row) for admits in filters):
             continue
         seat = row[_SEAT] if seats is not None else None
@@ -1375,7 +1387,9 @@ def _group_tally[K](groups: dict[K, Tally], key: K, *, context: bool) -> Tally:
     return tally
 
 
-def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
+def _collect(
+    conn: sqlite3.Connection, request: UsageQuery, checkpoint: Callable[[], None] | None = None
+) -> _Pass:
     bounds, first = _bounds(request)
     needed = {*request.group_by, *request.filters}
     needs_projects = PROJECT in needed or request.space is not None
@@ -1426,7 +1440,7 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     )
     combinations: dict[tuple[Value, ...], set[frozenset[str]]] = {}
     split = request.context_index
-    admitted = _admitted_stretches(rows, filters, seat_admits, loose_seats)
+    admitted = _admitted_stretches(rows, filters, seat_admits, loose_seats, checkpoint)
     shares = _ListingShares()
     main, earlier = _Window(), _Window()
     loose, loose_earlier = _Window(), _Window()
@@ -1562,8 +1576,10 @@ def _listing_lines(listed: Mapping[str | None, Tally]) -> list[dict]:
     ]
 
 
-def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
-    found = _collect(conn, request)
+def _read(
+    conn: sqlite3.Connection, request: UsageQuery, checkpoint: Callable[[], None] | None
+) -> dict:
+    found = _collect(conn, request, checkpoint)
     bounds, first, main, earlier = found.bounds, found.first, found.main, found.earlier
     background = _executor_background(conn, request) if request.group_by == (EXECUTOR,) else None
     if background is not None:

@@ -326,6 +326,29 @@ class ListingTests(SectionStore):
 
 
 class PeriodReadTests(SectionStore):
+    def test_leaving_mid_read_skips_the_next_batch_and_releases_only_our_snapshot(self) -> None:
+        query = usage.query(start=day(0), end=day(1), group_by=["context_source"], listing=True)
+        expected = self.section()
+        for outer in (False, True):
+            with (
+                self.subTest(outer=outer),
+                mock.patch.object(usage, "_CONTEXT_BATCH", 1),
+                mock.patch.object(context_parts, "Stored", wraps=context_parts.Stored) as batches,
+            ):
+                if outer:
+                    self.conn.execute("BEGIN")
+
+                def check() -> None:
+                    if batches.called:
+                        raise InterruptedError("left")
+
+                with self.assertRaisesRegex(InterruptedError, "left"):
+                    usage.read(self.conn, query, checkpoint=check)
+                batches.assert_called_once()
+                self.assertEqual(outer, self.conn.in_transaction)
+                self.conn.rollback()
+            self.assertEqual(expected, self.section())
+
     def test_a_write_between_batches_is_visible_only_to_the_next_read(self) -> None:
         original = context_parts.Stored
 

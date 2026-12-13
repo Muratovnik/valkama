@@ -6,13 +6,14 @@ import datetime as dt
 import http.client
 import json
 import os
+import socket
 import sqlite3
 import threading
 from unittest import mock
 from urllib.parse import urlencode
 
 from server import http_surface, mcp_surface, store, store_lock
-from server.analytics import api
+from server.analytics import api, usage
 from server.projects import project_registry
 from tests.analytics_fixtures import HOUR, UsageStore, day
 from tests.registry_fixtures import registry_bytes, space_entry
@@ -81,6 +82,42 @@ class AnalyticsHttpTests(UsageStore):
             {self.reference, None},
             {row["group"]["work_item"]["reference"] for row in usage["rows"]},
         )
+
+    def test_only_an_opted_in_read_leaves_the_queue_when_its_client_closes(self) -> None:
+        path = self.usage_path(**{"from": day(0), "to": day(1), "group_by": "work_item"})
+        for marker in (None, "0", "1"):
+            headers = self.browser()
+            if marker is not None:
+                headers["X-Valkama-Cancel-On-Close"] = marker
+            with (
+                self.subTest(marker=marker),
+                mock.patch.object(usage, "query", mock.ThreadingMock(wraps=usage.query)) as asked,
+                mock.patch.object(usage, "_collect", wraps=usage._collect) as collected,
+            ):
+                client = http.client.HTTPConnection(self.authority, timeout=5)
+                try:
+                    with usage._ONE_AT_A_TIME:
+                        client.request("GET", path, headers=headers)
+                        asked.wait_until_called(timeout=5)
+                        assert client.sock is not None
+                        client.sock.shutdown(socket.SHUT_WR)
+                    if marker == "1":
+                        with self.assertRaises(http.client.RemoteDisconnected):
+                            client.getresponse()
+                        collected.assert_not_called()
+                    else:
+                        # A one-way shutdown can mean the caller is still reading the answer.
+                        response = client.getresponse()
+                        self.assertEqual(200, response.status)
+                        self.assertEqual(
+                            2 * HOUR, json.loads(response.read())["usage"]["total"]["agent_seconds"]
+                        )
+                        collected.assert_called_once()
+                    collected.reset_mock()
+                    self.assertEqual(200, self.get(path, headers)[0])
+                    collected.assert_called_once()
+                finally:
+                    client.close()
 
     def test_a_real_mcp_edit_is_visible_to_the_browser_before_any_journal_arrives(self) -> None:
         before = dt.datetime.now(dt.UTC).replace(second=0, microsecond=0)

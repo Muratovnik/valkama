@@ -24,6 +24,7 @@ import {
 } from '@/pages/analytics/utils/contextLines.ts'
 import type { ContextFigures, ContextLine } from '@/pages/analytics/utils/contextLines.ts'
 
+import { fetchQuota, fetchUsage } from '@/shared/api/analyticsApi.ts'
 import { fetchContextUsage, validateContextAnswer } from '@/shared/api/analyticsContextApi.ts'
 
 import { requestUrl, withSecurityBootstrap } from './support/request.ts'
@@ -266,6 +267,21 @@ describe('skill listing, loads and activity', () => {
 })
 
 describe('the section’s read', () => {
+  it('lets the server drop both kinds of abandoned usage read without changing quota reads', async () => {
+    const calls = serve({}, 500)
+    const range = { from: '2030-03-04', to: '2030-03-05', utcOffset: 0, filters: {} }
+    const marker = () =>
+      new Headers(calls.mock.calls.at(-1)?.[1]?.headers).get('X-Valkama-Cancel-On-Close')
+    await expect(fetchContextUsage(range)).rejects.toThrow(/HTTP 500/u)
+    expect(marker()).toBe('1')
+    await expect(fetchUsage({ ...range, compare: false, groupBy: ['model'] })).rejects.toThrow(
+      /HTTP 500/u,
+    )
+    expect(marker()).toBe('1')
+    await expect(fetchQuota(0)).rejects.toThrow(/HTTP 500/u)
+    expect(marker()).toBeNull()
+  })
+
   it('asks the period by source with the listing, the page’s filters and its space', async () => {
     const fetchMock = serve(answer)
     await fetchContextUsage({
