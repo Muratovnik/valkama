@@ -107,7 +107,7 @@ const describedBy = computed(() => {
     </component>
     <LineEnd
       v-if="opens"
-      class="request-option-end"
+      class="request-option-end reach-room"
     >
       <VButton
         v-tooltip.name="toggleLabel"
@@ -222,6 +222,12 @@ const describedBy = computed(() => {
 /* The baseline it lends is that of the label's line. */
 .request-option-end {
   font: var(--font-editor);
+
+  /* Let the baseline centre the first line in its own target. A short folded row
+     must not lend the bottom of its disclosure to the next one. */
+  .is-dense > & {
+    min-block-size: var(--reach-target);
+  }
 }
 
 .request-option-toggle {
@@ -240,14 +246,16 @@ const describedBy = computed(() => {
   }
 }
 
-/* A dense row stands a finger's height short of a tap. Where a finger presses, the press reaches
-   over the rows beside it by as much as it lacks, as every icon button does (`VButton`, from
-   `reach.css`); so it does in a sheet as narrow as a phone's. */
+/* A narrow sheet offers the same target even with a mouse on a wide screen. */
 @container overlay (width <= 30rem) {
+  .is-dense .request-option-end {
+    --reach-target: var(--size-control-target);
+  }
+
   .is-dense .request-option-toggle::before {
     content: '';
     position: absolute;
-    inset: calc((var(--size-control-height-compact) - var(--size-control-target)) / 2);
+    inset: calc((var(--size-control-height-compact) - var(--reach-target)) / 2);
   }
 }
 
@@ -274,3 +282,5 @@ const describedBy = computed(() => {
   font: var(--font-editor);
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

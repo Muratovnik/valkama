@@ -134,7 +134,7 @@ function swap(event: MouseEvent) {
     >
       <div
         ref="heading"
-        class="reader-tools"
+        class="reader-tools reach-compact-row"
         role="group"
         tabindex="-1"
         :aria-label="t('transcript.linked')"
@@ -174,6 +174,7 @@ function swap(event: MouseEvent) {
           v-tooltip.name="pinLabel"
           :aria-label="pinLabel"
           :pressed="tab.pinned"
+          reach
           @toggle="tab.pinned = !tab.pinned"
         >
           <VIcon
@@ -238,7 +239,6 @@ function swap(event: MouseEvent) {
 .reader-tools {
   display: flex;
   flex: none;
-  gap: var(--space-1);
   align-items: center;
   min-width: 0;
   padding: 0 var(--space-2) var(--space-2);
@@ -269,3 +269,5 @@ function swap(event: MouseEvent) {
   min-height: 0;
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

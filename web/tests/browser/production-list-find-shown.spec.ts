@@ -12,6 +12,7 @@ import type { Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { openList } from './boardPage.ts'
+import { answersTap } from './commentListBackend.ts'
 import { picture } from './graphPixels.ts'
 import { barOf, expectCurrentIn, listOf, marksOf, yellowIn } from './listFindPage.ts'
 import type { Box, Mark } from './listFindPage.ts'
@@ -86,6 +87,18 @@ async function openShort(
   await expect(bar).toBeVisible()
   return { count: bar.locator('.list-find-now'), field: bar.getByRole('textbox') }
 }
+
+test('previous, next and close have independent targets in a narrow find bar', async ({ page }) => {
+  const { field } = await openShort(page, 'en', 320)
+  await field.fill('a')
+  const buttons = barOf(page).getByRole('button')
+  await expect(buttons).toHaveCount(3)
+  await expect(buttons.first()).toBeEnabled()
+  for (const button of await buttons.all())
+    expect
+      .soft(await answersTap(button), (await button.getAttribute('aria-label')) ?? '')
+      .toBe(true)
+})
 
 // Windows whose list stands each fit beside these rows: a fit stands where its table fits.
 for (const { fit, locale, none, width } of [

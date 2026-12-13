@@ -408,6 +408,12 @@ and only fades the end of a strip that scrolls on past it.
   screen an icon button or a toggle shown as its glyph alone (`VButton`, `ToggleChip`)
   answers a press across the target around what it draws, and its row keeps its height;
   a line of inline icons too close together to reach grows each icon's box instead.
+  Neighbours need room for both targets. Use `reach-compact-row` to space
+  compact icons. Two 36px icons 4px apart otherwise
+  share a 4px strip where a tap intended for History opens Edit. For icons
+  stacked down a list, give the end of each line at least `--reach-target` in
+  height. Check both edges with `answersTap` on neighbouring controls, including
+  a wide touch screen and a narrow window with a mouse.
   Whether a finger presses is asked once, in `reach.css`, and every control takes its
   target from there; `check:ui-system` refuses a window width anywhere else in a query
   list. The rail's own buttons and a card head's 28px copy-link icon
