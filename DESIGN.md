@@ -3503,9 +3503,10 @@ no focus, and neither the pointer nor focus stands in it or after it in the list
 would move from under them. In ordinary choice forms selecting an option
 changes the draft. Send submits it. Accepting a recommendation is an explicit
 choice in one review block or across outstanding choice blocks. It fills
-only what the person has not chosen and sends nothing by itself. Across blocks, «Needs my answer»
-offers «Review recommendations» in the question actions menu when several questions wait in
-the current tab and a recommendation can answer at least one of them. The menu entry opens
+only what the person has not chosen and sends nothing by itself. In «Needs my answer»,
+«Review recommendations» appears in the question actions menu only in list view, when
+several questions wait in the current tab and a recommendation can answer at least one of them.
+Switching to one question at a time hides the group action. The menu entry opens
 in place the list of what would go, a line per block with its task's number, its title and what
 would be chosen in it, says how many blocks it leaves out because their recommendation does not
 answer them, and sends only on «Accept N» at the list's foot. If the proposed answers change
