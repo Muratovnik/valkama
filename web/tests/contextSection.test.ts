@@ -292,8 +292,9 @@ describe('the section’s read', () => {
     const done = Promise.allSettled([context, model])
     await vi.advanceTimersByTimeAsync(16_000)
     await expect(context).resolves.toMatchObject({ rows: expect.any(Array) })
-    await vi.advanceTimersByTimeAsync(8_000)
-    expect((await done).map((read) => read.status)).toEqual(['fulfilled', 'fulfilled'])
+    await vi.advanceTimersByTimeAsync(8000)
+    const results = await done
+    expect(results.map((read) => read.status)).toEqual(['fulfilled', 'fulfilled'])
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
   })
