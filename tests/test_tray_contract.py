@@ -103,6 +103,7 @@ class DecisionTableTests(unittest.TestCase):
         *,
         listener_owner: str | None = None,
         listener_detail: str | None = None,
+        environment: dict[str, str] | None = None,
     ) -> dict:
         argv = [
             self.pwsh,
@@ -123,12 +124,18 @@ class DecisionTableTests(unittest.TestCase):
             argv += ["-ListenerDetail", listener_detail]
         if app_exists:
             argv.append("-AppExists")
-        done = subprocess.run(argv, capture_output=True, check=False)
+        done = subprocess.run(argv, capture_output=True, env=environment, timeout=30, check=False)
         self.assertEqual(0, done.returncode, done.stderr)
         # Captured as bytes and decoded deliberately: PowerShell writes stdout in
         # the console code page, and every string this script produces is ASCII,
         # so a reason that is not must fail here rather than arrive as mojibake.
         return json.loads(done.stdout.decode("utf-8"))
+
+    def test_a_missing_temp_variable_does_not_prevent_a_decision(self) -> None:
+        environment = os.environ.copy()
+        environment.pop("TEMP", None)
+        plan = self.plan(None, app_exists=True, environment=environment)
+        self.assertEqual("open-app", plan["action"])
 
     def test_with_the_app_installed_every_reading_opens_the_app(self) -> None:
         # One owner for the startup decision: the app reads the port itself, at
@@ -460,6 +467,69 @@ Stop-ManagedListener $launcher $owner | ConvertTo-Json -Compress
             launcher_directory=self.no_launcher,
         )
         self.assertEqual({"same": True, "path": "C:/A B/python.exe"}, answer)
+
+    def test_the_manifest_and_launcher_reply_do_not_coerce_types(self) -> None:
+        answer = run_tray_functions(
+            r"""
+$null = New-Item -ItemType Directory -Path $LauncherDirectory
+$command = Join-Path $LauncherDirectory 'valkama.cmd'
+$shim = Join-Path $LauncherDirectory 'valkama-launcher.py'
+$path = Join-Path $LauncherDirectory 'valkama-launcher.json'
+$null = New-Item -ItemType File -Path $command, $shim
+$hash = (Get-FileHash $shim).Hash.ToLowerInvariant()
+$record = @{
+    platform = 'nt'; python = $shim; source_script = $shim
+    files = @{ 'valkama.cmd' = $hash; 'valkama-launcher.py' = $hash }
+}
+$script:queries = 0
+function Invoke-ManagedLauncherJson {
+    $script:queries++
+    return $script:reply
+}
+$script:reply = [pscustomobject]@{
+    directory = $LauncherDirectory; command = $command; shim = $shim; manifest = $path
+    python = $shim; source_script = $shim; state = 'installed'; source_available = $true
+    schema_version = 1
+}
+function Test-LauncherAccepted {
+    try { $null = Get-ManagedLauncher; return $true } catch { return $false }
+}
+$accepted = foreach ($version in $true, '1', 1.0, 1) {
+    $record.schema_version = $version
+    $record | ConvertTo-Json | Set-Content -LiteralPath $path
+    Test-LauncherAccepted
+}
+$arrayFields = foreach ($key in 'python', 'source_script') {
+    $record[$key] = @($shim)
+    $record | ConvertTo-Json | Set-Content -LiteralPath $path
+    Test-LauncherAccepted
+    $record[$key] = $shim
+}
+($record | ConvertTo-Json).Replace('"schema_version"', '"SCHEMA_VERSION"') |
+    Set-Content -LiteralPath $path
+$wrongKey = Test-LauncherAccepted
+$record | ConvertTo-Json | Set-Content -LiteralPath $path
+$initialQueries = $script:queries
+$script:reply.directory = @($LauncherDirectory)
+$badDirectory = Test-LauncherAccepted
+$script:reply.directory = $LauncherDirectory
+$script:reply.schema_version = $true
+$wrongVersion = Test-LauncherAccepted
+$script:reply.schema_version = 1
+$script:reply.source_available = 'false'
+@{ accepted = $accepted; queries = $initialQueries; version = $wrongVersion
+   key = $wrongKey; paths = $arrayFields; directory = $badDirectory; available = (Test-LauncherAccepted) } | ConvertTo-Json -Compress
+""",
+            app_path=self.missing_app,
+            launcher_directory=self.no_launcher,
+        )
+        self.assertEqual([False, False, False, True], answer["accepted"])
+        self.assertEqual([False, False], answer["paths"])
+        self.assertFalse(answer["key"])
+        self.assertFalse(answer["directory"])
+        self.assertEqual(1, answer["queries"])
+        self.assertFalse(answer["version"])
+        self.assertFalse(answer["available"])
 
     def test_a_hung_bootstrap_check_releases_the_click_and_reports_the_timeout(self) -> None:
         directory = Path(self.temporary.name) / "managed launcher"

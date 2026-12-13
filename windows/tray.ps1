@@ -66,7 +66,8 @@ if (-not $PSBoundParameters.ContainsKey('Port') -and
     $env:VALKAMA_PORT -cmatch '\A[0-9]{1,5}\z' -and [int]$env:VALKAMA_PORT -ge 1 -and [int]$env:VALKAMA_PORT -le 65535) {
     $Port = [int]$env:VALKAMA_PORT
 }
-$LogPath = Join-Path $env:TEMP "valkama-tray.log"
+$logDirectory = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
+$LogPath = Join-Path $logDirectory "valkama-tray.log"
 $script:Busy = $false
 $script:LastClickAt = [DateTime]::MinValue
 $script:Notify = $null
@@ -115,11 +116,25 @@ function New-TrayResult([string]$Outcome, [string]$Message, [string]$Steps = "",
     return $result
 }
 
-function Test-SamePath([string]$Left, [string]$Right) {
-    if (-not $Left -or -not $Right) { return $false }
+function Test-SamePath($Left, $Right) {
+    if ($Left -isnot [string] -or $Right -isnot [string] -or -not $Left -or -not $Right) {
+        return $false
+    }
     return [IO.Path]::GetFullPath($Left).Equals(
         [IO.Path]::GetFullPath($Right),
         [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Test-LauncherSchema($Record, [string[]]$Fields) {
+    # JSON names are case-sensitive. PowerShell property access by itself is not.
+    if ($Record -isnot [pscustomobject]) { return $false }
+    foreach ($field in @('schema_version', 'python', 'source_script') + $Fields) {
+        if ($Record.PSObject.Properties.Name -cnotcontains $field) { return $false }
+    }
+    # ConvertFrom-Json returns Int64 for an integer. A loose comparison also
+    # accepts true, "1" and 1.0 as permission to run the launcher.
+    $version = $Record.schema_version
+    return (($version -is [long] -or $version -is [int]) -and $version -eq 1)
 }
 
 function Get-ManagedLauncher {
@@ -133,30 +148,33 @@ function Get-ManagedLauncher {
         throw "the managed launcher is missing at $LauncherDirectory; run 'python valkama.py launcher install' from the current checkout"
     }
     try {
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json -NoEnumerate
     }
     catch {
         throw "the managed launcher manifest is malformed at $manifestPath"
     }
-    if ($manifest.schema_version -ne 1 -or $manifest.platform -ne "nt") {
+    if (-not (Test-LauncherSchema $manifest @('platform', 'files')) -or
+        $manifest.platform -isnot [string] -or $manifest.platform -cne "nt") {
         throw "the managed launcher manifest has an unsupported schema or platform"
     }
     foreach ($path in @($commandPath, $shimPath)) {
         $name = Split-Path $path -Leaf
         $owned = $manifest.files.PSObject.Properties[$name]
-        if ($null -eq $owned -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        if ($null -eq $owned -or $owned.Name -cne $name -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
             throw "managed launcher file is missing: $name"
         }
         $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actual -ne ([string]$owned.Value).ToLowerInvariant()) {
+        if ($owned.Value -isnot [string] -or $actual -ne $owned.Value.ToLowerInvariant()) {
             throw "managed launcher file was modified: $name"
         }
     }
-    if (-not [IO.Path]::IsPathFullyQualified([string]$manifest.python) -or
+    if ($manifest.python -isnot [string] -or
+        -not [IO.Path]::IsPathFullyQualified($manifest.python) -or
         -not (Test-Path -LiteralPath $manifest.python -PathType Leaf)) {
         throw "the Python interpreter recorded by the managed launcher is missing"
     }
-    if (-not [IO.Path]::IsPathFullyQualified([string]$manifest.source_script) -or
+    if ($manifest.source_script -isnot [string] -or
+        -not [IO.Path]::IsPathFullyQualified($manifest.source_script) -or
         -not (Test-Path -LiteralPath $manifest.source_script -PathType Leaf)) {
         throw "the source recorded by the managed launcher is missing; reinstall the launcher from the current checkout"
     }
@@ -169,7 +187,10 @@ function Get-ManagedLauncher {
         (Test-SamePath $status.manifest $manifestPath) -and
         (Test-SamePath $status.python $manifest.python) -and
         (Test-SamePath $status.source_script $manifest.source_script)
-    if ($status.state -ne "installed" -or -not $status.source_available -or -not $pathsMatch) {
+    $fields = @('directory', 'command', 'shim', 'manifest', 'state', 'source_available')
+    if (-not (Test-LauncherSchema $status $fields) -or
+        $status.state -isnot [string] -or $status.state -cne "installed" -or
+        $status.source_available -isnot [bool] -or -not $status.source_available -or -not $pathsMatch) {
         throw "managed launcher status does not match its verified manifest; reinstall it from the current checkout"
     }
     return [pscustomobject]@{
