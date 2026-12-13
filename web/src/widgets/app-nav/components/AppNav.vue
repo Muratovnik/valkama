@@ -335,6 +335,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           >
             <VButton
               :id="liveFoldId"
+              v-tooltip.clipped="t('liveWork.list')"
               class="nav-entry-fold"
               size="compact"
               variant="ghost"
@@ -347,7 +348,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 name="live-work"
                 :size="18"
               />
-              {{ t('liveWork.list') }}
+              <span class="one-line">{{ t('liveWork.list') }}</span>
               <CountBadge
                 v-if="liveStore.count"
                 placement="inline"
