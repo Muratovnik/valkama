@@ -220,6 +220,34 @@ class HookArchiveTests(ArchiveCase):
         spool.write(directory, event, occurred_ns=now, spooled_at=event.occurred_at, reason="busy")
         self.assertEqual(1, ingest.drain(self.conn, directory).inserted)
 
+    def test_a_known_root_filename_is_not_archived_as_a_child_even_on_an_isolated_stop(
+        self,
+    ) -> None:
+        main = self.transcript(f"{SESSION}.jsonl", synthetic(1))
+        self.deliver("subagent-stop", agent_id=AGENT, agent_transcript_path=main)
+        self.assertEqual([], self.rows())
+        self.assertEqual([], transcripts.pending(self.conn))
+
+    def test_an_older_stop_with_only_one_path_keeps_custom_child_files_but_not_the_root(
+        self,
+    ) -> None:
+        # Old stops used a single field for either path. No start survived.
+        main = self.transcript(f"rollout-2026-01-01T10-00-00-{SESSION}.jsonl", synthetic(1))
+        own = self.transcript("custom.jsonl", synthetic(2))
+        child = next(self.uids)
+        for path in (main, own):
+            self.conn.execute(
+                "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,"
+                "client,session_id,agent_id,transcript_path)"
+                " VALUES (?, 'subagent_stop','confirmed','hook','codex',?,?,?)",
+                (next(self.uids), SESSION, child, path),
+            )
+        self.conn.commit()
+        self.assertEqual([own], [row.transcript_path for row in transcripts.pending(self.conn)])
+        swept = self.sweep()
+        self.assertEqual(1, swept.archived, swept.stopped)
+        self.assertEqual([own], [row["transcript_path"] for row in self.rows()])
+
     def test_spooled_codex_stops_copy_only_the_named_child_after_each_end(self) -> None:
         child, nested, sibling = (next(self.uids) for _ in range(3))
         data = synthetic(3, "nested")

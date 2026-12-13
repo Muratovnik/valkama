@@ -292,6 +292,22 @@ def _record_copy(
     )
 
 
+def _agent_path(client: str | None, session: str, agent: str, path: str, *, shared: bool) -> bool:
+    """A client's root filename is never the child's, even when only the stop arrived.
+
+    An old stop stores just one path. An unshared path may be an explicit
+    custom name. When other events also use it, require a positive match.
+    """
+    from .executions import drivers
+
+    if client is None or client not in drivers.CLIENTS:
+        return not shared
+    driver = drivers.driver_for(client)
+    if driver.transcript_filename(path, session_id=session):
+        return False
+    return not shared or driver.transcript_filename(path, session_id=session, agent_id=agent)
+
+
 def archive_event(
     conn: sqlite3.Connection, event: HookEvent, *, store_path: str, deadline: float
 ) -> str:
@@ -311,7 +327,9 @@ def archive_event(
         source, agent_id = event.agent_transcript_path, event.agent_id
     else:
         return "none"
-    if not source:
+    if not source or (
+        agent_id and not _agent_path(event.client, event.session_id, agent_id, source, shared=False)
+    ):
         return "none"
     try:
         copied = copy(
@@ -361,7 +379,7 @@ class Pending:
 _PENDING_SQL = """
 WITH paths AS (
     SELECT session_id, transcript_path,
-           MAX(agent_id IS NULL OR kind IN ('session_start', 'session_end')) AS root
+           MAX(COALESCE(agent_id,'') = '' OR kind IN ('session_start', 'session_end')) AS root
     FROM execution_events
     WHERE session_id IS NOT NULL AND transcript_path IS NOT NULL
       AND kind NOT IN ('subagent_stop', 'transcript_archived', 'transcript_purged')
@@ -396,15 +414,12 @@ ORDER BY 1
 def pending(conn: sqlite3.Connection) -> list[Pending]:
     """Every copy still owed, oldest end first."""
 
-    from .executions import drivers
-
     owed = []
     for event_id, client, session, agent, path, root in conn.execute(_PENDING_SQL):
-        if agent is not None and root is not None:
-            if client not in drivers.CLIENTS or not drivers.driver_for(client).transcript_filename(
-                path, session_id=session, agent_id=agent
-            ):
-                continue
+        if agent is not None and not _agent_path(
+            client, session, agent, path, shared=root is not None
+        ):
+            continue
         owed.append(Pending(event_id, client, session, agent, path))
     return owed
 
