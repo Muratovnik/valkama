@@ -255,7 +255,7 @@ function cases() {
     <button><span data-case="in-button" v-tooltip.clipped="words">{{ words }}</span></button>
     <span data-case="holds-press" v-tooltip.clipped="words"><a href="#a">{{ words }}</a></span>
     <div role="listbox"><div role="option"><span data-case="in-option" v-tooltip.clipped="words">{{ words }}</span></div></div>
-    <table><tr tabindex="-1"><td data-case="in-row" v-tooltip.clipped="words">{{ words }}</td></tr></table>
+    <table><tbody><tr tabindex="-1"><td data-case="in-row" v-tooltip.clipped="words">{{ words }}</td></tr></tbody></table>
     <h2 data-case="own-tabindex" tabindex="-1" v-tooltip.clipped="words">{{ words }}</h2>
     <div aria-hidden="true"><span data-case="hidden" v-tooltip.clipped="words">{{ words }}</span></div>
     <article tabindex="-1"><p data-case="in-landing" v-tooltip.clipped="words">{{ words }}</p></article>

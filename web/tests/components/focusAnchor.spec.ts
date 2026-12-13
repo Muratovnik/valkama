@@ -27,11 +27,11 @@ const anchorOf = (selector: string) => focusAnchorOf(at(selector))?.dataset.case
 function controls() {
   const { wrapper } = host(
     `<div>
-    <table role="treegrid"><tr data-case="row" tabindex="0">
+    <table role="treegrid"><tbody><tr data-case="row" tabindex="0">
       <td data-case="work" tabindex="-1"><span>MAIN-1</span><span data-case="title" v-tooltip.clipped="words">{{ words }}</span></td>
       <td data-case="state" tabindex="-1">Open</td>
       <td data-case="holder-cell" tabindex="-1"><span data-case="holder" v-tooltip.clipped="holder">{{ holder }}</span></td>
-    </tr></table>
+    </tr></tbody></table>
     <button data-case="press"><span data-case="press-title" v-tooltip.clipped="words">{{ words }}</span></button>
     <button data-case="own" v-tooltip.detail="'Goes home'"><span data-case="own-title" v-tooltip.clipped="words">{{ words }}</span></button>
     <div role="row" data-case="holds-press" tabindex="0"><button data-case="inner" v-tooltip.clipped="words">{{ words }}</button></div>
@@ -294,10 +294,10 @@ function detailed() {
     <button data-case="cut-only"><span data-case="cut-title" v-tooltip.clipped="words">{{ words }}</span></button>
     <button data-case="own" v-tooltip.detail="'Goes home'"><span data-case="own-inner" v-tooltip.detail="'Inner'">in</span></button>
     <div role="row" data-case="holds" tabindex="0"><span data-case="row-own" v-tooltip.detail="'Row detail'">r</span><button data-case="inner"><span data-case="inner-detail" v-tooltip.detail="'Inner detail'">i</span></button></div>
-    <table role="treegrid"><tr data-case="row" tabindex="0">
+    <table role="treegrid"><tbody><tr data-case="row" tabindex="0">
       <td data-case="title-cell" tabindex="-1"><span data-case="row-title" v-tooltip.clipped="words">{{ words }}</span><span data-case="spend" v-tooltip.detail="'Nothing spent yet'">—</span></td>
       <td data-case="holder-cell" tabindex="-1"><span data-case="holder" v-tooltip.detail="'Holds it since noon'">h</span></td>
-    </tr></table>
+    </tr></tbody></table>
     <input data-case="field" role="combobox" aria-activedescendant="choice" />
     <div role="listbox"><div role="option" id="choice"><span data-case="choice-title" v-tooltip.clipped="words">{{ words }}</span><span data-case="choice-detail" v-tooltip.detail="'Every label at once'">all</span></div></div>
   </div>`,
