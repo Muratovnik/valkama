@@ -233,8 +233,8 @@ describe('destinations and the separate live queue', () => {
     useLiveWorkStore().disconnect()
     await flushPromises()
     expect(names()).toEqual([
-      expect.stringContaining('00000846, Atlas, Activity unavailable'),
-      expect.stringContaining('00000845, Atlas, Activity unavailable'),
+      expect.stringContaining('Session “00000846, Atlas”: Activity unavailable'),
+      expect.stringContaining('Session “00000845, Atlas”: Activity unavailable'),
     ])
     wrapper.unmount()
   })

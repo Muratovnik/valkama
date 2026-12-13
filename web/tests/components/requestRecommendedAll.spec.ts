@@ -136,7 +136,7 @@ describe('accepting what is recommended in all the blocks', () => {
       'TASK-7 · Second questionRoute: Merge',
     ])
     expect(wrapper.get('.request-recommended-left').text()).toBe(
-      'No matching recommendation for 1 more.',
+      'No matching recommendation for 1\u{A0}more.',
     )
     expect(button(wrapper, 'Accept 2').exists()).toBe(true)
     expect((wrapper.props() as { drafts: unknown }).drafts).toEqual({})

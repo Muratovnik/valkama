@@ -201,11 +201,12 @@ export function rowHidden(words: Words, entry: LiveEntry, now: number, lines: 1 
  * The whole row in a sentence: what it is and where it belongs, then the state with what it
  * means and how long, then the agents on it. It is the row's accessible name.
  */
-export function rowSentence(words: Words, entry: LiveEntry, now: number): string {
-  const state = [stateSentence(words, entry, now), agentsOf(words.t, entry)]
-    .filter(Boolean)
-    .join(', ')
-  return state ? `${subject(words, entry)}: ${state}` : subject(words, entry)
+export function rowSentence(words: Words, entry: LiveEntry, now: number, stale = false): string {
+  const name = subject(words, entry)
+  const state = stale
+    ? words.t('liveWork.stale')
+    : [stateSentence(words, entry, now), agentsOf(words.t, entry)].filter(Boolean).join(', ')
+  return state ? `${name}: ${state}` : name
 }
 
 /** A single fold keeps its place and explains why its rows have been quiet for hours. */

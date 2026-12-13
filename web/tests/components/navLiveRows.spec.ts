@@ -102,6 +102,11 @@ describe('the second line', () => {
   it('keeps destinations on a dropped connection but retires their current activity', async () => {
     const { wrapper, store } = rail(states())
     const session = row(wrapper, 'Compare two exports')
+    const item = row(wrapper, 'MAIN-1')
+    const identity = () =>
+      item.querySelector('a.nav-row-link')?.getAttribute('aria-label')?.split(':')[0]
+    const before = identity()
+    expect(before).toMatch(/^MAIN-1 .+/u)
     const link = session.querySelector('button')
     expect(link?.getAttribute('aria-description')).toBe('Claude Code')
     expect(link?.getAttribute('aria-label')).toContain('working')
@@ -111,10 +116,13 @@ describe('the second line', () => {
     expect(link?.isConnected).toBe(true)
     expect(link?.getAttribute('aria-label')).toContain('Activity unavailable')
     expect(session.querySelector('.session-sign-working')).toBeNull()
+    expect(row(wrapper, 'MAIN-1')).toBe(item)
+    expect(identity()).toBe(before)
     expect(detailOf(row(wrapper, 'MAIN-1'))).toBe('Activity unavailable')
     store.accept(states())
     await flushPromises()
     expect(session.querySelector('.session-sign-working')).not.toBeNull()
+    expect(identity()).toBe(before)
   })
 
   it('says each state in English', () => {

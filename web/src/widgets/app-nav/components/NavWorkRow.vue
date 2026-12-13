@@ -128,11 +128,7 @@ const detail = computed(() => {
   if (props.lines !== 2) return ''
   return stale.value ? t('liveWork.stale') : secondLine(t, props.entry, now.value, turns.value)
 })
-const sentence = computed(() =>
-  stale.value
-    ? [row.value?.reference, spokenTitle.value, t('liveWork.stale')].filter(Boolean).join(', ')
-    : rowSentence(words, props.entry, now.value),
-)
+const sentence = computed(() => rowSentence(words, props.entry, now.value, stale.value))
 const hidden = computed(() =>
   stale.value ? t('liveWork.stale') : rowHidden(words, props.entry, now.value, props.lines),
 )
