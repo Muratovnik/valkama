@@ -203,8 +203,11 @@ const { fact, lead, priorityWord, readWidth, waiting, word } = runs
 const { HOLDER, STATE, STEPS } = ROW_FACETS
 
 const folded = (key: SortKey) => isFolded(fit.value, key)
+const showsTiming = () => props.sort.key === 'waiting'
+const timingId = (item: WorkItemBrief) =>
+  !tree.isTree && item.timing && showsTiming() ? `${nameId(item)}-timing` : undefined
 /** A row's first cell, drawn with the row rather than as a component of its own. */
-const refCell = listRefCell({ after: () => folded('priority'), glyph: lead, keys, tree })
+const refCell = listRefCell({ after: () => folded('priority'), glyph: lead, keys, timingId, tree })
 const shownColumns = computed(() => columns.filter((column) => !folded(column.key)))
 const groupCell = listGroupCell({ columns: () => shownColumns.value.length, keys, tree })
 const foldedColumns = computed(() => columns.filter((column) => folded(column.key)))
@@ -269,7 +272,6 @@ const underTitle = listUnderTitle({
 })
 
 /** A row's words for the list's find, as the template below draws them. */
-const showsTiming = () => props.sort.key === 'waiting'
 const said = listFindWords({ drawsGoal, drawsProject, fit, runs, spend, showsTiming, tree, words })
 defineExpose({ captureVisit, restoreVisit, visitReferences })
 </script>
@@ -348,6 +350,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                 <component :is="underTitle(entry.row)" />
                 <WorkItemTiming
                   v-if="entry.row.timing && showsTiming()"
+                  :id="timingId(entry.row)"
                   :timing="entry.row.timing"
                 />
                 <component :is="spendLine(entry.row)" />

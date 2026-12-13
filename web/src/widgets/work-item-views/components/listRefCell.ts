@@ -35,10 +35,11 @@ interface RefCellList {
   after: () => boolean
   /** Draws an item's glyph of a facet. */
   glyph: (item: WorkItemBrief, facet: FacetId) => VNode
+  timingId: (item: WorkItemBrief) => string | undefined
 }
 
 /** Draws a row's first cell, for a list whose keys and tree these are. */
-export function listRefCell({ after, glyph, keys, tree }: RefCellList) {
+export function listRefCell({ after, glyph, keys, timingId, tree }: RefCellList) {
   return (item: WorkItemBrief): VNode => {
     const lead = tree.treeLead(item)
     const id = item.work_item_id
@@ -59,6 +60,7 @@ export function listRefCell({ after, glyph, keys, tree }: RefCellList) {
           'id': tree.refId(item),
           'type': 'button',
           'class': 'list-open',
+          'aria-describedby': timingId(item),
           'tabindex': tree.isTree ? -1 : keys.tabStop(id),
           'data-id': id,
           'data-reference': item.reference,
