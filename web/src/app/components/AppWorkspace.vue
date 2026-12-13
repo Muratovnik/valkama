@@ -54,6 +54,9 @@ const GRIP = 12
 const available = computed(() => Math.floor(width.value) - GRIP)
 const compact = computed(() => available.value < 2 * INSPECTOR_MIN_WIDTH)
 const right = computed(() => (compact.value ? null : props.side))
+// The pane itself is a fallback for F6 only. A pointer press on a card label
+// must not turn its enclosing pane into the return destination.
+const paneTabindex = computed(() => (right.value ? -1 : undefined))
 const visible = (key: string) => key === props.active || key === right.value
 const onRight = (key: string) => key === right.value
 
@@ -89,7 +92,12 @@ watch([() => props.active, right, compact], async ([key, beside], [previous, was
     !focused?.closest('[data-workspace-tabs]')
   ) {
     const remembered = lastFocus.get(panel)
-    if ((origin || focusOnNothing()) && remembered && panel.contains(remembered))
+    if (
+      (origin || focusOnNothing()) &&
+      remembered &&
+      remembered !== panel &&
+      panel.contains(remembered)
+    )
       placeFocus(remembered, { preventScroll: true })
     // A newly mounted card handles its own opening focus, including a lazy
     // inspector replacing its loading frame. Give it time to do so.
@@ -294,7 +302,7 @@ function drag(event: PointerEvent) {
         v-for="entry in tabs"
         :key="entry.key"
         class="workspace-panel"
-        tabindex="-1"
+        :tabindex="paneTabindex"
         :data-key="entry.key"
         :inert="!visible(entry.key)"
         :tabs="ids"

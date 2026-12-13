@@ -49,6 +49,21 @@ it('opens a neighbor without replacing the active tab and returns keyboard focus
   expect(document.activeElement).toBe(view.get(selected).element)
 })
 
+it('uses a pane as an F6 landing only while split and never as a return target', async () => {
+  const view = workspace()
+  const pane = view.get<HTMLElement>('[data-key="board"]')
+  expect(pane.attributes('tabindex')).toBeUndefined()
+  await view.setProps({ side: 'board' })
+  pane.element.focus()
+  expect(document.activeElement).toBe(pane.element)
+  const input = view.get<HTMLInputElement>('[aria-label="note"]')
+  input.element.focus()
+  await view.setProps({ active: 'board', tabs: tabs.slice(1), side: null })
+  await nextTick()
+  expect(pane.attributes('tabindex')).toBeUndefined()
+  expect(document.activeElement).toBe(view.get('[role="tab"][aria-selected="true"]').element)
+})
+
 it('preserves both drafts and the adjusted split across swaps, folding and reopening', async () => {
   const view = workspace()
   const note = view.get<HTMLInputElement>('input[aria-label="note"]')
