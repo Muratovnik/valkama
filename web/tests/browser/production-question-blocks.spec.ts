@@ -28,6 +28,10 @@ const WORDS = {
     view: 'Question view',
     list: 'List',
     single: 'One at a time',
+    steps: 'One question at a time',
+    choices: 'Choice 2',
+    review: 'Review 1',
+    one: 'Question 1 of 1',
     menu: 'Question actions',
     reviewTitle: 'Proposed answers',
     closeReview: 'Close preview',
@@ -44,6 +48,10 @@ const WORDS = {
     view: 'Вид очереди',
     list: 'Список',
     single: 'По одному',
+    steps: 'По одному вопросу',
+    choices: 'Выбор варианта 2',
+    review: 'Приёмка 1',
+    one: 'Вопрос 1 из 1',
     menu: 'Действия с вопросами',
     reviewTitle: 'Ответы к отправке',
     closeReview: 'Закрыть просмотр',
@@ -96,6 +104,40 @@ const chosenIn = (record: Locator) => record.getByRole('radio', { name: RECOMMEN
 
 for (const { width, locale } of CASES) {
   const words = WORDS[locale]
+
+  test(`at ${width}px in ${locale} filtering a sequence to one question hides queue actions until return`, async ({
+    page,
+  }) => {
+    await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+    const { dialog } = await openKinds(
+      page,
+      [recommending('First', 'Adapter'), recommending('Second', 'Window'), ofPurpose('review')],
+      width,
+    )
+    const choices = dialog.getByRole('tab', { name: words.choices, exact: true })
+    const mode = dialog.getByRole('radiogroup', { name: words.view })
+    const single = mode.getByRole('radio', { name: words.single, exact: true })
+    const steps = dialog.getByRole('group', { name: words.steps, exact: true })
+    const menu = dialog.getByRole('button', { name: words.menu, exact: true })
+    const waiting = dialog.locator('[data-request-waiting]')
+    await choices.click()
+    await expect(menu).toBeVisible()
+    await single.click()
+    await expect(steps).toBeVisible()
+    await dialog.getByRole('tab', { name: words.review, exact: true }).click()
+    await expect(dialog.getByRole('tabpanel', { name: words.review })).toBeVisible()
+    await expect(waiting).toHaveCount(1)
+    await expect(mode).toHaveCount(0)
+    await expect(menu).toHaveCount(0)
+    await expect(steps).toHaveCount(0)
+    await expect(dialog).not.toContainText(words.one)
+    await choices.click()
+    await expect(single).toBeChecked()
+    await expect(steps).toBeVisible()
+    await mode.getByRole('radio', { name: words.list, exact: true }).click()
+    await expect(waiting).toHaveCount(2)
+    await expect(menu).toBeVisible()
+  })
 
   test(`at ${width}px in ${locale} «Review recommendations» lists what would go and sends only on «Accept N»; what did not go stays filled with its reason`, async ({
     page,

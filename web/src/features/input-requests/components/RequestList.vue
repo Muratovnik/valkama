@@ -172,12 +172,15 @@ const inTab = (entry: InputRequestEntry) => kinds.shows(recordOf(entry).kind)
 const shown = computed(() => props.entries.filter((entry) => inTab(entry)))
 const shownAnswered = computed(() => props.answered.filter((entry) => inTab(entry)))
 const shownAll = computed(() => [...shown.value, ...shownAnswered.value])
-const { pinned, queue, index, visible } = useQuestionSequence(
-  shown,
-  props,
-  (id, value) => emit('draft', id, value),
-  pinnedRequest,
-)
+const {
+  pinned,
+  queue,
+  index,
+  visible,
+  waiting: shownWaiting,
+  multiple,
+  sequenceActive,
+} = useQuestionSequence(shown, props, (id, value) => emit('draft', id, value), pinnedRequest)
 async function step(by: number) {
   const next = queue.value[index.value + by]
   if (!next) return
@@ -208,7 +211,7 @@ const otherPending = (current: InputRequestEntry) =>
   )
 async function showRelated(entry: InputRequestEntry) {
   if (!inTab(entry)) kinds.chosen.value = 'all'
-  if (props.sequence) pinned.value = requestIdentity(entry)
+  if (sequenceActive.value) pinned.value = requestIdentity(entry)
   await nextTick()
   cards[requestIdentity(entry)]?.takeFocus()
 }
@@ -266,13 +269,8 @@ const answersOf = (entry: InputRequestEntry) =>
     t('requests.kinds.tickFirst', { drop: t('requests.kinds.answers.drop') }),
   )
 /** The blocks that wait in the tab shown, as the records of their kinds. */
-const waitingRecords = computed(() =>
-  shown.value
-    .filter((entry) => props.waiting.has(requestIdentity(entry)))
-    .map((entry) => recordOf(entry)),
-)
+const waitingRecords = computed(() => shownWaiting.value.map((entry) => recordOf(entry)))
 const recordDraft = (record: QuestionRecord) => draftFor(record.entry)
-const multiple = computed(() => waitingRecords.value.length > 1)
 // In a tab with one waiting question there are no navigation controls. Keep the
 // total across tabs by Refresh, distinct from the number on the selected tab.
 const announcedOnly = computed(
@@ -284,7 +282,7 @@ const statusText = computed(() => {
   if (!waiting.value) return all.value.length ? t('requests.noneWaiting') : ''
   const count = waiting.value
   if (incomplete.value) return t('requests.countIncomplete', { count })
-  if (props.sequence) return ''
+  if (sequenceActive.value) return ''
   if (kinds.offered.value) return multiple.value ? '' : t('requests.kinds.total', { count })
   return t('requests.count', { count })
 })
@@ -311,7 +309,11 @@ async function updated(entry: InputRequestEntry, right: FocusRight) {
   emit('updated', entry)
   const key = requestIdentity(entry)
   // A form still open keeps the keyboard, and a changed answer is still this question's.
-  if (props.sequence || entry.request.status === 'pending' || props.drafts[key]?.changing != null)
+  if (
+    sequenceActive.value ||
+    entry.request.status === 'pending' ||
+    props.drafts[key]?.changing != null
+  )
     return
   if (!cards[key]?.holdsFocus()) return
   await nextTick()
@@ -370,7 +372,7 @@ defineExpose({ holdsFocus, holdsReader })
         :multiple="multiple"
       />
       <div
-        v-if="sequence && queue.length > 1"
+        v-if="sequenceActive"
         class="sequence-nav"
         role="group"
         :aria-label="t('requests.kinds.sequence')"
@@ -451,7 +453,7 @@ defineExpose({ holdsFocus, holdsReader })
           />
         </VDisclosure>
         <RequestRecommendedAll
-          v-if="recommendAll && !sequence"
+          v-if="recommendAll && !sequenceActive"
           ref="review"
           :scope="kinds.tab.value"
           :draft-of="recordDraft"
@@ -462,7 +464,7 @@ defineExpose({ holdsFocus, holdsReader })
           v-for="entry in visible"
           :key="`${sequence}:${requestIdentity(entry)}`"
           :ref="(card) => (cards[requestIdentity(entry)] = card as CardHandle | null)"
-          :sequence="sequence"
+          :sequence="sequenceActive"
           :entry="entry"
           :draft="draftFor(entry)"
           :kind="recordOf(entry).kind"
@@ -489,7 +491,7 @@ defineExpose({ holdsFocus, holdsReader })
           </template>
         </RequestCard>
         <VDisclosure
-          v-if="!sequence && shownAnswered.length"
+          v-if="!sequenceActive && shownAnswered.length"
           v-model:open="answeredOpen"
         >
           <template #summary>{{ answeredLabel }}</template>

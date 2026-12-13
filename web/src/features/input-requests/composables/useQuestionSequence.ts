@@ -13,12 +13,12 @@ export function useQuestionSequence(
   write: (id: string, value: RequestDraft) => void,
   pinned = ref(''),
 ) {
-  const returning = pinned.value
+  const waits = (entry: InputRequestEntry) => props.waiting.has(requestIdentity(entry))
+  const waiting = computed(() => shown.value.filter((entry) => waits(entry)))
+  const multiple = computed(() => waiting.value.length > 1)
+  const sequenceActive = computed(() => props.sequence && multiple.value)
   const queue = computed(() =>
-    shown.value.filter(
-      (entry) =>
-        props.waiting.has(requestIdentity(entry)) || requestIdentity(entry) === pinned.value,
-    ),
+    shown.value.filter((entry) => waits(entry) || requestIdentity(entry) === pinned.value),
   )
   const index = computed(() =>
     Math.max(
@@ -28,13 +28,20 @@ export function useQuestionSequence(
   )
   const current = computed(() => queue.value[index.value])
   const visible = computed(() =>
-    props.sequence ? [current.value].filter((entry) => entry !== undefined) : shown.value,
+    sequenceActive.value && current.value ? [current.value] : shown.value,
   )
   watch(
-    () => (props.sequence && current.value ? requestIdentity(current.value) : ''),
+    () => {
+      // Leaving the sequence clears the pin. A filter or poll can suspend it
+      // while the list shows the remaining question and any outcomes together.
+      if (!props.sequence) return ''
+      return sequenceActive.value && current.value ? requestIdentity(current.value) : null
+    },
     (id, previous) => {
+      if (id === null) return
+      const returning = previous === null || (previous === undefined && id === pinned.value)
       pinned.value = id
-      if (!id || !current.value || (previous === undefined && id === returning)) return
+      if (!id || !current.value || returning) return
       const draft = props.drafts[id]
       if (!draft || draft.changing !== null) return
       const texts = new Set(
@@ -48,5 +55,5 @@ export function useQuestionSequence(
     },
     { immediate: true },
   )
-  return { pinned, queue, index, visible }
+  return { pinned, queue, index, visible, waiting, multiple, sequenceActive }
 }
