@@ -1204,8 +1204,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   under that line, never in the look of a run the text starts with, as code, a link or emphasis
   (taken from the run, a title that starts with code was set whole in code's type), running
   on to the right up to 8px short of the window's edge. A row name beside figures wraps at
-  its column's edge, with the same minimum readable width as a clamp. A project and model
-  laid across their amount left only the next row's amount in view. Elsewhere the words wrap
+  its column's edge, with the same minimum readable width as a clamp. If the words would
+  run into another record or its figures, show the full name outside the row in a hint
+  pointing to it. Keep the row with keyboard focus clear when the pointer rests on its
+  neighbour. A project and model laid across their amount left only the next row's amount
+  in view. Wrapped over the next row, the full name read as that row's. Elsewhere the words wrap
   only where the whole text does not fit the window, so on one line it covers no other row.
   Over a text a clamp
   cuts to its lines, as a graph card's title, a board tile's, an outcome's preview, a title in
