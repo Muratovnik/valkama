@@ -114,6 +114,7 @@ for (const setup of conversations.flatMap((labels) =>
     const line = panel.getByText('Fictional message 12', { exact: true })
     await line.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     const before = await settledBox(line)
+    await expectReadable(choices.first())
     const geometry = await choices.evaluateAll((buttons) =>
       buttons.map((button) => ({
         left: button.getBoundingClientRect().left,

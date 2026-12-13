@@ -216,6 +216,9 @@ defineExpose({ jumps })
 }
 
 .transcript-feed {
+  /* Keep the offscreen labels of tool rows inside this scroller. Otherwise
+     focusing a row can scroll the entire dialog, including the list above. */
+  position: relative;
   grid-row: 2;
   min-width: 0;
   min-height: 0;
