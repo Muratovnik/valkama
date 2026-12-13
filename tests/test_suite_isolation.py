@@ -17,9 +17,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import tests
-from server.hooks import commit_records
+from server import store
+from server.hooks import commit_records, light, notify
 from server.projects import project_registry, registry_owner
 from tests.registry_fixtures import project_entry, registry_bytes
 
@@ -56,6 +58,146 @@ def _throwaway_root() -> Path:
     """The suite's own directory: where its store is, and everything else it moves."""
 
     return Path(tests.SUITE_STORE).parent.resolve()
+
+
+class StoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.database = self.home / ".valkama" / "valkama.sqlite3"
+        self.enterContext(
+            mock.patch.dict(
+                os.environ,
+                HOME=str(self.home),
+                USERPROFILE=str(self.home),
+                VALKAMA_PROTECTED_STORE=str(self.database),
+                VALKAMA_DB="",
+            )
+        )
+
+    def test_import_redirects_inherited_database_but_keeps_the_callers_guard(self) -> None:
+        script = """\
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import tests
+from server import store
+from server.hooks import notify
+store.connect().close()
+del os.environ["VALKAMA_DB"]
+assert notify.settings() == (None, False)
+try:
+    store.connect().close()
+except RuntimeError as error:
+    assert "canonical store" in str(error)
+else:
+    raise AssertionError("inherited protection allowed the current profile")
+os.environ["VALKAMA_DB"] = tests.SUITE_STORE
+print(json.dumps([store.db_path() == tests.SUITE_STORE, os.environ["VALKAMA_PROTECTED_STORE"],
+                  bool(os.getenv("VALKAMA_NO_TRAY")), bool(os.getenv("VALKAMA_NO_ALERTS"))]))
+"""
+        compile(script, "<suite import>", "exec")
+        custom = self.home / "custom.sqlite3"
+        for inherited, protected in (("", ""), (str(custom), str(self.home / "original.sqlite3"))):
+            with self.subTest(inherited=inherited):
+                found = subprocess.run(
+                    [sys.executable, "-I", "-c", script, str(ROOT)],
+                    cwd=ROOT,
+                    env={
+                        **os.environ,
+                        "VALKAMA_DB": inherited,
+                        "VALKAMA_PROTECTED_STORE": protected,
+                        "VALKAMA_NO_TRAY": "",
+                        "VALKAMA_NO_ALERTS": "",
+                    },
+                    capture_output=True,
+                    check=False,
+                    timeout=15,
+                )
+                self.assertEqual(0, found.returncode, found.stderr)
+                self.assertEqual(
+                    [True, protected or str(self.database), True, True], json.loads(found.stdout)
+                )
+                self.assertFalse(custom.exists())
+                self.assertFalse(self.database.exists())
+
+    def test_clearing_the_override_cannot_reactivate_the_callers_store_setting(self) -> None:
+        self.database.parent.mkdir()
+        custom = self.home / "custom.sqlite3"
+        config = self.database.parent / "config.json"
+        config.write_text(json.dumps({"store": str(custom)}), encoding="utf-8")
+        os.environ.pop("VALKAMA_DB", None)
+        self.assertEqual((None, False), notify.settings())
+        with self.assertRaisesRegex(RuntimeError, "canonical store"):
+            store.connect().close()
+        self.assertFalse(custom.exists())
+
+    def test_protection_precedes_open_and_migration_for_every_path_source(self) -> None:
+        self.database.parent.mkdir()
+        config = self.database.parent / "config.json"
+        config.write_text(json.dumps({"store": "${TARGET}"}), encoding="utf-8")
+        os.environ["TARGET"] = str(self.database)
+        for override in ("", str(self.database)):
+            with self.subTest(override=override), mock.patch.dict(os.environ, VALKAMA_DB=override):
+                with self.assertRaisesRegex(RuntimeError, "canonical store"):
+                    store.connect().close()
+        with self.subTest("explicit"), self.assertRaisesRegex(RuntimeError, "canonical store"):
+            store.connect(str(self.database)).close()
+        with self.subTest("migration"), self.assertRaisesRegex(RuntimeError, "canonical store"):
+            store.migrate_release_3_2(str(self.database))
+        with self.subTest("side effects"):
+            self.assertEqual([config], list(self.database.parent.iterdir()))
+        other = self.home / "fixture.sqlite3"
+        with mock.patch.dict(os.environ, VALKAMA_DB=str(other)):
+            store.connect().close()
+        self.assertTrue(other.is_file())
+
+    def test_a_protected_store_keeps_its_name_even_part_way_through_a_move(self) -> None:
+        for directory in (".agent-hub", ".valkama"):
+            home = self.home / directory
+            protected = home / ".valkama" / "valkama.sqlite3"
+            with (
+                self.subTest(directory=directory),
+                mock.patch.dict(
+                    os.environ,
+                    HOME=str(home),
+                    USERPROFILE=str(home),
+                    VALKAMA_PROTECTED_STORE=str(protected),
+                ),
+            ):
+                source = home / directory
+                source.mkdir(parents=True)
+                old = source / "hub.sqlite3"
+                old.touch()
+                with self.assertRaisesRegex(RuntimeError, "canonical store"):
+                    store.adopt_legacy_store()
+                self.assertEqual([old], list(source.iterdir()))
+                self.assertFalse(protected.exists())
+
+    def test_protection_covers_both_ends_of_a_copy(self) -> None:
+        source = self.home / "candidate.sqlite3"
+        source.touch()
+        with self.subTest("destination"), self.assertRaisesRegex(RuntimeError, "canonical store"):
+            store.copy_store(str(source), str(self.database.parent))
+        with self.subTest("source"), self.assertRaisesRegex(RuntimeError, "canonical store"):
+            store.copy_store(str(self.database), str(self.home / "copy"))
+        self.assertFalse(self.database.parent.exists())
+        self.assertFalse((self.home / "copy").exists())
+
+    def test_a_second_name_for_the_protected_file_is_not_a_fixture(self) -> None:
+        self.database.parent.mkdir()
+        self.database.touch()
+        alias = self.home / "alias.sqlite3"
+        alias.hardlink_to(self.database)
+        os.environ["VALKAMA_DB"] = str(alias)
+        with self.subTest("connect"), self.assertRaisesRegex(RuntimeError, "canonical store"):
+            store.connect().close()
+        with self.subTest("inspection"), self.assertRaisesRegex(RuntimeError, "canonical store"):
+            with store.read_only(str(alias)):
+                pass
+        with self.subTest("settings"):
+            self.assertEqual((None, False), notify.settings())
+        with self.subTest("hook"), self.assertRaisesRegex(light.UnwritableError, "protected"):
+            light.open_light(str(alias), store.STORE_SCHEMA_VERSION).close()
+        self.assertEqual(0, self.database.stat().st_size)
 
 
 class RegistryTests(unittest.TestCase):

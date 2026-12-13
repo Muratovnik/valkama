@@ -22,6 +22,7 @@ sys.path.insert(0, ROOT)
 from server import store, store_backups
 from server.planning import service
 from server.planning import words as planning_words
+from server.store_identity import metadata
 from tests import SUITE_STORE
 
 
@@ -54,6 +55,7 @@ def build_legacy_root(
         # A current stamp cannot make an unrelated file eligible for adoption.
         # The board below is an extra payload used to prove the whole file moved.
         conn.executescript(store.SCHEMA)
+        metadata.ensure_store_metadata(conn, owner_id=metadata.PLATFORM_OWNER_ID)
     conn.execute("CREATE TABLE boards(id INTEGER PRIMARY KEY, name TEXT)")
     conn.execute("INSERT INTO boards(name) VALUES ('Example Board')")
     conn.execute(f"PRAGMA user_version={schema}")
@@ -404,6 +406,7 @@ class StoreAdoptionTests(unittest.TestCase):
                         sqlite3.connect(os.path.join(legacy, "hub.sqlite3"))
                     ) as conn:
                         conn.execute(f"CREATE TABLE {planning_words.ROWS}(id INTEGER)")
+                        metadata.ensure_store_metadata(conn, owner_id=metadata.PLATFORM_OWNER_ID)
                         conn.commit()
                 before = contents(legacy)
 

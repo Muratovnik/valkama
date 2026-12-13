@@ -290,6 +290,8 @@ def deliver(
     try:
         conn = open_light(store_path, schema_version)
     except UnwritableError as refusal:
+        if refusal.reason == "protected":
+            return refusal.reason
         spool.write(
             directory, event, occurred_ns=occurred_ns, spooled_at=now, reason=refusal.reason
         )

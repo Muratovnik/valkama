@@ -305,10 +305,28 @@ def settings(environ: Mapping[str, str] | None = None) -> tuple[str | None, bool
 
         store = store or configuration.configured("store")
         switch = switch or configuration.configured("notify")
-    store = store or os.path.join(home, ".valkama", "valkama.sqlite3")
-    protected = source.get("VALKAMA_PROTECTED_STORE", "")
-    if protected and os.path.abspath(protected).lower() == os.path.abspath(store).lower():
-        return None, False
+    default = os.path.join(home, ".valkama", "valkama.sqlite3")
+    store = store or default
+    guards = (source.get("VALKAMA_PROTECTED_STORE"), source.get("VALKAMA_TEST_PROFILE_STORE"))
+    if any(guards) and not source.get("VALKAMA_DB"):
+        from .. import store_guard
+
+        if store_guard.is_protected(default, source):
+            return None, False
+    if any(guards):
+        # A missing store can only alias the excluded path by name. Keep the
+        # empty tool-call path free of store imports even in the test runner.
+        if any(
+            os.path.realpath(store).lower() == os.path.realpath(protected).lower()
+            for protected in guards
+            if protected
+        ):
+            return None, False
+        if os.path.isfile(store):
+            from .. import store_guard
+
+            if store_guard.is_protected(store, source):
+                return None, False
     return store, (switch or "on").strip().lower() not in OFF_VALUES
 
 
@@ -358,9 +376,11 @@ def connect(store: str, *, stop_on_schema: bool = False) -> sqlite3.Connection |
         return None
     import _sqlite3
 
-    from .. import store_shape
+    from .. import store_guard, store_shape
     from ..sqlite_uri import file_uri
 
+    if store_guard.is_protected(store):
+        return None
     try:
         conn = _sqlite3.connect(file_uri(store, "ro"), uri=True, timeout=0.2, isolation_level=None)
     except _sqlite3.Error:

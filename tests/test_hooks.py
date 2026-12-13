@@ -939,6 +939,12 @@ class LightOpenTests(StoreCase):
             now="2026-10-31T10:00:00.500Z",
         )
 
+    def test_a_protected_store_takes_neither_a_direct_event_nor_a_spool_file(self) -> None:
+        with mock.patch.dict(os.environ, VALKAMA_PROTECTED_STORE=self.path):
+            self.assertEqual("protected", self.deliver(lifecycle()))
+        self.assertEqual([], self.events())
+        self.assertFalse(os.path.exists(self.spool))
+
     def test_with_no_server_an_event_reaches_the_store(self) -> None:
         self.assertEqual("direct", self.deliver(lifecycle()))
         self.assertEqual(1, len(self.events()))
@@ -963,6 +969,13 @@ class LightOpenTests(StoreCase):
             ("spooled", "2026-10-31T10:00:00.500Z"), (event["delivery"], event["spooled_at"])
         )
         self.assertEqual([], spool.pending(self.spool))
+
+    def test_a_foreign_store_spools_without_a_direct_write(self) -> None:
+        self.conn.execute("UPDATE platform_store_metadata SET owner_id='not-valkama'")
+        self.conn.commit()
+        self.assertEqual("schema", self.deliver(lifecycle()))
+        self.assertEqual(1, len(spool.pending(self.spool)))
+        self.assertEqual([], self.events())
 
     def test_another_schema_version_spools(self) -> None:
         reason = ingest.deliver(

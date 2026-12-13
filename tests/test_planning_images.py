@@ -20,6 +20,7 @@ import tempfile
 import threading
 import unittest
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -193,6 +194,91 @@ class KeepingTests(StoreCase):
 
 #: An agent session, for a tool call made the way the stdio loop makes it.
 AGENT = {"sessionId": "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"}
+
+
+class UploadRollbackTests(StoreCase):
+    def fail_upload(
+        self, data: bytes, *, after_rollback: Callable[[], object] | None = None
+    ) -> None:
+        """Commit a second write in the gap after the first real SQLite rollback."""
+
+        class RefusedUpload(sqlite3.Connection):
+            failed = False
+
+            def commit(self) -> None:
+                self.failed = True
+                raise sqlite3.OperationalError("upload refused")
+
+            def rollback(self) -> None:
+                super().rollback()
+                if self.failed and after_rollback is not None:
+                    self.failed = False
+                    after_rollback()
+
+        writer = sqlite3.connect(self.path, factory=RefusedUpload, timeout=0)
+        self.addCleanup(writer.close)
+        writer.row_factory = sqlite3.Row
+        with self.assertRaisesRegex(sqlite3.OperationalError, "upload refused"):
+            images.store(writer, self.first, data)
+        self.assertFalse(writer.in_transaction)
+
+    def test_a_second_upload_committed_after_rollback_keeps_the_file(self) -> None:
+        data = png(25)
+        self.fail_upload(data, after_rollback=lambda: images.store(self.conn, self.second, data))
+        self.assertEqual([(2, sha(data), "image/png", len(data))], self.rows())
+        self.assertEqual(data, images.read(self.conn, sha(data), item=self.second).data)
+
+    def test_a_failed_upload_keeps_the_repaired_bytes_held_by_another_row(self) -> None:
+        data = png(26)
+        images.store(self.conn, self.second, data)
+        (self.folder / sha(data)).write_bytes(png(27))
+        self.fail_upload(data)
+        self.assertEqual([(2, sha(data), "image/png", len(data))], self.rows())
+        self.assertEqual(data, images.read(self.conn, sha(data), item=self.second).data)
+
+    def test_a_file_only_the_failed_upload_needed_is_removed(self) -> None:
+        self.fail_upload(png(28))
+        self.assertEqual([], self.rows())
+        self.assertEqual([], pictures(self.folder))
+
+    def test_a_busy_writer_leaves_the_orphan_for_the_next_sweep(self) -> None:
+        data = png(29)
+        self.fail_upload(data, after_rollback=lambda: self.conn.execute("BEGIN IMMEDIATE"))
+        self.assertTrue(self.conn.in_transaction)
+        self.conn.rollback()
+        self.assertEqual([], self.rows())
+        self.assertEqual([sha(data)], pictures(self.folder))
+        store.connect().close()
+        self.assertEqual([], pictures(self.folder))
+
+    def test_a_changed_or_unreadable_owner_keeps_the_file_and_the_original_error(self) -> None:
+        marker = self.folder / images.MARKER
+        identity = self.conn.execute(
+            "SELECT data_scope_id FROM platform_store_metadata"
+        ).fetchone()[0]
+        for index, replacement in enumerate((b"another-store", b"\xff", None)):
+            data = png(30 + index)
+
+            def replace_marker(value: bytes | None = replacement) -> None:
+                marker.unlink()
+                if value is None:
+                    marker.mkdir()
+                else:
+                    marker.write_bytes(value)
+
+            with self.subTest(replacement=replacement):
+                self.fail_upload(data, after_rollback=replace_marker)
+                store.connect().close()
+                self.assertEqual(data, (self.folder / sha(data)).read_bytes())
+            if marker.is_dir():
+                marker.rmdir()
+            else:
+                marker.unlink()
+            # Restore the known owner before starting the next independent case.
+            marker.write_text(identity, encoding="utf-8")
+        self.assertEqual([], self.rows())
+        store.connect().close()
+        self.assertEqual([], pictures(self.folder))
 
 
 class DeletionTests(StoreCase):
@@ -456,6 +542,19 @@ class SharedDirectoryTests(StoreCase):
         self.addCleanup(other.close)
         return other
 
+    def test_retries_before_rename_keep_five_generations_for_the_same_owner(self) -> None:
+        images.store(self.conn, self.first, png(62))
+        self.conn.execute("UPDATE platform_store_metadata SET owner_id='hub'")
+        self.conn.execute("ALTER TABLE platform_store_metadata RENAME TO hub_store_metadata")
+        self.conn.commit()
+        copies = []
+        for _ in range(6):
+            saved = store_backups.snapshot(self.conn, store.backup_location(), "prerename")
+            copies.append(Path(saved))
+        self.assertEqual(5, sum(path.exists() for path in copies))
+        self.assertTrue(copies[-1].is_file())
+        self.assertEqual(5, sum(Path(store_backups.images_beside(str(p))).exists() for p in copies))
+
     def test_neighbouring_migrations_cannot_evict_a_stores_snapshots(self) -> None:
         images.store(self.conn, self.first, png(63))
         mine = store_backups.snapshot(self.conn, store.backup_location(), "manual")
@@ -474,6 +573,43 @@ class SharedDirectoryTests(StoreCase):
         self.open_other()
         for data in pictures:
             self.assertEqual(data, images.read(self.conn, sha(data), item=self.first).data)
+
+    def test_an_unmarked_nonempty_folder_cannot_be_claimed_by_a_second_store(self) -> None:
+        images.store(self.conn, self.first, png(62))
+        marker = self.folder / images.MARKER
+        marker.unlink()
+        other = self.open_other()
+        service.create_planning_space(other, name="Else", key="ELS")
+        item = str(service.create_work_item(other, space="ELS", title="Elsewhere")["reference"])
+        other.commit()
+        with self.assertRaises(images.ImageRefusedError) as refused:
+            images.store(other, item, png(63))
+        self.assertEqual(409, refused.exception.status)
+        self.assertFalse(marker.exists())
+        self.assertEqual([sha(png(62))], pictures(self.folder))
+
+    def test_sweep_requires_the_whole_marker_and_a_real_directory(self) -> None:
+        images.store(self.conn, self.first, png(62))
+        marker = self.folder / images.MARKER
+        original = marker.read_bytes()
+        stray = self.folder / sha(png(63))
+        stray.write_bytes(png(63))
+        marker.write_bytes(original.ljust(200) + b"foreign")
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            self.assertEqual(0, images.sweep(self.conn))
+            self.assertTrue(stray.is_file())
+            marker.write_bytes(original)
+            destination = self.root / "moved"
+            self.folder.rename(destination)
+            try:
+                self.folder.symlink_to(destination, target_is_directory=True)
+            except OSError as error:
+                self.skipTest(str(error))
+            self.assertEqual(0, images.sweep(self.conn))
+            self.assertTrue(stray.is_file())
+        finally:
+            self.conn.rollback()
 
     def test_the_other_store_keeps_no_picture_in_a_folder_it_does_not_own(self) -> None:
         images.store(self.conn, self.first, png(62))

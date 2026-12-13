@@ -38,6 +38,7 @@ from typing import NamedTuple
 
 from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
+from .store_identity import ownership, pictures
 
 
 class BackupLocation(NamedTuple):
@@ -56,7 +57,7 @@ _PICTURE = re.compile(r"[0-9a-f]{64}")
 #: The pictures' directory names the store it belongs to in this file (the planning
 #: images module owns it); a snapshot's copy carries it, so a restored directory is
 #: still its store's.
-MARKER = ".store"
+MARKER = pictures.MARKER
 _SNAPSHOT_SUFFIX = ".sqlite3"
 IMAGES_SUFFIX = ".images"
 
@@ -94,15 +95,13 @@ def _regular(path: Path) -> bool:
 
 def _check_owner(conn: sqlite3.Connection, folder: Path) -> None:
     try:
-        scope = store_metadata.read_store_metadata(conn)["data_scope_id"]
+        _, scope = owner_identity(conn)
     except ValueError as error:
         raise RuntimeError("image owner is unknown") from error
-    marker = folder / MARKER
-    if not folder.is_dir(follow_symlinks=False) or folder.is_junction() or not _regular(marker):
+    owner = pictures.owner(folder)
+    if owner is None:
         raise RuntimeError("image directory has no valid owner marker")
-    with marker.open("rb") as handle:
-        owner = handle.read(200)
-    if owner.strip() != scope.encode() or len(owner) == 200:
+    if owner != scope.encode():
         raise RuntimeError("image directory belongs to another owner")
 
 
@@ -276,7 +275,15 @@ def _candidates(backups: BackupLocation, label: str) -> list[str]:
 def owner_identity(conn: sqlite3.Connection) -> tuple[str, str]:
     """The immutable owner and scope shared by a store and all its generations."""
 
-    metadata = store_metadata.read_store_metadata(conn)
+    try:
+        metadata = store_metadata.read_store_metadata(conn)
+    except store_metadata.UnknownStoreError:
+        # Recovery points preceding the rename still name the former owner.
+        # Validate that identity rather than granting it to a live write path.
+        if ownership.primary_problem(conn, allow_rename=True) is not None:
+            raise
+        row = conn.execute("SELECT owner_id, data_scope_id FROM hub_store_metadata").fetchone()
+        return row[0], row[1]
     return metadata["owner_id"], metadata["data_scope_id"]
 
 

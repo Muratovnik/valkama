@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import os
 
-from .. import store_shape
+from .. import store_guard, store_shape
 from ..sqlite_uri import file_uri
 
 TYPE_CHECKING = False
@@ -50,6 +50,8 @@ def open_light(
 
     import _sqlite3
 
+    if store_guard.is_protected(path):
+        raise UnwritableError("protected")
     if not os.path.isfile(path):
         raise UnwritableError("missing")
     try:
@@ -63,6 +65,8 @@ def open_light(
         if stored != schema_version:
             raise UnwritableError("schema", f"store {stored}, hook {schema_version}")
         issue = store_shape.problem(conn)
+        if issue == "empty database":
+            raise UnwritableError("error", issue)
         if issue:
             raise UnwritableError(
                 "schema", f"different store declaration at the same version ({issue})"
