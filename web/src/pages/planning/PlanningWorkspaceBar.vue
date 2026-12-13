@@ -293,6 +293,7 @@ defineExpose({ focusField })
       <div class="workspace-chips">
         <FacetFilterChips
           ref="chips"
+          class="workspace-facets"
           :chips="work.chips.value"
           :label="t('workItem.filter.tokens')"
           @leave="focusField"
@@ -448,6 +449,12 @@ defineExpose({ focusField })
   &:empty {
     display: none;
   }
+}
+
+.workspace-facets {
+  max-block-size: min(20vh, 12rem);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 /* The facts and the way out of the filter, as one line of words. A line tall while the

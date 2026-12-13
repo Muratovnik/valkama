@@ -16,7 +16,7 @@ import { picture } from './graphPixels.ts'
 import { barOf, expectCurrentIn, listOf, marksOf, yellowIn } from './listFindPage.ts'
 import type { Box, Mark } from './listFindPage.ts'
 import { serveSpace, stillFrames } from './longSpace.ts'
-import { short, SHORT_STATES, shortLinks, shortWithoutL } from './served/listFind.ts'
+import { reference, short, SHORT_STATES, shortLinks, shortWithoutL } from './served/listFind.ts'
 import { test } from './test.ts'
 
 // Exercise the real viewport width when filtering removes the scrollbar.
@@ -67,13 +67,18 @@ const wordsOf = (page: Page) =>
 const totalOf = (expected: number, none: string) =>
   expected ? new RegExp(`\\s${expected}$`, 'u') : none
 
-async function openShort(page: Page, locale: string, width: number, items = short()) {
+async function openShort(
+  page: Page,
+  locale: string,
+  width: number,
+  { items = short(), sort = 'updated' } = {},
+) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.setViewportSize({ width, height: 900 })
   await installBackend(page)
   await serveSpace(page, items, shortLinks(), { states: SHORT_STATES })
   // Newest first, so a press on Updated turns the order over and a second turns it back.
-  await openList(page, { sort: 'updated', desc: true })
+  await openList(page, { sort, desc: true })
   await stillFrames(page)
   await page.locator('.work-item-list tbody .list-open').first().focus()
   await page.keyboard.press('Control+f')
@@ -110,6 +115,43 @@ for (const { fit, locale, none, width } of [
     expect(counted.filter(Boolean).length).toBeGreaterThanOrEqual(6)
   })
 }
+
+for (const { locale, of, date } of [
+  { locale: 'ru', of: 'из', date: '15 янв. 2019' },
+  { locale: 'en', of: 'of', date: 'Jan 15, 2019' },
+])
+  for (const width of [390, 1440])
+    test(`F3 and Shift+F3 walk every matching update date across scrolls (${locale}, ${width}px)`, async ({
+      page,
+    }) => {
+      const positions = [20, 60, 100]
+      const items = short().map((item, index) =>
+        positions.includes(index) ? { ...item, updated_at: '2019-01-15T12:00:00Z' } : item,
+      )
+      const { field, count } = await openShort(page, locale, width, { items, sort: 'waiting' })
+      await field.fill(date)
+      const at = async (index: number) => {
+        await expect(count).toHaveText(`${index + 1} ${of} ${positions.length}`)
+        await stillFrames(page)
+        await expectCurrentIn(page, positions[index], true, date)
+        const { current, others } = await marksOf(page)
+        const marks = [...current, ...others]
+        expect(marks).toHaveLength(positions.length)
+        expect(new Set(marks.map((mark) => mark.reference))).toEqual(
+          new Set(positions.map((position) => reference(position))),
+        )
+        expect(marks.map((mark) => mark.text)).toEqual(positions.map(() => date))
+      }
+      await at(0)
+      for (const next of [1, 2, 0]) {
+        await page.keyboard.press('F3')
+        await at(next)
+      }
+      for (const previous of [2, 1, 0]) {
+        await page.keyboard.press('Shift+F3')
+        await at(previous)
+      }
+    })
 
 test('a match far down a list drawn whole is brought to the middle of the room', async ({
   page,
@@ -157,7 +199,7 @@ test('a sort and a filter move the list no more with the find open than with it 
   page,
 }) => {
   // The last twenty rows but the one with «quartz» have no «l» in their title.
-  const { count, field } = await openShort(page, 'en', 1440, shortWithoutL())
+  const { count, field } = await openShort(page, 'en', 1440, { items: shortWithoutL() })
   await field.fill('quartz')
   await page.keyboard.press('Enter')
   await expect(count).toHaveText('2 of 3')
