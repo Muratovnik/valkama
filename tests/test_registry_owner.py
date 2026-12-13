@@ -212,6 +212,26 @@ class RegistryOwnerTests(unittest.TestCase):
             with self.assertRaisesRegex(registry_owner.RegistryOwnerError, "projects upgrade"):
                 call()
 
+    def test_the_hook_and_registry_agree_on_invalid_projection_input(self) -> None:
+        self._add("example")
+        original = self.target.read_bytes()
+        with mock.patch.object(commit_records, "registry_path", return_value=self.target):
+            self.assertEqual(
+                [("example", str((self.directory / "example").resolve()))],
+                commit_records.registry_roots(),
+            )
+            for raw in (
+                json.dumps({**json.loads(original), "schema_version": 4.0}).encode(),
+                b"[" * 150_000 + b"]" * 150_000,
+            ):
+                with self.subTest(prefix=raw[:12]):
+                    self.target.write_bytes(raw)
+                    self.assertEqual([], commit_records.registry_roots())
+                    self.assertEqual("malformed", project_registry.parse_registry(raw)["status"])
+                    with self.assertRaises(registry_owner.RegistryOwnerError):
+                        self._check()
+                    self.assertEqual(raw, self.target.read_bytes())
+
     def test_every_reader_refuses_duplicate_registry_keys(self) -> None:
         raw = registry_owner.render_projection([self.entry])
         for token in (b'"projects":', b'"project_id":'):

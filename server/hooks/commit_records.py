@@ -155,7 +155,10 @@ def registry_roots(environ: Mapping[str, str] | None = None) -> list[tuple[str, 
         document = registry_json.decode(raw.decode("utf-8"))
     except ValueError:
         return []
-    if not isinstance(document, dict) or document.get("schema_version") != 4:
+    if not isinstance(document, dict):
+        return []
+    version = document.get("schema_version")
+    if type(version) is not int or version != 4:
         return []
     projects = document.get("projects")
     if not isinstance(projects, list):

@@ -15,4 +15,7 @@ def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 
 def decode(text: str) -> object:
-    return json.loads(text, object_pairs_hook=_unique)
+    try:
+        return json.loads(text, object_pairs_hook=_unique)
+    except RecursionError as error:
+        raise ValueError("project registry JSON is nested too deeply") from error
