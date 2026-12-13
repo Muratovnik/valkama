@@ -407,9 +407,22 @@ class Emitter:
             if not self._pending and not self._removals:
                 return
             self._wake.set()
-            if self._thread is None:
-                self._thread = threading.Thread(target=self._run, name="valkama-alerts")
-                self._thread.start()
+            if self._thread is not None:
+                return
+            try:
+                worker = threading.Thread(target=self._run, name="valkama-alerts")
+                worker.start()
+            except (OSError, RuntimeError) as error:
+                # The caller has already committed. Drop this undeliverable window
+                # and let the next one try again with a new worker.
+                failure = type(error).__name__
+                self._pending.clear()
+                self._removals.clear()
+                self._deadline = None
+            else:
+                self._thread = worker
+                return
+        toast.log(f"alert worker did not start: {failure}")
 
     def flush(self, wait: float = 0.0) -> None:
         """End the window now, waiting up to `wait` seconds for the delivery."""
