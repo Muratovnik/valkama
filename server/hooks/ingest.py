@@ -22,7 +22,7 @@ from .. import sessions, transcripts
 from ..quota import samples
 from . import light, spool, turns
 from .light import UnwritableError, open_light
-from .normalize import AGENT_LAUNCH, HookEvent
+from .normalize import AGENT_LAUNCH, MAIN_LAUNCH, HookEvent
 
 #: A hook event is the client's own report about its own session.
 IDENTITY_STATE = "confirmed"
@@ -137,7 +137,7 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
     # Claude can supply the root's own journal on a child stop. Only a
     # top-level caller (including one launching an agent) supplies its cwd.
     path = _shared_transcript(event, None) if child_event else event.transcript_path
-    own_folder = not child_event or (event.kind == AGENT_LAUNCH and bool(path))
+    own_folder = not child_event or (event.kind == AGENT_LAUNCH and event.source == MAIN_LAUNCH)
     current = sessions.touch(
         conn,
         top,
