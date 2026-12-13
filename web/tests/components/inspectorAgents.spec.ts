@@ -144,25 +144,17 @@ describe('a row', () => {
   })
 
   it.each([
-    ['en', 'Type: Explore'],
-    ['ru', 'Тип: Explore'],
-  ] as const)('identifies the type once with and without a distinct name in %s', (locale, type) => {
-    for (const label of ['Check the export', '', 'Explore']) {
-      const typed = mountAgents([agent({ label })], locale)
-      expect(typed.get('.agent-name').text()).toBe(label === 'Check the export' ? label : type)
-      expect(row(typed)).toContain(type)
-      expect(row(typed).match(/Explore/gu)).toHaveLength(1)
-      expect(typed.get('.agent-source').text()).toContain('a4d2c8f1')
-    }
-  })
-
-  it('omits a missing type and uses the id only once when the name is missing too', () => {
-    for (const label of ['Check the export', '']) {
-      const bare = mountAgents([agent({ label, agent_type: '' })])
-      expect(bare.get('.agent-name').text()).toBe(label || 'a4d2c8f1')
-      expect(row(bare)).not.toContain('Type:')
-      expect(row(bare).match(/a4d2c8f1/gu)).toHaveLength(1)
-    }
+    ['en', 'Export', 'Explore', ['Export', 'Type: Explore']],
+    ['ru', '', 'Explore', ['Тип: Explore', 'Тип: Explore']],
+    ['en', 'Explore', 'Explore', ['Type: Explore', 'Type: Explore']],
+    ['en', 'Export', '', ['Export', '']],
+    ['en', '', '', ['a4d2c8f1', '']],
+  ] as const)('in %s names "%s" and type "%s" once', (locale, label, agent_type, [title, type]) => {
+    const part = mountAgents([agent({ label, agent_type })], locale)
+    expect(part.get('.agent-name').text()).toBe(title)
+    expect(row(part).match(/(?:Type|Тип):(?: Explore)?/gu) ?? []).toEqual(type ? [type] : [])
+    expect(row(part).match(/Explore/gu) ?? []).toEqual(type ? ['Explore'] : [])
+    expect(row(part).match(/a4d2c8f1/gu)).toHaveLength(1)
   })
 
   it('names the step it holds', () => {
@@ -397,12 +389,7 @@ describe('the ambiguity, said once for its group', () => {
   it('keeps the words of exact and single-item rows in a mixed group, and says the ambiguity once', () => {
     const wrapper = mountAgents([
       agent({ agent_id: 'exact', executor: executorOf('one'), link: 'exact' }),
-      agent({
-        agent_id: 'single',
-        executor: executorOf('one'),
-        link: 'claim',
-        coordinator_items: 1,
-      }),
+      claimed('single', 1),
       claimed('many', 19),
     ])
     expect(row(wrapper, 0)).toContain('wrote to this item')
