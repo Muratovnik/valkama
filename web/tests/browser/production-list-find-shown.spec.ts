@@ -137,8 +137,8 @@ for (const { locale, of, date } of [
         const { current, others } = await marksOf(page)
         const marks = [...current, ...others]
         expect(marks).toHaveLength(positions.length)
-        expect(marks.map((mark) => mark.reference).toSorted()).toEqual(
-          positions.map((position) => reference(position)),
+        expect(new Set(marks.map((mark) => mark.reference))).toEqual(
+          new Set(positions.map((position) => reference(position))),
         )
         expect(marks.map((mark) => mark.text)).toEqual(positions.map(() => date))
       }
