@@ -91,8 +91,8 @@ for (const size of SIZES) {
   const tag = `${size.lang} ${size.width}`
   const defaultHint =
     size.lang === 'ru'
-      ? 'Папка основного проекта служит рабочей папкой пространства. Он выбран для новых задач, если нет фильтра по проекту.'
-      : 'The default project sets the space’s working folder. New tasks start with it unless you filter by project.'
+      ? 'Основной проект задаёт рабочую папку пространства. Он выбран для новых задач, если нет фильтра по проекту. У существующих задач сохраняются их проекты. Задачи без проекта используют новую рабочую папку.'
+      : 'The default project sets the space’s working folder and is selected for new tasks unless you filter by project. Existing tasks keep their projects. Tasks without a project use the new working folder.'
 
   test.describe(`the space window, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })

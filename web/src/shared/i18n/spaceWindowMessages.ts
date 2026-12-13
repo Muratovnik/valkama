@@ -26,7 +26,7 @@ export const spaceWindowMessages = {
       noProjects: 'No projects yet: a space may have none.',
       defaultGroup: 'Default project',
       defaultHint:
-        'The default project sets the space’s working folder. New tasks start with it unless you filter by project.',
+        'The default project sets the space’s working folder and is selected for new tasks unless you filter by project. Existing tasks keep their projects. Tasks without a project use the new working folder.',
       default: 'Default',
       fresh: 'new',
       removeProject: 'Remove {name} from the space',
@@ -120,7 +120,7 @@ export const spaceWindowMessages = {
       noProjects: 'Проектов пока нет: пространство может быть и без них.',
       defaultGroup: 'Основной проект',
       defaultHint:
-        'Папка основного проекта служит рабочей папкой пространства. Он выбран для новых задач, если нет фильтра по проекту.',
+        'Основной проект задаёт рабочую папку пространства. Он выбран для новых задач, если нет фильтра по проекту. У существующих задач сохраняются их проекты. Задачи без проекта используют новую рабочую папку.',
       default: 'Основной',
       fresh: 'новый',
       removeProject: 'Убрать {name} из пространства',
