@@ -964,6 +964,60 @@ class TranscriptTests(unittest.TestCase):
         last = self.read(session_id=OTHER, after=new["after"])
         self.assertEqual(["end"], [row["text"] for row in last["entries"]])
 
+    def test_codex_image_fits_a_page_even_when_split_across_live_reads(self) -> None:
+        path = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
+        self.add(OTHER, "codex", path)
+        path.write_bytes(encoded({"type": "session_meta", "payload": {"id": OTHER}}))
+        image = {"type": "input_image", "image_url": "data:image/png;base64," + "AAAA" * 100000}
+
+        def response(**payload: object) -> dict:
+            return {"type": "response_item", "payload": payload}
+
+        anchor = self.read(session_id=OTHER)["after"]
+        raw = encoded(response(type="message", role="user", content=[image]))
+        prompt = {"type": "event_msg", "payload": {"type": "user_message", "message": "read"}}
+        with path.open("ab") as out:
+            out.write(raw[:-1])
+        waiting = self.read(session_id=OTHER, after=anchor)
+        self.assertEqual(0, waiting["skipped"])
+        with path.open("ab") as out:
+            out.write(b"\n" + encoded(prompt))
+        for page in (
+            self.read(session_id=OTHER),
+            self.read(session_id=OTHER, after=waiting["after"]),
+        ):
+            self.assertEqual(0, page["skipped"])
+            self.assertEqual(["read"], [e["text"] for e in page["entries"]])
+        command = response(
+            type="function_call",
+            name="exec_command",
+            arguments=json.dumps({"cmd": "private", "description": "Check  labels"}),
+        )
+        output = response(
+            type="function_call_output", output=[image, {"type": "input_text", "text": "shown"}]
+        )
+        path.write_bytes(
+            encoded({"type": "session_meta", "payload": {"id": OTHER}}, command, output)
+        )
+        call, result = self.read(session_id=OTHER)["entries"]
+        self.assertEqual("Check labels", call["text"])
+        self.assertNotIn("private", json.dumps(call))
+        self.assertEqual(
+            "private", self.read(session_id=OTHER, detail=call["detail_token"])["text"]
+        )
+        self.assertNotIn("AAAA", json.dumps(result))
+        detail = self.read(session_id=OTHER, detail=result["detail_token"])
+        self.assertEqual({"text": "shown", "truncated": False}, detail)
+        path.write_bytes(
+            encoded({"type": "session_meta", "payload": {"id": OTHER}})
+            + raw[:-3]
+            + b"\n"
+            + encoded(prompt)
+        )
+        damaged = self.read(session_id=OTHER)
+        self.assertEqual(1, damaged["skipped"])
+        self.assertEqual(["read"], [e["text"] for e in damaged["entries"]])
+
     def test_codex_never_returns_system_instructions_or_raw_payloads(self) -> None:
         file = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
         self.add(OTHER, "codex", file)

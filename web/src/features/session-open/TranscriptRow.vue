@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import TranscriptByline from '@/features/session-open/TranscriptByline.vue'
 import TranscriptDetail from '@/features/session-open/TranscriptDetail.vue'
+import { transcriptMessage } from '@/features/session-open/transcriptMessage.ts'
 
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
@@ -24,6 +25,11 @@ const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElemen
 const { t, d } = useI18n()
 const opened = ref(false)
 const userMessage = computed(() => props.entry.kind === 'user')
+const files = computed(() =>
+  userMessage.value && props.entry.text ? transcriptMessage(props.entry.text) : undefined,
+)
+const body = computed(() => files.value?.request ?? props.entry.text)
+const original = ref(false)
 const toolMessage = computed(() => props.entry.kind === 'tool' || props.entry.kind === 'result')
 const speaker = computed(() => {
   const name = props.entry.name || t(`transcript.${props.entry.kind}`)
@@ -56,9 +62,15 @@ const detailLabel = computed(() =>
   parts.value.length > 1 ? t('transcript.both') : parts.value[0]?.label,
 )
 const pair = computed(() => props.entry.pair_id)
+const timedCall = computed(
+  () => props.entry.kind === 'tool' && props.entry.name === 'exec' && !props.entry.text,
+)
 const timestamp = computed(() => {
   const value = new Date(props.entry.at ?? '')
-  return Number.isNaN(value.valueOf()) ? '' : d(value, 'activity')
+  if (Number.isNaN(value.valueOf())) return ''
+  return timedCall.value
+    ? d(value, { key: props.repeatTime ? 'clock' : 'activity', second: '2-digit' })
+    : d(value, 'activity')
 })
 const hasDetails = computed(
   () => detailLabel.value || (toolMessage.value && (pair.value || timestamp.value)),
@@ -70,7 +82,8 @@ const fallback = computed<'unknown' | 'received' | undefined>(() => {
 const byline = computed(() => ({
   speaker: speaker.value,
   at: props.entry.at,
-  timestamp: props.repeatTime ? '' : timestamp.value,
+  timestamp: props.repeatTime && !timedCall.value ? '' : timestamp.value,
+  description: props.entry.kind === 'tool' ? props.entry.text : undefined,
   result: props.entry.status ?? props.result?.status ?? props.outcome ?? fallback.value,
 }))
 const longName = computed(() => toolMessage.value && speaker.value.length > 36)
@@ -110,14 +123,28 @@ function openChild(event: MouseEvent) {
     </TranscriptByline>
     <CollapsibleText
       v-if="
-        entry.text &&
-        (entry.kind === 'user' || entry.kind === 'assistant' || entry.kind === 'subagent')
+        body && (entry.kind === 'user' || entry.kind === 'assistant' || entry.kind === 'subagent')
       "
       class="transcript-text"
-      :text="entry.text"
+      :text="body"
       :lines="16"
       keep-table-words
     />
+    <VDisclosure
+      v-if="files"
+      v-model:open="original"
+      class="transcript-disclosure"
+      trailing
+    >
+      <template #summary>
+        <span>{{ files.names }}</span>
+        <span class="transcript-original">{{ t('transcript.original') }}</span>
+      </template>
+      <pre
+        v-if="original"
+        class="transcript-source"
+        >{{ entry.text }}</pre>
+    </VDisclosure>
     <small v-if="!opened && (entry.truncated || result?.truncated)">{{
       t('transcript.clipped')
     }}</small>
@@ -132,7 +159,9 @@ function openChild(event: MouseEvent) {
           v-if="inlineHeading"
           v-bind="byline"
         />
-        <span>{{ detailLabel || t('transcript.callDetails') }}</span>
+        <span :class="{ 'visually-hidden': inlineHeading }">{{
+          detailLabel || t('transcript.callDetails')
+        }}</span>
       </template>
       <template v-if="opened">
         <p
@@ -191,7 +220,7 @@ function openChild(event: MouseEvent) {
 
   &.tool-message {
     gap: var(--space-1);
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-1) var(--space-3);
     background: var(--color-surface-sheet);
     border-radius: var(--radius-control);
   }
@@ -203,6 +232,19 @@ function openChild(event: MouseEvent) {
 
 .transcript-disclosure {
   --font-disclosure: var(--font-control);
+}
+
+.transcript-original {
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+}
+
+.transcript-source {
+  min-width: 0;
+  margin: 0;
+  font: var(--font-note);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .transcript-call-meta {
