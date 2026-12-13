@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { shot } from './boardPage.ts'
 import { settledBox } from './editorPage.ts'
@@ -13,6 +13,15 @@ import {
   transcriptResult,
 } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
+
+async function expectReadable(entry: Locator) {
+  await expect(entry).toBeInViewport({ ratio: 0.99 })
+  const clear = await entry.evaluate((element) => {
+    const { left, top, width } = element.getBoundingClientRect()
+    return element.contains(document.elementFromPoint(left + width / 2, top + 2))
+  })
+  expect(clear).toBe(true)
+}
 
 const conversations = [
   {
@@ -137,11 +146,11 @@ for (const setup of conversations) {
     await item(setup.user).press('Enter')
     await expect(row('Fictional earlier page')).toBeAttached()
     await expect(row('Which check failed?')).toBeFocused()
-    await expect(row('Which check failed?')).toBeInViewport()
+    await expectReadable(row('Which check failed?'))
     await trigger.click()
     await item(setup.error).click()
     await expect(row('Check the title')).toBeFocused()
-    await expect(row('Check the title')).toBeInViewport()
+    await expectReadable(row('Check the title'))
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     await trigger.click()
     await item(setup.assistant).click()
@@ -245,7 +254,8 @@ for (const setup of conversations.flatMap((labels) =>
     await reveal.press('Space')
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     await page.clock.fastForward(3100)
-    await expect(panel.getByText('Final fictional message')).toBeVisible()
+    const finalEntry = panel.getByRole('listitem').filter({ hasText: 'Final fictional message' })
+    await expectReadable(finalEntry)
     await expect(panel.getByRole('listitem')).toHaveCount(31)
     await details.click()
     await expect(pairId).toHaveCount(1)
@@ -291,6 +301,7 @@ for (const setup of conversations.flatMap((labels) =>
     await page.keyboard.press('Escape')
     await expect(adjacent).toBeHidden()
     await expect(link).toBeFocused()
+    await expectReadable(finalEntry)
     await expect(log).toHaveText(sampleOutput)
     expect(await log.evaluate((box) => box.scrollTop)).toBeGreaterThan(0)
     expect(calls.filter((query) => query.get('detail') === 'sample-output')).toHaveLength(1)
