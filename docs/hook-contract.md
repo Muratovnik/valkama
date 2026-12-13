@@ -268,6 +268,17 @@ transcript path. `session_start` and `session_end` always apply to the
 top-level session. The order on a subagent's row is that of its own hook events, as
 [Naming an agent](#naming-an-agent) says: a copy of its transcript is none of them.
 
+The card can therefore name a nested thread by the root and its own id.
+The transcript reader checks the first header of that thread and follows
+the recorded links back to the verified root. Every intermediate thread has
+to match its own file and header, within the same depth limit as a link in
+the conversation. The final thread's status comes from its own row.
+
+An older hook could leave a child's path in the root row. The reader can
+recover the root journal from its last confirmed hook when a confirmed
+child event accounts for the wrong filename. It checks the recovered
+source as usual and changes no stored path.
+
 ### A notification and the tool call after it
 
 Claude Code's `Notification` input names its `notification_type`. The types say

@@ -15,7 +15,7 @@ from typing import BinaryIO
 from . import sessions, transcript_roots
 from .executions import drivers
 from .hooks.normalize import normalize_path
-from .planning import agents
+from .planning import agents, calls
 from .transcript_window import MAX_ANCESTORS, MAX_LINE, Source, StaleError, Window, record
 
 _MAX_HEADER = 2 * 1024 * 1024
@@ -111,6 +111,53 @@ def _source_path(
     return local
 
 
+def _root_path(conn: sqlite3.Connection, row: sqlite3.Row, driver: drivers.ExecutionDriver) -> str:
+    """Older hooks could leave the child's filename on the root until its next event."""
+    root, path = row["id"], row["transcript_path"]
+    if not driver.transcript_filename(path, session_id=root):
+        # Only recover a misfiled child journal. Never search for an alternative
+        # to a missing, denied or damaged source. Both events must be this
+        # client's own reports. The normal path and header checks still apply.
+        criteria = (
+            " FROM execution_events WHERE session_id=? AND client=?"
+            " AND identity_source=? AND identity_state=?"
+        )
+        values = (root, driver.capabilities().client, sessions.HOOK_SOURCE, calls.CONFIRMED)
+        child = conn.execute(
+            "SELECT agent_id"
+            + criteria
+            + " AND agent_id <> '' AND transcript_path=? ORDER BY id DESC LIMIT 1",
+            (*values, path),
+        ).fetchone()
+        if not child or not driver.transcript_filename(path, session_id=root, agent_id=child[0]):
+            raise ValueError
+        own = conn.execute(
+            "SELECT transcript_path"
+            + criteria
+            + " AND COALESCE(agent_id,'')='' AND transcript_path <> ''"
+            " AND kind NOT IN ('subagent_start','subagent_stop')"
+            " ORDER BY occurred_at DESC, id DESC LIMIT 1",
+            values,
+        ).fetchone()
+        if not own:
+            raise ValueError
+        path = own[0]
+    return _source_path(driver, path, root, None)
+
+
+def _child_row(
+    conn: sqlite3.Connection, parent: str, agent: str, client: str
+) -> sqlite3.Row | None:
+    child = conn.execute(_SESSION, (sessions.subagent_session_id(parent, agent),)).fetchone()
+    if child and (
+        child["parent_session_id"] != parent
+        or child["agent_id"] != agent
+        or sessions.client_family(child["client"]) != client
+    ):
+        raise ValueError
+    return child
+
+
 def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
     ancestors = tuple(fields["via"].split(",")) if "via" in fields else ()
     parents = (*ancestors, fields["session_id"])
@@ -124,7 +171,7 @@ def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
     if "client" in fields and fields["client"].lower() not in {client, row["client"].lower()}:
         raise ValueError
     driver = drivers.driver_for(client)
-    path = _source_path(driver, row["transcript_path"], root, None)
+    path = _root_path(conn, row, driver)
     source = Source(root, None, path, driver, row["status"] == "active")
     if "agent_id" not in fields:
         return source
@@ -132,19 +179,26 @@ def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
     for index, (parent, agent) in enumerate(zip(parents, children, strict=True)):
         # A browser's list of ids is only a route. Reopen each native source
         # and verify identity at every hop, including after process restart.
-        key = sessions.subagent_session_id(parent, agent)
-        child = conn.execute(_SESSION, (key,)).fetchone()
-        if child and (
-            child["parent_session_id"] != parent
-            or child["agent_id"] != agent
-            or sessions.client_family(child["client"]) != client
-        ):
-            raise ValueError
+        child = _child_row(conn, parent, agent, client)
+        # Native thread hooks group even nested runs under the root. Their
+        # header still has to name the immediate parent in the requested chain.
+        if child is None and parent != root and driver.transcript_scope({})[0] != "record":
+            child = _child_row(conn, root, agent, client)
         if "progress" in fields and (not child or child["status"] != "active" or not source.live):
             raise ValueError
         with _verified(source):
             pass
         saved = child["transcript_path"] if child else ""
+        if (
+            child
+            and not saved
+            and driver.transcript_filename(
+                row["transcript_path"], session_id=parent, agent_id=agent
+            )
+        ):
+            # The old hook wrote this name on the root, leaving this child
+            # without a path. _root_path already established the event pair.
+            saved = row["transcript_path"]
         candidate = saved or driver.subagent_transcript_path(
             source.path, session_id=parent, agent_id=agent
         )
@@ -156,18 +210,11 @@ def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
     return source
 
 
-def _source_scope(source: Source, handle: BinaryIO) -> tuple[str, int | None] | None:
+def _record_scope(source: Source, handle: BinaryIO) -> tuple[str, int | None] | None:
     target = (source.session, source.agent)
-    # A Codex session header can include long instructions. Its separate
-    # identity budget does not enlarge message pages or tool details.
-    header_limit = MAX_LINE if source.driver.transcript_scope({})[0] == "record" else _MAX_HEADER
-    first = handle.readline(header_limit + 1)
-    first_row = record(first, limit=header_limit) or {}
+    first = handle.readline(MAX_LINE + 1)
+    first_row = record(first) or {}
     scope = source.driver.transcript_scope(first_row)
-    if scope[0] != "record":
-        # A Codex rollout's first session_meta is canonical. A copied header
-        # later in the file cannot establish the file's identity.
-        return scope if source.driver.transcript_identity(first_row) == target else None
     if source.driver.transcript_identity(first_row) == target:
         return scope
     remaining = max(0, MAX_LINE - len(first))
@@ -198,15 +245,62 @@ def _source_scope(source: Source, handle: BinaryIO) -> tuple[str, int | None] | 
 
 
 @contextmanager
-def _verified(source: Source) -> Iterator[tuple[Source, BinaryIO]]:
-    expected = os.stat(source.path, follow_symlinks=False)
+def _opened(path: str) -> Iterator[BinaryIO]:
+    expected = os.stat(path, follow_symlinks=False)
     if not stat.S_ISREG(expected.st_mode) or expected.st_nlink != 1:
         raise ValueError
-    with open(source.path, "rb") as handle:
+    with open(path, "rb") as handle:
         actual = os.fstat(handle.fileno())
         if not os.path.samestat(actual, expected):
             raise ValueError
-        scope = _source_scope(source, handle)
+        yield handle
+
+
+def _header(handle: BinaryIO) -> dict:
+    # Only the first session_meta is canonical. Its separate identity budget
+    # does not enlarge message pages or tool details.
+    return record(handle.readline(_MAX_HEADER + 1), limit=_MAX_HEADER) or {}
+
+
+def _through_root(conn: sqlite3.Connection, source: Source, parent: str) -> Source:
+    """Verify all missing links of a flat card address, back to its already verified root."""
+    root, agent, driver = source.session, source.agent, source.driver
+    client = driver.capabilities().client
+    if not agent or source.ancestors or not _child_row(conn, root, agent, client):
+        raise ValueError
+    chain: list[str] = []
+    current = parent
+    while current != root:
+        if len(chain) >= MAX_ANCESTORS or current in chain or current == agent:
+            raise ValueError
+        row = _child_row(conn, root, current, client)
+        if not row or not row["transcript_path"]:
+            raise ValueError
+        path = _source_path(driver, row["transcript_path"], root, current)
+        with _opened(path) as handle:
+            identity = driver.transcript_identity(_header(handle))
+        if not identity or identity[1] != current:
+            raise ValueError
+        chain.append(current)
+        current = identity[0]
+    return replace(source, session=parent, ancestors=(root, *reversed(chain[1:])))
+
+
+@contextmanager
+def _verified(
+    source: Source, conn: sqlite3.Connection | None = None
+) -> Iterator[tuple[Source, BinaryIO]]:
+    with _opened(source.path) as handle:
+        if source.driver.transcript_scope({})[0] == "record":
+            scope = _record_scope(source, handle)
+        else:
+            first = _header(handle)
+            identity = source.driver.transcript_identity(first)
+            if identity != (source.session, source.agent):
+                if conn is None or not identity or identity[1] != source.agent:
+                    raise ValueError
+                source = _through_root(conn, source, identity[0])
+            scope = source.driver.transcript_scope(first)
         if scope is None:
             raise ValueError
         visibility, start_ordinal = scope
@@ -266,7 +360,7 @@ def read(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> tuple
         missing = 200, {"state": "unavailable", "tools": []}
     try:
         source = _resolve(conn, fields)
-        with _verified(source) as (verified, handle):
+        with _verified(source, conn) as (verified, handle):
             window = Window(verified, handle)
             if "progress" in fields:
                 return 200, window.progress()
