@@ -90,13 +90,13 @@ function serve(double: Double, options: ServeOptions) {
 export function mountTab(
   state: ParticipationDoubleState,
   space: PlanningSpaceRef | null = SPACE,
-  options: ServeOptions = {},
+  options: ServeOptions & { locale?: 'en' | 'ru' } = {},
 ) {
   const double = participationDouble(state)
   const served = serve(double, options)
   const i18n = createI18n({
     legacy: false,
-    locale: 'en',
+    locale: options.locale ?? 'en',
     fallbackLocale: 'en',
     messages,
     pluralRules,
