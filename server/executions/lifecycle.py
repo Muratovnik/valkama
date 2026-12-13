@@ -47,17 +47,19 @@ def launch_work_item(conn: sqlite3.Connection, payload: dict) -> dict:
     button at the same moment.
     """
 
-    reference = str(payload.get("work_item") or "")
     packet = runner.validate_packet(payload)
+    space_key, number = planning_model.parse_human_id(payload.get("work_item"))
+    reference = planning_model.human_id(space_key, number)
     launcher = runner.RUNNER
     with launcher.reserve(reference) as reservation:
-        return _launch_reserved(conn, payload, reference, packet, launcher, reservation)
+        return _launch_reserved(conn, payload, reference, space_key, packet, launcher, reservation)
 
 
 def _launch_reserved(
     conn: sqlite3.Connection,
     payload: dict,
     reference: str,
+    space_key: str,
     packet: runner.LaunchPacket,
     launcher: runner.Runner,
     reservation: object,
@@ -65,9 +67,6 @@ def _launch_reserved(
     """Persist and spawn while this process owns the item reservation."""
 
     actor = f"{packet.client}:{packet.role}"
-    # A reference is `KEY-NUMBER`, so its prefix is the space key exactly; the
-    # runner wants that key for the launch environment it hands the client.
-    space_key = _reference_parts(reference)[0]
 
     # The attempt exists before the process does: evidence about a launch has to
     # be taken from before the launch. The claim, move and attempt must commit
@@ -100,7 +99,7 @@ def _launch_reserved(
                 conn,
                 reference,
                 author=actor,
-                force=bool(payload.get("force")) or earlier,
+                force=packet.force or earlier,
                 start_reason="launched",
             )
         session.open(conn)
@@ -285,6 +284,10 @@ def _correlation(conn: sqlite3.Connection, execution_id: str, record: dict) -> d
 def stop_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     """Stop a launch this platform owns; the item keeps its claim and history."""
 
+    try:
+        reference = planning_model.human_id(*planning_model.parse_human_id(reference))
+    except planning_model.PlanningError as error:
+        raise runner.LaunchError(str(error)) from error
     stopped = runner.RUNNER.stop(reference)
     ending = stopped.pop("ending", None)
     if ending is not None:
@@ -787,11 +790,6 @@ def _start_note(packet: runner.LaunchPacket, started: dict, resumed_from: str) -
     if started["warnings"]:
         note += "\nwarnings: " + "; ".join(started["warnings"])
     return note
-
-
-def _reference_parts(reference: str) -> tuple[str, int]:
-    space_key, number = reference.split("-", 1)
-    return space_key, int(number)
 
 
 def _note(item: dict, result: dict, failed: bool) -> str:

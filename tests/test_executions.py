@@ -171,6 +171,33 @@ class LaunchLifecycleTests(LaunchHarness):
             .startswith(reference)
         )
 
+    def test_a_malformed_stop_remains_a_launch_refusal(self) -> None:
+        for reference in ("", "malformed"):
+            with self.subTest(reference=reference), self.assertRaises(runner.LaunchError):
+                executions.stop_work_item(self.conn, reference)
+
+    def test_an_item_has_one_launch_slot_under_every_accepted_spelling(self) -> None:
+        reference = self.item("one launch")
+        started = executions.launch_work_item(self.conn, self.packet(f" {reference} "))
+        self.assertEqual(reference, started["reference"])
+        with self.assertRaisesRegex(runner.LaunchError, "already has a running launch"):
+            executions.launch_work_item(self.conn, self.packet(reference, force=True))
+        self.assertEqual(1, len(self.processes))
+        self.assertTrue(executions.stop_work_item(self.conn, f"{reference} ")["stopped"])
+        self.assertEqual([], runner.RUNNER.running())
+
+    def test_only_an_explicit_true_can_override_a_claim(self) -> None:
+        reference = self.item("claimed")
+        planning.claim_work_item(self.conn, reference, author="codex-one")
+        self.conn.commit()
+        for value in ("false", 1, None):
+            with self.subTest(value=value), self.assertRaisesRegex(runner.LaunchError, "force"):
+                executions.launch_work_item(self.conn, self.packet(reference, force=value))
+            self.assertEqual("codex-one", planning.get_work_item(self.conn, reference)["claim_ref"])
+        self.assertEqual([], self.processes)
+        executions.launch_work_item(self.conn, self.packet(reference, force=True))
+        self.assertEqual(1, len(self.processes))
+
     def test_a_launch_cannot_take_an_item_another_agent_holds(self) -> None:
         reference = self.item("taken")
         planning.claim_work_item(self.conn, reference, author="codex-one")

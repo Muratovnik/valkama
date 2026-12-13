@@ -79,6 +79,8 @@ class LaunchPacket:
     interface_version: str = ""
     resume: bool = False
     warnings: tuple[str, ...] = field(default_factory=tuple)
+    # A one-time claim override, never replayed from the stored execution packet.
+    force: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -203,6 +205,7 @@ def validate_packet(payload: dict) -> LaunchPacket:
         review_mode=review_mode,
         interface_version=_text(payload, "interface_version", 120),
         resume=_boolean(payload, "resume"),
+        force=_boolean(payload, "force"),
         warnings=tuple(warnings),
     )
 
