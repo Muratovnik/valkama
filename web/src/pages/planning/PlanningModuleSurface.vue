@@ -491,6 +491,7 @@ const {
   notice: (message) => emit('notice', message),
   requestMove: (move) => panel.value?.requestMove(move),
   reload: loadPlanning,
+  space: viewPlace,
   unwritable: () => (writable.value ? null : t('platform.coreWrites.primaryOwnerRequired')),
 })
 

@@ -648,13 +648,80 @@ def _map_items(options: argparse.Namespace) -> dict[str, Any]:
 
 
 def _binding_of(inventory: Path, options: argparse.Namespace) -> dict[str, Any] | None:
-    """The binding the inventory now holds for the project the command named."""
+    """Read a registered project's binding, distinguishing an unbound project from a missing one."""
 
-    return next(
-        entry["planning_binding"]
-        for entry in registry_owner.read_inventory(inventory)
-        if entry["project_id"] == options.project_id
-    )
+    for entry in registry_owner.read_inventory(inventory):
+        if entry["project_id"] == options.project_id:
+            return entry["planning_binding"]
+    raise registry_owner.RegistryOwnerError(f"project is not registered: {options.project_id}")
+
+
+def _change_binding(inventory: Path, target: Path, options: argparse.Namespace) -> dict[str, Any]:
+    # A space can be renamed or removed between reading the store and publishing
+    # its binding. Hold the same guard as the space editor across both operations.
+    with registry_owner.binding_guard(target):
+        if options.projects_command == "remove":
+            return {
+                "changed": registry_owner.update(
+                    inventory, target, [registry_owner.Remove(options.project_id)]
+                )
+            }
+        if options.projects_command == "unbind":
+            bound = _binding_of(inventory, options)
+            changed = bound is not None and registry_owner.update(
+                inventory,
+                target,
+                [registry_owner.Unbind(options.project_id, bound["resource_id"])],
+            )
+            return {"changed": changed, "planning_binding": None}
+        with store.read_only(space_binding.store_path(db_path(), options.scope)) as conn:
+            try:
+                binding = space_binding.of_space(conn, options.space)
+            except registry_owner.RegistryOwnerError as error:
+                raise registry_owner.RegistryOwnerError(
+                    f"{error} in data scope {options.scope}"
+                ) from error
+        changed = registry_owner.update(
+            inventory,
+            target,
+            [registry_owner.Bind(options.project_id, binding, options.default)],
+        )
+        return {"changed": changed, "planning_binding": _binding_of(inventory, options)}
+
+
+def _publish_inventory(inventory: Path, target: Path, options: argparse.Namespace) -> bool:
+    """Replace a projection or a full inventory while a space edit cannot interleave."""
+
+    match options.projects_command:
+        case "import":
+            source = Path(options.source).expanduser()
+            return registry_owner.import_inventory(inventory, target, source)
+        case "rollback":
+            return registry_owner.rollback(inventory, target)
+        case "upgrade":
+            return registry_owner.upgrade(inventory, target)
+        case "downgrade":
+            return registry_owner.downgrade(inventory, target)
+        case "apply":
+            return registry_owner.update(inventory, target)
+        case _:
+            raise ValueError("unknown inventory operation")
+
+
+def _edit_project(inventory: Path, target: Path, options: argparse.Namespace) -> bool:
+    change: registry_owner.Change
+    if options.projects_command == "add":
+        change = registry_owner.Add(
+            {
+                "project_id": options.project_id,
+                "display_name": options.name,
+                "canonical_root": options.root,
+                "planning_binding": None,
+            }
+        )
+    else:
+        change = registry_owner.Edit(options.project_id, options.name, options.root)
+    return registry_owner.update(inventory, target, [change])
 
 
 def _projects_main(options: argparse.Namespace) -> None:
@@ -667,87 +734,17 @@ def _projects_main(options: argparse.Namespace) -> None:
             payload = {"projects": registry_owner.read_inventory(inventory)}
         elif command in {"check", "doctor"}:
             payload = registry_owner.check(inventory, target, db_path())
-        elif command == "rollback":
-            payload = {"changed": registry_owner.rollback(inventory, target)}
-        elif command == "upgrade":
-            payload = {"changed": registry_owner.upgrade(inventory, target)}
-        elif command == "downgrade":
-            payload = {"changed": registry_owner.downgrade(inventory, target)}
         elif command == "map-items":
             payload = _map_items(options)
-        elif command == "import":
-            payload = {
-                "changed": registry_owner.import_inventory(
-                    inventory, target, Path(options.source).expanduser()
-                )
-            }
-        elif command == "add":
-            payload = {
-                "changed": registry_owner.update(
-                    inventory,
-                    target,
-                    [
-                        registry_owner.Add(
-                            {
-                                "project_id": options.project_id,
-                                "display_name": options.name,
-                                "canonical_root": options.root,
-                                "planning_binding": None,
-                            }
-                        )
-                    ],
-                )
-            }
-        elif command == "update":
-            payload = {
-                "changed": registry_owner.update(
-                    inventory,
-                    target,
-                    [registry_owner.Edit(options.project_id, options.name, options.root)],
-                )
-            }
-        elif command == "remove":
-            payload = {
-                "changed": registry_owner.update(
-                    inventory, target, [registry_owner.Remove(options.project_id)]
-                )
-            }
-        elif command == "bind":
-            with store.read_only(space_binding.store_path(db_path(), options.scope)) as conn:
-                try:
-                    binding = space_binding.of_space(conn, options.space)
-                except registry_owner.RegistryOwnerError as error:
-                    raise registry_owner.RegistryOwnerError(
-                        f"{error} in data scope {options.scope}"
-                    ) from error
-            changed = registry_owner.update(
-                inventory,
-                target,
-                [registry_owner.Bind(options.project_id, binding, options.default)],
-            )
-            payload = {"changed": changed, "planning_binding": _binding_of(inventory, options)}
-        elif command == "unbind":
-            entry = next(
-                (
-                    entry
-                    for entry in registry_owner.read_inventory(inventory)
-                    if entry["project_id"] == options.project_id
-                ),
-                None,
-            )
-            if entry is None:
-                raise registry_owner.RegistryOwnerError(
-                    f"project is not registered: {options.project_id}"
-                )
-            bound = entry["planning_binding"]
-            changed = bound is not None and registry_owner.update(
-                inventory,
-                target,
-                [registry_owner.Unbind(options.project_id, bound["resource_id"])],
-            )
-            payload = {"changed": changed, "planning_binding": None}
+        elif command in {"import", "apply", "rollback", "upgrade", "downgrade"}:
+            with registry_owner.binding_guard(target):
+                payload = {"changed": _publish_inventory(inventory, target, options)}
+        elif command in {"bind", "unbind", "remove"}:
+            payload = _change_binding(inventory, target, options)
+        elif command in {"add", "update"}:
+            payload = {"changed": _edit_project(inventory, target, options)}
         else:
-            payload = {"changed": registry_owner.update(inventory, target)}
+            raise ValueError("unknown project command")
         print(json.dumps(payload, ensure_ascii=False, indent=1, sort_keys=True))
         if command in {"check", "doctor"} and not payload["ok"]:
             raise SystemExit(1)
@@ -1026,46 +1023,7 @@ def _released_main(options: argparse.Namespace) -> None:
         raise SystemExit(1)
 
 
-def main(argv: list[str] | None = None) -> None:
-    """Route one command line. `argv` defaults to this process's, as usual.
-
-    Named rather than read straight from `sys.argv` so the surface can be
-    driven by a test: every command below reached production through a
-    subprocess and nothing else, which is why the module had no coverage at all
-    while its behavior was assumed.
-    """
-    launcher_queries.write_utf8()
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command")
-    mcp = commands.add_parser("mcp")
-    mcp.add_argument("--read-space", metavar="KEY")
-    mcp.add_argument(
-        "--via-tunnel",
-        action="store_true",
-        help="label Planning writes and count successful reads by UTC minute (except with --read-space)",
-    )
-    serve = commands.add_parser("serve")
-    serve.add_argument("--port", type=int, default=8642)
-    serve.add_argument(
-        "--on-demand",
-        action="store_true",
-        help="hold the port and load the server on the first connection",
-    )
-    serve.add_argument(
-        "--development-origin",
-        choices=("http://127.0.0.1:5173",),
-        help="allow the fixed Vite development origin",
-    )
-    commands.add_parser("capabilities")
-    status = commands.add_parser("status")
-    status.add_argument("--launcher-directory", default=None)
-    _launcher_parser(commands)
-    _skill_parser(commands)
-    _git_hook_parser(commands)
-    commands.add_parser(
-        "runtime",
-        help="print the canonical backend/static identity for the local checkout",
-    )
+def _projects_parser(commands: argparse._SubParsersAction) -> None:
     projects_cmd = commands.add_parser("projects", help="manage the local project inventory")
     projects_sub = projects_cmd.add_subparsers(dest="projects_command", required=True)
     projects_sub.add_parser("list", help="list registered projects")
@@ -1121,6 +1079,9 @@ def main(argv: list[str] | None = None) -> None:
         metavar="LABEL=PROJECT",
         help="carry a label that is not a project id into that project, in any space",
     )
+
+
+def _reporting_parser(commands: argparse._SubParsersAction) -> None:
     summary = commands.add_parser("summary")
     summary.add_argument("--space", default=None)
     triage_cmd = commands.add_parser("triage", help="read the triage stack")
@@ -1152,6 +1113,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     released_cmd.add_argument("--version", metavar="X.Y.Z", help="the version, before prepare")
     released_cmd.add_argument("--json", action="store_true")
+
+
+def _installation_parser(commands: argparse._SubParsersAction) -> None:
     scopes_cmd = commands.add_parser(
         "scopes", help="list attached database scopes and their planning spaces"
     )
@@ -1185,6 +1149,9 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="run the proposed registration commands; without it nothing is changed",
     )
+
+
+def _adapter_parser(commands: argparse._SubParsersAction) -> None:
     adapter_cmd = commands.add_parser(
         "adapter",
         help="check whether an external adapter conforms to the contract",
@@ -1230,6 +1197,9 @@ def main(argv: list[str] | None = None) -> None:
     remove_cmd = adapter_sub.add_parser("remove", help="stop declaring an installed adapter")
     remove_cmd.add_argument("adapter_id")
     adapter_sub.add_parser("list", help="the adapters this installation declares")
+
+
+def _maintenance_parser(commands: argparse._SubParsersAction) -> None:
     config_cmd = commands.add_parser(
         "config",
         help="show every setting, the layer it came from, and the value in use",
@@ -1293,29 +1263,9 @@ def main(argv: list[str] | None = None) -> None:
     purge_cmd.add_argument("--session", action="append", default=[], metavar="ID")
     purge_cmd.add_argument("--before", type=transcripts.before_argument, metavar="DATE")
     purge_cmd.add_argument("--dry-run", action="store_true")
-    usage_cmd = commands.add_parser("usage", help="act on the usage read from transcripts")
-    usage_sub = usage_cmd.add_subparsers(dest="usage_command", required=True)
-    rebuild_cmd = usage_sub.add_parser(
-        "rebuild",
-        help="read runs again from their transcripts and replace their segments",
-    )
-    which = rebuild_cmd.add_mutually_exclusive_group(required=True)
-    which.add_argument("--session", metavar="ID", help="the session whose run to rebuild")
-    which.add_argument(
-        "--all",
-        action="store_true",
-        help="every run, after a verified snapshot of the store; run it while no agent session"
-        " is working, since the snapshot holds the store's writes off and hooks may time out",
-    )
-    rebuild_cmd.add_argument(
-        "--agent", default="", metavar="ID", help="its subagent's or child thread's run instead"
-    )
-    rebuild_cmd.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="report what a rebuild would change; rebuilds nothing",
-    )
-    rebuild_cmd.add_argument("--json", action="store_true")
+
+
+def _usage_pauses_parser(usage_sub: argparse._SubParsersAction) -> None:
     pauses_cmd = usage_sub.add_parser(
         "pauses",
         help="how much of the prompt cache requests read after pauses of each length;"
@@ -1346,6 +1296,9 @@ def main(argv: list[str] | None = None) -> None:
         help="only the runs with work in this project, as the usage read places work",
     )
     pauses_cmd.add_argument("--json", action="store_true")
+
+
+def _usage_context_parser(usage_sub: argparse._SubParsersAction) -> None:
     context_cmd = usage_sub.add_parser(
         "context",
         help="what agent work's model context held over a period and what it cost, by class"
@@ -1384,6 +1337,9 @@ def main(argv: list[str] | None = None) -> None:
         f" {usage_context.DEFAULT_LIMIT} if not given",
     )
     context_cmd.add_argument("--json", action="store_true")
+
+
+def _usage_tracks_parser(usage_sub: argparse._SubParsersAction) -> None:
     timeline_cmd = usage_sub.add_parser("timeline", help="read the stored timeline of one scope")
     timeline_scope = timeline_cmd.add_mutually_exclusive_group(required=True)
     timeline_scope.add_argument("--session", metavar="ID")
@@ -1414,6 +1370,75 @@ def main(argv: list[str] | None = None) -> None:
         waits_cmd.add_argument("--" + dimension.replace("_", "-"), action="append", metavar="VALUE")
     waits_cmd.add_argument("--none", action="append", default=[], choices=wait_dimensions)
     waits_cmd.add_argument("--json", action="store_true")
+
+
+def _usage_parser(commands: argparse._SubParsersAction) -> None:
+    usage_cmd = commands.add_parser("usage", help="act on the usage read from transcripts")
+    usage_sub = usage_cmd.add_subparsers(dest="usage_command", required=True)
+    rebuild_cmd = usage_sub.add_parser(
+        "rebuild",
+        help="read runs again from their transcripts and replace their segments",
+    )
+    which = rebuild_cmd.add_mutually_exclusive_group(required=True)
+    which.add_argument("--session", metavar="ID", help="the session whose run to rebuild")
+    which.add_argument(
+        "--all",
+        action="store_true",
+        help="every run, after a verified snapshot of the store; run it while no agent session"
+        " is working, since the snapshot holds the store's writes off and hooks may time out",
+    )
+    rebuild_cmd.add_argument(
+        "--agent", default="", metavar="ID", help="its subagent's or child thread's run instead"
+    )
+    rebuild_cmd.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="report what a rebuild would change; rebuilds nothing",
+    )
+    rebuild_cmd.add_argument("--json", action="store_true")
+    _usage_pauses_parser(usage_sub)
+    _usage_context_parser(usage_sub)
+    _usage_tracks_parser(usage_sub)
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command")
+    mcp = commands.add_parser("mcp")
+    mcp.add_argument("--read-space", metavar="KEY")
+    mcp.add_argument(
+        "--via-tunnel",
+        action="store_true",
+        help="label Planning writes and count successful reads by UTC minute (except with --read-space)",
+    )
+    serve = commands.add_parser("serve")
+    serve.add_argument("--port", type=int, default=8642)
+    serve.add_argument(
+        "--on-demand",
+        action="store_true",
+        help="hold the port and load the server on the first connection",
+    )
+    serve.add_argument(
+        "--development-origin",
+        choices=("http://127.0.0.1:5173",),
+        help="allow the fixed Vite development origin",
+    )
+    commands.add_parser("capabilities")
+    status = commands.add_parser("status")
+    status.add_argument("--launcher-directory", default=None)
+    _launcher_parser(commands)
+    _skill_parser(commands)
+    _git_hook_parser(commands)
+    commands.add_parser(
+        "runtime",
+        help="print the canonical backend/static identity for the local checkout",
+    )
+    _projects_parser(commands)
+    _reporting_parser(commands)
+    _installation_parser(commands)
+    _adapter_parser(commands)
+    _maintenance_parser(commands)
+    _usage_parser(commands)
     quota_cmd = commands.add_parser("quota", help="act on the subscription quota samples")
     quota_sub = quota_cmd.add_subparsers(dest="quota_command", required=True)
     quota_import_cmd = quota_sub.add_parser(
@@ -1422,154 +1447,189 @@ def main(argv: list[str] | None = None) -> None:
         " keeps nothing twice",
     )
     quota_import_cmd.add_argument("--source", required=True, metavar="FILE")
-    options = parser.parse_args(argv)
-    if options.command == "serve" and options.on_demand:
-        # `valkama.py` answers the plain spelling before it imports this module.
-        sys.exit(on_demand.run(options.port, development_origin=options.development_origin))
-    elif options.command == "serve":
-        serve_main(options.port, development_origin=options.development_origin)
-    elif options.command == "capabilities":
-        capabilities_main()
-    elif options.command == "status":
-        status_main(options.launcher_directory)
-    elif options.command == "launcher":
-        _launcher_main(parser, options)
-    elif options.command == "skill":
-        _skill_main(parser, options)
-    elif options.command == "git-hook":
-        _git_hook_main(parser, options)
-    elif options.command == "runtime":
-        runtime_main()
-    elif options.command == "projects":
-        _projects_main(options)
-    elif options.command == "backup":
-        try:
-            path = db_path()
-            if options.now or options.if_due:
-                report = daily_backups.run(path, force=options.now)
-            else:
-                report = daily_backups.status(path)
-            _print_report({"enabled": daily_backups.enabled(), **report})
-        except (OSError, RuntimeError, sqlite3.Error, ValueError) as error:
-            raise SystemExit(f"backup: {error}") from error
-    elif options.command == "export":
-        _export_main(options)
-    elif options.command == "setup":
-        # The reading is what `--apply` runs, rather than a fresh one: a second
-        # inspection could propose a different set from the one just shown.
-        reading = setup.inspect()
-        applied = setup.apply(reading) if options.apply else None
-        if options.json:
-            print(json.dumps({**reading, "applied": applied}, ensure_ascii=False, indent=1))
-        else:
-            print(setup.render(reading, applied))
-        if reading["status"] == "fail" and not options.apply:
-            raise SystemExit(1)
-    elif options.command == "config":
-        # The effective values come from the modules that own them rather than
-        # from a second copy here: a configuration report that computed its own
-        # store path would be exactly the disagreement it exists to find.
-        journals = journal.LocalJournalUsageProvider()
-        reading = configuration.report(
-            {
-                "store": db_path(),
-                "document_roots": os.pathsep.join(documents.doc_roots()),
-                "claude_session_root": os.pathsep.join(journals.claude_roots),
-                "codex_rollout_root": os.pathsep.join(journals.codex_roots),
-                # Planning owns the `agent` fallback, so the name in use comes from it.
-                "author": planning_model.actor(configuration.configured("author")),
-            }
-        )
-        print(
-            json.dumps(reading, ensure_ascii=False, indent=1)
-            if options.json
-            else configuration.render(reading)
-        )
-    elif options.command == "doctor":
-        report = doctor.diagnose(port=options.port, probe=not options.no_probe)
-        print(
-            json.dumps(report, ensure_ascii=False, indent=1)
-            if options.json
-            else doctor.render(report)
-        )
-        # The exit code is the summary a script reads. A warning is not a
-        # failure: an unconfigured optional source is a normal installation.
-        if report["status"] == "fail":
-            raise SystemExit(1)
-    elif options.command == "adapter":
-        _adapter_command(options)
-    elif options.command == "migrate":
-        if options.into and not options.dry_run:
-            parser.error("--into names where a dry run makes its copy; add --dry-run")
-        migrate_main(
-            options.target,
-            dry_run=options.dry_run,
-            into=options.into,
-            item_projects=options.item_projects,
-        )
-    elif options.command == "summary":
-        summary_main(options.space)
-    elif options.command == "triage":
-        _triage_export_main(options.space)
-    elif options.command == "signal":
-        signal_main(options.item, options.name, options.note)
-    elif options.command == "released":
-        _released_main(options)
-    elif options.command == "scopes":
-        try:
-            listing = federated_spaces()
-        except scopes.ScopeError as error:
-            raise SystemExit(f"scopes: {error}") from error
-        if options.json:
-            print(json.dumps(listing, ensure_ascii=False, indent=1))
-        else:
-            for scope in listing["scopes"]:
-                mark = "primary" if scope["primary"] else "attached"
-                if scope["available"]:
-                    state = "ok"
-                elif scope["reason"] in ("store_ambiguous", "store_replaced"):
-                    state = f"SET ASIDE: {scope['detail']}"
-                else:
-                    state = f"UNAVAILABLE: {scope['detail']}"
-                print(f"{scope['name']:<16} {mark:<9} {state}  {scope['path']}")
-            for space in listing["planning_spaces"]:
-                print(
-                    f"  {space['scope']}#{space['key']}: {space['work_items']} items,"
-                    f" {space['open']} open, {space['active']} active"
-                )
-    elif options.command == "attach":
-        try:
-            attached = scopes.attach(db_path(), options.name, options.path, options.label)
-        except scopes.ScopeError as error:
-            raise SystemExit(f"attach: {error}") from error
-        print(json.dumps([item["name"] for item in attached]))
-    elif options.command == "detach":
-        try:
-            remaining = scopes.detach(db_path(), options.name)
-        except scopes.ScopeError as error:
-            raise SystemExit(f"detach: {error}") from error
-        print(json.dumps([item["name"] for item in remaining]))
-    elif options.command == "transcripts":
-        with contextlib.closing(connect()) as conn:
-            try:
-                purged = transcripts.purge_on_request(
-                    conn, sessions=options.session, before=options.before, dry_run=options.dry_run
-                )
-            except ValueError as error:
-                raise SystemExit(f"transcripts purge: {error}") from error
-        print(transcripts.render_purge(purged))
-    elif options.command == "usage":
-        _usage_main(parser, options)
-    elif options.command == "quota":
-        _quota_import_main(options)
-    elif options.command == "mcp" and options.read_space is not None:
-        from .mcp_surface import read_space_main
+    return parser
 
-        read_space_main(options.read_space)
-    elif options.command == "mcp" and options.via_tunnel:
-        mcp_main(via_tunnel=True)
+
+def _backup_main(options: argparse.Namespace) -> None:
+    try:
+        path = db_path()
+        if options.now or options.if_due:
+            report = daily_backups.run(path, force=options.now)
+        else:
+            report = daily_backups.status(path)
+        _print_report({"enabled": daily_backups.enabled(), **report})
+    except (OSError, RuntimeError, sqlite3.Error, ValueError) as error:
+        raise SystemExit(f"backup: {error}") from error
+
+
+def _setup_main(options: argparse.Namespace) -> None:
+    # The reading is what `--apply` runs, rather than a fresh one: a second
+    # inspection could propose a different set from the one just shown.
+    reading = setup.inspect()
+    applied = setup.apply(reading) if options.apply else None
+    if options.json:
+        print(json.dumps({**reading, "applied": applied}, ensure_ascii=False, indent=1))
     else:
-        mcp_main()
+        print(setup.render(reading, applied))
+    if reading["status"] == "fail" and not options.apply:
+        raise SystemExit(1)
+
+
+def _config_main(options: argparse.Namespace) -> None:
+    # The effective values come from the modules that own them rather than
+    # from a second copy here: a configuration report that computed its own
+    # store path would be exactly the disagreement it exists to find.
+    journals = journal.LocalJournalUsageProvider()
+    reading = configuration.report(
+        {
+            "store": db_path(),
+            "document_roots": os.pathsep.join(documents.doc_roots()),
+            "claude_session_root": os.pathsep.join(journals.claude_roots),
+            "codex_rollout_root": os.pathsep.join(journals.codex_roots),
+            # Planning owns the `agent` fallback, so the name in use comes from it.
+            "author": planning_model.actor(configuration.configured("author")),
+        }
+    )
+    print(
+        json.dumps(reading, ensure_ascii=False, indent=1)
+        if options.json
+        else configuration.render(reading)
+    )
+
+
+def _doctor_main(options: argparse.Namespace) -> None:
+    report = doctor.diagnose(port=options.port, probe=not options.no_probe)
+    print(
+        json.dumps(report, ensure_ascii=False, indent=1) if options.json else doctor.render(report)
+    )
+    # The exit code is the summary a script reads. A warning is not a
+    # failure: an unconfigured optional source is a normal installation.
+    if report["status"] == "fail":
+        raise SystemExit(1)
+
+
+def _scopes_main(options: argparse.Namespace) -> None:
+    try:
+        listing = federated_spaces()
+    except scopes.ScopeError as error:
+        raise SystemExit(f"scopes: {error}") from error
+    if options.json:
+        print(json.dumps(listing, ensure_ascii=False, indent=1))
+    else:
+        for scope in listing["scopes"]:
+            mark = "primary" if scope["primary"] else "attached"
+            if scope["available"]:
+                state = "ok"
+            elif scope["reason"] in ("store_ambiguous", "store_replaced"):
+                state = f"SET ASIDE: {scope['detail']}"
+            else:
+                state = f"UNAVAILABLE: {scope['detail']}"
+            print(f"{scope['name']:<16} {mark:<9} {state}  {scope['path']}")
+        for space in listing["planning_spaces"]:
+            print(
+                f"  {space['scope']}#{space['key']}: {space['work_items']} items,"
+                f" {space['open']} open, {space['active']} active"
+            )
+
+
+def _transcripts_main(options: argparse.Namespace) -> None:
+    with contextlib.closing(connect()) as conn:
+        try:
+            purged = transcripts.purge_on_request(
+                conn, sessions=options.session, before=options.before, dry_run=options.dry_run
+            )
+        except ValueError as error:
+            raise SystemExit(f"transcripts purge: {error}") from error
+    print(transcripts.render_purge(purged))
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Route one command line. `argv` defaults to this process's, as usual.
+
+    Named rather than read straight from `sys.argv` so the surface can be
+    driven by a test: every command below reached production through a
+    subprocess and nothing else, which is why the module had no coverage at all
+    while its behavior was assumed.
+    """
+    launcher_queries.write_utf8()
+    parser = _parser()
+    options = parser.parse_args(argv)
+    match options.command:
+        case "serve" if options.on_demand:
+            sys.exit(on_demand.run(options.port, development_origin=options.development_origin))
+        case "serve":
+            serve_main(options.port, development_origin=options.development_origin)
+        case "capabilities":
+            capabilities_main()
+        case "status":
+            status_main(options.launcher_directory)
+        case "launcher":
+            _launcher_main(parser, options)
+        case "skill":
+            _skill_main(parser, options)
+        case "git-hook":
+            _git_hook_main(parser, options)
+        case "runtime":
+            runtime_main()
+        case "projects":
+            _projects_main(options)
+        case "backup":
+            _backup_main(options)
+        case "export":
+            _export_main(options)
+        case "setup":
+            _setup_main(options)
+        case "config":
+            _config_main(options)
+        case "doctor":
+            _doctor_main(options)
+        case "adapter":
+            _adapter_command(options)
+        case "migrate":
+            if options.into and not options.dry_run:
+                parser.error("--into names where a dry run makes its copy; add --dry-run")
+            migrate_main(
+                options.target,
+                dry_run=options.dry_run,
+                into=options.into,
+                item_projects=options.item_projects,
+            )
+        case "summary":
+            summary_main(options.space)
+        case "triage":
+            _triage_export_main(options.space)
+        case "signal":
+            signal_main(options.item, options.name, options.note)
+        case "released":
+            _released_main(options)
+        case "scopes":
+            _scopes_main(options)
+        case "attach":
+            try:
+                attached = scopes.attach(db_path(), options.name, options.path, options.label)
+            except scopes.ScopeError as error:
+                raise SystemExit(f"attach: {error}") from error
+            print(json.dumps([item["name"] for item in attached]))
+        case "detach":
+            try:
+                remaining = scopes.detach(db_path(), options.name)
+            except scopes.ScopeError as error:
+                raise SystemExit(f"detach: {error}") from error
+            print(json.dumps([item["name"] for item in remaining]))
+        case "transcripts":
+            _transcripts_main(options)
+        case "usage":
+            _usage_main(parser, options)
+        case "quota":
+            _quota_import_main(options)
+        case "mcp" if options.read_space is not None:
+            from .mcp_surface import read_space_main
+
+            read_space_main(options.read_space)
+        case "mcp" if options.via_tunnel:
+            mcp_main(via_tunnel=True)
+        case "mcp" | None:
+            mcp_main()
 
 
 if __name__ == "__main__":

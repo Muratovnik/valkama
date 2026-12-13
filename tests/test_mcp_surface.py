@@ -756,6 +756,34 @@ class DispatchTests(McpSurfaceTestCase):
 
 
 class FramingTests(McpSurfaceTestCase):
+    def test_request_methods_without_ids_cannot_write_or_change_the_protocol(self) -> None:
+        write = params(name="create_work_item", arguments={"title": "ignored", "space": SPACE_KEY})
+        ping = {"jsonrpc": "2.0", "id": 0, "method": "ping", "params": params()}
+        for prefix in ([], [{"jsonrpc": "2.0", "id": 8, "method": "initialize"}]):
+            with self.subTest(legacy=bool(prefix)):
+                answers = self.converse(
+                    *prefix,
+                    {"jsonrpc": "2.0", "method": "initialize"},
+                    {"jsonrpc": "2.0", "method": "server/discover"},
+                    {"jsonrpc": "2.0", "method": "ping", "params": params()},
+                    {"jsonrpc": "2.0", "method": "tools/list", "params": params()},
+                    {"jsonrpc": "2.0", "method": "tools/call", "params": write},
+                    ping,
+                )
+                self.assertEqual([], planning_service.search_work_items(self.conn, "ignored"))
+                self.assertEqual([8, 0] if prefix else [0], [answer["id"] for answer in answers])
+                self.assertEqual(
+                    {} if prefix else {"resultType": "complete"}, answers[-1]["result"]
+                )
+
+    def test_json_decoder_limits_do_not_end_the_session(self) -> None:
+        answers = self.converse(
+            b"[" * 5000 + b"]" * 5000,
+            b'{"id":' + b"1" * 10000 + b"}",
+            {"jsonrpc": "2.0", "id": 1, "method": "ping", "params": params()},
+        )
+        self.assertEqual([1], [frame["id"] for frame in answers])
+
     def test_a_blank_line_and_unparseable_bytes_are_skipped_not_answered(self) -> None:
         # A framing error is not a request, so there is no id to answer it with.
         answers = self.converse(

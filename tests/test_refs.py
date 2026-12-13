@@ -310,11 +310,21 @@ class RefKindTests(unittest.TestCase):
     def get(self, query: str) -> tuple[int, bytes]:
         captured: dict[str, object] = {}
         handler = object.__new__(http_surface.Handler)
+        handler.command = "GET"
         handler.path = f"/api/ref?{query}"
         handler._require_host = mock.Mock(return_value=True)
-        handler._send = lambda code, body, _content_type: captured.update(code=code, body=body)
+        handler._send = lambda code, body, _content_type, **_kw: captured.update(
+            code=code, body=body
+        )
         handler.do_GET()
         return int(captured["code"]), bytes(captured["body"])
+
+    def test_unavailable_store_returns_the_platform_error(self) -> None:
+        with mock.patch.object(http_surface, "connect", side_effect=RuntimeError("internal")):
+            code, body = self.get("kind=url&value=docs")
+        self.assertEqual(500, code)
+        self.assertEqual("error", json.loads(body)["status"])
+        self.assertNotIn(b"internal", body)
 
     def test_a_commit_is_refused_with_where_it_is_attached_and_shown(self) -> None:
         with mock.patch.object(processes, "run_text") as run:

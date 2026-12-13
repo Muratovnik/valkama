@@ -1071,6 +1071,69 @@ class News(list):
     held = 0
 
 
+def _changed_items(
+    conn: sqlite3.Connection,
+    session_id: str,
+    agent_id: str | None,
+    items: list[tuple],
+    marks: dict[str, marks_file.Mark],
+    newest: int,
+    tree: _Tree | None,
+    *,
+    agents: bool,
+) -> list[tuple[tuple, marks_file.Mark | None, _Read | None]]:
+    """Read changed items in scope order, retaining quiet marks for the next delivery."""
+
+    reads: list[tuple[tuple, marks_file.Mark | None, _Read | None]] = []
+    changed = {
+        scoped[0]
+        for scoped in items
+        if not _unchanged(marks.get(scoped[0]), scoped[3], agents=agents)
+    }
+    if tree is not None:
+        tree.climb({scoped[0] for scoped in items if scoped[0] in changed and scoped[7]})
+    for scoped in items:
+        mark = marks.get(scoped[0])
+        read = None
+        if scoped[0] in changed:
+            if tree is not None and scoped[7] and tree.via(scoped[0]) is not None:
+                scoped = _working(scoped)
+            read = _read(conn, scoped, mark, newest, session_id, agent_id, person=True)
+        reads.append((scoped, mark, read))
+    return reads
+
+
+def _wake_reasons(
+    reads: list[tuple[tuple, marks_file.Mark | None, _Read | None]],
+    feed: _Feed | None,
+    session_id: str,
+    through: int,
+) -> tuple[int, bool, bool]:
+    """Count new wakes, distinguishing a person's close and a server wake from metered ones.
+
+    Every watched entry needs its recipient-specific flags, including entries
+    already counted on an earlier pass and entries that will wait for a tool call.
+    """
+
+    batches = [read[1] for _, _, read in reads if read]
+    if feed is not None:
+        batches.extend(feed[1].values())
+    count = 0
+    closed = server = False
+    for entries in batches:
+        for entry in entries:
+            _watched(entry, session_id)
+            if not _wakes(entry) or entry["call"] <= through:
+                continue
+            count += 1
+            via = entry.get("via")
+            if via not in OTHERS:
+                closed = True
+            if via == VALKAMA and not entry.get("counted"):
+                server = True
+    return count, closed, server
+
+
 def collect(
     conn: sqlite3.Connection,
     state: str,
@@ -1145,27 +1208,14 @@ def collect(
             item: tuple(at for at in times if now - FOLD_WINDOW_SECONDS < at <= now)
             for item, times in quoted.items()
         }
-        reads: list[tuple[tuple, marks_file.Mark | None, _Read | None]] = []
         feed: _Feed | None = None
         conn.execute("BEGIN")
         try:
             newest = int(conn.execute("SELECT MAX(id) FROM execution_events").fetchone()[0] or 0)
             tree = _Tree(conn, session_id) if feeds else None
-            changed = {
-                scoped[0]
-                for scoped in items
-                if not _unchanged(marks.get(scoped[0]), scoped[3], agents=agents)
-            }
-            if tree is not None:
-                tree.climb({scoped[0] for scoped in items if scoped[0] in changed and scoped[7]})
-            for scoped in items:
-                mark = marks.get(scoped[0])
-                read = None
-                if scoped[0] in changed:
-                    if tree is not None and scoped[7] and tree.via(scoped[0]) is not None:
-                        scoped = _working(scoped)
-                    read = _read(conn, scoped, mark, newest, session_id, agent_id, person=True)
-                reads.append((scoped, mark, read))
+            reads = _changed_items(
+                conn, session_id, agent_id, items, marks, newest, tree, agents=agents
+            )
             if tree is not None:
                 if places is None:
                     # A first read, or a file from before the tree: from the end, no past. No
@@ -1178,31 +1228,9 @@ def collect(
                         for scoped, mark, read in reads
                     ]
             tell, woke = agents, False
-            for _s, _m, read in reads:
-                for entry in read[1] if read else ():
-                    _watched(entry, session_id)
-            for entries in feed[1].values() if feed else ():
-                for entry in entries:
-                    _watched(entry, session_id)
-            waking = [
-                entry
-                for entry in [
-                    *(entry for _s, _m, read in reads if read for entry in read[1]),
-                    *(entry for entries in (feed[1] if feed else {}).values() for entry in entries),
-                ]
-                if _wakes(entry) and entry["call"] > through
-            ]
-            # A person's news wakes the session anyway; only without it is this a wake.
-            # A person's blocker close is read with other sessions' news, and is the
-            # person's news all the same: it continues a subagent's turn too, and what
-            # waits with it is told with it, as with any wake.
-            closed = any(entry.get("via") not in OTHERS for entry in waking)
-            # Valkama's record that asks wakes as a person's act does: never held back, and
-            # not counted among the wakes other sessions make. A watch's end that wakes a
-            # session other than its setter is counted among them (`_watched`).
-            server = any(
-                entry.get("via") == VALKAMA and not entry.get("counted") for entry in waking
-            )
+            waking, closed, server = _wake_reasons(reads, feed, session_id, through)
+            # A person's blocker close wakes a subagent too. A server wake
+            # bypasses the hourly budget unless the watch marked it counted.
             person = (
                 closed or any(read[0] for _s, _m, read in reads if read) or bool(feed and feed[0])
             )
@@ -1214,7 +1242,7 @@ def collect(
                 and not server
                 and len(wakes) >= MOST_WAKES
             ):
-                held, through = held + len(waking), newest
+                held, through = held + waking, newest
             elif not agents and waking and (wake or closed):
                 tell, woke = True, not person
                 reads = [

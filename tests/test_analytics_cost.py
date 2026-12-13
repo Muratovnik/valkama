@@ -31,6 +31,16 @@ BUDGET = 4.0
 MAX_STATEMENTS = 6
 
 
+def assert_read_budget(case: UsageStore, statements: list[str], limit: int) -> None:
+    """One snapshot covers the report. Its queries have a separate, fixed budget."""
+    case.assertGreater(len(statements), 2)
+    case.assertEqual((statements[0], statements[-1]), ("BEGIN", "ROLLBACK"))
+    reads = statements[1:-1]
+    case.assertLessEqual(len(reads), limit, [sql[:100] for sql in reads[:12]])
+    for sql in reads:
+        case.assertTrue(sql.startswith(("SELECT ", "WITH ")), sql[:100])
+
+
 class CostCase(UsageStore):
     def build(self) -> None:
         chance = random.Random(15)  # noqa: S311 - made-up rows, not a secret
@@ -127,7 +137,7 @@ class CostTests(CostCase):
                 self.assertGreater(len(read["rows"]), 3)
                 # SQLite answers a lookup by key in microseconds, so a query per row would
                 # still fit the budget: the count of statements is what shows one pass.
-                self.assertLessEqual(len(statements), MAX_STATEMENTS, statements[:12])
+                assert_read_budget(self, statements, MAX_STATEMENTS)
 
 
 #: A year of samples under as many stretches as the ninety days above, on three accounts
@@ -227,4 +237,4 @@ class SeatCostTests(SeatCostCase):
             read["total"]["agent_seconds"],
             round(sum(row["agent_seconds"] for row in read["rows"]), 3),
         )
-        self.assertLessEqual(len(statements), MAX_SEAT_STATEMENTS, statements[:12])
+        assert_read_budget(self, statements, MAX_SEAT_STATEMENTS)

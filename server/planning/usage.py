@@ -54,11 +54,11 @@ import json
 import math
 import re
 import sqlite3
-from collections.abc import Callable, Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
 from ..projects import project_registry
+from ..sqlite_snapshot import read_snapshot
 from . import chain, mcp_activity, model, read_model
 
 ITEM_SCOPE = "item"
@@ -499,20 +499,6 @@ def _item_line(item: str | None, names: dict[str, dict], rows: Sequence[sqlite3.
         **_time(rows, tally),
         **tally.spent(),
     }
-
-
-@contextmanager
-def read_snapshot(conn: sqlite3.Connection) -> Iterator[None]:
-    """Read usage and its details at one revision, including a caller's pending writes."""
-
-    if conn.in_transaction:
-        yield
-        return
-    conn.execute("BEGIN")
-    try:
-        yield
-    finally:
-        conn.rollback()
 
 
 def for_item(

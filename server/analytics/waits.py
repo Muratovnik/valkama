@@ -10,6 +10,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
+from ..sqlite_snapshot import read_snapshot
 from ..telemetry.usage_states import BACKGROUND, HOOK, TOOL
 from ..telemetry.usage_store import READING
 from . import timeline, usage
@@ -64,13 +65,8 @@ def query(
 
 
 def read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
-    if conn.in_transaction:
+    with read_snapshot(conn):
         return _read(conn, request)
-    conn.execute("BEGIN")
-    try:
-        return _read(conn, request)
-    finally:
-        conn.rollback()
 
 
 def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:

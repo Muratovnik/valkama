@@ -52,6 +52,8 @@ ENVIRONMENTS = ("workdir", "worktree", "wsl")
 DEFAULT_ENVIRONMENT = "workdir"
 MAX_PROMPT_CHARS = 8000
 MAX_CAPTURE_LINES = 2048
+# UTF-8 needs at most four bytes per character. Leave room for a CRLF terminator.
+_MAX_LINE_BYTES = 4 * results.MAX_RESULT_CHARS + 2
 # Models an orchestrator role is sensible on. Not a gate: a warning, because the
 # owner may have a reason and this table will go stale before they do.
 SENIOR_MODEL_HINTS = ("opus", "fable", "mythos", "gpt-5", "o3")
@@ -499,23 +501,27 @@ class OutputCapture:
         line = line.strip()
         if not line:
             return
-        self.lines.append(line[-results.MAX_RESULT_CHARS :])
+        # A suffix cut out of a longer record is never an event in its own right.
+        if len(line) > results.MAX_RESULT_CHARS:
+            return
+        self.lines.append(line)
         # An identity is minted or assigned once, so the first one this launch
         # has wins: a client that assigned its own before the process existed
         # must not be renamed by a line of its output.
         if self.read_event is None or self.client_session_id:
             return
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            return
-        if isinstance(event, dict):
+        event = drivers.json_object(line)
+        if event is not None:
             self.client_session_id = self.read_event(event).session_id
 
 
-def _drain_output(stream, capture: OutputCapture) -> None:
+def _drain_output(stream: IO[bytes], capture: OutputCapture) -> None:
     try:
-        for line in iter(stream.readline, b""):
+        skipping = False
+        while line := stream.readline(_MAX_LINE_BYTES + 1):
+            if skipping or len(line) > _MAX_LINE_BYTES:
+                skipping = not line.endswith(b"\n")
+                continue
             capture.append(line)
     except OSError, ValueError:
         return
@@ -1033,31 +1039,39 @@ class Runner:
     def _ending_of(self, reference: str, live: RunningLaunch, code: int) -> dict:
         """What a reap hands over of one launch that ended."""
 
-        if live.reader is not None:
-            live.reader.join(timeout=1)
-        # What the ending meant is `executions.results`; this hands over the
-        # output and the exit code and forms no opinion about either.
-        result = results.classify(
-            client=live.packet.client,
-            expected_effect=live.packet.expected_effect,
-            review_mode=live.packet.review_mode,
-            exit_code=code,
-            lines=list(live.capture.lines),
-            result_path=live.result_path,
-            stop_asked=live.stop_asked,
-        )
-        detail = "\n".join(live.capture.lines)[-2000:]
-        if live.runtime is not None:
-            # The result is read, so a directory left behind costs disk, not the ending:
-            # raising here lost it, and every other ending the same reap held.
-            try:
-                live.runtime.cleanup()
-            except OSError as failure:
-                print(  # noqa: T201
-                    f"warning: could not clear the runtime of launch {live.launch_id!r}"
-                    f" on {reference}: {failure}",
-                    file=sys.stderr,
-                )
+        lines: list[str] = []
+        try:
+            if live.reader is not None:
+                live.reader.join(timeout=1)
+            # If a descendant still holds the pipe, the reader may be appending.
+            # The detail and the verdict must describe the same captured tail.
+            lines = list(live.capture.lines)
+            result = results.classify(
+                client=live.packet.client,
+                expected_effect=live.packet.expected_effect,
+                review_mode=live.packet.review_mode,
+                exit_code=code,
+                lines=lines,
+                result_path=live.result_path,
+                stop_asked=live.stop_asked,
+            )
+        except Exception as failure:  # noqa: BLE001 -- one failed reading must not lose the batch
+            print(  # noqa: T201
+                f"warning: could not read the result of launch {live.launch_id!r}"
+                f" on {reference}: {type(failure).__name__}",
+                file=sys.stderr,
+            )
+            result = results.unreadable(live.packet.expected_effect, stop_asked=live.stop_asked)
+        finally:
+            if live.runtime is not None:
+                try:
+                    live.runtime.cleanup()
+                except OSError as failure:
+                    print(  # noqa: T201
+                        f"warning: could not clear the runtime of launch {live.launch_id!r}"
+                        f" on {reference}: {failure}",
+                        file=sys.stderr,
+                    )
         return {
             "reference": reference,
             "launch_id": live.launch_id,
@@ -1065,7 +1079,7 @@ class Runner:
             "cwd": live.cwd,
             "exit_code": code,
             "client": live.packet.client,
-            "detail": detail,
+            "detail": "\n".join(lines)[-2000:],
             "session_id": live.session_id,
             "client_session_id": live.capture.client_session_id,
             "resumed_from": live.resumed_from,

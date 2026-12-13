@@ -207,6 +207,33 @@ MERMAID_SHAPES = {
 }
 
 
+def _depths(blockers: dict[str, list[str]]) -> dict[str, int]:
+    """Resolve each item after its blockers, without a call frame for every edge.
+
+    A blocker outside this view contributes depth zero. So does an edge back to
+    the current path, which leaves a cycle visible without following it forever.
+    """
+    depth: dict[str, int] = {}
+    for root in blockers:
+        if root in depth:
+            continue
+        path = {root}
+        stack = [(root, iter(blockers[root]))]
+        while stack:
+            identity, remaining = stack[-1]
+            child = next(remaining, None)
+            if child is None:
+                depth[identity] = max(
+                    (1 + depth.get(source, 0) for source in blockers[identity]), default=0
+                )
+                path.remove(identity)
+                stack.pop()
+            elif child in blockers and child not in depth and child not in path:
+                path.add(child)
+                stack.append((child, iter(blockers[child])))
+    return depth
+
+
 def graph_payload(
     conn: sqlite3.Connection, *, space: str | None = None, project: str | None = None
 ) -> dict:
@@ -244,25 +271,10 @@ def graph_payload(
         for identity, item in items.items()
         if item["parent_id"] is not None and str(item["parent_id"]) in items
     )
-    depth: dict[str, int] = {}
-
-    def resolve(identity: str, seen: frozenset[str]) -> int:
-        if identity in depth:
-            return depth[identity]
-        if identity in seen:
-            return 0  # a blocks-cycle is visible in the graph; do not hang here
-        open_blockers = blockers.get(identity, [])
-        value = (
-            0
-            if not open_blockers
-            else 1 + max(resolve(blocker, seen | {identity}) for blocker in open_blockers)
-        )
-        depth[identity] = value
-        return value
-
+    depth = _depths(blockers)
     nodes = []
     for identity, item in items.items():
-        level = resolve(identity, frozenset())
+        level = depth[identity]
         nodes.append(
             {
                 "work_item_id": identity,

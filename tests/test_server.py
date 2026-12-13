@@ -496,6 +496,38 @@ class SearchAndRefTests(unittest.TestCase):
         self.conn.commit()
         return str(record["reference"])
 
+    def test_cross_scope_routes_borrow_the_primary_store_once(self) -> None:
+        self.item("needle")
+        for path, key in (
+            ("/api/scopes", "planning_spaces"),
+            ("/api/search?scope=all&q=&q=needle", "work_items"),
+        ):
+            handler = object.__new__(http_surface.Handler)
+            handler.path = path
+            handler._require_host = mock.Mock(return_value=True)
+            handler._send = mock.Mock()
+            with (
+                self.subTest(path=path),
+                mock.patch.object(http_surface, "connect", wraps=store.connect) as primary,
+                mock.patch.object(federation, "connect", wraps=store.connect) as opened,
+            ):
+                handler.do_GET()
+                primary.assert_called_once_with()
+                opened.assert_not_called()
+                code, body, _ = handler._send.call_args.args
+                self.assertEqual(200, code)
+                self.assertEqual(1, len(json.loads(body)[key]))
+
+    def test_a_failed_identity_check_closes_only_the_affected_store(self) -> None:
+        connection = mock.Mock()
+        with (
+            mock.patch.object(federation, "connect", return_value=connection),
+            mock.patch.object(federation.scopes, "identity_in", side_effect=ValueError("bad id")),
+        ):
+            result = federation.federated_search("needle")
+        connection.close.assert_called_once_with()
+        self.assertIn("bad id", result["skipped"][0]["detail"])
+
     def test_search_covers_titles_comments_and_summaries(self) -> None:
         by_title = self.item("widget parser")
         by_comment = self.item("unrelated")
@@ -625,7 +657,7 @@ class SearchAndRefTests(unittest.TestCase):
         handler = object.__new__(http_surface.Handler)
         handler.path = f"/api/ref?kind=session&value={full[:8]}"
         handler._require_host = mock.Mock(return_value=True)
-        handler._send = lambda code, body, content_type: captured.update(
+        handler._send = lambda code, body, content_type, **_kw: captured.update(
             code=code, body=body, content_type=content_type
         )
         try:

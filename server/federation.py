@@ -22,7 +22,15 @@ from .store_identity.primitives import ContractError
 _SET_ASIDE_REASONS = {scopes.SET_ASIDE: "store_ambiguous", scopes.REPLACED: "store_replaced"}
 
 
-def federated_spaces() -> dict:
+def _open(scope: dict, primary: sqlite3.Connection | None) -> sqlite3.Connection:
+    """Borrow an open primary when supplied. Every other connection belongs to this read."""
+
+    if scope.get("primary"):
+        return primary if primary is not None else connect()
+    return scopes.open_readonly(scope)
+
+
+def federated_spaces(*, primary: sqlite3.Connection | None = None) -> dict:
     """Every planning space in every attached scope, labelled by where it lives.
 
     Each space carries the projects the registry binds to it in its own store. A
@@ -50,7 +58,7 @@ def federated_spaces() -> dict:
             "detail": "",
         }
         try:
-            connection = connect() if scope.get("primary") else scopes.open_readonly(scope)
+            connection = _open(scope, primary)
         except (scopes.ScopeError, sqlite3.Error) as error:
             entry.update(available=False, reason="store_unreadable", detail=str(error))
             observed.append((scope, entry, None, []))
@@ -63,7 +71,8 @@ def federated_spaces() -> dict:
             entry.update(available=False, reason="store_unreadable", detail=str(error))
             observed.append((scope, entry, None, []))
         finally:
-            connection.close()
+            if connection is not primary:
+                connection.close()
     placements = scopes.place([(scope, identity) for scope, _entry, identity, _ in observed])
     for (scope, entry, identity, found), placement in zip(observed, placements, strict=True):
         if placement.status in _SET_ASIDE_REASONS:
@@ -79,7 +88,7 @@ def federated_spaces() -> dict:
     return result
 
 
-def federated_search(query: str) -> dict:
+def federated_search(query: str, *, primary: sqlite3.Connection | None = None) -> dict:
     """One query across every attached scope, each hit labelled with its source.
 
     A scope that cannot be opened or searched costs its own hits and nothing
@@ -98,14 +107,15 @@ def federated_search(query: str) -> dict:
     skipped_at: dict[str, str] = {}
     for scope in scopes.load(db_path()):
         try:
-            connection = connect() if scope.get("primary") else scopes.open_readonly(scope)
+            connection = _open(scope, primary)
         except (scopes.ScopeError, sqlite3.Error) as error:
             skipped_at[scope["name"]] = str(error)
             searched.append((scope, None, None))
             continue
-        identity = scopes.identity_in(connection)
+        identity = None
         found: list[dict] = []
         try:
+            identity = scopes.identity_in(connection)
             # One search per store rather than one per space: the reference
             # already carries the space, so asking space by space would only
             # repeat the same scan.
@@ -127,7 +137,8 @@ def federated_search(query: str) -> dict:
             searched.append((scope, identity, None))
             continue
         finally:
-            connection.close()
+            if connection is not primary:
+                connection.close()
         searched.append((scope, identity, found))
     placements = scopes.place([(scope, identity) for scope, identity, _ in searched])
     work_items: list[dict] = []

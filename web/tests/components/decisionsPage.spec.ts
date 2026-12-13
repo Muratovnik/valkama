@@ -1,4 +1,4 @@
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, effectScope, h, ref, watch } from 'vue'
 /**
  * The Agent decisions page against a double of the server's summary (`decisionsDouble`). The
  * oracle is the page's contract in DESIGN.md: the scope is the context bar's, the point and the
@@ -9,8 +9,9 @@ import { defineComponent, h, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useDecisionsRead } from '@/pages/decisions/composables/useDecisionsRead.ts'
 import DecisionsView from '@/pages/decisions/DecisionsView.vue'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
@@ -22,6 +23,7 @@ import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
+import { deferred } from '../fixtures/workItem.ts'
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { checkReportRefresh } from './reportRefresh.ts'
 
@@ -128,6 +130,10 @@ function decisionAt(at: Date, event: number): Decision {
   return { ...one, event_id: event, item: { ...one.item, reference: `MAIN-${event}` } }
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+})
+
 afterEach(() => {
   went.length = 0
   vi.unstubAllGlobals()
@@ -137,7 +143,6 @@ afterEach(() => {
 
 describe('the Agent decisions page', () => {
   it('copies confirmed ids separately from historical labels and never guesses from names', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     const full = `research-session-${'7'.repeat(50)}`
@@ -166,7 +171,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('reads the context bar’s space and project, newest first, and counts the decisions', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(50, NEWEST))
     const page = mountPage(double, { space: 'MAIN', projectId: 'alpha' })
     await flushPromises()
@@ -180,7 +184,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('asks every space and no project where the context bar stands at the top', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(3, NEWEST))
     const page = mountPage(double, { space: null, projectId: null })
     await flushPromises()
@@ -191,7 +194,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('narrows the read to the point chosen, and back to every point', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(50, NEWEST))
     const page = mountPage(double)
     await flushPromises()
@@ -208,7 +210,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('narrows the read to the period chosen, from its first moment to now', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     // Today's decision, and one on the Sunday before this week's Monday.
     const double = decisionsDouble([
       decisionAt(new Date(2030, 2, 6, 9, 0), 2),
@@ -230,7 +231,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('reads a custom period’s days whole, from the first one’s midnight to the last one’s end', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(3, NEWEST))
     mountPage(double, undefined, {
       state: { period: 'custom', from: '2030-03-01', to: '2030-03-02' },
@@ -243,7 +243,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('starts a custom range at the displayed partial week', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble([
       decisionAt(new Date(2030, 2, 6, 9), 2),
       decisionAt(new Date(2030, 2, 3, 9), 1),
@@ -260,7 +259,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('reads a long period page by page of 200 and draws its thousand decisions in one table', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(1000, NEWEST))
     const page = mountPage(double, undefined, { state: { period: 'weeks4' } })
     await flushPromises()
@@ -278,29 +276,82 @@ describe('the Agent decisions page', () => {
   })
 
   it('keeps the first page stable while later batches arrive and recovers every completed batch', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(520, NEWEST))
-    let failLast!: (error: Error) => void
-    const last = new Promise<void>((_, reject) => {
-      failLast = reject
-    })
+    const last = deferred<void>()
     const page = mountPage(double, undefined, {
       state: { period: 'weeks4' },
-      before: (offset) => (offset === '400' ? last : Promise.resolve()),
+      before: (offset) => (offset === '400' ? last.promise : Promise.resolve()),
     })
     await flushPromises()
     expect(rows(page)).toHaveLength(200)
     expect(page.get('.decisions-table-count').text()).toContain('400')
     const first = rows(page)[0].element
-    failLast(new Error('offline'))
+    last.reject(new Error('offline'))
     await flushPromises()
     expect(rows(page)).toHaveLength(400)
     expect(rows(page)[0].element).toBe(first)
     expect(page.text()).toContain('Could not refresh.')
   })
 
+  it('keeps already validated rows when the next page lands and publishes the last page once', async () => {
+    serve(decisionsDouble(decisionsBack(401, NEWEST)))
+    const scope = effectScope()
+    const snapshots: { items: Decision[]; received: number }[] = []
+    try {
+      scope.run(() => {
+        const { state } = useDecisionsRead({
+          query: () => ({ from: null, to: null, space: 'MAIN', project: null, points: [] }),
+          view: () => 'MAIN',
+        })
+        watch(
+          state,
+          (value) => {
+            if (value.status === 'ready') snapshots.push(value.payload)
+          },
+          { flush: 'sync' },
+        )
+      })
+      await flushPromises()
+      expect(snapshots.map(({ received }) => received)).toEqual([200, 400, 401])
+      expect(snapshots.map(({ items }) => items.length)).toEqual([200, 200, 401])
+      expect(snapshots[1].items).toBe(snapshots[0].items)
+      expect(snapshots[2].items[0]).toBe(snapshots[0].items[0])
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('restarts a shifted page once so the newest decision and its neighbours appear exactly once', async () => {
+    const log = decisionsBack(201, NEWEST)
+    const double = decisionsDouble(log)
+    const read = double.read
+    double.read = (query) => {
+      const current = read(query)
+      if (double.asked.length === 1) log.unshift(decisionAt(NOW, 202))
+      return current
+    }
+    const page = mountPage(double)
+    await flushPromises()
+    expect(double.asked.map((query) => query.get('offset'))).toEqual(['0', '200', '0', '200'])
+    expect(events(page)).toEqual(Array.from({ length: 202 }, (_, index) => String(202 - index)))
+  })
+
+  it('keeps a unique first page if a repeat still overlaps at the same total', async () => {
+    const double = decisionsDouble(decisionsBack(201, NEWEST))
+    const read = double.read
+    double.read = (query) => {
+      const current = read(query)
+      if (query.get('offset') === '200') current.items = [decisionAt(NEWEST, 2)]
+      return current
+    }
+    const page = mountPage(double)
+    await flushPromises()
+    expect(double.asked).toHaveLength(4)
+    expect(events(page)).toEqual(Array.from({ length: 200 }, (_, index) => String(201 - index)))
+    expect(page.text()).toContain('Could not refresh.')
+  })
+
   it('says an empty period in the page’s words, in Russian too', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const english = mountPage(decisionsDouble([]))
     await flushPromises()
     expect(english.text()).toContain('No decisions match these filters')
@@ -313,7 +364,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('stops reporting a read in progress after page two fails and keeps the first page', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(240, NEWEST))
     const read = double.read
     double.read = (query) => {
@@ -328,7 +378,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('joins a pending Decisions refresh and allows retry after failure', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     const page = mountPage(decisionsDouble(decisionsBack(3, NEWEST)))
     await flushPromises()
     await checkReportRefresh(page, page.getComponent(DecisionsView).vm.refresh, () => {
@@ -337,7 +386,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('reports a failed refresh to the shell while keeping the complete last answer', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(240, NEWEST))
     const read = double.read
     const page = mountPage(double)
@@ -359,7 +407,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('never serves the old decisions under a new point after a failed read', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const double = decisionsDouble(decisionsBack(30, NEWEST))
     const page = mountPage(double)
     await flushPromises()
@@ -377,7 +424,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('shows a first read that failed in the shared error panel, and the decisions once retried', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const page = mountPage(decisionsDouble(decisionsBack(4, NEWEST)), undefined, { fail: 1 })
     await flushPromises()
 
@@ -392,7 +438,6 @@ describe('the Agent decisions page', () => {
   })
 
   it('names the overview and the exact event separately', async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const page = mountPage(decisionsDouble(decisionsBack(2, NEWEST)))
     await flushPromises()
 

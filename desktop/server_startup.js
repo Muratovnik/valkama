@@ -164,7 +164,8 @@ async function establishServer(
       continue
     }
     const listener = await observed
-    if (owner.payload.state === 'managed' && !listener.reachable && !rechecked) {
+    const incomplete = !listener.reachable || listener.incomplete
+    if (owner.payload.state === 'managed' && incomplete && !rechecked) {
       // A managed listener that does not answer yet is most likely one that
       // has just bound. Look once more before calling it stale.
       rechecked = true

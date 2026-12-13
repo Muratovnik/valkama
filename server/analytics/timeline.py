@@ -13,6 +13,7 @@ from .. import sessions
 from ..planning import item_strip, item_tree, model, read_model
 from ..planning.usage import EPOCH, UsageQueryError, micro, period
 from ..projects import project_registry
+from ..sqlite_snapshot import read_snapshot
 from ..telemetry.usage_states import COMPACTION, HOOK, MODEL, TOOL
 from ..telemetry.usage_store import READING
 from . import space_scope, usage
@@ -634,13 +635,8 @@ def _ledger_work(
 def read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
     """The timeline and its exact clock totals, with display detail bounded by the width."""
 
-    if conn.in_transaction:
+    with read_snapshot(conn):
         return _read(conn, request)
-    conn.execute("BEGIN")
-    try:
-        return _read(conn, request)
-    finally:
-        conn.rollback()
 
 
 def _read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:

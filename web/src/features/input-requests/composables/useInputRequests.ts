@@ -173,7 +173,16 @@ export function useInputRequests(
    * question that cannot be read is no reason to take away what was written in it.
    */
   function hold(items: InputRequestEntry[]) {
-    const read = new Set(items.map((entry) => requestIdentity(entry)))
+    const read = new Set<string>()
+    for (const entry of items) {
+      const key = requestIdentity(entry)
+      read.add(key)
+      // A held draft can return on a later page. Once listed it counts again.
+      const held = resolved.value[key]
+      if (held?.request.status === 'pending' && entry.request.revision >= held.request.revision) {
+        dismiss(entry)
+      }
+    }
     const gone = entries.value.filter(
       (entry) =>
         entry.request.status === 'pending' &&
@@ -210,6 +219,9 @@ export function useInputRequests(
   }
 
   function changed(entry: InputRequestEntry) {
+    // Checking a failed send can confirm that the question is still open.
+    // The card has the fresh copy. Nothing was written for other windows to reread.
+    if (entry.request.status === 'pending') return
     resolved.value[requestIdentity(entry)] = entry
     fresh.add(requestIdentity(entry))
     seenWrites = ++confirmedWrites.value

@@ -8,8 +8,10 @@ that kept a word an edit removed, fails here.
 from __future__ import annotations
 
 import os
+import sqlite3
 import tempfile
 import unittest
+from collections.abc import Iterator
 from unittest import mock
 
 from server import store
@@ -145,6 +147,194 @@ class EveryWriteKeepsTheIndexTests(_Store):
 
 
 class WordSearchTests(_Store):
+    def test_explaining_more_hits_reads_each_kind_of_history_once(self) -> None:
+        for i in range(5):
+            item = self.item(f"Scaffold {i}")
+            service.comment_work_item(self.conn, item["reference"], "Cobalt comment")
+            requests.create(
+                self.conn,
+                item["reference"],
+                kind="question",
+                prompt="Bronze question",
+                fields=[field("Name the alloy")],
+            )
+
+        def observed(query: str, *, finder: bool) -> tuple[int, int]:
+            trace: list[str] = []
+            self.conn.set_trace_callback(trace.append)
+            try:
+                page = service.search_work_items(self.conn, query, finder=finder)
+            finally:
+                self.conn.set_trace_callback(None)
+            self.assertEqual(5, len(page))
+            for item in page:
+                if finder:
+                    self.assertEqual(query, item["match"]["hit"])
+                elif query == "Cobalt":
+                    self.assertEqual("Cobalt comment", item["comment_hit"])
+                else:
+                    self.assertEqual("Bronze question", item["question_hit"])
+            selects = [sql.lower() for sql in trace if sql.lstrip().upper().startswith("SELECT")]
+            # The brief also aggregates comment counts. Only count history scans.
+            comments = sum(
+                " from work_item_comments" in sql and "count(" not in sql for sql in selects
+            )
+            questions = sum("answers_json from work_item_requests" in sql for sql in selects)
+            return comments, questions
+
+        self.assertEqual((0, 0), observed("Scaffold", finder=True))
+        self.assertEqual((1, 0), observed("Cobalt", finder=True))
+        self.assertEqual((1, 1), observed("Bronze", finder=True))
+        self.assertEqual((1, 1), observed("Cobalt", finder=False))
+        self.assertEqual((1, 1), observed("Bronze", finder=False))
+
+    def test_latest_match_leaves_older_history_unread(self) -> None:
+        for i in range(3):
+            reference = self.item(f"Scaffold {i}")["reference"]
+            for text in ("Old", "Older", "Cobalt"):
+                service.comment_work_item(self.conn, reference, text)
+                requests.create(
+                    self.conn,
+                    reference,
+                    kind="question",
+                    prompt=f"{text} Bronze",
+                    fields=[field("Name")],
+                )
+        # Warm the index so this counts only the history read to explain the page.
+        self.found("Cobalt")
+        reads: list[str] = []
+
+        def track(cursor: sqlite3.Cursor, row: tuple) -> sqlite3.Row:
+            result = sqlite3.Row(cursor, row)
+            names = set(result.keys())
+            if {"body", "report"} <= names:
+                reads.append("comment")
+            if {"prompt", "answers_json"} <= names and "execution_found" not in names:
+                reads.append("question")
+            return result
+
+        previous = self.conn.row_factory
+        self.conn.row_factory = track
+        try:
+            for query, finder, expected in (
+                ("Cobalt", True, ["comment"] * 3),
+                ("Bronze", True, ["comment"] * 9 + ["question"] * 3),
+                ("Cobalt", False, ["comment"] * 3 + ["question"] * 3),
+            ):
+                reads.clear()
+                self.assertEqual(3, len(self.found(query, finder=finder)))
+                self.assertCountEqual(expected, reads)
+        finally:
+            self.conn.row_factory = previous
+
+    def test_merge_during_search_preserves_the_match_on_the_report(self) -> None:
+        self._merge_during_search("Cobalt", finder=False)
+        self._merge_during_search("Nickel", finder=True)
+
+    def _merge_during_search(self, query: str, *, finder: bool) -> None:
+        source = self.item("Source")
+        target = self.item("Target")
+        service.report_work_item(self.conn, source["reference"], {"done": "Made", "next": "Done"})
+        report = self.conn.execute("SELECT MAX(id) FROM work_item_comments").fetchone()[0]
+        requests.create_list(
+            self.conn,
+            source["work_item_id"],
+            report,
+            requests.list_question(
+                {"label": query, "options": [{"id": "one", "label": "Step one"}]}
+            ),
+        )
+        requests.create(
+            self.conn, source["reference"], kind="question", prompt="Newest", fields=[field("Name")]
+        )
+        self.conn.commit()
+        writer = store.connect()
+        self.addCleanup(writer.close)
+        thread = words._thread
+        merged = False
+
+        def merge(
+            conn: sqlite3.Connection, first: sqlite3.Row, older: str
+        ) -> Iterator[sqlite3.Row]:
+            nonlocal merged
+            # The ordinary question moves. The list on the report stays behind.
+            if "prompt" in first.keys():  # noqa: SIM118
+                with writer:
+                    service.merge_work_items(
+                        writer, target["reference"], [source["reference"]], force=True
+                    )
+                merged = True
+            return thread(conn, first, older)
+
+        with mock.patch.object(words, "_thread", side_effect=merge):
+            [item] = service.search_work_items(self.conn, query, finder=finder)
+        self.assertTrue(merged)
+        self.assertEqual(query, item["match"]["hit"] if finder else item["question_hit"])
+        self.assertFalse(self.conn.in_transaction)
+
+    def test_ranking_and_explanation_use_the_same_revision(self) -> None:
+        for mode, query in (("search", "Cobalt"), ("finder", "Nickel"), ("page", "Copper")):
+            with self.subTest(mode=mode):
+                self._move_after_ranking(query, mode)
+
+    def _move_after_ranking(self, query: str, mode: str) -> None:
+        source = self.item("Source")
+        target = self.item("Target")
+        question = requests.create(
+            self.conn, source["reference"], kind="question", prompt=query, fields=[field("Name")]
+        )
+        self.conn.commit()
+        writer = store.connect()
+        self.addCleanup(writer.close)
+        moved = False
+
+        def merge(*_args: object, **_kwargs: object) -> object:
+            nonlocal moved
+            if not moved:
+                moved = True
+                with writer:
+                    service.merge_work_items(
+                        writer, target["reference"], [source["reference"]], force=True
+                    )
+            return mock.DEFAULT
+
+        with mock.patch.object(service, "_presented", wraps=service._presented, side_effect=merge):
+            if mode == "page":
+                [item] = service.search_work_items_page(self.conn, [query, "Absent"])["work_items"]
+            else:
+                [item] = service.search_work_items(self.conn, query, finder=mode == "finder")
+        self.assertEqual(source["reference"], item["reference"])
+        self.assertEqual(query, item["match"]["hit"] if mode == "finder" else item["question_hit"])
+        current = self.conn.execute(
+            "SELECT work_item_id FROM work_item_requests WHERE request_id=?",
+            (question["request_id"],),
+        ).fetchone()
+        self.assertEqual(target["work_item_id"], current[0])
+
+    def test_tied_questions_keep_the_latest_answer_and_its_prompt(self) -> None:
+        item = self.item("Two questions")
+        for name in ("First", "Second"):
+            request = requests.create(
+                self.conn,
+                item["reference"],
+                kind="question",
+                prompt=f"{name} question",
+                fields=[field("Name")],
+            )
+            requests.resolve(
+                self.conn,
+                request["request_id"],
+                status="answered",
+                expected_revision=0,
+                answers={"reply": f"{name} beryl"},
+            )
+        self.conn.execute("UPDATE work_item_requests SET created_at = '2026-01-01T00:00:00Z'")
+        [hit] = service.search_work_items(self.conn, "beryl")
+        self.assertEqual("Second question", hit["question_hit"])
+        [detail] = service.search_work_items(self.conn, "beryl", finder=True)
+        self.assertEqual("answer", detail["match"]["source"])
+        self.assertEqual("Second ", detail["match"]["before"])
+
     def test_a_title_hit_ranks_above_a_description_hit(self) -> None:
         described = self.item("Unrelated heading", description="The gearbox rattles")
         titled = self.item("Gearbox rattles", description="Seen on the test bench")

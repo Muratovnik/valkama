@@ -37,6 +37,7 @@ from dataclasses import dataclass
 
 from ..planning import chain, model, read_model
 from ..planning import usage as item_usage
+from ..sqlite_snapshot import read_snapshot
 from ..telemetry.usage_sources import UNATTRIBUTED
 from . import skill_windows, usage
 from .usage import UsageQueryError
@@ -153,7 +154,7 @@ def read(
     """The answer to one request; with `max_characters`, held to that many (see the module)."""
 
     # Read the selected item tree and all of its usage at the same revision.
-    with item_usage.read_snapshot(conn):
+    with read_snapshot(conn):
         return _read(conn, request, max_characters)
 
 

@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict')
 const { createServer } = require('node:http')
 const test = require('node:test')
+const { readListener } = require('./listener_request')
 const { fetchOpenPlan } = require('./open_plan_request')
 
 /** A local listener that answers like `/api/open-plan` and keeps what it was sent. */
@@ -55,4 +56,54 @@ test('a refusal comes back as its status, and no server as status 0', async () =
   }
   const closed = await fetchOpenPlan(server.appUrl, { target: 'session' }, { timeout: 500 })
   assert.deepEqual(closed, { status: 0, body: '' })
+})
+
+test('limits the reply in bytes and accepts exactly the limit in UTF-8', async () => {
+  const exact = 'я'.repeat(512 * 1024)
+  for (const suffix of ['', 'x']) {
+    const server = await listener(() => [200, exact + suffix])
+    try {
+      const reply = await fetchOpenPlan(server.appUrl, {})
+      assert.equal(reply.status, suffix ? 0 : 200)
+      assert.equal(reply.body.length, suffix ? 0 : exact.length)
+    } finally {
+      await server.close()
+    }
+  }
+})
+
+test('expires even when a listener keeps sending data before every idle timeout', async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200)
+    const interval = setInterval(() => response.write(' '), 10)
+    const end = setTimeout(() => response.end('{}'), 700)
+    response.on('close', () => {
+      clearInterval(interval)
+      clearTimeout(end)
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/`
+    assert.deepEqual(await fetchOpenPlan(base, {}, { timeout: 200 }), { status: 0, body: '' })
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+})
+
+test('a truncated reply proves the port is occupied and returns no partial body', async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Length': 100 })
+    response.end('partial')
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const options = { host: '127.0.0.1', port: server.address().port, path: '/api/runtime' }
+  try {
+    const answer = await readListener(options, 1000)
+    assert.deepEqual(answer, { reachable: true, status: 0, body: '' })
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+  const closed = await readListener(options, 1000)
+  assert.deepEqual(closed, { reachable: false, status: 0, body: '' })
 })

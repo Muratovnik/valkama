@@ -1,4 +1,4 @@
-import { computed, shallowRef } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { placeLocally } from '@/widgets/work-item-views/utils/boardOrder.ts'
@@ -9,9 +9,17 @@ import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
 import { transitionWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 
+interface Position {
+  itemId: string
+  revision: number
+  state: string | null
+}
+
 interface MoveOptions {
   /** The space as the store last answered it. */
   model: Ref<PlanningReadModel | null>
+  /** The store and space owning the visible board, even when two stores use the same key. */
+  space: Ref<string>
   /** Tell the operator, in the server's words, why a move was refused. */
   notice: (message: string) => void
   /** Read the space again; resolves once the read has landed or failed. */
@@ -41,9 +49,21 @@ export function usePlanningMoves(options: MoveOptions) {
   const pending = shallowRef<BoardMove[]>([])
   const confirmed = shallowRef<ConfirmedBoardMove[]>([])
   /** What the store said about an item after a move, until the next read says it. */
-  const answered = new Map<string, { itemId: string; revision: number; state: string | null }>()
+  const answered = new Map<string, Position>()
   let queue: Promise<void> = Promise.resolve()
   let refused = false
+
+  // A return to the same address starts a fresh queue. Replies to requests already sent
+  // belong to the old board and must not clear, advance or refuse the new queue.
+  function reset() {
+    pending.value = []
+    confirmed.value = []
+    answered.clear()
+    queue = Promise.resolve()
+    refused = false
+  }
+  watch(options.space, reset, { flush: 'sync' })
+  onScopeDispose(reset, true)
 
   const model = computed(() => {
     const current = options.model.value
@@ -53,27 +73,34 @@ export function usePlanningMoves(options: MoveOptions) {
     return { ...current, work_items: items }
   })
 
-  async function send(move: BoardMove) {
-    if (refused) return
-    const item = options.model.value?.work_items.find(
-      (candidate) => candidate.reference === move.reference,
-    )
-    if (item === undefined) return
+  async function send(move: BoardMove, dropped: Position) {
+    if (refused || !pending.value.includes(move)) return
+    const refusal = options.unwritable()
+    if (refusal !== null) {
+      refused = true
+      options.notice(refusal)
+      return
+    }
+    // Only our own preceding move can advance the guard. A newer stream frame
+    // might belong to another writer and must still conflict with this drop.
     const known = answered.get(move.reference)
-    const revision = Math.max(item.revision, known?.revision ?? item.revision)
-    if ((known ? known.state : (item.state?.key ?? null)) === move.state) return
+    const base =
+      known?.itemId === dropped.itemId && known.revision > dropped.revision ? known : dropped
+    if (base.state === move.state) return
     try {
       const answer = await transitionWorkItem({
         id: move.reference,
         state: move.state,
-        expected_revision: revision,
+        expected_revision: base.revision,
       })
+      if (!pending.value.includes(move)) return
       answered.set(move.reference, {
-        itemId: item.work_item_id,
+        itemId: dropped.itemId,
         revision: answer.revision,
         state: answer.state?.key ?? null,
       })
     } catch (error) {
+      if (!pending.value.includes(move)) return
       refused = true
       options.notice(error instanceof Error ? error.message : String(error))
     }
@@ -96,32 +123,43 @@ export function usePlanningMoves(options: MoveOptions) {
   }
 
   /** Draw a move now and send it after the ones already waiting. */
-  function place(move: BoardMove) {
+  function place(placement: BoardMove) {
     const refusal = options.unwritable()
     if (refusal !== null) {
       options.notice(refusal)
       return
     }
+    const item = options.model.value?.work_items.find(
+      (candidate) => candidate.reference === placement.reference,
+    )
+    if (item === undefined) return
+    const move = { ...placement }
     const current = model.value
-    const item = current?.work_items.find((entry) => entry.reference === move.reference)
+    const visible = current?.work_items.find((entry) => entry.reference === move.reference)
     const target = current?.workflow?.states.find((state) => state.key === move.state)
     if (
-      item &&
-      item.state?.key !== target?.key &&
-      stateMovePrompt(item.state?.category, target?.category)
+      visible?.state?.key !== target?.key &&
+      stateMovePrompt(visible?.state?.category, target?.category)
     ) {
       options.requestMove(move)
       return
     }
+    const dropped = {
+      itemId: item.work_item_id,
+      revision: item.revision,
+      state: item.state?.key ?? null,
+    }
     pending.value = [...pending.value, move]
     queue = queue
-      .then(() => send(move))
+      .then(() => send(move, dropped))
       .then(async () => {
         if (pending.value.at(-1) !== move) return
         // The last move answered: one read replaces every move drawn so far.
         // A move made while that read was in flight is still drawn and sent.
         await options.reload()
-        pending.value = pending.value.slice(pending.value.indexOf(move) + 1)
+        const at = pending.value.indexOf(move)
+        if (at === -1) return
+        pending.value = pending.value.slice(at + 1)
         refused = false
         if (pending.value.length === 0) confirmRead()
       })

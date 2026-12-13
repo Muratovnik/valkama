@@ -916,6 +916,14 @@ edit changes the key only while the space has issued no number. `{"space": …,
 "remove": true}` removes a space that holds no work item; its projects stay
 registered, with no space.
 
+The window and `valkama projects bind`, `unbind` and `remove` reserve the bindings
+before looking up the space or its projects. They keep that reservation until
+the writes or any recovery finish, even for an empty space. Commands that replace
+or republish the registry (`import`, `upgrade`, `downgrade`, `rollback` and `apply`)
+take the same reservation. A competing operation is refused as `busy` before it
+changes anything. Read the current key and membership again before retrying.
+Changing a key before the first project is registered leaves the registry absent.
+
 The two writes are ordered by what a failure may leave. A creation or an edit of
 the name and the projects commits the store, then writes the registry once; when
 the registry refuses, the space stands as saved and the answer's `registry` says

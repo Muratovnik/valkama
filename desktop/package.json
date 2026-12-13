@@ -23,6 +23,7 @@
       "live_sessions.js",
       "open_path.js",
       "open_plan_request.js",
+      "listener_request.js",
       "opener_catalog.js",
       "preferences.js",
       "runtime_contract.js",

@@ -62,29 +62,36 @@ export function useDecisionsRead(options: {
     pending.value = !again && drawn() !== null
     if (drawn() === null) state.value = uiLoading()
     let partial: DecisionsShown | null = null
-    const show = (items: Decision[], total: number, reading: boolean, received = items.length) => {
+    const show = ({ items, total }: { items: Decision[]; total: number }, offset: number) => {
+      if (signal.aborted) return
+      const received = offset + items.length
+      const reading = received < Math.min(total, MOST)
+      // Validate each fresh page once. Keep the table on the same first page until the
+      // full read lands, so later batches only change the count, not the column widths.
+      const next =
+        total === 0
+          ? uiEmpty<DecisionsShown>('decisions.empty')
+          : uiReady({ items, total, reading, received })
+      if (next.status === 'ready') {
+        // Offset zero also starts a fresh prefix after a shifted page.
+        const prefix = offset === 0 ? [] : (partial?.items ?? [])
+        prefix.push(...next.payload.items)
+        partial = { items: prefix, total, received, reading: false }
+        if (!reading) next.payload.items = prefix
+        else if (offset > 0) next.payload.items = drawn()?.items ?? next.payload.items
+      }
       shownKey = key
       pending.value = false
-      state.value =
-        total === 0 ? uiEmpty('decisions.empty') : uiReady({ items, total, reading, received })
+      state.value = next
     }
     try {
       const whole = await readDecisions(wanted, {
         most: MOST,
         signal,
-        landed: (page) => {
-          if (signal.aborted || again) return
-          if (page.items.length >= Math.min(page.total, MOST)) return
-          // Measure the first page once. Adding every batch changes column widths and
-          // reflows rows under the pointer, especially when the table is already sorted.
-          const received = page.items.length
-          partial = { items: page.items, total: page.total, received, reading: false }
-          const preview = key === shownKey ? drawn()?.items : undefined
-          show(preview ?? page.items, page.total, true, received)
-        },
+        landed: again ? undefined : show,
       })
       if (signal.aborted) return null
-      show(whole.items, whole.total, false)
+      if (again) show(whole, 0)
       return true
     } catch {
       if (signal.aborted) return null

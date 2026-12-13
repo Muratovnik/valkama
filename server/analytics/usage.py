@@ -68,7 +68,6 @@ row already holds whole.
 from __future__ import annotations
 
 import bisect
-import contextlib
 import datetime as dt
 import json
 import operator
@@ -86,6 +85,7 @@ from ..planning import usage as item_usage
 from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
 from ..quota import accounts, seats
+from ..sqlite_snapshot import read_snapshot
 from ..telemetry import usage_reread
 from ..telemetry.usage_states import BACKGROUND
 from . import context_parts, skill_windows, space_scope
@@ -224,14 +224,6 @@ class UsageQuery:
     def context_index(self) -> int | None:
         """Where the group's key holds a source of context, if it does."""
         return next((i for i, name in enumerate(self.group_by) if name in CONTEXT_DIMENSIONS), None)
-
-    def snapshot(self, conn: sqlite3.Connection) -> contextlib.AbstractContextManager[None]:
-        """Only context reads fetch the selected stretches' details in later batches."""
-        return (
-            item_usage.read_snapshot(conn)
-            if self.context_index is not None
-            else contextlib.nullcontext()
-        )
 
 
 def _dimensions(names: Iterable[str], parameter: str) -> list[str]:
@@ -1248,7 +1240,7 @@ def _unplaced_seats(admitted: frozenset[Value] | None) -> frozenset[Value]:
 def read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     """What agent work spent in the period, in total, by group and by step, in one pass."""
 
-    with _ONE_AT_A_TIME, request.snapshot(conn):
+    with _ONE_AT_A_TIME, read_snapshot(conn):
         return _read(conn, request)
 
 
@@ -1383,18 +1375,25 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
     cursor.row_factory = None
     # Stored to the millisecond: rounded outward, the range holds every stretch that can
     # spend time inside, and `_parts` decides exactly.
-    rows = cursor.execute(
+    cursor.execute(
         _segment_read(
             request.filters, client=request.environment_by_client, projects=needs_projects
         ),
         (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)),
-    ).fetchall()
+    )
     seat_names: dict[str, dict] = {}
-    if SEAT in needed:
-        rows, seat_names = _with_seats(conn, rows)
     listing = project_registry.read_registry() if needs_projects else None
     projects = [] if listing is None else listing["projects"]
-    project_reads = None if listing is None else _ProjectReads(conn, rows, listing)
+    # Only dimensions that need a preliminary pass keep every segment in memory.
+    project_reads = None
+    rows: Iterable[Sequence] = cursor
+    if SEAT in needed or listing is not None:
+        batch: Sequence[Sequence] = cursor.fetchall()
+        if SEAT in needed:
+            batch, seat_names = _with_seats(conn, batch)
+        if listing is not None:
+            project_reads = _ProjectReads(conn, batch, listing)
+        rows = batch
     readers = _readers(project_reads, needed)
     grouping = [
         _client_environment
@@ -1521,7 +1520,9 @@ def _add_windows(
     for skill, figures in windows:
         for interval, share in _cut(figures, started, ended, bounds):
             into = earlier if interval < first else main
-            into.skills.setdefault(skill, skill_windows.Window()).add(share)
+            if skill not in into.skills:
+                into.skills[skill] = skill_windows.Window()
+            into.skills[skill].add(share)
 
 
 def tallies(
@@ -1531,7 +1532,7 @@ def tallies(
     held, in each skill's window, before anything names it: the figures `read` publishes, for a
     read that writes them its own way (`context`)."""
 
-    with _ONE_AT_A_TIME, request.snapshot(conn):
+    with _ONE_AT_A_TIME, read_snapshot(conn):
         found = _collect(conn, request)
     for skill, tally in found.listing.items():
         found.main.groups[(LISTED + (skill or ""),)] = tally
@@ -1568,7 +1569,7 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     background = _executor_background(conn, request) if request.group_by == (EXECUTOR,) else None
     if background is not None:
         for session in background["executors"]:
-            main.groups.setdefault((session,), Tally())
+            _group_tally(main.groups, (session,), context=False)
     namer = _Namer(
         conn,
         request.group_by,

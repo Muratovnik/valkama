@@ -16,7 +16,7 @@ import unittest
 from typing import BinaryIO
 from unittest import mock
 
-from server import store, store_backups
+from server import store, store_backups, transcript_roots
 from server.ops import doctor
 from server.telemetry import (
     liveness,
@@ -188,6 +188,60 @@ class WorkOffTests(RereadCase):
         with mock.patch.object(self.history.collector, "run_pass", return_value=True):
             self.assertTrue(self.pass_())
         self.assertEqual([], self.attempts)
+
+    def slow_discovery(self) -> None:
+        """Only history's discovery costs more than a pass, every time."""
+
+        real = usage_collect.Finder.targets
+
+        def slow(finder, moved):
+            if finder is not self.history.collector.finder:
+                self.clock.now += BUDGET + 0.1
+            yield from real(finder, moved)
+
+        patch = mock.patch.object(usage_collect.Finder, "targets", slow)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_discovery_can_spend_a_pass_without_starving_every_run(self) -> None:
+        self.sessions(2)
+        self.make_stale()
+        self.slow_discovery()
+        first, second = sorted(self.stale(), reverse=True)
+        self.assertTrue(self.pass_())
+        self.assertEqual([], self.attempts, "the pass expired during discovery")
+        self.assertTrue(self.pass_())
+        self.assertEqual([first], self.attempts)
+        drain(self.history)
+        self.assertEqual([first, second], self.attempts)
+        self.assertEqual(set(), self.stale())
+        self.assertEqual(0, self.history.refused)
+
+    def test_a_prepared_run_cannot_bypass_new_transcript_bounds(self) -> None:
+        self.sessions(1)
+        self.make_stale()
+        self.slow_discovery()
+        self.assertTrue(self.pass_())
+        with mock.patch.object(transcript_roots, "read_roots", return_value=(self.store_path,)):
+            self.assertTrue(self.pass_())
+            self.assertEqual([], self.attempts)
+            drain(self.history)
+        self.assertEqual(0, self.history.rebuilt)
+        self.assertEqual("no-transcript", self.run_row("done-0")["reread_refused"])
+
+    def test_a_prepared_run_that_grew_is_discovered_again(self) -> None:
+        (run,) = self.sessions(1)
+        self.make_stale()
+        self.slow_discovery()
+        self.assertTrue(self.pass_())
+        run.prompt(HOUR)
+        run.end_turn(HOUR + 30)
+        self.assertTrue(self.pass_())
+        self.assertEqual([], self.attempts)
+        self.assertEqual(run.path.stat().st_size, self.run_row("done-0")["read_offset"])
+        drain(self.history)
+        self.assertEqual(1, self.history.rebuilt)
+        self.assertEqual(0, self.history.refused)
 
     def test_no_run_starts_after_the_deadline(self) -> None:
         self.sessions(2)
@@ -472,6 +526,15 @@ class SlicedTests(RereadCase):
             part = self.part_read()
             os.truncate(self.big.path, part[3].end - 1)
             self.assert_dropped(self.go_on(part))
+
+    def test_a_partial_reading_is_discarded_when_transcript_bounds_change(self) -> None:
+        self.assertTrue(self.history.run_pass(self.said.append, SLICE_BUDGET))
+        before = list(self.chunks)
+        self.assertTrue(before)
+        with mock.patch.object(transcript_roots, "read_roots", return_value=(self.store_path,)):
+            self.history.run_pass(self.said.append, SLICE_BUDGET)
+        self.assertEqual(before, self.chunks, "no more bytes may be read from the previous source")
+        self.assertEqual("no-transcript", self.run_row("big")["reread_refused"])
 
     def test_a_transcript_gone_between_passes_is_refused_as_missing_not_as_failed(self) -> None:
         self.assertTrue(self.history.run_pass(self.said.append, SLICE_BUDGET))

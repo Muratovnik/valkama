@@ -10,7 +10,6 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from typing import Any
 from unittest import mock
 
 from server import store, transcripts
@@ -164,6 +163,22 @@ class CompleteExportTests(unittest.TestCase):
     def exported_ids(self, payload: dict) -> list[str]:
         return [str(item["work_item_id"]) for item in payload["planning"]["work_items"]]
 
+    def test_export_finds_all_ids_in_list_order_without_building_each_brief(self) -> None:
+        space = next(
+            row
+            for row in planning_service.list_planning_spaces(self.conn)
+            if row["key"] == self.BIG
+        )
+        listing = planning_service.list_work_items(self.conn, space=self.BIG, limit=None)
+        statements: list[str] = []
+        self.conn.set_trace_callback(statements.append)
+        try:
+            exported = export._every_item(self.conn, space)
+        finally:
+            self.conn.set_trace_callback(None)
+        self.assertEqual([item["work_item_id"] for item in listing], exported)
+        self.assertFalse(any("work_item_comments" in statement for statement in statements))
+
     def test_every_item_of_every_space_is_exported_once(self) -> None:
         payload = export.export_installation(self.conn)
         exported = self.exported_ids(payload)
@@ -192,21 +207,19 @@ class CompleteExportTests(unittest.TestCase):
             export.export_installation(self.conn, spaces=(self.SMALL, "NOPE"))
 
     def test_items_that_do_not_add_up_to_the_space_stop_the_export(self) -> None:
-        real = planning_service.list_work_items_page
+        real = planning_service.ordered_item_ids
 
-        def short(conn: sqlite3.Connection, **arguments: Any) -> dict:
-            page = real(conn, **arguments)
-            return {**page, "work_items": page["work_items"][1:]}
+        def short(conn: sqlite3.Connection, space_id: str) -> list[str]:
+            return real(conn, space_id)[1:]
 
-        def repeated(conn: sqlite3.Connection, **arguments: Any) -> dict:
-            page = real(conn, **arguments)
-            first, _, *rest = page["work_items"]
-            return {**page, "work_items": [first, *rest, first]}
+        def repeated(conn: sqlite3.Connection, space_id: str) -> list[str]:
+            first, _, *rest = real(conn, space_id)
+            return [first, *rest, first]
 
         for name, fault in (("short", short), ("repeated", repeated)):
             with (
                 self.subTest(fault=name),
-                mock.patch.object(planning_service, "list_work_items_page", fault),
+                mock.patch.object(planning_service, "ordered_item_ids", fault),
                 self.assertRaisesRegex(export.ExportIncompleteError, "nothing was written"),
             ):
                 export.export_installation(self.conn, spaces=(self.SMALL,))

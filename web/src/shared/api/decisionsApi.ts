@@ -89,25 +89,48 @@ async function fetchDecisions(
   return validateDecisionsPage(payload)
 }
 
+interface ReadOptions {
+  most: number
+  signal?: AbortSignal
+  /** One fresh page and the number of earlier rows retained in this read. */
+  landed?: (page: DecisionsPage, offset: number) => void
+}
+
+type Decisions = Pick<DecisionsPage, 'items' | 'total'>
+
+/** An insertion can move the next offset onto an earlier page. Never deliver that overlap. */
+async function readPages(query: DecisionsQuery, options: ReadOptions): Promise<Decisions | null> {
+  const items: Decision[] = []
+  const events = new Set<number>()
+  let total: number | undefined
+  for (;;) {
+    const offset = items.length
+    const page = await fetchDecisions(query, offset, options.signal)
+    options.signal?.throwIfAborted()
+    total ??= page.total
+    for (const decision of page.items) events.add(decision.event_id)
+    const end = offset + page.items.length
+    const more = end < total
+    if (page.total !== total || events.size !== end || end > total) return null
+    if (page.has_more !== more || (more && end === offset)) return null
+    items.push(...page.items)
+    options.landed?.(page, offset)
+    if (!more || end >= options.most) return { items, total }
+  }
+}
+
 /**
- * Every decision of a read, page after page, newest first: each page as it lands goes to
- * `landed` with the decisions read so far and how many there are in all. Reading stops at
- * `most` decisions.
+ * Read up to `most` decisions, newest first. Restart once from offset zero on
+ * a shifted page. Repeated drift leaves the last coherent prefix on screen
+ * with the page's usual refresh failure.
  */
 export async function readDecisions(
   query: DecisionsQuery,
-  options: {
-    most: number
-    signal?: AbortSignal
-    landed: (read: { items: Decision[]; total: number }) => void
-  },
-): Promise<{ items: Decision[]; total: number }> {
-  const items: Decision[] = []
-  for (;;) {
-    const page = await fetchDecisions(query, items.length, options.signal)
-    items.push(...page.items)
-    options.landed({ items: [...items], total: page.total })
-    if (!page.has_more || page.items.length === 0 || items.length >= options.most)
-      return { items, total: page.total }
+  options: ReadOptions,
+): Promise<Decisions> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await readPages(query, options)
+    if (result !== null) return result
   }
+  throw new Error('Decision pages changed during the read')
 }

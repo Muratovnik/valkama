@@ -263,7 +263,13 @@ def close_open_executions(conn: sqlite3.Connection, reason: str = "platform rest
             str(row["execution_id"] if isinstance(row, sqlite3.Row) else row[0]),
             status="cancelled",
             outcome="cancelled",
-            result={"delivery": "", "oracle": reason, "unresolved": reason, "structured": False},
+            result={
+                "outcome": "cancelled",
+                "delivery": "",
+                "oracle": reason,
+                "unresolved": reason,
+                "structured": False,
+            },
         )
         for row in rows
     )
@@ -337,6 +343,10 @@ def _present(row: sqlite3.Row, sessions: list[dict]) -> dict:
     """
 
     waiting = any(entry["status"] == "active" and entry["attention"] for entry in sessions)
+    result = _record(row["result_json"])
+    if result is not None and row["outcome"]:
+        # Earlier restart closures put the outcome only on the attempt.
+        result.setdefault("outcome", str(row["outcome"]))
     return {
         "execution_id": str(row["execution_id"]),
         "work_item_id": str(row["work_item_id"]),
@@ -356,7 +366,7 @@ def _present(row: sqlite3.Row, sessions: list[dict]) -> dict:
         "cwd": str(row["cwd"] or ""),
         "resumed_from": str(row["resumed_from"] or ""),
         "exit_code": row["exit_code"],
-        "result": _record(row["result_json"]),
+        "result": result,
         "base_artifact": _record(row["base_artifact_json"]),
         "final_artifact": _record(row["final_artifact_json"]),
         "started_at": str(row["started_at"]),

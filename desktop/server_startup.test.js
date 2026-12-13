@@ -249,6 +249,17 @@ test('a child that lost the port to another start reuses the server that won it'
   assert.equal(run.count('stop'), 0)
 })
 
+test('a partial response from a managed listener gets a second probe before restart', async () => {
+  const run = harness({
+    owners: ['managed'],
+    answers: [{ reachable: true, incomplete: true, payload: null }, ANSWER(EXPECTED)],
+  })
+  const result = await establishServer(run.deps, { allowRestart: true })
+  assert.deepEqual(result, { ok: true, mode: 'reused', pid: 900 })
+  assert.equal(run.count('probe'), 2)
+  assert.equal(run.count('stop'), 0)
+})
+
 test('a managed listener that has not answered yet is read again before it is called stale', async () => {
   const run = harness({ owners: ['managed'], answers: [SILENT, ANSWER(EXPECTED)] })
   assert.deepEqual(await establishServer(run.deps), { ok: true, mode: 'reused', pid: 900 })
