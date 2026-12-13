@@ -23,8 +23,10 @@ manifest names and nothing else.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import ntpath
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -148,21 +150,56 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _manifest(path: Path) -> tuple[dict[str, object] | None, dict[str, str], str | None]:
+def _linked(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
+
+
+def _owned(path: Path, name: str) -> bool:
+    """Manifest names are relative POSIX paths even on Windows. Never follow a link."""
+
+    if not name or name.casefold() == MANIFEST_NAME.casefold() or "\\" in name:
+        return False
+    current = path
+    for part in name.split("/"):
+        if part in {"", ".", ".."} or ":" in part or ntpath.isreserved(part):
+            return False
+        current /= part
+        if _linked(current):
+            return False
+    return True
+
+
+@dataclass
+class _Inspection:
+    """The bytes that justified taking ownership, including the manifest itself."""
+
+    original: dict[str, bytes | None] = field(default_factory=dict)
+    recorded: dict[str, str] = field(default_factory=dict)
+    problem: str | None = None
+
+
+def _manifest(
+    path: Path, inspection: _Inspection
+) -> tuple[dict[str, object] | None, dict[str, str], str | None]:
     """The manifest of a copy, the digests it records, and why it is unusable if it is."""
 
-    if not (path / MANIFEST_NAME).is_file():
-        return None, {}, None
+    if _linked(path) or _linked(path / MANIFEST_NAME):
+        return None, {}, "the copy or its manifest is a link"
     try:
-        document = json.loads((path / MANIFEST_NAME).read_text(encoding="utf-8"))
+        raw = atomic_files.contents(path / MANIFEST_NAME)
+        inspection.original[MANIFEST_NAME] = raw
+        if raw is None:
+            return None, {}, None
+        document = json.loads(raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         return None, {}, f"its manifest cannot be read: {error}"
     files = document.get("files") if isinstance(document, dict) else None
     if (
         not isinstance(document, dict)
         or document.get("schema_version") != SCHEMA_VERSION
+        or document.get("skill") != SKILL_NAME
         or not isinstance(files, dict)
-        or not all(isinstance(value, str) for value in files.values())
+        or not all(isinstance(value, str) and _owned(path, name) for name, value in files.items())
     ):
         return None, {}, "its manifest is not one this build wrote"
     return document, {str(name): str(digest) for name, digest in files.items()}, None
@@ -181,6 +218,10 @@ def _contents(path: Path) -> set[str]:
 def status(client: str, skill: Skill) -> dict[str, object]:
     """One client's copy, compared with its manifest and with `skill`."""
 
+    return _inspect(client, skill, _Inspection())
+
+
+def _inspect(client: str, skill: Skill, inspection: _Inspection) -> dict[str, object]:
     path = target(client)
     answer: dict[str, object] = {
         "client": client,
@@ -190,22 +231,45 @@ def status(client: str, skill: Skill) -> dict[str, object]:
         "source_revision": skill.revision,
         "detail": None,
     }
-    if path.is_symlink():
-        return {**answer, "state": "unmanaged", "detail": "it is a link, which is never followed"}
+
+    def unsafe(state: str, reason: str) -> dict[str, object]:
+        inspection.problem = reason
+        return {
+            **answer,
+            "state": state,
+            "detail": reason,
+            "fix": (
+                "Move the existing skill aside without following any links. "
+                f"Then run valkama skill install --client {client}."
+            ),
+        }
+
+    if _linked(path):
+        return unsafe("unmanaged", "it is a link, which is never followed")
+    if path.exists() and not path.is_dir():
+        return unsafe("unmanaged", "the target is not a directory")
     if not path.is_dir() or not any(path.iterdir()):
         return {**answer, "state": "missing"}
-    manifest, recorded, problem = _manifest(path)
+    manifest, recorded, problem = _manifest(path, inspection)
+    inspection.recorded = recorded
+    if problem:
+        return unsafe("drifted", problem)
+    if not all(_owned(path, name) for name in skill.files):
+        return unsafe("drifted" if manifest else "unmanaged", "unsafe skill path")
     if manifest is None:
-        detail = problem or "it has no Valkama manifest, so another tool or a person wrote it"
-        return {**answer, "state": "drifted" if problem else "unmanaged", "detail": detail}
+        detail = "it has no Valkama manifest, so another tool or a person wrote it"
+        return {**answer, "state": "unmanaged", "detail": detail}
     answer["revision"] = manifest.get("revision")
     problems = []
     for name, digest in sorted(recorded.items()):
         file = path / name
         if not file.is_file():
             problems.append(f"{name} is missing")
-        elif _digest(file.read_bytes()) != digest:
-            problems.append(f"{name} was edited")
+        else:
+            contents = file.read_bytes()
+            inspection.original[name] = contents
+            if _digest(contents) != digest:
+                problems.append(f"{name} was edited")
     problems.extend(f"{name} was added" for name in sorted(_contents(path) - set(recorded)))
     if problems:
         return {**answer, "state": "drifted", "detail": "; ".join(problems)}
@@ -243,10 +307,13 @@ def install(
 
 
 def _install_one(client: str, skill: Skill, *, force: bool) -> dict[str, object]:
-    current = status(client, skill)
+    inspection = _Inspection()
+    current = _inspect(client, skill, inspection)
     state = current["state"]
     if state == "installed":
         return {**current, "action": "unchanged"}
+    if inspection.problem:
+        return {**current, "action": "refused"}
     if state in ("drifted", "unmanaged") and not force:
         return {
             **current,
@@ -254,12 +321,9 @@ def _install_one(client: str, skill: Skill, *, force: bool) -> dict[str, object]
             "fix": f"valkama skill install --client {client} --force",
         }
     path = Path(str(current["path"]))
-    _document, previous, _problem = _manifest(path)
-    for name, data in sorted(skill.files.items()):
-        _atomic_write(path / name, data)
-    # A file an earlier release of the skill had and this one does not.
-    for name in sorted(set(previous) - set(skill.files)):
-        _remove(path, name)
+    previous = inspection.recorded
+    if not all(_owned(path, name) for name in skill.files):
+        return {**current, "action": "refused", "detail": "unsafe skill path"}
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "skill": SKILL_NAME,
@@ -267,11 +331,16 @@ def _install_one(client: str, skill: Skill, *, force: bool) -> dict[str, object]
         "origin": skill.origin,
         "files": skill.digests(),
     }
-    _atomic_write(
-        path / MANIFEST_NAME,
-        (json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode(),
-    )
-    _prune_empty(path)
+    updates: dict[str, bytes | None] = dict(sorted(skill.files.items()))
+    for name in sorted(previous.keys() - skill.files.keys()):
+        updates[name] = None
+    updates[MANIFEST_NAME] = (
+        json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+    ).encode()
+    try:
+        _publish(path, inspection, updates, force=force)
+    except atomic_files.ChangeConflictError as error:
+        return {**current, "action": "refused", "detail": str(error)}
     foreign = sorted(_contents(path) - set(skill.files))
     return {
         **status(client, skill),
@@ -290,7 +359,8 @@ def uninstall(clients: list[str] | None = None, *, force: bool = False) -> dict[
 
     results = []
     for client in _chosen(clients) if clients is not None else list(CLIENTS):
-        current = status(client, _NOTHING)
+        inspection = _Inspection()
+        current = _inspect(client, _NOTHING, inspection)
         state = current["state"]
         if state == "missing":
             results.append({**current, "action": "unchanged"})
@@ -299,11 +369,15 @@ def uninstall(clients: list[str] | None = None, *, force: bool = False) -> dict[
             results.append({**current, "action": "refused"})
             continue
         path = Path(str(current["path"]))
-        _document, recorded, _problem = _manifest(path)
-        for name in sorted(recorded):
-            _remove(path, name)
-        (path / MANIFEST_NAME).unlink(missing_ok=True)
-        _prune_empty(path)
+        if inspection.problem or inspection.original.get(MANIFEST_NAME) is None:
+            results.append({**current, "action": "refused"})
+            continue
+        updates = dict.fromkeys([*sorted(inspection.recorded), MANIFEST_NAME])
+        try:
+            _publish(path, inspection, updates, force=force)
+        except atomic_files.ChangeConflictError as error:
+            results.append({**current, "action": "refused", "detail": str(error)})
+            continue
         if path.is_dir() and not any(path.iterdir()):
             path.rmdir()
         results.append({**status(client, _NOTHING), "action": "removed"})
@@ -342,24 +416,50 @@ def copies(skill: Skill | None = None) -> list[dict[str, object]]:
     return [status(client, compared) for client in CLIENTS]
 
 
-def _atomic_write(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_files.write(path, data)
+def _publish(
+    path: Path, inspection: _Inspection, updates: dict[str, bytes | None], *, force: bool
+) -> None:
+    def replace(file: Path, before: bytes | None, after: bytes | None) -> bool:
+        name = file.relative_to(path).as_posix()
+        if _linked(path) or (_linked(file) if name == MANIFEST_NAME else not _owned(path, name)):
+            raise atomic_files.ChangeConflictError(f"unsafe skill path: {file}")
+        return atomic_files.replace_checked(file, before, after)
+
+    changes = []
+    for name, data in updates.items():
+        before = inspection.original.get(name)
+        # A forced install may take over an unmanaged file, but never a link.
+        if (
+            force
+            and name != MANIFEST_NAME
+            and name not in inspection.recorded
+            and _owned(path, name)
+            and not _linked(path)
+        ):
+            before = atomic_files.contents(path / name)
+        changes.append((path / name, before, data))
+    created: set[Path] = set()
+    removed: set[Path] = set()
+    for file, _, replacement in changes:
+        parent = file.parent
+        while parent != path:
+            if replacement is None:
+                removed.add(parent)
+            elif not parent.exists():
+                created.add(parent)
+            parent = parent.parent
+    try:
+        atomic_files.write_group(changes, replace)
+    except BaseException:
+        _prune_empty(created)
+        raise
+    _prune_empty(removed)
 
 
-def _remove(path: Path, name: str) -> None:
-    file = path / name
-    if file.is_file() and not file.is_symlink():
-        file.unlink()
+def _prune_empty(directories: set[Path]) -> None:
+    """Prune only parents of managed files. rmdir never removes a concurrent addition."""
 
-
-def _prune_empty(path: Path) -> None:
-    """Remove the empty directories inside a copy, deepest first."""
-
-    for directory in sorted(
-        (candidate for candidate in path.rglob("*") if candidate.is_dir()),
-        key=lambda candidate: len(candidate.parts),
-        reverse=True,
-    ):
-        if not directory.is_symlink() and not any(directory.iterdir()):
-            directory.rmdir()
+    for directory in sorted(directories, key=lambda candidate: len(candidate.parts), reverse=True):
+        with contextlib.suppress(OSError):
+            if not _linked(directory):
+                directory.rmdir()

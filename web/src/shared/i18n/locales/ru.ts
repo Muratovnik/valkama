@@ -523,6 +523,11 @@ export const ru = {
         detail: 'Навык взят из другого релиза, чем закреплённый лаунчером.',
         fix: 'Выполните valkama skill install --client {client}; valkama launcher install тоже его обновляет.',
       },
+      'skill-unsafe': {
+        title: 'Проверьте навык для {title}',
+        detail: 'Valkama не может безопасно заменить текущую копию.',
+        fix: 'Переместите копию в другую папку, не переходя по символическим ссылкам. Затем выполните valkama skill install --client {client}.',
+      },
       'skill-drifted': {
         title: 'Навык для {title} — Изменён',
         detail: 'Его файлы отличаются от записанных Valkama.',

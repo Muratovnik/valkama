@@ -522,6 +522,11 @@ export const en = {
         detail: 'The skill comes from another release than the one the launcher pins.',
         fix: 'Run valkama skill install --client {client}; valkama launcher install also refreshes it.',
       },
+      'skill-unsafe': {
+        title: 'Check the skill for {title}',
+        detail: 'Valkama cannot safely replace the existing copy.',
+        fix: 'Move the existing copy aside without following links. Then run valkama skill install --client {client}.',
+      },
       'skill-drifted': {
         title: 'Skill for {title} — Edited',
         detail: 'Its files differ from the ones Valkama wrote.',
