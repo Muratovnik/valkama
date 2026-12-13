@@ -235,24 +235,75 @@ function Test-RuntimeMatch($Expected, $Actual) {
         [string]$Expected.identity -eq [string]$Actual.identity
 }
 
-function Get-StaleReason($Expected, $Actual) {
+function Get-TrayLocale {
+    $fallback = [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName
+    try {
+        $roaming = $env:APPDATA ?? [Environment]::GetFolderPath('ApplicationData')
+        if (-not [IO.Path]::IsPathFullyQualified($roaming)) { return $fallback }
+        $path = Join-Path $roaming 'valkama-desktop' 'valkama-desktop.json'
+        $file = [IO.File]::OpenRead($path)
+        try {
+            if ($file.Length -gt 65536) { return $fallback }
+            $json = [Text.Json.JsonDocument]::Parse($file)
+            try {
+                $locale = $json.RootElement.GetProperty('locale').GetString()
+                if ($locale -cin 'en', 'ru') { return $locale }
+            }
+            finally { $json.Dispose() }
+        }
+        finally { $file.Dispose() }
+    }
+    catch { return $fallback }
+    return $fallback
+}
+
+function Get-TrayWords([string]$Locale = (Get-TrayLocale)) {
+    if ($Locale -eq 'ru') {
+        return @{
+            Tooltip = "Valkama: сессия открыта"
+            Open = "Открыть Valkama"
+            Restart = "Перезапустить сервер"
+            Hide = "Скрыть значок"
+            Transition = "Сервер Valkama запускается или останавливается на порту $Port. Нажмите ещё раз чуть позже. Если это повторяется, выберите «Перезапустить сервер» в меню значка."
+            Stale = "Запущенный сервер Valkama устарел"
+            Frontend = "обновлён интерфейс"
+            Backend = "изменился код сервера"
+            Identity = "версия сервера не совпадает с версией программы запуска"
+            ConfirmRestart = "Перезапустить сейчас? Сессии агентов продолжат работу."
+        }
+    }
+    return @{
+        Tooltip = "Valkama - a session is open"
+        Open = "Open Valkama"
+        Restart = "Restart the server"
+        Hide = "Hide this icon"
+        Transition = "Valkama is starting or stopping on port $Port right now. Click again in a moment. If this keeps happening, use Restart the server from this icon's menu."
+        Stale = "The running Valkama server is out of date"
+        Frontend = "a newer front end has been built since it started"
+        Backend = "its server code has changed since it started"
+        Identity = "its runtime identity no longer matches the managed launcher source"
+        ConfirmRestart = "Restart it now? Agent sessions are not affected."
+    }
+}
+
+function Get-StaleReason($Expected, $Actual, $Words) {
     # Name the half that drifted. A bare "identity differs" is what made this
     # unreadable: the owner cannot tell a rebuilt front end from changed server
     # code, and only one of those is usually theirs to expect.
     $parts = @()
     if ([string]$Expected.static.sha256 -ne [string]$Actual.static.sha256) {
-        $parts += "a newer front end has been built since it started"
+        $parts += $Words.Frontend
     }
     if ([string]$Expected.backend.sha256 -ne [string]$Actual.backend.sha256) {
-        $parts += "its server code has changed since it started"
+        $parts += $Words.Backend
     }
     if ($parts.Count -eq 0) {
-        $parts += "its runtime identity no longer matches the managed launcher source"
+        $parts += $Words.Identity
     }
-    return "The running Valkama server is out of date: $($parts -join '; ')."
+    return "$($Words.Stale): $($parts -join '; ')."
 }
 
-function Resolve-OpenPlan($Expected, $Listener, [string]$Ownership, [bool]$AppIsInstalled, [string]$OwnershipDetail = "") {
+function Resolve-OpenPlan($Expected, $Listener, [string]$Ownership, [bool]$AppIsInstalled, [string]$OwnershipDetail = "", $Words = (Get-TrayWords "en")) {
     <#
     The whole decision, as a pure function of runtime, ownership and app
     availability. Six actions:
@@ -310,7 +361,7 @@ function Resolve-OpenPlan($Expected, $Listener, [string]$Ownership, [bool]$AppIs
     }
     return [pscustomobject]@{
         action = "restart-required"
-        reason = Get-StaleReason $Expected $Listener
+        reason = Get-StaleReason $Expected $Listener $Words
     }
 }
 
@@ -375,14 +426,15 @@ function Open-ValkamaWithoutApp {
         $expected = Measure-Step $steps "runtime" { Get-ExpectedRuntime $launcher }
         $listener = Measure-Step $steps "http" { Get-ListenerRuntime }
         $ownership = Measure-Step $steps "owner" { Get-ListenerOwnership $launcher }
-        $plan = Resolve-OpenPlan $expected $listener $ownership.state $false $ownership.detail
+        $words = Get-TrayWords
+        $plan = Resolve-OpenPlan $expected $listener $ownership.state $false $ownership.detail $words
         if ($plan.action -eq "in-transition") {
             # Read both again, once. A start or stop in progress settles within
             # a moment; a reading that still disagrees is said, not acted on.
             Start-Sleep -Milliseconds 400
             $listener = Measure-Step $steps "http-again" { Get-ListenerRuntime }
             $ownership = Measure-Step $steps "owner-again" { Get-ListenerOwnership $launcher }
-            $plan = Resolve-OpenPlan $expected $listener $ownership.state $false $ownership.detail
+            $plan = Resolve-OpenPlan $expected $listener $ownership.state $false $ownership.detail $words
         }
         $trace = { "$($steps -join ' ') plan=$($plan.action)" }
         switch ($plan.action) {
@@ -396,9 +448,9 @@ function Open-ValkamaWithoutApp {
                 return New-TrayResult "opened" "started the server and opened Valkama in a browser" (& $trace)
             }
             "in-transition" {
-                return New-TrayResult "starting" "Valkama is starting or stopping on port $Port right now. Click again in a moment. If this keeps happening, use Restart the server from this icon's menu." (& $trace)
+                return New-TrayResult "starting" $words.Transition (& $trace)
             }
-            "restart-required" { return New-TrayResult "stale" $plan.reason (& $trace) }
+            "restart-required" { return New-TrayResult "stale" "$($plan.reason)`n`n$($words.ConfirmRestart)" (& $trace) }
             default { return New-TrayResult "failed" $plan.reason (& $trace) }
         }
     }
@@ -461,25 +513,6 @@ if ($SelfTest) {
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
-$TrayWords = if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq "ru") {
-    @{
-        Tooltip = "Valkama: сессия открыта"
-        Open = "Открыть Valkama"
-        Restart = "Перезапустить сервер"
-        Hide = "Скрыть значок"
-        ConfirmRestart = "Перезапустить сейчас? Сессии агентов продолжат работу."
-    }
-}
-else {
-    @{
-        Tooltip = "Valkama - a session is open"
-        Open = "Open Valkama"
-        Restart = "Restart the server"
-        Hide = "Hide this icon"
-        ConfirmRestart = "Restart it now? Agent sessions are not affected."
-    }
-}
-
 function Show-TrayProblem([string]$Message) {
     # A balloon is the wrong channel here: notification settings may drop it,
     # which is the failure this whole file exists to end. An explicit click
@@ -493,7 +526,7 @@ function Show-TrayProblem([string]$Message) {
 
 function Confirm-Restart([string]$Message) {
     $answer = [System.Windows.Forms.MessageBox]::Show(
-        "$Message`n`n$($TrayWords.ConfirmRestart)",
+        $Message,
         "Valkama",
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Warning)
@@ -636,18 +669,27 @@ function New-TrayIcon([string]$Path) {
     New-Object System.Drawing.Icon($Path, [System.Windows.Forms.SystemInformation]::SmallIconSize)
 }
 
+function Update-TrayMenu($Menu) {
+    $words = Get-TrayWords
+    $script:Notify.Text = $words.Tooltip
+    foreach ($name in 'Open', 'Restart', 'Hide') {
+        $Menu.Items[$name].Text = $words[$name]
+    }
+}
+
+function Initialize-TrayMenu($Menu) {
+    $Menu.Items.Add('Open', $null, { Invoke-Open }).Name = 'Open'
+    $Menu.Items.Add('Restart', $null, { Invoke-MenuRestart }).Name = 'Restart'
+    $Menu.Items.Add('Hide', $null, { [System.Windows.Forms.Application]::Exit() }).Name = 'Hide'
+    Update-TrayMenu $Menu
+    $Menu.add_Opening({ Update-TrayMenu $this })
+}
+
 $script:Notify = New-Object System.Windows.Forms.NotifyIcon
 $script:Notify.Icon = New-TrayIcon $IconPath
-$script:Notify.Text = $TrayWords.Tooltip
-$script:Notify.Visible = $true
-
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$open = $menu.Items.Add($TrayWords.Open)
-$open.add_Click({ Invoke-Open })
-$restart = $menu.Items.Add($TrayWords.Restart)
-$restart.add_Click({ Invoke-MenuRestart })
-$hide = $menu.Items.Add($TrayWords.Hide)
-$hide.add_Click({ [System.Windows.Forms.Application]::Exit() })
+Initialize-TrayMenu $menu
+$script:Notify.Visible = $true
 $script:Notify.ContextMenuStrip = $menu
 
 $script:Notify.add_MouseClick({

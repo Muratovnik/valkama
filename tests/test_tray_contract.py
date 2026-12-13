@@ -245,6 +245,7 @@ foreach ($definition in $ast.FindAll({{ param($node) $node -is [System.Managemen
 }}
 $AppPath = '{app_path.replace("'", "''")}'
 $LauncherDirectory = '{launcher_directory.replace("'", "''")}'
+$env:APPDATA = Split-Path -Parent $LauncherDirectory
 $Port = 8642
 $LogPath = Join-Path ([IO.Path]::GetTempPath()) "valkama-tray-test-$PID.log"
 $ClickQuietMilliseconds = 1500
@@ -364,6 +365,65 @@ $result = Open-ValkamaWithoutApp
                 self.assertEqual("starting", answer["outcome"])
                 self.assertEqual([], answer["started"])
                 self.assertNotIn("Restart it now", answer["message"])
+
+    def test_menu_and_restart_follow_the_desktop_language_between_clicks(self) -> None:
+        answer = run_tray_functions(
+            f"""
+Add-Type -AssemblyName System.Windows.Forms
+$script:Notify = [pscustomobject]@{{ Text = '' }}
+$menu = [System.Windows.Forms.ContextMenuStrip]::new()
+$expected = '{EXPECTED}' | ConvertFrom-Json
+$stale = '{listener(identity="b" * 64, static="s2", backend="b2")}' | ConvertFrom-Json
+function Get-ManagedLauncher {{ 'launcher' }}
+function Get-ExpectedRuntime {{ $expected }}
+function Get-ListenerRuntime {{ $stale }}
+function Get-ListenerOwnership {{ [pscustomobject]@{{ state = 'managed' }} }}
+function Start-TrayWork($Name) {{ $script:Started.Add($Name) }}
+function Read-Menu {{
+    $null = $opening.Invoke($menu, @([ComponentModel.CancelEventArgs]::new()))
+    $result = Open-ValkamaWithoutApp
+    @{{ labels = @($menu.Items.Text); tooltip = $script:Notify.Text; prompt = $result.message }}
+}}
+$folder = [IO.Directory]::CreateDirectory((Join-Path $env:APPDATA 'valkama-desktop'))
+$file = Join-Path $folder.FullName 'valkama-desktop.json'
+try {{
+    [cultureinfo]::CurrentUICulture = 'en-US'
+    Initialize-TrayMenu $menu
+    $opening = $menu.GetType().GetMethod('OnOpening', [Reflection.BindingFlags]'Instance,NonPublic')
+    $missing = Read-Menu
+    [IO.File]::WriteAllText($file, '{{"locale":"ru","navWidth":240}}')
+    $ru = Read-Menu
+    $menu.Items[1].PerformClick()
+    $menu.Items[1].PerformClick()
+    [cultureinfo]::CurrentUICulture = 'ru-RU'
+    [IO.File]::WriteAllText($file, '{{"locale":"en"}}')
+    $en = Read-Menu
+    $fallback = foreach ($bad in @('{{', '{{"locale":["en"]}}', '{{"locale":"EN"}}',
+            '[{{"locale":"en"}}]', '{{"Locale":"en"}}', ('{{"locale":"en"}}' + ' ' * 65536))) {{
+        [IO.File]::WriteAllText($file, $bad)
+        (Read-Menu).labels[0]
+    }}
+    @{{ missing = $missing; ru = $ru; en = $en; fallback = $fallback; work = @($script:Started) }} |
+        ConvertTo-Json -Depth 4 -Compress
+}} finally {{ $menu.Dispose() }}
+""",
+            app_path=self.missing_app,
+            launcher_directory=self.no_launcher,
+        )
+        self.assertEqual(["Invoke-RestartWork"], answer["work"])
+        self.assertEqual(answer["en"], answer["missing"])
+        self.assertEqual(
+            ["Open Valkama", "Restart the server", "Hide this icon"], answer["en"]["labels"]
+        )
+        self.assertIn("session is open", answer["en"]["tooltip"])
+        self.assertIn("Restart it now?", answer["en"]["prompt"])
+        self.assertEqual(
+            ["Открыть Valkama", "Перезапустить сервер", "Скрыть значок"], answer["ru"]["labels"]
+        )
+        self.assertIn("сессия открыта", answer["ru"]["tooltip"])
+        for phrase in ("интерфейс", "код сервера", "Перезапустить сейчас?"):
+            self.assertIn(phrase, answer["ru"]["prompt"])
+        self.assertEqual(["Открыть Valkama"] * 6, answer["fallback"])
 
     def test_restart_requires_the_current_managed_listener_before_opening(self) -> None:
         for app, answers in (
