@@ -20,6 +20,7 @@ import {
   ComboboxPortal,
   ComboboxRoot,
   DialogContent,
+  DialogDescription,
   DialogPortal,
   DialogRoot,
   DialogTitle,
@@ -128,7 +129,12 @@ const keeping: [string, () => VNode][] = [
         {
           default: () =>
             h(DialogPortal, null, {
-              default: () => [part(DialogContent), h(DialogTitle, null, { default: () => 't' })],
+              default: () =>
+                part(DialogContent, {}, () => [
+                  h(DialogTitle, null, { default: () => 'Scope' }),
+                  h(DialogDescription, null, { default: () => 'Check the dialog content.' }),
+                  h('i', { class: 'inside' }),
+                ]),
             }),
         },
       ),
