@@ -1200,8 +1200,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   on the cut text's first letter in the type and ink of the line it stands in and on the ground
   under that line, never in the look of a run the text starts with, as code, a link or emphasis
   (taken from the run, a title that starts with code was set whole in code's type), running
-  on to the right up to 8px short of the window's edge and wrapping by words only where the
-  whole text does not fit there, so on one line it covers no other row; over a text a clamp
+  on to the right up to 8px short of the window's edge. A row name beside figures wraps at
+  its column's edge, with the same minimum readable width as a clamp. A project and model
+  laid across their amount left only the next row's amount in view. Elsewhere the words wrap
+  only where the whole text does not fit the window, so on one line it covers no other row.
+  Over a text a clamp
   cuts to its lines, as a graph card's title, a board tile's, an outcome's preview, a title in
   the task finder and a name a chart's table keeps to two lines, it takes the clamp's whole column
   and the clamp's alignment and grows down past the clamp, reading as the clamp opened in place:

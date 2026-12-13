@@ -249,6 +249,8 @@ export interface WholeSetting {
   window: number
   /** Alignment of the clamp's text within its column. */
   align?: 'start' | 'center' | 'end'
+  /** Right edge of a row heading beside figures, in the window's coordinates. */
+  beforeFigures?: number | null
   /** The box the cut text's lines show in where they are cut down, as a clamp's (`cutLinesOf`). */
   lines?: Box | null
   /**
@@ -291,6 +293,7 @@ export interface WholePlace {
  */
 export function placeWhole({
   align = 'start',
+  beforeFigures = null,
   inset,
   letter,
   lines,
@@ -305,7 +308,13 @@ export function placeWhole({
   const roomFrom = (left: number) => Math.max(0, (window - EDGE - left) / scale)
   if (!lines) {
     const left = letter.left - inset.left
-    return { left, top, widest: roomFrom(left) }
+    // A name can be cut across in two separate parts, for example a project and a model.
+    // Wrapping it at the window's edge covered the amount and left the next row's in view.
+    const across =
+      beforeFigures === null
+        ? roomFrom(left)
+        : Math.max(readable + (2 * pad) / scale, (beforeFigures - left) / scale)
+    return { left, top, widest: Math.min(roomFrom(left), across) }
   }
   const column = (lines.right - lines.left) / scale
   const inline = Math.max(column, readable) + (2 * pad) / scale

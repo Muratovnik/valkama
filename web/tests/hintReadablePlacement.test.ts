@@ -54,6 +54,22 @@ test('over a clamp narrower than a readable line the whole words are a readable 
   assert.equal(placeWhole({ ...setting, lines: { ...lines, right: 828 } }).widest, 136)
 })
 
+test('a full row name wraps before the figures and still fits a readable line and the window', () => {
+  const row = {
+    beforeFigures: 204,
+    inset: { left: 4, top: 2 },
+    letter: { left: 24, top: 50 },
+    pad: 4,
+    readable: 128,
+    scale: 1,
+    window: 390,
+  }
+  assert.deepEqual(placeWhole(row), { left: 20, top: 48, widest: 184 })
+  assert.equal(placeWhole({ ...row, beforeFigures: 85 }).widest, 136)
+  assert.equal(placeWhole({ ...row, window: 174 }).widest, 146)
+  assert.equal(placeWhole({ ...row, scale: 0.5 }).widest, 368)
+})
+
 const day = (left: number, right: number) => ({
   box: { left, right, top: 140, bottom: 200 },
   drawn: 'box' as const,

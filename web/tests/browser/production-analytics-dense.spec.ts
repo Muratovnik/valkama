@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 
@@ -35,6 +35,27 @@ const dense: TimedStretch[] = pairs.map(({ project, model, minutes }) => ({
   },
   spend: { seconds: minutes * 60 },
 }))
+
+/** A full row name belongs to its own amount, even when focus is on a neighbour. */
+async function expectNamedAmount(table: Locator, name: string, amount: RegExp) {
+  const page = table.page()
+  await expect(hint(page)).toContainText(name)
+  const row = table.getByRole('row').filter({ hasText: name })
+  const value = row.getByRole('cell').first()
+  await expect(value).toHaveText(amount)
+  const text = await value.evaluate((cell) => {
+    const range = document.createRange()
+    range.selectNodeContents(cell)
+    return range.getBoundingClientRect().toJSON()
+  })
+  const full = await hint(page).boundingBox()
+  assert.ok(full)
+  expect(full.x + full.width, 'the expanded name ends before its amount').toBeLessThanOrEqual(
+    text.left,
+  )
+  expect(full.y).toBeLessThan(text.bottom)
+  expect(full.y + full.height).toBeGreaterThan(text.top)
+}
 
 async function detail(page: Page) {
   await expect
@@ -138,11 +159,12 @@ for (const [locale, width, heading, category] of [
       await names.nth(34).focus()
       await page.keyboard.press('Tab')
       await expect(names.last()).toBeFocused()
-      await expect(hint(page)).toContainText(last.label)
+      await expectNamedAmount(table, last.label, /^1\s*(?:min|мин)$/u)
       const previous = pairs.at(-2)
       assert.ok(previous)
       await names.nth(34).hover()
-      await expect(hint(page)).toContainText(previous.label)
+      await expectNamedAmount(table, previous.label, /^2\s*(?:min|мин)$/u)
+      await expect(names.last()).toBeFocused()
       await expect(table.getByRole('row').filter({ hasText: last.label })).toContainText(
         /1\s*(?:min|мин)/u,
       )

@@ -317,9 +317,7 @@ for (const width of [1440, 1024]) {
       })
     })
 
-    test('the rail keeps one line and both task cards wrap code above their figures', async ({
-      page,
-    }, info) => {
+    test('the rail and both task cards wrap code above their figures', async ({ page }, info) => {
       await serve(page, WORLD)
       await page.setViewportSize({ width, height: 1000 })
       // The plain address shows the rail: beside the overview, or alone in a narrow window.
@@ -328,8 +326,26 @@ for (const width of [1440, 1024]) {
       const lead = rail.locator('[data-text-runs]')
       await expect(lead).toHaveCount(1)
       await expectCodeDrawn(rail, 'the rail')
-      const railLine = await oneLine(lead, '.analytics-rail-entry')
-      expect(railLine.ellipsis).toBe(true)
+      const railLine = await lead.evaluate((name) => {
+        const line = name.closest('.rail-tile-lead')
+        const entry = name.closest('.analytics-rail-entry')
+        if (!line || !entry) throw new Error('Missing the task summary')
+        const box = line.getBoundingClientRect()
+        const room = entry.getBoundingClientRect()
+        const style = getComputedStyle(line)
+        return {
+          lines: box.height / Number.parseFloat(style.lineHeight),
+          clamp: style.webkitLineClamp,
+          past: Math.max(
+            box.right - room.right,
+            room.left - box.left,
+            line.scrollWidth - line.clientWidth,
+          ),
+        }
+      })
+      expect(railLine.clamp).toBe('2')
+      expect(railLine.lines).toBeGreaterThanOrEqual(width === 1440 ? 1.95 : 0.95)
+      expect(railLine.lines).toBeLessThanOrEqual(2.05)
       expect(railLine.past, 'the rail’s lead past its entry, in px').toBeLessThanOrEqual(0.5)
 
       const analytics = await openPanel(page, pageAt())

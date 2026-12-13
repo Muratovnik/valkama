@@ -353,6 +353,19 @@ function sideOf(align: string): 'start' | 'center' | 'end' {
   return ['-webkit-right', 'end', 'right'].includes(align) ? 'end' : 'start'
 }
 
+/** A row's full name must still be read against its figures. In a stacked record the figures
+ * follow below the name, so they give it no edge across. */
+function endBeforeFigures(element: HTMLElement) {
+  const heading = element.closest('th[scope="row"]')
+  const figure = heading?.nextElementSibling
+  if (!heading || !figure?.matches('[data-numeric="true"]')) return null
+  const name = heading.getBoundingClientRect()
+  const next = figure.getBoundingClientRect()
+  return next.top < name.bottom && next.bottom > name.top && next.right > name.right
+    ? name.right
+    : null
+}
+
 /**
  * Lays the whole text over `element`'s cut one: first where its own first letter would stand
  * with no inset, then, once drawn, moved by where its letter came out inside its box, or over a
@@ -382,12 +395,14 @@ async function lay(element: HTMLElement) {
     type: Object.fromEntries(TYPE.map((name) => [name, style.getPropertyValue(name)])),
   }
   const lines = cutLinesOf(element)
+  const beforeFigures = endBeforeFigures(element)
   const font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ')
   const setting = {
     align: sideOf(style.textAlign),
+    beforeFigures,
     letter: letter.box,
     lines,
-    readable: lines ? readableWidth(font) : 0,
+    readable: lines || beforeFigures !== null ? readableWidth(font) : 0,
     scale: look.value.scale,
     window: document.documentElement.clientWidth,
   }

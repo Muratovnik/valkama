@@ -1,7 +1,8 @@
 /**
  * A cut text says itself whole where it stands, in the built app: its whole words are laid over
  * the cut ones, their first letter on the cut text's first letter, in the same type and ink, and
- * run on to 8px short of the window's edge. A cut name in the rail, a holder in the list, a task's
+ * run on to 8px short of the window's edge or to the figures beside the name. A cut name in
+ * the rail, a holder in the list, a task's
  * name in the Analytics table and a goal's lane head on the board are each pointed at, at 1440px
  * and 1024px.
  *
@@ -26,6 +27,7 @@ import { pass, watched, watchHints, wholeText as whole } from './hintFramesPage.
 import { identity } from './planningFixtures.ts'
 import { worked } from './served/overviewPage.ts'
 import { test } from './test.ts'
+import { drawnLines } from './textLines.ts'
 
 const LONG_HOLDER = 'a-reviewer-whose-name-runs-past-the-column-of-holders'
 const LONG_TASK =
@@ -67,7 +69,7 @@ interface Laid {
  * around the first letter a reader sees, never in the copy kept for assistive technology.
  */
 const laidOver = (anchor: Locator, rows: string) =>
-  anchor.evaluate((element, rowSelector): Laid | null => {
+  anchor.evaluate((element, rowSelector): Omit<Laid, 'lines'> | null => {
     const letterOf = (root: Element) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -81,11 +83,8 @@ const laidOver = (anchor: Locator, rows: string) =>
         const box = range.getBoundingClientRect()
         if (box.width === 0 || box.height === 0) continue
         const style = getComputedStyle(inked)
-        range.selectNodeContents(text)
-        const lines = new Set([...range.getClientRects()].map((line) => Math.round(line.top)))
         return {
           box,
-          lines: lines.size,
           type: {
             color: style.color,
             family: style.fontFamily,
@@ -114,7 +113,6 @@ const laidOver = (anchor: Locator, rows: string) =>
       offset: { x: laid.box.left - own.box.left, y: laid.box.top - own.box.top },
       own: own.type,
       laid: laid.type,
-      lines: laid.lines,
       neighbours: neighbours.length,
       box: { bottom: box.bottom, left: box.left, right: box.right, top: box.top },
       text: whole.textContent?.trim() ?? '',
@@ -169,13 +167,17 @@ async function pointAt(page: Page, anchor: Locator, rows: string) {
   // Long enough for a loop of closing under the pointer and opening again to show itself.
   await pass(page, 800)
   const { changes } = await watched(page)
-  const laid = await laidOver(anchor, rows)
-  if (!laid) throw new Error('no whole text lies over the element')
+  const measured = await laidOver(anchor, rows)
+  if (!measured) throw new Error('no whole text lies over the element')
+  // The reference and title can be separate text nodes. The first alone stays on one line.
+  const lines = await drawnLines(whole(page))
+  const laid = { ...measured, lines: lines.length }
   return { at, changes: changes.map((change) => change.count), laid }
 }
 
 /** What every whole text must be against its element, at `width`. */
 function expectLaid(laid: Laid, width: number) {
+  expect(laid.lines).toBeGreaterThan(0)
   expect(laid.text).toBe(laid.words.trim())
   expect(Math.abs(laid.offset.x), 'first letters apart across, in px').toBeLessThanOrEqual(1)
   expect(Math.abs(laid.offset.y), 'first letters apart down, in px').toBeLessThanOrEqual(1)
@@ -304,7 +306,14 @@ for (const width of [1440, 1024]) {
       await name.scrollIntoViewIfNeeded()
       await pass(page, 300)
       const before = page.url()
-      await check(page, info, {
+      const firstFigure = await name.evaluate((link) => {
+        const amount = link.closest('tr')?.querySelector('td[data-numeric="true"]')
+        if (!amount) throw new Error('Missing the amount beside the task')
+        const range = document.createRange()
+        range.selectNodeContents(amount)
+        return range.getBoundingClientRect().left
+      })
+      const laid = await check(page, info, {
         anchor: name,
         answered: async () => {
           await expect.poll(() => page.url()).not.toBe(before)
@@ -313,6 +322,8 @@ for (const width of [1440, 1024]) {
         name: 'analytics',
         rows: '.spending-table tbody tr',
       })
+      expect(laid.box.right).toBeLessThanOrEqual(firstFigure)
+      expect(laid.lines).toBeGreaterThan(1)
     })
 
     test('a goal’s title its lane head cuts reads on over the head, and a press folds the lane', async ({
