@@ -239,6 +239,7 @@ def run_tray_functions(body: str, *, app_path: str, launcher_directory: str) -> 
     escaped = TRAY.replace("'", "''")
     script = f"""
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new()
 $ast = [System.Management.Automation.Language.Parser]::ParseFile('{escaped}', [ref]$null, [ref]$null)
 foreach ($definition in $ast.FindAll({{ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }}, $false)) {{
     . ([scriptblock]::Create($definition.Extent.Text))
