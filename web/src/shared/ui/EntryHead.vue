@@ -52,7 +52,9 @@ defineProps<{ labelledActions?: boolean }>()
   flex-wrap: wrap;
 
   & .entry-words {
-    flex-basis: min(100%, 18ch);
+    /* Keep room for a short signature, the gap and a date. With less, move the
+       labelled actions below the words before they split even a short byline. */
+    flex-basis: min(100%, 24ch);
   }
 
   & .entry-actions {

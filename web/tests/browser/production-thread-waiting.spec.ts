@@ -277,6 +277,7 @@ for (const locale of ['ru', 'en'] as const)
       expect(drawn.authorLines, at).toBe(1)
       expect(Math.abs(drawn.timeTop - drawn.authorTop), at).toBeLessThanOrEqual(2)
       expect(drawn.marks).toHaveLength(1)
+      expect(drawn.followsTime, at).toBe(true)
     })
 
     test(`${at}: an answered question has no mark, and a reply that asks has one`, async ({

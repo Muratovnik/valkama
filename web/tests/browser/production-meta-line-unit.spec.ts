@@ -81,7 +81,7 @@ async function openHeads(page: Page, locale: 'en' | 'ru', width: number) {
 }
 
 for (const locale of ['en', 'ru'] as const)
-  for (const width of [320, 390, 430, 1280]) {
+  for (const width of [320, 390, 430, 560, 1280]) {
     const at = `${locale} at ${width}`
 
     test(`${at}: an agent's session start stands right after its name, the date beside the pair or under it`, async ({
@@ -128,13 +128,15 @@ for (const locale of ['en', 'ru'] as const)
     })
   }
 
-// A laptop's drawer has room for every pair and its date on one line: the date leaves the line
-// only for a pair it does not fit beside.
+// The default drawer above gives some of the line to labelled actions. Widen it here so
+// even the longest name and session have room beside the date in both languages.
 for (const locale of ['en', 'ru'] as const)
-  test(`${locale} at 1280: every date stays on the line of its name and session`, async ({
+  test(`${locale} at 1280 with a wide card: every date stays on the line of its name and session`, async ({
     page,
   }) => {
+    await page.addInitScript(() => localStorage.setItem('valkama-card-drawer-width', '720'))
     const { drawer } = await openHeads(page, locale, 1280)
+    await expect(drawer).toHaveCSS('width', '720px')
     const heads = drawer
       .locator('.meta-line')
       .filter({ has: page.locator('.meta-session'), visible: true })
