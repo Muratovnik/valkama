@@ -265,9 +265,12 @@ def _pinned_source(
 def _read_release_record(root: Path) -> dict | None:
     try:
         document = json.loads((root / RELEASE_RECORD).read_text(encoding="utf-8"))
-    except OSError, UnicodeDecodeError, json.JSONDecodeError:
+    except OSError, ValueError, RecursionError:
         return None
-    return document if isinstance(document, dict) else None
+    if not isinstance(document, dict):
+        return None
+    version = document.get("schema_version")
+    return document if type(version) is int and version == RELEASE_SCHEMA_VERSION else None
 
 
 def _tree_hashes(root: Path) -> dict[str, str]:
@@ -285,7 +288,7 @@ def _release_problem(root: Path, revision: str) -> str | None:
     record = _read_release_record(root)
     if record is None:
         return "it has no readable release record"
-    if record.get("schema_version") != RELEASE_SCHEMA_VERSION or record.get("revision") != revision:
+    if record.get("revision") != revision:
         return "its release record names another revision"
     if _tree_hashes(root) != record.get("files"):
         return "its files differ from the ones it was written with"
@@ -426,24 +429,32 @@ def _read_manifest(path: Path) -> tuple[dict[str, object] | None, str | None]:
         return None, None
     try:
         document = json.loads(path.read_text(encoding="utf-8", errors="strict"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         return None, str(error)
     if not isinstance(document, dict):
         return None, "manifest must be a JSON object"
+    version = document.get("schema_version")
+    if type(version) is not int or version != SCHEMA_VERSION:
+        return None, "unsupported launcher manifest schema"
+    source = document.get("source_script")
+    if not isinstance(source, str) or not source or "\0" in source:
+        return None, "manifest has no valid source_script"
     return document, None
 
 
-def _file_problem(path: Path, expected: object) -> str | None:
+def _file_problem(path: Path, expected: object, targets: tuple[bytes, ...]) -> str | None:
     if not isinstance(expected, str):
         return f"manifest does not own {path.name}"
     if not path.is_file():
         return f"managed file is missing: {path.name}"
     try:
-        digest = _sha256(path.read_bytes())
+        data = path.read_bytes()
     except OSError as error:
         return f"managed file is unreadable: {path.name}: {error}"
-    if digest != expected:
+    if _sha256(data) != expected:
         return f"managed file was modified: {path.name}"
+    if not any(line in targets for line in data.splitlines()):
+        return f"manifest and {path.name} name different paths"
     return None
 
 
@@ -471,38 +482,44 @@ def status(
     if manifest is None:
         state = "unmanaged" if error is None else "drifted"
         return {**base, "state": state, "detail": error or "managed manifest is missing"}
-    if manifest.get("schema_version") != SCHEMA_VERSION:
-        return {**base, "state": "drifted", "detail": "unsupported launcher manifest schema"}
     if manifest.get("platform") != platform:
         return {**base, "state": "drifted", "detail": "launcher platform does not match"}
     files = manifest.get("files")
     if not isinstance(files, dict):
         return {**base, "state": "drifted", "detail": "launcher manifest has no file hashes"}
 
+    source = Path(str(manifest["source_script"]))
+    python = manifest.get("python")
+    if not isinstance(python, str) or not python or "\0" in python:
+        return {**base, "state": "drifted", "detail": "launcher manifest has no valid Python path"}
+    # Hashes prove what was written. Also check that the paths the manifest
+    # now names are the ones those files run. Earlier shims assigned SOURCE
+    # directly, before hooks needed the path without importing pathlib.
+    try:
+        command, _ = _command_bytes(platform, Path(python))
+        encoded = json.dumps(str(source), ensure_ascii=False).encode()
+    except UnicodeEncodeError:
+        return {**base, "state": "drifted", "detail": "launcher paths must be valid UTF-8"}
+    targets = {
+        "command": (command.splitlines()[-1],),
+        "shim": (b"SOURCE_TEXT = " + encoded, b"SOURCE = Path(" + encoded + b")"),
+    }
     problems = [
         problem
-        for name in ("command", "shim")
-        if (problem := _file_problem(paths[name], files.get(paths[name].name))) is not None
+        for name, lines in targets.items()
+        if (problem := _file_problem(paths[name], files.get(paths[name].name), lines)) is not None
     ]
-    source_value = manifest.get("source_script")
-    source = Path(source_value) if isinstance(source_value, str) else None
-    source_available = source is not None and source.is_file()
-    if source is None:
-        problems.append("manifest has no source_script")
-        source_detail = None
-    elif not source_available:
-        source_detail = f"source entry point is missing: {source}"
-    else:
-        source_detail = None
+    source_available = source.is_file()
+    source_detail = None if source_available else f"source entry point is missing: {source}"
 
     return {
         **base,
         "state": "installed" if not problems else "drifted",
-        "source_script": str(source) if source is not None else None,
+        "source_script": str(source),
         "source_available": source_available,
         "revision": manifest.get("revision"),
         "checkout": manifest.get("checkout"),
-        "python": manifest.get("python"),
+        "python": python,
         "detail": "; ".join([*problems, *([source_detail] if source_detail else [])]) or None,
     }
 

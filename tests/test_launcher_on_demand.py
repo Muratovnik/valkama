@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import ntpath
@@ -332,9 +333,93 @@ class AutostartTests(OnDemandCase):
         self.assertEqual([4321], self.stopped)
 
 
+def _invalid_records(path: Path) -> dict[str, bytes]:
+    original = json.loads(path.read_bytes())
+    return {
+        "boolean schema": json.dumps({**original, "schema_version": True}).encode(),
+        "floating schema": json.dumps({**original, "schema_version": 1.0}).encode(),
+        "unknown schema": json.dumps({**original, "schema_version": 2}).encode(),
+        "long number": b"9" * 5000,
+        "deep array": b"[" * 150_000 + b"]" * 150_000,
+    }
+
+
 class InstallTests(OnDemandCase):
     def new_release(self) -> None:
         commit(self.checkout, "print('newer')\n", "newer")
+
+    def test_a_manifest_cannot_assign_the_command_to_another_interpreter(self) -> None:
+        installed = self.install()
+        self.enable()
+        different = self.make_interpreter(self.root / "different python")
+        manifest = self.directory / launcher.MANIFEST_NAME
+        document = json.loads(manifest.read_bytes())
+        document["python"] = str(different)
+        manifest.write_text(json.dumps(document), encoding="utf-8")
+        self.listener({**installed, "python": str(different)}, "--on-demand", "--port", str(PORT))
+        before = self.files()
+        with self.assertRaisesRegex(launcher.LauncherError, "drifted"):
+            self.install()
+        self.assertEqual([], self.stopped)
+        self.assertEqual(before, self.files())
+
+    def test_install_can_upgrade_a_shim_from_before_the_early_hook_entry(self) -> None:
+        installed = self.install()
+        manifest = self.directory / launcher.MANIFEST_NAME
+        document = json.loads(manifest.read_bytes())
+        source = json.dumps(installed["source_script"], ensure_ascii=False)
+        shim = self.directory / launcher.SHIM_NAME
+        previous = f"from pathlib import Path\nSOURCE = Path({source})\n".encode()
+        shim.write_bytes(previous)
+        document["files"][shim.name] = hashlib.sha256(previous).hexdigest()
+        manifest.write_text(json.dumps(document), encoding="utf-8")
+        self.new_release()
+        self.assertNotEqual(installed["revision"], self.install()["revision"])
+        self.assertIn(b"SOURCE_TEXT = ", shim.read_bytes())
+
+    def test_invalid_launcher_manifest_never_authorizes_a_listener_stop(self) -> None:
+        installed = self.install()
+        self.enable()
+        self.listener(installed, "--on-demand", "--port", str(PORT))
+        manifest = self.directory / launcher.MANIFEST_NAME
+        with (
+            mock.patch.dict(os.environ, {launcher.LAUNCHER_ENV: str(self.directory)}),
+            mock.patch.object(
+                launcher, "source_script", return_value=Path(str(installed["source_script"]))
+            ),
+        ):
+            self.assertIsNotNone(launcher.pinned_source_reader())
+            invalid = _invalid_records(manifest)
+            original = json.loads(manifest.read_bytes())
+            invalid["impossible path"] = json.dumps(
+                {**original, "source_script": "bad\0path"}
+            ).encode()
+            for case, raw in invalid.items():
+                with self.subTest(case=case):
+                    manifest.write_bytes(raw)
+                    before = self.files()
+                    self.assertEqual(
+                        "drifted", launcher.status(self.directory, platform_name="nt")["state"]
+                    )
+                    self.assertIsNone(launcher.pinned_source_reader())
+                    with self.assertRaisesRegex(launcher.LauncherError, "drifted"):
+                        self.install()
+                    self.assertEqual(before, self.files())
+                    self.assertEqual([], self.stopped)
+
+    def test_invalid_release_record_cannot_redirect_or_be_reused(self) -> None:
+        installed = self.install()
+        script = Path(str(installed["source_script"]))
+        record = script.parent / launcher.RELEASE_RECORD
+        with mock.patch.object(launcher, "source_script", return_value=script):
+            self.assertEqual(self.checkout, launcher.default_checkout())
+            for case, raw in _invalid_records(record).items():
+                with self.subTest(case=case):
+                    record.write_bytes(raw)
+                    self.assertEqual(script.parent, launcher.default_checkout())
+                    with self.assertRaisesRegex(launcher.LauncherError, "refusing to reuse"):
+                        self.install()
+                    self.assertEqual(raw, record.read_bytes())
 
     def test_failed_command_write_restores_the_old_pin_and_listener(self) -> None:
         self.check_rollback("command")

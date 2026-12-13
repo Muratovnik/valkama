@@ -21,6 +21,7 @@ from unittest import mock
 from server import launcher, on_demand, processes, store
 from server.ops import configuration, doctor
 from server.planning import service
+from tests.test_launcher import ARCHIVED, unpack_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -103,6 +104,7 @@ class AgreementTests(unittest.TestCase):
         self.assertEqual(configuration.DEFAULT_LISTENER_PORT, on_demand.DEFAULT_PORT)
         self.assertEqual(launcher.LAUNCHER_ENV, on_demand._LAUNCHER_ENV)
         self.assertEqual(launcher.MANIFEST_NAME, on_demand._MANIFEST_NAME)
+        self.assertEqual(launcher.SCHEMA_VERSION, on_demand._LAUNCHER_SCHEMA_VERSION)
         self.assertEqual(launcher.SHIM_NAME, on_demand._SHIM_NAME)
 
     def test_its_failure_page_may_not_be_framed_any_more_than_the_app_s(self) -> None:
@@ -611,7 +613,8 @@ class FollowReleaseTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
-        self.directory = Path(directory.name)
+        self.directory = Path(directory.name) / "custom bin"
+        self.directory.mkdir()
         environment = mock.patch.dict(
             os.environ,
             {
@@ -627,24 +630,165 @@ class FollowReleaseTests(unittest.TestCase):
 
     def name_release(self, source: str) -> None:
         (self.directory / on_demand._MANIFEST_NAME).write_text(
-            json.dumps({"source_script": source}), encoding="utf-8"
+            json.dumps({"schema_version": 1, "source_script": source}), encoding="utf-8"
         )
+
+    def pin(self, revision: str, *, python: Path | None = None) -> Path:
+        root = self.directory.parent
+        archive = unpack_archive(root / revision, revision, ARCHIVED)
+        installed = launcher.install(
+            self.directory,
+            python=python,
+            checkout=archive,
+            releases=root / "releases",
+            effects=launcher.ListenerEffects(process_reader=lambda _port: []),
+        )
+        return Path(str(installed["source_script"]))
+
+    def test_the_manifest_cannot_redirect_a_shim_to_another_existing_release(self) -> None:
+        older = self.pin("a" * 40)
+        running = self.pin("b" * 40)
+        manifest = self.directory / launcher.MANIFEST_NAME
+        original = json.loads(manifest.read_bytes())
+        for revision in (original["revision"], older.parent.name):
+            with self.subTest(revision=revision):
+                document = {**original, "revision": revision, "source_script": str(older)}
+                manifest.write_text(json.dumps(document), encoding="utf-8")
+                with (
+                    on_demand._bind(0) as listener,
+                    mock.patch.object(on_demand, "_OWN_ENTRY", str(running)),
+                    mock.patch.object(launcher, "start_on_demand_listener") as start,
+                ):
+                    port = listener.getsockname()[1]
+                    self.assertFalse(on_demand._follow_release(port, listener, was_pinned=True))
+                    self.assertEqual(port, listener.getsockname()[1])
+                    start.assert_not_called()
+                    self.assertEqual("drifted", launcher.status(self.directory)["state"])
+
+    def test_handover_keeps_the_port_until_the_new_process_can_start(self) -> None:
+        python = self.directory / "python.exe"
+        python.touch()
+        self.pin("b" * 40, python=python)
+        with (
+            on_demand._bind(0) as listener,
+            mock.patch.object(launcher, "ntpath", os.path),
+            mock.patch.object(
+                launcher, "_spawn_detached", side_effect=[PermissionError(), 555]
+            ) as spawn,
+        ):
+            port = listener.getsockname()[1]
+            self.assertFalse(on_demand._follow_release(port, listener, was_pinned=True))
+            self.assertEqual(port, listener.getsockname()[1])
+            spawn.assert_not_called()
+            python.with_name(launcher.WINDOWED_PYTHON).touch()
+            self.assertFalse(on_demand._follow_release(port, listener, was_pinned=True))
+            self.assertEqual(port, listener.getsockname()[1])
+            self.assertTrue(on_demand._follow_release(port, listener, was_pinned=True))
+            self.assertEqual(-1, listener.fileno())
+            self.assertEqual(2, spawn.call_count)
+
+    def test_a_failed_handover_refuses_the_request_instead_of_loading_the_old_release(self) -> None:
+        self.pin("b" * 40)
+        load = mock.Mock()
+        with (
+            on_demand._bind(0) as listener,
+            socket.create_connection(listener.getsockname(), timeout=5) as first,
+            socket.create_connection(listener.getsockname(), timeout=5) as second,
+            mock.patch.object(on_demand, "_bind", return_value=listener),
+            mock.patch.object(on_demand, "select") as polling,
+            mock.patch.object(on_demand, "RELOAD_AFTER_SECONDS", 0.0),
+            mock.patch.object(
+                launcher, "start_on_demand_listener", side_effect=[OSError(), OSError(), 555]
+            ),
+        ):
+            first.sendall(b"GET / HTTP/1.1\r\n\r\n")
+            second.sendall(b"GET / HTTP/1.1\r\n\r\n")
+            polling.select.side_effect = [([listener], [], []), ([listener], [], [])]
+            self.assertEqual(0, on_demand.run(listener.getsockname()[1], load=load))
+            self.assertIn(b"503", first.recv(256))
+            self.assertEqual(-1, listener.fileno())
+        load.assert_not_called()
+
+    def test_invalid_manifest_cannot_handover_or_retire_a_listener(self) -> None:
+        replacement = self.pin("b" * 40)
+        manifest = self.directory / launcher.MANIFEST_NAME
+        original = json.loads(manifest.read_bytes())
+        for case, raw in (
+            ("boolean schema", json.dumps({**original, "schema_version": True})),
+            ("floating schema", json.dumps({**original, "schema_version": 1.0})),
+            ("unknown schema", json.dumps({**original, "schema_version": 2})),
+            ("relative interpreter", json.dumps({**original, "python": "python.exe"})),
+            (
+                "missing ownership",
+                json.dumps({"schema_version": 1, "source_script": str(replacement)}),
+            ),
+            (
+                "missing script",
+                json.dumps({**original, "source_script": str(self.directory / "missing.py")}),
+            ),
+            ("long number", "9" * 5000),
+            ("deep array", "[" * 150_000 + "]" * 150_000),
+        ):
+            with self.subTest(case=case):
+                manifest.write_text(raw, encoding="utf-8")
+                with (
+                    on_demand._bind(0) as listener,
+                    mock.patch.object(launcher, "start_on_demand_listener") as start,
+                ):
+                    port = listener.getsockname()[1]
+                    self.assertFalse(on_demand._follow_release(port, listener, was_pinned=True))
+                    self.assertEqual(port, listener.getsockname()[1])
+                    start.assert_not_called()
+
+    def test_a_second_repin_before_verification_still_follows_the_latest_release(self) -> None:
+        self.pin("b" * 40)
+        read = on_demand._named_release
+
+        def repin():
+            first = read()
+            self.pin("c" * 40)
+            return first
+
+        with (
+            mock.patch.object(on_demand, "_named_release", side_effect=repin),
+            mock.patch.object(launcher, "start_on_demand_listener") as start,
+        ):
+            self.assertTrue(on_demand._follow_release(8673))
+        start.assert_called_once_with(str(self.directory), 8673)
 
     def test_its_own_release_stays(self) -> None:
         self.name_release(on_demand._OWN_ENTRY)
-        with mock.patch.object(launcher, "start_on_demand_listener") as start:
+        with (
+            mock.patch.object(launcher, "status", side_effect=AssertionError("unnecessary check")),
+            mock.patch.object(launcher, "start_on_demand_listener") as start,
+        ):
             self.assertFalse(on_demand._follow_release(8673))
         start.assert_not_called()
 
     def test_no_manifest_means_no_opinion(self) -> None:
-        with mock.patch.object(launcher, "start_on_demand_listener") as start:
+        with (
+            mock.patch.object(launcher, "status", side_effect=AssertionError("unnecessary check")),
+            mock.patch.object(launcher, "start_on_demand_listener") as start,
+        ):
             self.assertFalse(on_demand._follow_release(8673))
         start.assert_not_called()
 
     def test_another_release_takes_over_on_the_first_connection(self) -> None:
-        self.name_release(str(self.directory / "newer" / "valkama.py"))
+        previous = self.pin("a" * 40)
+        peek = on_demand._peek_request
+
+        def repin(connection):
+            request = peek(connection)
+            previous.unlink()
+            self.pin("b" * 40)
+            return request
+
         load = mock.Mock()
-        with mock.patch.object(launcher, "start_on_demand_listener") as start:
+        with (
+            mock.patch.object(on_demand, "_OWN_ENTRY", str(previous)),
+            mock.patch.object(on_demand, "_peek_request", side_effect=repin),
+            mock.patch.object(launcher, "start_on_demand_listener") as start,
+        ):
             status, port = _run_with_client(self.directory, load)
         self.assertEqual(0, status)
         load.assert_not_called()
@@ -658,7 +802,7 @@ class FollowReleaseTests(unittest.TestCase):
                 pass
 
     def test_a_process_waiting_for_a_taken_port_follows_too(self) -> None:
-        self.name_release(str(self.directory / "newer" / "valkama.py"))
+        self.pin("b" * 40)
         holder = socket.socket()
         self.addCleanup(holder.close)
         holder.bind(("127.0.0.1", 0))

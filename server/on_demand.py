@@ -47,9 +47,10 @@ _MAX_LOG_BYTES = 1024 * 1024
 _REQUEST_WAIT_SECONDS = 0.1
 #: More than the head of the one request answered here; anything longer is not it.
 _MOST_REQUEST_BYTES = 8192
-#: `launcher.LAUNCHER_ENV` and `launcher.MANIFEST_NAME`, for the same reason.
+#: Launcher manifest constants, for the same reason.
 _LAUNCHER_ENV = "VALKAMA_LAUNCHER_DIR"
 _MANIFEST_NAME = "valkama-launcher.json"
+_LAUNCHER_SCHEMA_VERSION = 1
 _SHIM_NAME = "valkama-launcher.py"
 _OWN_ENTRY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "valkama.py")
 
@@ -195,16 +196,26 @@ def _named_release() -> str | None:
 
     try:
         with open(os.path.join(directory, _MANIFEST_NAME), encoding="utf-8") as stream:
-            named = json.load(stream).get("source_script")
-    except OSError, ValueError, AttributeError:
+            document = json.load(stream)
+    except OSError, ValueError, RecursionError:
         return None
-    return named if isinstance(named, str) else None
+    if not isinstance(document, dict):
+        return None
+    version = document.get("schema_version")
+    if type(version) is not int or version != _LAUNCHER_SCHEMA_VERSION:
+        return None
+    named = document.get("source_script")
+    return named if isinstance(named, str) and named and "\0" not in named else None
+
+
+def _own_entry(named: str) -> bool:
+    return os.path.normcase(os.path.abspath(named)) == os.path.normcase(_OWN_ENTRY)
 
 
 def _follow_release(
     port: int, listener: socket.socket | None = None, *, was_pinned: bool = False
-) -> bool:
-    """Hand over to the pinned release if it is no longer this one, and say so.
+) -> bool | None:
+    """True to retire, False to continue, None to retry a failed handover.
 
     `launcher install` restarts a listener it can prove is this one. What it cannot
     reach is a process still waiting for a taken port, or a stop that was refused,
@@ -223,17 +234,40 @@ def _follow_release(
                 listener.close()
             _log("the launcher was removed")
             return True
-    if named is None or os.path.normcase(os.path.abspath(named)) == os.path.normcase(_OWN_ENTRY):
+    if named is None or _own_entry(named):
         return False
     from . import launcher
 
-    if listener is not None:
-        listener.close()
-    _log(f"the launcher now names {named}; starting that release")
+    # Only a change of release pays for checking the launcher's files. Follow
+    # the verified pin even if it moved again since the first read.
+    directory = os.environ.get(_LAUNCHER_ENV)
+    if not directory:
+        return False
     try:
-        launcher.start_on_demand_listener(os.environ.get(_LAUNCHER_ENV), port)
+        current = launcher.status(directory)
+    except OSError, launcher.LauncherError:
+        return False
+    source, python = current.get("source_script"), current.get("python")
+    if (
+        current["state"] != "installed"
+        or not current.get("source_available")
+        or not isinstance(source, str)
+        or _own_entry(source)
+        or not isinstance(python, str)
+        or not os.path.isabs(python)
+        or "\0" in python
+    ):
+        return False
+    # The detached start returns immediately. A replacement that happens to
+    # bind first already knows how to wait for a busy port.
+    try:
+        launcher.start_on_demand_listener(directory, port)
     except (OSError, launcher.LauncherError) as error:
         _log(f"could not start that release: {error}")
+        return None
+    if listener is not None:
+        listener.close()
+    _log(f"the launcher now names {source}; started that release")
     return True
 
 
@@ -387,9 +421,14 @@ def run(
             _refuse(connection)
             continue
         request = _peek_request(connection)
-        if _follow_release(port, listener, was_pinned=was_pinned):
+        handover = _follow_release(port, listener, was_pinned=was_pinned)
+        if handover:
             connection.close()
             return 0
+        if handover is None:
+            failed_at = time.monotonic()
+            _refuse(connection)
+            continue
         if _asks_presence(request, port):
             _answer_presence(connection, request)
             continue
