@@ -670,6 +670,62 @@ def mcp_main(*, via_tunnel: bool = False) -> None:
         conn.close()
 
 
+def _request(raw: bytes) -> dict | None:
+    """Only requests have replies. An idless tool call must not perform a write."""
+
+    if not raw.strip():
+        return None
+    try:
+        message = json.loads(raw)
+    except ValueError, RecursionError:
+        # Includes invalid encodings, oversized integers and excessive JSON nesting.
+        return None
+    if not isinstance(message, dict) or message.get("id") is None or "method" not in message:
+        return None
+    return message
+
+
+def _tool_answer(
+    conn: sqlite3.Connection,
+    params: dict,
+    reader: space_reader.Reader | None,
+    client: _Client,
+    *,
+    via_tunnel: bool,
+) -> dict[str, object]:
+    try:
+        if reader is not None:
+            data: object = reader.call(params.get("name"), params.get("arguments"))
+        else:
+            data = run_tool_call(
+                conn,
+                params.get("name", ""),
+                params.get("arguments") or {},
+                meta=params.get("_meta"),
+                client=client,
+                via_tunnel=via_tunnel,
+            )
+        return tool_result(data)
+    except (planning_model.PlanningError, planning_api.PlanningHttpError) as error:
+        conn.rollback()
+        payload = planning_api.error_response(error)[1]
+    except analytics_usage.UsageQueryError as error:
+        conn.rollback()
+        payload = analytics_api.error_response(error)[1]
+    except Exception as error:
+        conn.rollback()
+        return {
+            "content": [{"type": "text", "text": f"{type(error).__name__}: {error}"}],
+            "isError": True,
+        }
+    # Keep the HTTP refusal code and fields for clients that read structuredContent.
+    return {
+        "content": [{"type": "text", "text": _compact(payload)}],
+        "structuredContent": payload,
+        "isError": True,
+    }
+
+
 def _mcp_loop(
     conn: sqlite3.Connection,
     source_watch: static_assets.SourceWatch,
@@ -701,20 +757,11 @@ def _mcp_loop(
     # codepage, silently mojibaking every non-ASCII character into the store.
     # json.loads on bytes detects UTF-8 itself, same as the desktop HTTP path.
     for raw in sys.stdin.buffer:
-        if not raw.strip():
+        message = _request(raw)
+        if message is None:
             continue
-        try:
-            message = json.loads(raw)
-        except json.JSONDecodeError, UnicodeDecodeError:
-            continue
-        if not isinstance(message, dict):
-            # A frame that parses but is not a request object is skipped like
-            # unparseable bytes. A malformed frame from any client or adapter
-            # must not end the session: reaching `.get` on a list would raise
-            # out of the loop and take the whole process with it.
-            continue
-        method = message.get("method")
-        msg_id = message.get("id")
+        method = message["method"]
+        msg_id = message["id"]
         sent_params = message.get("params")
         params = sent_params if isinstance(sent_params, dict) else {}
         if method == "server/discover":
@@ -763,32 +810,28 @@ def _mcp_loop(
             wanted = params.get("protocolVersion")
             legacy_era = wanted if wanted in LEGACY_PROTOCOLS else LEGACY_PROTOCOLS[0]
             client = _client(params)
-            if msg_id is not None:  # a notification cannot be answered
-                _write_message(
-                    {
-                        "jsonrpc": "2.0",
-                        "id": msg_id,
-                        "result": {
-                            "protocolVersion": legacy_era,
-                            "capabilities": {"tools": {}},
-                            "serverInfo": {
-                                "name": "valkama",
-                                "version": f"{release_version}+{source_watch.build_id}",
-                            },
-                            "instructions": instructions,
+            _write_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "result": {
+                        "protocolVersion": legacy_era,
+                        "capabilities": {"tools": {}},
+                        "serverInfo": {
+                            "name": "valkama",
+                            "version": f"{release_version}+{source_watch.build_id}",
                         },
-                    }
-                )
+                        "instructions": instructions,
+                    },
+                }
+            )
             continue
         if legacy_era is None:
-            # No handshake has happened, so this is a modern request and carries
-            # its own version. A notification cannot be answered, so a
-            # wrong-version notification is dropped rather than reported.
+            # Modern requests carry their own version on each frame.
             meta = params.get("_meta")
             version = meta.get(PROTOCOL_VERSION_KEY) if isinstance(meta, dict) else None
             if version != MODERN_PROTOCOL:
-                if msg_id is not None:
-                    _write_message(_unsupported_version(msg_id, version))
+                _write_message(_unsupported_version(msg_id, version))
                 continue
         if method == "tools/list":
             _write_message(
@@ -799,51 +842,13 @@ def _mcp_loop(
                 }
             )
         elif method == "tools/call":
-            try:
-                if reader is not None:
-                    data: object = reader.call(params.get("name"), params.get("arguments"))
-                else:
-                    data = run_tool_call(
-                        conn,
-                        params.get("name", ""),
-                        params.get("arguments") or {},
-                        meta=params.get("_meta"),
-                        client=client,
-                        via_tunnel=via_tunnel,
-                    )
-                result = tool_result(data)
-            except (planning_model.PlanningError, planning_api.PlanningHttpError) as error:
-                # A guard refusal, a stale write and a refused argument are
-                # answers, not crashes, so they carry the same structured body
-                # and code the HTTP boundary sends.
-                conn.rollback()
-                payload = planning_api.error_response(error)[1]
-                result = {
-                    "content": [{"type": "text", "text": _compact(payload)}],
-                    "structuredContent": payload,
-                    "isError": True,
-                }
-            except analytics_usage.UsageQueryError as error:
-                # Analytics refuses a request in the body its HTTP read refuses with.
-                conn.rollback()
-                payload = analytics_api.error_response(error)[1]
-                result = {
-                    "content": [{"type": "text", "text": _compact(payload)}],
-                    "structuredContent": payload,
-                    "isError": True,
-                }
-            except Exception as error:
-                conn.rollback()
-                result = {
-                    "content": [{"type": "text", "text": f"{type(error).__name__}: {error}"}],
-                    "isError": True,
-                }
+            result = _tool_answer(conn, params, reader, client, via_tunnel=via_tunnel)
             if source_watch.drifted() and stale_notice.due():
                 result = _append_stale_warning(result)
             _write_message({"jsonrpc": "2.0", "id": msg_id, "result": _in_era(result, legacy_era)})
         elif method == "ping":
             _write_message({"jsonrpc": "2.0", "id": msg_id, "result": _in_era({}, legacy_era)})
-        elif msg_id is not None:
+        else:
             _write_message(
                 {
                     "jsonrpc": "2.0",

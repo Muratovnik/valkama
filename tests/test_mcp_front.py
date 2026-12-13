@@ -158,6 +158,13 @@ class FrontTestCase(unittest.TestCase):
 
 
 class SwitchTests(FrontTestCase):
+    def test_no_handshake_is_replayed_for_an_idless_initialize(self) -> None:
+        front = self.front(self.release("old"))
+        self.notify(front, "initialize", {"protocolVersion": "2025-06-18"})
+        self.switch(front, self.release("new"))
+        self.assertEqual("new", self.payload(self.call(front))["release"])
+        self.assertEqual([], self.events("initialize"))
+
     def test_tunnel_registration_follows_the_pin_and_warns_for_an_older_release(self) -> None:
         front = self.front(self.release("current"), via_tunnel=True)
         for release in (self.release("legacy", predates_tunnel=True), self.release("next")):

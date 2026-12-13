@@ -162,7 +162,7 @@ def _frame(raw: bytes) -> dict | None:
         return None
     try:
         message = json.loads(raw)
-    except json.JSONDecodeError, UnicodeDecodeError:
+    except ValueError, RecursionError:
         return None
     return message if isinstance(message, dict) else None
 
@@ -521,6 +521,16 @@ class Front:
         if message is None:
             return True  # skipped, as the server skips it
         method = message.get("method")
+        # A request-only method cannot be replayed or sent to an older backend
+        # as a notification. Forward real notifications and client responses.
+        if message.get("id") is None and method in (
+            "initialize",
+            "server/discover",
+            "tools/call",
+            "tools/list",
+            "ping",
+        ):
+            return True
         sent = message.get("params")
         params = sent if isinstance(sent, dict) else {}
         with self._lock:

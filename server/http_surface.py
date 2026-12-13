@@ -1348,21 +1348,7 @@ class Handler(BaseHTTPRequestHandler):
             self._follow_work_item_link(url.path, url.query)
             return
         if url.path == "/api/security/bootstrap":
-            try:
-                http_security.require_same_origin_fetch(self.headers, self.server.security_context)
-            except http_security.RequestRefusedError as error:
-                self._refuse(error)
-                return
-            body = json.dumps(
-                {"session_token": self.server.security_context.browser_session_token},
-                separators=(",", ":"),
-            )
-            self._send(
-                200,
-                body.encode("utf-8"),
-                "application/json",
-                headers={"Cache-Control": "no-store"},
-            )
+            self._send_bootstrap()
             return
         if url.path.startswith(planning_images.PATH_PREFIX):
             self._send_image(url.path.removeprefix(planning_images.PATH_PREFIX))
@@ -1391,15 +1377,7 @@ class Handler(BaseHTTPRequestHandler):
         elif not url.path.startswith("/api/"):
             self._send_asset(url.path)
         elif url.path == "/api/runtime":
-            snapshot = getattr(getattr(self, "server", None), "runtime_snapshot", None)
-            if snapshot is None:
-                self._send(503, b"runtime identity unavailable", "text/plain")
-            else:
-                self._send(
-                    200,
-                    static_assets.canonical_json(snapshot.identity).encode("utf-8"),
-                    "application/json",
-                )
+            self._send_runtime()
         elif url.path == "/api/doctor":
             # The probe is off here on purpose: this request *is* a listener,
             # so asking the port would be the server checking itself and
@@ -1408,118 +1386,141 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(doctor.diagnose(probe=False), ensure_ascii=False)
             self._send(200, body.encode("utf-8"), "application/json")
         elif url.path == "/api/scopes":
-            # The federated readers open the primary store themselves and catch
-            # only what an attached store can do wrong; the primary is opened
-            # here first so its failure is answered like any other route's.
-            probe = self._open_store()
-            if probe is None:
-                return
-            probe.close()
-            try:
-                body = json.dumps(federated_spaces(), ensure_ascii=False)
-                self._send(200, body.encode("utf-8"), "application/json")
-            except scopes.ScopeError as error:
-                self._send(400, str(error).encode("utf-8"), "text/plain")
+            self._send_federated()
         elif url.path == "/api/search":
-            parameters = parse_qs(url.query)
-            text = _first_value(parameters, "q") or ""
-            if (_first_value(parameters, "scope") or "") == "all":
-                probe = self._open_store()
-                if probe is None:
-                    return
-                probe.close()
-                try:
-                    body = json.dumps(federated_search(text), ensure_ascii=False)
-                    self._send(200, body.encode("utf-8"), "application/json")
-                except (ValueError, scopes.ScopeError) as error:
-                    self._send(400, str(error).encode("utf-8"), "text/plain")
-                return
-            # A single-store search is `/api/planning/search`; this route
-            # exists for the cross-scope answer, which no module can give.
-            self._send(400, b"search requires scope=all", "text/plain")
+            search = parse_qs(url.query)
+            if _first_value(search, "scope") == "all":
+                self._send_federated(_first_value(search, "q") or "")
+            else:
+                self._send(400, b"search requires scope=all", "text/plain")
         elif url.path == "/api/ref":
-            parameters = parse_qs(url.query)
+            self._send_reference(parse_qs(url.query))
+        elif url.path == "/api/commit":
+            self._send_commit(parse_qs(url.query))
+        elif url.path == "/api/session":
+            self._send_session(_first_value(parse_qs(url.query), "id") or "")
+        elif url.path == "/api/events":
+            self._send_events(parameters)
+        else:
+            self._send(404, b"not found", "text/plain")
+
+    def _send_bootstrap(self) -> None:
+        try:
+            http_security.require_same_origin_fetch(self.headers, self.server.security_context)
+        except http_security.RequestRefusedError as error:
+            self._refuse(error)
+            return
+        body = json.dumps(
+            {"session_token": self.server.security_context.browser_session_token},
+            separators=(",", ":"),
+        )
+        self._send(
+            200,
+            body.encode("utf-8"),
+            "application/json",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    def _send_runtime(self) -> None:
+        snapshot = getattr(getattr(self, "server", None), "runtime_snapshot", None)
+        if snapshot is None:
+            self._send(503, b"runtime identity unavailable", "text/plain")
+        else:
+            self._send(
+                200,
+                static_assets.canonical_json(snapshot.identity).encode("utf-8"),
+                "application/json",
+            )
+
+    def _send_federated(self, query: str | None = None) -> None:
+        primary = self._open_store()
+        if primary is None:
+            return
+        with contextlib.closing(primary):
+            try:
+                answer = (
+                    federated_spaces(primary=primary)
+                    if query is None
+                    else federated_search(query, primary=primary)
+                )
+            except (ValueError, scopes.ScopeError) as error:
+                self._send(400, str(error).encode("utf-8"), "text/plain")
+                return
+        self._send_json(200, answer)
+
+    def _send_reference(self, parameters: Mapping[str, list[str]]) -> None:
+        conn = self._open_store()
+        if conn is None:
+            return
+        with contextlib.closing(conn):
             try:
                 kind = _first_value(parameters, "kind") or ""
                 value = _first_value(parameters, "value") or ""
-                conn = connect()
-                try:
-                    # Keep the same connection-aware resolver used by MCP and
-                    # retain its bounded Claude transcript fallback.
-                    answer = resolve_ref(kind, value, conn=conn)
-                finally:
-                    conn.close()
-                body = json.dumps(answer, ensure_ascii=False)
-                self._send(200, body.encode("utf-8"), "application/json")
+                answer = resolve_ref(kind, value, conn=conn)
             except ValueError as error:
                 self._send(400, str(error).encode("utf-8"), "text/plain")
-        elif url.path == "/api/commit":
-            # An attached commit, by its registered project and its hash: the
-            # project's root is the only repository asked.
-            parameters = parse_qs(url.query)
-            try:
-                repository = _first_value(parameters, "repository") or ""
-                revision = _first_value(parameters, "hash") or ""
-                if _first_value(parameters, "view") == "changes":
-                    commit_store = self._open_store(read=True)
-                    if commit_store is None:
-                        return
-                    try:
-                        answer = read_changes(
-                            commit_store,
-                            repository,
-                            revision,
-                            _first_value(parameters, "file"),
-                            _first_value(parameters, "item") or "",
-                        )
-                    finally:
-                        commit_store.close()
-                else:
-                    answer = show_commit(repository, revision)
-                body = json.dumps(answer, ensure_ascii=False)
-                self._send(200, body.encode("utf-8"), "application/json")
-            except ValueError as error:
-                self._send(400, str(error).encode("utf-8"), "text/plain")
-        elif url.path == "/api/session":
-            parameters = parse_qs(url.query)
-            session_id = _first_value(parameters, "id") or ""
-            session_store = self._open_store()
-            if session_store is None:
                 return
-            try:
-                body = json.dumps(session_context(session_store, session_id), ensure_ascii=False)
-                self._send(200, body.encode("utf-8"), "application/json")
-            except (ValueError, TypeError) as error:
-                self._send(404, str(error).encode("utf-8"), "text/plain")
-            finally:
-                session_store.close()
-        elif url.path == "/api/events":
-            parameters = parse_qs(url.query, keep_blank_values=True)
-            view = (parameters.get("view") or ["planning"])[0]
-            try:
-                _require_sse_view(view)
-            except ui_state.PlatformHttpError as error:
-                self._answer(ui_state.error_response(error))
-                return
-            exact = bool({"project", "data_scope_id", "space_key"} & parameters.keys())
-            if exact and (view != "planning" or len(parameters.get("view", [view])) != 1):
-                self._send_json(400, {"error": "Exact scope requires one Planning view"})
-                return
-            since = parameters.get("since")
-            if since is not None and (view != "planning" or len(since) != 1 or not since[0]):
-                self._send_json(400, {"error": "since names one revision of a Planning view"})
-                return
-            scoped = {
-                key: value for key, value in parameters.items() if key not in ("view", "since")
-            }
-            self._stream_events(
-                _first_value(parameters, "space"),
-                view=view,
-                exact_parameters=scoped if exact else None,
-                since=None if since is None else since[0],
-            )
-        else:
-            self._send(404, b"not found", "text/plain")
+        self._send_json(200, answer)
+
+    def _send_commit(self, parameters: Mapping[str, list[str]]) -> None:
+        # An attached commit, by its registered project and its hash: the
+        # project's root is the only repository asked.
+        try:
+            repository = _first_value(parameters, "repository") or ""
+            revision = _first_value(parameters, "hash") or ""
+            if _first_value(parameters, "view") == "changes":
+                commit_store = self._open_store(read=True)
+                if commit_store is None:
+                    return
+                with contextlib.closing(commit_store):
+                    answer = read_changes(
+                        commit_store,
+                        repository,
+                        revision,
+                        _first_value(parameters, "file"),
+                        _first_value(parameters, "item") or "",
+                    )
+            else:
+                answer = show_commit(repository, revision)
+            body = json.dumps(answer, ensure_ascii=False)
+            self._send(200, body.encode("utf-8"), "application/json")
+        except ValueError as error:
+            self._send(400, str(error).encode("utf-8"), "text/plain")
+
+    def _send_session(self, session_id: str) -> None:
+        session_store = self._open_store()
+        if session_store is None:
+            return
+        try:
+            body = json.dumps(session_context(session_store, session_id), ensure_ascii=False)
+            self._send(200, body.encode("utf-8"), "application/json")
+        except (ValueError, TypeError) as error:
+            self._send(404, str(error).encode("utf-8"), "text/plain")
+        finally:
+            session_store.close()
+
+    def _send_events(self, parameters: Mapping[str, list[str]]) -> None:
+        view = (parameters.get("view") or ["planning"])[0]
+        try:
+            _require_sse_view(view)
+        except ui_state.PlatformHttpError as error:
+            self._answer(ui_state.error_response(error))
+            return
+        exact = bool({"project", "data_scope_id", "space_key"} & parameters.keys())
+        if exact and (view != "planning" or len(parameters.get("view", [view])) != 1):
+            self._send_json(400, {"error": "Exact scope requires one Planning view"})
+            return
+        since = parameters.get("since")
+        if since is not None and (view != "planning" or len(since) != 1 or not since[0]):
+            self._send_json(400, {"error": "since names one revision of a Planning view"})
+            return
+        scoped = {key: value for key, value in parameters.items() if key not in ("view", "since")}
+        self._stream_events(
+            _first_value(parameters, "space"),
+            view=view,
+            exact_parameters=scoped if exact else None,
+            since=None if since is None else since[0],
+        )
 
     def _send_transcript(self, parameters: Mapping[str, list[str]]) -> None:
         """No message, file name or tool result is a shared or cacheable resource."""
