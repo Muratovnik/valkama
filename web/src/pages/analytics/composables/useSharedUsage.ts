@@ -62,10 +62,11 @@ interface Request {
   waiting: number
   /** The answer, once it came. */
   usage?: Usage
+  forget: () => void
 }
 
 /** The answer of `request` for one reader, who may stop waiting without stopping the others. */
-function follow(request: Request, forget: () => void, signal?: AbortSignal): Promise<Usage> {
+function follow(request: Request, signal?: AbortSignal): Promise<Usage> {
   if (signal?.aborted) return Promise.reject(signal.reason as Error)
   request.waiting += 1
   return new Promise<Usage>((resolve, reject) => {
@@ -83,7 +84,7 @@ function follow(request: Request, forget: () => void, signal?: AbortSignal): Pro
       reject(signal?.reason as Error)
       if (request.waiting > 0 || request.settled) return
       request.controller.abort()
-      forget()
+      request.forget()
     }
     signal?.addEventListener('abort', leave, { once: true })
     request.answer.then(
@@ -96,6 +97,9 @@ function follow(request: Request, forget: () => void, signal?: AbortSignal): Pro
     )
   })
 }
+
+/** A comparison adds the previous period to an otherwise identical current report. */
+const currentPeriod = (usage: Usage): Usage => ({ ...usage, comparison: null })
 
 /**
  * The page's shared reads for the view `viewKey` names: a new key, like `renew`, forgets every
@@ -134,22 +138,36 @@ export function createSharedUsage(
 
   const keyOf = (query: UsageQuery) => usageParameters(scoped(query)).toString()
 
+  const withComparison = (query: UsageQuery) =>
+    query.compare ? undefined : requests.get(keyOf({ ...query, compare: true }))
+
   function read(asked: UsageQuery, signal?: AbortSignal) {
+    if (signal?.aborted) return Promise.reject(signal.reason as Error)
     sync()
     const query = scoped(asked)
     const key = usageParameters(query).toString()
     const held = requests.get(key)
+    if (held) return follow(held, signal)
+
+    // A tile can follow the page's comparison. If that fails, its current period may still
+    // be available. All readers of the tile share that fallback within this view only.
     const kept = requests
-    const forget = (request: Request) => () => {
-      if (kept.get(key) === request) kept.delete(key)
-    }
-    if (held) return follow(held, forget(held), signal)
+    const combined = withComparison(query)
     const controller = new AbortController()
+    const send = () => fetchUsage(query, controller.signal)
     const request: Request = {
       controller,
       settled: false,
       waiting: 0,
-      answer: fetchUsage(query, controller.signal),
+      forget() {
+        if (kept.get(key) === request) kept.delete(key)
+      },
+      answer: combined
+        ? follow(combined, controller.signal).then(currentPeriod, (error: unknown) => {
+            if (controller.signal.aborted || kept !== requests || viewKey() !== view) throw error
+            return send()
+          })
+        : send(),
     }
     requests.set(key, request)
     request.answer.then(
@@ -159,15 +177,18 @@ export function createSharedUsage(
       },
       () => {
         request.settled = true
-        forget(request)()
+        request.forget()
       },
     )
-    return follow(request, forget(request), signal)
+    return follow(request, signal)
   }
 
   function peek(query: UsageQuery) {
     sync()
-    return requests.get(keyOf(query))?.usage
+    const exact = requests.get(keyOf(query))
+    if (exact) return exact.usage
+    const combined = withComparison(query)?.usage
+    return combined && currentPeriod(combined)
   }
 
   return { key: keyOf, viewKey, now, peek, read, renew }
