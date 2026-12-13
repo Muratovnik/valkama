@@ -1,10 +1,9 @@
 import type { Executor } from '@/shared/api/executorModel.ts'
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
-import { sessionStart } from '@/shared/lib/actor.ts'
 import { agoWords, spanWords } from '@/shared/lib/timeSpan.ts'
 import type { SpanWords } from '@/shared/lib/timeSpan.ts'
 
-/** Enough of an agent's id to tell it from its siblings and to find it in a holder. */
+/** The usual length before comparing the rows in a list. */
 const AGENT_ID_START = 8
 
 /** The start of an agent's id, as its row and its run print it; a session prints its own. */
@@ -36,7 +35,6 @@ interface AgentFacts {
   ended: AgentMoment | null
   /** How long ago it started, when nothing since says more. */
   quiet: string
-  shortId: string
   started: AgentMoment
 }
 
@@ -46,8 +44,6 @@ interface AgentGroup {
   executor: Executor | null
   /** The parent session, as much of it as tells it from its siblings beside its whole id. */
   session: string
-  /** Its start, as every surface prints a session (`sessionStart`). */
-  shortSession: string
 }
 
 /**
@@ -63,7 +59,6 @@ export function agentsByParent(agents: readonly WorkItemAgent[]): AgentGroup[] {
       agents: [],
       executor: null,
       session,
-      shortSession: sessionStart(session),
     }
     group.agents.push(agent)
     if (agent.executor?.session) group.executor = agent.executor
@@ -93,11 +88,9 @@ export function agentFacts(agent: WorkItemAgent, now: number, words: TimeWords):
   const startAt = Date.parse(start)
   const lastAt = Date.parse(agent.last_activity_at ?? start)
   const started = moment(start, now, words)
-  const shortId = agentIdStart(agent.agent_id)
   const ended = agent.ended_at ? moment(agent.ended_at, now, words, startAt) : null
   if (agent.ended_at !== null) {
     return {
-      shortId,
       started,
       quiet: '',
       ended,
@@ -108,7 +101,6 @@ export function agentFacts(agent: WorkItemAgent, now: number, words: TimeWords):
   }
   if (lastAt <= startAt) {
     return {
-      shortId,
       started,
       quiet: agoWords(startAt, now, words),
       ended: null,
@@ -118,7 +110,6 @@ export function agentFacts(agent: WorkItemAgent, now: number, words: TimeWords):
     }
   }
   return {
-    shortId,
     started,
     quiet: '',
     ended: null,

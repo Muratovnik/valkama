@@ -12,7 +12,9 @@ import { shot } from './boardPage.ts'
 import { frames, motionsEnded } from './frames.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { IN_VSCODE, openPlanFor, shortHolderCard, threeAgents } from './openSessionFixtures.ts'
+import { openCard } from './openSessionPage.ts'
 import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
+import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 
 const card = serializePlatformRoute({
@@ -44,6 +46,61 @@ const languages = [
     agents: 'Agents 3',
   },
 ] as const
+
+for (const words of languages) {
+  for (const width of [320, 390, 720, 1280]) {
+    test(`identical starts still identify each parent and child in ${words.locale} at ${width}`, async ({
+      page,
+    }, info) => {
+      await openCard(page, { locale: words.locale, width })
+      const calls = await transcriptFixture(page)
+      await page.getByRole('tab', { name: words.agents }).click()
+      const panel = page.getByRole('tabpanel', { name: words.agents })
+      const agents = threeAgents()
+      const parents = ['6f1c2a8e…0001', '6f1c2a8e…0002', '6f1c2a8e…0004']
+      const children = ['agent…0001', 'agent…0002', 'agent…0003']
+      for (const [i, agent] of agents.entries()) {
+        const session = (agent.executor as { session: string }).session
+        const parent = panel.getByRole('button', { name: words.read + session, exact: true })
+        await expect(parent).toHaveText(parents[i])
+        const child = panel.getByRole('button', {
+          name: words.read + [agent.label, children[i], parents[i]].join(' · '),
+          exact: true,
+        })
+        await expect(child).toBeVisible()
+        for (const label of [parents[i], children[i]]) {
+          const text = panel.getByText(label, { exact: true })
+          await expect(text).toBeVisible()
+          const fits = await text.evaluate((node) => {
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            const box = range.getBoundingClientRect()
+            return range.getClientRects().length === 1 && box.left >= 0 && box.right <= innerWidth
+          })
+          expect(fits).toBe(true)
+        }
+      }
+      await page.screenshot(shot(info, `identities-${words.locale}-${width}.png`))
+      const secondId = '6f1c2a8e-0000-4000-8000-000000000002'
+      const second = panel.getByRole('button', { name: words.read + secondId, exact: true })
+      await second.click()
+      await expect(page.getByRole('dialog', { name: words.panel })).toContainText(
+        'Fictional message 12',
+      )
+      expect(calls[0].get('session_id')).toBe(secondId)
+      expect(calls[0].get('agent_id')).toBeNull()
+      await page.keyboard.press('Escape')
+      await expect(second).toBeFocused()
+      await panel.getByRole('button', { name: /Agent number 2 · agent…0002/u }).click()
+      await expect(page.getByRole('dialog', { name: words.panel })).toContainText(
+        'Fictional child response',
+      )
+      const childRead = calls.find((query) => query.has('agent_id'))
+      expect(childRead?.get('session_id')).toBe(IN_VSCODE)
+      expect(childRead?.get('agent_id')).toBe('agent00000000002')
+    })
+  }
+}
 
 async function session(page: Page, locale: string, width: number) {
   await page.setViewportSize({ width, height: 800 })
@@ -173,7 +230,7 @@ for (const words of languages)
       await page.getByRole('tab', { name: words.agents }).click()
       await show({ state: 'working', since })
       const parent = page.getByRole('button', { name: `${words.read}${IN_VSCODE}`, exact: true })
-      await expect(parent).toHaveText('6f1c2a8e-0000')
+      await expect(parent).toHaveText('6f1c2a8e…0001')
       await parent.click()
       await expect(status).toHaveText(words.tool)
     })
