@@ -1327,13 +1327,14 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   the words of an element that shows only a glyph, shown whenever it is pointed at;
   `clipped` is the whole of words its element shows cut, shown only while they are cut;
   `detail` says what the element does not show, and stands in `check:ui-system`'s
-  register with the reason the place needs it. No hint says again the words its element
-  shows: a board tile, a label chip and the usage line have none, since everything they
-  would say is on screen, save the whole words of a tile's title its clamp cuts, laid over it
-  as above. Those rise while the pointer rests on the title's lines, never on the rest of the
-  tile, though the tile's open target takes the pointer everywhere on it: an element whose box
-  takes the pointer past its words marks the part they stand in (`data-tooltip-words`), and
-  focus a key brings still shows them. A hint may carry a note, a second line in the quiet ink, for a
+  register with the reason the place needs it. A hint never repeats words that already
+  fit. A board tile has two distinct targets inside the same opening action. Pointing
+  at a clipped title reveals the full title over its lines. Pointing at the event age
+  reveals the exact date. Both remain available when the keyboard reaches the tile.
+  Keep the title and age above the stretched hit area so neither hides the other.
+  Where an element's box extends past its words, `data-tooltip-words` can limit the
+  pointer target to those words while keeping the hint available on keyboard focus.
+  A hint may carry a note, a second line in the quiet ink, for a
   state that qualifies the action: a session button hints what a press does — «Open in
   VS Code» — over what the signs beside its name say: whose client, the session's state and
   that a setting chose the place, and never the holder's name it shows. Focus stands on the
@@ -1826,8 +1827,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a stop shows only by its focus ring.
   In a work item's inspector the clock and the short age of the last event are visible
   together. Pointer hover, keyboard focus and a tap each give the exact local date and
-  time. On the board, the tile keeps its one keyboard stop and the clock keeps its
-  meaning when the two times coincide. A tap on the tile opens the item.
+  time. On the board, each column has one Tab stop. Arrow keys move between tiles
+  and reveal the date even when the last event and the state change coincide.
+  A tap anywhere on the tile, including the age, opens the item. When the flat list
+  shows event ages, its row navigation reveals the same dates.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole
