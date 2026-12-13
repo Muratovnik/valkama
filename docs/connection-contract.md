@@ -2324,7 +2324,7 @@ that name it in every space.
 | `unplaced` | with a `seat` filter that admits an account, the work of that account's organization no sample places on an account, `<organization>/`, which the filter leaves out: `total` and `rows`, grouped as `rows` are and held to every other filter, for each organization of an admitted account whose own `<organization>/` the filter does not admit. It is in no other figure. `null` with no `seat` filter, or one that admits no account |
 | `skill_windows` | grouped by `context` or `context_source`, what the requests made while each skill ran spent, one line per skill, the most tokens first; in no other figure (see below). Absent grouped by neither |
 | `reading` | grouped by `context` or `context_source`, how far reading the runs again has come, over the whole store as `valkama doctor` counts it: `runs_current`, the runs the current reading wrote, and `runs_waiting`, the runs waiting to be read again, whose stretches stand as `unattributed` `not_reread` until they are. A run that cannot be read again is in neither. Absent grouped by neither |
-| `listing` | with `listing=true`, each skill's share of the skill listing's part, `context_source` `skill/*`, the most tokens first: `skill`, the name as the client wrote it or `null` for a listing version no share was kept for; `share`, its part of the listing's tokens to four places, `null` when the listing has none; and a context group's measures. The listing splits by the characters of each skill's lines in the run's listing version, kind by kind in whole units, so the lines add up to the listing's row exactly; they are in no row, `total`, point or `comparison`. Absent otherwise |
+| `listing` | With `listing=true`, each skill's share of the skill listing's part, `context_source` `skill/*`, the most tokens first. Each line gives `skill` (the name as the client wrote it, or `null` if no shares were kept), `share` (its fraction of the listing's tokens to four places, or `null` for no tokens) and a context group's measures. The [listing split](#what-agent-works-context-held) uses the length of each skill's lines and keeps a valid reasoning count within the allocated output. The shares add up to the listing's row exactly and appear in no row, `total`, point or `comparison`. Absent otherwise. |
 | `comparison` | with `compare=true`, `period` (`from`, `to`), `total`, `rows`, `unplaced`, and `skill_windows` when the answer has it, of the preceding period of the same length; otherwise `null` |
 
 The measures are the reads' above: `agent_seconds`, `estimated_seconds`, `quality`
@@ -2347,11 +2347,14 @@ proportion to its time. What it has spent of a figure by a moment is that figure
 the share of its time before the moment, rounded half up to a whole unit; what it spends
 between two moments is the difference.
 
-Reasoning tokens are part of the output. When both counts are known, first round the
-output spent by a moment. Round reasoning half up in proportion to that output. For a
+Reasoning tokens are part of the output. For a recorded pair with
+`0 ≤ reasoning ≤ output`, first round the output spent by a moment.
+Round reasoning half up in proportion to that output. For a
 stretch lasting three seconds with two output tokens including one reasoning token,
 the successive seconds have output counts 1, 0, 1 and reasoning counts 1, 0, 0.
-The same rule applies within a skill window. A missing count stays missing.
+The same rule applies within a skill window. A missing count stays missing. If either
+count is missing or the recorded reasoning exceeds the recorded output, each available
+count keeps its own time share. The read preserves the original measurements.
 
 What falls between two moments depends on
 those moments alone: a period's total is the same by the minute, by the hour and by the
@@ -2406,11 +2409,12 @@ period read cuts those parts by time as it cuts the stretch: what the parts up t
 spent by a moment, less what those before it have, in whole tokens and millionths of a
 dollar. At each boundary the stretch's rounded spend is split between its last source and
 the preceding sources in proportion to their whole counts, rounding the preceding share
-half up. This repeats for the preceding sources with their share as the budget. The
-reader splits reasoning and the rest of the output separately, then adds them to get
-each source's output. A source can gain a reasoning token only along with an output token.
-As time advances no source can lose a unit. So in every step a stretch's parts add up to it
-exactly, and the groups add up to
+half up. This repeats for the preceding sources with their share as the budget.
+When every source's reasoning fits within its output, the reader splits reasoning and
+the rest of the output separately, then adds them to get each source's output. Each
+such source gains reasoning only along with output. Otherwise the reader divides the
+two budgets independently to preserve the recorded counts. As time advances no source
+can lose a unit. In every step a stretch's parts add up to it exactly, and the groups add up to
 `total`, a point's `groups` to the point and the `rows` of `comparison` to its `total`, for
 any period and filters, as the other dimensions' do. A stretch with tokens and no recorded
 parts, read before they were kept and not read again yet, is one `unattributed` part with
@@ -2498,8 +2502,9 @@ period read has them; reasoning is part of `output` and counts once. By `source`
 the source `skill/*`, is shared out among its skills by the characters of each skill's
 lines in the listing version each stretch had: every kind, the cost and the appended
 tokens in whole units, the largest remainders taking the odd ones, so `sources` and `rest`
-add up to the listing exactly. If rounding would give a skill more reasoning than output,
-the reader shares that part's reasoning by each skill's allocated output instead.
+add up to the listing exactly. For a part with `0 ≤ reasoning ≤ output`, if rounding
+by length would give a skill more reasoning than output, the reader uses the output
+counts already allocated to the skills as the weights for that part's reasoning.
 The split uses the part of each stretch inside the selected
 period once, whatever step is used to draw the chart. A skill's tokens there are all
 estimated, and its `calls`
