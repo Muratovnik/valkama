@@ -120,24 +120,19 @@ watch(trigger, stopStrayPresses, { flush: 'post' })
 watch(list, stopStrayPresses, { flush: 'post' })
 
 /**
- * An entry that `opens` a dialog runs as the menu goes, not as it is chosen. Reka gives focus
- * back to the trigger on a timer of its own after the menu is gone, which took it from a dialog
- * opened in between, and nothing outside could cancel that. So the menu cancels it here
- * (`close-auto-focus`), puts focus on its trigger at once, and only then runs the entry: what
- * it opens takes focus from the trigger, in the same task, and gives it back there on close.
+ * Reka returns focus on a timer that can take it from a reopened menu or a new dialog.
+ * Return it as the menu goes, before opening a dialog, unless a press or Tab took it
+ * elsewhere or the host keeps focus in a drawer.
  */
+let interactedOutside = false
 function closed(event: Event) {
+  event.preventDefault()
   const run = opening
   opening = null
-  if (props.keepFocus) {
-    event.preventDefault()
-    run?.()
-    return
-  }
-  if (!run) return
-  event.preventDefault()
-  placeFocus(trigger.value?.querySelector<HTMLElement>('[aria-haspopup]'))
-  run()
+  const restore = !props.keepFocus && !interactedOutside
+  interactedOutside = false
+  if (restore) placeFocus(trigger.value?.querySelector<HTMLElement>('[aria-haspopup]'))
+  run?.()
 }
 
 function keepOnOpen(event: Event) {
@@ -187,6 +182,7 @@ function keepOnMove(event: PointerEvent) {
         :aria-describedby="described"
         loop
         @open-auto-focus="keepOnOpen"
+        @interact-outside="interactedOutside = true"
         @close-auto-focus="closed"
         @mousedown.capture="keepOnOpen"
         @pointermove.capture="keepOnMove"
