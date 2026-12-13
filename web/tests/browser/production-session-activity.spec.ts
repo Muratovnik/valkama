@@ -26,6 +26,7 @@ const languages = [
   {
     locale: 'ru',
     read: 'Читать переписку · ',
+    copy: 'Скопировать ID сессии',
     panel: 'Переписка сессии',
     activity: 'Выполняет запрос',
     dependency: 'Ждёт ',
@@ -37,6 +38,7 @@ const languages = [
   {
     locale: 'en',
     read: 'Read transcript for ',
+    copy: 'Copy session ID',
     panel: 'Session transcript',
     activity: 'Working on the request',
     dependency: 'Waiting on ',
@@ -54,6 +56,20 @@ for (const words of languages) {
     }, info) => {
       await openCard(page, { locale: words.locale, width })
       const calls = await transcriptFixture(page)
+      const overview = page.getByRole('tabpanel').filter({ hasText: 'An agent in the editor' })
+      const copies = overview.getByRole('button', { name: words.copy, exact: true })
+      await expect(copies).toHaveCount(7)
+      for (const [index, end] of [1, 3, 6, 4, 5, 7, 8].entries()) {
+        const label = `6f1c2a8e…000${end}`
+        const action = overview.getByRole('button', {
+          name: new RegExp(`^${words.read}.*${label}$`, 'u'),
+        })
+        await expect(action).toHaveText(label)
+        await expect(copies.nth(index)).toHaveAccessibleDescription(
+          `6f1c2a8e-0000-4000-8000-00000000000${end}`,
+        )
+      }
+      await page.screenshot(shot(info, `steps-${words.locale}-${width}.png`))
       await page.getByRole('tab', { name: words.agents }).click()
       const panel = page.getByRole('tabpanel', { name: words.agents })
       const agents = threeAgents()

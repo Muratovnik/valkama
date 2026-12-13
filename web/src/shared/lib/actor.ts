@@ -83,15 +83,20 @@ export function distinctIdLabels(
   return (id: string) => labels.get(id) ?? id
 }
 
+/** Leave room for the last four characters within a session's usual width. */
+export const sessionLabels = (ids: Iterable<string>) => distinctIdLabels(ids, sessionStart, 8)
+
 /**
  * Who holds a work item or a step, as every surface prints it. The server
  * names a holder whose client proved its session `claude (session 5937…)`,
  * so two sessions of one client read as two holders: the name, then the
  * start of the session id. A holder with no session is its name alone.
  */
-export function holderName(raw: string): string {
+export function holderName(raw: string, sessionLabel?: string): string {
   const { name, session } = splitActor(raw)
-  return session && name !== raw.trim() ? `${name} · ${sessionStart(session)}` : name
+  return session && name !== raw.trim()
+    ? `${name} · ${sessionLabel ?? sessionStart(session)}`
+    : name
 }
 
 /** A session no holder names, as a holder of it would print: its client, if known, and its start. */

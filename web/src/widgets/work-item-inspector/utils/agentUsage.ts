@@ -2,7 +2,7 @@ import { agentIdStart, agentsByParent } from '@/widgets/work-item-inspector/util
 
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import type { UsageAgent } from '@/shared/api/planningUsageApi.ts'
-import { distinctIdLabels, sessionStart } from '@/shared/lib/actor.ts'
+import { distinctIdLabels, sessionLabels } from '@/shared/lib/actor.ts'
 
 /**
  * The agents a card's record names and the runs its usage read counts are two lists of the same
@@ -74,11 +74,7 @@ export function agentRowGroups(agents: readonly WorkItemAgent[], spent: readonly
     }
   }
   // Only after the join do we know every id that will appear in the same list.
-  const sessionLabel = distinctIdLabels(
-    groups.map((group) => group.session),
-    sessionStart,
-    8,
-  )
+  const sessionLabel = sessionLabels(groups.map((group) => group.session))
   const agentLabel = distinctIdLabels(
     groups.flatMap((group) => group.rows.map((row) => childId(row))),
     agentIdStart,
