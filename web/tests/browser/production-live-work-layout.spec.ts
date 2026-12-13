@@ -15,6 +15,7 @@ import { busyFrame, liveRow as frameRow } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { settled } from './documentBeside.ts'
 import {
+  extraScrollers,
   headsHold,
   installLiveStreams,
   liveRow,
@@ -156,11 +157,13 @@ test('the rail’s list stands on one grid at 1280', async ({ page }) => {
   await expect.poll(() => nothingRinged(page, '.nav-work-list')).toEqual([field])
 })
 
-test('the list scrolls by itself at 800px, and the rail’s head and foot stay put', async ({
+test('activity and spaces scroll independently at 800px while navigation stays put', async ({
   page,
 }) => {
   await open(page, { width: 1280, height: 800 })
-  const list = page.locator('.nav-work-list')
+  const list = page.locator('[data-nav-activity]')
+  const spaces = page.locator('[data-nav-spaces]')
+  await expect(spaces).toBeInViewport()
   await expect(liveRow(page, 'ZED-20')).toBeAttached()
   const room = await list.evaluate((node) => ({
     scroll: node.scrollHeight,
@@ -186,21 +189,14 @@ test('the list scrolls by itself at 800px, and the rail’s head and foot stay p
     still.map((selector) => page.locator(selector).first().boundingBox()),
   )
   expect(after).toEqual(before)
-  // Nothing else in the rail scrolls, across or down.
-  const strays = await page.locator('.app-nav-shell').evaluate((shell) =>
-    [shell, ...shell.querySelectorAll<HTMLElement>('*')]
-      .filter((node) => !node.classList.contains('nav-work-list'))
-      .filter(
-        (node) =>
-          node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1,
-      )
-      .filter(
-        (node) =>
-          ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) ||
-          ['auto', 'scroll'].includes(getComputedStyle(node).overflowX),
-      )
-      .map((node) => node.className.toString()),
-  )
+  expect(await spaces.evaluate((node) => node.scrollTop)).toBe(0)
+  const scroll = await list.evaluate((node) => node.scrollTop)
+  await spaces.evaluate((node) => node.scrollBy(0, 400))
+  await expect.poll(() => spaces.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+  expect(await list.evaluate((node) => node.scrollTop)).toBe(scroll)
+  expect(await spaces.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+  // Nothing outside these two lists needs to scroll.
+  const strays = await extraScrollers(page)
   expect(strays).toEqual([])
 })
 

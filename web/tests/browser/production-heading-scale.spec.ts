@@ -23,7 +23,7 @@ import { REVIEW_PROMPT, reviewFields } from '../support/reviewQuestion.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
-import { spaceScope, workItemRef } from './planningFixtures.ts'
+import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
@@ -103,12 +103,11 @@ async function expectScale(page: Page, screen: string, headings: Heading[]) {
   expect(notUnder, `${screen}: a heading as large as a level over it`).toEqual([])
 }
 
-test('the board names its module and its columns each at their step', async ({ page }) => {
+test('the board names its columns at the label step', async ({ page }) => {
   await installBackend(page)
   await page.goto(boardRoute())
   await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
   await expectScale(page, 'the board', [
-    moduleName,
     ['a column head', '.work-item-column .column-name .state-label', 'label'],
   ])
 })
@@ -118,9 +117,9 @@ test('the module name keeps its step where the context bar stacks its controls',
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await installBackend(page)
-  await page.goto(boardRoute())
-  await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
-  await expectScale(page, 'the board at 390px', [moduleName])
+  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
+  await expect(page.locator('.portfolio-space').first()).toBeVisible()
+  await expectScale(page, 'the portfolio at 390px', [moduleName])
 })
 
 test("a card's sections, their groups and its Memory tab stand under the card's name", async ({

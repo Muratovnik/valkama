@@ -46,12 +46,50 @@ describe('workspace destinations', () => {
   it('distinguishes retained names when the live row has been replaced in the same space', () => {
     const state = workspace()
     state.openConversation({ session_id: 'history-00112233' }, 'Review', 'TEAM')
-    state.openConversation({ session_id: 'recent-44556677' }, 'Review', 'TEAM')
+    state.openConversation({ session_id: 'recent-00112233' }, 'Review', 'TEAM')
     expect(state.tabs.value.slice(1).map((tab) => tab.label)).toEqual([
-      '00112233 · Review',
-      '44556677 · Review',
+      '#2 · Review',
+      '#3 · Review',
     ])
   })
+
+  it('names boards by space and project and leaves the module name to assistive technology', async () => {
+    const state = workspace()
+    state.route.value = {
+      ...board,
+      scope: { kind: 'space', space_ref, project_ref: { project_id: 'pencil' } },
+    }
+    await nextTick()
+    expect(state.tabs.value.map((tab) => tab.label)).toEqual(['TEAM', 'TEAM · pencil'])
+    expect(state.tabs.value[0]?.typeName).toBe('Work')
+  })
+
+  it.each(['conversation', 'document', 'card'])(
+    'returns to the board when the last %s closes',
+    async (kind) => {
+      const state = workspace()
+      const first = state.active.value
+      if (kind === 'conversation') state.openConversation({ session_id: 'one' }, 'Review')
+      if (kind === 'document')
+        state.openLink({
+          kind: 'document',
+          document: { project: 'demo', path: 'a.md', line: null, suffix: '' },
+        })
+      if (kind === 'card') {
+        state.route.value = { ...board, entity: planningWorkItemEntity(item) }
+        await nextTick()
+      }
+      const reader = state.active.value
+      expect(reader).not.toBe(first)
+      state.close(first)
+      expect(state.active.value).toBe(reader)
+      expect(state.write).not.toHaveBeenCalled()
+      state.close(reader)
+      await nextTick()
+      expect(state.tabs.value).toHaveLength(1)
+      expect(state.current.value).toMatchObject({ kind: 'module', route: board })
+    },
+  )
 
   it.each([true, false])('pairs a card with a document, compact=%s', async (compact) => {
     const state = workspace()

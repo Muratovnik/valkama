@@ -16,6 +16,7 @@ import type { InjectionKey, Ref } from 'vue'
 import type { SpaceWindowOutcome } from '@/features/space-window/useSpaceWindowForm.ts'
 
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
 export type SpaceWindowTarget =
   { kind: 'create' } | { kind: 'edit'; space: PlanningSpaceRef; focus?: 'projects' }
@@ -84,4 +85,31 @@ export function useSpaceWindow(): SpaceWindowOpener | null {
 /** The window's own side, for the window the shell renders; null outside a shell. */
 export function useSpaceWindowState(): SpaceWindowState | null {
   return inject(SPACE_WINDOW_STATE, null)
+}
+
+/** Actions on one space, shared by its navigation row and the scope picker. */
+export function spaceActions(
+  opener: SpaceWindowOpener | null,
+  space: PlanningSpaceRef,
+  t: (key: string) => string,
+): Extract<MenuEntry, { kind: 'action' }>[] {
+  if (!opener?.editable(space)) return []
+  return [
+    {
+      key: 'configure-space',
+      kind: 'action',
+      label: t('spaceWindow.configureEntry'),
+      icon: 'settings',
+      opens: true,
+      select: () => opener.edit(space),
+    },
+    {
+      key: 'add-project',
+      kind: 'action',
+      label: t('spaceWindow.addEntry'),
+      icon: 'plus',
+      opens: true,
+      select: () => opener.edit(space, 'projects'),
+    },
+  ]
 }

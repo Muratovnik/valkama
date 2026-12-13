@@ -14,8 +14,8 @@ vi.mock('@vueuse/core', async (original) => ({
 }))
 
 const tabs = [
-  { key: 'note', label: 'Notes', dirty: true },
-  { key: 'board', label: 'Board' },
+  { key: 'note', label: 'Notes', kind: 'card', icon: 'card', dirty: true },
+  { key: 'board', label: 'Board', kind: 'module', icon: 'layout-dashboard' },
 ]
 
 function workspace() {
@@ -108,4 +108,32 @@ it('preserves both drafts and the adjusted split across swaps, folding and reope
   expect(view.get<HTMLInputElement>('input[aria-label="board"]').element.value).toBe('another edit')
   await view.get('[aria-label="Show one pane"]').trigger('click')
   expect(view.emitted('join')).toHaveLength(1)
+})
+
+it('closes a background tab directly and lets the last editor close', async () => {
+  const view = workspace()
+  const closeBoard = view.get<HTMLButtonElement>('[aria-label="Close Board"]')
+  closeBoard.element.focus()
+  await closeBoard.trigger('click')
+  expect(view.emitted('close')).toEqual([['board']])
+  expect(view.emitted('select')).toBeUndefined()
+  await view.setProps({ tabs: tabs.slice(0, 1) })
+  await nextTick()
+  expect(document.activeElement).toBe(view.get('[role="tab"]').element)
+  await view.get('[aria-label="Close Notes"]').trigger('click')
+  expect(view.emitted('close')).toEqual([['board'], ['note']])
+  await view.setProps({ tabs: [], active: '' })
+  await view.setProps({ tabs: tabs.slice(1), active: 'board' })
+  await nextTick()
+  expect(document.activeElement).toBe(view.get('[role="tab"]').element)
+})
+
+it('leaves the final module open even on Delete', async () => {
+  const view = workspace()
+  const close = '[aria-label="Close Board"]'
+  expect(view.find(close).exists()).toBe(true)
+  await view.setProps({ active: 'board', tabs: tabs.slice(1) })
+  expect(view.find(close).exists()).toBe(false)
+  await view.get('[role="tab"]').trigger('keydown', { key: 'Delete' })
+  expect(view.emitted('close')).toBeUndefined()
 })

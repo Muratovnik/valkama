@@ -3,7 +3,7 @@
  * Work going on now, under «Work» on the rail: the list on a rail with room for words,
  * and on a phone's rail a button that opens the same list in a panel over the page.
  *
- * The list scrolls by itself, so the rail's head, its actions, «Work» and the foot stay
+ * The list (data-nav-activity) scrolls by itself, so the rail's head, its actions, «Work» and the foot stay
  * where they are however long it grows. Escape inside it folds it and gives focus back
  * to the fold on «Work», which the entry above draws (`NavModuleList`).
  *
@@ -127,7 +127,9 @@ function escape(event: KeyboardEvent) {
 }
 
 const listShown = computed(() => props.open.isOpen('work'))
-const countWords = computed(() => t('liveWork.open', { count: store.count }))
+const countWords = computed(() =>
+  store.stale ? t('liveWork.stale') : t('liveWork.open', { count: store.count }),
+)
 </script>
 
 <template>
@@ -143,6 +145,7 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
       :id="listId"
       ref="list"
       class="nav-work-list"
+      data-nav-activity
       @keydown.esc="escape"
     >
       <NavWorkTree
@@ -176,7 +179,7 @@ const countWords = computed(() => t('liveWork.open', { count: store.count }))
         >{{ t('liveWork.queue') }}</span
       >
       <CountBadge
-        v-if="store.count > 0"
+        v-if="store.count > 0 && !store.stale"
         class="nav-work-rail-count"
         placement="inline"
         :value="store.count"

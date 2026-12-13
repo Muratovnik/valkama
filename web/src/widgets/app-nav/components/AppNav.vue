@@ -21,7 +21,7 @@ import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
 import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
-import { useNavOpen, useNavView } from '@/widgets/app-nav/composables/useNavOpen.ts'
+import { useNavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
 
@@ -30,6 +30,7 @@ import type {
   ModuleManifest,
   NavigationGroup,
 } from '@/shared/api/platformModuleContract.ts'
+import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
@@ -47,7 +48,6 @@ import CountBadge from '@/shared/ui/CountBadge.vue'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { overlayAllowsPagePointer } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
-import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import SidePanel from '@/shared/ui/SidePanel.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
@@ -62,6 +62,7 @@ const props = withDefaults(
     activeSession?: string | null
     badges?: Partial<Record<ModuleId, number>>
     connection?: 'connecting' | 'live' | 'reconnecting'
+    currentSpace?: PlanningSpaceRef | null
     /** The space and card on show, for the list of work going on now. */
     liveShown?: NavShown | null
     /** Where a row of that list leads; without it the list is not drawn. */
@@ -70,6 +71,7 @@ const props = withDefaults(
     refreshing?: boolean
   }>(),
   {
+    currentSpace: null,
     activeSession: null,
     badges: () => ({}),
     connection: 'connecting',
@@ -111,11 +113,6 @@ const systemModules = computed(() =>
 )
 
 const navOpen = useNavOpen()
-const view = useNavView()
-const views = computed(() => [
-  { label: t('liveWork.spaces'), value: 'spaces' },
-  { label: t('liveWork.now'), value: 'now' },
-])
 function openSession(target: TranscriptTarget, title: string, space: string) {
   menuOpen.value = false
   emit('open-session', target, title, space)
@@ -123,8 +120,12 @@ function openSession(target: TranscriptTarget, title: string, space: string) {
 const liveListId = `nav-live-${useId()}`
 const liveFoldId = `${liveListId}-fold`
 const liveExpanded = computed(() => navOpen.isOpen('work'))
-const queueArrow = computed(() => (liveExpanded.value ? 'chevron-up' : 'chevron-down'))
+const queueArrow = computed(() => (liveExpanded.value ? 'chevron-down' : 'chevron-right'))
 const liveStore = useLiveWorkStore()
+const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.list')))
+const liveName = computed(() =>
+  liveStore.stale ? liveLabel.value : t('liveWork.open', { count: liveStore.count }),
+)
 /** A row of the list, or its space's name, is the page on show. */
 const liveWithin = computed(() => {
   const shown = props.liveShown
@@ -337,6 +338,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             :key="entry.group"
             :active="active"
             :badges="badges"
+            :compact="!iconsOnly && !entry.planning"
             :heading="entry.heading"
             :modules="entry.modules"
             :within="entry.planning && liveWithin"
@@ -348,33 +350,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             class="nav-live-group"
             :aria-label="t('liveWork.title')"
           >
-            <SegmentedControl
-              v-if="!iconsOnly"
-              v-model="view"
-              class="nav-views"
-              size="inline"
-              :label="t('liveWork.title')"
-              :options="views"
-              wrap
-            />
-            <NavSpaces
-              v-if="iconsOnly || view !== 'now'"
-              :active-session="activeSession"
-              :open="navOpen"
-              :shown="liveShown"
-              :target="liveTarget"
-              :touch="iconsOnly"
-              @go="go"
-              @open-session="openSession"
-            />
-            <template v-else>
+            <template v-if="!iconsOnly">
               <VButton
                 :id="liveFoldId"
-                v-tooltip.clipped="t('liveWork.list')"
+                v-tooltip.clipped="liveLabel"
                 class="nav-entry-fold"
-                size="compact"
+                size="inline"
                 variant="ghost"
-                :aria-label="t('liveWork.open', { count: liveStore.count })"
+                :aria-label="liveName"
                 :aria-expanded="liveExpanded"
                 :aria-controls="liveListId"
                 @click="toggleLive"
@@ -383,9 +366,9 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                   name="live-work"
                   :size="18"
                 />
-                <span class="one-line">{{ t('liveWork.list') }}</span>
+                <span class="one-line">{{ liveLabel }}</span>
                 <CountBadge
-                  v-if="liveStore.count"
+                  v-if="liveStore.count && !liveStore.stale"
                   placement="inline"
                   :value="liveStore.count"
                 />
@@ -404,6 +387,26 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @go="go"
               />
             </template>
+            <NavSpaces
+              :active-session="activeSession"
+              :current-space="currentSpace"
+              :open="navOpen"
+              :shown="liveShown"
+              :target="liveTarget"
+              :touch="iconsOnly"
+              @go="go"
+              @open-session="openSession"
+            >
+              <template #space-actions="{ route }">
+                <slot
+                  name="space-actions"
+                  :route="route"
+                />
+              </template>
+              <template #create-space>
+                <slot name="create-space" />
+              </template>
+            </NavSpaces>
           </section>
         </div>
 
@@ -520,14 +523,12 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   min-height: 0;
 }
 
-/* The rail's middle: the actions and the groups, in a column whose one flexible part
-   is the list of work going on now. Everything else keeps its height, so the list gives
-   way first and scrolls, and the foot under it stays in sight. */
+/* In a short window the middle can scroll past the fixed brand and footer. */
 .app-nav {
   --nav-section-icon-width: 22px;
 
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
@@ -540,7 +541,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   }
 
   & > .nav-live-group {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
   }
 }
 
@@ -549,13 +550,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  min-height: min(100%, calc(4 * var(--size-control-height)));
-  padding-block-start: var(--space-2);
-}
-
-.nav-views {
-  --segmented-option-grow: 1;
+  gap: var(--space-1);
+  min-height: calc(7 * var(--size-control-height));
 }
 
 .nav-entry-fold {
@@ -565,7 +561,12 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 .nav-live {
-  flex: 0 1 auto;
+  flex: 1 1 58%;
+  max-height: max-content;
+
+  .nav-entry-fold[aria-expanded='false'] + & {
+    flex: none;
+  }
 }
 
 /* Its entries start where the middle's do. A rule above it only while it says the
@@ -636,5 +637,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 .app-nav-compact {
   gap: var(--space-3);
   padding-block: var(--space-2);
+
+  .nav-live-group {
+    flex: none;
+    min-height: 0;
+  }
 }
 </style>

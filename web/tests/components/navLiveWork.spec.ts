@@ -155,7 +155,7 @@ describe('finding work in the rail', () => {
   it('keeps focus in the rail if the last session leaves during a search', async () => {
     const session = liveSession('00000000-0000-4000-8000-000000000001', { title: 'Build' })
     const { wrapper, store } = rail(liveFrame([], [session]))
-    const query = wrapper.get<HTMLInputElement>('input[type="search"]')
+    const query = wrapper.get<HTMLInputElement>('.nav-work-list input[type="search"]')
     query.element.focus()
     await query.setValue('Build')
     store.accept(liveFrame([]))
@@ -170,7 +170,7 @@ describe('finding work in the rail', () => {
   it('searches inside closed groups without overwriting their saved state', async () => {
     const { wrapper } = rail(folded(1, 1, 1))
     await wrapper.get('.nav-tree-fold').trigger('click')
-    const query = wrapper.get('input[type="search"]')
+    const query = wrapper.get('.nav-work-list input[type="search"]')
     await query.setValue(' main-21 ')
     expect(drawn(wrapper)).toEqual(['MAIN-21'])
     expect(wrapper.get('.nav-tree-fold').attributes('aria-expanded')).toBe('true')
@@ -194,7 +194,7 @@ describe('finding work in the rail', () => {
       liveFrame([liveSpace('MAIN', [liveRow('MAIN-1', { state: 'working' })])], [session]),
       'ru',
     )
-    const query = wrapper.get('input[type="search"]')
+    const query = wrapper.get('.nav-work-list input[type="search"]')
     await query.setValue('СБОРКИ')
     expect(drawn(wrapper)).toEqual(['Проверка сборки'])
     await query.setValue('')

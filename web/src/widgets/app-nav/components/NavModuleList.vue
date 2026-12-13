@@ -22,6 +22,7 @@ const props = withDefaults(
     active: ModuleId | null
     modules: readonly ModuleManifest[]
     badges?: Partial<Record<ModuleId, number>>
+    compact?: boolean
     /** Shown above the entries, and hidden from sight — never from readers — on a narrow rail. */
     heading?: string
     /**
@@ -74,11 +75,14 @@ function currentState(module: ModuleManifest) {
 </script>
 
 <template>
-  <section class="nav-group">
+  <section
+    class="nav-group"
+    :class="{ compact }"
+  >
     <h2
       v-if="heading"
       class="nav-group-heading"
-      :class="{ 'nav-group-heading-echo': headingRepeatsEntry }"
+      :class="{ 'nav-group-heading-echo': headingRepeatsEntry || compact }"
     >
       {{ heading }}
     </h2>
@@ -205,6 +209,10 @@ function currentState(module: ModuleManifest) {
         outline-color: Highlight;
       }
     }
+  }
+
+  .compact & {
+    min-height: var(--size-control-inline);
   }
 }
 

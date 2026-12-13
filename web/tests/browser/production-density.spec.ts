@@ -204,6 +204,7 @@ const allOneRow = async (page: Page) =>
     [
       '.workspace-view-segments',
       '.menu-trigger',
+      '[data-scope-choice="board"]',
       'input[role="combobox"]',
       '.workspace-action',
     ].map((selector) => {
@@ -242,12 +243,14 @@ test('the view’s menu is the control its neighbours are, and holds how the vie
   // Every control of the row stands at one top and one height.
   expect(new Set(await allOneRow(page)).size).toBe(1)
 
-  // By the view, and before the field: Tab goes view, menu, field. The grouping is
+  // By the view, and before the field: Tab goes view, menu, scope, field. The grouping is
   // chosen from the keyboard in the menu, and focus comes back to its button.
   await groupFromKeyboard(page, 'By goal')
   await expect(viewMenu(page)).toBeFocused()
   await expect(page.locator('.board-lane').first()).toBeVisible()
   expect(new Set(await allOneRow(page)).size).toBe(1)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Space and project' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.locator('.workspace-tools input[role="combobox"]')).toBeFocused()
   await groupFromKeyboard(page, 'No grouping')
@@ -259,7 +262,7 @@ test('the view’s menu is the control its neighbours are, and holds how the vie
 const barControls = (page: Page) =>
   page
     .locator(
-      '.workspace-view-segments, .workspace-view-menu, .menu-trigger, .filter-box, .workspace-action',
+      '.workspace-view-segments, .workspace-view-menu, .menu-trigger, [data-scope-choice="board"], .filter-box, .workspace-action',
     )
     .evaluateAll((controls) =>
       controls
