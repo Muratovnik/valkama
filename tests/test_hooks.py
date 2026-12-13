@@ -916,6 +916,61 @@ class IngestTests(StoreCase):
         )
         self.assertEqual("C:/t/agent-a1.jsonl", self.events()[-1]["transcript_path"])
 
+    def test_child_paths_and_folders_leave_the_codex_parent_intact(self) -> None:
+        top, agent, nested = (numbered_uid(2, n) for n in range(3))
+        main, child, other = (
+            f"C:/runs/rollout-2026-10-31T10-00-00-{key}.jsonl" for key in (top, agent, nested)
+        )
+        self.write(lifecycle("codex", session_id=top, cwd="C:/repo", transcript_path=main))
+
+        def child_event(
+            index: int, kind: str, owner: str, path: str, **fields: str
+        ) -> normalize.HookEvent:
+            return lifecycle(
+                "codex",
+                kind,
+                session_id=top,
+                uid=numbered_uid(3, index),
+                at=f"2026-10-31T10:00:0{index}.000Z",
+                agent_id=owner,
+                cwd="C:/task",
+                transcript_path=path,
+                **fields,
+            )
+
+        started = child_event(1, "subagent-start", agent, child)
+        for index, event in enumerate(
+            (
+                started,
+                child_event(2, "pre-compact", agent, child),
+                child_event(3, "subagent-start", nested, other),
+                child_event(4, "subagent-stop", nested, child, agent_transcript_path=other),
+                child_event(5, "pre-compact", agent, other),
+            ),
+            1,
+        ):
+            self.write(event)
+            parent = self.session(top)
+            row = self.session(sessions.subagent_session_id(top, agent))
+            assert parent is not None and row is not None
+            self.assertEqual(main, parent["transcript_path"])
+            self.assertEqual("C:/repo", parent["cwd"])
+            self.assertEqual(f"2026-10-31T10:00:0{index}Z", parent["last_seen"])
+            self.assertEqual(child, row["transcript_path"])
+            self.assertEqual("C:/task", row["cwd"])
+        self.spool_event(started)
+        self.assertEqual(0, ingest.drain(self.conn, self.spool).inserted)
+        self.spool_event(child_event(6, "pre-compact", agent, child))
+        self.assertEqual(1, ingest.drain(self.conn, self.spool).inserted)
+        parent = self.session(top)
+        assert parent is not None
+        self.assertEqual(
+            (main, "2026-10-31T10:00:06Z"), (parent["transcript_path"], parent["last_seen"])
+        )
+        ended = self.session(sessions.subagent_session_id(top, nested))
+        assert ended is not None
+        self.assertEqual(("ended", other), (ended["status"], ended["transcript_path"]))
+
     def test_a_subagent_event_without_an_agent_leaves_the_parent_state_alone(self) -> None:
         self.write(lifecycle(event="session-end", uid=UID_A, at="2026-10-31T10:00:00.000Z"))
         self.write(lifecycle(event="subagent-start", uid=UID_B, at="2026-10-31T10:00:05.000Z"))

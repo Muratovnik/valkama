@@ -255,7 +255,12 @@ read from this column; see
 
 **Subagents.** Inside a subagent, a client reports the parent's `session_id`
 plus the subagent's `agent_id`. The parent row is updated first (heartbeat
-only), then the subagent's own row, `<session_id>:<agent_id>`, with
+only). Its working directory and transcript stay its own. In a Codex child
+event the common `transcript_path` may name the child, or on a nested stop
+its immediate parent. The child's own row takes `agent_transcript_path` if
+supplied, otherwise the common path only when the driver recognises the
+child's filename. The reader still verifies the journal's identity.
+The subagent's row is `<session_id>:<agent_id>`, with
 `parent_session_id` and `agent_id` set. The event's transition applies to the
 subagent row. `SubagentStop` ends that row and records the subagent's
 transcript path. `session_start` and `session_end` always apply to the
