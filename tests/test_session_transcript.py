@@ -767,6 +767,26 @@ class TranscriptTests(unittest.TestCase):
                     self.assertEqual("unavailable", flat["state"])
             parents.append(agent)
 
+    def test_a_flat_link_finds_an_unrecorded_parent_path_as_the_explicit_link_does(self) -> None:
+        middle = "00000000-0000-4000-8000-000000000022"
+        leaf = "00000000-0000-4000-8000-000000000033"
+        root = self._thread_file(OTHER, None, "together", "root")
+        between = self._thread_file(middle, OTHER, "together", "caller")
+        path = self._thread_file(leaf, middle, "separate", "leaf")
+        self._thread_event(1, "session-start", root)
+        self._thread_event(2, "subagent-start", between, agent_id=middle)
+        self._thread_event(3, "subagent-start", path, agent_id=leaf)
+        self.conn.execute("UPDATE sessions SET transcript_path='' WHERE agent_id=?", (middle,))
+        for start in (root, between):
+            self.conn.execute(
+                "UPDATE sessions SET transcript_path=? WHERE id=?", (str(start), OTHER)
+            )
+            nested = self.read(session_id=middle, agent_id=leaf, via=OTHER)
+            self.assertEqual("ready", nested["state"])
+            self.assertEqual(nested, self.read(session_id=OTHER, agent_id=leaf))
+        self._thread_file(middle, SID, "together", "unrelated")
+        self.assertEqual("unavailable", self.read(session_id=OTHER, agent_id=leaf)["state"])
+
     def test_misfiled_child_path_recovers_only_a_recorded_verified_root_read_only(self) -> None:
         child = "00000000-0000-4000-8000-000000000022"
         root = self._thread_file(OTHER, None, "first", "root")

@@ -49,6 +49,7 @@ CLIENT_EVENTS: dict[str, frozenset[str]] = {
 #: The tool that starts an agent. `Task` is the name it had before Claude Code 2.1.63.
 AGENT_TOOLS = frozenset({"Agent", "Task"})
 AGENT_LAUNCH = "agent_launch"
+MAIN_LAUNCH = "main"
 
 #: The tool hooks that record a `resume` when their call ends a wait for a person.
 RESUME_HOOKS = {"post-tool-use": "PostToolUse", "post-tool-use-failure": "PostToolUseFailure"}
@@ -251,8 +252,10 @@ def lifecycle_event(
             return None
         # A nested caller's location belongs to neither the root nor the
         # agent just launched. The answer replaces the caller's id below.
-        if fields["agent_id"]:
+        if payload.get("agent_id"):
             fields["cwd"] = fields["transcript_path"] = None
+        else:
+            fields["source"] = MAIN_LAUNCH
         fields.update(launched)
     if kind == _SESSION_START and place is not None:
         fields.update(

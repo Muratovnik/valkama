@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -2229,6 +2230,27 @@ class AgentLaunchIngestTests(StoreCase):
                 ("D:/second/S.jsonl", "D:/second"), (parent["transcript_path"], parent["cwd"])
             )
             self.assertEqual(f"2026-10-31T10:00:0{index}Z", parent["last_seen"])
+
+    def test_a_legacy_launch_in_the_spool_does_not_assign_the_unknown_callers_folder(self) -> None:
+        self.write(launch_event())
+        launch = launch_event(UID_B, at="2026-10-31T10:00:02.000Z", cwd="D:/second")
+        assert launch is not None
+        self.spool_event(launch)
+        self.assertEqual(1, ingest.drain(self.conn, self.spool).inserted)
+        parent = self.session("S")
+        assert parent is not None
+        self.assertEqual("D:/second", parent["cwd"])
+        # Before the original caller was distinguished, only the id of the
+        # launched agent and the caller's location survived in a spool line.
+        old = launch_event(UID_C, at="2026-10-31T10:00:03.000Z", cwd="D:/child")
+        assert old is not None
+        self.spool_event(replace(old, source=None))
+        self.assertEqual(1, ingest.drain(self.conn, self.spool).inserted)
+        parent = self.session("S")
+        assert parent is not None
+        self.assertEqual(
+            ("D:/second", "2026-10-31T10:00:03Z"), (parent["cwd"], parent["last_seen"])
+        )
 
     def test_a_child_stop_can_supply_its_missing_parents_journal_but_not_its_folder(self) -> None:
         self.write(

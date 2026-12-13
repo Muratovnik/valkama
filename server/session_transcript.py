@@ -158,23 +158,50 @@ def _child_row(
     return child
 
 
-def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
-    ancestors = tuple(fields["via"].split(",")) if "via" in fields else ()
-    parents = (*ancestors, fields["session_id"])
-    root = parents[0]
+def _root_source(conn: sqlite3.Connection, root: str, requested: str | None) -> tuple[Source, str]:
     row = conn.execute(_SESSION, (root,)).fetchone()
     if row is None or row["parent_session_id"] or not row["transcript_path"]:
         raise ValueError
     client = sessions.client_family(row["client"])
     if client not in drivers.CLIENTS:
         raise ValueError
-    if "client" in fields and fields["client"].lower() not in {client, row["client"].lower()}:
+    if requested and requested.lower() not in {client, row["client"].lower()}:
         raise ValueError
     driver = drivers.driver_for(client)
     path = _root_path(conn, row, driver)
-    source = Source(root, None, path, driver, row["status"] == "active")
+    return Source(root, None, path, driver, row["status"] == "active"), row["transcript_path"]
+
+
+def _child_path(parent: Source, agent: str, child: sqlite3.Row | None, recorded: str) -> str:
+    """Use the same file candidates for a card and a link inside the conversation."""
+    driver = parent.driver
+    thread = parent.agent or parent.session
+    saved = child["transcript_path"] if child else ""
+    if (
+        child
+        and not saved
+        and driver.transcript_filename(recorded, session_id=thread, agent_id=agent)
+    ):
+        # A previous hook left this name on the root, without a path on the
+        # child. _root_path has already checked the corresponding event pair.
+        saved = recorded
+    candidate = saved or driver.subagent_transcript_path(
+        parent.path, session_id=thread, agent_id=agent
+    )
+    if not candidate:
+        raise ValueError
+    return _source_path(driver, candidate, thread, agent)
+
+
+def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
+    ancestors = tuple(fields["via"].split(",")) if "via" in fields else ()
+    parents = (*ancestors, fields["session_id"])
+    root = parents[0]
+    source, recorded = _root_source(conn, root, fields.get("client"))
     if "agent_id" not in fields:
         return source
+    driver = source.driver
+    client = driver.capabilities().client
     children = (*parents[1:], fields["agent_id"])
     for index, (parent, agent) in enumerate(zip(parents, children, strict=True)):
         # A browser's list of ids is only a route. Reopen each native source
@@ -188,23 +215,7 @@ def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
             raise ValueError
         with _verified(source):
             pass
-        saved = child["transcript_path"] if child else ""
-        if (
-            child
-            and not saved
-            and driver.transcript_filename(
-                row["transcript_path"], session_id=parent, agent_id=agent
-            )
-        ):
-            # The old hook wrote this name on the root, leaving this child
-            # without a path. _root_path already established the event pair.
-            saved = row["transcript_path"]
-        candidate = saved or driver.subagent_transcript_path(
-            source.path, session_id=parent, agent_id=agent
-        )
-        if not candidate:
-            raise ValueError
-        path = _source_path(driver, candidate, parent, agent)
+        path = _child_path(source, agent, child, recorded)
         live = child["status"] == "active" if child else source.live
         source = Source(parent, agent, path, driver, live, ancestors=parents[:index])
     return source
@@ -268,15 +279,14 @@ def _through_root(conn: sqlite3.Connection, source: Source, parent: str) -> Sour
     client = driver.capabilities().client
     if not agent or source.ancestors or not _child_row(conn, root, agent, client):
         raise ValueError
+    anchor, recorded = _root_source(conn, root, client)
     chain: list[str] = []
     current = parent
     while current != root:
         if len(chain) >= MAX_ANCESTORS or current in chain or current == agent:
             raise ValueError
         row = _child_row(conn, root, current, client)
-        if not row or not row["transcript_path"]:
-            raise ValueError
-        path = _source_path(driver, row["transcript_path"], root, current)
+        path = _child_path(anchor, current, row, recorded)
         with _opened(path) as handle:
             identity = driver.transcript_identity(_header(handle))
         if not identity or identity[1] != current:
