@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
+import { saveAccountNames, saveQuotaSettings } from '@/shared/api/quotaApi.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
+import { attachCommit } from '@/shared/api/unattachedCommitsApi.ts'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -26,6 +28,48 @@ it.each(['headers', 'body'])(
     expect(vi.getTimerCount()).toBe(0)
   },
 )
+
+it.each([
+  ['names', () => saveAccountNames({ main: 'Desk' })],
+  ['settings', () => saveQuotaSettings({ poll: true })],
+  ['commit', () => attachCommit({ reference: 'MAIN-1', repository: 'alpha', hash: 'abc1234' })],
+] as const)('times out a stalled %s receipt without replaying the write', async (_, send) => {
+  vi.useFakeTimers()
+  const replies: Response[] = []
+  const calls = vi.fn<typeof fetch>(async (input) => {
+    if (input === '/api/security/bootstrap')
+      return new Response(JSON.stringify({ session_token: 'a'.repeat(64) }))
+    const response = new Response('{}')
+    vi.spyOn(response, 'json').mockReturnValue(new Promise(() => {}))
+    replies.push(response)
+    return response
+  })
+  vi.stubGlobal('fetch', calls)
+  const failed = vi.fn()
+  const pending = send().catch(failed)
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(replies).toHaveLength(1)
+  expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: 'request_timeout' }))
+  expect(calls.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true)
+  await pending
+})
+
+it('leaves a long write without a reconciliation path alone', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(async (input) => {
+      if (input === '/api/security/bootstrap')
+        return new Response(JSON.stringify({ session_token: 'a'.repeat(64) }))
+      await new Promise<void>((resolve) => setTimeout(resolve, 15_001))
+      return new Response('{"done":true}')
+    }),
+  )
+  const pending = readJsonResponse('/api/operation', { method: 'POST' })
+  const success = expect(pending).resolves.toMatchObject({ payload: { done: true } })
+  await vi.advanceTimersByTimeAsync(15_001)
+  await success
+})
 
 it('cleans up a completed read without changing response status or JSON', async () => {
   vi.useFakeTimers()

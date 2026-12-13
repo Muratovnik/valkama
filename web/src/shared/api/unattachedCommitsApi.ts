@@ -32,7 +32,11 @@ const commitSchema = strictObject({
 const listSchema = strictObject({
   total: positiveInt(true),
   items: z.array(commitSchema).max(UNATTACHED_MOST),
-})
+}).refine(
+  ({ total, items }) =>
+    total === 0 ? items.length === 0 : items.length > 0 && items.length <= total,
+  'The number of unattached commits disagrees with the list',
+)
 
 export type UnattachedCommit = z.infer<typeof commitSchema>
 export type UnattachedCommits = z.infer<typeof listSchema>
@@ -83,8 +87,19 @@ export async function attachCommit(input: {
   }
   const payload = await request('/api/planning/work-item/commit', {
     method: 'POST',
+    boundedWrite: true,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  return validateAttachedCommit(payload).changed
+  const receipt = validateAttachedCommit(payload)
+  const { commit } = receipt
+  if (
+    receipt.reference !== input.reference ||
+    (commit !== null &&
+      (!commit.hash.startsWith(input.hash) ||
+        (input.repository !== null && commit.repository !== input.repository)))
+  ) {
+    invalid('planning.work-item.commit', 'The receipt does not match the requested card or commit')
+  }
+  return receipt.changed
 }
