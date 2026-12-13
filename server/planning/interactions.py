@@ -13,6 +13,7 @@ import sqlite3
 from collections.abc import Mapping
 from typing import NamedTuple
 
+from ..sqlite_snapshot import read_snapshot
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import (
     planning_work_item_entity,
@@ -527,7 +528,7 @@ def _every_request(
     reference: str | None,
     within: tuple[list[str], list[object]] | None = None,
 ) -> list[dict]:
-    """Every request of one space the filters keep, read a page at a time.
+    """Every request of one space the filters keep, read in a single pass.
 
     Without an item this is what waits for the person, and a list on a comment
     waits for nobody: it is read with its item, under its comment. `space` is the space
@@ -535,23 +536,16 @@ def _every_request(
     conditions on the cards kept.
     """
 
-    found: list[dict] = []
-    offset = 0
-    while True:
-        page = requests.list_page(
+    with read_snapshot(conn):
+        return requests.list_page(
             conn,
             space=space,
             within=within,
             status=status,
             reference=reference,
             lists=reference is not None,
-            limit=requests.PAGE,
-            offset=offset,
-        )
-        found.extend(page["requests"])
-        if page["next_offset"] is None:
-            return found
-        offset = int(page["next_offset"])
+            limit=None,
+        )["requests"]
 
 
 def request_command(routing: PlanningRouting, path: str, payload: dict) -> dict:

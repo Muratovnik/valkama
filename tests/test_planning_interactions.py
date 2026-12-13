@@ -21,7 +21,7 @@ from contextlib import closing
 from unittest import mock
 
 from server import store
-from server.planning import api, interactions, participation
+from server.planning import api, interactions, participation, requests
 from server.planning.routing import PlanningRouting
 from server.projects import scopes
 from server.store_identity.metadata import read_store_metadata
@@ -71,6 +71,21 @@ class SpaceQuestionsTests(VolumesCase):
 
         held = self.board_set(space, project)
         return {name for name in self.asked if self.ids(name) <= held}
+
+    def test_multiple_pages_project_each_request_once_per_source(self) -> None:
+        for count in (203, 403):
+            with self.subTest(count=count):
+                previous = self.conn.execute("SELECT COUNT(*) FROM work_item_requests").fetchone()[
+                    0
+                ]
+                for index in range(previous, count):
+                    self.question("MAIN:app", f"2026-11-11T09:00:00.{index:03d}Z")
+                self.conn.commit()
+                with mock.patch.object(requests, "_present", wraps=requests._present) as present:
+                    found = interactions._every_request(self.conn, "MAIN", "pending", None)
+                self.assertEqual(count - 2, len(found))
+                self.assertEqual(len(found), len({one["request_id"] for one in found}))
+                self.assertEqual(len(found), present.call_count)
 
     def test_the_window_lists_exactly_the_questions_the_number_counts(self) -> None:
         for space, project in (

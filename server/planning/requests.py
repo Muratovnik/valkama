@@ -456,7 +456,7 @@ def list_page(
     *,
     space: str | None = None,
     status: str | None = None,
-    limit: int = 100,
+    limit: int | None = 100,
     offset: int = 0,
     reference: str | None = None,
     answered_after: object = None,
@@ -467,7 +467,10 @@ def list_page(
     within: tuple[Sequence[str], Sequence[object]] | None = None,
     outgoing: bool = False,
 ) -> dict:
-    """One page of requests, at most `PAGE` of them, and whether more follow.
+    """One page of requests and whether more follow.
+
+    Public callers supply a limit capped at `PAGE`. The cross-store inbox passes
+    None to merge all matching requests before paging across sources.
 
     Newest first, or, asked for what was answered after a time, oldest answer first
     by `resolved_at` and then `request_id`, so a reader that keeps the last time it
@@ -540,19 +543,18 @@ def list_page(
         clauses,
     )
     query += (
-        " ORDER BY r.resolved_at,r.request_id LIMIT ? OFFSET ?"
+        " ORDER BY r.resolved_at,r.request_id"
         if after is not None
-        else " ORDER BY r.created_at DESC,r.request_id LIMIT ? OFFSET ?"
+        else " ORDER BY r.created_at DESC,r.request_id"
     )
-    bounded = max(1, min(int(limit), PAGE))
+    bounded = None if limit is None else max(1, min(int(limit), PAGE))
     start = model.count_field(offset, "offset")
     result: list[dict] = []
     at = request_model.now()
     seen = 0
-    fetched = 0
+    cursor = conn.execute(query, parameters)
     more = False
-    while not more:
-        rows = conn.execute(query, (*parameters, 200, fetched)).fetchall()
+    while not more and (rows := cursor.fetchmany(PAGE)):
         records = (_present(conn, row, at) for row in rows)
         if term:
             # Resolve call identity and prior answers in batches, before paging.
@@ -564,15 +566,16 @@ def list_page(
             seen += 1
             if seen <= start:
                 continue
-            if len(result) >= bounded and not (
-                after is not None and presented["resolved_at"] == result[-1]["resolved_at"]
+            if (
+                bounded is not None
+                and len(result) >= bounded
+                and not (
+                    after is not None and presented["resolved_at"] == result[-1]["resolved_at"]
+                )
             ):
                 more = True
                 break
             result.append(presented)
-        if len(rows) < 200:
-            break
-        fetched += 200
     return {
         "requests": _complete(conn, result),
         "truncated": more,
