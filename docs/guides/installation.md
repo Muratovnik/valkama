@@ -103,6 +103,11 @@ launcher. If an older Agent Kanban or Agent Hub desktop app is installed, use th
 migration script below from the source directory to remove those registered
 copies before installing the new one.
 
+Close the current Valkama app first. Save the previous installer outside
+`desktop/release/` before rebuilding the same version. For the migration script,
+use PowerShell 7.4 or newer. See [updating the Windows desktop app](../../SERVICE.md#updating-the-windows-desktop-app)
+for process checks and silent setup.
+
 To build the desktop installer from source:
 
 ```powershell
@@ -116,9 +121,11 @@ cd ..
 
 The migration script is needed across past renames because each changed the NSIS
 `appId`, so a new installer lands *beside* the old copy instead of over it.
-`install-desktop.ps1` reads what is actually registered under `HKCU`, stops
-anything running from those directories, runs each old copy's own uninstaller,
-and installs the current one. It only ever touches something registered under
+Before stopping any process or removing any installed copy, `install-desktop.ps1`
+checks all registrations and looks for process conflicts across the copies.
+It stops verified processes in each older installation, runs that copy's
+uninstaller and installs the current app. It only touches copies registered
+under `HKCU` with
 one of this product's names *and* installed under `%LOCALAPPDATA%\Programs`;
 anything else is reported and left alone.
 

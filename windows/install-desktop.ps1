@@ -21,8 +21,10 @@ Before stopping a copy, the script checks both its registration and the paths
 NSIS can use. The uninstaller may remove the entire application directory.
 Manual cleanup only removes an empty directory and a verified leftover link.
 
--WhatIf shows the whole plan without touching the machine. Rollback is the
-previous installer, which is still in desktop/release/.
+-WhatIf checks the plan without changing the machine. Before -Build, save the
+previous installer outside desktop/release/. Building the same version again
+replaces its installer. To roll back, use the saved installer or rebuild the
+previous commit.
 
 .EXAMPLE
 .\install-desktop.ps1 -Build
@@ -59,7 +61,7 @@ $UninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
 $FormerProducts = @("Agent Hub", "Agent Kanban")
 $FormerDirectories = @("agent-hub-desktop", "agent-kanban-desktop")
 
-$package = Get-Content (Join-Path $DesktopRoot "package.json") -Raw | ConvertFrom-Json
+$package = Get-Content -LiteralPath (Join-Path $DesktopRoot "package.json") -Raw | ConvertFrom-Json
 $CurrentProduct = $package.build.productName
 $CurrentDirectory = $package.name
 $OwnDirectories = @($CurrentDirectory) + $FormerDirectories
@@ -171,6 +173,7 @@ function Assert-InstallerPaths([string]$Id, [string]$Product, [string]$Directory
         throw "Unverified shortcut registration for '$Product'"
     }
     Assert-Shortcut (Join-Path $StartMenu "$Product.lnk") (Join-Path $Directory "$Product.exe")
+    return [string]$settings.ValkamaNoKillSHA256
 }
 
 function Read-Copy($Key) {
@@ -208,17 +211,19 @@ function Read-Copy($Key) {
             throw "Unverified silent uninstaller for '$product'"
         }
     }
-    Assert-InstallerPaths $entry.PSChildName $product $directory
+    $recordedHash = Assert-InstallerPaths $entry.PSChildName $product $directory
+    $commandHash = (Get-FileHash -LiteralPath $expected -Algorithm SHA256).Hash
     return [pscustomobject]@{
         Product     = $product
         DisplayName = $entry.DisplayName
         Version     = $entry.DisplayVersion
         Directory   = $directory
         Command     = $expected
-        CommandHash = (Get-FileHash -LiteralPath $expected -Algorithm SHA256).Hash
+        CommandHash = $commandHash
         Arguments   = $silent
         Key         = $Key
         IsCurrent   = $product -eq $CurrentProduct
+        NoProcessKill = $product -eq $CurrentProduct -and $commandHash -eq $recordedHash
     }
 }
 
@@ -233,7 +238,8 @@ function Get-RegisteredCopies {
 function Assert-UnchangedCopy($Copy) {
     $confirmed = Read-Copy $Copy.Key
     if ($confirmed.Command -ne $Copy.Command -or $confirmed.CommandHash -ne $Copy.CommandHash -or
-        $confirmed.Arguments -ne $Copy.Arguments -or $confirmed.Version -ne $Copy.Version) {
+        $confirmed.Arguments -ne $Copy.Arguments -or $confirmed.Version -ne $Copy.Version -or
+        $confirmed.NoProcessKill -ne $Copy.NoProcessKill) {
         throw "Registration changed before removal or upgrade"
     }
 }
@@ -247,10 +253,14 @@ function Assert-Destination($Current) {
             (-not $Current.Count -and [IO.Directory]::GetFileSystemEntries($directory).Length)))) {
         throw "Unverified destination: $directory"
     }
-    if ($Current.Count) { Assert-UnchangedCopy $Current[0] }
+    if ($Current.Count) {
+        Assert-UnchangedCopy $Current[0]
+        # Refuse a busy destination before removing any earlier product.
+        $null = Get-CopyProcesses $Current[0]
+    }
     else {
         # A previous installation can leave a preference without an uninstall key.
-        Assert-InstallerPaths $CurrentId $CurrentProduct $directory
+        $null = Assert-InstallerPaths $CurrentId $CurrentProduct $directory
         if (Get-RegisteredCopies | Where-Object IsCurrent) {
             throw "Registration changed before setup"
         }
@@ -266,12 +276,32 @@ function Wait-For([scriptblock]$Condition) {
     return $false
 }
 
-function Stop-CopyProcesses([string]$Directory) {
-    $prefix = $Directory + [IO.Path]::DirectorySeparatorChar
+function Get-CopyProcesses($Copy) {
+    # Older electron-builder uninstallers run their own process check. They can
+    # stop a sibling by path prefix or fall back to the image name alone.
+    $prefix = $Copy.Directory + [IO.Path]::DirectorySeparatorChar
     foreach ($owner in Get-CimInstance Win32_Process -ErrorAction Stop) {
-        if (-not $owner.ExecutablePath -or
-            -not [IO.Path]::GetFullPath($owner.ExecutablePath).StartsWith(
-                $prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $path = $owner.ExecutablePath
+        if ($Copy.IsCurrent) {
+            if ($path -eq $InstalledExe -or (-not $path -and $owner.Name -eq "$CurrentProduct.exe")) {
+                throw "Close $CurrentProduct before installing the update."
+            }
+            if ($Copy.NoProcessKill) { continue }
+        }
+        elseif ($path -and [IO.Path]::GetFullPath($path).StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+            $owner
+            continue
+        }
+        if ($owner.Name -eq "$($Copy.Product).exe" -or
+            ($path -and $path.StartsWith($Copy.Directory, [StringComparison]::CurrentCultureIgnoreCase))) {
+            throw "Process $($owner.ProcessId) could be stopped by the old uninstaller. Close it before retrying."
+        }
+    }
+}
+
+function Stop-CopyProcesses($Copy) {
+    # Finish checking the whole snapshot before stopping the first process.
+    foreach ($owner in @(Get-CopyProcesses $Copy)) {
         $id = $owner.ProcessId
         $filter = "ProcessId = $id"
         try { $process = Get-Process -Id $id -ErrorAction Stop }
@@ -412,6 +442,9 @@ $copies = @(Get-RegisteredCopies)
 $stale = @($copies | Where-Object { -not $_.IsCurrent })
 $current = @($copies | Where-Object { $_.IsCurrent })
 Assert-Destination $current
+# Check all old copies before stopping any process, including in -WhatIf.
+# Recheck each process immediately before removal because this list can change.
+foreach ($copy in $stale) { $null = Get-CopyProcesses $copy }
 
 if ($copies.Count -eq 0) {
     Write-Step "Nothing of this product is installed yet"
@@ -430,8 +463,9 @@ foreach ($copy in $stale) {
     }
     Write-Step "Removing '$($copy.DisplayName)' from $($copy.Directory)"
     Assert-UnchangedCopy $copy
-    Stop-CopyProcesses $copy.Directory
+    Stop-CopyProcesses $copy
     Assert-UnchangedCopy $copy
+    if (@(Get-CopyProcesses $copy).Count) { throw "A process started again before removal" }
     Invoke-Installer $copy.Command $copy.Arguments
     # An NSIS uninstaller can re-execute from TEMP. Its exit does not prove removal.
     if (-not (Wait-For { -not (Test-Path -LiteralPath $copy.Key) })) {
@@ -477,7 +511,7 @@ Write-Detail "installed: $InstalledExe"
 # were noticed, months late.
 $tray = Join-Path $PSScriptRoot "tray.ps1"
 if (Test-Path -LiteralPath $tray) {
-    $default = ([regex]::Match((Get-Content $tray -Raw), '\$AppPath = "([^"]+)"')).Groups[1].Value
+    $default = ([regex]::Match((Get-Content -LiteralPath $tray -Raw), '\$AppPath = "([^"]+)"')).Groups[1].Value
     # A plain substitution, never ExpandString: this text comes out of a file,
     # and expanding it would make reading that file a way to run code.
     $expanded = $default.Replace('$env:LOCALAPPDATA', $env:LOCALAPPDATA)

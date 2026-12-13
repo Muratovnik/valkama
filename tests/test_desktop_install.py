@@ -47,6 +47,11 @@ def desktop_package() -> dict:
         return json.load(handle)
 
 
+def nsis_source() -> str:
+    include = desktop_package()["build"]["nsis"]["include"]
+    return (Path(ROOT) / "desktop" / include).read_text(encoding="utf-8")
+
+
 class DerivedNameTests(unittest.TestCase):
     """The current name is read, never repeated."""
 
@@ -138,6 +143,65 @@ class RuntimeAuthorityTests(unittest.TestCase):
         self.assertNotIn("path.resolve(__dirname, '..', 'valkama.py')", main)
 
 
+class NsisProcessTests(unittest.TestCase):
+    """desktop/build/installer.nsh must leave every process alone in both binaries."""
+
+    def test_setup_overrides_the_builders_process_kill_for_both_binaries(self) -> None:
+        source = nsis_source()
+        self.assertIn("!macro customCheckAppRunning", source)
+        self.assertNotRegex(source, r"(?i)\b(Stop-Process|taskkill|KILL_PROCESS)\b")
+        self.assertIn('WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" "ValkamaNoKillSHA256"', source)
+        setup = source.split("!ifndef BUILD_UNINSTALLER", 1)[1].split("!endif", 1)[0]
+        self.assertIn('ReadRegStr $R2 HKCU "${INSTALL_REGISTRY_KEY}" "ValkamaNoKillSHA256"', setup)
+        self.assertIn("${AndIf} $R0 == $R2", setup)
+        self.assertEqual(source.count(r'"SHA2-256" "$INSTDIR\${UNINSTALL_FILENAME}"'), 2)
+
+    def test_silent_setup_also_fails_without_a_prompt_when_the_uninstaller_refuses(self) -> None:
+        source = nsis_source()
+        for name in ("customCheckAppRunning", "customUnInstallCheck"):
+            with self.subTest(hook=name):
+                self.assertIn(f"!macro {name}\n", source)
+                hook = source.split(f"!macro {name}\n", 1)[1].split("!macroend", 1)[0]
+                self.assertIn("SetErrorLevel 2", hook)
+                self.assertIn("Quit", hook)
+                for message in re.findall(r"MessageBox .*", hook):
+                    self.assertIn("/SD ", message)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell is required")
+    def test_only_old_uninstallers_need_a_wider_collision_check(self) -> None:
+        source = nsis_source()
+        # Run the embedded read-only PowerShell probe with a synthetic process list.
+        [probe] = re.findall(r'-Command "(.*)"`', source.replace("\\\n", ""))
+        app = Path("owner's profile") / "desktop" / "Example.exe"
+        sibling = Path("owner's profile") / "desktop-old" / "other.exe"
+        other = Path("other") / "Example.exe"
+        for legacy, path, code in (
+            (False, app, 1),
+            (False, sibling, 0),
+            (False, other, 0),
+            (True, sibling, 1),
+            (True, other, 1),
+            (True, Path("other") / "unrelated.exe", 0),
+            (False, None, 2),
+        ):
+            with self.subTest(legacy=legacy, path=path):
+                mock = (
+                    "function Get-CimInstance { [pscustomobject]@{"
+                    "ExecutablePath=$env:PROBE_PATH; Name=[IO.Path]::GetFileName($env:PROBE_PATH) } }; "
+                )
+                if path is None:
+                    mock = "function Get-CimInstance { throw 'unavailable' }; "
+                command = mock + probe.replace("$R1", str(int(legacy))).replace("$$", "$")
+                result = subprocess.run(
+                    ["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
+                    env={**os.environ, "PROBE_PATH": str(path), "VALKAMA_NSIS_EXE": str(app)},
+                    capture_output=True,
+                    timeout=15,
+                    check=False,
+                )
+                self.assertEqual(code, result.returncode, result.stderr)
+
+
 class InstallationTests(unittest.TestCase):
     """Run the actual script with a disposable profile and doubles for Windows effects."""
 
@@ -149,9 +213,9 @@ class InstallationTests(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name).resolve()
+        self.root = Path(folder.name).resolve() / "profile"
         self.script = self.root / "windows" / "install-desktop.ps1"
-        self.script.parent.mkdir()
+        self.script.parent.mkdir(parents=True)
         shutil.copyfile(SCRIPT, self.script)
         desktop = self.root / "desktop"
         manifest = desktop_package()
@@ -250,6 +314,42 @@ class InstallationTests(unittest.TestCase):
 
     def test_a_reused_pid_is_not_stopped_or_followed_by_uninstall(self) -> None:
         self.assertEqual([], self.run_installer("replacement", error="Process 41 changed"))
+
+    def test_an_old_uninstaller_cannot_select_an_unrelated_process(self) -> None:
+        for scenario in ("sibling-process", "same-name"):
+            with self.subTest(scenario=scenario):
+                self.assertEqual([], self.run_installer(scenario, error="Process 42"))
+                self.assertTrue((self.old / "Agent Hub.exe").exists())
+
+    def test_a_conflict_on_the_last_copy_prevents_the_first_removal_and_fails_preview(self) -> None:
+        extra = self.root / "Programs" / "agent-kanban-desktop"
+        extra.mkdir()
+        for name in ("Agent Kanban.exe", "Uninstall Agent Kanban.exe"):
+            (extra / name).touch()
+        for flags in (("Preview",), ()):
+            with self.subTest(flags=flags):
+                self.assertEqual(
+                    [], self.run_installer("second-conflict", *flags, error="Process 42")
+                )
+                self.assertTrue(self.shortcut.is_file())
+                self.assertTrue((self.old / "Agent Hub.exe").is_file())
+
+    def test_the_old_uninstaller_is_rechecked_after_stopping(self) -> None:
+        self.assertEqual(["stop 41"], self.run_installer("late-sibling", error="Process 42"))
+        self.assertEqual(["stop 41"], self.run_installer("restart", error="started again"))
+
+    def test_check_current_before_removing_a_previous_product(self) -> None:
+        self.assertEqual([], self.run_installer("busy-current", error="Close"))
+        self.assertEqual([], self.run_installer("old-current", error="Process 42"))
+        self.assertEqual(["stop 41", "remove", "install"], self.run_installer("safe-current"))
+
+    def test_rolling_back_just_the_uninstaller_restores_the_wider_check(self) -> None:
+        self.assertEqual([], self.run_installer("stale-marker", error="Process 42"))
+
+    def test_a_checkout_name_with_brackets_is_a_literal_path(self) -> None:
+        self.root = self.root.rename(self.root.with_name("profile [copy]"))
+        self.script = self.root / "windows" / "install-desktop.ps1"
+        self.assertEqual(["stop 41", "remove", "install"], self.run_installer("normal"))
 
     def test_a_renderer_that_exits_with_its_parent_does_not_skip_other_processes(self) -> None:
         self.assertEqual(

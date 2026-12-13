@@ -10,6 +10,15 @@ $PackageData = Get-Content -LiteralPath (Join-Path $ProfileRoot 'desktop' 'packa
 $Destination = Join-Path $ProfileRoot 'Programs' $PackageData.name
 $OldProgram = Join-Path $Previous 'Agent Hub.exe'
 $NewProgram = Join-Path $Destination "$($PackageData.build.productName).exe"
+$NewUninstaller = Join-Path $Destination "Uninstall $($PackageData.build.productName).exe"
+if ($Scenario -in 'safe-current', 'stale-marker') {
+    $RecordedHash = (Get-FileHash -LiteralPath $NewUninstaller -Algorithm SHA256).Hash
+    if ($Scenario -eq 'stale-marker') { [IO.File]::WriteAllText($NewUninstaller, 'older binary') }
+}
+$ExtraKey = Join-Path $ProfileRoot 'second.key'
+$ExtraId = 'c0d3d360-69ea-4917-9cce-89809914a037'
+$ExtraDirectory = Join-Path $ProfileRoot 'Programs' 'agent-kanban-desktop'
+if ($Scenario -eq 'second-conflict') { [IO.File]::WriteAllText($ExtraKey, '') }
 $OldKey = Join-Path $ProfileRoot 'previous.key'
 $NewKey = Join-Path $ProfileRoot 'current.key'
 $OldId = 'c0d3d360-69ea-4917-9cce-89809914a036'
@@ -41,13 +50,18 @@ function Add-Type {
 function Record-Effect($Text) { [IO.File]::AppendAllText($Trace, $Text + [Environment]::NewLine) }
 function Get-ChildItem {
     if ($args -like 'HKCU:*') {
-        foreach ($path in @($OldKey, $NewKey)) {
+        foreach ($path in @($OldKey, $ExtraKey, $NewKey)) {
             if ([IO.File]::Exists($path)) { [pscustomobject]@{ PSPath = $path } }
         }
     } else { Microsoft.PowerShell.Management\Get-ChildItem @args }
 }
 function Get-ItemProperty([Alias('LiteralPath')]$Path) {
     if ($Path -like 'HKCU:*') {
+        if ($Path -eq "HKCU:\Software\$ExtraId") {
+            return [pscustomobject]@{
+                InstallLocation = $ExtraDirectory; ShortcutName = 'Agent Kanban'; MenuDirectory = ''
+            }
+        }
         if ($Path -eq "HKCU:\Software\$OldId") {
             $location = if ($Scenario -eq 'wrong-old-location') { $Destination } else { $Previous }
             $name = if ($Scenario -eq 'wrong-name') { 'Elsewhere' } else { 'Agent Hub' }
@@ -61,11 +75,19 @@ function Get-ItemProperty([Alias('LiteralPath')]$Path) {
             throw [System.Management.Automation.ItemNotFoundException]::new()
         }
         $location = if ($Scenario -in 'wrong-new-location', 'orphan') { $Previous } else { $Destination }
-        return [pscustomobject]@{ InstallLocation = $location }
+        return [pscustomobject]@{
+            InstallLocation = $location
+            ValkamaNoKillSHA256 = $RecordedHash
+        }
     }
     $item = if ($Path -eq $OldKey) { "Agent Hub" } else { $PackageData.build.productName }
     $directory = if ($Path -eq $OldKey) { $Previous } else { $Destination }
     $id = if ($Path -eq $OldKey) { $OldId } else { $NewId }
+    if ($Path -eq $ExtraKey) {
+        $item = 'Agent Kanban'
+        $directory = $ExtraDirectory
+        $id = $ExtraId
+    }
     if ($Path -eq $NewKey -and $Scenario -eq 'other-display-name') { $item = 'Unknown' }
     $version = $PackageData.version
     if ($Scenario -eq 'old-registration' -and $Path -eq $NewKey) { $version = '0.1.0' }
@@ -82,23 +104,39 @@ function Get-ItemProperty([Alias('LiteralPath')]$Path) {
         UninstallString = $normal; QuietUninstallString = $quiet
     }
 }
+$Exited = [Collections.Generic.HashSet[int]]::new()
 function Get-CimInstance($ClassName, $Filter) {
     $program = $OldProgram
     $created = [DateTime]'2026-01-05'
     if ($Filter -and $Scenario -in 'exit-at-cim', 'hidden') {
         $script:HeldProcess.HasExited = $Scenario -eq 'exit-at-cim'
+        if ($script:HeldProcess.HasExited) { $null = $Exited.Add(41) }
         return
     }
-    if ($Filter -eq 'ProcessId = 43' -and $Scenario -eq 'renderer-gone') { return }
+    if ($Filter -eq 'ProcessId = 43' -and $Scenario -eq 'renderer-gone') {
+        $null = $Exited.Add(43)
+        return
+    }
     if ($Filter -and $Scenario -eq 'replacement') { $created = $created.AddMinutes(1) }
     $ids = if ($Scenario -in 'renderer-gone', 'reoccupied') { 41, 43, 44 } else { 41 }
     foreach ($id in $ids) {
+        if ($Exited.Contains($id)) { continue }
         if ($Filter -and $Filter -ne "ProcessId = $id") { continue }
         [pscustomobject]@{ ProcessId = $id; Name = 'old'; ExecutablePath = $program; CreationDate = $created }
     }
     if (-not $Filter) {
+        $other = Join-Path $ProfileRoot 'Other' 'other.exe'
+        if ($Scenario -eq 'second-conflict') { $other = Join-Path "$ExtraDirectory-old" 'other.exe' }
+        if ($Scenario -eq 'sibling-process') { $other = Join-Path "$Previous-old" 'other.exe' }
+        if ($Scenario -eq 'late-sibling' -and $Exited.Count) { $other = Join-Path "$Previous-old" 'other.exe' }
+        if ($Scenario -eq 'restart' -and $Exited.Count) { $other = $OldProgram }
+        if ($Scenario -eq 'same-name') { $other = Join-Path $ProfileRoot 'Other' 'Agent Hub.exe' }
+        if ($Scenario -in 'old-current', 'safe-current', 'stale-marker') {
+            $other = Join-Path "$Destination-old" 'other.exe'
+        }
+        if ($Scenario -eq 'busy-current') { $other = $NewProgram }
         [pscustomobject]@{
-            ProcessId = 42; Name = 'other'; ExecutablePath = (Join-Path "$Previous-old" 'other.exe')
+            ProcessId = 42; Name = [IO.Path]::GetFileName($other); ExecutablePath = $other
             CreationDate = $created
         }
     }
@@ -118,7 +156,10 @@ function Get-Process($Id) {
         SafeHandle = [pscustomobject]@{IsInvalid = $Scenario -eq 'invalid-handle'}
     }
     $script:HeldProcess = $p
-    $p | Add-Member ScriptMethod Kill { Record-Effect "stop $($this.Id)" }
+    $p | Add-Member ScriptMethod Kill {
+        $null = $Exited.Add($this.Id)
+        Record-Effect "stop $($this.Id)"
+    }
     $p | Add-Member ScriptMethod WaitForExit { $true }
     $p | Add-Member ScriptMethod Dispose {}
     $p
@@ -141,6 +182,7 @@ function npm {
     if ($Scenario -eq 'built') {
         $file = Join-Path $ProfileRoot 'desktop' 'release' "$($PackageData.build.productName) Setup $($PackageData.version).exe"
         [IO.File]::WriteAllText($file, 'fresh')
+        [IO.File]::SetLastWriteTimeUtc($file, [DateTime]::UtcNow)
     }
     $global:LASTEXITCODE = 0
 }

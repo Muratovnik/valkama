@@ -131,6 +131,21 @@ python valkama.py launcher uninstall
 Uninstalling leaves the releases directory alone. Delete a release yourself once
 no Valkama process runs from it.
 
+## Updating the Windows desktop app
+
+Close the Valkama window before updating or uninstalling it. Setup uses Windows
+PowerShell to check for a running copy. Silent setup (`/S`) exits with an error
+if the app is busy or the process check fails. Before retrying, make sure the
+app is closed and Windows PowerShell can read the process list.
+
+An older uninstaller may stop another program whose path starts with the
+installation directory, or one with the same executable name. Setup checks
+for those conflicts before calling that uninstaller. The
+[migration script](docs/guides/installation.md#the-desktop-app-windows)
+also checks before removing older product names. Keep conflicting programs
+closed until the upgrade finishes. An older uninstaller takes its own process
+snapshot and can still stop a program started after the check.
+
 ## Managed listener lifecycle
 
 The tray and desktop calculate runtime identity and start `serve` with the
