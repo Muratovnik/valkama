@@ -378,6 +378,10 @@ class PollerTests(_Profile):
         self.assertTrue(display.current())
 
         before = path.stat()
+        self.assertEqual(display.identity.device, before.st_dev)
+        self.assertEqual(display.identity.inode, before.st_ino)
+        if os.name == "nt":
+            self.assertEqual(display.identity.file_time, getattr(before, "st_birthtime_ns", None))
         path.rename(self.claude / "previous")
         self.sign_in(OTHER_TOKEN[: len(TOKEN)], expires_at=None)
         os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
@@ -755,9 +759,10 @@ class SwitchingTests(_Listener):
         self.assertEqual((200, {"poll": True}), self.call("PUT", {"poll": True}))
         self.assertTrue(_wait(lambda: self.supervisor.display_for(self.conn) is not None))
         active = quota.read(self.conn, 0)["accounts"]
-        self.assertEqual([(ACCOUNT, EMAIL, "Max")], [
-            (entry["account_uuid"], entry.get("email"), entry["plan"]) for entry in active
-        ])
+        self.assertEqual(
+            [(ACCOUNT, EMAIL, "Max")],
+            [(entry["account_uuid"], entry.get("email"), entry["plan"]) for entry in active],
+        )
         display = self.supervisor.display_for(self.conn)
         assert display is not None
         self.assertNotIn(EMAIL, repr(display))
@@ -770,7 +775,8 @@ class SwitchingTests(_Listener):
         self.assertIsNone(unknown["account_uuid"])
         self.assertNotIn("email", unknown)
         with mock.patch.object(
-            self.supervisor, "display_for",
+            self.supervisor,
+            "display_for",
             return_value=poll.DisplayAccount(
                 poll.Profile(ORGANIZATION, "other", "Pro"), EMAIL, display.identity
             ),

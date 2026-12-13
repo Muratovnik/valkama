@@ -137,19 +137,21 @@ class _LoginIdentity(NamedTuple):
     expires: int | None
     device: int | None = None
     inode: int | None = None
-    changed: int | None = None
+    file_time: int | None = None
 
 
 def _identity(stat: os.stat_result, expires: int | None) -> _LoginIdentity:
-    # A replacement may preserve mtime. On Windows ctime can be creation time, so
-    # compare the file id as well. A display check needs only this same stat.
+    # Windows may return different ctimes by handle and by path. Use the
+    # explicit creation time there. A replacement can preserve mtime, so
+    # keep the file id even where no creation time is available.
+    time_field = "st_birthtime_ns" if os.name == "nt" else "st_ctime_ns"
     return _LoginIdentity(
         stat.st_mtime_ns,
         stat.st_size,
         expires,
         getattr(stat, "st_dev", None),
         getattr(stat, "st_ino", None),
-        getattr(stat, "st_ctime_ns", None),
+        getattr(stat, time_field, None),
     )
 
 
