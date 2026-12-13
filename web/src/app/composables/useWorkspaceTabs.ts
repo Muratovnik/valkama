@@ -60,6 +60,15 @@ export function useWorkspaceTabs({
   const compact = ref(false)
   const find = (key: string) => entries.value.find((row) => row.key === key)
   const current = computed(() => find(active.value))
+  const activeSession = computed(() =>
+    current.value?.kind === 'conversation' ? current.value.target.session_id : null,
+  )
+  const selectedSpace = computed(() => {
+    const tab = current.value
+    if (tab?.kind !== 'module' && tab?.kind !== 'card') return null
+    const { module_id, scope } = tab.route
+    return module_id === 'planning' && scope.kind === 'space' ? scope.space_ref : null
+  })
   const card = computed(() => cards.get(active.value))
   let serial = 0
 
@@ -78,16 +87,26 @@ export function useWorkspaceTabs({
       const sameSpace = duplicate.some(
         (other) => other !== row && other.kind === 'conversation' && other.space === row.space,
       )
-      const suffix = row.target.agent_id || row.target.session_id
-      const qualifier = sameSpace || !row.space ? suffix.slice(-8) : row.space
+      const qualifier = sameSpace || !row.space ? `#${row.key}` : row.space
       return [qualifier, row.title].join(' · ')
     }
     if (row.kind === 'link') return linkLabel(row.link)
     const { scope } = row.route
-    const name = translate(row.manifest)
-    return scope.kind === 'global'
-      ? name
-      : [name, scope.space_ref.space_key, scope.project_ref?.project_id].filter(Boolean).join(' · ')
+    if (scope.kind === 'global') return translate(row.manifest)
+    return [
+      row.route.module_id === 'planning' ? null : translate(row.manifest),
+      scope.space_ref.space_key,
+      scope.project_ref?.project_id,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
+  function icon(row: Entry) {
+    if (row.kind === 'module') return row.manifest.icon_key
+    if (row.kind === 'conversation') return 'message-square'
+    if (row.kind === 'card') return 'card'
+    return row.link.kind === 'document' ? 'document' : 'link'
   }
   function boardKey(row: Entry) {
     return row.kind === 'card' && row.route.module_id === 'planning'
@@ -99,14 +118,25 @@ export function useWorkspaceTabs({
         )?.key
       : undefined
   }
-  const tabs = computed(() =>
-    entries.value.map((row) => ({
-      ...row,
-      label: label(row),
-      boardKey: boardKey(row),
-      dirty: cards.get(row.key)?.dirty ?? false,
-    })),
-  )
+  const tabs = computed(() => {
+    const labels = entries.value.map((row) => label(row))
+    return entries.value.map((row, index) => {
+      const title = labels[index] ?? label(row)
+      const duplicate = labels.indexOf(title) !== labels.lastIndexOf(title)
+      const board =
+        row.kind === 'module' &&
+        row.route.module_id === 'planning' &&
+        row.route.scope.kind === 'space'
+      return {
+        ...row,
+        label: duplicate ? `#${row.key} · ${title}` : title,
+        typeName: board ? translate(row.manifest) : '',
+        icon: icon(row),
+        boardKey: boardKey(row),
+        dirty: cards.get(row.key)?.dirty ?? false,
+      }
+    })
+  })
 
   function append(content: Content, address = route.value) {
     const row = shallowReactive({ ...content, key: String(++serial), route: address })
@@ -272,6 +302,8 @@ export function useWorkspaceTabs({
 
   return {
     active,
+    activeSession,
+    selectedSpace,
     card,
     close,
     compact,

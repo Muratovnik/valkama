@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import OverlayHeader from '@/shared/ui/OverlayHeader.vue'
-
-defineProps<{ closeLabel: string; context: string; title: string }>()
-const emit = defineEmits<{ close: [] }>()
+defineProps<{ title: string }>()
 defineOptions({ inheritAttrs: false })
 </script>
 
@@ -11,38 +8,33 @@ defineOptions({ inheritAttrs: false })
     class="workspace-conversation"
     :aria-label="title"
   >
-    <OverlayHeader
-      :title="title"
-      :context="context"
-      :close-label="closeLabel"
-      single-line
-      @close="emit('close')"
-    >
-      <template #actions><slot name="actions" /></template>
-    </OverlayHeader>
-    <slot />
-    <div
-      v-if="$slots.footer"
-      class="conversation-footer"
-    >
-      <slot name="footer" />
+    <div class="conversation-tools reach-compact-row">
+      <slot name="start" />
+      <slot name="actions" />
     </div>
+    <slot />
   </section>
 </template>
 
 <style scoped>
 .workspace-conversation {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   height: 100%;
   min-height: 0;
-  background: var(--color-surface);
   container-type: inline-size;
 }
 
-.conversation-footer {
-  padding: var(--space-2) var(--space-dialog-inset);
+.conversation-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: var(--size-control-target);
+  padding-inline: var(--space-dialog-inset);
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

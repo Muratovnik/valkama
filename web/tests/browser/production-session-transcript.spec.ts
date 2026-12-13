@@ -7,6 +7,7 @@ import { openCard, openedLinks } from './openSessionPage.ts'
 import { workItemRef } from './planningFixtures.ts'
 import {
   sampleOutput,
+  shortConversation,
   toolName,
   transcriptCall,
   transcriptFixture,
@@ -64,6 +65,28 @@ const conversations = [
   },
 ]
 
+test('a short conversation keeps the active turn by the last entry and reports gaps separately', async ({
+  page,
+}) => {
+  await openCard(page, { locale: 'en', width: 1280 })
+  await shortConversation(page)
+  await page.getByRole('tab', { name: 'Agents 3' }).click()
+  await page
+    .getByRole('button', { name: /Read transcript for/ })
+    .first()
+    .click()
+  const panel = page.getByRole('dialog', { name: 'Session transcript' })
+  const last = panel.getByRole('listitem').filter({ hasText: 'Checking the report' })
+  const active = panel.getByRole('status').filter({ hasText: 'Session active' })
+  const gap = panel.getByRole('note').filter({ hasText: 'Skipped records: 1' })
+  await expect(gap).toBeInViewport()
+  await expect(active).toBeInViewport()
+  const line = await settledBox(last)
+  const activity = await settledBox(active)
+  expect(activity.y).toBeGreaterThanOrEqual(line.y + line.height)
+  expect(activity.y - line.y - line.height).toBeLessThanOrEqual(activity.height * 2)
+})
+
 for (const setup of conversations.flatMap((labels) =>
   [390, 720, 1280].map((width) => ({ ...labels, width })),
 )) {
@@ -91,6 +114,7 @@ for (const setup of conversations.flatMap((labels) =>
     const line = panel.getByText('Fictional message 12', { exact: true })
     await line.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     const before = await settledBox(line)
+    await expectReadable(choices.first())
     const geometry = await choices.evaluateAll((buttons) =>
       buttons.map((button) => ({
         left: button.getBoundingClientRect().left,

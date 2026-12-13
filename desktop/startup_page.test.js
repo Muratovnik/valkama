@@ -147,6 +147,7 @@ test('a start says what it waits for only once the wait is long enough to read; 
   assert.match(restarting, /\.sk-status \{[^}]*animation: appear 160ms ease-out 0ms both;/)
   assert.match(restarting, /Перезапускаем сервер…/)
   for (const html of [starting, restarting]) {
+    assert.match(html, /class="sk-tabs" aria-hidden="true"/)
     assert.match(html, /@media \(prefers-reduced-motion: reduce\)/)
     assert.doesNotMatch(html, new RegExp(ACTION_ORIGIN))
   }

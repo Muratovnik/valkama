@@ -32,12 +32,12 @@
     </script>
     <!--
     The shell's skeleton, drawn until the application mounts over it: the rail with
-    its mark and first entries, the context bar and the empty workspace panel, each
+    its mark and first entries, the tabs and the empty workspace panel, each
     where the application draws it, so the first frame of the application moves
     nothing. It is the shell's chrome alone and never a row of content: what the
     workspace shows waits for the read that brings it (DESIGN.md, "Read wait").
     desktop/startup_page.js draws the same skeleton while the server is found or
-    started; the rail's width and its icons-only form follow shellLayout.ts.
+    started. The rail width and top bar breakpoint follow shellLayout.ts.
     -->
     <style>
       :root {
@@ -121,68 +121,32 @@
         flex-direction: column;
         min-width: 0;
         min-height: 0;
-        container: sk-main / inline-size;
+        background: var(--color-canvas);
       }
       .sk-tabs {
         flex: none;
-        height: 44px;
-        padding: 4px 12px;
+        margin-bottom: 4px;
+        padding: 4px 12px 0;
+        background: var(--color-navigation);
       }
       .sk-tabs::before {
         content: '';
         display: block;
         width: 112px;
         height: 36px;
-        border-radius: 8px;
-        background: var(--color-navigation-raised);
+        border-radius: 8px 8px 0 0;
+        background: var(--color-canvas);
       }
-      .sk-bar {
-        flex: none;
-        display: flex;
-        gap: 16px;
-        align-items: center;
-        justify-content: space-between;
-        height: 64px;
-        padding: 12px 20px;
-      }
-      .sk-title-row {
-        display: flex;
-        align-items: center;
-        height: 26px;
-      }
-      .sk-title {
-        display: block;
-        width: 80px;
-        height: 12px;
-        border-radius: 6px;
-        background: var(--color-navigation-raised);
-      }
-      .sk-scope {
-        display: flex;
-        flex: none;
-        gap: 12px;
-        height: 40px;
-      }
-      .sk-choice {
-        display: block;
-        flex: 1 1 auto;
-        width: 220px;
-        border-radius: 8px;
-        background: var(--color-navigation-raised);
-      }
-      /* The space menu's sign, which draws no fill of its own. */
-      .sk-menu {
-        display: block;
-        flex: none;
-        width: 40px;
+      @media (pointer: coarse), (width <= 620px) {
+        .sk-tabs::before {
+          height: 44px;
+        }
       }
       .sk-panel {
         display: grid;
         flex: 1 1 auto;
         place-items: center;
         min-height: 0;
-        background: var(--color-canvas);
-        border-top-left-radius: 12px;
       }
       .sk-status {
         display: grid;
@@ -239,19 +203,6 @@
           display: none;
         }
       }
-      @container sk-main (width <= 586px) {
-        .sk-bar {
-          flex-direction: column;
-          gap: 8px;
-          align-items: stretch;
-          height: auto;
-          padding: 8px 12px;
-        }
-        .sk-scope {
-          gap: 8px;
-          width: 100%;
-        }
-      }
     </style>
   </head>
   <body>
@@ -291,10 +242,6 @@
         </div>
         <div class="sk-main">
           <div class="sk-tabs"></div>
-          <div class="sk-bar">
-            <div class="sk-title-row"><i class="sk-title"></i></div>
-            <span class="sk-scope"><i class="sk-choice"></i><i class="sk-menu"></i></span>
-          </div>
           <div class="sk-panel">
             <div class="sk-status">
               <svg

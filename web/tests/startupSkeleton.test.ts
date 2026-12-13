@@ -128,19 +128,13 @@ test('the window and the index page draw the skeleton with the same rules and co
   assert.deepEqual(browser, desktop)
 })
 
-/** What the bar holds, its tags alone: the space between them is each page's own layout. */
-function barMarkup(html: string): string {
-  const bar = /<div class="sk-bar"[^>]*>([\s\S]*?)<\/div>\s*<div class="sk-panel"/.exec(html)
-  assert.ok(bar, 'the page draws no bar before its panel')
-  return bar[1].replaceAll(/>\s+</g, '><').trim()
-}
-
-test('the window and the index page draw the same parts in the bar', () => {
-  // The rules above style a class whichever element carries it; a part one page draws and
-  // the other does not would differ only on screen.
-  const windowBar = barMarkup(startupPage.renderStartupPage({ phase: 'starting', locale: 'en' }))
-  assert.match(windowBar, /class="sk-choice"[\s\S]*class="sk-menu"/)
-  assert.equal(barMarkup(index), windowBar)
+test('both pages place the empty workspace directly after its tabs', () => {
+  for (const html of [index, startupPage.renderStartupPage({ phase: 'starting', locale: 'en' })]) {
+    assert.match(
+      html,
+      /<div class="sk-main">\s*<div class="sk-tabs"[^>]*><\/div>\s*<div class="sk-panel">/,
+    )
+  }
 })
 
 test('the skeleton uses the shell’s rail width and gives narrow windows a top bar', () => {
@@ -157,26 +151,6 @@ test('the skeleton uses the shell’s rail width and gives narrow windows a top 
         .get(`@media (width <= ${NAV_TOP_BAR_WIDTH}px) › .sk`)
         ?.includes('grid-template-columns: minmax(0, 1fr)'),
       `${name} must give the workspace the full width under the top bar`,
-    )
-  }
-  // The context bar stacks its title over its controls in one column below a width
-  // of the workspace; the skeleton's bar stacks at the same one.
-  const contextBar = read('../src/app/components/AppContextBar.vue')
-  const wrap =
-    /@container main \(width <= (\d+)px\) \{\s*\.context-bar \{\s*grid-template-columns: minmax\(0, 1fr\);/.exec(
-      contextBar,
-    )
-  assert.ok(wrap, 'AppContextBar.vue no longer stacks the bar at a container width')
-  for (const [name, css] of [
-    [
-      'startup_page.js',
-      styleOf(startupPage.renderStartupPage({ phase: 'starting', locale: 'en' })),
-    ],
-    ['index.html', styleOf(index)],
-  ] as const) {
-    assert.ok(
-      rules(css).has(`@container sk-main (width <= ${wrap[1]}px) › .sk-bar`),
-      `${name} stacks the bar at another width`,
     )
   }
 })

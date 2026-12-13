@@ -146,7 +146,7 @@ and only fades the end of a strip that scrolls on past it.
   disclosure, not from tiny type or cramped targets; taking it from the gaps
   instead is what made the shell read as crowded — rows whose parts touch are
   read as one blur rather than scanned.
-- The context bar names the current module once. A module must not repeat the
+- The tab names the board. The context bar names other modules. Avoid repeating the
   same title or introductory copy merely to fill space. A line under the name
   earns its place only by stating a fact the reader acts on; every module once
   carried a sentence describing what the module is, which the rail and the
@@ -624,7 +624,7 @@ and only fades the end of a strip that scrolls on past it.
 - Use one figure style within a row. A label that wraps should not push
   its figure out of alignment with its peers. Volumes puts the number above
   the label. Metric groups align the figures below their labels.
-- The module is named once, by the context bar. A page does not repeat that
+- Name the module once in the workspace. A page does not repeat that
   name in a display heading, and a section heading inside a page is a section
   size, not a page size.
 - A background refresh never blanks or rebuilds what is already drawn. The old
@@ -857,7 +857,8 @@ the board and the graph 46px down for as long as the server
 was away; a card read that never reached the server names the connection the
 same way, not a record that could not be loaded.
 
-The context bar holds the scope in two choices, at its end in fixed positions. The first
+The board opens both scope choices from one button beside its filter. Other views
+keep them at the end of the context bar. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and its projects, each card opening the whole space. A card
 shows four numbers under the space's name, counted as the space's Volumes page counts them:
@@ -893,7 +894,7 @@ The space window creates a space of the main store and edits one, as one dialog 
 save. «New space» above the cards and «Create a space» in the empty state open
 it for creation. On an editable card, the «Configure space» gear sits in the
 top right beside the heading. Its hint and accessible name include the space key.
-The context bar's space menu also opens the window on every page. An attached
+The rail and the scope controls also open the window. An attached
 store is read-only, so its cards have no settings gear. Under
 the cards a quiet line names the registered projects that are in no space, and only while
 there are some and the registry could be read; it stands twice as far from the cards as the
@@ -960,17 +961,26 @@ context bar's title stands empty on its line; until the spaces are read and the
 place a launch comes back to is restored, the space choice keeps its box and paints
 nothing, and the rail marks no entry as current. At launch it once said the module's id,
 then «Global» and «Work» as current, and then wherever the app actually came back to.
-The rail has two views beneath the module destinations. Spaces lists conversations
-by space. The arrow folds the group. The space name opens its board, and a
+The desktop rail shows current activity across spaces and the conversation list
+together. Each section folds independently. A space without conversations occupies
+one line. The arrow beside a populated space folds its conversations. The name
+opens its board, and a
 conversation opens its transcript. A session attached to several tasks has one row.
 The search finds it by any of those task names or references. Each group shows the
 first five conversations plus pinned and selected ones. The reader can expand the
-rest. Now shows the live queue described below. Both views use the latest live
+rest. An editable space's own menu configures that space or adds a project to it,
+even while another board is selected. The plus beside Spaces creates a space.
+Both sections use the latest live
 frame. The shell opens its own stream at startup and closes it when a visible
 board delivers the frame. A board gives up its stream while both it and its cards are hidden.
 
 The workspace keeps boards, reports, cards, conversations and linked documents in
 tabs for the life of the window. Selecting an open tab restores its contents.
+Give the active tab the ground of its panel. A glyph distinguishes the kind of
+material. Let names use the available width before clipping, and bring the selected
+tab into view. Each close belongs to its tab. Keep the last module open and put
+only pane layout commands beside the strip. A reader in a tab keeps its actions
+and return path. A separate dialog keeps its own title and close button.
 A card keeps its draft across switches and asks before closing with unsaved edits.
 Escape closes the card when no popup or dialog has taken the key. A conversation
 and its documents keep their paths and session identifiers out of the address.
@@ -1010,10 +1020,10 @@ less than four hours, and the sessions that work or wait on no item. A row that 
 person comes first, since it is the one wait a person can end now; the rest stand freshest
 first, an item by when it last changed (the live frame's `updated_at`) and a session by when
 it began what it does now (`since`), and two of one second stand items first, by number, then
-sessions as the frame sent them. Under them up to three rows fold the rest, each drawn only
-when it holds something. The first, «ещё N у сессий», groups items held by active sessions
-with no detected work on those items. The second, «4 ч+», gives separate counts for requests
-to a person, confirmed turn ends and rows without detected activity. The third,
+sessions as the frame sent them. Keep one task per active session in this list and
+fold its additional tasks together. Omit empty folds. «ещё N у сессий» groups items held by active sessions
+with no detected work on those items. «4 ч+» gives separate counts for requests
+to a person, confirmed turn ends and rows without detected activity.
 «ещё N молчат больше суток», groups the items silent for over a day.
 Inside a fold the rows stand freshest first, and in «4 ч+», as in
 the run above, a row that asks a person stands first. Each starts folded, opens in place under
@@ -3881,9 +3891,10 @@ no longer fit, show the selected pane and keep the other's position. Closing the
 returns to the same conversation. Keep addresses, session identifiers and draft text out of
 the pane's browser history entry.
 
-In a split view the board tab already names the work and its space. Put one space and
-project button beside the filter. Its dialog offers the usual selectors and space actions.
-Restore the full context bar when the board stands alone or its tools are unavailable.
+The board tab identifies its space in both single and split views. Keep one space
+and project button beside the filter. Its dialog offers the usual selectors, actions
+on the selected space and a separate way to create a space. Keep the context bar
+available on pages without board tools.
 
 ### Analytics
 
@@ -4109,8 +4120,9 @@ Pointing to or focusing a period legend entry outlines that series across the pl
 reader can follow the same value even when neighbouring colours are close.
 
 The conversation names a tool once for a compatible adjacent call and result with a unique
-full pair ID. Ambiguous or separated results stay distinct. Consecutive tool rows in one
-minute share a visible timestamp. Each detail keeps its own time and full pair ID where
+full pair ID. Ambiguous or separated results stay distinct. Use the supplied
+description where available. Timed calls show seconds and repeated calls in a minute
+keep the time. Each detail keeps its own time and full pair ID where
 available. Long tool names and messages can be expanded with the
 keyboard. Each input and result opens separately. Long output scrolls in a focusable area
 limited to 18 lines or 38% of the viewport height, whichever is smaller.
@@ -4118,7 +4130,11 @@ limited to 18 lines or 38% of the viewport height, whichever is smaller.
 Only a unique call and result with the same full pair id across the loaded
 pages can supply each other's information. A missing or ambiguous match leaves
 the outcome unknown. A result can arrive without a known success or failure.
-The activity indicator uses the live flag when the turn state is unknown.
+Show the request and filenames for a recognised attachment list. Keep the original
+message available and show unfamiliar formats in full. An activity indicator follows
+the last entry in a short conversation and stays in view while a long one scrolls.
+It uses the live flag when the turn state is unknown. A skipped record keeps a separate
+warning even after work ends. A failed refresh has its own recovery action.
 The child session list collects sessions referenced by loaded entries.
 Each child still opens from its own row in the conversation. The session
 heading offers a copy button for the full id.

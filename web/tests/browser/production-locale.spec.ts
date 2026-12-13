@@ -249,11 +249,11 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
 test('the context bar names each module and adds no introductory copy', async ({ page }) => {
   await installBackend(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  for (const [module, name] of [
-    ['planning', 'Работа'],
-    ['settings', 'Настройки'],
+  for (const [module, name, scope] of [
+    ['planning', 'Работа', globalScope],
+    ['settings', 'Настройки', spaceScope],
   ] as const) {
-    await page.goto(serializePlatformRoute({ module_id: module, scope: spaceScope }))
+    await page.goto(serializePlatformRoute({ module_id: module, scope }))
     const title = page.locator('.context-title')
     await expect(title.getByRole('heading', { level: 1, name })).toBeVisible()
     await expect(title).toHaveText(name)

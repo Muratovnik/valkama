@@ -176,6 +176,13 @@ test('a pinned document stays open while a commit is inspected, dragged and resi
   await expect(split).toBeVisible()
   await expect(split).toHaveAttribute('aria-valuenow', String(first - 16))
   expect(await edge(reading, 'width')).toBe(first - 16)
+  await reading.getByRole('button', { name: 'Close docs/plan.md' }).click()
+  await expect(title).toBeHidden()
+  await expect(panel.getByText(commit.subject, { exact: true })).toBeVisible()
+  await panel.getByRole('button', { name: /^Close .*f123a45/u }).click()
+  await expect(commitLink).toBeFocused()
+  await panel.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(panel).toBeHidden()
 })
 
 for (const width of [390, 720]) {

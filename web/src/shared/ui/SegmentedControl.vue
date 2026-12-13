@@ -82,9 +82,10 @@ const props = withDefaults(
     activation?: 'automatic' | 'manual'
     /**
      * `inline` rides a row of icon buttons: an editor's toolbar, at their 28px. `tile` draws
-     * each segment as a block of the `option` slot's content.
+     * each segment as a block of the `option` slot's content. Document tabs share the
+     * host grid with their close actions, which stay outside the tab list.
      */
-    size?: 'default' | 'compact' | 'inline' | 'tile'
+    size?: 'default' | 'compact' | 'inline' | 'tile' | 'document'
     /** The ids that make the row a tab list over the panel it shows. */
     tabs?: TabIds | null
     /** Where one line cannot hold the row, its segments wrap and share each line evenly. */
@@ -96,7 +97,11 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 const slots = defineSlots<{
   /** What a segment holds; its label by default. */
-  option?: (scope: { chosen: boolean; option: { label: string; value: T } }) => unknown
+  option?: (scope: {
+    chosen: boolean
+    index: number
+    option: { label: string; value: T }
+  }) => unknown
 }>()
 
 /** The words a cut segment shows whole: its label where it draws it; a host's drawing keeps its own. */
@@ -225,7 +230,7 @@ defineExpose({ columnsAt })
     :aria-label="label"
   >
     <template
-      v-for="option in options"
+      v-for="(option, index) in options"
       :key="option.value"
     >
       <button
@@ -251,6 +256,7 @@ defineExpose({ columnsAt })
       >
         <slot
           name="option"
+          :index="index"
           :option="option"
           :chosen="isCurrent(option)"
         >
@@ -447,5 +453,35 @@ defineExpose({ columnsAt })
 .segmented-option:focus-visible {
   outline: var(--size-focus-ring) solid var(--color-focus-ring);
   outline-offset: -2px;
+}
+
+.segmented.size-document {
+  display: grid;
+  grid-area: 1 / 1 / 2 / -1;
+  grid-template-columns: subgrid;
+  column-gap: var(--space-half);
+  min-height: max(var(--size-control-height-compact), var(--reach-target));
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+
+  .segmented-option {
+    grid-row: 1;
+    min-width: 0;
+    min-height: 0;
+    padding-inline: var(--space-3) var(--space-document-end);
+    font-size: var(--font-size-dense);
+    text-align: start;
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+
+    &.active {
+      background: var(--color-canvas);
+      box-shadow: inset 0 var(--space-half) var(--color-accent);
+
+      @media (forced-colors: active) {
+        background: Highlight;
+      }
+    }
+  }
 }
 </style>

@@ -22,7 +22,7 @@ import {
   SECOND_TITLE,
   serveTwoSpaces,
 } from './twoSpaces.ts'
-import { visibleWorkspace } from './workspacePage.ts'
+import { boardScope, visibleWorkspace } from './workspacePage.ts'
 
 /** The address of a module in the second space, with nothing after it. */
 const secondAddress = (module: string) =>
@@ -68,7 +68,7 @@ for (const view of ['graph', 'list'] as const) {
 
     await chooseScope(page, 'All spaces')
     await expect(visibleWorkspace(page).locator('.portfolio-space')).toHaveCount(2)
-    await chooseScope(page, spaceRef.space_key)
+    await chooseScope(page, spaceRef.space_key, 'bar')
     await expect(visibleWorkspace(page).locator(SURFACES[view])).toBeVisible()
     expect(addressState(page)).toEqual({ view })
   })
@@ -177,9 +177,7 @@ test('a filter and a chain stay with their space, and Back finds them there', as
 
   await page.goBack()
   await expect(page).toHaveURL(left)
-  await expect(visibleWorkspace(page).locator('.operating-scope [role="combobox"]')).toContainText(
-    spaceRef.space_key,
-  )
+  await expect(boardScope(page)).toHaveAccessibleDescription(spaceRef.space_key)
   await expect(page.getByRole('combobox', { name: 'Filter work' })).toHaveValue('gateway')
   expect(addressState(page)).toEqual(state)
 })
@@ -225,14 +223,14 @@ for (const { locale, tab, shared, space } of [
       await participation.click()
       const sharedValues = page.getByRole('radio', { name: shared, exact: true })
       await expect(sharedValues).toBeChecked()
-      await chooseScope(page, spaceRef.space_key)
+      await chooseScope(page, spaceRef.space_key, 'bar')
       await expect(
         page.getByRole('radio', { name: `${space} ${spaceRef.space_key}` }),
       ).toBeChecked()
       await sharedValues.click()
       await expect(sharedValues).toBeChecked()
 
-      await chooseScope(page, SECOND_TITLE)
+      await chooseScope(page, SECOND_TITLE, 'bar')
       await expect(participation).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('radio', { name: `${space} ${SECOND_KEY}` })).toBeChecked()
       await expect(

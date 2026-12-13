@@ -27,7 +27,7 @@ import { standClock } from './pageClock.ts'
 import { spaceScope, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { firstSpace, inSecond, SECOND_TITLE, serveTwoSpaces } from './twoSpaces.ts'
-import { visibleWorkspace } from './workspacePage.ts'
+import { openBoardScope, visibleWorkspace } from './workspacePage.ts'
 
 /** A read that answers well inside the delay: a board of two megabytes reads in about this. */
 const QUICK_READ_MS = 150
@@ -83,7 +83,8 @@ async function switchBoard(page: Page, read: Read): Promise<LoadingWatch> {
   await serveTwoSpaces(page, read.hold)
   await page.goto(firstSpace())
   await expect(page.locator('.work-item-tile').first()).toBeVisible()
-  await visibleWorkspace(page).locator('.operating-scope [role="combobox"]').click()
+  const choices = await openBoardScope(page)
+  await choices.locator('[data-scope-choice="space"] [role="combobox"]').click()
   const watched = await watchLoading(page)
   await read.pressing?.()
   await page.getByRole('option', { name: new RegExp(SECOND_TITLE, 'u') }).click()

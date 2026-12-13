@@ -18,11 +18,11 @@ import { spaceScope } from './planningFixtures.ts'
 import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 const WORDS = {
-  en: { close: 'Close', more: 'More', done: 'Done', state: 'State', takeOver: 'Take over' },
+  en: { more: 'More', done: 'Done', state: 'State', takeOver: 'Take over' },
   ru: {
-    close: 'Закрыть',
     more: 'Ещё',
     done: 'Выполнено',
     state: 'Состояние',
@@ -74,7 +74,7 @@ for (const locale of ['en', 'ru'] as const)
       await inLocale(page, locale, width)
       const { drawer, card } = await openQuestion(page, [asked()])
       await card.getByRole('radio').first().check()
-      await drawer.getByRole('button', { name: words.close, exact: true }).click()
+      await cardTabClose(page).click()
       const strip = drawer.locator('.drawer-frame-notices .confirm-strip')
       await expectStripOnColumn(strip, strip, `${at} leaving`, true)
       // The way back holds focus, so a reflexive Enter keeps what was there.

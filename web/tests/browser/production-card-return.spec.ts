@@ -18,7 +18,7 @@ import {
 import { thirtyRemarks } from './served/cardParts.ts'
 import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
-import { visibleCard } from './workspacePage.ts'
+import { cardTabClose, visibleCard } from './workspacePage.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -206,7 +206,7 @@ test('a member chain that never answers cannot block closing its tab or reading 
     'true',
   )
   await expect(drawer.locator('section.chain')).toBeVisible()
-  await expect(drawer.locator('.drawer-frame-close')).toBeEnabled()
+  await expect(cardTabClose(page)).toBeEnabled()
   await expect.poll(() => placeOf(body)).toBe(place)
   await expect(page.locator('[data-workspace-card]')).toHaveCount(1)
 })

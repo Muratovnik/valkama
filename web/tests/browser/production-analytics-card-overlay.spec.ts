@@ -17,6 +17,7 @@ import { pageAt, record, serve, serveTask } from './analyticsPage.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
 import { HELD, WORLD } from './served/analyticsCardOverlay.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 /** A period other than the page's own default, so that keeping it says something. */
 const VIEW = { period: 'weeks4' }
 const PAGE = pageAt(VIEW)
@@ -114,7 +115,7 @@ test('a task pressed on the overview opens its card over the page, which edits a
   expect(store.held.priority).toBe('urgent')
   await expect(drawer.locator('.card-priority')).toContainText('Urgent')
 
-  await drawer.locator('.drawer-frame-close').click()
+  await cardTabClose(page).click()
   await expect(drawer).toBeHidden()
   // The panel the card was opened from stands again, and closing it gives the page back.
   await expect(details).toBeVisible()

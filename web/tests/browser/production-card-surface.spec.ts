@@ -47,7 +47,7 @@ for (const width of [1440, 390]) {
     await expect(card).toHaveAttribute('data-first-surface', '')
     await expect(source).toBeFocused()
     await expect(tabs(page)).toHaveCount(2)
-    await card.locator('.drawer-frame-close').click()
+    await closeTab(page).click()
     await expect(page.locator('[data-workspace-card]')).toHaveCount(0)
     await expect(tabs(page)).toHaveCount(1)
   })
@@ -76,8 +76,7 @@ test('closing a card guards its draft, switching to a linked card keeps it', asy
   await keep()
   await closeTab(page).click()
   await keep()
-  await drawer.locator('.drawer-frame-close').click()
-  await keep()
+  await expect(drawer.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0)
   await drawer.getByRole('tab', { name: /Relations/iu }).click()
   await drawer.locator(`.link-open[data-open-reference="${blockedWorkItem.reference}"]`).click()
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
@@ -131,7 +130,7 @@ for (const width of [1440, 390]) {
   for (const { way, leave, remaining } of [
     {
       way: 'Close',
-      leave: (page: Page) => visibleCard(page).locator('.drawer-frame-close').click(),
+      leave: (page: Page) => closeTab(page).click(),
       remaining: 0,
     },
     { way: 'Escape', leave: (page: Page) => page.keyboard.press('Escape'), remaining: 0 },
@@ -264,7 +263,7 @@ test('a double click on the scrim over a bar leaves its details closed', async (
 test('a card routed to again after closing stands on one surface', async ({ page }) => {
   const { drawer, opener } = await openFromBoard(page, 1440)
   const openX = await xOf(drawer)
-  await drawer.locator('.drawer-frame-close').click()
+  await closeTab(page).click()
   await handOver(page, CARD)
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   await expect(page.locator('[data-workspace-card]')).toHaveCount(1)

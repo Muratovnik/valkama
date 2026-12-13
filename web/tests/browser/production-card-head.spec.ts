@@ -140,8 +140,8 @@ test('the state chip moves the item from the keyboard and says why the server re
 }) => {
   const { drawer, moves } = await openCard(page, 1440)
   const chip = drawer.getByRole('combobox', { name: /^Состояние: В работе/u })
-  await drawer.locator('.drawer-frame-close').focus()
-  // Close, the reference, its link, the source, the priority, then the state: the facts stand
+  await drawer.locator('[data-drawer-controls]').getByRole('button').last().focus()
+  // More, the reference, its link, the source, the priority, then the state: the facts stand
   // in the registry's order.
   for (let step = 0; step < 5; step += 1) await page.keyboard.press('Tab')
   await expect(chip).toBeFocused()
@@ -285,7 +285,7 @@ for (const width of [1440, 1024, 390]) {
     )
     const titleBox = await box(title)
     expect(titleBox.height).toBeLessThanOrEqual(line + 1)
-    // The one action, in reach, and Close beside it.
+    // The one action, in reach, and More beside it.
     await expect(pinnedAction).toBeVisible()
     await expect(pinnedAction).toHaveText('Отпустить')
     await expect(drawer.locator('.card-facts-block')).not.toBeInViewport()
@@ -349,7 +349,7 @@ test('a read-down goal has no action in its bar and its reason goes with the fac
   await expect(drawer.locator('.drawer-frame-action').getByRole('button')).toHaveCount(0)
   await expect(drawer.locator('.drawer-frame-action')).toHaveText('')
   // The title takes what the empty cell leaves: most of the row up to the first press after it,
-  // «…» where the goal offers something to do with it, else Close.
+  // «…» where the goal offers something to do with it.
   const reach = await drawer.locator('.drawer-frame-bar').evaluate((bar) => {
     const title = bar.querySelector('.drawer-frame-pinned-title')?.getBoundingClientRect()
     const after = [...bar.querySelectorAll('button')]

@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from ... import transcript_roots
-from .transcript_text import block, command_text, text_parts, thread_uuid, tool_summary
+from .transcript_text import block, command_block, text_parts, thread_uuid, tool_summary
 
 _ROLLOUT_TIME = re.compile(r"rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-", re.IGNORECASE)
 _DIRECTORY_LIMIT = 1024
@@ -160,7 +160,7 @@ def _event(row: dict, payload: dict, thread: str, thread_only: bool) -> list[dic
         answer = block("assistant", row, text_parts(item.get("content"), ("Text",)))
         return [answer] if "text" in answer else []
     if thread_only and item.get("type") == "CommandExecution":
-        command = block("tool", row, command_text(item), name="local_shell", call_id=item.get("id"))
+        command = command_block(row, item, name="local_shell", call_id=item.get("id"))
         output = item.get("aggregated_output")
         if not isinstance(output, str):
             return [command]
@@ -235,10 +235,9 @@ def read_transcript_record(
     if kind == "function_call":
         args = _arguments(payload.get("arguments"))
         return [
-            block(
-                "tool",
+            command_block(
                 row,
-                command_text(args),
+                args,
                 name=payload.get("name"),
                 call_id=payload.get("call_id"),
             )
@@ -246,10 +245,9 @@ def read_transcript_record(
     if kind == "local_shell_call":
         action = payload.get("action")
         return [
-            block(
-                "tool",
+            command_block(
                 row,
-                command_text(action),
+                action,
                 name="local_shell",
                 call_id=payload.get("call_id"),
             )
