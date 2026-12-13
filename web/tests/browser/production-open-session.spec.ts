@@ -52,17 +52,18 @@ test('the keyboard reaches the holder, the steps and the agents, in reading orde
   await page.locator('.drawer .inspector-tabs').getByRole('tab', { name: 'Agents 3' }).click()
   const agents = page.locator('.drawer .agents button.open-action')
   await expect(agents).toHaveCount(2)
-  await tabTo(page, agents.first())
+  // Read the session in place before opening it in its own application.
+  const first = page.locator('.drawer .agents .agent-group-head').first()
+  const id = first.locator('button.agent-group-id')
+  await expect(id).toHaveAccessibleName(/Read transcript for/)
+  await tabTo(page, id)
   await page.keyboard.press('Tab')
-  await expect(
-    page
-      .locator('.drawer .agents')
-      .getByRole('button', { name: /Read transcript for/ })
-      .first(),
-  ).toBeFocused()
-  // The id and its transcript action are a single stop.
-  const id = page.locator('.drawer .agents button.agent-group-id').first()
+  await expect(agents.first()).toBeFocused()
+  // The id and its transcript action are a single stop in either direction.
+  await page.keyboard.press('Shift+Tab')
   await expect(id).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(agents.first()).toBeFocused()
   await tabTo(page, agents.nth(1))
   await expect(agents.nth(1)).toBeFocused()
 })

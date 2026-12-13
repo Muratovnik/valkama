@@ -100,6 +100,8 @@ export interface Head {
   priority?: string
   /** The name of the state the item stands in. */
   state?: string
+  /** Clear the incoming blocker on the shared card to exercise the ordinary fact order. */
+  unblocked?: boolean
 }
 
 export const FULL_HEAD: Head = { asking: true, goal: 'MAIN-12', kind: 'goal', priority: 'high' }
@@ -151,6 +153,7 @@ export async function openHead(page: Page, head: Head = {}) {
     openPlan: openPlanFor,
     card: (read) => ({
       ...(held ? shortHolderCard(read) : read),
+      ...(head.unblocked ? { links: [] } : {}),
       state: { ...(read.state as object), key: 'review', name: state, category: 'review' },
       ...(kind ? { kind } : {}),
       ...(priority ? { priority } : {}),

@@ -50,13 +50,15 @@ const settle = (page: Page) =>
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   )
 
-/** Walks the window from `from` down to `to` a pixel at a time and reads the frame at each width. */
+/** Keep the whole regression band, then continue to the first full two columns of
+ * overflow beyond it. The rail and the scrollbar can move that boundary. */
 async function walkWidths(page: Page, from: number, to: number) {
   const seen: Record<number, Fit> = {}
-  for (let width = from; width >= to; width -= 1) {
+  for (let width = from; width >= to - 2 * COLUMN; width -= 1) {
     await page.setViewportSize({ width, height: 1000 })
     await settle(page)
     seen[width] = await frameFit(page)
+    if (width <= to && seen[width].scroll > 2 * COLUMN) break
   }
   return seen
 }
@@ -82,9 +84,11 @@ test('the hours of «Today» beside the rail fit their chart or scroll by a colu
   await expect(page.locator(FRAME)).toBeVisible()
   // From a window where the hours fit beside the rail to one where they scroll by more than two
   // columns; the band where they came short by a sliver lies between.
-  const seen = await walkWidths(page, 1230, 1160)
+  const from = 1230
+  const to = 1160
+  const seen = await walkWidths(page, from, to)
   await record(info, 'hour-columns walk', seen)
-  expect(Object.keys(seen)).toHaveLength(71)
+  for (let width = from; width >= to; width -= 1) expect(seen[width]).toBeDefined()
   expect(
     Object.values(seen).every((fit) => fit.frame > 0),
     'the section stays open',

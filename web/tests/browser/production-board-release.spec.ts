@@ -19,7 +19,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { LONG_GOAL } from './boardFixtures.ts'
-import { cell, lane, openBoard, serve, tiles } from './boardPage.ts'
+import { cell, lane, openBoard, placementNotice, serve, tiles } from './boardPage.ts'
 import { test } from './test.ts'
 
 interface Beat {
@@ -102,12 +102,6 @@ async function board(page: Page, state?: Record<string, string>) {
   return { refuse, writes }
 }
 
-/**
- * What the board says of a move, in the same step as it hands the move up. A write
- * goes out a moment later, so a test of nothing moving reads this as well.
- */
-const said = (page: Page) => page.locator('.work-item-board [role="status"]')
-
 const TRANSITION = '/api/planning/work-item/transition'
 
 /** Backlog once MAIN-405 is moved there, in a column: the tasks as listed, then the goal. */
@@ -188,7 +182,7 @@ for (const shape of [
       await pass(page, cell(where, 'dev'))
       await letGo(page, tile('MAIN-403'), 'upper')
       await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
-      await expect(said(page)).toBeEmpty()
+      await expect(placementNotice(page)).toBeEmpty()
       expect(writes).toHaveLength(0)
       expect(await tiles(cell(where, 'backlog'))).toEqual(backlog)
     })
@@ -205,7 +199,7 @@ for (const shape of [
       await pass(page, cell(where, 'dev'))
       await letGo(page, tile('MAIN-404'), 'upper')
       await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
-      await expect(said(page)).toBeEmpty()
+      await expect(placementNotice(page)).toBeEmpty()
       expect(writes).toHaveLength(0)
       expect(await tiles(cell(where, 'backlog'))).toEqual(backlog)
     })
@@ -223,7 +217,7 @@ for (const shape of [
       expect(await tiles(cell(where, 'backlog'))).toEqual(backlog)
       await letGo(page, tile('MAIN-402'), 'upper')
       await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
-      await expect(said(page)).toBeEmpty()
+      await expect(placementNotice(page)).toBeEmpty()
       expect(writes).toHaveLength(0)
     })
 
@@ -264,7 +258,7 @@ test('a tile let go over its own glide lands in the stack beneath it', async ({ 
   }, left)
   await page.mouse.up()
   await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
-  await expect(said(page)).not.toContainText('in Dev')
+  await expect(placementNotice(page)).not.toContainText('in Dev')
   expect(writes.filter((write) => write.body.state === 'dev')).toHaveLength(0)
   await expect.poll(() => tiles(cell(goal, 'backlog'))).toContain('MAIN-402')
 })
@@ -282,7 +276,7 @@ test('a Done tile carried away and back asks for nothing and keeps its place', a
   // The first place of Done is not this tile's, and Done has no order to change.
   await letGo(page, tile('MAIN-422'), 'upper')
   await expect(where).not.toHaveClass(/dragging/u)
-  await expect(said(page)).toBeEmpty()
+  await expect(placementNotice(page)).toBeEmpty()
   expect(writes).toHaveLength(0)
   expect(await tiles(cell(where, 'done'))).toEqual(done)
 })
@@ -299,7 +293,7 @@ test('a tile let go over another lane stays with what the board read of its own'
   await pickUp(page, tile('MAIN-402'))
   await letGo(page, loose, 'upper')
   await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
-  await expect(said(page)).toBeEmpty()
+  await expect(placementNotice(page)).toBeEmpty()
   expect(writes).toHaveLength(0)
 
   await pickUp(page, tile('MAIN-402'))
@@ -375,7 +369,7 @@ test.describe('let go over a column’s head', () => {
     await pickUp(page, where.locator('li[data-reference="MAIN-403"]'))
     await letGo(page, columnHead(where, 'backlog'), 'upper')
     await expect(where).not.toHaveClass(/dragging/u)
-    await expect(said(page)).toBeEmpty()
+    await expect(placementNotice(page)).toBeEmpty()
     expect(writes).toHaveLength(0)
     expect(await tiles(cell(where, 'backlog'))).toEqual(backlog)
   })

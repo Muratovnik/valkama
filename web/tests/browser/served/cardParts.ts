@@ -3,6 +3,7 @@
  * Activity, a long discussion and a long checklist.
  */
 import { asRoot } from '../../support/threads.ts'
+import type { BackendOptions } from '../backend.ts'
 import { now } from '../planningFixtures.ts'
 import { backendRoutes } from '../servedRoutes.ts'
 import type { DrivenRoutes } from '../servedRoutes.ts'
@@ -54,7 +55,7 @@ export const thirtyRemarks = () =>
   }))
 
 /** Nine steps, the first two done. */
-export const nineSteps = () =>
+const nineSteps = () =>
   Array.from({ length: 9 }, (_, index) => ({
     id: `123e4567-e89b-42d3-a456-4266141742${String(index).padStart(2, '0')}`,
     text: `The step number ${index + 1}`,
@@ -64,12 +65,15 @@ export const nineSteps = () =>
     by_previous_holder: false,
   }))
 
+/** The next step is actionable only after its incoming blocker has cleared. */
+export const openChecklist: BackendOptions = {
+  longRead: true,
+  card: (read) => ({ ...read, links: [], checklist: nineSteps() }),
+}
+
 export const routes: DrivenRoutes[] = [
   backendRoutes('LINKS', { card: (card) => ({ ...card, links: LINKS }) }),
   backendRoutes('sixtyEvents()', { events: sixtyEvents(), longRead: true }),
   backendRoutes('thirtyRemarks()', { comments: thirtyRemarks() }),
-  backendRoutes('nineSteps()', {
-    longRead: true,
-    card: (read) => ({ ...read, checklist: nineSteps() }),
-  }),
+  backendRoutes('openChecklist', openChecklist),
 ]

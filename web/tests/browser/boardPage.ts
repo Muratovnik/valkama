@@ -33,6 +33,9 @@ export function shot(info: TestInfo, name: string) {
 export const lane = (page: Page, title: string) =>
   page.getByRole('region', { name: title, exact: true })
 export const cell = (where: Locator, state: string) => where.locator(`ul[data-state="${state}"]`)
+/** A placement has its own live region beside the board, separate from read progress. */
+export const placementNotice = (page: Page) =>
+  page.locator('[data-board-placement][role="status"][aria-live="polite"]')
 export const tiles = (where: Locator) =>
   where
     .locator('li[data-reference]')

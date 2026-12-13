@@ -126,6 +126,15 @@ function overWhat(list: List | null) {
   return list?.across ? 'its own mark' : 'the rows of its list'
 }
 
+/** Keep the neighbouring rows in the measurement even for an anchor below the fold. */
+async function bringRowIntoView(anchor: Locator) {
+  if (await anchor.isVisible()) {
+    await anchor.evaluate((node) =>
+      node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }),
+    )
+  }
+}
+
 /** Points at every element with a hint inside `where` and lists each hint that covers what it must not. */
 async function sweep(page: Page, where: Locator, list: List | null = null) {
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
@@ -133,7 +142,9 @@ async function sweep(page: Page, where: Locator, list: List | null = null) {
   const covered: string[] = []
   const placed: Placed[] = []
   for (let index = 0, count = await anchors.count(); index < count; index += 1) {
-    const box = await anchors.nth(index).boundingBox()
+    const anchor = anchors.nth(index)
+    if (list?.row) await bringRowIntoView(anchor)
+    const box = await anchor.boundingBox()
     if (!box || box.width < 2 || box.height < 2) continue
     const point: [number, number] = [box.x + box.width / 2, box.y + box.height / 2]
     if (point[0] < 0 || point[1] < 0 || point[0] > viewport.width || point[1] > viewport.height)

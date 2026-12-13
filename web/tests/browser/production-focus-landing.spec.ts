@@ -20,7 +20,7 @@ import { requestedShot } from './keptShots.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { asked, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
-import { nineSteps } from './served/cardParts.ts'
+import { openChecklist } from './served/cardParts.ts'
 import { test } from './test.ts'
 import { talkedOn } from './threadFixtures.ts'
 
@@ -168,10 +168,7 @@ for (const input of INPUTS) {
     await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1280, height: 700 })
-    await installBackend(page, {
-      longRead: true,
-      card: (read) => ({ ...read, checklist: nineSteps() }),
-    })
+    await installBackend(page, openChecklist)
     await page.goto(
       serializePlatformRoute({
         module_id: 'planning',
@@ -181,6 +178,7 @@ for (const input of INPUTS) {
     )
     const drawer = page.locator('.drawer')
     await expect(drawer).toHaveCSS('transform', 'none')
+    await expect(drawer.locator('.next-step-text')).toHaveText('The step number 3')
     await act(drawer.getByRole('button', { name: 'All conditions', exact: true }), input)
     expect(await landing(page, drawer.locator('.checklist-head'), input)).toEqual(RING_AFTER[input])
   })

@@ -181,55 +181,59 @@ function factBaselines(page: Page) {
 for (const locale of ['ru', 'en'] as const) {
   for (const width of [1280, 390]) {
     const russian = locale === 'ru'
-    const wraps = russian && width === 390
     const line = russian ? ['Состояние', 'Проверка'] : ['State', 'Review']
     const action = russian ? 'Ответить' : 'Answer'
-    const firstLine = wraps ? line : [...line, action]
-    const nextLine = wraps ? [action] : []
+    for (const blocked of [false, true]) {
+      const example = blocked ? 'blocked goal' : 'unblocked task'
+      const wraps = !blocked && russian && width === 390
 
-    test(`a row's name and its value's words share a baseline, ${locale} at ${width}px`, async ({
-      page,
-    }) => {
-      const drawer = await openCard(page, locale, width, FULL_HEAD)
-      const rows = await factBaselines(page)
-      console.info(`facts ${locale} ${width}px`, JSON.stringify(rows))
-      // The priority, the state and «Answer», the labels, the holder and the parent, each with
-      // its name, in the registry's order. On a Russian phone the longer holder label
-      // leaves the answer its own line below the state in the same column.
-      expect(rows.map(({ fact }) => fact)).toEqual([
-        'priority',
-        'state',
-        'labels',
-        'holder',
-        'parent',
-      ])
-      const answer = drawer.locator('.card-question')
-      await expect(answer).toBeVisible()
-      await expect(answer).toHaveAccessibleName(action)
-      const insideValue = await answer.evaluate((button) => {
-        const value = button.closest('.card-row-value')?.getBoundingClientRect()
-        const word = button.querySelector('.card-question-word')
-        if (!value || !word) throw new Error('answer outside the state row')
-        const box = button.getBoundingClientRect()
-        return (
-          box.left >= value.left &&
-          box.right <= value.right &&
-          box.top >= value.top &&
-          box.bottom <= value.bottom &&
-          word.scrollWidth <= word.clientWidth
+      test(`a row's name and its value's words share a baseline, ${example}, ${locale} at ${width}px`, async ({
+        page,
+      }) => {
+        const drawer = await openCard(
+          page,
+          locale,
+          width,
+          blocked ? FULL_HEAD : { ...FULL_HEAD, kind: 'task', unblocked: true },
         )
+        await expect(drawer.locator('[data-hindrance="link"]')).toHaveCount(blocked ? 1 : 0)
+        const rows = await factBaselines(page)
+        console.info(`facts ${example} ${locale} ${width}px`, JSON.stringify(rows))
+        // The state and assignment lead when blocked. A goal names its participants,
+        // while a task names its own holder.
+        expect(rows.map(({ fact }) => fact)).toEqual(
+          blocked
+            ? ['state', 'participants', 'priority', 'labels', 'parent']
+            : ['priority', 'state', 'labels', 'holder', 'parent'],
+        )
+        const answer = drawer.locator('.card-question')
+        await expect(answer).toBeVisible()
+        await expect(answer).toHaveAccessibleName(action)
+        const insideValue = await answer.evaluate((button) => {
+          const value = button.closest('.card-row-value')?.getBoundingClientRect()
+          const word = button.querySelector('.card-question-word')
+          if (!value || !word) throw new Error('answer outside the state row')
+          const box = button.getBoundingClientRect()
+          return (
+            box.left >= value.left &&
+            box.right <= value.right &&
+            box.top >= value.top &&
+            box.bottom <= value.bottom &&
+            word.scrollWidth <= word.clientWidth
+          )
+        })
+        expect(insideValue).toBe(true)
+        const state = rows.find((row) => row.fact === 'state')
+        expect(state?.words.map(({ text }) => text)).toEqual(wraps ? line : [...line, action])
+        expect(state?.wrapped).toEqual(wraps ? [action] : [])
+        for (const [first, ...rest] of rows.map(({ words }) => words))
+          for (const other of rest)
+            expect(
+              Math.abs(other.baseline - first.baseline),
+              `“${other.text}” against “${first.text}”`,
+            ).toBeLessThanOrEqual(BASELINE_ROOM)
       })
-      expect(insideValue).toBe(true)
-      const state = rows[1]
-      expect(state?.words.map(({ text }) => text)).toEqual(firstLine)
-      expect(state?.wrapped).toEqual(nextLine)
-      for (const [first, ...rest] of rows.map(({ words }) => words))
-        for (const other of rest)
-          expect(
-            Math.abs(other.baseline - first.baseline),
-            `“${other.text}” against “${first.text}”`,
-          ).toBeLessThanOrEqual(BASELINE_ROOM)
-    })
+    }
   }
 }
 
