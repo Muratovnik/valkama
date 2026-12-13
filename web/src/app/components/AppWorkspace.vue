@@ -132,16 +132,14 @@ watch(
     const inStrip = focused?.closest('[data-workspace-tabs]')
     if (count < before) returnToStrip = Boolean(inStrip)
     if (!count) return
-    const fallback = returnToStrip
+    // Both Escape on a tab and its close button can remove the focused
+    // control. Give the original link first refusal in either case.
+    const closedFromStrip = returnToStrip
     returnToStrip = false
     await nextTick()
     if (key !== props.active || overlayTop() !== null) return
     const panel = workspace.value?.querySelector(`[data-key="${key}"]`)
-    if (
-      (previous !== key || (wasBeside && !beside)) &&
-      panel &&
-      (!inStrip || focused?.matches('[data-close-tab]'))
-    ) {
+    if ((previous !== key || (wasBeside && !beside)) && panel && (!inStrip || closedFromStrip)) {
       const remembered = lastFocus.get(panel)
       if (
         (origin || focusOnNothing()) &&
@@ -152,10 +150,10 @@ watch(
         placeFocus(remembered, { preventScroll: true })
       // A newly mounted card handles its own opening focus, including a lazy
       // inspector replacing its loading frame. Give it time to do so.
-      if (!fallback && panel.querySelector('[data-workspace-card]')) return
+      if (!closedFromStrip && panel.querySelector('[data-workspace-card]')) return
     }
     if (
-      ((inside || fallback) && focusOnNothing()) ||
+      ((inside || closedFromStrip) && focusOnNothing()) ||
       (inside && document.activeElement === focused && focused.closest('[inert]'))
     )
       focusSelected()
@@ -260,6 +258,11 @@ function drag(event: PointerEvent) {
                   :name="options[position].icon"
                   :size="16"
                 />
+                <span
+                  v-if="options[position].value === right"
+                  class="visually-hidden"
+                  >{{ t('workspace.right') }}</span
+                >
                 <span class="visually-hidden">{{ options[position].name }}</span>
                 <span
                   v-tooltip.clipped="options[position].label"
@@ -276,13 +279,11 @@ function drag(event: PointerEvent) {
                   <span aria-hidden="true">●</span>
                   <span class="visually-hidden">{{ t('workspace.dirty') }}</span>
                 </template>
-                <template v-if="options[position].value === right">
-                  <VIcon
-                    name="split"
-                    :size="16"
-                  />
-                  <span class="visually-hidden">{{ t('workspace.right') }}</span>
-                </template>
+                <VIcon
+                  v-if="options[position].value === right"
+                  name="split"
+                  :size="16"
+                />
               </span>
             </template>
           </SegmentedControl>
