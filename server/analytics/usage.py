@@ -74,6 +74,7 @@ import operator
 import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -1159,8 +1160,13 @@ def _unplaced_seats(admitted: frozenset[Value] | None) -> frozenset[Value]:
 def read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     """What agent work spent in the period, in total, by group and by step, in one pass."""
 
-    with _ONE_AT_A_TIME, read_snapshot(conn):
-        return _read(conn, request)
+    # sqlite3.execute steps to the first row. MAX always yields one, even on an empty
+    # store. Leaving it pending keeps SQLite's read transaction open across the other
+    # queries without a separate BEGIN and ROLLBACK or ending a caller's transaction.
+    with _ONE_AT_A_TIME, closing(conn.execute("SELECT MAX(last_at) FROM usage_runs")) as latest:
+        answer = _read(conn, request)
+        answer["last_event_at"] = latest.fetchone()[0]
+        return answer
 
 
 @dataclass
@@ -1250,9 +1256,15 @@ def _group_tally(
 
 
 def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
+    # A traceback can keep a half-read stream and its snapshot alive after an error.
+    with closing(conn.cursor()) as cursor:
+        cursor.row_factory = None
+        return _collect_segments(cursor, request)
+
+
+def _collect_segments(cursor: sqlite3.Cursor, request: UsageQuery) -> _Pass:
+    conn = cursor.connection
     bounds, first = _bounds(request)
-    cursor = conn.cursor()
-    cursor.row_factory = None
     # Stored to the millisecond: rounded outward, the range holds every stretch that can
     # spend time inside, and `_parts` decides exactly.
     cursor.execute(SEGMENTS, (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)))
@@ -1459,7 +1471,6 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     def at(moment: int) -> str:
         return item_usage.at(moment, zone)
 
-    last = conn.execute("SELECT MAX(last_at) FROM usage_runs").fetchone()[0]
     answer: dict[str, Any] = {
         "period": {
             "from": at(request.start),
@@ -1469,7 +1480,6 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
         },
         "group_by": list(request.group_by),
         "cost_basis": item_usage.COST_BASIS,
-        "last_event_at": last,
         "total": _total(main),
         "rows": _rows(main, namer),
         "series": [
