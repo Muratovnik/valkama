@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -46,8 +47,7 @@ Figures = list[int | None]
 
 #: The parts of the stretches of a period, grouped by source and listing version: the stretch,
 #: class, subject, listing version, the six token kinds, the cost in whole millionths, records,
-#: appended and estimated tokens, and the stretch's run. A stretch's time bounds are those the
-#: period read takes (`usage.SEGMENTS`).
+#: appended and estimated tokens, and the stretch's run. The period read selects the stretches.
 PARTS = (
     "SELECT p.segment_id, p.class, p.subject, p.listing_version,"
     " SUM(p.input_tokens), SUM(p.cached_read_tokens), SUM(p.cache_write_5m_tokens),"
@@ -55,7 +55,7 @@ PARTS = (
     " SUM(CAST(ROUND(p.estimated_api_cost_usd * 1000000) AS INTEGER)),"
     " SUM(p.calls), SUM(p.appended_tokens), SUM(p.estimated_tokens), s.run_id"
     " FROM usage_context_parts p JOIN usage_segments s ON s.id = p.segment_id"
-    " WHERE s.started_at < ? AND s.ended_at >= ?"
+    " WHERE p.segment_id IN (SELECT value FROM json_each(?))"
     " GROUP BY p.segment_id, p.class, p.subject, p.listing_version"
 )
 #: Each skill's characters in each listing version of the runs named.
@@ -65,7 +65,7 @@ SHARES = (
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Source:
     """What a part is: its class, its subject (`None` where the store holds no plain word for
     it) and, on the listing, its version and the run that version is of."""
@@ -79,31 +79,33 @@ class Source:
         return (self.klass, self.subject is None, self.subject or "", self.version or 0)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Part:
     source: Source
     figures: Figures
 
 
 class Stored:
-    """The stored parts of the stretches of a period, read once, and the listing's shares."""
+    """The parts and the listing's shares of a batch of selected stretches."""
 
-    def __init__(self, conn: sqlite3.Connection, until: str, since: str, *, listing: bool) -> None:
-        self._parts: dict[int, list[tuple[Source, list[int]]]] = {}
+    def __init__(self, conn: sqlite3.Connection, segments: Sequence[int], *, listing: bool) -> None:
+        self._parts: dict[int, list[tuple[Source, Figures]]] = {}
+        sources: dict[tuple, Source] = {}
         runs: set[int] = set()
-        for row in conn.execute(PARTS, (until, since)):
+        cursor = conn.cursor()
+        cursor.row_factory = None
+        for row in cursor.execute(PARTS, (json.dumps(segments),)):
             segment, klass, subject, version = int(row[0]), str(row[1]), row[2], row[3]
             listed = klass == SKILL and subject == ALL_SKILLS
             run = int(row[14]) if listed and version is not None else None
             if run is not None:
                 runs.add(run)
-            figures = [int(value or 0) for value in row[4:14]]
-            self._parts.setdefault(segment, []).append(
-                (
-                    Source(klass, None if subject is None else str(subject), version, run),
-                    figures,
-                )
-            )
+            key = (klass, subject, version, run)
+            source = sources.get(key)
+            if source is None:
+                source = sources[key] = Source(klass, subject, version, run)
+            figures: Figures = [value or 0 for value in row[4:14]]
+            self._parts.setdefault(segment, []).append((source, figures))
         #: Each skill's characters, by run and version.
         self.shares: dict[tuple[int, int], dict[str, int]] = {}
         if listing and runs:
@@ -125,13 +127,13 @@ class Stored:
                     [*tokens, micro_usd, 0, 0, 0],
                 )
             ]
-        parts = [Part(source, list[int | None](figures)) for source, figures in stored]
+        parts = [Part(source, figures.copy()) for source, figures in stored]
         for index, whole_figure in enumerate((*tokens, micro_usd)):
             if whole_figure is None:
                 for part in parts:
                     part.figures[index] = None
                 continue
-            missing = whole_figure - sum(int(part.figures[index] or 0) for part in parts)
+            missing = whole_figure - sum(part.figures[index] or 0 for part in parts)
             if missing:
                 largest = max(parts, key=lambda part: int(part.figures[index] or 0))
                 largest.figures[index] = int(largest.figures[index] or 0) + missing
@@ -150,17 +152,44 @@ def largest_remainder(whole: int, weights: Mapping[str, int]) -> dict[str, int]:
     """`whole` shared out by `weights` in whole units that add up to it: each takes the whole
     part of its share, and the units left go one each to the largest remainders, then by name."""
 
+    if not whole:
+        return dict.fromkeys(weights, 0)
     total = sum(weights.values())
     shares = {name: whole * weight // total for name, weight in weights.items()}
     left = whole - sum(shares.values())
+    if not left:
+        return shares
     ranked = sorted(weights, key=lambda name: (-(whole * weights[name] % total), name))
     for name in ranked[:left]:
         shares[name] += 1
     return shares
 
 
-def split_listing(figures: Figures, chars: Mapping[str, int]) -> list[tuple[str, Figures]]:
-    """A listing part's figures shared out among its skills by their characters.
+_SHARED = (*range(KINDS), MICROS, APPENDED)
+
+
+class Listing:
+    """Parts with the same skill weights and price availability.
+
+    Rounding belongs to each part. Keep counts of identical amounts so a repeated
+    amount can be rounded once, without making a row per skill for every part.
+    """
+
+    def __init__(self, chars: Mapping[str, int]) -> None:
+        self.chars = chars
+        self.amounts: dict[int, Counter[int]] = {index: Counter() for index in _SHARED}
+        self.running = False
+
+    def add(self, figures: Figures, *, running: bool) -> None:
+        for index, amounts in self.amounts.items():
+            value = figures[index]
+            if value is not None:
+                amounts[value] += 1
+        self.running |= running
+
+
+def split_listing(listing: Listing) -> list[tuple[str, Figures]]:
+    """A listing's figures shared out among its skills by their characters.
 
     Every token kind, the cost and the appended tokens are shared by `largest_remainder`, so the
     skills add up to the part exactly. All of a skill's tokens are estimated, since a share by
@@ -168,13 +197,12 @@ def split_listing(figures: Figures, chars: Mapping[str, int]) -> list[tuple[str,
     every skill.
     """
 
-    shared: dict[str, Figures] = {skill: [None] * FIGURES for skill in chars}
-    for index in (*range(KINDS), MICROS, APPENDED):
-        value = figures[index]
-        if value is None:
-            continue
-        for skill, share in largest_remainder(value, chars).items():
-            shared[skill][index] = share
+    shared: dict[str, Figures] = {skill: [None] * FIGURES for skill in listing.chars}
+    for index, amounts in listing.amounts.items():
+        for value, count in amounts.items():
+            for skill, share in largest_remainder(value, listing.chars).items():
+                found = shared[skill]
+                found[index] = (found[index] or 0) + share * count
     for found in shared.values():
         found[ESTIMATED] = priced(found)
     return sorted(shared.items())
@@ -183,7 +211,7 @@ def split_listing(figures: Figures, chars: Mapping[str, int]) -> list[tuple[str,
 def priced(figures: Figures) -> int:
     """The tokens of the priced kinds: `reasoning` is part of `output` and is not counted again."""
 
-    return sum(int(figures[index] or 0) for index in PRICED)
+    return sum(figures[index] or 0 for index in PRICED)
 
 
 #: Where each priced kind stands among a part's figures.
@@ -196,6 +224,7 @@ PRICED = tuple(
 
 __all__ = [
     "FIGURES",
+    "Listing",
     "Part",
     "Source",
     "Stored",

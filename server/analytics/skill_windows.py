@@ -13,6 +13,7 @@ it up by skill (`Window`) for the stretches its filters admit.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -26,15 +27,14 @@ MICROS = KINDS
 REQUESTS = KINDS + 1
 
 #: The windows of the stretches of a period: the stretch, the skill, its token kinds, its cost in
-#: whole millionths and its requests. A stretch's time bounds are those the period read takes
-#: (`usage.SEGMENTS`).
+#: whole millionths and its requests. The period read selects the stretches.
 WINDOWS = (
     "SELECT w.segment_id, w.skill,"
     " SUM(w.input_tokens), SUM(w.cached_read_tokens), SUM(w.cache_write_5m_tokens),"
     " SUM(w.cache_write_1h_tokens), SUM(w.output_tokens), SUM(w.reasoning_tokens),"
     " SUM(CAST(ROUND(w.estimated_api_cost_usd * 1000000) AS INTEGER)), SUM(w.requests)"
-    " FROM usage_skill_windows w JOIN usage_segments s ON s.id = w.segment_id"
-    " WHERE s.started_at < ? AND s.ended_at >= ?"
+    " FROM usage_skill_windows w"
+    " WHERE w.segment_id IN (SELECT value FROM json_each(?))"
     " GROUP BY w.segment_id, w.skill"
 )
 
@@ -42,11 +42,11 @@ WINDOWS = (
 Figures = list[int | None]
 
 
-def stored(conn: sqlite3.Connection, until: str, since: str) -> dict[int, list[tuple]]:
+def stored(conn: sqlite3.Connection, segments: Sequence[int]) -> dict[int, list[tuple]]:
     """The windows of the stretches of a period, by stretch: each `(skill, figures)`."""
 
     found: dict[int, list[tuple]] = {}
-    for row in conn.execute(WINDOWS, (until, since)):
+    for row in conn.execute(WINDOWS, (json.dumps(segments),)):
         figures: Figures = [None if value is None else int(value) for value in row[2:]]
         found.setdefault(int(row[0]), []).append((row[1], figures))
     return found
