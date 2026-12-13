@@ -91,7 +91,12 @@ def record(
             event.source,
             event.reason,
             event.cwd,
-            event.agent_transcript_path or event.transcript_path,
+            # A stop's stored path is also the source of a deferred copy.
+            # With no earlier event the archive cannot tell who owned a
+            # common path, so make that distinction while both fields exist.
+            (_child_journal(event) or None)
+            if event.kind == "subagent_stop" and event.agent_id
+            else event.transcript_path,
         ),
     )
     if cursor.rowcount == 0:
@@ -119,6 +124,10 @@ def _shared_transcript(event: HookEvent, agent: str | None) -> str:
     ):
         return event.transcript_path
     return ""
+
+
+def _child_journal(event: HookEvent) -> str:
+    return event.agent_transcript_path or _shared_transcript(event, event.agent_id)
 
 
 def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
@@ -180,8 +189,7 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
             client=event.client,
             at=event.occurred_at,
             cwd=event.cwd or "",
-            transcript_path=event.agent_transcript_path
-            or _shared_transcript(event, event.agent_id),
+            transcript_path=_child_journal(event),
             parent_session_id=top,
             agent_id=event.agent_id,
         )
