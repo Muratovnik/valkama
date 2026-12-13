@@ -43,6 +43,16 @@ describe('workspace destinations', () => {
     expect(labels()).toEqual(['Triage', 'Release'])
   })
 
+  it('distinguishes retained names when the live row has been replaced in the same space', () => {
+    const state = workspace()
+    state.openConversation({ session_id: 'history-00112233' }, 'Review', 'TEAM')
+    state.openConversation({ session_id: 'recent-44556677' }, 'Review', 'TEAM')
+    expect(state.tabs.value.slice(1).map((tab) => tab.label)).toEqual([
+      '00112233 · Review',
+      '44556677 · Review',
+    ])
+  })
+
   it.each([true, false])('pairs a card with a document, compact=%s', async (compact) => {
     const state = workspace()
     state.compact.value = compact

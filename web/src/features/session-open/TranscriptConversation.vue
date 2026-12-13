@@ -86,6 +86,7 @@ defineExpose({ jumps })
       role="region"
       tabindex="0"
       :aria-label="t('transcript.history')"
+      data-overlay-scroller
       @scroll.passive="scrolled"
     >
       <p

@@ -247,10 +247,10 @@ export function useGraphKeyboard(input: KeyboardInput) {
     const lost = active === null || active === document.body
     // The workspace can hand focus to the selected tab while its graph is loading.
     // Only that graph can accept the handoff, even with two visible panels.
-    const panel = input.canvas.value?.closest('[role="tabpanel"]')
+    const panel = input.canvas.value?.closest('[data-workspace-panel]')
     const fromTab =
       panel?.id &&
-      active?.matches('[role="tab"][aria-selected="true"]') &&
+      active?.matches('[aria-selected="true"]') &&
       active.getAttribute('aria-controls') === panel.id
     const returned = !lost && (fromTab || input.canvas.value?.contains(active))
     // Focus landed outside the field of its own: it stays there.

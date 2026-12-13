@@ -14,7 +14,13 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 type Content =
   | { kind: 'module'; manifest: ModuleManifest }
   | { kind: 'card'; reference: string }
-  | { kind: 'conversation'; space: string; target: TranscriptTarget; title: string }
+  | {
+      kind: 'conversation'
+      openings: number
+      space: string
+      target: TranscriptTarget
+      title: string
+    }
   | { kind: 'link'; link: TranscriptLink; openings: number }
 type Entry = { key: string; route: PlatformRoute } & Content
 type Card = { readonly dirty: boolean; readonly selectedId: string | null; close: () => void }
@@ -63,12 +69,18 @@ export function useWorkspaceTabs({
       return project ? [row.reference, project.project_id].join(' · ') : row.reference
     }
     if (row.kind === 'conversation') {
-      const duplicate = entries.value.some(
-        (other) => other !== row && other.kind === 'conversation' && other.title === row.title,
+      // A retained conversation can outlive its row in the live directory.
+      // Compare all open readers, including names no longer in that directory.
+      const duplicate = entries.value.filter(
+        (other) => other.kind === 'conversation' && other.title === row.title,
       )
-      return duplicate
-        ? [row.space || row.target.session_id.slice(-8), row.title].join(' · ')
-        : row.title
+      if (duplicate.length < 2) return row.title
+      const sameSpace = duplicate.some(
+        (other) => other !== row && other.kind === 'conversation' && other.space === row.space,
+      )
+      const suffix = row.target.agent_id || row.target.session_id
+      const qualifier = sameSpace || !row.space ? suffix.slice(-8) : row.space
+      return [qualifier, row.title].join(' · ')
     }
     if (row.kind === 'link') return linkLabel(row.link)
     const { scope } = row.route
@@ -106,6 +118,8 @@ export function useWorkspaceTabs({
   // last tab they actually used, even when it is on the other side of that board.
   const recent = new Set<string>()
   function show(key: string) {
+    const row = find(key)
+    if (row?.kind === 'conversation') row.openings += 1
     recent.delete(key)
     recent.add(key)
     if (side.value === key) side.value = active.value
@@ -166,7 +180,7 @@ export function useWorkspaceTabs({
           entry.target.agent_id === target.agent_id &&
           entry.target.via === target.via &&
           (!entry.target.client || !target.client || entry.target.client === target.client),
-      ) ?? append({ kind: 'conversation', target, title, space })
+      ) ?? append({ kind: 'conversation', target, title, space, openings: 0 })
     if (row.kind === 'conversation') {
       row.title = title
       row.space = space

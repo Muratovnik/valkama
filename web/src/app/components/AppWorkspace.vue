@@ -69,7 +69,7 @@ function focusSelected() {
 // opened it. The panel owns that memory and releases it on unmount.
 const { lastFocus, notePaneFocus, walkPanes } = usePaneWalk(
   () => workspace.value,
-  '.workspace-panel',
+  '[data-workspace-panel]',
 )
 useEventListener(workspace, 'focusin', notePaneFocus)
 useEventListener(workspace, 'keydown', (event) => {
@@ -294,11 +294,13 @@ function drag(event: PointerEvent) {
         v-for="entry in tabs"
         :key="entry.key"
         class="workspace-panel"
+        tabindex="-1"
         :data-key="entry.key"
         :inert="!visible(entry.key)"
         :tabs="ids"
         :value="entry.key"
         :class="{ 'on-right': onRight(entry.key) }"
+        data-workspace-panel
       >
         <slot
           :tab="entry"

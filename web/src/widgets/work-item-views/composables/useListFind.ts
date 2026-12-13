@@ -285,9 +285,9 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     if (!element || element.closest('[inert]') || overlayTop() !== null || popupOpen()) return false
     // A visible list beside another pane owns Find only when focus is on its side.
     // Outside both panes, the selected tab decides.
-    const panel = element.closest('[role="tabpanel"]')
+    const panel = element.closest('[data-workspace-panel]')
     if (panel) {
-      const focused = document.activeElement?.closest('[role="tabpanel"]')
+      const focused = document.activeElement?.closest('[data-workspace-panel]')
       if (focused && !panel.contains(focused)) return false
       const tab = panel.getAttribute('aria-labelledby')
       if (!focused && tab && document.querySelector(`#${CSS.escape(tab)}[aria-selected="false"]`))

@@ -229,6 +229,7 @@ describe('the field the card hands over', () => {
       const request = ref(0)
       const canvas = canvasOf(['card'])
       canvas.setAttribute('role', 'tabpanel')
+      canvas.dataset.workspacePanel = ''
       canvas.id = 'graph-panel'
       const tab = buttonIn(canvasOf(['tab']), 'tab')
       tab?.setAttribute('role', 'tab')

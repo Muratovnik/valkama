@@ -677,6 +677,7 @@ usePlatformEntryRestore({
                 v-else-if="tab.kind === 'conversation'"
                 :active="visible && workspaceReady && !sessionContext && !transcript"
                 :target="tab.target"
+                :openings="tab.openings"
                 @link="openLink"
                 @close="close(tab.key)"
               />

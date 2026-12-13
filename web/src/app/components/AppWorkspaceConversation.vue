@@ -6,7 +6,7 @@ import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 
-const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
+const props = defineProps<{ active: boolean; target: TranscriptTarget; openings?: number }>()
 const emit = defineEmits<{ close: []; link: [link: TranscriptLink] }>()
 
 useTranscriptLinks(
@@ -15,6 +15,7 @@ useTranscriptLinks(
     if (props.active) emit('link', link)
   },
   () => props.active,
+  () => props.openings ?? 0,
 )
 </script>
 

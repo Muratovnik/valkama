@@ -20,7 +20,7 @@ const session = 'ac848f44-7286-429c-8dca-3a93aa4b34eb'
 const strip = (page: Page) => page.getByRole('tablist', { name: 'Open tabs' })
 const filter = (page: Page) => page.getByRole('combobox', { name: 'Filter work' })
 
-async function start(page: Page) {
+async function start(page: Page, previous = 0) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await serveTwoSpaces(page)
   const streams = await installLiveStreams(page, { view: 'spaces' })
@@ -33,6 +33,11 @@ async function start(page: Page) {
         live: false,
         skipped: 0,
         entries: [
+          ...Array.from({ length: previous }, (_, index) => ({
+            id: `entry-${String(index)}`,
+            kind: 'user',
+            text: `Previous message ${String(index)}`,
+          })),
           { id: 'one', kind: 'user', text: 'Which fields should we import?' },
           {
             id: 'two',
@@ -207,13 +212,13 @@ test('a board move requiring input reaches the new card tab exactly once', async
   await expect(prompt).toHaveValue('Check the import')
 })
 
-test('a document from a conversation stays available alongside the board and reports', async ({
-  page,
-}) => {
-  const conversation = await start(page)
+async function failFirstLookup(page: Page) {
   await installDocuments(page)
-  await page.route('**/api/session?*', (route) =>
-    route.fulfill({
+  let lookups = 0
+  await page.route('**/api/session?*', (route) => {
+    lookups += 1
+    if (lookups === 1) return route.fulfill({ status: 503 })
+    return route.fulfill({
       json: {
         kind: 'session',
         resolved: true,
@@ -223,9 +228,47 @@ test('a document from a conversation stays available alongside the board and rep
         work_item: workItemRef.reference,
         space_root: { resource_ref: planningSpaceEntity(spaceRef) },
       },
-    }),
-  )
-  await page.route('**/api/session?*', (route) => route.fulfill({ status: 503 }), { times: 1 })
+    })
+  })
+  return () => lookups
+}
+
+test('returning to a visible reader restores failed links without losing its place', async ({
+  page,
+}) => {
+  const conversation = await start(page, 36)
+  const lookups = await failFirstLookup(page)
+  await conversation.click()
+  const feed = page.locator('.transcript-feed')
+  await expect(feed.getByText('Previous message 10', { exact: true })).toBeAttached()
+  await expect.poll(lookups).toBe(1)
+  const link = feed.getByRole('link', { name: /docs\/plan\.md/ })
+  await expect(link).toHaveCount(0)
+  await page.getByRole('button', { name: /Show Work .* on the right/ }).click()
+  await expect(filter(page)).toBeVisible()
+  await feed.evaluate((node) => node.scrollTo({ top: 320 }))
+  await expect.poll(() => feed.evaluate((node) => node.scrollTop)).toBe(320)
+  await strip(page).getByRole('tab', { name: /MAIN/ }).click()
+  await expect(feed).toBeVisible()
+  await conversation.click()
+  await expect(link).toBeAttached()
+  await expect(filter(page)).toBeVisible()
+  await expect(strip(page).getByRole('tab')).toHaveCount(2)
+  await expect.poll(() => feed.evaluate((node) => node.scrollTop)).toBe(320)
+  await feed.focus()
+  await page.keyboard.press('F6')
+  await expect(page.locator('[data-workspace-panel]:focus-within .work-item-board')).toBeVisible()
+  await page.keyboard.press('Shift+F6')
+  await expect(feed).toBeFocused()
+  await expect.poll(() => feed.evaluate((node) => node.scrollTop)).toBe(320)
+  expect(lookups()).toBe(2)
+})
+
+test('a document from a conversation stays available alongside the board and reports', async ({
+  page,
+}) => {
+  const conversation = await start(page)
+  await failFirstLookup(page)
   const failed = page.waitForResponse(
     (response) => new URL(response.url()).pathname === '/api/session' && response.status() === 503,
   )

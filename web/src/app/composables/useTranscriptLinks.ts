@@ -48,6 +48,7 @@ export function useTranscriptLinks(
   target: TranscriptTarget,
   open: (link: TranscriptLink, from: HTMLElement | null) => void,
   active: () => boolean = () => true,
+  openings: () => number = () => 0,
 ) {
   const provided = inject(SHELL)
   if (!provided) throw new Error('The transcript reader needs its shell')
@@ -79,24 +80,31 @@ export function useTranscriptLinks(
     const item = await fetchWorkItem(context.work_item, space)
     if (present && item.reference === context.work_item) attached.value = item
   }
-  // A retained reader may have opened offline. Retry missing context on return,
-  // keeping the transcript mounted and its references plain until verified.
+  // Both readers can stay visible while the user changes sides. An explicit
+  // return retries missing bindings without resetting the conversation or
+  // issuing a second concurrent request. Coalesce returns during a slow read.
   let reading = false
-  watch(
-    active,
-    async (visible) => {
-      if (!visible || reading || attached.value) return
-      reading = true
-      try {
-        await resolve()
-      } catch {
-        // The transcript is still readable without linked files or commits.
-      } finally {
-        reading = false
+  let requested = false
+  async function bind() {
+    if (!active() || attached.value) return
+    if (reading) {
+      requested = true
+      return
+    }
+    reading = true
+    try {
+      await resolve()
+    } catch {
+      // The transcript is still readable without linked files or commits.
+    } finally {
+      reading = false
+      if (present && requested) {
+        requested = false
+        void bind()
       }
-    },
-    { immediate: true },
-  )
+    }
+  }
+  watch([active, openings], bind, { immediate: true })
 
   const outer = useDocumentOpener()
   const opener = {
