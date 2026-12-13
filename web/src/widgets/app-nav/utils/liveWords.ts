@@ -13,7 +13,7 @@
  * an answer. Waiting means no current work is detected. Held means no work is detected on
  * this item despite session activity. Quiet means no signal since a date.
  */
-import type { ItemEntry, LiveEntry, SessionEntry } from '@/widgets/app-nav/utils/liveList.ts'
+import type { ItemEntry, LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import type { LiveState, WaitReason } from '@/shared/api/liveWorkModel.ts'
@@ -96,10 +96,11 @@ export function secondLine(
   return [state, context(entry)].filter(Boolean).join(' · ')
 }
 
-/** A session's name on its row: its title, else its folder, else that it has none. */
-function sessionTitle(t: Words['t'], entry: SessionEntry): string {
+/** Only the drawn row separates the session id from its title with a decorative dot. */
+export function rowTitle(t: Words['t'], entry: LiveEntry, separator = ', '): string {
+  if (entry.kind === 'item') return entry.row.title
   const title = entry.session.title ?? (entry.session.folder || t('liveWork.unnamed'))
-  return entry.identity ? `${entry.identity} · ${title}` : title
+  return entry.identity ? `${entry.identity}${separator}${title}` : title
 }
 
 /** What the row is, and where it belongs. */
@@ -111,10 +112,8 @@ function subject(words: Words, entry: LiveEntry): string {
     return entry.goal ? `${own}, ${t('liveWork.partOf', { title: entry.goal })}` : own
   }
   const { folder, title } = entry.session
-  if (title !== null && folder)
-    return t('liveWork.sessionIn', { name: sessionTitle(t, entry), folder })
-  if (title !== null || entry.identity)
-    return t('liveWork.session', { name: sessionTitle(t, entry) })
+  if (title !== null && folder) return t('liveWork.sessionIn', { name: rowTitle(t, entry), folder })
+  if (title !== null || entry.identity) return t('liveWork.session', { name: rowTitle(t, entry) })
   return folder ? t('liveWork.sessionAt', { folder }) : t('liveWork.unnamed')
 }
 
@@ -184,11 +183,6 @@ function agentsOf(t: Words['t'], entry: LiveEntry): string {
   const live = liveOf(entry)
   const fading = entry.kind === 'item' && entry.row.fading
   return live.agents > 0 && !fading ? t('liveWork.agents', { count: live.agents }, live.agents) : ''
-}
-
-/** A row's title: an item's own, or a session's name. */
-export function rowTitle(t: Words['t'], entry: LiveEntry): string {
-  return entry.kind === 'item' ? entry.row.title : sessionTitle(t, entry)
 }
 
 /**

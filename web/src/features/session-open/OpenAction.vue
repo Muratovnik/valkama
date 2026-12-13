@@ -172,10 +172,14 @@ const caption = computed(() => {
   if (props.destination && !props.action) return t('session.open')
   return actor.value ?? props.name ?? props.action
 })
+// The client and id have separate visible controls. Both actions name the same owner.
+const ownerLabel = computed(() =>
+  props.actor && shortId.value ? `${props.actor}, ${shortId.value}` : props.name,
+)
 const spoken = computed(() =>
   props.destination
     ? caption.value
-    : openName(t, view.value, { action: props.action, name: props.name }),
+    : openName(t, view.value, { action: props.action, name: ownerLabel.value }),
 )
 /** Nothing to press, so nothing to name it by: why, and who it is. */
 const standing = computed(() =>
@@ -364,7 +368,7 @@ watch(
       :session="session"
       :client="client"
       :agent="executor?.agent"
-      :label="name"
+      :label="ownerLabel"
       :short-id="shortId"
     />
     <SessionActivity

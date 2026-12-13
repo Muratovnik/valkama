@@ -144,7 +144,7 @@ const groups = computed(() =>
         type,
         ambiguous,
         link,
-        readLabel: [name || type, shortId, group.shortSession].filter(Boolean).join(' · '),
+        readLabel: [name || type, shortId, group.shortSession].filter(Boolean).join(', '),
         childId,
         hint: [hiddenId, ambiguous ? link : ''].filter(Boolean).join('\n') || undefined,
         figures: run ? figures({ ...run }, estimated.value) : [],

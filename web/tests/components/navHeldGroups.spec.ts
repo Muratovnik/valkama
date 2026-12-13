@@ -198,13 +198,22 @@ describe('destinations and the separate live queue', () => {
       ),
     )
     await flushPromises()
-    const labels = wrapper.findAll('.nav-row-link').map((row) => row.attributes('aria-label'))
+    const links = wrapper.findAll('.nav-row-link')
+    const names = () => links.map((row) => row.attributes('aria-label'))
+    const labels = names()
     expect(labels).toHaveLength(2)
-    expect(labels[0]).toContain('00000846 · Atlas')
+    expect(links[0]?.text()).toContain('00000846 · Atlas')
+    expect(labels[0]).toContain('00000846, Atlas')
     expect(labels[0]).toContain('needs input')
     expect(labels[0]).toContain('a request interrupted the turn')
-    expect(labels[1]).toContain('00000845 · Atlas')
+    expect(labels[1]).toContain('00000845, Atlas')
     expect(labels[1]).not.toContain('needs input')
+    useLiveWorkStore().disconnect()
+    await flushPromises()
+    expect(names()).toEqual([
+      expect.stringContaining('00000846, Atlas, Activity unavailable'),
+      expect.stringContaining('00000845, Atlas, Activity unavailable'),
+    ])
     wrapper.unmount()
   })
 

@@ -76,7 +76,7 @@ export const transcriptMessages = {
     linked: 'По ссылке',
     folded: 'Панель свёрнута. Нажмите Enter, чтобы развернуть.',
     read: 'Читать переписку',
-    readFor: 'Читать переписку · {name}',
+    readFor: 'Читать переписку, {name}',
     title: 'Переписка сессии',
     history: 'Разговор',
     navigate: 'Перейти в переписке',
