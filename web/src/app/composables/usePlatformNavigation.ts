@@ -16,6 +16,7 @@ import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { router } from '@/app/router.ts'
 
 import { lookAcrossScopes } from '@/pages/planning/composables/usePlanningChainScope.ts'
+import { settingsAcrossScopes } from '@/pages/settings/utils/settingsSections.ts'
 
 import { documentPageAddress } from '@/shared/api/documentPage.ts'
 import type { DocumentPageAddress } from '@/shared/api/documentPage.ts'
@@ -46,6 +47,7 @@ const CLEAN_ENTRY_PATHS = new Set(['/', '/index.html'])
  */
 const STATE_ACROSS_SCOPES = new Map<ModuleId, typeof lookAcrossScopes>([
   ['planning', lookAcrossScopes],
+  ['settings', settingsAcrossScopes],
 ])
 
 /**

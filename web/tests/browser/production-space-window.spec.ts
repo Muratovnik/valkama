@@ -89,6 +89,10 @@ test('requires a new key after editing the name, including when its suggestion f
 for (const size of SIZES) {
   const words = WORDS[size.lang]
   const tag = `${size.lang} ${size.width}`
+  const defaultHint =
+    size.lang === 'ru'
+      ? 'Основной проект задаёт рабочую папку пространства. Он выбран для новых задач, если нет фильтра по проекту. У существующих задач сохраняются их проекты. Задачи без проекта используют новую рабочую папку.'
+      : 'The default project sets the space’s working folder and is selected for new tasks unless you filter by project. Existing tasks keep their projects. Tasks without a project use the new working folder.'
 
   test.describe(`the space window, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
@@ -262,6 +266,7 @@ for (const size of SIZES) {
       // The key is in the numbers of the space's work, so it stands as text.
       await expect(dialog.locator('[data-part="key-locked"]')).toContainText(words.locked)
       await expect(dialog.getByLabel(words.key, { exact: true })).toHaveCount(0)
+      await expect(dialog.getByText(defaultHint, { exact: true })).toBeVisible()
       // The default has no remove while the space has another project.
       await expect(dialog.locator('[data-project="atlas-web"] [data-part="remove"]')).toHaveCount(0)
       await expect(dialog.getByRole('button', { name: words.remove })).toHaveCount(0)

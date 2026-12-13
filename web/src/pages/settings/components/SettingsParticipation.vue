@@ -12,7 +12,7 @@
  * is the space's record and writes through its own queue (`useSpacePlace`), so a refusal of one
  * never takes the other back.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ParticipationLabels from '@/pages/settings/components/ParticipationLabels.vue'
@@ -48,6 +48,10 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const choice = ref<'global' | 'space'>('space')
+// A new destination starts on its own values. Keep the per-space write queues alive.
+watch([() => props.space?.data_scope_id, () => props.space?.space_key], () => {
+  choice.value = 'space'
+})
 const scope = computed(() => (props.space === null ? 'global' : choice.value))
 const spaces = useSpaceNames()
 const scopeSpace = () => (scope.value === 'space' ? props.space : null)
