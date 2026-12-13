@@ -387,7 +387,8 @@ The answer names the agent launched. The common fields describe the caller.
 A launch in the main conversation records `main` in `source` and can supply
 the session's own journal and working directory. On a nested launch neither
 location is kept, since the caller's id gives way to the new agent's id.
-An older queued launch has no caller marker. It cannot change the directory.
+Launch records written to the spool by earlier versions have no caller marker.
+They cannot change the directory.
 
 The input is read for these four things and nothing else: `tool_input.description`,
 `tool_input.subagent_type`, `tool_response.agentId` and `tool_response.status`. The
