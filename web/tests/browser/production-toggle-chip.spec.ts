@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { requestedShot } from './keptShots.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -83,7 +84,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, forcedColors: 'active' })
     await installBackend(page)
     await page.goto(BOARD)
-    const chip = page.locator('.workspace-chips .filter-chip-operator').first()
+    const chip = page.getByRole('button', { name: 'Is not: Label: phase-1', exact: true })
     await chip.click()
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
     await page.mouse.move(0, 0)
@@ -126,5 +127,47 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const ringed = await paintedRows(page, chip)
     const [ring, gap] = [ringed[1]?.[column], ringed[3]?.[column]] as [Rgb, Rgb]
     expect(contrast(ring, gap)).toBeGreaterThanOrEqual(3)
+    await requestedShot(page, `short-${colorScheme}`)
   })
+
+  for (const width of [1280, 390]) {
+    test(`focus survives scrolling to both ends of a filter in the ${colorScheme} forced palette at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 720 })
+      await page.emulateMedia({ colorScheme, forcedColors: 'active' })
+      await installBackend(page)
+      const labels = Array.from({ length: 36 }, (_, index) => `p-${index}`)
+      await page.goto(
+        serializePlatformRoute({
+          module_id: 'planning',
+          scope: spaceScope,
+          state: { labels: labels.join(',') },
+        }),
+      )
+      const list = page.getByRole('list', { name: 'Picked facets' })
+      const remove = list.getByRole('button', { name: /^Remove from filter:/ })
+      await expect(remove).toHaveCount(labels.length)
+      await page.getByRole('combobox', { name: 'Filter work' }).focus()
+      await page.keyboard.press('ArrowLeft')
+      await expect(remove.last()).toBeFocused()
+      expect(await list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+      const bottom = await paintedRows(page, remove.last())
+      const middle = Math.floor((bottom[0]?.length ?? 0) / 2)
+      expect(
+        contrast(bottom.at(-3)?.[middle] as Rgb, bottom.at(-4)?.[middle] as Rgb),
+      ).toBeGreaterThanOrEqual(3)
+      await requestedShot(page, `end-${colorScheme}-${width}`)
+
+      for (let step = 1; step < labels.length; step += 1) await page.keyboard.press('ArrowLeft')
+      await expect(remove.first()).toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      const first = list.getByRole('button', { pressed: false }).first()
+      await expect(first).toBeFocused()
+      const top = await paintedRows(page, first)
+      const row = top[Math.floor(top.length / 2)]
+      expect(contrast(row?.[1] as Rgb, row?.[3] as Rgb)).toBeGreaterThanOrEqual(3)
+      await requestedShot(page, `start-${colorScheme}-${width}`)
+    })
+  }
 }

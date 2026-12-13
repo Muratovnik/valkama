@@ -451,10 +451,17 @@ defineExpose({ focusField })
   }
 }
 
-.workspace-facets {
+/* The scrollport must include the outward focus ring even at the ends. Borrow
+   that room from the gaps so a single row keeps its height and alignment. */
+.workspace-chips .workspace-facets {
+  --facet-ring-room: calc(var(--size-focus-ring) + var(--space-half));
+
   max-block-size: min(20vh, 12rem);
+  padding: var(--facet-ring-room);
+  margin: calc(-1 * var(--facet-ring-room));
   overflow: auto;
   overscroll-behavior: contain;
+  scroll-padding: var(--facet-ring-room);
 }
 
 /* The facts and the way out of the filter, as one line of words. A line tall while the
