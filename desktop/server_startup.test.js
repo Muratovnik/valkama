@@ -12,7 +12,7 @@
 
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { establishServer, verifyStartedOwnership } = require('./server_startup')
+const { establishServer, runJsonProcess, verifyStartedOwnership } = require('./server_startup')
 
 const LAUNCHER = {
   directory: 'C:\\L',
@@ -47,6 +47,7 @@ const OWNER = {
   managed: {
     state: 'managed',
     pid: 900,
+    process_identity: 'created-a',
     detail: 'port 8642 is owned by managed launcher process 900',
   },
   foreign: {
@@ -98,7 +99,7 @@ function harness({
       const state = next(owners, ownerReads++)
       return state === 'unavailable'
         ? { payload: null, detail: 'could not inspect the process listening on port 8642' }
-        : { payload: OWNER[state], detail: '' }
+        : { payload: typeof state === 'string' ? OWNER[state] : state, detail: '' }
     },
     probe: async () => {
       calls.push('probe')
@@ -205,6 +206,47 @@ test('when the owner asks, only a managed listener is stopped, then the server s
   )
 })
 
+test('a replacement after stop gets its own runtime probe even if the free port was never seen', async () => {
+  for (const replacement of [
+    { ...OWNER.managed, pid: 901 },
+    { ...OWNER.managed, process_identity: 'created-b' },
+  ]) {
+    const run = harness({
+      owners: ['managed', replacement],
+      answers: [ANSWER(REBUILT), ANSWER(EXPECTED)],
+    })
+    const stops = []
+    const stop = run.deps.stopListener
+    run.deps.stopListener = (owner) => {
+      stops.push(owner)
+      return stop(owner)
+    }
+    const result = await establishServer(run.deps, { allowRestart: true })
+    assert.deepEqual(result, { ok: true, mode: 'reused', pid: replacement.pid })
+    assert.deepEqual(stops, [OWNER.managed])
+    assert.equal(run.count('probe'), 2)
+    assert.equal(run.count('spawn'), 0)
+  }
+})
+
+test('the first restart never authorizes stopping a stale replacement', async () => {
+  const replacement = { ...OWNER.managed, pid: 901 }
+  const run = harness({ owners: ['managed', replacement], answers: [ANSWER(REBUILT)] })
+  const result = await establishServer(run.deps, { allowRestart: true })
+  assert.equal(result.phase, 'stale')
+  assert.deepEqual(result.owner, replacement)
+  assert.equal(run.count('probe'), 2)
+  assert.equal(run.count('stop'), 1)
+  assert.equal(run.count('spawn'), 0)
+})
+
+test('the original listener still holding the port is a failed stop', async () => {
+  const run = harness({ owners: ['managed'], answers: [ANSWER(REBUILT)] })
+  assert.equal((await establishServer(run.deps, { allowRestart: true })).kind, 'stop-failed')
+  assert.equal(run.count('stop'), 1)
+  assert.equal(run.count('spawn'), 0)
+})
+
 test('a foreign listener is refused and left untouched, even when the owner asked to restart', async () => {
   for (const answer of [ANSWER(EXPECTED), ANSWER(REBUILT), SILENT]) {
     const run = harness({ owners: ['foreign'], answers: [answer] })
@@ -300,4 +342,40 @@ test('the ownership proof after load names whether the port is the started child
     { ...(await verifyStartedOwnership(foreign.deps, 77)), detail: '' },
     { verified: false, state: 'foreign', pid: 77, detail: '' },
   )
+})
+
+test('a command that prints valid JSON and stalls still times out', async () => {
+  const result = await runJsonProcess(
+    process.execPath,
+    ['-e', 'process.stdout.write("{}"); setTimeout(() => {}, 800)'],
+    { timeout: 150 },
+  )
+  assert.equal(result.payload, null)
+  assert.match(result.detail, /timed out/)
+})
+
+test('the byte limit holds for multibyte output on either pipe, without parsing a prefix', async () => {
+  for (const pipe of ['stdout', 'stderr']) {
+    const result = await runJsonProcess(
+      process.execPath,
+      ['-e', 'process.' + pipe + '.write(JSON.stringify({ value: "я".repeat(90) }))'],
+      { maxBuffer: 128 },
+    )
+    assert.equal(result.payload, null)
+    assert.match(result.detail, /exceeded/)
+  }
+})
+
+test('only successful object replies are accepted, with useful bounded failures', async () => {
+  const run = (script) => runJsonProcess(process.execPath, ['-e', script])
+  assert.deepEqual(await run('console.log(JSON.stringify({answer:"да"}))'), {
+    payload: { answer: 'да' }, detail: '',
+  })
+  const bad = await run('console.log("{}"); console.error("ownership changed"); process.exitCode = 2')
+  assert.equal(bad.payload, null)
+  assert.match(bad.detail, /ownership changed/)
+  assert.equal((await run('console.log("[]")')).payload, null)
+  const failure = await runJsonProcess(process.execPath + '.missing', [])
+  assert.equal(failure.payload, null)
+  assert.ok(failure.detail)
 })

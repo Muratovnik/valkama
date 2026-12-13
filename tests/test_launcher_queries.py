@@ -127,6 +127,76 @@ class LauncherQueryTests(unittest.TestCase):
         )
 
 
+class ListenerStopTests(unittest.TestCase):
+    """A confirmation applies to the managed process named by the earlier status."""
+
+    def setUp(self) -> None:
+        self.owner = {
+            "state": "managed",
+            "port": 9011,
+            "pid": 77,
+            "process_identity": "created-A",
+            "executable_path": r"C:\Python\python.exe",
+        }
+
+    def stop(self, expected: object) -> dict:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            cli.main(
+                [
+                    "launcher",
+                    "listener",
+                    "stop",
+                    "--port",
+                    "9011",
+                    "--expected-owner",
+                    json.dumps(expected),
+                ]
+            )
+        return json.loads(output.getvalue())
+
+    def test_the_process_must_still_match_before_and_under_the_handle(self) -> None:
+        replaced = {**self.owner, "process_identity": "created-B"}
+        for readings, outcome in (
+            ([replaced], "refused"),
+            ([self.owner, replaced], "refused"),
+            ([self.owner, self.owner], "stopped"),
+        ):
+            with (
+                self.subTest(readings=readings),
+                mock.patch.object(launcher, "listener_status", side_effect=readings),
+                mock.patch.object(
+                    launcher, "_windows_process_handle", return_value=contextlib.nullcontext(42)
+                ),
+                mock.patch.object(launcher, "_terminate_windows_process_handle") as terminate,
+            ):
+                self.assertEqual(outcome, self.stop(self.owner)["state"])
+                if outcome == "stopped":
+                    terminate.assert_called_once_with(42)
+                else:
+                    terminate.assert_not_called()
+
+    def test_a_malformed_or_other_port_confirmation_cannot_be_an_unconditional_stop(self) -> None:
+        invalid: tuple[object, ...] = (
+            None,
+            [],
+            {},
+            {**self.owner, "port": 9012},
+            {**self.owner, "state": "foreign"},
+            {**self.owner, "pid": True},
+        )
+        for owner in invalid:
+            with (
+                self.subTest(owner=owner),
+                mock.patch.object(launcher, "stop_listener") as stop,
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as failure,
+            ):
+                self.stop(owner)
+            self.assertEqual(2, failure.exception.code)
+            stop.assert_not_called()
+
+
 class EntryPointTests(unittest.TestCase):
     def run_entry(self, *argv: str) -> tuple[str, list[str]]:
         """Run `valkama.py` as its own process; what it printed and loaded."""

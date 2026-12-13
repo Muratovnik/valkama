@@ -170,6 +170,13 @@ is reported with its PID and accompanied by the choice to stop it yourself or
 use another port. Listener process inspection is currently Windows-only,
 matching the tray and desktop platforms.
 
+The desktop and tray pass the earlier managed listener status as
+`--expected-owner JSON` to `launcher listener stop` on restart. The stop
+still checks the live process under a handle. The extra check refuses a
+replacement that appeared while the user was reading the prompt, even if
+it is another managed listener on the same port. A manual stop without
+that option inspects the current owner as before.
+
 ### Holding the port from login
 
 A work item's address works only while something listens on the port. On Windows
@@ -285,6 +292,9 @@ records their digests. `status` reads each copy as `missing`, `installed`,
 or `unmanaged` (a `valkama` skill Valkama did not write). `install` leaves an
 installed copy as it is, refuses a drifted or unmanaged one without `--force`,
 and with it writes the skill's files and names any other file it left.
+A link in a managed path or an invalid manifest still blocks replacement.
+Move the existing copy aside without following links, install again and
+review your changes against the fresh copy before restoring any files.
 `launcher install` refreshes every installed or outdated copy to the release it
 pins and reports them under `skills`; it installs none for a client that has
 none. `valkama skill uninstall` removes the files a manifest names and the

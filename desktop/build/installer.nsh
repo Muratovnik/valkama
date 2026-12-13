@@ -15,6 +15,29 @@
 
 !macro customUnInstall
   ${ifNot} ${isUpdated}
-    DeleteRegKey HKCU "Software\Classes\valkama"
+    ; The scheme might now point at another app or a different installation.
+    Push $R0
+    ReadRegStr $R0 HKCU "Software\Classes\valkama\shell\open\command" ""
+    ${If} $R0 == '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+      DeleteRegValue HKCU "Software\Classes\valkama\shell\open\command" ""
+      ReadRegStr $R0 HKCU "Software\Classes\valkama\DefaultIcon" ""
+      ${If} $R0 == "$INSTDIR\${APP_EXECUTABLE_FILENAME},0"
+        DeleteRegValue HKCU "Software\Classes\valkama\DefaultIcon" ""
+      ${EndIf}
+      ReadRegStr $R0 HKCU "Software\Classes\valkama" ""
+      ${If} $R0 == "URL:Valkama"
+        DeleteRegValue HKCU "Software\Classes\valkama" ""
+      ${EndIf}
+      ClearErrors
+      ReadRegStr $R0 HKCU "Software\Classes\valkama" "URL Protocol"
+      ${IfNot} ${Errors}
+      ${AndIf} $R0 == ""
+        DeleteRegValue HKCU "Software\Classes\valkama" "URL Protocol"
+      ${EndIf}
+      ; Older NSIS /ifempty can discard third-party values on leaf keys.
+      ; Remove only the registration values owned by this copy.
+    ${EndIf}
+    Pop $R0
+    ClearErrors
   ${endIf}
 !macroend
