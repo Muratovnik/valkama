@@ -66,6 +66,7 @@ const {
   entryRestorePending,
   goHome,
   moveRoute,
+  openLinkedCard,
   openSpace,
   operatingScope,
   pendingSession,
@@ -418,7 +419,7 @@ usePlatformEntryRestore({
           v-if="workItemLink !== null"
           :text="workItemLink"
           @find="finderOpen = true"
-          @found="(next) => writeRoute(next, 'replace')"
+          @found="openLinkedCard"
           @go="writeRoute"
           @home="goHome"
         />
