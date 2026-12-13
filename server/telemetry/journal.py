@@ -186,23 +186,26 @@ class LocalJournalUsageProvider:
         return frozenset(values)
 
     @classmethod
-    def _matching_journal(cls, candidate: Path, session_id: str) -> Path | None:
+    def _matching_journal(cls, candidate: Path, session_id: str, roots: list[Path]) -> Path | None:
         """Check the current form of a journal before looking up its session identity.
 
         Compression and removal can leave the directory timestamp unchanged. The index
         then names the old form. Keep one stat for a plain file still in place, and
         prefer it again when a compressed journal has been reopened.
         """
+        in_directory = any(candidate != root and candidate.is_relative_to(root) for root in roots)
+        if not in_directory and candidate not in roots:
+            return None
         identity = _path_identity(candidate)
-        if identity is None or rollouts.is_compressed(str(candidate)):
+        # A configured file permits only that file, even when both forms exist.
+        if in_directory and (identity is None or rollouts.is_compressed(str(candidate))):
             located = rollouts.located(str(candidate))
             if located is None:
                 return None
-            if Path(located) != candidate:
-                candidate = Path(located)
-                # A sibling link must not redirect the read outside the configured tree.
-                if candidate.resolve() != candidate:
-                    return None
+            sibling = Path(located)
+            # A sibling link must not redirect the read outside the configured tree.
+            if sibling != candidate and sibling.resolve() == sibling:
+                candidate = sibling
                 identity = _path_identity(candidate)
         if identity is None:
             return None
@@ -238,22 +241,18 @@ class LocalJournalUsageProvider:
         ]
         if path:
             candidate = Path(path).expanduser().resolve()
-            if not any(
-                candidate == root or (root.is_dir() and root in candidate.parents) for root in roots
-            ):
-                return []
             if not rollouts.is_journal(candidate.name):
                 return []
             files = [candidate]
         else:
-            index = self._index(client)
-            # A non-stem filename must prove its identity; never use a
-            # substring or arbitrary first/last match.
-            files = index.get(session_id) or [item for values in index.values() for item in values]
+            indexed = [item for values in self._index(client).values() for item in values]
+            # An index key may name a link. Only a resolved filename can take
+            # precedence over matching the session in every journal's metadata.
+            files = [item for item in indexed if rollouts.stem(item.name) == session_id] or indexed
         unique = {
             match
             for item in files
-            if (match := self._matching_journal(item, session_id)) is not None
+            if (match := self._matching_journal(item, session_id, roots)) is not None
         }
         return list(unique) if len(unique) == 1 else []
 

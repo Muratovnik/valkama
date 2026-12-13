@@ -231,6 +231,30 @@ class JournalTests(unittest.TestCase):
                     reopened = provider.usage_for_session("different-session", "codex", path)
                     self.assertEqual(31, reopened["tokens"]["input_tokens"])
 
+            only_packed = analytics.LocalJournalUsageProvider(codex_roots=[str(packed)])
+            for path in (None, str(packed)):
+                with self.subTest(single_file=path):
+                    self.assertFalse(
+                        only_packed.usage_for_session("different-session", "codex", path)[
+                            "observed"
+                        ]
+                    )
+                    original = only_packed.usage_for_session("cold-session", "codex", path)
+                    self.assertEqual(2, original["tokens"]["input_tokens"])
+
+    def test_journal_alias_does_not_hide_an_ambiguous_session(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            first, second = (
+                pathlib.Path(directory).resolve() / f"{name}.jsonl" for name in ("one", "two")
+            )
+            for candidate in (first, second):
+                self._write_codex_journal(str(candidate), "shared")
+            provider = analytics.LocalJournalUsageProvider(codex_roots=[directory])
+            # An alias named shared.jsonl points to one.jsonl. The index stores resolved files.
+            index = {"shared": [first], "one": [first], "two": [second]}
+            with mock.patch.object(provider, "_index", return_value=index):
+                self.assertFalse(provider.usage_for_session("shared", "codex")["observed"])
+
     def test_ambiguous_journal_match_stays_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             first = os.path.join(directory, "one", "session.jsonl")
