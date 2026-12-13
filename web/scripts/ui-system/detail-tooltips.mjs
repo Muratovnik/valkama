@@ -276,7 +276,7 @@ export const DETAIL_TOOLTIPS = new Map([
     "the follower's whole session id, where the card prints its start; never the name the card prints",
   ],
   [
-    'widgets/work-item-inspector/components/GoalSpendLine.vue <div> v-tooltip.detail="part.figure.hint"',
+    'widgets/work-item-inspector/components/InspectorCardUsage.vue <div> v-tooltip.detail="part.figure.hint"',
     'why a figure of what a goal spent is «—» or not whole, which the figure does not say',
   ],
   [
