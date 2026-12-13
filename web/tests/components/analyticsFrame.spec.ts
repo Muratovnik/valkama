@@ -343,6 +343,30 @@ describe('the bar', () => {
     expect(menuRows(page)).toEqual(['Unknown', 'model-a', 'model-b'])
   })
 
+  it('updates the live report, context and open project choices on the same tick', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const today = WORLD.map((row, i) => ({ ...row, at: new Date(2026, 10, 11, 10 + i) }))
+    const reads = stubAnalyticsReads((query) => serveUsage(today, query))
+    const page = await mountAnalytics({ routeState: { by: 'project', period: 'today' } })
+    const table = () => page.get('.spending-table').text()
+    await openDimension(page, 'Project')
+    expect(menuRows(page)).toEqual(['No project', 'alpha', 'beta'])
+    expect(table()).toContain('beta')
+    const before = reads.contextAsked.length
+
+    today.splice(1, 1, {
+      at: new Date(2026, 10, 11, 14),
+      group: { project: value('gamma') },
+      spend: { seconds: 7200 },
+    })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await flushPromises()
+    expect(reads.contextAsked).toHaveLength(before + 1)
+    expect(table()).toContain('gamma')
+    expect(table()).not.toContain('beta')
+    expect(menuRows(page)).toEqual(['No project', 'gamma', 'alpha'])
+  })
+
   it('updates the already-read filter choices, keeping the previous choices if refresh fails', async () => {
     let world = WORLD
     let failing = false
