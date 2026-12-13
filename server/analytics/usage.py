@@ -764,6 +764,7 @@ class _Window:
 
     total: Tally = field(default_factory=Tally)
     groups: dict[tuple[Value, ...], Tally] = field(default_factory=dict)
+    combinations: dict[tuple[Value, ...], set[frozenset[str]]] = field(default_factory=dict)
     unpriced_models: set[str] = field(default_factory=set)
     #: What the requests made while each skill ran spent, read beside the context's parts
     #: and added to none of the figures above (`skill_windows`).
@@ -1184,10 +1185,6 @@ def _labels(
     return {}
 
 
-#: The sets of projects the work of each group of several projects names, by group.
-Combinations = Mapping[tuple[Value, ...], set[frozenset[str]]]
-
-
 class _Namer:
     """Turns a group's raw values into the objects the answer carries."""
 
@@ -1195,27 +1192,25 @@ class _Namer:
         self,
         conn: sqlite3.Connection,
         group_by: Sequence[str],
-        keys: Iterable[tuple[Value, ...]],
+        windows: Sequence[_Window],
         projects: Sequence[Mapping],
         seat_names: Mapping[str, dict],
-        combinations: Combinations,
     ) -> None:
         self.group_by = group_by
-        self.combinations = combinations
         found: list[set[str]] = [set() for _ in group_by]
-        for key in keys:
-            for index, value in enumerate(key):
-                if isinstance(value, str):
-                    found[index].add(value)
-        if PROJECT in group_by:
-            for sets in combinations.values():
+        for window in windows:
+            for key in window.groups:
+                for index, value in enumerate(key):
+                    if isinstance(value, str):
+                        found[index].add(value)
+            for sets in window.combinations.values():
                 found[group_by.index(PROJECT)].update(*sets)
         self.labels = [
             _labels(conn, dimension, ids, projects, seat_names) if ids else {}
             for dimension, ids in zip(group_by, found, strict=True)
         ]
 
-    def value(self, index: int, value: Value, key: tuple[Value, ...]) -> dict:
+    def value(self, index: int, value: Value, sets: Iterable[frozenset[str]]) -> dict:
         dimension = self.group_by[index]
         if dimension == CONTEXT_SOURCE and isinstance(value, str):
             # A subject the store holds no plain word for is unknown; its class still says
@@ -1233,23 +1228,24 @@ class _Namer:
             **item_usage.value(value, unknown=dimension not in _NONE_IS_A_VALUE),
             **_UNNAMED.get(dimension, {}),
             **(self.labels[index].get(named, {}) if named is not None else {}),
-            **(self._combinations(index, key) if value is item_usage.SEVERAL else {}),
+            **(self._combinations(index, sets) if value is item_usage.SEVERAL else {}),
         }
 
-    def _combinations(self, index: int, key: tuple[Value, ...]) -> dict:
+    def _combinations(self, index: int, sets: Iterable[frozenset[str]]) -> dict:
         """The sets of projects the group's work names, each by id with its name, in order."""
 
         labels = self.labels[index]
         return {
             "combinations": [
                 [{"id": project, "name": labels.get(project, {}).get("name")} for project in ids]
-                for ids in sorted(sorted(held) for held in self.combinations.get(key, ()))
+                for ids in sorted(sorted(held) for held in sets)
             ]
         }
 
-    def group(self, key: tuple[Value, ...]) -> dict:
+    def group(self, window: _Window, key: tuple[Value, ...]) -> dict:
+        sets = window.combinations.get(key, ())
         return {
-            self.group_by[index]: self.value(index, value, key) for index, value in enumerate(key)
+            self.group_by[index]: self.value(index, value, sets) for index, value in enumerate(key)
         }
 
 
@@ -1262,7 +1258,7 @@ def _order(entry: tuple[tuple[Value, ...], Tally]) -> tuple:
 
 def _rows(window: _Window, namer: _Namer) -> list[dict]:
     return [
-        {"group": namer.group(key), **tally.measures()}
+        {"group": namer.group(window, key), **tally.measures()}
         for key, tally in sorted(window.groups.items(), key=_order)
     ]
 
@@ -1319,7 +1315,6 @@ class _Pass:
     loose_seats: frozenset[Value]
     steps: list[Tally]
     by_step: list[dict[tuple[Value, ...], Tally]]
-    combinations: dict[tuple[Value, ...], set[frozenset[str]]]
     projects: Sequence[Mapping]
     seat_names: dict[str, dict]
 
@@ -1491,12 +1486,6 @@ def _collect(
         )
     seat_admits = request.filters.get(SEAT)
     loose_seats = _unplaced_seats(seat_admits)
-    several = (
-        request.group_by.index(PROJECT)
-        if project_reads is not None and PROJECT in request.group_by
-        else None
-    )
-    combinations: dict[tuple[Value, ...], set[frozenset[str]]] = {}
     split = request.context_index
     admitted = _admitted_stretches(rows, filters, seat_admits, loose_seats)
     shares = _ListingShares()
@@ -1517,8 +1506,11 @@ def _collect(
             continue
         key = tuple(reader(row) for reader in grouping)
         cuts = _context_parts(row, stored, bounds) if stored is not None else None
-        if several is not None and project_reads is not None and key[several] is item_usage.SEVERAL:
-            combinations.setdefault(key, set()).add(project_reads.of(row) or frozenset())
+        held = (
+            project_reads.of(row)
+            if project_reads is not None and item_usage.SEVERAL in key
+            else None
+        )
         if windows and placed:
             _add_windows(row, windows, bounds, first, main, earlier)
         # Only a group of what the context held says its turn is still running.
@@ -1545,6 +1537,8 @@ def _collect(
                 if key:
                     step = by_step[interval - first]
             if cuts is None or split is None:
+                if held:
+                    window.combinations.setdefault(key, set()).add(held)
                 _group_tally(window.groups, key, context=False).add(part)
                 if step is not None:
                     _group_tally(step, key, context=False).add(part)
@@ -1559,6 +1553,8 @@ def _collect(
                     else source_value(source.klass, source.subject)
                 )
                 group = (value,) if len(key) == 1 else (*key[:split], value, *key[split + 1 :])
+                if held:
+                    window.combinations.setdefault(group, set()).add(held)
                 _group_tally(groups, group, context=True).add_context(entry.figures)
                 if running:
                     # The running marker belongs to the source for the period only.
@@ -1578,7 +1574,6 @@ def _collect(
         loose_seats=loose_seats,
         steps=steps,
         by_step=by_step,
-        combinations=combinations,
         projects=projects,
         seat_names=seat_names,
     )
@@ -1653,10 +1648,9 @@ def _read(
     namer = _Namer(
         conn,
         request.group_by,
-        [*main.groups, *earlier.groups, *found.loose.groups, *found.loose_earlier.groups],
+        (main, earlier, found.loose, found.loose_earlier),
         found.projects,
         found.seat_names,
-        found.combinations,
     )
 
     def unplaced(window: _Window) -> dict | None:
@@ -1689,7 +1683,7 @@ def _read(
                 **tally.measures(),
                 # The step by the same groups as `rows`: by the pair when there are two.
                 "groups": [
-                    {"group": namer.group(key), **group.measures()}
+                    {"group": namer.group(main, key), **group.measures()}
                     for key, group in sorted(found.by_step[index].items(), key=_order)
                 ],
             }
