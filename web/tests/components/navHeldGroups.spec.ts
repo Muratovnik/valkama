@@ -138,7 +138,7 @@ describe('spaces and conversations', () => {
     const empty = wrapper.get('[data-nav-space="EMPTY"]')
     expect(empty.text()).toBe('EMPTY space')
     expect(empty.find('button[aria-expanded]').exists()).toBe(false)
-    expect(wrapper.get('[data-nav-space=""] button[aria-expanded]').exists()).toBe(true)
+    expect(wrapper.find('[data-nav-space=""] button[aria-expanded]').exists()).toBe(true)
     await wrapper.setProps({ currentSpace: { data_scope_id: SCOPE, space_key: 'EMPTY' } })
     expect(empty.get('header a').attributes('aria-current')).toBe('location')
     expect(empty.get('header a').text()).toBe('EMPTY space')
