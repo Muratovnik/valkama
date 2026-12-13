@@ -100,6 +100,29 @@ def record(
     return True
 
 
+def _agent_transcript(event: HookEvent) -> str:
+    """Some hooks report the calling thread's journal in the common field.
+
+    A stop can name the child explicitly and carry the immediate parent's journal
+    in the other field. Only use the common field for a matching child filename.
+    The transcript reader still verifies ownership from the file before reading.
+    """
+
+    if event.agent_transcript_path:
+        return event.agent_transcript_path
+    if not event.transcript_path or not event.agent_id:
+        return ""
+    # Keep driver imports off the ordinary hook path.
+    from ..executions import drivers
+
+    driver = drivers.driver_for(event.client)
+    if driver.transcript_filename(
+        event.transcript_path, session_id=event.session_id, agent_id=event.agent_id
+    ):
+        return event.transcript_path
+    return ""
+
+
 def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
     """Advance the session rows the event belongs to, and apply its transition if current.
 
@@ -110,13 +133,17 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
     """
 
     top = event.session_id
+    # Subagents share the root's id. Only its heartbeat moves on a child's event.
+    child_event = event.kind not in _SESSION_KINDS and (
+        event.agent_id is not None or event.kind in _SUBAGENT_KINDS
+    )
     current = sessions.touch(
         conn,
         top,
         client=event.client,
         at=event.occurred_at,
-        cwd=event.cwd or "",
-        transcript_path=event.transcript_path or "",
+        cwd="" if child_event else event.cwd or "",
+        transcript_path="" if child_event else event.transcript_path or "",
     )
     if event.kind == "session_start" and event.opened_in is not None:
         sessions.record_place(
@@ -144,7 +171,7 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
         )
         return
     target = top
-    if event.agent_id and event.kind not in _SESSION_KINDS:
+    if child_event and event.agent_id:
         target = sessions.subagent_session_id(top, event.agent_id)
         current = sessions.touch(
             conn,
@@ -152,7 +179,7 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
             client=event.client,
             at=event.occurred_at,
             cwd=event.cwd or "",
-            transcript_path=event.agent_transcript_path or "",
+            transcript_path=_agent_transcript(event),
             parent_session_id=top,
             agent_id=event.agent_id,
         )

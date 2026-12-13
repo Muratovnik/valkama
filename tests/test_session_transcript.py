@@ -12,6 +12,7 @@ from unittest import mock
 from urllib.parse import urlencode
 
 from server import http_security, http_surface, session_transcript, sessions, store
+from server.hooks import ingest, normalize
 from server.transcript_window import MAX_ANCESTORS, WINDOW
 
 SID = "765f4445-3eee-4733-8d57-e43724050ba3"
@@ -467,8 +468,16 @@ class TranscriptTests(unittest.TestCase):
         parent = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
         parent.write_bytes(encoded({"type": "session_meta", "payload": {"id": OTHER}}))
         self.add(OTHER, "codex", parent)
-        self.child_row(child, session=OTHER, client="codex")
         path = self.root / f"rollout-2026-11-01T10-10-10-{child}.jsonl"
+        started = normalize.lifecycle_event(
+            "codex",
+            "subagent-start",
+            {"session_id": OTHER, "agent_id": child, "transcript_path": str(path)},
+            event_uid="00000000-0000-4000-8000-000000000033",
+            occurred_at="2026-11-01T10:10:11.000Z",
+        )
+        assert started is not None
+        self.assertTrue(ingest.record(self.conn, started, delivery="direct"))
         header = {
             "type": "session_meta",
             "payload": {
