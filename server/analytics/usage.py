@@ -68,6 +68,7 @@ row already holds whole.
 from __future__ import annotations
 
 import bisect
+import contextlib
 import datetime as dt
 import json
 import operator
@@ -217,6 +218,19 @@ class UsageQuery:
     #: source groups, including the comparison and any work unplaced by account.
     listing: bool = False
     environment_by_client: bool = False
+
+    @property
+    def context_index(self) -> int | None:
+        """Where the group's key holds a source of context, if it does."""
+        return next((i for i, name in enumerate(self.group_by) if name in CONTEXT_DIMENSIONS), None)
+
+    def snapshot(self, conn: sqlite3.Connection) -> contextlib.AbstractContextManager[None]:
+        """Only context reads fetch the selected stretches' details in later batches."""
+        return (
+            item_usage.read_snapshot(conn)
+            if self.context_index is not None
+            else contextlib.nullcontext()
+        )
 
 
 def _dimensions(names: Iterable[str], parameter: str) -> list[str]:
@@ -571,6 +585,13 @@ def _source_edge(
             prior = _spent(prefix, budget[index], 0, whole[index])
             figures.append(budget[index] - prior)
             whole[index], budget[index] = prefix, prior
+        # An estimate is a subset of this source's tokens. Its progress follows
+        # those tokens, excluding reasoning already counted in output.
+        estimated = part.figures[context_parts.ESTIMATED]
+        if estimated:
+            figures[context_parts.ESTIMATED] = _spent(
+                estimated, context_parts.priced(figures), 0, context_parts.priced(part.figures)
+            )
         shares.append(figures)
     shares.reverse()
     return shares
@@ -1221,7 +1242,7 @@ def _unplaced_seats(admitted: frozenset[Value] | None) -> frozenset[Value]:
 def read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     """What agent work spent in the period, in total, by group and by step, in one pass."""
 
-    with _ONE_AT_A_TIME, item_usage.read_snapshot(conn):
+    with _ONE_AT_A_TIME, request.snapshot(conn):
         return _read(conn, request)
 
 
@@ -1397,11 +1418,7 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
         else None
     )
     combinations: dict[tuple[Value, ...], set[frozenset[str]]] = {}
-    # Where the group's key holds what the context held, and the parts that say it.
-    split = next(
-        (index for index, name in enumerate(request.group_by) if name in CONTEXT_DIMENSIONS),
-        None,
-    )
+    split = request.context_index
     admitted = _admitted_stretches(rows, filters, seat_admits, loose_seats)
     shares = _ListingShares()
     main, earlier = _Window(), _Window()
@@ -1507,7 +1524,7 @@ def tallies(
     held, in each skill's window, before anything names it: the figures `read` publishes, for a
     read that writes them its own way (`context`)."""
 
-    with _ONE_AT_A_TIME, item_usage.read_snapshot(conn):
+    with _ONE_AT_A_TIME, request.snapshot(conn):
         found = _collect(conn, request)
     for skill, tally in found.listing.items():
         found.main.groups[(LISTED + (skill or ""),)] = tally
@@ -1604,7 +1621,7 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     }
     # Only a read by the context carries the windows: an answer by any other dimension keeps
     # the keys it had before them, for a reader whose schema admits no other.
-    if any(dimension in CONTEXT_DIMENSIONS for dimension in request.group_by):
+    if request.context_index is not None:
         answer["skill_windows"] = skill_windows.lines(main.skills)
         if answer["comparison"] is not None:
             answer["comparison"]["skill_windows"] = skill_windows.lines(earlier.skills)

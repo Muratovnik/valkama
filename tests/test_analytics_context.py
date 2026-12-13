@@ -181,6 +181,33 @@ class ContextCase(UsageStore):
 
 
 class SourceRoundingTests(UsageStore):
+    def test_estimates_follow_the_tokens_of_their_source_at_each_boundary(self) -> None:
+        self.session("estimates")
+        segment = self.segment("estimates", 0, 4, tokens=(3, 0, 0, None, 0, 0))
+        for name in ("A", "B", "C"):
+            self.part(
+                segment,
+                "tool",
+                name,
+                "result",
+                tokens=(1, 0, 0, 0, 0, 0),
+                estimated=int(name == "B"),
+            )
+        counted = 0
+        for start, end in ((0, 3), (3, 4)):
+            part = self.read(
+                **{"from": stamp(start), "to": stamp(end), "group_by": "context_source"}
+            )
+            for row in part["rows"]:
+                own = (
+                    row["tokens"]["input"]
+                    if row["group"]["context_source"]["subject"] == "B"
+                    else 0
+                )
+                self.assertEqual(own, row["estimated_tokens"])
+                counted += row["estimated_tokens"]
+        self.assertEqual(1, counted)
+
     def test_changing_the_step_keeps_the_skill_shares_of_the_selected_stretch(self) -> None:
         self.session("listing")
         # The first hour belongs to the comparison. Two tokens are in the selected
