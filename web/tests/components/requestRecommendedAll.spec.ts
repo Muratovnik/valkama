@@ -19,6 +19,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { checkedLabels } from '../support/radioAnswers.ts'
+import { reviewRecommendations } from '../support/reviewRecommendations.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
@@ -121,22 +122,21 @@ afterEach(() => {
 
 describe('accepting what is recommended in all the blocks', () => {
   it('is not offered where the list is not told to offer it', () => {
-    expect(list(false).text()).not.toContain('Review recommendations')
+    expect(list(false).find('.request-toolbar [aria-haspopup="menu"]').exists()).toBe(false)
   })
 
   it('lists what would go and how many are left out, choosing and sending nothing', async () => {
     const wrapper = list()
-    const toggle = button(wrapper, 'Review recommendations')
-    expect(toggle.attributes('aria-expanded')).toBe('false')
-    await press(wrapper, 'Review recommendations')
-    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.text()).not.toContain('Review recommendations')
+    await reviewRecommendations(wrapper)
+    expect(wrapper.get('.request-recommended-list').attributes('role')).toBe('region')
     const items = wrapper.findAll('.request-recommended-item').map((item) => item.text())
     expect(items).toEqual([
       'TASK-7 · First questionRoute: Merge',
       'TASK-7 · Second questionRoute: Merge',
     ])
     expect(wrapper.get('.request-recommended-left').text()).toBe(
-      'Not in the list: 1, with no recommendation that answers them.',
+      'No matching recommendation for 1 more.',
     )
     expect(button(wrapper, 'Accept 2').exists()).toBe(true)
     expect((wrapper.props() as { drafts: unknown }).drafts).toEqual({})
@@ -150,7 +150,7 @@ describe('accepting what is recommended in all the blocks', () => {
       return answered(entry)
     })
     const wrapper = list()
-    await press(wrapper, 'Review recommendations')
+    await reviewRecommendations(wrapper)
     const accept = button(wrapper, 'Accept 2')
     ;(accept.element as HTMLElement).focus()
     await press(wrapper, 'Accept 2')
@@ -180,7 +180,7 @@ describe('accepting what is recommended in all the blocks', () => {
   it('says all went when they did', async () => {
     vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
     const wrapper = list()
-    await press(wrapper, 'Review recommendations')
+    await reviewRecommendations(wrapper)
     await press(wrapper, 'Accept 2')
     expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 2 of 2.')
   })
@@ -188,7 +188,7 @@ describe('accepting what is recommended in all the blocks', () => {
   it('takes no second press while its writes are out', async () => {
     vi.mocked(answerInputRequest).mockReturnValue(new Promise(() => {}))
     const wrapper = list()
-    await press(wrapper, 'Review recommendations')
+    await reviewRecommendations(wrapper)
     const accept = button(wrapper, 'Accept 2')
     ;(accept.element as HTMLElement).focus()
     await press(wrapper, 'Accept 2')
@@ -198,5 +198,27 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(wrapper.findAll('.request-recommended-item')).toHaveLength(2)
     await press(wrapper, 'Accept 2')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('requires a new review if a poll adds an answer, and keeps an unchanged preview', async () => {
+    const wrapper = list()
+    await reviewRecommendations(wrapper)
+    await wrapper.setProps({ entries: structuredClone([first, second, third]) })
+    expect(button(wrapper, 'Accept 2').exists()).toBe(true)
+    const added = structuredClone(second)
+    added.request.title = 'New arrival'
+    added.request.request_id = '77777777-7777-4777-8777-777777777777'
+    const entries = [first, second, third, added]
+    await wrapper.setProps({
+      entries,
+      waiting: new Set(entries.map((entry) => requestIdentity(entry))),
+    })
+    expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
+    expect(wrapper.get('.request-recommended-result').text()).toContain('Review them again')
+    await reviewRecommendations(wrapper)
+    expect(button(wrapper, 'Accept 3').exists()).toBe(true)
+    await wrapper.get('button[aria-label="Close preview"]').trigger('click')
+    expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
+    expect(answerInputRequest).not.toHaveBeenCalled()
   })
 })

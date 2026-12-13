@@ -8,6 +8,10 @@
 export const questionKindMessages = {
   en: {
     kinds: {
+      view: 'Question view',
+      total: 'In the whole queue: {count}',
+      listView: 'List',
+      singleView: 'One at a time',
       sequence: 'One question at a time',
       reviewSpaces: 'Spaces with findings to review ({count})',
       choose: 'Choose an answer',
@@ -127,6 +131,10 @@ export const questionKindMessages = {
   },
   ru: {
     kinds: {
+      view: 'Вид очереди',
+      total: 'Всего в очереди · {count}',
+      listView: 'Список',
+      singleView: 'По одному',
       sequence: 'По одному вопросу',
       reviewSpaces: 'Пространства с находками для разбора ({count})',
       choose: 'Выбрать ответ',

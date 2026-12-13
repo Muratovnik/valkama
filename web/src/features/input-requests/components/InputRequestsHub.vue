@@ -30,7 +30,7 @@ import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
-import ToggleChip from '@/shared/ui/ToggleChip.vue'
+import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
 const props = defineProps<{
   open: boolean
@@ -50,6 +50,11 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const RequestList = requestListView.component
 const sequence = ref(false)
+const view = computed(() => (sequence.value ? 'single' : 'list'))
+const modes = computed(() => [
+  { value: 'list', label: t('requests.kinds.listView') },
+  { value: 'single', label: t('requests.kinds.singleView') },
+])
 const kindTab = ref('all')
 const pinnedRequest = ref('')
 const drafts = ref<Record<string, RequestDraft>>({})
@@ -155,13 +160,15 @@ watch(
       @select="emit('select', $event)"
       @open="emit('open', $event)"
     >
-      <template #mode>
-        <ToggleChip
-          v-if="waiting.size > 1 || sequence"
-          :pressed="sequence"
-          @toggle="sequence = !sequence"
-          >{{ t('requests.kinds.sequence') }}</ToggleChip
-        >
+      <template #mode="{ multiple }">
+        <SegmentedControl
+          v-if="multiple || sequence"
+          size="compact"
+          :label="t('requests.kinds.view')"
+          :model-value="view"
+          :options="modes"
+          @update:model-value="sequence = $event === 'single'"
+        />
       </template>
     </RequestList>
     <slot name="results" />

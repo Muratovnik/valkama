@@ -87,6 +87,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -164,21 +165,6 @@ const kinds = useKindTabs(
   () => props.waiting,
   kindTab,
 )
-// The header states the position in a list. Announce changes to its size without
-// repeating that number visually. A lower bound must stay visible even there.
-const announcedOnly = computed(
-  () => waiting.value > 1 && !incomplete.value && !props.failed && !firstHeld.value,
-)
-const statusText = computed(() => {
-  if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
-  if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
-  if (waiting.value) {
-    if (incomplete.value) return t('requests.countIncomplete', { count: waiting.value })
-    if (kinds.offered.value || props.sequence) return ''
-    return t('requests.count', { count: waiting.value })
-  }
-  return all.value.length ? t('requests.noneWaiting') : ''
-})
 /** The panel is named by its tab only while tabs stand over it. */
 const panelTabs = computed(() => (kinds.offered.value ? tabIds : null))
 const inTab = (entry: InputRequestEntry) => kinds.shows(recordOf(entry).kind)
@@ -286,6 +272,23 @@ const waitingRecords = computed(() =>
     .map((entry) => recordOf(entry)),
 )
 const recordDraft = (record: QuestionRecord) => draftFor(record.entry)
+const multiple = computed(() => waitingRecords.value.length > 1)
+// In a tab with one waiting question there are no navigation controls. Keep the
+// total across tabs by Refresh, distinct from the number on the selected tab.
+const announcedOnly = computed(
+  () => multiple.value && !incomplete.value && !props.failed && !firstHeld.value,
+)
+const statusText = computed(() => {
+  if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
+  if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
+  if (!waiting.value) return all.value.length ? t('requests.noneWaiting') : ''
+  const count = waiting.value
+  if (incomplete.value) return t('requests.countIncomplete', { count })
+  if (props.sequence) return ''
+  if (kinds.offered.value) return multiple.value ? '' : t('requests.kinds.total', { count })
+  return t('requests.count', { count })
+})
+const review = ref<InstanceType<typeof RequestRecommendedAll> | null>(null)
 /**
  * One block accepted as filled: the form holds what goes, so a write that fails keeps it, and
  * the block's own record writes it.
@@ -362,9 +365,12 @@ defineExpose({ holdsFocus, holdsReader })
       >
         {{ statusText }}
       </p>
-      <slot name="mode" />
+      <slot
+        name="mode"
+        :multiple="multiple"
+      />
       <div
-        v-if="sequence && queue.length"
+        v-if="sequence && queue.length > 1"
         class="sequence-nav"
         role="group"
         :aria-label="t('requests.kinds.sequence')"
@@ -385,16 +391,22 @@ defineExpose({ holdsFocus, holdsReader })
       </div>
       <!-- Not disabled while a read runs: the focused button would drop focus to
            the page, and a second press while one is running starts nothing. -->
-      <VButton
-        v-tooltip.name="t('requests.refresh')"
-        class="request-refresh"
-        variant="ghost"
-        :aria-label="t('requests.refresh')"
-        icon
-        @click="askRefresh"
-      >
-        <VIcon name="refresh" />
-      </VButton>
+      <div class="request-actions">
+        <VButton
+          v-tooltip.name="t('requests.refresh')"
+          variant="ghost"
+          :aria-label="t('requests.refresh')"
+          icon
+          @click="askRefresh"
+        >
+          <VIcon name="refresh" />
+        </VButton>
+        <VMenu
+          v-if="review?.entries.length"
+          :label="t('requests.record.menu')"
+          :entries="review.entries"
+        />
+      </div>
     </div>
     <!-- What the first read found is held back while its wait is shown. -->
     <template v-if="!firstHeld">
@@ -440,6 +452,8 @@ defineExpose({ holdsFocus, holdsReader })
         </VDisclosure>
         <RequestRecommendedAll
           v-if="recommendAll && !sequence"
+          ref="review"
+          :scope="kinds.tab.value"
           :draft-of="recordDraft"
           :records="waitingRecords"
           :send="sendFilled"
@@ -532,7 +546,10 @@ defineExpose({ holdsFocus, holdsReader })
   align-items: center;
 }
 
-.request-refresh {
+.request-actions {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
   margin-inline-start: auto;
 }
 

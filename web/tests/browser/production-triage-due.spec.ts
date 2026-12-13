@@ -108,7 +108,22 @@ for (const { width, locale, under } of CASES) {
     const lines = dialog.locator('[data-triage-due]')
     await expect(lines.first()).toBeHidden()
     const toggle = dialog.locator('.due-fold .disclosure-toggle')
+    await expect(dialog).toHaveCSS('transform', 'none')
     const folded = await box(toggle)
+    const toolbar = await box(dialog.locator('.request-toolbar'))
+    const filters = await box(dialog.getByRole('tablist'))
+    const question = await box(dialog.locator('[data-request-waiting]').first())
+    const gaps = [
+      filters.y - toolbar.y - toolbar.height,
+      folded.y - filters.y - filters.height,
+      question.y - folded.y - folded.height,
+    ]
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThanOrEqual(8)
+      expect(gap).toBeLessThanOrEqual(20)
+    }
+    expect(Math.max(...gaps) - Math.min(...gaps), `gaps: ${gaps.join(', ')}`).toBeLessThanOrEqual(4)
+    await dialog.screenshot({ path: testInfo.outputPath(`triage-folded-${width}-${locale}.png`) })
     await toggle.hover()
     const hovered = await box(toggle)
     await toggle.click()

@@ -27,6 +27,7 @@ import { firstAnswer, requestEntry, requestList } from '../support/inputRequests
 import { present } from '../support/present.ts'
 import { checkedLabels } from '../support/radioAnswers.ts'
 import { residentView } from '../support/residentView.ts'
+import { reviewRecommendations } from '../support/reviewRecommendations.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
@@ -139,7 +140,7 @@ describe('answering while the list is read again', () => {
       .mockReturnValueOnce(present(writes[1], 'second write').promise)
     const wrapper = hub()
     await flushPromises()
-    await press(wrapper, 'Review recommendations')
+    await reviewRecommendations(wrapper)
     await press(wrapper, 'Accept 2')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
 

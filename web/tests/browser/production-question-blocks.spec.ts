@@ -12,6 +12,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { present } from '../support/present.ts'
 import { mixedField } from './questionBackend.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
@@ -24,9 +25,15 @@ const readAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new E
 
 const WORDS = {
   en: {
+    view: 'Question view',
+    list: 'List',
+    single: 'One at a time',
+    menu: 'Question actions',
+    reviewTitle: 'Proposed answers',
+    closeReview: 'Close preview',
     acceptAll: 'Review recommendations',
     acceptN: (n: number) => `Accept ${n}`,
-    left: 'Not in the list: 1, with no recommendation that answers them.',
+    left: 'No matching recommendation for 1 more.',
     sentPart: 'Sent: 2 of 3. Not sent: 1; the reason is in each question.',
     conflict: 'This request changed or closed. Check its status; your draft is kept.',
     answered: 'You answered',
@@ -34,9 +41,15 @@ const WORDS = {
     count: (n: number) => `Waiting for an answer: ${n}`,
   },
   ru: {
+    view: 'Вид очереди',
+    list: 'Список',
+    single: 'По одному',
+    menu: 'Действия с вопросами',
+    reviewTitle: 'Ответы к отправке',
+    closeReview: 'Закрыть просмотр',
     acceptAll: 'Посмотреть рекомендации',
     acceptN: (n: number) => `Принять ${n}`,
-    left: 'Не вошли: 1 — нет рекомендации, которая на них отвечает.',
+    left: 'Без подходящей рекомендации — 1.',
     sentPart: 'Отправлено: 2 из 3. Не ушло: 1; причина — в каждом вопросе.',
     conflict: 'Запрос изменён или закрыт. Проверьте его статус; черновик сохранён.',
     answered: 'Вы ответили',
@@ -50,6 +63,7 @@ const CASES = [
   { width: 620, locale: 'en' },
   { width: 390, locale: 'en' },
   { width: 390, locale: 'ru' },
+  { width: 320, locale: 'ru' },
 ] as const
 
 /** A block of one choice whose recommendation answers it, on a task of its own title. */
@@ -85,14 +99,44 @@ for (const { width, locale } of CASES) {
 
   test(`at ${width}px in ${locale} «Review recommendations» lists what would go and sends only on «Accept N»; what did not go stays filled with its reason`, async ({
     page,
-  }) => {
+  }, testInfo) => {
     const { dialog, record, requests, ids } = await openBlocks(page, locale, width)
-    const offer = dialog.getByRole('button', { name: words.acceptAll, exact: true })
-    await expect(offer).toHaveAttribute('aria-expanded', 'false')
-
+    const mode = dialog.getByRole('radiogroup', { name: words.view })
+    const all = mode.getByRole('radio', { name: words.list, exact: true })
+    const single = mode.getByRole('radio', { name: words.single, exact: true })
+    await expect(all).toBeChecked()
+    const menu = dialog.getByRole('button', { name: words.menu, exact: true })
+    await expect(menu).toHaveAttribute('aria-haspopup', 'menu')
+    await expect(dialog.getByText(words.acceptAll, { exact: true })).toHaveCount(0)
+    await expect(dialog.locator('.request-card').first()).toBeInViewport()
+    await expect(dialog).toHaveCSS('transform', 'none')
+    const bar = present(await mode.boundingBox(), 'view selector')
+    const buttons = present(await menu.boundingBox(), 'question menu')
+    expect(Math.abs(bar.y + bar.height / 2 - buttons.y - buttons.height / 2)).toBeLessThanOrEqual(1)
+    expect(buttons.x + buttons.width).toBeLessThanOrEqual(width)
+    await dialog.screenshot({ path: testInfo.outputPath(`questions-list-${width}-${locale}.png`) })
+    await all.press('ArrowRight')
+    await expect(single).toBeChecked()
+    await expect(menu).toHaveCount(0)
+    await expect(dialog.locator('.request-card')).toHaveCount(1)
+    await single.press('ArrowLeft')
+    await expect(all).toBeChecked()
+    await expect(dialog.locator('.request-card')).toHaveCount(4)
+    const offer = page.getByRole('menuitem', { name: words.acceptAll, exact: true })
+    const list = dialog.getByRole('region', { name: words.reviewTitle })
+    await menu.press('Enter')
+    await expect(offer).toBeVisible()
+    await offer.press('Enter')
+    await expect(list.getByRole('heading', { name: words.reviewTitle })).toBeFocused()
+    await list.getByRole('button', { name: words.closeReview }).click()
+    await expect(list).toHaveCount(0)
+    await expect(menu).toBeFocused()
+    await menu.click()
     await offer.click()
-    await expect(offer).toHaveAttribute('aria-expanded', 'true')
-    const list = dialog.locator(`[id="${await offer.getAttribute('aria-controls')}"]`)
+    await expect(list).toBeVisible()
+    await dialog.screenshot({
+      path: testInfo.outputPath(`questions-preview-${width}-${locale}.png`),
+    })
     const lines = list.getByRole('listitem')
     await expect(lines).toHaveCount(3)
     // Newest first, as the blocks stand.

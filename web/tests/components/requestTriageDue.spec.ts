@@ -120,7 +120,7 @@ describe('the line «time to triage»', () => {
     await flushPromises()
     // The question the read holds is drawn, so the line's absence is not an empty window's.
     expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(1)
-    expect(wrapper.text()).not.toContain('One question at a time')
+    expect(wrapper.find('[role="radiogroup"][aria-label="Question view"]').exists()).toBe(false)
     expect(wrapper.find('.request-recommended').exists()).toBe(false)
     expect(lines(wrapper)).toEqual([])
   })
@@ -135,10 +135,14 @@ describe('the line «time to triage»', () => {
         `tab ${name}`,
       )
     expect(lines(wrapper).map(([key]) => key)).toEqual(['MAIN'])
+    const mode = '[role="radiogroup"][aria-label="Question view"]'
+    expect(wrapper.get(mode).get('[aria-checked="true"]').text()).toBe('List')
     await tab('Choice').trigger('click')
     expect(lines(wrapper)).toEqual([])
+    expect(wrapper.find(mode).exists()).toBe(false)
     await tab('Triage').trigger('click')
     expect(lines(wrapper).map(([key]) => key)).toEqual(['MAIN'])
+    expect(wrapper.find(mode).exists()).toBe(false)
   })
 
   it('restores the kind, question and draft after opening findings and returning', async () => {
@@ -163,7 +167,10 @@ describe('the line «time to triage»', () => {
       )
     expect(wrapper.text()).not.toContain('Waiting for an answer: 3')
     await triageTab().trigger('click')
-    await control('One question at a time').trigger('click')
+    await control('One at a time').trigger('click')
+    expect(
+      wrapper.get('[role="radiogroup"][aria-label="Question view"] [aria-checked="true"]').text(),
+    ).toBe('One at a time')
     const navigation = () => wrapper.get('[role="group"][aria-label="One question at a time"]')
     const activeId = () => wrapper.get('[data-visible-request]').attributes('data-visible-request')
     const firstId = activeId()

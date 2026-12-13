@@ -13,7 +13,7 @@
  * went. While they are out the list stays as it was sent: filled, those questions recommend
  * nothing more, and a list read again from them emptied under the press that sent it.
  */
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
@@ -26,32 +26,51 @@ import type {
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
+import { grantFocus } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   records: readonly QuestionRecord[]
+  scope: string
   /** What each question's form holds now. */
   draftOf: (record: QuestionRecord) => RequestDraft
   /** Fills one question as given and writes it through its record. */
   send: (answer: RecommendedAnswer) => Promise<Outcome>
 }>()
 const { t, te } = useI18n()
-const listId = useId()
-const open = ref(false)
+const titleId = useId()
+const title = ref<HTMLElement | null>(null)
+const reviewed = ref<string | null>(null)
+const changed = ref(false)
+let trigger: HTMLElement | null = null
 /** What Accept N sent, held while its writes are out. */
 const sending = ref<readonly RecommendedAnswer[] | null>(null)
 const result = ref<{ sent: number; total: number } | null>(null)
 const resultLine = ref<HTMLElement | null>(null)
 const split = computed(() => recommendedAnswers(props.records, props.draftOf))
 const listed = computed(() => sending.value ?? split.value.ready)
-const shown = computed(
-  () =>
-    (props.records.length > 1 && listed.value.length > 0) || open.value || result.value !== null,
+const available = computed(() => props.records.length > 1 && listed.value.length > 0)
+const entries = computed<MenuEntry[]>(() =>
+  available.value
+    ? [
+        {
+          kind: 'action',
+          key: 'recommendations',
+          label: t('requests.record.acceptAll'),
+          disabled: Boolean(sending.value),
+          opens: true,
+          select: review,
+        },
+      ]
+    : [],
 )
-const controls = computed(() => (open.value ? listId : undefined))
 const busyMark = computed(() => (sending.value ? true : undefined))
 const resultText = computed(() => {
+  if (changed.value) return t('requests.record.changed')
   if (!result.value) return ''
   const { sent, total } = result.value
   return sent === total
@@ -64,56 +83,108 @@ const nameOf = ({ record }: RecommendedAnswer) =>
 const chosen = ({ draft, record }: RecommendedAnswer) =>
   unsentChoices(record.entry.request, draft, t, te)
 
-function toggle() {
+// A poll may replace the records while the preview is open. An unchanged read
+// keeps it, but a new question, a revised request or a different draft needs
+// a fresh review. Never expand the set behind an existing confirmation.
+const contents = computed(() =>
+  JSON.stringify(
+    split.value.ready.map(({ record, draft }) => [
+      requestIdentity(record.entry),
+      record.entry.request.revision,
+      draft,
+    ]),
+  ),
+)
+watch(
+  () => props.scope,
+  () => {
+    if (sending.value) return
+    reviewed.value = null
+    result.value = null
+    changed.value = false
+  },
+)
+watch(
+  () =>
+    reviewed.value === null || sending.value ? null : ([available.value, contents.value] as const),
+  (current) => {
+    if (current === null || (current[0] && current[1] === reviewed.value)) return
+    reviewed.value = null
+    changed.value = available.value
+  },
+)
+async function review() {
+  if (!available.value || sending.value) return
+  trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  result.value = null
+  changed.value = false
+  reviewed.value = contents.value
+  await nextTick()
+  moveFocus(title.value)
+}
+function close() {
   if (sending.value) return
-  open.value = !open.value
-  if (open.value) result.value = null
+  reviewed.value = null
+  moveFocus(trigger)
 }
 async function accept() {
   const { ready } = split.value
-  if (sending.value || !ready.length) return
+  if (sending.value || !available.value || reviewed.value !== contents.value) return
+  const focus = grantFocus()
   sending.value = ready
   const outcomes = await Promise.all(ready.map((answer) => props.send(answer)))
+  reviewed.value = null
   sending.value = null
-  open.value = false
   result.value = {
     sent: outcomes.filter((outcome) => outcome === 'sent').length,
     total: ready.length,
   }
   await nextTick()
-  moveFocus(resultLine.value)
+  focus.take(() => moveFocus(resultLine.value))
 }
+defineExpose({ entries })
 </script>
 
 <template>
   <div
-    v-if="shown"
+    v-if="reviewed !== null || changed || result"
     class="request-recommended"
   >
-    <div class="request-recommended-line">
-      <VButton
-        size="compact"
-        :aria-controls="controls"
-        :aria-disabled="busyMark"
-        :aria-expanded="open"
-        @click="toggle"
-        >{{ t('requests.record.acceptAll') }}</VButton
-      >
-      <p
-        v-if="result"
-        ref="resultLine"
-        class="request-recommended-result focus-landing"
-        role="status"
-        tabindex="-1"
-      >
-        {{ resultText }}
-      </p>
-    </div>
-    <div
-      v-if="open"
-      :id="listId"
-      class="request-recommended-list"
+    <p
+      v-if="result || changed"
+      ref="resultLine"
+      class="request-recommended-result focus-landing"
+      role="status"
+      tabindex="-1"
     >
+      {{ resultText }}
+    </p>
+    <div
+      v-if="reviewed !== null"
+      role="region"
+      class="request-recommended-list"
+      :aria-labelledby="titleId"
+    >
+      <div class="request-recommended-line">
+        <h3
+          :id="titleId"
+          ref="title"
+          class="request-recommended-title focus-landing"
+          tabindex="-1"
+        >
+          {{ t('requests.record.reviewTitle') }}
+        </h3>
+        <VButton
+          v-tooltip.name="t('requests.record.closeReview')"
+          variant="ghost"
+          size="compact"
+          :aria-label="t('requests.record.closeReview')"
+          :disabled="Boolean(sending)"
+          icon
+          @click="close"
+          ><VIcon name="close"
+        /></VButton>
+      </div>
       <ul class="request-recommended-items">
         <li
           v-for="answer in listed"
@@ -137,6 +208,7 @@ async function accept() {
       </p>
       <VButton
         v-if="listed.length"
+        class="request-recommended-confirm"
         variant="primary"
         :aria-disabled="busyMark"
         @click="accept"
@@ -154,11 +226,17 @@ async function accept() {
 }
 
 .request-recommended-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  justify-self: stretch;
   align-items: center;
   min-width: 0;
+}
+
+.request-recommended-title {
+  margin: 0;
+  font: var(--font-strong);
 }
 
 .request-recommended-result,
@@ -169,14 +247,10 @@ async function accept() {
   font: var(--font-note);
 }
 
-.request-recommended-result {
-  flex: 1 1 auto;
-}
-
 .request-recommended-list {
   display: grid;
-  gap: var(--space-2);
-  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
   min-width: 0;
   padding: var(--space-3);
   background: var(--color-surface-sheet);
@@ -185,7 +259,7 @@ async function accept() {
 
 .request-recommended-items {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
   padding: 0;
   margin: 0;
@@ -196,6 +270,10 @@ async function accept() {
   display: grid;
   gap: var(--space-half);
   min-width: 0;
+}
+
+.request-recommended-confirm {
+  justify-self: end;
 }
 
 .request-recommended-name {

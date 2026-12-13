@@ -195,7 +195,7 @@ function walk(event: KeyboardEvent) {
 
 <template>
   <div
-    v-if="blocks.length"
+    v-if="blocks.length > 1"
     class="request-navigator"
     role="group"
     :aria-label="t('requests.hub.nav')"

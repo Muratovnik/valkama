@@ -88,6 +88,9 @@ for (const locale of ['en', 'ru'] as const) {
   }) => {
     const strip = await openQueue(page, locale, true)
     const tabs = strip.getByRole('tab')
+    const dialog = page.getByRole('dialog')
+    const mode = dialog.locator('.request-toolbar').getByRole('radiogroup')
+    await expect(mode).toBeVisible()
     const frame = page.locator('[data-choice-strip-frame]')
     const before = frame.getByRole('button', { name: NAMES[locale].before, exact: true })
     const after = frame.getByRole('button', { name: NAMES[locale].after, exact: true })
@@ -96,6 +99,15 @@ for (const locale of ['en', 'ru'] as const) {
     await scrollToEnd(after, strip, 'after', 7)
     await tabs.last().click()
     await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+    await expect(dialog.locator('.request-card')).toHaveCount(1)
+    await expect(dialog.locator('.request-navigator')).toHaveCount(0)
+    await expect(mode).toHaveCount(0)
+    const total = dialog.locator('.request-status')
+    await expect(total).toHaveText(
+      locale === 'ru' ? 'Всего в очереди · 6' : 'In the whole queue: 6',
+    )
+    await expect(total).toHaveCSS('clip-path', 'none')
+    await expect(dialog.locator('.request-toolbar [aria-haspopup="menu"]')).toHaveCount(0)
     await scrollToEnd(before, strip, 'before', 7)
     await page.setViewportSize({ width: 1280, height: 900 })
     await expect

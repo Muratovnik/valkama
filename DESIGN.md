@@ -3504,11 +3504,12 @@ would move from under them. In ordinary choice forms selecting an option
 changes the draft. Send submits it. Accepting a recommendation is an explicit
 choice in one review block or across outstanding choice blocks. It fills
 only what the person has not chosen and sends nothing by itself. Across blocks, «Needs my answer»
-offers «Review recommendations» when several blocks of a choice wait in the tab shown, the
-one press that chooses for the person in several blocks, and still only on that press: it opens
+offers «Review recommendations» in the question actions menu when several questions wait in
+the current tab and a recommendation can answer at least one of them. The menu entry opens
 in place the list of what would go, a line per block with its task's number, its title and what
 would be chosen in it, says how many blocks it leaves out because their recommendation does not
-answer them, and sends only on «Accept N» at the list's foot. Each block is filled and written
+answer them, and sends only on «Accept N» at the list's foot. If the proposed answers change
+before confirmation, the reader must review them again. Each block is filled and written
 by its own question, one write each, so a block refused does not hold the others back: one that
 went folds, and one that did not keeps what was filled, with the reason in its foot, and the
 line beside the press says how many went of how many. A read of the list that crosses an answer
@@ -3621,7 +3622,8 @@ The heading gives the total once. Each specific tab names its count. A single ki
 no tabs. A tab shows only its kind's questions, the answered ones
 put aside among them, and «Question N of M» counts what it shows. When the kind shown empties, as
 its last question is answered elsewhere, the tab goes and the list falls back to All.
-Offer sequence mode in the queue toolbar for several waiting questions.
+Offer list and single-question views together in the queue toolbar for several questions
+waiting in the displayed tab. A single question has no position counter or step controls.
 Keep the exit available while the sequence is active, even for the final question.
 All and the triage tab hold the reminders in one initially folded group. Opening it shows
 the line «time to triage» for each space whose stack of
