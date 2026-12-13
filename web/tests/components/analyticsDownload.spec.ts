@@ -175,7 +175,7 @@ describe('the breakdown as a file', () => {
       {
         at: new Date(2026, 9, 21, 10),
         group: { work_item: task(17, 'October task'), project: value('fresh-project') },
-        spend: { seconds: 10800, tokens: 900 },
+        spend: { seconds: 10_800, tokens: 900 },
       },
     ]
     let refuseSplit = false
