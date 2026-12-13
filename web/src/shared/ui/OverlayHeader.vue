@@ -243,8 +243,8 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
     }
   }
 
-  /* A reader can add commands while open. Reserve a readable start of the title,
-     then wrap the group as a unit. The way out never leaves the first line. */
+  /* The title, session and commands can all change while a reader is open.
+     Use their natural widths to wrap the group before either line is cut. */
   .overlay-header.has-actions:has([data-header-inline]) {
     column-gap: var(--space-2);
 
@@ -252,19 +252,14 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
       display: flex;
       flex: 1 1 auto;
       flex-wrap: wrap;
-      gap: var(--space-6) var(--space-2);
+      gap: var(--space-6) var(--space-1);
       align-items: flex-start;
       min-width: 0;
-    }
-
-    .overlay-header-title {
-      flex-basis: calc(8 * var(--font-size-module));
     }
 
     .overlay-header-actions {
       flex-wrap: wrap;
       max-width: 100%;
-      margin-inline-start: auto;
     }
 
     .overlay-header-close {

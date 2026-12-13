@@ -127,7 +127,7 @@ test('a reader keeps its title and session visible when the command row wraps', 
   const close = head.locator('.overlay-header-close')
   const box = await settledBox(context)
   expect(await edge(copy, 'top')).toBeGreaterThan(box.y + box.height)
-  for (const width of [320, 390, 720, 1280]) {
+  for (const width of [320, 370, 380, 389, 390, 720, 1280]) {
     await page.setViewportSize({ width, height: 840 })
     for (const line of [title, context, head])
       expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
