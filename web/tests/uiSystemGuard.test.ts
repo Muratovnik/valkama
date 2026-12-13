@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { test } from 'vitest'
 
-import { scanUiTree } from '../scripts/check-ui-system.mjs'
 import { scanBorderBudget, scanControlSizes, scanHiddenRules } from '../scripts/ui-system/lines.mjs'
 import { SEMANTIC_TONES } from '../scripts/ui-system/semantic-colors.mjs'
 import { scanMeaningFills } from '../scripts/ui-system/styles.mjs'
+import { scanFixture, scanFixtures } from './support/uiTree'
 
 /** One file with one style block, which is what most of these fixtures are. */
 const styled = (name: string, css: string) => ({
@@ -24,25 +22,6 @@ const scoped = (css: string) => `<style scoped>${css}</style>`
 const control = (declaration: string) => [
   { file: 'future/Control.vue', source: `<style>.a { ${declaration}; }</style>` },
 ]
-
-function scanFixture(relativePath: string, source: string) {
-  return scanFixtures({ [relativePath]: source })
-}
-
-/** A tree, for the rules that need more than one file to have a subject. */
-function scanFixtures(files: Record<string, string>) {
-  const root = mkdtempSync(join(tmpdir(), 'valkama-ui-guard-'))
-  try {
-    for (const [relativePath, source] of Object.entries(files)) {
-      const target = join(root, relativePath)
-      mkdirSync(dirname(target), { recursive: true })
-      writeFileSync(target, source, 'utf8')
-    }
-    return scanUiTree(root)
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
-}
 
 test('the recurrence gate discovers a raw select in a new nested component', () => {
   const violations = scanFixture(
@@ -493,6 +472,16 @@ test('layout asks its container, not the window', () => {
   )
 })
 
+test('even an overlay owner must import its host through the source alias', () => {
+  assert.deepEqual(
+    scanFixture(
+      'shared/ui/DialogFrame.vue',
+      '<script setup>import OverlayHost from "./OverlayHost.vue"</script><template><OverlayHost /></template>',
+    ),
+    ['shared/ui/DialogFrame.vue: use @/ for the import of shared/ui/OverlayHost.vue'],
+  )
+})
+
 test('the narrow primitive owners remain explicit exceptions', () => {
   const sources = [
     ['shared/ui/VIcon.vue', '<template><svg /></template>'],
@@ -503,11 +492,11 @@ test('the narrow primitive owners remain explicit exceptions', () => {
     ['shared/ui/VTextInput.vue', '<template><input type="text" /><textarea /></template>'],
     [
       'shared/ui/DialogFrame.vue',
-      '<script setup>import OverlayHost from "./OverlayHost.vue"</script><template><OverlayHost /></template>',
+      '<script setup>import OverlayHost from "@/shared/ui/OverlayHost.vue"</script><template><OverlayHost /></template>',
     ],
     [
       'shared/ui/ResizableInspector.vue',
-      '<script setup>import OverlayHost from "./OverlayHost.vue"</script><template><OverlayHost /></template>',
+      '<script setup>import OverlayHost from "@/shared/ui/OverlayHost.vue"</script><template><OverlayHost /></template>',
     ],
     ['shared/ui/OverlayHost.vue', '<template><section role="dialog" /></template>'],
     [

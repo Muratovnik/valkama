@@ -73,11 +73,13 @@ function cycle(source: string) {
 }
 
 test('static side effects and re-exports close a cycle, erased imports do not', () => {
-  assert.match(cycle("import '@/shared/lib/b.ts'").join(' '), /import cycle/u)
-  assert.match(cycle("export * from './b'").join(' '), /import cycle/u)
-  assert.deepEqual(cycle("import type { B } from './b'"), [])
-  assert.deepEqual(cycle("export type { B } from './b'"), [])
-  assert.deepEqual(cycle("type B = import('./b').B"), [])
+  for (const target of ['./b', '@/shared/lib/b.ts']) {
+    assert.match(cycle(`import '${target}'`).join(' '), /import cycle/u)
+    assert.match(cycle(`export * from '${target}'`).join(' '), /import cycle/u)
+    assert.deepEqual(cycle(`import type { B } from '${target}'`), [])
+    assert.deepEqual(cycle(`export type { B } from '${target}'`), [])
+    assert.deepEqual(cycle(`type B = import('${target}').B`), [])
+  }
 })
 
 test('a slice may not import a sibling slice of its own layer', () => {
