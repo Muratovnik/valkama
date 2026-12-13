@@ -2940,6 +2940,27 @@ class ServerInstructionTests(unittest.TestCase):
             )
         )
 
+    def test_terminal_guidance_distinguishes_cancellation_from_completion(self) -> None:
+        text = mcp_surface.PLANNING_INSTRUCTIONS
+        self.assertIn("review and completed need every checklist item closed and a summary", text)
+        self.assertIn("cancelled: it needs a summary but leaves undone steps open", text)
+        with open(
+            os.path.join(ROOT, "server", "skill", "valkama", "SKILL.md"),
+            encoding="utf-8",
+        ) as handle:
+            skill = " ".join(handle.read().split())
+        self.assertIn(
+            "Review and completed moves require every checklist step done and a summary;",
+            skill,
+        )
+        self.assertIn("a cancelled move requires a summary but may leave undone steps open.", skill)
+        self.assertIn(
+            "An agent's move to completed or cancelled is also refused with `person_spoke`",
+            skill,
+        )
+        self.assertNotIn("A terminal state is refused while a step is open", skill)
+        self.assertNotIn("terminal state every checklist item closed and a summary", text)
+
     def test_the_texts_name_no_planning_item_or_anchor_but_their_examples(self) -> None:
         # What an agent reads is published: an item number or plan anchor of the
         # project's own planning would be a private trace. MAIN-n and the two
