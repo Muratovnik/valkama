@@ -673,6 +673,125 @@ class TranscriptTests(unittest.TestCase):
         )
         self.assertEqual("unavailable", self.read(session_id=OTHER)["state"])
 
+    def _thread_file(self, thread: str, parent: str | None, folder: str, text: str) -> Path:
+        path = self.root / folder / f"rollout-2026-11-01T10-10-10-{thread}.jsonl"
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(
+            encoded(
+                {"type": "session_meta", "payload": {"id": thread, "parent_thread_id": parent}},
+                {"type": "event_msg", "payload": {"type": "user_message", "message": text}},
+                {
+                    "type": "response_item",
+                    "payload": {"type": "function_call", "name": "inspect", "arguments": "{}"},
+                },
+            )
+        )
+        return path
+
+    def _thread_event(self, index: int, kind: str, path: Path, **fields: str) -> None:
+        event = normalize.lifecycle_event(
+            "codex",
+            kind,
+            {"session_id": OTHER, "transcript_path": str(path), **fields},
+            event_uid=f"00000000-0000-4000-8000-{index:012d}",
+            occurred_at=f"2026-11-01T10:10:{index:02d}.000Z",
+        )
+        assert event is not None
+        self.assertTrue(ingest.record(self.conn, event, delivery="direct"))
+
+    def test_recorded_grandchild_reopens_from_the_card_and_the_conversation(self) -> None:
+        middle = "00000000-0000-4000-8000-000000000022"
+        leaf = "00000000-0000-4000-8000-000000000033"
+        root = self._thread_file(OTHER, None, "one", "root")
+        between = self._thread_file(middle, OTHER, "two", "caller")
+        path = self._thread_file(leaf, middle, "three", "leaf")
+        self._thread_event(1, "session-start", root)
+        self._thread_event(2, "subagent-start", between, agent_id=middle)
+        self._thread_event(3, "subagent-start", path, agent_id=leaf)
+        card = {"session_id": OTHER, "agent_id": leaf}
+        nested = {"session_id": middle, "agent_id": leaf, "via": OTHER}
+        tree = self.read(session_id=OTHER, children="1")
+        listed = {i["target"]["agent_id"]: i["target"] for i in tree["children"]}
+        self.assertEqual({middle, leaf}, set(listed))
+        for target in (listed[leaf], card, nested):
+            with self.subTest(target=target):
+                page = self.read(**target)
+                self.assertEqual("ready", page["state"])
+                self.assertEqual("leaf", page["entries"][0]["text"])
+                self.assertTrue(page["live"])
+        self.assertEqual([{"name": "inspect"}], self.read(**card, progress="tools")["tools"])
+        self._thread_event(
+            4, "subagent-stop", between, agent_id=leaf, agent_transcript_path=str(path)
+        )
+        before = self.conn.total_changes
+        for target in (card, nested):
+            page = self.read(**target)
+            self.assertEqual("ready", page["state"])
+            self.assertFalse(page["live"])
+        self.assertTrue(self.read(session_id=OTHER, agent_id=middle)["live"])
+        self.assertEqual("unavailable", self.read(**card, progress="tools")["state"])
+        self.assertEqual(before, self.conn.total_changes)
+        # Revalidate the whole chain on every request, even a direct card link.
+        for parent in (SID, leaf, middle, None):
+            self._thread_file(middle, parent, "two", "unrelated")
+            for target in (card, nested):
+                with self.subTest(parent=parent, target=target):
+                    self.assertEqual("unavailable", self.read(**target)["state"])
+        self._thread_file(middle, OTHER, "two", "caller")
+        self.conn.execute("UPDATE sessions SET client='claude' WHERE agent_id=?", (middle,))
+        self.assertEqual("unavailable", self.read(**card)["state"])
+
+    def test_registered_lineage_has_the_same_cursor_and_depth_bound_as_an_explicit_route(
+        self,
+    ) -> None:
+        root = self._thread_file(OTHER, None, "root", "owner")
+        self._thread_event(1, "session-start", root)
+        parents = [OTHER]
+        for index in range(MAX_ANCESTORS + 2):
+            agent = f"00000000-0000-4000-8000-{index + 200:012d}"
+            path = self._thread_file(agent, parents[-1], str(index), str(index))
+            self._thread_event(index + 2, "subagent-start", path, agent_id=agent)
+            if index >= MAX_ANCESTORS:
+                flat = self.read(session_id=OTHER, agent_id=agent)
+                if index == MAX_ANCESTORS:
+                    route = {
+                        "session_id": parents[-1],
+                        "agent_id": agent,
+                        "via": ",".join(parents[:-1]),
+                    }
+                    self.assertEqual("ready", flat["state"])
+                    self.assertEqual(str(index), flat["entries"][0]["text"])
+                    self.assertEqual(flat, self.read(**route))
+                    self.assertEqual([], self.read(**route, after=flat["after"])["entries"])
+                else:
+                    self.assertEqual("unavailable", flat["state"])
+            parents.append(agent)
+
+    def test_misfiled_child_path_recovers_only_a_recorded_verified_root_read_only(self) -> None:
+        child = "00000000-0000-4000-8000-000000000022"
+        root = self._thread_file(OTHER, None, "first", "root")
+        path = self._thread_file(child, OTHER, "second", "agent")
+        self._thread_event(1, "session-start", root)
+        self._thread_event(2, "subagent-start", path, agent_id=child)
+        # A previous release copied the child's path into its parent's row.
+        self.conn.execute("UPDATE sessions SET transcript_path=? WHERE id=?", (str(path), OTHER))
+        self.conn.execute("UPDATE sessions SET transcript_path='' WHERE agent_id=?", (child,))
+        before = self.conn.total_changes
+        self.assertEqual("ready", self.read(session_id=OTHER)["state"])
+        self.assertEqual("root", self.read(session_id=OTHER)["entries"][0]["text"])
+        self.assertEqual("ready", self.read(session_id=OTHER, agent_id=child)["state"])
+        self.assertEqual("agent", self.read(session_id=OTHER, agent_id=child)["entries"][0]["text"])
+        self.assertEqual(before, self.conn.total_changes)
+        self._thread_file(OTHER, SID, "first", "unrelated")
+        self.assertEqual("unavailable", self.read(session_id=OTHER)["state"])
+        self._thread_file(OTHER, None, "first", "root")
+        self.conn.rollback()
+        with mock.patch.object(ingest, "IDENTITY_STATE", "unconfirmed"):
+            self._thread_event(1, "session-start", root)
+        self._thread_event(2, "subagent-start", path, agent_id=child)
+        self.conn.execute("UPDATE sessions SET transcript_path=? WHERE id=?", (str(path), OTHER))
+        self.assertEqual("unavailable", self.read(session_id=OTHER)["state"])
+
     def test_codex_grandchild_reopens_only_through_its_verified_parent_chain(self) -> None:
         middle = "00000000-0000-4000-8000-000000000022"
         leaf = "00000000-0000-4000-8000-000000000033"

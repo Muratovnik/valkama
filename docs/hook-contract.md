@@ -254,8 +254,9 @@ read from this column; see
 [Claims are leases](connection-contract.md#claims-are-leases).
 
 **Subagents.** Inside a subagent, a client reports the parent's `session_id`
-plus the subagent's `agent_id`. The parent row is updated first (heartbeat
-only). Its working directory and transcript stay its own. In a Codex child
+plus the subagent's `agent_id`. The parent row gets the heartbeat first.
+It can take its own journal from the common field when the filename matches,
+as on a Claude Code stop. It never takes a child's working directory. In a Codex child
 event the common `transcript_path` may name the child, or on a nested stop
 its immediate parent. The child's own row takes `agent_transcript_path` if
 supplied, otherwise the common path only when the driver recognises the
@@ -266,6 +267,17 @@ subagent row. `SubagentStop` ends that row and records the subagent's
 transcript path. `session_start` and `session_end` always apply to the
 top-level session. The order on a subagent's row is that of its own hook events, as
 [Naming an agent](#naming-an-agent) says: a copy of its transcript is none of them.
+
+The card can therefore name a nested thread by the root and its own id.
+The transcript reader checks the first header of that thread and follows
+the recorded links back to the verified root. Every intermediate thread has
+to match its own file and header, within the same depth limit as a link in
+the conversation. The final thread's status comes from its own row.
+
+An older hook could leave a child's path in the root row. The reader can
+recover the root journal from its last confirmed hook when a confirmed
+child event accounts for the wrong filename. It checks the recovered
+source as usual and changes no stored path.
 
 ### A notification and the tool call after it
 
@@ -370,6 +382,11 @@ launches cannot exchange labels. The cost is when it arrives: at the launch for 
 background agent, which is what Claude Code starts from a main conversation unless
 told otherwise, and at the end for an agent the session waits for. Until then the
 agent has no label.
+
+The answer names the agent launched. The common fields describe the caller.
+A launch in the main conversation can supply the session's own journal and
+working directory. On a nested launch neither location is kept, since the
+caller's id gives way to the new agent's id.
 
 The input is read for these four things and nothing else: `tool_input.description`,
 `tool_input.subagent_type`, `tool_response.agentId` and `tool_response.status`. The

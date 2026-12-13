@@ -2195,6 +2195,57 @@ class AgentLaunchIngestTests(StoreCase):
                     ("Проверить экспорт", "2026-10-31T10:00:00Z"), (row["label"], started[-1])
                 )
 
+    def test_a_top_level_launch_restores_only_the_callers_session_location(self) -> None:
+        self.write(launch_event())
+        parent = self.session("S")
+        assert parent is not None
+        self.assertEqual(
+            ("D:/transcripts/S.jsonl", "C:/work"), (parent["transcript_path"], parent["cwd"])
+        )
+        self.write(
+            launch_event(
+                UID_B,
+                at="2026-10-31T10:00:01.000Z",
+                transcript_path="D:/second/S.jsonl",
+                cwd="D:/second",
+            )
+        )
+        for index, path in enumerate(
+            ("D:/second/S/subagents/agent-worker.jsonl", "D:/second/S.jsonl"), 2
+        ):
+            nested = launch_event(
+                numbered_uid(4, index),
+                at=f"2026-10-31T10:00:0{index}.000Z",
+                agent_id="worker",
+                cwd="D:/child",
+                transcript_path=path,
+            )
+            assert nested is not None
+            self.spool_event(nested)
+            self.assertEqual(1, ingest.drain(self.conn, self.spool).inserted)
+            parent = self.session("S")
+            assert parent is not None
+            self.assertEqual(
+                ("D:/second/S.jsonl", "D:/second"), (parent["transcript_path"], parent["cwd"])
+            )
+            self.assertEqual(f"2026-10-31T10:00:0{index}Z", parent["last_seen"])
+
+    def test_a_child_stop_can_supply_its_missing_parents_journal_but_not_its_folder(self) -> None:
+        self.write(
+            lifecycle(
+                "claude",
+                "subagent-stop",
+                session_id="S",
+                agent_id="worker",
+                cwd="D:/child",
+                transcript_path="D:/second/S.jsonl",
+                agent_transcript_path="D:/second/S/subagents/agent-worker.jsonl",
+            )
+        )
+        parent = self.session("S")
+        assert parent is not None
+        self.assertEqual(("D:/second/S.jsonl", ""), (parent["transcript_path"], parent["cwd"]))
+
     def test_a_launch_is_a_sign_of_life_of_the_parent(self) -> None:
         self.write(launch_event())
         parent = self.session("S")

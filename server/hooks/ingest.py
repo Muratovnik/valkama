@@ -100,24 +100,22 @@ def record(
     return True
 
 
-def _agent_transcript(event: HookEvent) -> str:
+def _shared_transcript(event: HookEvent, agent: str | None) -> str:
     """Some hooks report the calling thread's journal in the common field.
 
     A stop can name the child explicitly and carry the immediate parent's journal
-    in the other field. Only use the common field for a matching child filename.
+    in the other field. Only use the common field for a matching filename.
     The transcript reader still verifies ownership from the file before reading.
     """
 
-    if event.agent_transcript_path:
-        return event.agent_transcript_path
-    if not event.transcript_path or not event.agent_id:
+    if not event.transcript_path:
         return ""
     # Keep driver imports off the ordinary hook path.
     from ..executions import drivers
 
     driver = drivers.driver_for(event.client)
     if driver.transcript_filename(
-        event.transcript_path, session_id=event.session_id, agent_id=event.agent_id
+        event.transcript_path, session_id=event.session_id, agent_id=agent
     ):
         return event.transcript_path
     return ""
@@ -133,17 +131,20 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
     """
 
     top = event.session_id
-    # Subagents share the root's id. Only its heartbeat moves on a child's event.
     child_event = event.kind not in _SESSION_KINDS and (
         event.agent_id is not None or event.kind in _SUBAGENT_KINDS
     )
+    # Claude can supply the root's own journal on a child stop. Only a
+    # top-level caller (including one launching an agent) supplies its cwd.
+    path = _shared_transcript(event, None) if child_event else event.transcript_path
+    own_folder = not child_event or (event.kind == AGENT_LAUNCH and bool(path))
     current = sessions.touch(
         conn,
         top,
         client=event.client,
         at=event.occurred_at,
-        cwd="" if child_event else event.cwd or "",
-        transcript_path="" if child_event else event.transcript_path or "",
+        cwd=(event.cwd or "") if own_folder else "",
+        transcript_path=path or "",
     )
     if event.kind == "session_start" and event.opened_in is not None:
         sessions.record_place(
@@ -179,7 +180,8 @@ def _apply_to_sessions(conn: sqlite3.Connection, event: HookEvent) -> None:
             client=event.client,
             at=event.occurred_at,
             cwd=event.cwd or "",
-            transcript_path=_agent_transcript(event),
+            transcript_path=event.agent_transcript_path
+            or _shared_transcript(event, event.agent_id),
             parent_session_id=top,
             agent_id=event.agent_id,
         )
