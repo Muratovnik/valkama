@@ -152,6 +152,12 @@ def read(
 ) -> dict:
     """The answer to one request; with `max_characters`, held to that many (see the module)."""
 
+    # Read the selected item tree and all of its usage at the same revision.
+    with item_usage.read_snapshot(conn):
+        return _read(conn, request, max_characters)
+
+
+def _read(conn: sqlite3.Connection, request: ContextQuery, max_characters: int | None) -> dict:
     item, items = _item(conn, request.item)
     filters: dict[str, frozenset[item_usage.Value]] = {}
     if items is not None:

@@ -25,13 +25,15 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import sqlite3
 import sys
 import unittest
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from unittest import mock
 
-from server import cli
-from server.analytics import api
+from server import cli, store
+from server.analytics import api, context_parts, usage
 from server.telemetry.usage_store import READING
 from tests.analytics_fixtures import HOUR, UsageStore, day
 
@@ -267,6 +269,44 @@ class ListingTests(SectionStore):
         self.assertNotIn("listing", comparison)
         self.assertEqual(summed([comparison["total"]]), summed(comparison["rows"]))
 
+    def test_unplaced_figures_count_the_listing_once_in_both_periods(self) -> None:
+        self.conn.execute("UPDATE usage_segments SET organization = 'org-a'")
+        self.conn.commit()
+        for offset in (0, 1):
+            with self.subTest(offset=offset):
+                options = {
+                    "from": day(offset),
+                    "to": day(offset + 1),
+                    "seat": "org-a/acct-1",
+                    "compare": "true",
+                }
+                answer = self.section(**options)
+                self.assertEqual([], answer["listing"])
+                period = answer if not offset else answer["comparison"]
+                unplaced = period["unplaced"]
+                self.assertTrue(unplaced["rows"])
+                self.assertEqual(summed([unplaced["total"]]), summed(unplaced["rows"]))
+                self.assertEqual(
+                    self.section(listing="false", **options),
+                    {k: v for k, v in answer.items() if k != "listing"},
+                )
+
+    def test_shares_round_per_part_and_keep_unpriced_tokens_separate(self) -> None:
+        self.session("small")
+        for n, cost in enumerate((None, None, 0.000001)):
+            tokens = (1, 0, 0, 0, 0, 0)
+            stretch = self.segment("small", n * HOUR, (n + 1) * HOUR, tokens=tokens, cost=cost)
+            self.part(stretch, "skill", "*", "listing", tokens=tokens, cost=cost, version=1)
+        self.listing_shares("small", 1, {"b": 1, "a": 1})
+        self.conn.execute("UPDATE usage_segments SET provisional=1 WHERE id=?", (stretch,))
+        self.conn.commit()
+        first, second = self.section(executor="small", step="hour")["listing"]
+        self.assertEqual(["a", "b"], [first["skill"], second["skill"]])
+        self.assertEqual([3, 0], [first["tokens"]["input"], second["tokens"]["input"]])
+        self.assertEqual(2, first["unpriced_tokens"])
+        self.assertEqual(0.000001, first["estimated_api_cost_usd"])
+        self.assertTrue(first["running"] and second["running"])
+
     def test_without_listing_there_is_none(self) -> None:
         self.assertNotIn(
             "listing", self.read(**{"from": day(0), "to": day(1), "group_by": "context_source"})
@@ -283,6 +323,80 @@ class ListingTests(SectionStore):
             **{"from": day(0), "to": day(1), "group_by": "context_source", "listing": "yes"}
         )
         self.assertEqual(400, status, body)
+
+
+class PeriodReadTests(SectionStore):
+    def test_a_write_between_batches_is_visible_only_to_the_next_read(self) -> None:
+        original = context_parts.Stored
+
+        def update_after_first(
+            connection: sqlite3.Connection, segments: Sequence[int], *, listing: bool
+        ) -> context_parts.Stored:
+            batch = original(connection, segments, listing=listing)
+            if not changed:
+                with contextlib.closing(sqlite3.connect(store.db_path())) as writer, writer:
+                    writer.execute("UPDATE usage_context_parts SET calls = calls + 1")
+                changed.append(True)
+            return batch
+
+        for read in (self.section, lambda: self.command("source")):
+            with self.subTest(read=read.__name__):
+                before = read()
+                changed: list[bool] = []
+                with (
+                    mock.patch.object(usage, "_CONTEXT_BATCH", 1),
+                    mock.patch.object(context_parts, "Stored", update_after_first),
+                ):
+                    during = read()
+                self.assertEqual([True], changed)
+                self.assertFalse(self.conn.in_transaction)
+                self.assertNotEqual(before, read())
+                self.assertEqual(before, during)
+
+    def test_the_callers_changes_remain_visible_and_theirs_to_roll_back(self) -> None:
+        before = self.section()
+        self.conn.execute("UPDATE usage_context_parts SET calls = calls + 1")
+        self.assertNotEqual(before, self.section())
+        self.assertTrue(self.conn.in_transaction)
+        self.conn.rollback()
+        self.assertEqual(before, self.section())
+
+    def test_a_failed_read_releases_its_own_snapshot(self) -> None:
+        with (
+            mock.patch.object(
+                context_parts, "Stored", side_effect=sqlite3.OperationalError("read")
+            ),
+            self.assertRaisesRegex(sqlite3.OperationalError, "read"),
+        ):
+            self.section()
+        self.assertFalse(self.conn.in_transaction)
+
+    def test_an_empty_selection_reads_no_context_or_skill_details(self) -> None:
+        queries: list[str] = []
+        self.conn.set_trace_callback(queries.append)
+        try:
+            empty = self.section(executor="absent")
+        finally:
+            self.conn.set_trace_callback(None)
+        self.assertEqual([], empty["rows"])
+        self.assertEqual(
+            [],
+            [
+                table
+                for table in (
+                    "usage_context_parts",
+                    "usage_skill_windows",
+                    "usage_skill_listing_shares",
+                )
+                if any(table in sql.lower() for sql in queries)
+            ],
+        )
+
+    def test_the_same_source_across_batches_keeps_its_totals_steps_and_running_flag(self) -> None:
+        together = self.section(step="hour")
+        with mock.patch.object(usage, "_CONTEXT_BATCH", 1):
+            separate = self.section(step="hour")
+        self.assertEqual(together, separate)
 
 
 class StandingTests(SectionStore):

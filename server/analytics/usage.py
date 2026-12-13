@@ -68,6 +68,7 @@ row already holds whole.
 from __future__ import annotations
 
 import bisect
+import contextlib
 import datetime as dt
 import json
 import operator
@@ -75,7 +76,8 @@ import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from itertools import batched
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 from .. import sessions
@@ -212,11 +214,23 @@ class UsageQuery:
     #: The space the work is narrowed to, by its key, id or name; `None` reads every space.
     space: str | None = None
     #: Grouped by `context_source`, the skill listing's part is also shared out among its
-    #: skills, each a group of its own (`LISTED`). Those groups overlap the listing's, so a
-    #: read that sets this takes them apart: the context read (`context`), and the period read,
-    #: which answers them in `listing`, beside the rows and in none of them.
+    #: skills. Those shares overlap the listing's own row and stay separate from the
+    #: source groups, including the comparison and any work unplaced by account.
     listing: bool = False
     environment_by_client: bool = False
+
+    @property
+    def context_index(self) -> int | None:
+        """Where the group's key holds a source of context, if it does."""
+        return next((i for i, name in enumerate(self.group_by) if name in CONTEXT_DIMENSIONS), None)
+
+    def snapshot(self, conn: sqlite3.Connection) -> contextlib.AbstractContextManager[None]:
+        """Only context reads fetch the selected stretches' details in later batches."""
+        return (
+            item_usage.read_snapshot(conn)
+            if self.context_index is not None
+            else contextlib.nullcontext()
+        )
 
 
 def _dimensions(names: Iterable[str], parameter: str) -> list[str]:
@@ -324,36 +338,42 @@ class Tally:
     #: Whether a part of a turn still running is in it, which a later write can move.
     running: bool = False
 
-    def add(self, part: _Part) -> None:
-        self.milliseconds += part.milliseconds
-        self.estimated += part.estimated
-        for index, count in enumerate(part.tokens):
+    def _spending(self, tokens: Sequence[int | None], micro_usd: int | None, unpriced: int) -> None:
+        # A context part holds the same token columns first, followed by its own figures.
+        for index in range(_TOKENS):
+            count = tokens[index]
             if count is not None:
                 held = self.tokens[index]
                 self.tokens[index] = count if held is None else held + count
-        if part.micro_usd is not None:
-            self.micro_usd = (self.micro_usd or 0) + part.micro_usd
-        self.unpriced += part.unpriced
-        if part.calls is not None:
-            self.calls = (self.calls or 0) + part.calls
-        self.appended += part.appended
-        self.estimated_tokens += part.estimated_tokens
+        if micro_usd is not None:
+            self.micro_usd = (self.micro_usd or 0) + micro_usd
+        self.unpriced += unpriced
+
+    def _details(self, calls: int | None, appended: int, estimated: int) -> None:
+        if calls is not None:
+            self.calls = (self.calls or 0) + calls
+        self.appended += appended
+        self.estimated_tokens += estimated
+
+    def add(self, part: _Part | Tally) -> None:
+        self.milliseconds += part.milliseconds
+        self.estimated += part.estimated
+        self._spending(part.tokens, part.micro_usd, part.unpriced)
+
+    def add_context(self, figures: context_parts.Figures) -> None:
+        cost = figures[context_parts.MICROS]
+        self._spending(figures, cost, 0 if cost is not None else context_parts.priced(figures))
+        self._details(
+            figures[context_parts.CALLS],
+            figures[context_parts.APPENDED] or 0,
+            figures[context_parts.ESTIMATED] or 0,
+        )
 
     def join(self, other: Tally) -> None:
         """Add another tally's figures to this one's, as if its parts had been added here."""
 
-        self.add(
-            _Part(
-                milliseconds=other.milliseconds,
-                estimated=other.estimated,
-                tokens=other.tokens,
-                micro_usd=other.micro_usd,
-                unpriced=other.unpriced,
-                calls=other.calls,
-                appended=other.appended,
-                estimated_tokens=other.estimated_tokens,
-            )
-        )
+        self.add(other)
+        self._details(other.calls, other.appended, other.estimated_tokens)
         self.running = self.running or other.running
 
     def priced(self) -> int:
@@ -414,8 +434,7 @@ ESTIMATED = "estimated"
 MIXED = "mixed"
 
 
-@dataclass(frozen=True)
-class _Part:
+class _Part(NamedTuple):
     """What one stretch spends between two moments, in whole units."""
 
     milliseconds: int
@@ -423,10 +442,6 @@ class _Part:
     tokens: Sequence[int | None]
     micro_usd: int | None
     unpriced: int
-    #: What a part of its context spends: records, appended and estimated tokens.
-    calls: int | None = None
-    appended: int = 0
-    estimated_tokens: int = 0
 
 
 def _bounds(request: UsageQuery) -> tuple[list[int], int]:
@@ -540,22 +555,59 @@ def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
     return parts
 
 
+def _source_edge(
+    parts: Sequence[context_parts.Part],
+    totals: Sequence[int],
+    moment: int,
+    started: int,
+    ended: int,
+) -> list[context_parts.Figures]:
+    """Each source's cumulative share of the stretch's rounded spend at one moment.
+
+    Split the budget between the last source and the prefix before it, then repeat
+    on that prefix. One more unit can only raise a prefix by zero or one, so neither
+    side loses units as time advances. Rounding each prefix independently by time
+    could give a source a negative share between two moments.
+    """
+
+    if moment >= ended and moment > started:
+        return [part.figures for part in parts]
+    whole = list(totals)
+    budget = [_spent(total, moment, started, ended) for total in totals]
+    shares = []
+    for part in reversed(parts):
+        figures: context_parts.Figures = []
+        for index, value in enumerate(part.figures):
+            if not value:
+                figures.append(value)
+                continue
+            prefix = whole[index] - value
+            prior = _spent(prefix, budget[index], 0, whole[index])
+            figures.append(budget[index] - prior)
+            whole[index], budget[index] = prefix, prior
+        # An estimate is a subset of this source's tokens. Its progress follows
+        # those tokens, excluding reasoning already counted in output.
+        estimated = part.figures[context_parts.ESTIMATED]
+        if estimated:
+            figures[context_parts.ESTIMATED] = _spent(
+                estimated, context_parts.priced(figures), 0, context_parts.priced(part.figures)
+            )
+        shares.append(figures)
+    shares.reverse()
+    return shares
+
+
 def _context_parts(
     row: Sequence,
     stored: context_parts.Stored,
     bounds: Sequence[int],
-    dimension: str,
-    *,
-    listing: bool,
-) -> list[list[tuple[Value, _Part]]]:
+) -> list[list[context_parts.Part]]:
     """What each part of a stretch's context spends in each interval `_parts` gives it, in
-    the same order, with the part's group: its class (`CONTEXT`) or its class and subject
-    (`CONTEXT_SOURCE`, as `source_value` writes it).
+    the same order.
 
     The parts are cut as their stretch is, in whole units, and so that in every interval they
     add up to what the stretch spends there exactly: what a part spends between two moments
-    is what the parts up to it have spent by them, less what those before it have. With
-    `listing`, the listing's part is also shared out among its skills (`LISTED`).
+    is what the parts up to it have spent by them, less what those before it have.
     """
 
     started, ended = _stored(str(row[_STARTED])), _stored(str(row[_ENDED]))
@@ -563,62 +615,36 @@ def _context_parts(
     micro_usd = None if cost is None else item_usage.whole_units(float(cost) * _SECOND)
     tokens = [None if count is None else int(count) for count in row[_FIRST_TOKEN:_ORGANIZATION]]
     parts = stored.whole(int(row[_SEGMENT]), tokens, micro_usd)
-    reached: list[list[int | None]] = []
-    running: list[int | None] = [0] * context_parts.FIGURES
-    for part in parts:
-        running = [
-            None if figure is None else int(held or 0) + figure
-            for held, figure in zip(running, part.figures, strict=True)
-        ]
-        reached.append(running)
+    intervals = _intervals(started, ended, bounds)
+    # Almost every stretch fits in one step. Its whole parts already sum to the
+    # stretch, so no cumulative rounding or second subtraction is necessary.
+    if (
+        len(intervals) == 1
+        and bounds[intervals.start] <= started
+        and ended <= bounds[intervals.stop]
+    ):
+        return [parts]
+
+    totals = [
+        sum(part.figures[index] or 0 for part in parts) for index in range(context_parts.FIGURES)
+    ]
+    before = _source_edge(parts, totals, bounds[intervals.start], started, ended)
     found = []
-    for interval in _intervals(started, ended, bounds):
-        low, high = bounds[interval], bounds[interval + 1]
-        inside = low <= started and ended <= high
-        before: list[int | None] = [0] * context_parts.FIGURES
-        cut: list[tuple[Value, _Part]] = []
-        for part, upto in zip(parts, reached, strict=True):
-            now = [
-                total
-                if total is None or inside
-                else _spent(total, high, started, ended) - _spent(total, low, started, ended)
-                for total in upto
-            ]
+    for interval in intervals:
+        after = _source_edge(parts, totals, bounds[interval + 1], started, ended)
+        cut = []
+        for part, low, high in zip(parts, before, after, strict=True):
             figures = [
                 None if value is None else value - int(earlier or 0)
-                for value, earlier in zip(now, before, strict=True)
+                for value, earlier in zip(high, low, strict=True)
             ]
-            before = now
-            source = part.source
-            value = (
-                source.klass if dimension == CONTEXT else source_value(source.klass, source.subject)
-            )
-            cut.append((value, _context_part(figures, cost)))
-            if listing and source.run is not None:
-                chars = stored.skills(source)
-                for skill, shared in (
-                    context_parts.split_listing(figures, chars) if chars else [(None, figures)]
-                ):
-                    cut.append((LISTED + (skill or ""), _context_part(shared, cost)))
+            cut.append(context_parts.Part(part.source, figures))
         found.append(cut)
+        before = after
     return found
 
 
-def _context_part(figures: Sequence[int | None], cost: object) -> _Part:
-    tokens = figures[: context_parts.KINDS]
-    return _Part(
-        milliseconds=0,
-        estimated=0,
-        tokens=tokens,
-        micro_usd=figures[context_parts.MICROS],
-        unpriced=0 if cost is not None else context_parts.priced(list(figures)),
-        calls=figures[context_parts.CALLS],
-        appended=int(figures[context_parts.APPENDED] or 0),
-        estimated_tokens=int(figures[context_parts.ESTIMATED] or 0),
-    )
-
-
-#: The value of a skill's share of the listing among the groups of a `listing` read: this and
+#: The value of a skill's share of the listing among the groups returned by `tallies`: this and
 #: the skill's name, or this alone for a version no share was kept for. No class has a `:`, so
 #: no source's value starts with it.
 LISTED = "listing:"
@@ -1216,7 +1242,7 @@ def _unplaced_seats(admitted: frozenset[Value] | None) -> frozenset[Value]:
 def read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     """What agent work spent in the period, in total, by group and by step, in one pass."""
 
-    with _ONE_AT_A_TIME:
+    with _ONE_AT_A_TIME, request.snapshot(conn):
         return _read(conn, request)
 
 
@@ -1227,6 +1253,7 @@ class _Pass:
     bounds: list[int]
     first: int
     main: _Window
+    listing: dict[str | None, Tally]
     earlier: _Window
     #: The work the seat filter leaves out that no sample placed on an account (`unplaced`).
     loose: _Window
@@ -1237,6 +1264,109 @@ class _Pass:
     combinations: dict[tuple[Value, ...], set[frozenset[str]]]
     projects: Sequence[Mapping]
     seat_names: dict[str, dict]
+
+
+# Each stretch can have dozens of sources. Keep only a batch of their details
+# in memory, and look them up by the indexed stretch ids after applying filters.
+_CONTEXT_BATCH = 1024
+
+
+def _admitted_stretches(
+    rows: Iterable[Sequence],
+    filters: Sequence[Callable[[Sequence], bool]],
+    seats: frozenset[Value] | None,
+    loose_seats: frozenset[Value],
+) -> Iterable[tuple[Sequence, bool]]:
+    for row in rows:
+        if filters and not all(admits(row) for admits in filters):
+            continue
+        seat = row[_SEAT] if seats is not None else None
+        placed = seats is None or seat in seats
+        if placed or seat in loose_seats:
+            yield row, placed
+
+
+def _with_context(
+    conn: sqlite3.Connection,
+    rows: Iterable[tuple[Sequence, bool]],
+    *,
+    context: bool,
+    listing: bool,
+) -> Iterable[tuple[Sequence, bool, context_parts.Stored | None, Sequence[tuple]]]:
+    if not context:
+        for row, placed in rows:
+            yield row, placed, None, ()
+        return
+    for batch in batched(rows, _CONTEXT_BATCH, strict=False):
+        segments = [int(row[_SEGMENT]) for row, _ in batch]
+        stored = context_parts.Stored(conn, segments, listing=listing)
+        windows = skill_windows.stored(conn, segments)
+        for row, placed in batch:
+            yield row, placed, stored, windows.get(int(row[_SEGMENT]), ())
+
+
+type _SkillWeights = tuple[tuple[str, int], ...]
+
+
+class _ListingShares:
+    """The selected period's secondary breakdown, separate from the additive rows."""
+
+    def __init__(self) -> None:
+        self._listings: dict[tuple[_SkillWeights, bool], context_parts.Listing] = {}
+        self._unknown: Tally | None = None
+
+    def add_stretch(
+        self,
+        cuts: Sequence[Sequence[context_parts.Part]],
+        stored: context_parts.Stored,
+        running: bool,
+    ) -> None:
+        """Allocate once per selected stretch, independently of the chart's step."""
+        if not cuts:
+            return
+        for index, part in enumerate(cuts[0]):
+            if part.source.run is None:
+                continue
+            if len(cuts) > 1:
+                figures = [
+                    None if value is None else sum(cut[index].figures[kind] or 0 for cut in cuts)
+                    for kind, value in enumerate(part.figures)
+                ]
+                part = context_parts.Part(part.source, figures)
+            self._add(part, stored, running)
+
+    def _add(self, part: context_parts.Part, stored: context_parts.Stored, running: bool) -> None:
+        chars = stored.skills(part.source)
+        if not chars:
+            if self._unknown is None:
+                self._unknown = Tally(context=True)
+            self._unknown.add_context(part.figures)
+            self._unknown.running |= running
+            return
+        # An unpriced token stays unpriced even when the same skill also has a price.
+        key = (tuple(chars.items()), part.figures[context_parts.MICROS] is not None)
+        listing = self._listings.get(key)
+        if listing is None:
+            self._listings[key] = listing = context_parts.Listing(chars)
+        listing.add(part.figures, running=running)
+
+    def totals(self) -> dict[str | None, Tally]:
+        totals: dict[str | None, Tally] = {}
+        if self._unknown is not None:
+            totals[None] = self._unknown
+        for listing in self._listings.values():
+            for skill, figures in context_parts.split_listing(listing):
+                tally = _group_tally(totals, skill, context=True)
+                tally.add_context(figures)
+                tally.running |= listing.running
+        return totals
+
+
+def _group_tally[K](groups: dict[K, Tally], key: K, *, context: bool) -> Tally:
+    tally = groups.get(key)
+    if tally is None:
+        groups[key] = tally = Tally(context=context)
+    return tally
 
 
 def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
@@ -1288,56 +1418,30 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
         else None
     )
     combinations: dict[tuple[Value, ...], set[frozenset[str]]] = {}
-    # Where the group's key holds what the context held, and the parts that say it.
-    split = next(
-        (index for index, name in enumerate(request.group_by) if name in CONTEXT_DIMENSIONS),
-        None,
-    )
-    stored = (
-        None
-        if split is None
-        else context_parts.Stored(
-            conn,
-            stored_bound(bounds[-1], up=True),
-            stored_bound(bounds[0], up=False),
-            listing=request.listing,
-        )
-    )
-    windows = (
-        None
-        if split is None
-        else skill_windows.stored(
-            conn, stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)
-        )
-    )
+    split = request.context_index
+    admitted = _admitted_stretches(rows, filters, seat_admits, loose_seats)
+    shares = _ListingShares()
     main, earlier = _Window(), _Window()
     loose, loose_earlier = _Window(), _Window()
     steps = [Tally() for _ in range(len(bounds) - 1 - first)]
     by_step: list[dict[tuple[Value, ...], Tally]] = [{} for _ in steps]
-    for row in rows:
-        if not all(admits(row) for admits in filters):
-            continue
-        seat = row[_SEAT] if seat_admits is not None else None
-        placed = seat_admits is None or seat in seat_admits
-        if not placed and seat not in loose_seats:
-            continue
+    for row, placed, stored, windows in _with_context(
+        conn, admitted, context=split is not None, listing=request.listing
+    ):
         parts = _parts(row, bounds)
         if not parts:
             continue
         key = tuple(reader(row) for reader in grouping)
-        cuts = (
-            None
-            if stored is None or split is None
-            else _context_parts(
-                row, stored, bounds, request.group_by[split], listing=request.listing
-            )
-        )
+        cuts = _context_parts(row, stored, bounds) if stored is not None else None
         if several is not None and project_reads is not None and key[several] is item_usage.SEVERAL:
             combinations.setdefault(key, set()).add(project_reads.of(row) or frozenset())
-        if windows is not None and placed:
-            _add_windows(row, windows.get(int(row[_SEGMENT]), ()), bounds, first, main, earlier)
+        if windows and placed:
+            _add_windows(row, windows, bounds, first, main, earlier)
         # Only a group of what the context held says its turn is still running.
         running = cuts is not None and bool(row[_PROVISIONAL])
+        if request.listing and placed and cuts and stored is not None:
+            # The comparison occupies at most one interval, before the first step.
+            shares.add_stretch(cuts[1:] if parts[0][0] < first else cuts, stored, running)
         unpriced_model = (
             _model_name(row)
             if row[_COST] is None and any(row[_FIRST_TOKEN:_ORGANIZATION])
@@ -1349,32 +1453,41 @@ def _collect(conn: sqlite3.Connection, request: UsageQuery) -> _Pass:
             else:
                 window = loose_earlier if interval < first else loose
             window.total.add(part)
-            # Grouped by what the context held, the stretch's groups are its parts'.
-            grouped = (
-                [(key, part)]
-                if cuts is None or split is None
-                else [
-                    ((*key[:split], value, *key[split + 1 :]), share) for value, share in cuts[at]
-                ]
-            )
-            for group, share in grouped:
-                tally = window.groups.setdefault(group, Tally(context=cuts is not None))
-                tally.add(share)
-                if running:
-                    tally.running = True
             if unpriced_model is not None:
                 window.unpriced_models.add(unpriced_model)
+            step = None
             if placed and interval >= first:
                 steps[interval - first].add(part)
                 if key:
-                    for group, share in grouped:
-                        by_step[interval - first].setdefault(
-                            group, Tally(context=cuts is not None)
-                        ).add(share)
+                    step = by_step[interval - first]
+            if cuts is None or split is None:
+                _group_tally(window.groups, key, context=False).add(part)
+                if step is not None:
+                    _group_tally(step, key, context=False).add(part)
+                continue
+            # Add a source once, to the step when it has one.
+            groups = step if step is not None else window.groups
+            for entry in cuts[at]:
+                source = entry.source
+                value = (
+                    source.klass
+                    if request.group_by[split] == CONTEXT
+                    else source_value(source.klass, source.subject)
+                )
+                group = (value,) if len(key) == 1 else (*key[:split], value, *key[split + 1 :])
+                _group_tally(groups, group, context=True).add_context(entry.figures)
+                if running:
+                    # The running marker belongs to the source for the period only.
+                    _group_tally(window.groups, group, context=True).running = True
+    if split is not None:
+        for groups in by_step:
+            for key, tally in groups.items():
+                _group_tally(main.groups, key, context=True).join(tally)
     return _Pass(
         bounds=bounds,
         first=first,
         main=main,
+        listing=shares.totals(),
         earlier=earlier,
         loose=loose,
         loose_earlier=loose_earlier,
@@ -1411,23 +1524,11 @@ def tallies(
     held, in each skill's window, before anything names it: the figures `read` publishes, for a
     read that writes them its own way (`context`)."""
 
-    with _ONE_AT_A_TIME:
+    with _ONE_AT_A_TIME, request.snapshot(conn):
         found = _collect(conn, request)
+    for skill, tally in found.listing.items():
+        found.main.groups[(LISTED + (skill or ""),)] = tally
     return found.main.total, found.main.groups, found.main.skills
-
-
-def _listed_apart(found: _Pass) -> dict[str | None, Tally]:
-    """Takes each skill's share of the listing (`LISTED`) out of every group of the pass, so
-    the rows, the steps and the comparison add up as they do without it; the period's shares,
-    by skill, `None` for a version no share was kept for."""
-
-    listed: dict[str | None, Tally] = {}
-    for groups in (found.main.groups, found.earlier.groups, *found.by_step):
-        for key in [key for key in groups if str(key[0]).startswith(LISTED)]:
-            tally = groups.pop(key)
-            if groups is found.main.groups:
-                listed[str(key[0])[len(LISTED) :] or None] = tally
-    return listed
 
 
 def _listing_lines(listed: Mapping[str | None, Tally]) -> list[dict]:
@@ -1456,7 +1557,6 @@ def _listing_lines(listed: Mapping[str | None, Tally]) -> list[dict]:
 
 def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     found = _collect(conn, request)
-    listed = _listed_apart(found) if request.listing else None
     bounds, first, main, earlier = found.bounds, found.first, found.main, found.earlier
     background = _executor_background(conn, request) if request.group_by == (EXECUTOR,) else None
     if background is not None:
@@ -1521,14 +1621,14 @@ def _read(conn: sqlite3.Connection, request: UsageQuery) -> dict:
     }
     # Only a read by the context carries the windows: an answer by any other dimension keeps
     # the keys it had before them, for a reader whose schema admits no other.
-    if any(dimension in CONTEXT_DIMENSIONS for dimension in request.group_by):
+    if request.context_index is not None:
         answer["skill_windows"] = skill_windows.lines(main.skills)
         if answer["comparison"] is not None:
             answer["comparison"]["skill_windows"] = skill_windows.lines(earlier.skills)
         standing = usage_reread.standing(conn)
         answer["reading"] = {"runs_current": standing.current, "runs_waiting": standing.waiting}
-    if listed is not None:
-        answer["listing"] = _listing_lines(listed)
+    if request.listing:
+        answer["listing"] = _listing_lines(found.listing)
     if background is not None:
         answer["background"] = background
     return answer
