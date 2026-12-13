@@ -224,6 +224,52 @@ test('the limit follows the filter: a field that grew fits further out, and one 
   await expect(zoomOutButton(page)).toBeDisabled()
 })
 
+test('a named card on the broad overview lights its true links and leaves a neighbour apart', async ({
+  page,
+}) => {
+  const { read, linked, unlinked } = blockLiveSpace()
+  await openBroadField(page, 1280, 900, read)
+  await wholeZoom(page)
+  expect(read.work_items.length).toBeGreaterThan(200)
+  const source = page.getByRole('button', { name: /^MAIN-232 /u })
+  const other = page.getByRole('button', { name: /^MAIN-221 /u })
+  await expect(source).toHaveClass(/overview/u)
+  await expect(source).toHaveAttribute('data-walk-target', linked.work_item_id)
+  await expect(other).toHaveAttribute('data-walk-target', unlinked.work_item_id)
+  // Both blocked tasks stand in the same folded frame. It has one incoming
+  // line until the reader opens the frame to see the individual links.
+  const folded = page.locator('.graph-frame[data-frame="none"]')
+  await expect(folded).toHaveClass(/folded/u)
+  await source.focus()
+  await expect(
+    page.locator(`.vue-flow__edges [data-id="${linked.work_item_id}>none"]`),
+  ).toHaveClass(/lit/u)
+  await pressFold(page, 'none')
+  await expect(folded).not.toHaveClass(/folded/u)
+  await expect(page.locator('.graph')).not.toHaveAttribute('aria-busy', 'true')
+  await wholeZoom(page)
+  const destinations = read.links.filter(
+    (link) => link.kind === 'blocks' && link.from === linked.work_item_id,
+  )
+  expect(destinations).toHaveLength(2)
+  await source.focus()
+  await expect(source).toBeFocused()
+  await expect(other).toHaveClass(/recessed/u)
+  for (const { from, to } of destinations) {
+    const edge = page.locator(`.vue-flow__edges [data-id="${from}>${to}"]`)
+    await expect(edge).toHaveClass(/lit/u)
+    const target = page.locator(`[data-walk-target="${to}"]`)
+    await expect(target).not.toHaveClass(/recessed/u)
+    const endpoint = read.work_items.find((item) => item.work_item_id === to)
+    expect(endpoint).toBeDefined()
+    await expect(target).toHaveAccessibleName(new RegExp(`^${endpoint?.reference} `, 'u'))
+  }
+  await other.focus()
+  await expect(other).toBeFocused()
+  await expect(source).toHaveClass(/recessed/u)
+  await expect(page.locator('.graph-edge.lit')).toHaveCount(0)
+})
+
 test('the limit follows a fold: it moves with the drawing, and comes back when the fold does', async ({
   page,
 }) => {

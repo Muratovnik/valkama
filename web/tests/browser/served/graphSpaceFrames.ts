@@ -34,6 +34,8 @@ function item(n: number, key: string | null, overrides: Partial<WorkItemBrief> =
     parent_id: null,
     state,
     open: !state?.is_terminal,
+    workable: false,
+    withheld: ['not_ready' as const],
     container_state: null,
     acceptance: null,
     waits_for: [],
@@ -74,7 +76,13 @@ export const ITEMS = [
   item(1008, 'done', { parent_id: identity(AWAITING) }),
   item(1010, 'todo', { title: 'Under no goal' }),
   // Another space's cards, which name this space's project; one's goal is in its own space.
-  item(41, 'todo', { reference: 'ALPHA-41', other_space: ALPHA, parent_id: identity(9040) }),
+  item(41, 'todo', {
+    reference: 'ALPHA-41',
+    other_space: ALPHA,
+    parent_id: identity(9040),
+    workable: true,
+    withheld: [],
+  }),
   item(42, 'todo', { reference: 'ALPHA-42', other_space: ALPHA, kind: 'goal' }),
 ]
 

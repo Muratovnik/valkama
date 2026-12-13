@@ -196,11 +196,7 @@ for (const size of SIZES) {
       await expect(
         adding.locator('[data-part="key-locked"], [data-part="workflow"], .space-remove'),
       ).toHaveCount(0)
-      await expect(adding.getByRole('radiogroup')).toHaveAccessibleDescription(
-        size.lang === 'ru'
-          ? /рабочей папкой пространства.*для новых задач/u
-          : /working folder.*New tasks/u,
-      )
+      await expect(adding.getByRole('radiogroup')).toHaveAccessibleDescription(defaultHint)
       // An edit could already be saved when the user starts a second project.
       await search.fill('lighthouse')
       await page.getByRole('option', { name: /lighthouse/u }).click()

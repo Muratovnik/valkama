@@ -4,8 +4,10 @@ import type { Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { graphRoute, routeState, serve, smallChain } from './chainFixtures.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
+import { installManualRefresh } from './streamDouble.ts'
 import { test } from './test.ts'
 
 /** From now on every read of the space carries one more open item, under no goal. */
@@ -46,6 +48,7 @@ async function arriveWithOneMore(page: Page) {
 async function openRecorded(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
+  const refresh = await installManualRefresh(page)
   await page.goto(
     serializePlatformRoute({
       module_id: 'planning',
@@ -79,15 +82,100 @@ async function openRecorded(page: Page) {
       () =>
         (window as unknown as { __graphRecord: { busy: string[]; field: string[] } }).__graphRecord,
     )
-  return { camera, pane, recorded }
+  return { camera, pane, recorded, refresh }
 }
 
-/** The rail's refresh, until the space's read it sends has answered. */
-async function refresh(page: Page) {
-  const read = page.waitForResponse((response) => response.url().includes('/api/planning?'))
-  // One button whose name is the connection state it shows.
-  await page.locator('.nav-refresh').click()
-  await read
+const captions = {
+  en: {
+    all: /^All · /u,
+    graph: 'Graph',
+    list: 'List',
+    view: 'View',
+    retry: 'Retry',
+    stale: 'Could not refresh chain MAIN-264. Showing the last loaded version.',
+  },
+  ru: {
+    all: /^Все · /u,
+    graph: 'Граф',
+    list: 'Список',
+    view: 'Представление',
+    retry: 'Повторить',
+    stale: 'Не удалось обновить цепочку MAIN-264. Показана последняя загруженная версия.',
+  },
+}
+
+for (const locale of ['en', 'ru'] as const) {
+  for (const width of [390, 1280]) {
+    const words = captions[locale]
+    async function openFixture(page: Page, state: Record<string, string>) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+      await installBackend(page)
+      const refresh = await installManualRefresh(page)
+      const { chain, items, edges } = smallChain()
+      await serve(page, chain, items, edges)
+      await page.goto(graphRoute(state))
+      await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+      return refresh
+    }
+
+    async function selectView(page: Page, name: string) {
+      if (width === 390) {
+        await page.getByRole('combobox', { name: words.view, exact: true }).click()
+        await page.getByRole('option', { name, exact: true }).click()
+      } else {
+        await page.getByRole('radio', { name, exact: true }).click()
+      }
+    }
+
+    test(`closed items survive a visit to the list at ${width}px in ${locale}`, async ({
+      page,
+    }) => {
+      await openFixture(page, {})
+      const all = page.locator('.graph-filter').getByRole('radio', { name: words.all })
+      const closed = page.locator('.flow-node-card').filter({ hasText: 'MAIN-1101' })
+      await expect(closed).toHaveCount(0)
+      await all.click()
+      await expect(closed).toBeVisible()
+      const count = await page.locator('.flow-node-card').count()
+      await selectView(page, words.list)
+      await expect(page.locator('.graph-canvas')).toHaveCount(0)
+      await selectView(page, words.graph)
+      await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+      await expect(all).toBeChecked()
+      await expect(closed).toBeVisible()
+      await expect(page.locator('.flow-node-card')).toHaveCount(count)
+    })
+
+    test(`a stale chain explains the last drawing until retry at ${width}px in ${locale}`, async ({
+      page,
+    }) => {
+      const refresh = await openFixture(page, { chain: 'MAIN-264', chain_scope: 'chain' })
+      const state = routeState(page)
+      const nodes = page.locator('.flow-node-card')
+      const notice = page.locator('.chain-failure')
+      await expect(nodes).toHaveCount(10)
+      await expect(page.locator('.graph-chip')).toContainText('MAIN-264')
+      await page.route(
+        '**/api/planning/work-item/chain?*',
+        (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }),
+        { times: 1 },
+      )
+      await refresh()
+      await expect(notice).toContainText(words.stale)
+      await expect(notice).toBeInViewport({ ratio: 1 })
+      await expect(nodes).toHaveCount(10)
+      expect(routeState(page)).toEqual(state)
+      const retry = notice.getByRole('button', { name: words.retry })
+      await expect(retry).toBeInViewport({ ratio: 1 })
+      await retry.click()
+      await expect(notice).toHaveCount(0)
+      await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+      await expect(nodes).toHaveCount(10)
+      await expect(page.locator('.graph-chip')).toContainText('MAIN-264')
+      expect(routeState(page)).toEqual(state)
+    })
+  }
 }
 
 /**
@@ -99,9 +187,9 @@ async function refresh(page: Page) {
 test('a background refresh that brings an item moves neither the field nor the camera', async ({
   page,
 }) => {
-  const { camera, pane, recorded } = await openRecorded(page)
+  const { camera, pane, recorded, refresh } = await openRecorded(page)
   await arriveWithOneMore(page)
-  await refresh(page)
+  await refresh()
   // The refresh reached the graph: it laid the field out again, and finished.
   await expect
     .poll(async () => {
@@ -117,8 +205,8 @@ test('a background refresh that brings an item moves neither the field nor the c
 
 /** A refresh that changes nothing drawn lays nothing out at all. */
 test('a background refresh that changes nothing drawn lays nothing out', async ({ page }) => {
-  const { camera, pane, recorded } = await openRecorded(page)
-  await refresh(page)
+  const { camera, pane, recorded, refresh } = await openRecorded(page)
+  await refresh()
   await expect(page.locator('.graph:not([aria-busy])')).toHaveCount(1)
   const { busy, field } = await recorded()
   expect(busy).toEqual([])

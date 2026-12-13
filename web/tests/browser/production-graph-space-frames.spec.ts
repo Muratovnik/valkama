@@ -97,6 +97,11 @@ const russianWords = {
   fit: 'Весь граф',
   zoomOut: 'Отдалить',
   elsewhere: 'и 2 из других пространств',
+  local: '8 открытых из 9',
+  filter: 'Фильтр работы',
+  open: 'Открытые',
+  all: 'Все',
+  workable: 'Можно брать',
   graphPopulation: 'В итогах графа учтены задачи из других пространств.',
   queueBasis: '(доступно в очереди)',
 }
@@ -125,6 +130,11 @@ for (const { width, locale, words } of [
       fit: 'Fit whole graph',
       zoomOut: 'Zoom out',
       elsewhere: 'and 2 from other spaces',
+      local: '8 open of 9',
+      filter: 'Filter work',
+      open: 'Open',
+      all: 'All',
+      workable: 'Workable',
       graphPopulation: 'Graph totals include items from other spaces.',
       queueBasis: '(eligible for the queue)',
     },
@@ -132,6 +142,29 @@ for (const { width, locale, words } of [
 ] as const) {
   test.describe(`at ${width}px in ${locale}`, () => {
     test.use({ locale })
+
+    test('a filter can find the goal or a stage without any of its tasks', async ({ page }) => {
+      await openField(page, width)
+      const filter = page.getByRole('combobox', { name: words.filter, exact: true })
+      for (const [title, id] of [
+        ['Ship the release', 1001],
+        ['Stage 1003', 1003],
+      ] as const) {
+        await filter.fill(title)
+        const match = frame(page, identity(id))
+        await expect(page.locator('.graph-filter [aria-checked="true"]')).toHaveText(
+          `${words.open} · 1`,
+        )
+        await expect(page.locator('.flow-node-card')).toHaveCount(0)
+        await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+        const open = match.locator('button.graph-frame-open')
+        await expect(open).toBeVisible()
+        await open.focus()
+        await expect(open).toBeFocused()
+        await expect(open).toBeInViewport()
+        await expect(open).toHaveAccessibleName(new RegExp(`MAIN-${id}\\b`, 'u'))
+      }
+    })
 
     test('draws a frame on each of five levels, each inside the one above it', async ({
       page,
@@ -209,17 +242,24 @@ for (const { width, locale, words } of [
       await openField(page, width)
       // ALPHA-41 and ALPHA-42 name this space's project; BETA-7 is only a link's far end.
       const counts = page.locator('.workspace-figures')
-      await expect(counts).toHaveText(new RegExp(` ${words.elsewhere}$`, 'u'))
+      await expect(counts).toContainText(words.local)
+      await expect(counts).toContainText(words.elsewhere)
+      const totals = page.locator('.graph-filter [role="radio"]')
+      const ready = page.locator('.graph-frontier-count:visible, .graph-frontier-on-field:visible')
+      // Only ALPHA-41 is eligible. MAIN-1010 has the same state but a blocker.
+      // BETA-7 is a link end, never another card in the population.
+      await expect(totals).toHaveText([`${words.open} · 10`, `${words.all} · 11`])
+      await expect(ready).toContainText(`${words.workable} · 1`)
       const graphPopulation = page.getByText(words.graphPopulation, { exact: true })
       await expect(graphPopulation).toBeVisible()
-      await expect(
-        page.locator('.graph-frontier-count:visible, .graph-frontier-on-field:visible'),
-      ).toContainText(words.queueBasis)
+      await expect(ready).toContainText(words.queueBasis)
       await shoot(page, info, `graph-${width}-counts-elsewhere-${locale}`)
 
       // «≠ From another space», as its chip writes it into the route.
       await openField(page, width, { elsewhere: '%-other' })
       await expect(counts).not.toContainText(words.elsewhere)
+      await expect(totals).toHaveText([`${words.open} · 8`, `${words.all} · 9`])
+      await expect(ready).toContainText(`${words.workable} · 0`)
       await expect(graphPopulation).toHaveCount(0)
       const ids = await frameIds(page)
       expect(ids).not.toContain(ALPHA_FRAME)

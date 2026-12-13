@@ -1,6 +1,25 @@
 import type { Page } from '@playwright/test'
 
 /**
+ * A refresh is available once the stream drops. Drive that event explicitly so
+ * a test of the next read never has to wait for the missing first frame.
+ */
+export async function installManualRefresh(page: Page) {
+  const stream = await installStreamDouble(page)
+  return async () => {
+    await stream.drop()
+    const control = page.locator('.nav-refresh')
+    await control.waitFor({ state: 'visible' })
+    const read = page.waitForResponse((response) => response.url().includes('/api/planning?'))
+    // On compact rails the first press opens the notice containing the action.
+    const compact = await control.locator('.connection-copy').isHidden()
+    await control.click()
+    if (compact) await page.locator('.nav-tip-action').click()
+    await read
+  }
+}
+
+/**
  * An `EventSource` the test drives: it drops every open stream or delivers a
  * frame to it on request, the way a server going away and coming back does.
  *

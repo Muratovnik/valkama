@@ -18,6 +18,7 @@ import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
 import { broadRead, twoItems } from './served/graphs.ts'
 import { spaceAnswer } from './servedAnswers.ts'
+import { installManualRefresh } from './streamDouble.ts'
 import { test } from './test.ts'
 
 /** The suite's space, whose n-th read (from 0) carries `liveOn(n)` as its live work. */
@@ -29,13 +30,6 @@ async function serveSpace(page: Page, liveOn: (read: number) => Record<string, L
       spaceAnswer(new URL(route.request().url()).searchParams, () => broadRead(liveOn(reads++))),
     ),
   )
-}
-
-/** The rail's refresh, until the space's read it sends has answered. */
-async function refresh(page: Page) {
-  const read = page.waitForResponse((response) => response.url().includes('/api/planning?'))
-  await page.locator('.nav-refresh').click()
-  await read
 }
 
 /** How long a live line's stroke takes to change: 0 when it changes at once. */
@@ -59,10 +53,11 @@ test('a read that makes a line live changes it at once', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 })
   const { model } = broadSpace()
   await serveSpace(page, (read) => (read === 0 ? {} : liveWorkFor(model)))
+  const refresh = await installManualRefresh(page)
   await page.goto(graphRoute({}))
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
   await expect(page.locator('.vue-flow__edge.graph-edge.live')).toHaveCount(0)
-  await refresh(page)
+  await refresh()
   await expect(page.locator('.vue-flow__edge.graph-edge.live').first()).toBeAttached()
   expect(await strokeTransition(page)).toBe(0)
 })
