@@ -135,7 +135,7 @@ const busyMark = computed(() => props.waiting || undefined)
       v-if="timeline"
       class="session-timeline"
       :href="timeline"
-      >{{ t('analytics.timeline.section') }}</ScreenLink
+      >{{ t('workItem.usage.sessionTimeline') }}</ScreenLink
     >
   </div>
   <McpUsageNote

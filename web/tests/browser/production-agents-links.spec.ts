@@ -12,6 +12,7 @@ import { CARD, narrowUsageRows, openAgents, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { hint } from './hintFramesPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
+import { workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 
@@ -60,7 +61,7 @@ async function read(page: Page, opener: Locator, session: string, agent: string 
 for (const locale of ['ru', 'en'] as const) {
   const ru = locale === 'ru'
   const label = ru ? 'Учтено' : 'Time counted'
-  for (const width of [390, 720, 1280]) {
+  for (const width of [320, 390, 720, 1280]) {
     test(`one item and two session logs stay with their own rows in ${locale} at ${width}px`, async ({
       page,
     }, info) => {
@@ -74,6 +75,16 @@ for (const locale of ['ru', 'en'] as const) {
       await serve(page, item, sessions, '2026-08-13T16:40:00Z')
       await transcriptFixture(page)
       await page.goto(CARD)
+      const taskTimeline = page.getByRole('link', {
+        name: ru ? 'Шкала задачи' : 'Task timeline',
+        exact: true,
+      })
+      await expect(taskTimeline).toBeVisible()
+      const taskView = await address(taskTimeline)
+      expect(taskView.timeline).toEqual({
+        scope: 'item',
+        references: [workItemRef.reference],
+      })
       const section = await openAgents(page)
       const groups = section.locator('.agent-group')
       await expect(groups).toHaveCount(2)
@@ -96,8 +107,16 @@ for (const locale of ['ru', 'en'] as const) {
         expect(own.by).toBe('mcp_activity')
         expect(own.filters.executor).toEqual([session.session_id])
         expect(own.filters.work_item).toBeUndefined()
-        const timeline = await address(group.locator('.session-timeline'))
-        expect(timeline.timeline?.references).toEqual([session.session_id])
+        const timeline = group.getByRole('link', {
+          name: ru ? 'Шкала сессии' : 'Session timeline',
+          exact: true,
+        })
+        await expect(timeline).toBeVisible()
+        const sessionView = await address(timeline)
+        expect(sessionView.timeline).toEqual({
+          scope: 'session',
+          references: [session.session_id],
+        })
       }
 
       expect(await narrowUsageRows(section)).toEqual([])
@@ -125,6 +144,9 @@ for (const locale of ['ru', 'en'] as const) {
         expect(between).toBeGreaterThan(group.beforeAgents)
       }
       const named = groups.first().locator('.agent').first()
+      await expect(
+        named.getByText(ru ? 'Тип: general-purpose' : 'Type: general-purpose', { exact: true }),
+      ).toBeVisible()
       const moments = named.locator('.agent-times time')
       await expect(moments.first()).toHaveText(/13.*\d:\d{2}/u)
       await expect(moments.nth(1)).toHaveText(/^\d{1,2}:\d{2}(?:\s?[AP]M)?$/u)
@@ -169,8 +191,8 @@ for (const locale of ['ru', 'en'] as const) {
           inside: value.getBoundingClientRect().top - label.getBoundingClientRect().bottom,
         }
       })
-      expect.soft(spacing.between).toBeGreaterThanOrEqual(width === 390 ? 12 : 8)
-      expect.soft(width !== 390 || spacing.inside >= 4).toBe(true)
+      expect.soft(spacing.between).toBeGreaterThanOrEqual(width <= 390 ? 12 : 8)
+      expect.soft(width > 390 || spacing.inside >= 4).toBe(true)
       expect.soft(spacing.inside).toBeLessThan(spacing.between)
       await page.screenshot(shot(info, `agent-links-${locale}-${width}.png`))
       for (const [index, session] of sessions.entries()) {
