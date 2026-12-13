@@ -85,11 +85,7 @@ const options = computed(() =>
 
 const columnsForTabs = computed(() =>
   options.value
-    .map(({ label }) =>
-      label.length > 12
-        ? 'minmax(min(16rem, 100cqi - 2 * var(--space-8)), max-content)'
-        : 'max-content',
-    )
+    .map(({ label }) => (label.length > 12 ? 'var(--long-tab)' : 'max-content'))
     .join(' '),
 )
 
@@ -160,10 +156,15 @@ function close(key: string) {
 }
 
 // A background close can remove the focused button without changing selection.
+// Closing the last reader leaves the strip empty until the router restores its module.
+let returnToStrip = false
 watch(
   () => props.tabs.length,
   async (count, before) => {
-    if (count >= before || !document.activeElement?.closest('[data-workspace-tabs]')) return
+    if (count < before)
+      returnToStrip = Boolean(document.activeElement?.closest('[data-workspace-tabs]'))
+    if (!returnToStrip || !count) return
+    returnToStrip = false
     await nextTick()
     if (focusOnNothing() && overlayTop() === null) focusSelected()
   },
@@ -433,6 +434,7 @@ function drag(event: PointerEvent) {
   align-items: center;
   padding: var(--space-1) var(--space-3) 0;
   background: var(--color-navigation);
+  container-type: inline-size;
 }
 
 .workspace-close {
@@ -445,10 +447,15 @@ function drag(event: PointerEvent) {
   --space-dialog-inset: 0px;
 
   flex: 1;
-  container-type: inline-size;
 }
 
 .workspace-row {
+  /* Use the header's width. Measuring from the strip itself makes its scroll
+     arrows shrink the tabs enough to hide the arrows on the next frame. */
+  --long-tab: minmax(
+    min(14rem, 100cqi - 2 * (var(--space-6) + var(--space-8)) - var(--size-scrollbar)),
+    max-content
+  );
   --space-document-end: var(--space-3);
 
   display: grid;

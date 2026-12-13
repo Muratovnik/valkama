@@ -162,6 +162,7 @@ test('closing a background board leaves the reader open and its own close return
   await expect(reader).toBeFocused()
   await page.getByRole('button', { name: `Close ${title}` }).click()
   await expect(board).toHaveAttribute('aria-selected', 'true')
+  await expect(board).toBeFocused()
   await expect(filter(page)).toBeVisible()
 })
 

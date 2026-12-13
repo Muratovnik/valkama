@@ -122,12 +122,16 @@ it('closes a background tab directly and lets the last editor close', async () =
   expect(document.activeElement).toBe(view.get('[role="tab"]').element)
   await view.get('[aria-label="Close Notes"]').trigger('click')
   expect(view.emitted('close')).toEqual([['board'], ['note']])
+  await view.setProps({ tabs: [], active: '' })
+  await view.setProps({ tabs: tabs.slice(1), active: 'board' })
+  await nextTick()
+  expect(document.activeElement).toBe(view.get('[role="tab"]').element)
 })
 
 it('leaves the final module open even on Delete', async () => {
   const view = workspace()
   const close = '[aria-label="Close Board"]'
-  expect(view.get(close).exists()).toBe(true)
+  expect(view.find(close).exists()).toBe(true)
   await view.setProps({ active: 'board', tabs: tabs.slice(1) })
   expect(view.find(close).exists()).toBe(false)
   await view.get('[role="tab"]').trigger('keydown', { key: 'Delete' })
