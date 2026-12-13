@@ -124,7 +124,7 @@ export function useSpendingWords() {
   const i18n = useI18n()
   const { t } = i18n
   const usage = useUsageWords()
-  const { names } = storeToRefs(useAccountNamesStore())
+  const { names, known } = storeToRefs(useAccountNamesStore())
 
   /** The owner's name for an account or an organization, by its id, or null where it has none. */
   const accountName = (id: string) => aliasOf(names.value, id)
@@ -146,7 +146,7 @@ export function useSpendingWords() {
         unplaced: (organization) => t('analytics.values.seat.unplaced', { organization }),
         weekly: (organization, reset) => t('analytics.values.seat.weekly', { organization, reset }),
       },
-      answered,
+      known.value ? null : answered,
     )
 
   const compact = (value: number) =>

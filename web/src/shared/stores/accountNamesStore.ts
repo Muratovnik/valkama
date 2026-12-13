@@ -1,9 +1,15 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowReactive, shallowRef } from 'vue'
 
 import { fetchAccountNames, saveAccountNames } from '@/shared/api/quotaApi.ts'
+import { typedFailure } from '@/shared/api/typedFailure.ts'
+import { aliasOf, cleanAlias } from '@/shared/lib/accountAliases.ts'
 import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
+
+type NameAttempt =
+  | { kind: 'saving'; name: string; text: string; write: Promise<void> }
+  | { error: unknown; kind: 'failed'; text: string }
 
 export type AccountNamesState = 'failed' | 'loading' | 'ready'
 
@@ -33,24 +39,33 @@ export const useAccountNamesStore = defineStore('accountNames', () => {
     return run
   }
 
-  /** What the store answered to this device's own names, or null where there were none to move. */
+  function retireLocalName(id: string) {
+    const kept = settingsStore.settings.accountAliases
+    if (!Object.hasOwn(kept, id)) return
+    const rest = Object.entries(kept).filter(([key]) => key !== id)
+    settingsStore.settings.accountAliases = Object.fromEntries(rest)
+  }
+
   async function moveKept(): Promise<AccountAliases | null> {
     const kept = settingsStore.settings.accountAliases
-    if (Object.keys(kept).length === 0) return null
+    const keys = Object.keys(kept)
+    // Resolve an uncertain manual clear before a legacy value can fill its slot again.
+    if (!keys.length || keys.some((id) => unconfirmed.has(id))) return null
+    let stored: AccountAliases
     try {
-      const stored = await saveAccountNames(kept, false)
-      settingsStore.settings.accountAliases = {}
-      return stored
+      stored = await saveAccountNames(kept, false)
     } catch {
-      return null
+      stored = await fetchAccountNames()
+      // With replace=false any existing name wins. A partial read is no receipt.
+      if (!keys.every((id) => Object.hasOwn(stored, id))) return stored
     }
+    settingsStore.settings.accountAliases = {}
+    return stored
   }
 
   async function readNow() {
     try {
-      names.value = (await moveKept()) ?? (await fetchAccountNames())
-      known.value = true
-      state.value = 'ready'
+      accept((await moveKept()) ?? (await fetchAccountNames()))
     } catch {
       state.value = 'failed'
     }
@@ -64,12 +79,77 @@ export const useAccountNamesStore = defineStore('accountNames', () => {
     return reading
   }
 
-  /** Name an account, or with an empty name take its name away; throws where the write failed. */
-  async function save(id: string, name: string) {
-    names.value = await inTurn(() => saveAccountNames({ [id]: name }))
-    known.value = true
-    state.value = 'ready'
+  // The field's text outlives its tab until this account's own save succeeds.
+  // An unrelated account's success must never consume the retry.
+  const attempts = shallowReactive(new Map<string, NameAttempt>())
+  const attempt = (id: string) => attempts.get(id)
+  const edited = computed(() => [...attempts.keys()])
+  function forgetFailure(id: string) {
+    if (attempts.get(id)?.kind === 'failed') attempts.delete(id)
   }
 
-  return { names, state, known, read, save }
+  // A dropped PUT reply followed by an unavailable read leaves the previous
+  // name unsafe to use for skipping an edit. Every full names answer settles it.
+  const unconfirmed = new Set<string>()
+  const canCompare = (id: string) => !unconfirmed.has(id) && attempts.get(id)?.kind !== 'saving'
+
+  function accept(next: AccountAliases) {
+    names.value = next
+    known.value = true
+    state.value = 'ready'
+    for (const id of unconfirmed) {
+      const current = attempts.get(id)
+      if (current?.kind === 'failed' && (aliasOf(next, id) ?? '') === cleanAlias(current.text)) {
+        retireLocalName(id)
+        attempts.delete(id)
+      }
+    }
+    unconfirmed.clear()
+  }
+
+  /** Reconcile an uncertain answer inside this turn, without enqueueing another PUT. */
+  async function writeName(id: string, name: string) {
+    try {
+      accept(await saveAccountNames({ [id]: name }))
+    } catch (error) {
+      const { status } = typedFailure(error)
+      if (status !== null && status >= 400 && status < 500) throw error
+      // An explicit clear also retracts the old device-only alias. Do not let a
+      // future tab import it over a deletion whose reply was lost.
+      if (name === '') retireLocalName(id)
+      unconfirmed.add(id)
+      try {
+        accept(await fetchAccountNames())
+      } catch {
+        throw error
+      }
+      if ((aliasOf(names.value, id) ?? '') !== name) throw error
+    }
+  }
+
+  /** Equal consecutive requests share the answer. Preserve the text before cleaning it. */
+  function save(id: string, name: string, text = name) {
+    const current = attempts.get(id)
+    if (current?.kind === 'saving' && current.name === name) {
+      if (current.text !== text) attempts.set(id, { ...current, text })
+      return current.write
+    }
+    const write: Promise<void> = inTurn(async () => {
+      try {
+        await writeName(id, name)
+        retireLocalName(id)
+        const latest = attempts.get(id)
+        if (latest?.kind === 'saving' && latest.write === write) attempts.delete(id)
+      } catch (error) {
+        const latest = attempts.get(id)
+        if (latest?.kind === 'saving' && latest.write === write)
+          attempts.set(id, { kind: 'failed', error, text: latest.text })
+        throw error
+      }
+    })
+    attempts.set(id, { kind: 'saving', name, text, write })
+    return write
+  }
+
+  return { names, state, known, read, save, attempt, canCompare, edited, forgetFailure }
 })

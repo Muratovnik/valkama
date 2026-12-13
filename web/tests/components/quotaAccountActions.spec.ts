@@ -24,6 +24,7 @@ import type { QuotaAccount, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
+import { stubAccountNames } from '../support/accountNames.ts'
 import { analyticsI18n } from '../support/analyticsReads.ts'
 import { clipboard } from '../support/documentLinks.ts'
 
@@ -157,8 +158,171 @@ describe('the menu at a quota account’s name', () => {
     actions.type('  Night   shift ')
     actions.press(press('Enter'))
     await flushPromises()
-    expect(save).toHaveBeenCalledWith(ID, 'Night shift')
+    expect(save).toHaveBeenCalledWith(ID, 'Night shift', '  Night   shift ')
     expect([actions.draft.value, focused, renamed]).toEqual([null, ['menu'], ['renamed']])
+  })
+
+  it.each(['Enter', 'Escape'])('leaves %s to the input method while composing', async (key) => {
+    const server = stubAccountNames()
+    const { actions, focused } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('Partial')
+    const event = new KeyboardEvent('keydown', { key, isComposing: true, cancelable: true })
+    actions.press(event)
+    await flushPromises()
+    expect(event.defaultPrevented).toBe(false)
+    expect(actions.draft.value).toBe('Partial')
+    expect(focused).toEqual([])
+    expect(server.writes).toEqual([])
+    actions.type('Whole')
+    actions.press(press('Enter'))
+    await flushPromises()
+    expect(server.stored).toEqual({ [ID]: 'Whole' })
+  })
+
+  it.each([
+    { account: { ...ACCOUNT, name: 'Old' }, id: ID },
+    { account: { ...UNREAD, organization_name: 'Old' }, id: ORGANIZATION },
+  ])('prefers a confirmed clear over the quota’s older name for $id', async ({ account, id }) => {
+    const server = stubAccountNames({ [id]: 'Old' })
+    const { actions } = actionsOf(account)
+    await actions.rename()
+    expect(actions.draft.value).toBe('Old')
+    actions.type('')
+    await actions.save()
+    expect(server.stored).toEqual({})
+    expect(actions.unnamed.value).toBe(true)
+    await actions.rename()
+    expect(actions.draft.value).toBe('')
+    actions.type('Old')
+    await actions.save()
+    expect(server.stored).toEqual({ [id]: 'Old' })
+  })
+
+  it('queues a clear after Enter even when the previous name was blank', async () => {
+    const server = stubAccountNames()
+    server.hold()
+    const { actions, focused } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('First')
+    actions.press(press('Enter'))
+    await flushPromises()
+    actions.type('')
+    actions.press(press('Enter'))
+    void actions.save() // focusout after Enter
+    server.releaseOne()
+    await flushPromises()
+    expect(actions.draft.value).toBe('')
+    expect(focused).toEqual([])
+    server.release()
+    await flushPromises()
+    expect(server.writes.map(({ names }) => names[ID])).toEqual(['First', ''])
+    expect(server.stored).toEqual({})
+    expect(actions.draft.value).toBeNull()
+    expect(focused).toEqual(['menu'])
+  })
+
+  it('does not close a renamed field or show an old failure over a new edit', async () => {
+    const server = stubAccountNames()
+    server.hold()
+    server.refuse({ status: 400, message: 'First refused' })
+    const { actions, focused } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('First')
+    actions.press(press('Enter'))
+    await flushPromises()
+    actions.type('Second')
+    server.release()
+    await flushPromises()
+    expect([actions.draft.value, actions.failure.value, focused]).toEqual(['Second', '', []])
+    await actions.save()
+    expect(server.stored[ID]).toBe('Second')
+    expect(focused).toEqual(['menu'])
+  })
+
+  it.each(['offline', 'unread'] as const)(
+    'clears a name even if its first reply was lost (%s)',
+    async (loss) => {
+      const server = stubAccountNames()
+      server.loseReply(loss)
+      const { actions } = actionsOf(ACCOUNT)
+      await actions.rename()
+      actions.type('Desk')
+      await actions.save()
+      expect(server.stored).toEqual({ [ID]: 'Desk' })
+      expect(server.reads()).toBe(1)
+      if (loss === 'offline') await actions.rename()
+      actions.type('')
+      await actions.save()
+      expect(server.stored).toEqual({})
+      expect(server.writes.map((write) => write.names[ID])).toEqual(['Desk', ''])
+    },
+  )
+
+  it('never sends a stale name on blur after discarding an unconfirmed edit', async () => {
+    const server = stubAccountNames()
+    server.loseReply('unread')
+    const { actions } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('Desk')
+    await actions.save()
+    expect(actions.failure.value).toMatch(/^Name not saved: /u)
+    actions.press(press('Escape'))
+    await actions.rename()
+    await actions.save()
+    expect(server.writes.map(({ names }) => names[ID])).toEqual(['Desk'])
+    expect(server.stored).toEqual({ [ID]: 'Desk' })
+  })
+
+  it('clears a failed edit’s message once a later read confirms the name', async () => {
+    const server = stubAccountNames()
+    server.loseReply('unread')
+    const { actions } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('Desk')
+    await actions.save()
+    expect(actions.failure.value).toMatch(/^Name not saved: /u)
+    await useAccountNamesStore().read()
+    expect(actions.failure.value).toBe('')
+    expect(actions.draft.value).toBe('Desk')
+    await actions.save()
+    expect(server.writes.map(({ names }) => names[ID])).toEqual(['Desk'])
+  })
+
+  it('discards a refused draft on Escape so a later blur cannot save it', async () => {
+    const server = stubAccountNames({ [ID]: 'Original' })
+    const store = useAccountNamesStore()
+    await store.read()
+    server.refuse({ status: 400, message: 'Rejected' })
+    const { actions } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('Discard me')
+    await actions.save()
+    expect(actions.failure.value).toContain('Rejected')
+    actions.press(press('Escape'))
+    await actions.rename()
+    expect(actions.draft.value).toBe('Original')
+    expect(actions.failure.value).toBe('')
+    await actions.save()
+    expect(server.writes).toEqual([])
+    expect(server.stored).toEqual({ [ID]: 'Original' })
+    expect(server.reads()).toBe(1)
+  })
+
+  it('restores a failed edit in a reopened quota menu and retries it', async () => {
+    const server = stubAccountNames()
+    server.refuse({ status: 400, message: 'Refused name' })
+    const first = actionsOf(ACCOUNT).actions
+    await first.rename()
+    first.type('  Desk  ')
+    await first.save()
+    const again = actionsOf(ACCOUNT).actions
+    await again.rename()
+    expect(again.draft.value).toBe('  Desk  ')
+    expect(again.failure.value).toContain('Refused name')
+    await again.save()
+    expect(again.draft.value).toBeNull()
+    expect(server.stored).toEqual({ [ID]: 'Desk' })
   })
 
   it('renames the organization on the card of one no source read', async () => {
@@ -170,7 +334,7 @@ describe('the menu at a quota account’s name', () => {
     expect(actions.draft.value).toBe('Lab')
     actions.type('Lab two')
     await actions.save()
-    expect(save).toHaveBeenCalledWith(ORGANIZATION, 'Lab two')
+    expect(save).toHaveBeenCalledWith(ORGANIZATION, 'Lab two', 'Lab two')
   })
 
   it('starts from the name the account’s weekly reset was given, until it has its own', () => {
@@ -204,8 +368,7 @@ describe('the menu at a quota account’s name', () => {
   })
 
   it('keeps the field and says why where the save fails', async () => {
-    const store = useAccountNamesStore()
-    vi.spyOn(store, 'save').mockRejectedValue(new Error('offline'))
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new Error('offline')))
     const { actions, focused, renamed } = actionsOf(ACCOUNT)
     await actions.rename()
     actions.type('Night shift')

@@ -231,6 +231,16 @@ describe('the name of an executor and an account', () => {
     expect(words.valueDetail('account', account)).toBeUndefined()
   })
 
+  it('uses the quota’s older names only until the store answers', () => {
+    const words = wordsIn('en')
+    const id = seat(UUID, null).id
+    const old = { name: 'Desk', organization: 'Lab' }
+    expect(words.seatLabel(id, null, old)).toBe('Desk')
+    useAccountNamesStore().known = true
+    expect(words.seatLabel(id, null, old)).toBe('a1a1a1a1')
+    expect(words.seatLabel(`${account.id}/`, null, old)).toBe('f0f0f0f0 · account not known')
+  })
+
   it('names an account by its own name, else its weekly reset’s, else its organization and its UUID’s start', () => {
     const words = wordsIn('en')
     const known = seat(UUID, null)
