@@ -115,7 +115,9 @@ async function openMark(page: Page, locale: Locale, width: number, by?: string) 
     .first()
   await expect(mark).toContainText(SETTLED)
   await page.evaluate(() => document.fonts.ready)
+  await mark.scrollIntoViewIfNeeded()
   await frames(mark)
+  await expect(mark).toBeInViewport({ ratio: 1 })
   return mark
 }
 

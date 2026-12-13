@@ -28,6 +28,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 const props = withDefaults(
   defineProps<{
     session: string
+    hideCopy?: boolean
     identity?: TranscriptTarget | null
     label?: string
     linked?: boolean
@@ -58,7 +59,9 @@ provideReferenceLinks((reference, parent) => {
     v-tooltip.detail="hiddenId"
     class="session-start"
     :class="{ 'session-author': label }"
-    ><RichInlines :nodes="drawn" /><SessionCopy :session="session"
+    ><RichInlines :nodes="drawn" /><SessionCopy
+      v-if="!hideCopy"
+      :session="session"
   /></span>
 </template>
 

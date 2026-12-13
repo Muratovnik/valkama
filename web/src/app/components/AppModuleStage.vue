@@ -133,7 +133,10 @@ const mcpReadable = computed(
     Boolean(props.context?.primary.data_scope_id) &&
     (!scopeSpace.value || scopeSpace.value.data_scope_id === props.context?.primary.data_scope_id),
 )
-const forCard = (reference: string) => planningSurface.value?.forCard(reference)
+function forCard(reference: string, show: () => void) {
+  const board = planningSurface.value?.forCard(reference)
+  return board ? { ...board, show } : null
+}
 defineExpose({ forCard, createPlace, openCardId, openComposer, refresh })
 </script>
 <template>

@@ -28,7 +28,6 @@ const CARD = serializePlatformRoute({
 
 const LABEL = { en: 'Subscribed', ru: 'Подписаны' } as const
 const ONE = '019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e'
-const TWO = '019a3c2e-8888-7c11-9e0f-2f4b6d8a1c3e'
 const since = '2026-08-13T08:00:00Z'
 
 /**
@@ -42,12 +41,12 @@ const follower = (
   agent: string | null = null,
 ) => ({ session, client, agent, label, since })
 const ONE_LABEL = `codex (session ${ONE})`
+const SHORT = follower('a1b2c3', 'cli (session a1b2c3)', 'cli')
 
 /**
- * Five subagents of Claude Code sessions, whose agent ids are 16 hex digits, so each name is
- * wider than half the drawer's line, a phone's and a laptop's alike: a line holds one of them.
+ * Claude Code subagents have 16 hex digits in their agent IDs.
  */
-const FIVE = Array.from({ length: 5 }, (_, index) => {
+const CLAUDE = Array.from({ length: 2 }, (_, index) => {
   const session = `0f1e2d3c-4b5a-4968-8778-${String(index).padStart(12, '0')}`
   const agent = `a7f3c19e0b2d4e5${index}`
   return follower(session, `claude agent ${agent} (session ${session})`, 'claude-code', agent)
@@ -314,18 +313,10 @@ async function namesOf(line: Locator) {
 }
 
 /**
- * Names of three widths in one list, so that at each width some name finds its first word room
- * at the end of a line and the rest of it none: one that broke inside itself would show there.
- * The Claude Code subagents' names are wider than half the drawer's line, the Codex sessions'
- * a quarter of it, and the Codex subagent's, whose agent id is a whole UUID, wider than a phone.
+ * The short ID leaves room to start the next name even on a phone. A full agent
+ * ID keeps the following names from all fitting the first line on a desktop.
  */
-const MIXED = [
-  FIVE[0],
-  FIVE[1],
-  follower(ONE, ONE_LABEL),
-  CODEX_AGENT,
-  follower(TWO, `codex (session ${TWO})`),
-]
+const MIXED = [SHORT, CODEX_AGENT, ...CLAUDE, follower(ONE, ONE_LABEL)]
 
 for (const locale of ['ru', 'en'] as const)
   for (const width of [320, 390, 760, 1280]) {
@@ -355,7 +346,7 @@ for (const width of [390, 320])
   test(`at ${width} a name wider than the line wraps between its words and reads whole`, async ({
     page,
   }) => {
-    const drawer = await openCard(page, 'ru', { width }, [CODEX_AGENT, follower(ONE, ONE_LABEL)])
+    const drawer = await openCard(page, 'ru', { width }, [CODEX_AGENT, SHORT])
     const long = drawer.locator('.card-subscriber').first()
     await expect(long).toHaveText(`codex agent ${CODEX_ID} · 019a3c2e-5b7d,`)
     const drawn = await nameLayout(long)
@@ -370,5 +361,6 @@ for (const width of [390, 320])
     // The session's whole id is its hint, as the holder's is; the name is on the lines.
     await expect(long).toHaveAttribute('data-tooltip', ONE)
     const short = await nameLayout(drawer.locator('.card-subscriber').last())
+    expect(short.oneLine).toBeLessThanOrEqual(room.width)
     expect(short.lines).toBe(1)
   })

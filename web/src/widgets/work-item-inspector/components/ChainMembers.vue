@@ -284,7 +284,6 @@ defineExpose({ restoreView, reveal, view })
           size="inline"
           :aria-expanded="Boolean(expanded[group])"
           :aria-controls="listOf(group)"
-          flush
           @click="toggle(group)"
         >
           {{ moreLabel(group) }}

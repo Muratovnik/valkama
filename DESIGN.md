@@ -801,20 +801,19 @@ and only fades the end of a strip that scrolls on past it.
   even when one label wraps. Test long translated labels, missing values and the occupied
   width of each figure in the actual panel. A check for horizontal overflow alone misses
   ragged columns and detached units.
-- Text actions that open a section or reveal further text use the flush text button at a
-  column edge. Both the hover fill and the first glyph start within the column, including
-  in a narrow panel. Long summaries may wrap. Keep a section's actions in the section
-  whose content they affect, using its own spacing.
-- A disclosure's chevron is the icon layer's `disclosure-closed` and `disclosure-open`: the
-  set's chevron drawn from its square's start edge, so the square stands on the column's
-  edge, the stroke starts there in both states, and the words after the square keep their
-  place. The set's own `chevron-right` and `chevron-down` start 9 and 6 of their 24 units in,
-  and a toggle that stood one on the edge drew its mark 6px in folded and 4px open; making
-  that up with a margin per host put «Chart and pace» and «Done» on two edges, one under the
-  other. `production-card-list-edges.spec.ts` and `production-settings-layout.spec.ts` measure
-  the drawn stroke against the column's first letter, folded and open.
+- A text action aligned with the first letter of a paragraph uses the flush text
+  button. Its hover fill stays inside the column, including in a narrow panel.
+  Keep a section's actions in the section whose content they affect.
+- A disclosure button starts at the column edge. `VDisclosure`, chain details
+  and additional chain members keep the 8px inset (`--space-fill-inset`) inside
+  the button for its hover fill. Long summaries may wrap. The leading chevron
+  uses `disclosure-closed` and `disclosure-open`, whose strokes start at the
+  same edge of their square, so the label stays put as the chevron turns.
+  The chain's Done toggle shares its edge with the other groups' status dots.
   A trailing chevron on a full-width disclosure points right when collapsed
   and down when expanded. Its hover fill and focus ring stay inside the column.
+  `production-card-list-edges.spec.ts` and `production-settings-layout.spec.ts`
+  measure the control and the drawn stroke in both states.
 - Vertical rhythm inside a component is one `gap` declared by the container,
   never a margin per child. Three regions of a card each setting their own
   margin is how the card came to read tighter at the top than at the bottom
@@ -2175,26 +2174,24 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   no tabs and hands such an address to the system browser, so there every press opens
   in place. One that acts — copies, opens a file in the editor, shows a record or a
   session — is a button, with Enter and Space.
-- **A project's document:** `DocumentViewer` shows one Markdown file of a project,
-  read-only, in whichever host the window has room for. Where the window holds both, it is a
-  second pane inside the surface it was opened from, right of a card or of the panel of open
-  questions. The threshold is a formula in `shellLayout.ts`: the surface's width, 440 px of
-  document, a 40 px gutter and what must stay usable under the surface — 360 px of board
-  beside a card, 40 beside the modal questions — so 1460 px with a card at its opening width,
-  1200 with the narrowest and 1160 with the questions. It is measured again when the window
-  changes width and once a drag on the card's edge ends, never during one, and crossing it
-  moves the document between hosts with the reader's place. Below it the document is a drawer
-  on the command layer over them, at full width on a window of 620 px or less. The card stays
-  mounted under either with any draft, and a document goes with the surface it was opened
-  from. The pane and its surface are one dialog with one Tab trap and two named regions: F6
-  and Shift+F6 go between them, to where focus last stood in each. Focus goes from the link
-  into the document whatever its read comes to — its text, a file too large to show, a failed
-  read, no file — so the first Escape is the document's: it closes it alone and hands focus
-  back to the link that opened it, the next closes the card or the questions, and an Escape
-  in the card closes both. The document takes focus from where it stands only on an
+- **A project's document** opens read-only in a workspace tab. A link from a card
+  pairs it with the editor when there is no other split. With room for two 360 px
+  panes and a 12 px divider, the document opens on the right. With less room the
+  document takes the selected tab and the card waits in the other one. Widening
+  shows both. The card keeps its draft. F6 and Shift+F6 move between the two,
+  returning to the last focused control without scrolling the other pane. Tab
+  can leave either pane. Escape closes only the tab being read, restoring focus
+  to the opening link when it is still visible. Closing the card leaves the
+  document accessible.
+  In a dialog such as open questions the document stays with the dialog. At
+  1160 px and wider the two named regions share one focus trap. Below that the
+  document opens over the questions. Its place survives the change of host.
+  The first Escape from the document returns to the link and the next closes
+  the dialog. Closing the dialog also closes its document.
+  The document takes focus from where it stands only on an
   opening or a step inside it that the person began, until they move focus themselves, and
   never on a read the window's return began; a landing with focus on nothing takes it from
-  nobody, whoever began the read. The edge between them is the document's width, kept under
+  nobody, whoever began the read. Inside the dialog the edge sets document width, kept under
   `valkama-document-pane-width` and shared with the drawer, and Enter on it folds the
   document and brings it back. Folded, the strip it leaves is named by the words it shows,
   «Document: <title>», as a window splitter is named by its pane; «Document width» is its

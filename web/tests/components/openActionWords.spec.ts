@@ -101,6 +101,10 @@ describe('a button’s hint', () => {
       state: 'running',
     }
     expect(openTip(t, view, { client: 'codex' })).toEqual({ text: 'Open in Codex', note: '' })
+    expect(openTip(t, view, { client: 'codex', name: 'codex' })).toEqual({
+      text: 'Open in the app',
+      note: '',
+    })
     expect(openTip(t, { ...view, setting: true }, { client: 'codex' }).note).toBe('by your setting')
     i18n.global.locale.value = 'ru'
     try {

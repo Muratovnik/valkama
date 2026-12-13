@@ -212,7 +212,11 @@ const marks = computed(() =>
 const tooltip = computed(() => {
   const detail = copies.value
     ? { text: t('open.action.copy'), note: '' }
-    : openTip(t, view.value, { action: props.action, client: client.value })
+    : openTip(t, view.value, {
+        action: props.action,
+        client: client.value,
+        name: props.destination ? undefined : caption.value,
+      })
   return { ...detail, words: props.destination ? undefined : caption.value }
 })
 /** Where it opens or why it does not, as the words a session that cannot be opened says. */

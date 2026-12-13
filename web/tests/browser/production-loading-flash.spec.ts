@@ -27,6 +27,7 @@ import { standClock } from './pageClock.ts'
 import { spaceScope, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { firstSpace, inSecond, SECOND_TITLE, serveTwoSpaces } from './twoSpaces.ts'
+import { visibleWorkspace } from './workspacePage.ts'
 
 /** A read that answers well inside the delay: a board of two megabytes reads in about this. */
 const QUICK_READ_MS = 150
@@ -82,7 +83,7 @@ async function switchBoard(page: Page, read: Read): Promise<LoadingWatch> {
   await serveTwoSpaces(page, read.hold)
   await page.goto(firstSpace())
   await expect(page.locator('.work-item-tile').first()).toBeVisible()
-  await page.locator('.operating-scope [role="combobox"]').click()
+  await visibleWorkspace(page).locator('.operating-scope [role="combobox"]').click()
   const watched = await watchLoading(page)
   await read.pressing?.()
   await page.getByRole('option', { name: new RegExp(SECOND_TITLE, 'u') }).click()
@@ -90,7 +91,7 @@ async function switchBoard(page: Page, read: Read): Promise<LoadingWatch> {
   await inSecond(page)
   // The bar counts the new space as soon as it is read; the stage is done once its view stands.
   await expect(
-    page.locator('.workspace-stage .platform-state-panel[aria-busy="true"]'),
+    visibleWorkspace(page).locator('.workspace-stage .platform-state-panel[aria-busy="true"]'),
   ).toHaveCount(0)
   await expect(page.getByText('No tasks in this space yet.', { exact: true })).toBeVisible()
   await read.stood?.()

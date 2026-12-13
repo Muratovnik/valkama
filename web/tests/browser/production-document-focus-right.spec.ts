@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 
-import { aCardAsking, BROKEN_PATH, HUGE_PATH, LINK, linkTo } from './documentBackend.ts'
+import { BROKEN_PATH, HUGE_PATH, LINK, linkTo } from './documentBackend.ts'
 import {
   answering,
   heldReads,
@@ -137,7 +137,7 @@ for (const locale of ['en-US', 'ru-RU'])
         await expect(title).not.toBeFocused()
         const moved = await page.evaluate(() => {
           document.activeElement?.setAttribute('data-moved-here', '')
-          return document.activeElement?.closest('.overlay-pane') !== null
+          return document.activeElement?.closest('.linked-reader') !== null
         })
         expect(moved).toBe(true)
         letGo()
@@ -246,13 +246,14 @@ for (const locale of ['en-US', 'ru-RU'])
       })
     })
 
-    test('over a card, focus moved during the read stays in the drawer', async ({ page }) => {
-      await page.setViewportSize({ width: 1280, height: 900 })
-      const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
-      const link = linkTo(drawer, LINK)
+    test('in a single document tab, focus moved during the read stays in the reader', async ({
+      page,
+    }) => {
+      const { drawer, link } = await openFromCard(page, LINK, 950)
       const letGo = await heldReads(page)
       await pressLink(link, 'key')
-      const over = page.locator('.document-drawer')
+      const { pane: over } = paneOf(page)
+      await expect(drawer).toBeHidden()
       await expect(over.locator('.document-viewer')).toBeVisible()
       await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe('A')
       await page.keyboard.press('Tab')
@@ -262,13 +263,14 @@ for (const locale of ['en-US', 'ru-RU'])
       await expect(over.locator('[data-moved-here]')).toBeFocused()
     })
 
-    test('over a card, with nothing moved, focus goes to the anchor', async ({ page }) => {
-      await page.setViewportSize({ width: 1280, height: 900 })
-      const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
-      const link = linkTo(drawer, LINK)
+    test('in a single document tab, with nothing moved, focus goes to the anchor', async ({
+      page,
+    }) => {
+      const { drawer, link } = await openFromCard(page, LINK, 950)
       const letGo = await heldReads(page)
       await pressLink(link, 'key')
-      const over = page.locator('.document-drawer')
+      const { pane: over } = paneOf(page)
+      await expect(drawer).toBeHidden()
       await expect(over.locator('.document-viewer')).toBeVisible()
       letGo()
       await expect(over.locator('.document-block.is-target')).toBeFocused()

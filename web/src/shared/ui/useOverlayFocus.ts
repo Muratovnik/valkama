@@ -22,6 +22,8 @@ export function useContentReplaced(): () => void {
 
 /** Where focus goes in an overlay surface: on an open, and when a Tab runs out of controls. */
 export function useOverlayFocus(options: {
+  /** A reader in a tab shares the opening and text-press behavior, but has no focus trap. */
+  embedded?: boolean
   active: () => boolean
   isDrawer: () => boolean
   surface: () => HTMLElement | null
@@ -95,8 +97,9 @@ export function useOverlayFocus(options: {
     if (event.key !== 'Tab' || event.defaultPrevented || !options.active()) return
     const focused = document.activeElement
     if (focused === waitingOn) {
-      event.preventDefault()
       waitingOn = null
+      if (event.shiftKey && options.embedded) return
+      event.preventDefault()
       if (event.shiftKey) roundToLast()
       else placeFocus(firstControl() ?? focusable()[0] ?? options.surface())
     } else if (focused instanceof HTMLElement && focused.tabIndex < 0) {

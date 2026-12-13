@@ -16,8 +16,9 @@ const NAME = 'Table: Step, Owner, State, Where it stands, What it still waits fo
 async function tableBeside(page: Page) {
   const { drawer } = await openBesideCard(page)
   await linkIn(drawer, LINK).click()
-  const { pane, target } = paneOf(page)
+  const { pane, target, edge } = paneOf(page)
   await expect(target).toBeFocused()
+  await edge.press('End')
   await settled(drawer)
   return pane.locator('.rich-table-frame').first()
 }
@@ -68,7 +69,8 @@ test('a word longer than a column’s measure widens the column and stays whole,
   await page.setViewportSize({ width: 1500, height: 900 })
   const { drawer } = await aCardAsking(page, `Read \`${NAMED_PATH}\` first.`)
   await linkIn(drawer, NAMED_PATH).click()
-  const { pane } = paneOf(page)
+  const { pane, edge } = paneOf(page)
+  await edge.press('End')
   await settled(drawer)
   const frame = pane.locator('.rich-table-frame')
   for (const word of IDENTIFIERS) {

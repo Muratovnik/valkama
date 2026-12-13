@@ -15,7 +15,7 @@ type Content =
   | { kind: 'module'; manifest: ModuleManifest }
   | { kind: 'card'; reference: string }
   | { kind: 'conversation'; space: string; target: TranscriptTarget; title: string }
-  | { kind: 'link'; link: TranscriptLink }
+  | { kind: 'link'; link: TranscriptLink; openings: number }
 type Entry = { key: string; route: PlatformRoute } & Content
 type Card = { readonly dirty: boolean; readonly selectedId: string | null; close: () => void }
 
@@ -187,7 +187,15 @@ export function useWorkspaceTabs({
     const row =
       entries.value.find(
         (entry) => entry.kind === 'link' && linkIdentity(entry.link) === linkIdentity(link),
-      ) ?? append({ kind: 'link', link })
+      ) ?? append({ kind: 'link', link, openings: 0 })
+    if (row.kind !== 'link') return
+    row.openings += 1
+    // Keep an editor and the document it cites within reach of each other.
+    // On a narrow window select the document, retaining the editor for a wider one.
+    if (current.value?.kind === 'card' && (!side.value || side.value === row.key)) {
+      split(row.key)
+      if (!compact.value) return
+    }
     show(row.key)
   }
 

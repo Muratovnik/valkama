@@ -8,7 +8,14 @@ import { requestedShot, shotsRequested } from './keptShots.ts'
 
 export const WINDOW = { width: 1500, height: 900 }
 export const CARD_TITLE = /^Valkama platform execution/u
-export const CARD_EDGE = 'Resize the work item'
+
+export function readingTabs(page: Page) {
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  return {
+    card: tabs.getByRole('tab', { name: /MAIN-264/u }),
+    plan: tabs.getByRole('tab', { name: /docs\/plan\.md/u }),
+  }
+}
 
 /** The pane, by the name it is announced with. */
 export function paneOf(page: Page) {
@@ -18,8 +25,8 @@ export function paneOf(page: Page) {
     body: pane.locator('.document-body'),
     title: pane.locator('.overlay-header-name'),
     target: pane.locator('.document-block.is-target'),
-    // Folded, the edge is named by the document's name it shows.
-    edge: page.getByRole('separator', { name: /^Document(?: width$|: )/u }),
+    // The workspace sizes its left pane. A dialog sizes or folds its document.
+    edge: page.getByRole('separator', { name: /^(?:Document(?: width$|: )|Left pane width)/u }),
     close: pane.getByRole('button', { name: 'Close the document' }),
   }
 }
@@ -46,6 +53,18 @@ export async function inWindow(page: Page, target: Locator) {
   return box
 }
 
+export async function expectWidth(page: Page, target: Locator, width: number) {
+  const box = await inWindow(page, target)
+  expect(box?.width).toBe(width)
+}
+
+/** Stop at the first control before the reader, including an unexpected stop outside the card. */
+export async function tabBackThrough(page: Page, pane: Locator) {
+  for (let press = 0; press < 40 && (await pane.locator(':focus').count()); press++) {
+    await page.keyboard.press('Shift+Tab')
+  }
+}
+
 /**
  * The first block whose top is in view, and how far under the scroller's edge it stands:
  * the place the reader is at, to the pixel that rounding leaves, whichever host draws it.
@@ -63,29 +82,13 @@ export const leading = (scroller: Locator) =>
 
 /** The same block, at most a pixel away from where it stood. */
 export async function samePlace(scroller: Locator, before: Awaited<ReturnType<typeof leading>>) {
+  expect(before.text).toBeTruthy()
   await expect
     .poll(async () => {
       const now = await leading(scroller)
       return now.text === before.text && Math.abs(now.below - before.below) <= 1
     })
     .toBe(true)
-}
-
-/** Tab until the card holds focus again, and where focus stood on the way. */
-export async function tabRound(page: Page) {
-  const seen = new Set<string>()
-  for (let press = 0; press < 40 && !seen.has('card'); press++) {
-    await page.keyboard.press('Tab')
-    seen.add(
-      await page.evaluate(() => {
-        const active = document.activeElement
-        if (active?.closest('.overlay-pane-main')) return 'card'
-        if (active?.closest('.overlay-pane')) return 'pane'
-        return active?.closest('.overlay-host') ? 'surface' : 'out'
-      }),
-    )
-  }
-  return seen
 }
 
 export async function openBesideCard(page: Page, prompt = `Read \`${LINK}\` first.`) {

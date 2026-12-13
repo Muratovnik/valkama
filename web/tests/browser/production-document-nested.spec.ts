@@ -81,7 +81,7 @@ test.describe('code in a list item', () => {
     await settled(drawer)
     // A pane no wider than a line of the text has no room past it: only a wider one does.
     await edge.focus()
-    await page.keyboard.press('End')
+    await page.keyboard.press('Home')
     const text = pane.locator('.document-text')
     await expect.poll(() => widthOf(text)).toBeGreaterThan(800)
     const { code, after, words: line } = await listEdges(pane)

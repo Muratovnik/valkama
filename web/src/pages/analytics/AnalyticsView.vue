@@ -731,6 +731,7 @@ defineExpose({ refresh })
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  container: analytics-panel / size;
 
   /* Focus taken to the section after a key rings the panel inside its edge, which the window
      and the rail would cut outside it. */

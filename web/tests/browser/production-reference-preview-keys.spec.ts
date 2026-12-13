@@ -22,6 +22,7 @@ import {
   watchOpening,
 } from './previewPage.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -167,19 +168,18 @@ test('a card focus holds up leaves with its reference when a wheel takes that of
 })
 
 test('Enter opens the task and the card does not come back', async ({ page }) => {
-  const { drawer, entry } = await openReported(page)
+  const { entry } = await openReported(page)
   const link = reference(entry, 'MAIN-265')
   await tabTo(page, link)
   await expect(card(page)).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(card(page)).toHaveCount(0)
-  await expect(drawer).toContainText('Wire contract freeze')
+  await expect(visibleCard(page).locator('.head-reference')).toHaveText('MAIN-265')
+  await expect(visibleCard(page)).toContainText('Wire contract freeze')
   expect(await cardsAfterTheDelay(page)).toBe(0)
 })
 
-test('Escape in the drawer closes the card alone, and the next one closes the drawer', async ({
-  page,
-}) => {
+test('Escape dismisses the preview before asking about the unsent comment', async ({ page }) => {
   const { drawer, entry } = await openReported(page)
   const draft = drawer.locator('.discussion-form').getByRole('textbox')
   await draft.fill('A draft in progress')
@@ -202,7 +202,11 @@ test('Escape in the drawer closes the card alone, and the next one closes the dr
 
   // With no card up the key is the drawer's again, and it asks about the draft.
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).not.toHaveCount(0)
+  const confirmation = drawer.locator('.confirm-strip')
+  await expect(confirmation).toContainText('Unsaved changes will be lost: comment')
+  await confirmation.getByRole('button', { name: 'Keep editing', exact: true }).click()
+  await expect(confirmation).toHaveCount(0)
+  await expect(draft).toHaveValue('A draft in progress')
 })
 
 test('Escape in the list of questions closes the card alone, then the list', async ({ page }) => {

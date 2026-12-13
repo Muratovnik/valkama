@@ -50,6 +50,25 @@ const keyThatMovesNothing = async (page: Page, pressed: boolean) => {
   if (pressed) await page.keyboard.press('Shift')
 }
 
+async function resizeDuringRead(page: Page, from: number, to: number, key: boolean) {
+  const { drawer, link } = await openFromCard(page, LINK, from)
+  const letGo = await heldReads(page)
+  await pressLink(link, 'key')
+  const viewer = page.locator('.document-viewer')
+  await expect(viewer).toBeVisible()
+  await expect
+    .poll(() => viewer.evaluate((node) => node.contains(document.activeElement)))
+    .toBe(true)
+  await keyThatMovesNothing(page, key)
+  const grip = page.locator('.workspace-grip')
+  await expect(grip).toBeVisible({ visible: from === 1500 })
+  await expect(drawer).toBeVisible({ visible: from === 1500 })
+  await page.setViewportSize({ width: to, height: 900 })
+  await expect(grip).toBeVisible({ visible: to === 1500 })
+  await expect(drawer).toBeVisible()
+  return { drawer, letGo, link, viewer }
+}
+
 for (const locale of ['en-US', 'ru-RU'])
   test.describe(`in ${locale}`, () => {
     test.use({ locale })
@@ -77,10 +96,11 @@ for (const locale of ['en-US', 'ru-RU'])
         await expect(target).toBeFocused()
       })
 
-      test('over a card it lands on the anchor', async ({ page }) => {
-        const { link } = await openFromCard(page, ANCHORED, 1280)
+      test('in a single document tab it lands on the anchor', async ({ page }) => {
+        const { drawer, link } = await openFromCard(page, ANCHORED, 950)
         await pressLink(link, 'key')
-        const over = page.locator('.document-drawer')
+        const { pane: over } = paneOf(page)
+        await expect(drawer).toBeHidden()
         await expect(settledRefusal(over)).toBeVisible()
         expect(await focusOnNothing(page)).toBe(true)
         await answering(page, SHORTENED)
@@ -129,34 +149,41 @@ for (const locale of ['en-US', 'ru-RU'])
       await expect(refresh).toBeFocused()
     })
 
-    test.describe('a change of host while the read is held', () => {
-      for (const [from, to] of [
-        [1500, 1280],
-        [1500, 390],
-        [1280, 1500],
-      ] as const)
-        for (const key of [false, true])
-          test(`${from} to ${to}, ${key ? 'after' : 'with no'} a key that moved nothing: the anchor takes focus`, async ({
+    test.describe('a change of layout while the read is held', () => {
+      for (const key of [false, true]) {
+        const input = key ? 'after a key that moved nothing' : 'without further input'
+        for (const to of [950, 390]) {
+          test(`1500 to ${to}, ${input}: the hidden document leaves focus in the card`, async ({
             page,
           }) => {
-            const { drawer, link } = await openFromCard(page, LINK, from)
-            const letGo = await heldReads(page)
-            await pressLink(link, 'key')
-            const viewer = page.locator('.document-viewer')
-            await expect(viewer).toBeVisible()
-            await expect
-              .poll(() => viewer.evaluate((node) => node.contains(document.activeElement)))
-              .toBe(true)
-            await keyThatMovesNothing(page, key)
-            const inPane = page.locator('.overlay-pane .document-viewer')
-            await page.setViewportSize({ width: to, height: 900 })
-            await expect(inPane).toHaveCount(to === 1500 ? 1 : 0)
+            const { drawer, letGo, link, viewer } = await resizeDuringRead(page, 1500, to, key)
+            // Narrowing hides the secondary tab. A delayed response must
+            // not move focus into the hidden document or out of the card.
+            await expect(viewer).toBeHidden()
+            await link.focus()
             letGo()
-            const target = page.locator('.document-viewer .document-block.is-target')
-            await expect(target).toBeFocused()
+            await expect(viewer.locator('.document-block.is-target')).toBeAttached()
+            await expect(link).toBeFocused()
+            const plan = page.getByRole('tab', { name: /docs\/plan\.md/u })
+            await plan.click()
+            await expect(viewer).toBeVisible()
             await page.keyboard.press('Escape')
             await expect(viewer).toHaveCount(0)
             await expect(drawer).toBeVisible()
           })
+        }
+
+        test(`950 to 1500, ${input}: the anchor takes focus`, async ({ page }) => {
+          const { drawer, letGo, link, viewer } = await resizeDuringRead(page, 950, 1500, key)
+          await expect(viewer).toBeVisible()
+          letGo()
+          const target = page.locator('.document-viewer .document-block.is-target')
+          await expect(target).toBeFocused()
+          await page.keyboard.press('Escape')
+          await expect(viewer).toHaveCount(0)
+          await expect(drawer).toBeVisible()
+          await expect(link).toBeFocused()
+        })
+      }
     })
   })

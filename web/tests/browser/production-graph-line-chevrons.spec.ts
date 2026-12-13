@@ -174,20 +174,14 @@ async function measured(page: Page, chosen: string | null = null) {
     ...placedOn(line, zoom),
     route: pointsOf(line.route),
   }))
-  // A line's chevrons stand a whole number of spacings apart: the least gap is one, near enough
-  // to count the spacings to each chevron, which stands a whole number and a half of them from
-  // its line's source. Their sum over every chevron gives the spacing itself: the least gap,
-  // taken between points rounded in the path, falls a tenth of a pixel short, a pixel short a
-  // few thousand pixels along.
-  const gaps = lines.flatMap((line) =>
-    line.marks.slice(1).map((mark, index) => mark.along - (line.marks[index]?.along ?? 0)),
-  )
-  const roughly = Math.min(...gaps.filter((gap) => gap > 0))
+  // A short field can show just one chevron on each line. Count its half-spacings
+  // from the source at the nearest quarter of a halving, as DESIGN.md specifies.
+  const step = 2 ** 0.25
+  const spacing = (SPACING * zoom) / step ** Math.round(Math.log(zoom) / Math.log(step))
   const marks = lines.flatMap((line) => line.marks)
-  const spacing = Number.isFinite(roughly)
-    ? marks.reduce((sum, mark) => sum + mark.along, 0) /
-      marks.reduce((sum, mark) => sum + Math.round(mark.along / roughly - 0.5) + 0.5, 0)
-    : roughly
+  const measuredSpacing =
+    marks.reduce((sum, mark) => sum + mark.along, 0) /
+    marks.reduce((sum, mark) => sum + Math.floor(mark.along / spacing) + 0.5, 0)
   /** How far, in pixels, the nearest line but `own` runs from `point`. */
   const clearance = (own: string, point: Point) =>
     Math.min(
@@ -314,7 +308,7 @@ async function measured(page: Page, chosen: string | null = null) {
   return {
     chevrons: lines.reduce((sum, line) => sum + line.marks.length, 0) > 0,
     short: lines.some((line) => line.length < spacing - 1),
-    spacing: spacing > SPACING / STRAY - 1 && spacing < SPACING * STRAY + 1,
+    spacing: measuredSpacing > SPACING / STRAY - 1 && measuredSpacing < SPACING * STRAY + 1,
     live: lines.filter((line) => line.live && line.marks.length > 0).length,
     crowded: places.some(({ line, clear }) => !line.own && clear < CLEAR),
     litCrowded: places.some(({ line, clear }) => line.lit && !line.own && clear < CLEAR),

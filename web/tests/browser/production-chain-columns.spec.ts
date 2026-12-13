@@ -4,7 +4,7 @@
  * at the same place in every row, whichever group the row is in and whether or
  * not the row has that cell. A long holder is cut short with its whole name in
  * its tooltip and takes no room from the titles. Where a list has no room for a title
- * beside the mark, as in a card at its usual width, a row's mark stands under its title,
+ * beside the mark, as in a narrow pane, a row's mark stands under its title,
  * so that one row's mark takes no room from any title. Every cell of a line stands on
  * one baseline, and every row of one line is one height.
  */
@@ -67,12 +67,6 @@ const edges = [
 const chain = () => chainOf(ROOT, members, { edges })
 
 const shot = (path: string) => ({ path, animations: 'disabled' as const })
-
-/** The card as wide as it goes, which is the one place a row has room for all its cells. */
-async function widestCard(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('valkama-card-drawer-width', '960'))
-  await page.setViewportSize({ width: 1920, height: 1000 })
-}
 
 async function openCard(page: Page) {
   await page.goto(
@@ -225,28 +219,6 @@ test('at a phone’s width a mark stands under its title and no title gives up r
   await section.screenshot(shot(info.outputPath('chain-narrow-390.png')))
 })
 
-test('on a wide list a row stays one line, its mark and its holder in columns of their own', async ({
-  page,
-}, info) => {
-  await widestCard(page)
-  await installBackend(page)
-  await serve(page, mixedChain())
-  const section = await openCard(page)
-  await expect(section.locator('.chain-row')).toHaveCount(7)
-
-  const rows = await boxesOf(section)
-  const marked = rows.filter((row) => row.waiting !== null)
-  expect(marked).toHaveLength(3)
-  for (const row of marked) {
-    // Beside the title, on its line.
-    expect(row.waiting?.left ?? 0).toBeGreaterThanOrEqual(row.title?.right ?? Infinity)
-    expect(row.waiting?.top ?? Infinity).toBeLessThan(row.title?.bottom ?? 0)
-    // The card's widest list, 671px, with the longest references this chain has.
-    expect(row.title?.width ?? 0).toBeGreaterThanOrEqual(270)
-  }
-  await section.screenshot(shot(info.outputPath('chain-wide-1920.png')))
-})
-
 /**
  * What a row stands on: each cell's baseline, read from its text's own box and its font's
  * ascent, so a cell taller than its text or a glyph beside it cannot hide a shift; and how far
@@ -293,29 +265,44 @@ function linesOf(section: Locator) {
   })
 }
 
-test('on a wide list every cell of a row stands on one baseline and every row is one height', async ({
-  page,
-}) => {
-  await widestCard(page)
-  await installBackend(page)
-  await serve(page, mixedChain())
-  const section = await openCard(page)
-  await expect(section.locator('.chain-row')).toHaveCount(7)
-  const rows = await linesOf(section)
-  expect(rows.filter((row) => row.mark !== null)).toHaveLength(3)
-  for (const row of rows) {
-    // Every row draws its reference, its title and its detail; a marked row its mark too.
-    const cells = [row.reference, row.title, row.mark, row.detail]
-    expect(spread(cells, row.mark === null ? 3 : 4)).toBeLessThanOrEqual(0.75)
-    expect(row.glyphOff === null, 'a glyph measured on a marked row').toBe(row.mark === null)
-    expect(row.glyphOff ?? 0).toBeLessThanOrEqual(1.5)
-  }
-  expect(spread(rows.map((row) => row.height))).toBeLessThanOrEqual(0.5)
-  expect(spread(rows.map((row) => row.lineInRow))).toBeLessThanOrEqual(0.5)
-})
-
 for (const width of [1280, 1440, 1920]) {
-  test(`in a card at its usual width a title has room at a ${width}px window, and its line one baseline`, async ({
+  test(`at ${width}px the mark and holder have their own columns on the title’s baseline`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await installBackend(page)
+    await serve(page, mixedChain())
+    const section = await openCard(page)
+    await expect(section.locator('.chain-row')).toHaveCount(7)
+    const list = await section.locator('.chain-members').boundingBox()
+    expect(list?.width ?? 0).toBeGreaterThanOrEqual(660)
+    const boxes = await boxesOf(section)
+    for (const row of boxes) expect(row.title?.width ?? 0).toBeGreaterThanOrEqual(300)
+    expect(spread(boxes.map((row) => row.title?.left ?? null))).toBeLessThanOrEqual(1)
+    const marked = boxes.filter((row) => row.waiting !== null)
+    expect(marked).toHaveLength(3)
+    for (const row of marked) {
+      expect(row.waiting?.left ?? 0).toBeGreaterThanOrEqual(row.title?.right ?? Infinity)
+      expect(row.waiting?.top ?? Infinity).toBeLessThan(row.title?.bottom ?? 0)
+    }
+    const rows = await linesOf(section)
+    expect(rows.filter((row) => row.mark !== null)).toHaveLength(3)
+    for (const row of rows) {
+      // Every row draws its reference, its title and its detail; a marked row its mark too.
+      const cells = [row.reference, row.title, row.mark, row.detail]
+      expect(spread(cells, row.mark === null ? 3 : 4)).toBeLessThanOrEqual(0.75)
+      expect(row.glyphOff === null, 'a glyph measured on a marked row').toBe(row.mark === null)
+      expect(row.glyphOff ?? 0).toBeLessThanOrEqual(1.5)
+    }
+    expect(spread(rows.map((row) => row.height))).toBeLessThanOrEqual(0.5)
+    expect(spread(rows.map((row) => row.lineInRow))).toBeLessThanOrEqual(0.5)
+
+    await section.screenshot(shot(info.outputPath(`chain-card-${width}.png`)))
+  })
+}
+
+for (const width of [660, 900]) {
+  test(`at ${width}px the holder stays beside the title and the mark wraps below it`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height: 1000 })
@@ -324,6 +311,9 @@ for (const width of [1280, 1440, 1920]) {
     const section = await openCard(page)
     await expect(section.locator('.chain-row')).toHaveCount(7)
 
+    const list = await section.locator('.chain-members').boundingBox()
+    expect(list?.width ?? 0).toBeGreaterThanOrEqual(480)
+    expect(list?.width ?? Infinity).toBeLessThan(660)
     const boxes = await boxesOf(section)
     for (const row of boxes) expect(row.title?.width ?? 0).toBeGreaterThanOrEqual(300)
     expect(spread(boxes.map((row) => row.title?.left ?? null))).toBeLessThanOrEqual(1)
@@ -383,7 +373,6 @@ test('a row highlights its full width and its inset past each edge, and a click 
   await row.hover()
   const rowBox = await row.boundingBox()
   // The fill keeps its inset outside the list, so the row's words stand on the list's edges.
-  // Read in one frame with the list, since the drawer may still be sliding in.
   const reach = await row.evaluate((node) => {
     const list = node.closest('.chain-rows')?.getBoundingClientRect()
     const fill = node.getBoundingClientRect()

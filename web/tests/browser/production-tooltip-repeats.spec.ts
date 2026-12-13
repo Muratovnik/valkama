@@ -19,6 +19,7 @@ import { openBoard, serve } from './boardPage.ts'
 import { ASKING_HEAD, openHead, PICTURE } from './cardHeadPage.ts'
 import { serve as serveChain, smallChain } from './chainFixtures.ts'
 import { drawnColours } from './contrast.ts'
+import { LONG_PATH } from './documentBackend.ts'
 import { openMentionList } from './editorPage.ts'
 import { hintsFadedIn } from './hintFramesPage.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
@@ -236,8 +237,13 @@ for (const locale of ['en', 'ru'] as const) {
   test(`no hint in the \`@\` list says what its anchor shows, and a cut path says itself whole, ${locale}`, async ({
     page,
   }) => {
-    await prepare(page, locale, 1280)
+    // The card now fills the workspace. Leave the path less than its full width.
+    await prepare(page, locale, 800)
     const { list } = await openMentionList(page)
+    const path = list.getByText(LONG_PATH, { exact: true })
+    await path.hover()
+    await page.clock.runFor(1000)
+    await expect(page.locator('.whole-text')).toHaveText(LONG_PATH)
     const { pointed, said } = await sweep(page, list)
     expect(pointed).toBeGreaterThan(0)
     expect(said).toEqual([])

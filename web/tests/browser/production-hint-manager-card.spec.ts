@@ -33,16 +33,15 @@ async function cardAt(page: Page) {
   const opened = await openReported(page)
   const link = reference(opened.entry, 'MAIN-12')
   await link.scrollIntoViewIfNeeded()
-  const onHead = middleOf(await boxOf(opened.drawer.locator('.head-reference')))
-  // The head pins the item's title over itself as its body scrolls, and settles a moment later.
+  // The pinned title replaces the identity when the discussion scrolls. More stays in the bar.
+  const more = opened.drawer
+    .locator('[data-drawer-controls]')
+    .getByRole('button', { name: 'More', exact: true })
+  await expect(more).toHaveAttribute('data-tooltip', 'More')
+  const onHead = middleOf(await boxOf(more))
   await expect
-    .poll(
-      () =>
-        page.evaluate(
-          ({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-tooltip]') !== null,
-          onHead,
-        ),
-      'an element with a hint on the head',
+    .poll(() =>
+      more.evaluate((button, { x, y }) => button.contains(document.elementFromPoint(x, y)), onHead),
     )
     .toBe(true)
   await watchHints(page)

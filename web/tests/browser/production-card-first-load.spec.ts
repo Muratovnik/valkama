@@ -87,6 +87,7 @@ test('a card loaded from its address reads each of its parts once', async ({ pag
   // one shows `.nav-refresh`: `production-connection.spec.ts`.
   await expect(page.locator('.nav-refresh')).toHaveCount(0)
   for (const path of [
+    '/api/planning',
     '/api/modules/planning/work-item',
     '/api/planning/work-item/chain',
     '/api/execution/history',

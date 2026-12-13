@@ -6,13 +6,14 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useElementSize } from '@vueuse/core'
+import { useElementSize, useEventListener } from '@vueuse/core'
 
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { INSPECTOR_KEYBOARD_STEP, INSPECTOR_MIN_WIDTH } from '@/shared/lib/shellLayout.ts'
 import ChoiceStrip from '@/shared/ui/ChoiceStrip.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { usePaneWalk } from '@/shared/ui/overlayPanes.ts'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { overlayTop } from '@/shared/ui/overlayStack.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
@@ -66,26 +67,33 @@ function focusSelected() {
 
 // Returning from a document or a related card should land on the link that
 // opened it. The panel owns that memory and releases it on unmount.
-const lastFocus = new WeakMap<Element, HTMLElement>()
-watch([() => props.active, right, compact], async ([key], [previous]) => {
+const { lastFocus, notePaneFocus, walkPanes } = usePaneWalk(
+  () => workspace.value,
+  '.workspace-panel',
+)
+useEventListener(workspace, 'focusin', notePaneFocus)
+useEventListener(workspace, 'keydown', (event) => {
+  if (event.key === 'F6' && !event.defaultPrevented && right.value && overlayTop() === null)
+    walkPanes(event)
+})
+watch([() => props.active, right, compact], async ([key, beside], [previous, wasBeside]) => {
   const focused = document.activeElement
   const origin = focused?.closest('.workspace-panel')
-  if (origin && focused instanceof HTMLElement) lastFocus.set(origin, focused)
   const inside = focused && workspace.value?.contains(focused)
   await nextTick()
   if (key !== props.active || overlayTop() !== null) return
   const panel = workspace.value?.querySelector(`[data-key="${key}"]`)
-  if (previous !== key && panel && !focused?.closest('[data-workspace-tabs]')) {
+  if (
+    (previous !== key || (wasBeside && !beside)) &&
+    panel &&
+    !focused?.closest('[data-workspace-tabs]')
+  ) {
     const remembered = lastFocus.get(panel)
-    if (origin && remembered && panel.contains(remembered))
+    if ((origin || focusOnNothing()) && remembered && panel.contains(remembered))
       placeFocus(remembered, { preventScroll: true })
-    // A task opened from the rail or board owns the reading keys. The tab
-    // strip keeps them when the reader is moving through its tabs.
-    const card = panel.querySelector<HTMLElement>('[data-workspace-card]')
-    if (card && !card.contains(document.activeElement))
-      placeFocus(card.querySelector<HTMLElement>('.drawer-frame-body') ?? card, {
-        preventScroll: true,
-      })
+    // A newly mounted card handles its own opening focus, including a lazy
+    // inspector replacing its loading frame. Give it time to do so.
+    if (panel.querySelector('[data-workspace-card]')) return
   }
   if (
     inside &&

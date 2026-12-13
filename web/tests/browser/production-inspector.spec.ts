@@ -13,9 +13,10 @@ import { blockedWorkItem, spaceRef, spaceScope, workItem, workItemRef } from './
 import { sixtyEvents } from './served/cardParts.ts'
 import { pressWhereItStands } from './stuckPress.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 for (const width of [1440, 390]) {
-  test(`inspector overlays the unchanged board and Escape returns focus at ${width}px`, async ({
+  test(`inspector retains the unchanged board and Escape returns focus at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -57,19 +58,20 @@ test('Russian relations keep one hierarchy, aligned controls, and narrow content
   await expect(drawer.locator('.card-holder')).toContainText(/Ответственный\s*codex/u)
   await expect(drawer.locator('.drawer-frame-content')).not.toContainText(/Ответственный\s*codex/u)
   const result = drawer.getByRole('textbox', { name: 'Комментарий', exact: true })
+  const emptyHeight = await heightOf(result)
   const longDraft =
-    'Проверены связи между задачами, история решений и подробное описание результата. '.repeat(8)
+    'Проверены связи между задачами, история решений и подробное описание результата. '.repeat(16)
   await result.fill(longDraft)
   await expect(result).toHaveValue(longDraft)
   await expect(result).toHaveCSS('font-size', '15px')
-  const resultBox = await result.boundingBox()
-  expect(resultBox?.height).toBeGreaterThanOrEqual(140)
+  const draftHeight = await heightOf(result)
+  expect(draftHeight).toBeGreaterThan(emptyHeight)
+  expect(draftHeight).toBeGreaterThanOrEqual(140)
   await drawer.getByRole('tab', { name: 'Связи', exact: true }).click()
   await expect(drawer.getByRole('heading', { name: /^Связанная работа/ })).toHaveCount(1)
   await expect(drawer.getByRole('heading', { name: 'Свидетельства', exact: true })).toHaveCount(1)
   await expect(drawer.getByRole('heading', { name: 'Внешние ресурсы', exact: true })).toHaveCount(0)
-  const splitter = drawer.getByRole('separator')
-  await splitter.press('End')
+  await page.setViewportSize({ width: 760, height: 900 })
   const add = drawer.getByRole('button', { name: 'Добавить связь', exact: true })
   await add.click()
   const picker = page.getByRole('dialog', { name: 'Связанная задача', exact: true })
@@ -129,7 +131,7 @@ test('an unsent comment survives browser Back, global search and a reload until 
   )
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   const itemUrl = page.url()
   const strip = drawer.locator('.confirm-strip')
@@ -155,24 +157,19 @@ test('an unsent comment survives browser Back, global search and a reload until 
   await comment.fill('Half a thought')
   expect(await reloadHeld()).toBe(true)
 
-  // Browser Back asks; keeping the draft steps history back to the item.
+  // Back leaves the editor mounted. Forward returns to the same draft.
   await page.goBack()
-  await expect(strip).toContainText('Unsaved changes will be lost: comment')
-  await strip.getByRole('button', { name: 'Keep editing', exact: true }).click()
+  await expect.poll(() => parsePlatformRoute(page.url()).entity).toBeUndefined()
+  await expect(page.locator('[data-workspace-card]')).toBeAttached()
+  await expect(page.locator('[data-workspace-card]')).toBeHidden()
+  expect(await reloadHeld()).toBe(true)
+  await page.goForward()
+  await expect(page).toHaveURL(itemUrl)
   await expect(strip).toHaveCount(0)
-  await expect(page).toHaveURL(itemUrl)
   await expect(comment).toHaveValue('Half a thought')
 
-  // A route change the inspector did not start asks the same question.
+  // Global search opens another task without discarding the original comment.
   await findAndOpen()
-  await expect(strip).toContainText('Unsaved changes will be lost: comment')
-  await strip.getByRole('button', { name: 'Keep editing', exact: true }).click()
-  await expect(page).toHaveURL(itemUrl)
-  await expect(comment).toHaveValue('Half a thought')
-
-  // Discarding lets the same move through, and the next item opens.
-  await findAndOpen()
-  await strip.getByRole('button', { name: 'Discard', exact: true }).click()
   await expect(page).toHaveURL(
     serializePlatformRoute({
       module_id: 'planning',
@@ -181,12 +178,32 @@ test('an unsent comment survives browser Back, global search and a reload until 
     }),
   )
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
+  await expect(page.locator('.confirm-strip')).toHaveCount(0)
+  expect(await reloadHeld()).toBe(true)
+  await page.goBack()
+  await expect(page).toHaveURL(itemUrl)
+  await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
+  await expect(strip).toHaveCount(0)
+  await expect(comment).toHaveValue('Half a thought')
+
+  // Only closing the editor asks. Keeping it still protects against a reload.
+  await page.keyboard.press('Escape')
+  await expect(strip).toContainText('Unsaved changes will be lost: comment')
+  await strip.getByRole('button', { name: 'Keep editing', exact: true }).click()
+  await expect(strip).toHaveCount(0)
+  await expect(page).toHaveURL(itemUrl)
+  await expect(comment).toHaveValue('Half a thought')
+  expect(await reloadHeld()).toBe(true)
+  await page.keyboard.press('Escape')
+  await strip.getByRole('button', { name: 'Discard', exact: true }).click()
+  await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
   expect(await reloadHeld()).toBe(false)
 
-  // With nothing typed, Back simply goes back.
+  // Back can reopen a closed tab, but it cannot recover a discarded draft.
   await page.goBack()
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   await expect(strip).toHaveCount(0)
+  await expect(comment).toHaveValue('')
 })
 
 async function topOf(locator: Locator): Promise<number> {
@@ -327,7 +344,7 @@ for (const width of [1440, 390]) {
 
 // A card's chain members walked from the keyboard: a long group opened and
 // closed again without focus falling out of the drawer, and a member opened and
-// left by Back, which brings the reader to the same place.
+// closed with Escape, which brings the reader to the same place.
 async function openChain(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 })
   await installBackend(page)
@@ -379,11 +396,11 @@ for (const width of [1440, 390]) {
     expect(await focusOnPage(page)).toBe(false)
   })
 
-  test(`Back reopens the parent where it was read, focus on the member it opened, at ${width}px`, async ({
+  test(`Closing a member returns to the same row and depth in the parent, at ${width}px`, async ({
     page,
   }) => {
     const section = await openChain(page, width)
-    const drawer = page.locator('.drawer')
+    const drawer = visibleCard(page)
     const body = drawer.locator('.drawer-frame-body')
     const group = section.locator('section.chain-group[aria-label="Triage"]')
     await group.locator('.chain-more').click()
@@ -400,10 +417,14 @@ for (const width of [1440, 390]) {
 
     await row.focus()
     await page.keyboard.press('Enter')
-    await expect(drawer.locator('.head-back')).toBeVisible()
-    await drawer.locator('.head-back').click()
+    await expect(
+      page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true }),
+    ).toHaveText(reference)
+    await expect(row).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
 
-    // The parent is read again from the same depth, with the member's row under focus.
+    // The retained parent is at the same depth, with the member's row under focus.
     const back = drawer.locator(`.chain-row[data-reference="${reference}"]`)
     await expect(back).toBeFocused()
     expect(Math.abs((await body.evaluate((element) => element.scrollTop)) - before)).toBeLessThan(2)

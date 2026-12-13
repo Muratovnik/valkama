@@ -30,6 +30,7 @@ import {
 import { planningReadFor } from './planningReadFixture.ts'
 import { listed } from './savedViewsPage.ts'
 import { test } from './test.ts'
+import { visibleWorkspace } from './workspacePage.ts'
 
 const SECOND_PROJECT = 'second-project'
 const SIDE = { data_scope_id: dataScopeId, space_key: 'SIDE' }
@@ -119,9 +120,10 @@ function emptySide() {
   }
 }
 
-const spaceChoice = (page: Page) => page.locator('[data-scope-choice="space"] [role="combobox"]')
+const spaceChoice = (page: Page) =>
+  visibleWorkspace(page).locator('[data-scope-choice="space"] [role="combobox"]')
 const projectChoice = (page: Page) =>
-  page.locator('[data-scope-choice="project"] [role="combobox"]')
+  visibleWorkspace(page).locator('[data-scope-choice="project"] [role="combobox"]')
 
 async function choose(trigger: ReturnType<typeof spaceChoice>, page: Page, name: RegExp) {
   await trigger.click()
@@ -211,13 +213,14 @@ for (const width of [1280, 760, 390]) {
         )
         await expect(spaceChoice(page)).toContainText('Все пространства')
         // «All spaces» chooses no project.
-        await expect(page.locator('[data-scope-choice="project"]')).toHaveCount(0)
+        await expect(visibleWorkspace(page).locator('[data-scope-choice="project"]')).toHaveCount(0)
 
         await choose(spaceChoice(page), page, /^MAIN/u)
-        const surface = page.locator(SURFACES[view])
+        const surface = visibleWorkspace(page).locator(SURFACES[view])
         await expect(surface).toContainText(workItem.title)
         await expect(surface).toContainText(blockedWorkItem.title)
         await expect(projectChoice(page)).toContainText('Все проекты')
+        expect(reads.at(-1)).toBeNull()
         await requestedShot(page, `scope-space-${view}-${width}`)
 
         await choose(projectChoice(page), page, /Second project/u)
@@ -231,10 +234,13 @@ for (const width of [1280, 760, 390]) {
         await expect(surface).not.toContainText(workItem.title)
         expect(reads.at(-1)).toBe(SECOND_PROJECT)
 
-        // Back to the whole space, which reads with no project.
+        // Returning to the whole space restores its own unfiltered read.
+        const readsBeforeReturn = [...reads]
         await choose(projectChoice(page), page, /Все проекты/u)
         await expect(surface).toContainText(workItem.title)
-        expect(reads.at(-1)).toBeNull()
+        await expect(surface).toContainText(blockedWorkItem.title)
+        await expect(projectChoice(page)).toContainText('Все проекты')
+        expect(reads).toEqual(readsBeforeReturn)
       })
     }
 
@@ -275,7 +281,8 @@ for (const width of [1280, 760, 390]) {
       // A space with one project has nothing to narrow.
       await choose(spaceChoice(page), page, /^SIDE/u)
       await expect(page).toHaveURL(new RegExp(`/modules/planning/space/${dataScopeId}/SIDE`, 'u'))
-      await expect(page.locator('[data-scope-choice="project"]')).toHaveCount(0)
+      await expect(spaceChoice(page)).toContainText('SIDE')
+      await expect(visibleWorkspace(page).locator('[data-scope-choice="project"]')).toHaveCount(0)
     })
 
     test('an address with a project says it is unavailable, offers a space and keeps nothing of itself', async ({
@@ -305,10 +312,10 @@ for (const width of [1280, 760, 390]) {
         localStorage.setItem('valkama-settings', JSON.stringify({ views }))
       }, `${dataScopeId}:MAIN`)
       await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-      await expect(page.locator('[data-reference]').first()).toBeVisible()
+      await expect(visibleWorkspace(page).locator('[data-reference]').first()).toBeVisible()
       expect(await listed(page, 'ru')).toEqual(['Columns'])
       await choose(projectChoice(page), page, /Second project/u)
-      await expect(page.locator('[data-reference]').first()).toBeVisible()
+      await expect(visibleWorkspace(page).locator('[data-reference]').first()).toBeVisible()
       expect(await listed(page, 'ru')).toEqual(['Columns'])
       await choose(spaceChoice(page), page, /^SIDE/u)
       expect(await listed(page, 'ru')).toEqual([])

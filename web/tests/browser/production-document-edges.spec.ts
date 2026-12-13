@@ -1,74 +1,79 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { aCardAsking, HUB_TITLE, LINK, linkIn, LONG_PATH } from './documentBackend.ts'
 import {
-  CARD_EDGE,
+  expectWidth,
   inWindow,
   openBesideCard,
   paneOf,
+  readingTabs,
   settled,
   shot,
   WINDOW,
 } from './documentBeside.ts'
+import { blockedWorkItem, spaceRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 /**
  * The edges of a document beside a card or the questions: its divider, its frames, the
  * longest path, the threshold itself, and the same pair in Russian and in a forced palette.
  */
 
-test('the edge folds the document on Enter and brings it back where it was', async ({ page }) => {
-  const { drawer } = await openBesideCard(page)
-  await linkIn(drawer, LINK).click()
-  const { pane, body, edge, target } = paneOf(page)
-  await expect(target).toBeFocused()
-  const top = await body.evaluate((node) => node.scrollTop)
-  const width = await edge.getAttribute('aria-valuenow')
+for (const [input, activate] of [
+  ['keyboard', (control: Locator) => control.press('Enter')],
+  ['pointer', (control: Locator) => control.click()],
+] as const) {
+  test(`joining and splitting by ${input} restores the reading place and pane width`, async ({
+    page,
+  }) => {
+    const { drawer } = await openBesideCard(page)
+    await linkIn(drawer, LINK).click()
+    const { pane, body, edge, target, close } = paneOf(page)
+    await expect(target).toBeFocused()
+    await edge.press('ArrowRight')
+    await expect(edge).toHaveAttribute('aria-valuenow', '630')
+    const top = await body.evaluate((node) => node.scrollTop)
+    const join = page.getByRole('button', { name: 'Show one pane' })
+    const split = page.getByRole('button', { name: 'Show on the right', exact: true })
+    const plan = page.getByRole('menuitem', { name: 'Show docs/plan.md on the right' })
+    const tabs = readingTabs(page)
 
-  await edge.focus()
-  await page.keyboard.press('Enter')
-  await expect(pane).toBeHidden()
-  await expect(edge).toHaveAttribute('aria-valuenow', '0')
-  await expect(edge).toBeFocused()
-  await settled(drawer)
-  // What is left is a strip that says what it holds, and that it is folded.
-  await expect(edge).toHaveAttribute(
-    'aria-valuetext',
-    'Folded. Enter or a click shows the document again',
-  )
-  await expect(edge.locator('.overlay-resizer-name')).toHaveText('Document: The migration plan')
-  await expect(edge).toHaveAccessibleName('Document: The migration plan')
-  const strip = await inWindow(page, edge)
-  expect(strip?.width).toBe(32)
-  expect(strip?.height).toBe(WINDOW.height)
-  await shot(page, 'beside-card-folded')
+    await activate(join)
+    await expect(pane).toBeHidden()
+    await expect(page.locator('[data-workspace-link]')).toBeAttached()
+    await expect(edge).toHaveCount(0)
+    await expect(tabs.card).toHaveAttribute('aria-selected', 'true')
+    await expect(tabs.plan).toBeVisible()
+    await expectWidth(page, drawer, WINDOW.width - 260)
+    await shot(page, `beside-card-joined-${input}`)
+    // Split now occupies the exact point just pressed to join. Move the
+    // pointer before the new action, as the menu's stray-press guard requires.
+    await page.mouse.move(0, 0)
+    await activate(split)
+    await expect(split).toHaveAttribute('aria-expanded', 'true')
+    await activate(plan)
+    await expect(pane).toBeVisible()
+    await expect(edge).toHaveAttribute('aria-valuenow', '630')
+    await expect.poll(() => body.evaluate((node) => node.scrollTop)).toBe(top)
 
-  await page.keyboard.press('Enter')
-  await expect(pane).toBeVisible()
-  await expect(edge).toHaveAttribute('aria-valuenow', width ?? '')
-  await expect(edge).not.toHaveAttribute('aria-valuetext')
-  expect(await body.evaluate((node) => node.scrollTop)).toBe(top)
-
-  // A press of the pointer on the strip brings it back as well.
-  await page.keyboard.press('Enter')
-  await expect(pane).toBeHidden()
-  await edge.click()
-  await expect(pane).toBeVisible()
-  await expect(edge).toHaveAttribute('aria-valuenow', width ?? '')
-  await page.keyboard.press('Escape')
-  await expect(pane).toHaveCount(0)
-  await expect(drawer).toBeVisible()
-})
+    await close.click()
+    await expect(page.locator('[data-workspace-link]')).toHaveCount(0)
+    await expect(drawer).toBeVisible()
+  })
+}
 
 test('a long path gives up its start, at the narrowest the pane stands', async ({ page }) => {
-  await page.setViewportSize({ width: 1460, height: 900 })
+  await page.setViewportSize({ width: 1100, height: 900 })
   const { drawer } = await aCardAsking(page, `Read \`${LONG_PATH}\` first.`)
   await linkIn(drawer, LONG_PATH).click()
-  const { pane, title } = paneOf(page)
+  const { pane, title, edge } = paneOf(page)
   await expect(title).toHaveText('The long way down')
-  await settled(drawer)
+  await edge.press('End')
+  await expect(edge).toHaveAttribute('aria-valuenow', '468')
+  await expectWidth(page, pane, 360)
   const path = pane.getByRole('button', { name: `Copy the path ${LONG_PATH}` })
   await expect(path).toBeVisible()
   await expect(path).toHaveAttribute('data-tooltip', 'Copy the path')
@@ -87,36 +92,82 @@ test('a long path gives up its start, at the narrowest the pane stands', async (
   await shot(page, 'beside-card-threshold-long-path')
 })
 
-test('a card’s width and a document’s are kept apart, each by its own edge', async ({ page }) => {
-  const { drawer } = await openBesideCard(page)
-  await linkIn(drawer, LINK).click()
-  const { edge } = paneOf(page)
-  await expect(edge).toBeVisible()
-  const card = page.getByRole('separator', { name: CARD_EDGE })
-  const cardWidth = await card.getAttribute('aria-valuenow')
-  // Beside a card of 620 at 1500 the document has 480: the threshold's leftover.
-  await expect(edge).toHaveAttribute('aria-valuenow', '480')
-  await expect(edge).toHaveAttribute('aria-valuemax', '480')
-  await edge.focus()
-  await page.keyboard.press('Home')
-  await expect(edge).toHaveAttribute('aria-valuenow', '440')
-  await expect(card).toHaveAttribute('aria-valuenow', cardWidth ?? '')
-  expect(await page.evaluate(() => localStorage.getItem('valkama-document-pane-width'))).toBe('440')
-})
-
-test('a link in the document goes to the card beside it through the card’s own guard', async ({
+test('one divider respects both minimum widths and keeps its ratio as the window changes', async ({
   page,
 }) => {
-  const { drawer, comment } = await openBesideCard(page, 'Read `docs/plan.md` and write.')
-  await linkIn(drawer, 'docs/plan.md').click()
+  const { drawer } = await openBesideCard(page)
+  await linkIn(drawer, LINK).click()
+  const { edge, pane, target } = paneOf(page)
+  await expect(target).toBeFocused()
+  await expect(edge).toHaveAttribute('aria-valuemin', '360')
+  await expect(edge).toHaveAttribute('aria-valuemax', '868')
+  await expect(edge).toHaveAttribute('aria-valuenow', '614')
+  await edge.press('Home')
+  await expect(edge).toHaveAttribute('aria-valuenow', '360')
+  await expectWidth(page, drawer, 360)
+  await expectWidth(page, pane, 868)
+  await edge.press('End')
+  await expect(edge).toHaveAttribute('aria-valuenow', '868')
+  await expectWidth(page, drawer, 868)
+  await expectWidth(page, pane, 360)
+
+  await page.setViewportSize({ width: 1800, height: 900 })
+  const left = Math.round((1528 * 868) / 1228)
+  await expect(edge).toHaveAttribute('aria-valuenow', String(left))
+  await expectWidth(page, drawer, left)
+  await expectWidth(page, pane, 1528 - left)
+})
+
+test('following a document link retains the original draft and asks only on closing its card', async ({
+  page,
+}) => {
+  const { drawer, comment } = await openBesideCard(page)
+  await linkIn(drawer, LINK).click()
   const { pane, title } = paneOf(page)
   await expect(title).toHaveText('The migration plan')
+  // Plain references in a document resolve through the global search.
+  const { reference, title: itemTitle, work_item_id, planning_space_id } = blockedWorkItem
+  await page.route('**/api/modules/planning/search?*', (route) =>
+    route.fulfill({
+      json: {
+        interface_version: 'valkama-planning-search',
+        query: reference,
+        limit: 50,
+        has_more: false,
+        items: [
+          {
+            target: { space_ref: spaceRef, reference, writable: true },
+            item: {
+              work_item_id,
+              planning_space_id,
+              reference,
+              title: itemTitle,
+              state: { name: 'Dev' },
+              open: true,
+              container_state: null,
+              claim_ref: '',
+            },
+          },
+        ],
+        coverage: [{ space_ref: spaceRef, status: 'searched', reason: null }],
+      },
+    }),
+  )
   await comment.fill('A draft the card asks about')
   await pane.getByRole('link', { name: 'MAIN-265', exact: true }).click()
-  // The guard asks where the card answers for itself, and the document stays.
-  await expect(drawer.getByRole('button', { name: 'Discard', exact: true })).toBeVisible()
+  const current = visibleCard(page)
+  await expect(current.locator('.head-reference')).toHaveText('MAIN-265')
+  await expect(page.locator('.confirm-strip')).toHaveCount(0)
   await expect(pane).toBeVisible()
-  await expect(comment).toHaveValue('A draft the card asks about')
+
+  await readingTabs(page).card.click()
+  await expect(current.locator('.head-reference')).toHaveText('MAIN-264')
+  const retained = current.locator('.discussion-form').getByRole('textbox')
+  await expect(retained).toHaveValue('A draft the card asks about')
+  await page.getByRole('button', { name: /^Close MAIN-264/u }).click()
+  await expect(current.getByRole('button', { name: 'Discard', exact: true })).toBeVisible()
+  await expect(pane).toBeVisible()
+  await expect(retained).toHaveValue('A draft the card asks about')
 })
 
 test('the two panes hold to the accessibility rules, with their frames', async ({ page }) => {
@@ -124,7 +175,7 @@ test('the two panes hold to the accessibility rules, with their frames', async (
   await linkIn(drawer, LINK).click()
   const { target } = paneOf(page)
   await expect(target).toBeVisible()
-  const { violations } = await new AxeBuilder({ page }).include('.overlay-surface').analyze()
+  const { violations } = await new AxeBuilder({ page }).include('.app-workspace').analyze()
   expect(violations.map(({ id, nodes }) => [id, nodes[0]?.target])).toEqual([])
 })
 
@@ -134,20 +185,15 @@ test('a frame is a stop only while there is something in it to scroll', async ({
   const { edge, pane, target } = paneOf(page)
   await expect(target).toBeFocused()
   const code = pane.locator('.rich-pre')
-  // 480 is too narrow for the line of code, so the keyboard can reach and scroll it.
+  const overflows = () => code.evaluate((node) => node.scrollWidth > node.clientWidth)
+  await edge.press('End')
   await expect(code).toHaveAttribute('tabindex', '0')
-  await expect.poll(() => code.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
-
-  // Grown to the width the code needs, the frame stops being a stop, with nothing else moved.
-  // The page hears of a new window on its next frame, after `setViewportSize` has returned,
-  // and End takes the most the window it has heard of leaves.
-  const narrow = await edge.getAttribute('aria-valuemax')
-  await page.setViewportSize({ width: 2400, height: 900 })
-  await expect(edge).not.toHaveAttribute('aria-valuemax', narrow ?? '')
-  await edge.focus()
-  await page.keyboard.press('End')
+  await expect.poll(overflows).toBe(true)
+  await edge.press('Home')
+  await expect.poll(overflows).toBe(false)
   await expect(code).not.toHaveAttribute('tabindex')
-  await page.setViewportSize(WINDOW)
+  await edge.press('End')
+  await expect.poll(overflows).toBe(true)
   await expect(code).toHaveAttribute('tabindex', '0')
 })
 
@@ -173,10 +219,13 @@ test.describe('in a forced palette', () => {
   test('the line between the panes stays', async ({ page }) => {
     const { drawer } = await openBesideCard(page)
     await linkIn(drawer, LINK).click()
-    const { pane, target } = paneOf(page)
+    const { edge, target } = paneOf(page)
     await expect(target).toBeVisible()
-    await expect(pane).toHaveCSS('border-inline-start-style', 'solid')
-    await expect(pane).toHaveCSS('border-inline-start-width', '1px')
+    const line = edge.locator('.overlay-resizer-grip')
+    await expect(line).toBeVisible()
+    await expect(line).toHaveCSS('width', '2px')
+    await expect(line).toHaveCSS('forced-color-adjust', 'none')
+    await expect(line).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await shot(page, 'beside-card-forced')
   })
 })

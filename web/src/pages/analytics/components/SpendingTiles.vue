@@ -209,44 +209,53 @@ const tileOf = (value: Measure) => byValue.value.get(value)
             />
           </span>
         </span>
-        <span
-          class="tile-change"
-          :data-direction="tileOf(option.value)?.direction"
-          >{{ tileOf(option.value)?.change }}</span
-        >
-        <span
-          v-if="option.value !== 'time'"
-          v-tooltip.detail="tileOf(option.value)?.rate"
-          class="tile-rate"
-          >{{ tileOf(option.value)?.rate?.words }}</span
-        >
-        <span
-          v-for="(note, at) in tileOf(option.value)?.notes"
-          :key="note"
-          class="tile-note"
-        >
-          <template v-if="option.value === 'tokens' && at === 0">
-            <span class="visually-hidden">{{ note }}</span>
+        <span class="tile-details">
+          <span class="tile-comparison">
             <span
-              class="tile-token-kinds"
-              aria-hidden="true"
+              class="tile-change"
+              :data-direction="tileOf(option.value)?.direction"
+              >{{ tileOf(option.value)?.change }}</span
             >
-              <span
-                v-for="part in tokenKinds.parts"
-                :key="part.kind"
-                v-tooltip.name="part.label"
-                class="tile-token-kind"
-                :data-token-kind="part.kind"
-              >
-                <VIcon
-                  :name="part.icon"
-                  :size="14"
-                />
-                {{ part.figure }}
-              </span>
+            <span
+              v-if="option.value !== 'time'"
+              v-tooltip.detail="tileOf(option.value)?.rate"
+              class="tile-rate"
+              >{{ tileOf(option.value)?.rate?.words }}</span
+            >
+          </span>
+          <span
+            v-if="tileOf(option.value)?.notes.length"
+            class="tile-notes"
+          >
+            <span
+              v-for="(note, at) in tileOf(option.value)?.notes"
+              :key="note"
+              class="tile-note"
+            >
+              <template v-if="option.value === 'tokens' && at === 0">
+                <span class="visually-hidden">{{ note }}</span>
+                <span
+                  class="tile-token-kinds"
+                  aria-hidden="true"
+                >
+                  <span
+                    v-for="part in tokenKinds.parts"
+                    :key="part.kind"
+                    v-tooltip.name="part.label"
+                    class="tile-token-kind"
+                    :data-token-kind="part.kind"
+                  >
+                    <VIcon
+                      :name="part.icon"
+                      :size="14"
+                    />
+                    {{ part.figure }}
+                  </span>
+                </span>
+              </template>
+              <template v-else>{{ note }}</template>
             </span>
-          </template>
-          <template v-else>{{ note }}</template>
+          </span>
         </span>
       </span>
     </template>
@@ -314,6 +323,22 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   color: var(--color-text);
   font: var(--font-drawer-title);
   font-variant-numeric: tabular-nums;
+}
+
+/* Keep the hourly rate below the comparison. A breakdown that fits beside
+   them leaves the chart two more lines, and drops below them on a narrow tile. */
+.tile-details,
+.tile-comparison,
+.tile-notes {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.tile-details {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  column-gap: var(--space-4);
 }
 
 .tile-change,

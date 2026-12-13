@@ -28,12 +28,13 @@ import {
 import { describedText, measureDialog } from './spaceWindowMeasures.ts'
 import { openPortfolio, SIZES, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
+import { visibleWorkspace } from './workspacePage.ts'
 
 /** The space's choice and the menu after it share one line, and the menu stays in the bar. */
 async function menuBesideChoice(page: Page) {
   const [bar, choice, menu] = await Promise.all(
     ['.context-bar', '[data-scope-choice="space"]', '[data-scope-choice="space-menu"]'].map(
-      (selector) => page.locator(selector).boundingBox(),
+      (selector) => visibleWorkspace(page).locator(selector).boundingBox(),
     ),
   )
   const said = JSON.stringify({ bar, choice, menu })
@@ -135,7 +136,9 @@ for (const size of SIZES) {
         },
       ])
       // The shell follows the new space: the bar names it.
-      await expect(page.locator('[data-scope-choice="space"]')).toContainText('ATS')
+      await expect(visibleWorkspace(page).locator('[data-scope-choice="space"]')).toContainText(
+        'ATS',
+      )
     })
 
     test('the context bar’s menu creates a space anywhere and configures the main store’s chosen space', async ({
@@ -162,7 +165,9 @@ for (const size of SIZES) {
           scope: { kind: 'space', space_ref: ref('ATL') },
         }),
       )
-      await expect(page.locator('[data-scope-choice="space"]')).toContainText('ATL')
+      await expect(visibleWorkspace(page).locator('[data-scope-choice="space"]')).toContainText(
+        'ATL',
+      )
       await menuBesideChoice(page)
       await menu.click()
       await expect(page.getByRole('menuitem')).toHaveText([
@@ -227,7 +232,9 @@ for (const size of SIZES) {
           scope: { kind: 'space', space_ref: ref('ATL') },
         }),
       )
-      await expect(page.locator('[data-scope-choice="space"]')).toContainText('ATL')
+      await expect(visibleWorkspace(page).locator('[data-scope-choice="space"]')).toContainText(
+        'ATL',
+      )
       await page.getByRole('button', { name: words.menu, exact: true }).click()
       const create = page.getByRole('menuitem', { name: words.createEntry })
       await expect(page.getByRole('menuitem')).toHaveCount(1)

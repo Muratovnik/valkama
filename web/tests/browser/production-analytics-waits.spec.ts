@@ -266,7 +266,10 @@ for (const width of [1280, 390]) {
     expect(Date.parse(timeline?.get('from') ?? '')).toBeLessThan(MOMENT)
     expect(Date.parse(timeline?.get('to') ?? '')).toBeGreaterThan(MOMENT)
 
-    await page.getByRole('radio', { name: 'Now', exact: true }).click()
+    await page
+      .getByRole('radiogroup', { name: 'Period', exact: true })
+      .getByRole('radio', { name: 'Now', exact: true })
+      .click()
     await expect(page.getByText('2 runs awaiting processing', { exact: true })).toBeVisible()
     await expect(page.locator('[data-part="timeline-moment"]')).toHaveCount(0)
     await expect(page.locator('[data-part="chosen-moment"]')).toHaveCount(0)

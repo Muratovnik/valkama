@@ -9,6 +9,7 @@ import { blockedWorkItem, spaceScope, workItem, workItemRef } from './planningFi
 import { heldBy } from './served/cards.ts'
 import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -54,7 +55,7 @@ const handOver = (page: Page, route: string) =>
   page.evaluate((to) => (window as unknown as { handOver(to: string): void }).handOver(to), route)
 
 async function cardBeingRead(page: Page) {
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page).locator('.drawer')
   await expect(drawer.locator('.card-facts')).toBeVisible()
   await expect(drawer).toHaveCSS('transform', 'none')
   return drawer
@@ -70,9 +71,9 @@ for (const width of [1440, 390]) {
     const drawer = await cardBeingRead(page)
 
     // Nobody pressed anything yet, so nothing answers a press: focus is on what the card
-    // is read with, inside a dialog a screen reader names, and no control wears a ring.
+    // is read with, inside a region a screen reader names, and no control wears a ring.
     await expect(reader(drawer)).toBeFocused()
-    await expect(drawer).toHaveRole('dialog')
+    await expect(drawer).toHaveRole('region')
     await expect(drawer).toHaveAccessibleName(workItem.title)
     await expect(reader(drawer)).toHaveCSS('outline-style', 'none')
     await expect(ringedControls(page)).toHaveCount(0)
@@ -84,7 +85,7 @@ for (const width of [1440, 390]) {
   })
 }
 
-test('Shift+Tab from a card opened by its address stays in it, at its last control', async ({
+test('Shift+Tab from an addressed reader reaches the preceding controls in its bar', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -93,11 +94,7 @@ test('Shift+Tab from a card opened by its address stays in it, at its last contr
   const drawer = await cardBeingRead(page)
   await expect(reader(drawer)).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  const inside = await page.evaluate(() => {
-    const focused = document.activeElement
-    return focused?.closest('.drawer') !== null && !focused?.matches('.drawer, .drawer-frame-body')
-  })
-  expect(inside).toBe(true)
+  await expect(drawer.locator('.drawer-frame-bar :focus')).toHaveCount(1)
 })
 
 test('Escape closes a card opened by its address', async ({ page }) => {
@@ -340,7 +337,7 @@ for (const width of [1440, 390]) {
     await readWithTheKeys(page, body)
     await expect(drawer.locator('.drawer-frame-close:focus-visible')).toHaveCount(0)
     await expect(body).toHaveCSS('outline-style', 'none')
-    await expect(drawer).toHaveRole('dialog')
+    await expect(drawer).toHaveRole('region')
     await expect(drawer).toHaveAccessibleName(workItem.title)
   })
 }
@@ -375,7 +372,7 @@ test('retrying a failed read keeps focus in the card while it waits, and whateve
     else await route.fallback()
   })
   await page.locator('.work-item-column[data-state="dev"] .tile-open').first().click()
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page).locator('.drawer')
   const retry = drawer.locator('.platform-state-retry')
   await expect(retry).toBeVisible()
   await expect(drawer).toHaveCSS('transform', 'none')

@@ -221,6 +221,28 @@ describe('the field the card hands over', () => {
     })
   }
 
+  for (const [panelId, lands] of [
+    ['graph-panel', 'card'],
+    ['other-panel', 'tab'],
+  ] as const) {
+    it(`honours a card's graph focus request only in the selected tab (${panelId})`, async () => {
+      const request = ref(0)
+      const canvas = canvasOf(['card'])
+      canvas.setAttribute('role', 'tabpanel')
+      canvas.id = 'graph-panel'
+      const tab = buttonIn(canvasOf(['tab']), 'tab')
+      tab?.setAttribute('role', 'tab')
+      tab?.setAttribute('aria-selected', 'true')
+      tab?.setAttribute('aria-controls', panelId)
+      keyboard('card', { canvas: ref(canvas), focusRequest: () => request.value })
+      tab?.focus()
+      expect(focusedTarget()).toBe('tab')
+      request.value = 1
+      await nextTick()
+      await vi.waitFor(() => expect(focusedTarget()).toBe(lands))
+    })
+  }
+
   for (const [what, opener, lands] of [
     // The card gives focus back to the header that opened it, out of the branch's sight.
     ['moves focus the card gave back to the field onto what it asked to see', 'field', 'card'],

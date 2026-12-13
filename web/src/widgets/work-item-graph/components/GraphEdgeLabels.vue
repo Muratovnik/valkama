@@ -52,7 +52,6 @@ import type {
   LeavingEnd,
   TaskEnd,
 } from '@/widgets/work-item-graph/utils/graphEdgeLabels.ts'
-import { GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
@@ -63,6 +62,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
+  flowId: string
   placed: GraphLayout | null
   /** The task in hand, whose lines are labelled; null for none. */
   task: string | null
@@ -78,7 +78,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { dimensions, viewport, vueFlowRef } = useVueFlow({ id: GRAPH_FLOW_ID })
+const { dimensions, viewport, vueFlowRef } = useVueFlow({ id: props.flowId })
 const drawer = computed(overlayPagePointerSurface)
 const { width: drawerWidth } = useElementSize(drawer, undefined, { box: 'border-box' })
 const { width: windowWidth } = useWindowSize()

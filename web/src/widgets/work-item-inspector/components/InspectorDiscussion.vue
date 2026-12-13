@@ -49,7 +49,7 @@ import {
 } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
@@ -118,8 +118,7 @@ useDraftSource('comment', () => Boolean(note.value.trim()))
 async function revealComposer(identity: string) {
   await nextTick()
   if (props.item.work_item_id !== identity || !props.writable) return
-  composer.value?.focus({ preventScroll: true })
-  composer.value?.scrollIntoView?.({ block: 'nearest' })
+  walkFocus(composer.value)
 }
 async function discussStep(stepId: string) {
   if (!props.writable || pending.value) return
@@ -201,14 +200,14 @@ function publish() {
  * A write that takes away the control holding focus leaves focus on the page. It comes
  * to the comment standing there now, once that stands: a move carried on keeps the card
  * unwritable, and the comment away, until it is through. The comment is shown as it takes
- * the focus (`placeFocus`): a report made the outcome can stand far down the thread, and a
+ * the focus by the nearest edge: a report made the outcome can stand far down the thread, and a
  * focus that scrolled nothing left the comment above the window or under the card's tabs.
  */
 let focusOwed = false
 function payFocus() {
   if (!focusOwed || !composer.value) return
   focusOwed = false
-  if (document.activeElement === document.body) placeFocus(composer.value)
+  if (document.activeElement === document.body) walkFocus(composer.value)
 }
 watch(composer, payFocus, { flush: 'post' })
 function oweFocus() {

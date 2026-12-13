@@ -1,7 +1,7 @@
 /**
  * «Show on graph» from a card whose map has a branch chosen: the graph opens on
  * the chain, framed on that branch and lit, the address keeps the branch, and
- * focus lands on the graph rather than falling to the page as the card closes.
+ * focus lands on the graph while the card stays in its own tab.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -97,7 +97,8 @@ for (const [width, height, whole] of [
     await page.mouse.move(0, 0)
 
     await expect.poll(() => routeState(page)).toEqual({ ...CHAIN, branch: 'none' })
-    await expect(page.locator('.drawer')).toHaveCount(0)
+    await expect(section).toBeAttached()
+    await expect(section).toBeHidden()
     await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u)
     const branchChip = page.locator('.graph-branch-chip')
     await expect(branchChip).toHaveText('Branch no parent')
@@ -108,8 +109,7 @@ for (const [width, height, whole] of [
     const lit = await litCards(page)
     expect(lit.references).toHaveLength(7)
     expect(lit.framed || !whole).toBe(true)
-    // The card that asked has closed; focus is on the branch's first work, in
-    // sight, not on the page.
+    // The retained card hands focus to the branch's first work, in sight.
     await expect.poll(() => focused(page)).toMatch(/^MAIN-11\d\d$/u)
     expect(lit.references).toContain(await focused(page))
     expect(await focusedDrawn(page)).toBe(true)

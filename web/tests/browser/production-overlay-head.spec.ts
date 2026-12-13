@@ -84,10 +84,11 @@ async function namedBesideCard(page: Page, width: number) {
 test('beside a card the title and the path keep the row, and the actions stand under it', async ({
   page,
 }) => {
-  const pane = await namedBesideCard(page, 1500)
+  const pane = await namedBesideCard(page, 1240)
+  await expect(pane).toHaveCSS('width', '484px')
   const parts = await headParts(pane.locator('.overlay-header'))
   const [first] = parts.actions
-  // Only the way out shares the title's row: four icons beside it left the title 219 of 480.
+  // At this width only the way out shares the title's row.
   expect(first?.top).toBeGreaterThanOrEqual(parts.close.bottom)
   expect(parts.title.width).toBeGreaterThanOrEqual(parts.inner - parts.close.width - 16 - 1)
   const path = pane.getByRole('button', { name: `Copy the path ${NAMED_PATH}` })

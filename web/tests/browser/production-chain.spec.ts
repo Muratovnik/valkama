@@ -27,7 +27,6 @@ import {
   rootFramed,
   routeState,
   serve,
-  showChain,
   smallChain,
 } from './chainFixtures.ts'
 import { drawnColours, tokenInk } from './contrast.ts'
@@ -258,6 +257,13 @@ test('the branch map gives a small chain a segment, a dot and a name per task', 
   await section.locator('.branch-map').screenshot(shot(info, 'chain-map-small-1440.png'))
 })
 
+async function expectGraphTab(page: Page) {
+  const card = page.locator('[data-workspace-card]')
+  await expect(card).toBeAttached()
+  await expect(card).toBeHidden()
+  await expect(page.locator('.graph-chip')).toBeVisible()
+}
+
 test('Show on graph draws the open part of the chain, its root marked, and the rest on request', async ({
   page,
 }, info) => {
@@ -279,7 +285,7 @@ test('Show on graph draws the open part of the chain, its root marked, and the r
   await expect(root).toHaveCount(1)
   await expect(root.locator('.flow-node-root')).toHaveText('root')
   // The card made way for the graph it asked for, and the root is in the frame.
-  await expect(page.locator('.drawer')).toHaveCount(0)
+  await expectGraphTab(page)
   expect(await rootFramed(page)).toBe(true)
   // Its children are filed under the root, which the chip already names. A member filed under
   // a goal outside the chain draws the mark: `tests/components/graphChainScope.spec.ts`.
@@ -324,7 +330,7 @@ test('the chain is held in the address: a reload keeps it, and leaving removes i
       chain: 'MAIN-264',
       chain_scope: 'chain',
     })
-  await expect(page.locator('.drawer')).toHaveCount(0)
+  await expectGraphTab(page)
 
   await page.reload()
   await expect(chip).toHaveText('Chain MAIN-264 · 17')
@@ -384,20 +390,21 @@ test('Back and Forward land on the field the address names', async ({ page }) =>
   const { chain, items, edges } = smallChain()
   await serve(page, chain, items, edges)
   const section = await openChainCard(page)
+  const cardAddress = page.url()
   await section.getByRole('button', { name: 'Show on graph' }).click()
   const chip = page.locator('.graph-chip')
   await expect(chip).toHaveText('Chain MAIN-264 · 17')
-  // The card closed on its own, a step after the chain was named: Back is the
-  // card again, over the same chain.
-  await expect(page.locator('.drawer')).toHaveCount(0)
-  await expect(chip).toBeVisible()
+  await expectGraphTab(page)
+  const graphAddress = page.url()
 
   await page.goBack()
-  await showChain(page)
-  await expect(page.locator('.drawer section.chain')).toBeVisible()
+  await expect(page).toHaveURL(cardAddress)
+  await expect(section).toBeVisible()
+  await expect(chip).toBeHidden()
   await expect(chip).toHaveText('Chain MAIN-264 · 17')
   await page.goForward()
-  await expect(page.locator('.drawer')).toHaveCount(0)
+  await expect(page).toHaveURL(graphAddress)
+  await expectGraphTab(page)
   await expect(chip).toHaveText('Chain MAIN-264 · 17')
 
   // Leaving by the chip replaces the place rather than adding one, as a view
@@ -405,9 +412,9 @@ test('Back and Forward land on the field the address names', async ({ page }) =>
   await chip.click()
   await expect(chip).toHaveCount(0)
   await page.goBack()
-  await showChain(page)
-  await expect(page.locator('.drawer section.chain')).toBeVisible()
-  await expect(chip).toHaveText('Chain MAIN-264 · 17')
+  await expect(page).toHaveURL(cardAddress)
+  await expect(section).toBeVisible()
+  await expect(chip).toHaveCount(0)
 })
 
 test('a long chain opened from a link draws its open part, and all of it on request', async ({

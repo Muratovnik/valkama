@@ -103,6 +103,7 @@ const flowStub = {
 export function openGraph(props: Record<string, unknown> = {}) {
   return mount(GraphView, {
     props: {
+      cameraMemory: {},
       items,
       edges: spaceEdges,
       scopeRootId: null,

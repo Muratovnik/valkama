@@ -157,8 +157,8 @@ function expectStripReached(drawn: Drawn) {
 for (const [width, height] of [
   [1280, 600],
   // Wide and short: the field stands just above its floor, under a key of two rows.
-  [1600, 520],
-  [390, 600],
+  [1600, 580],
+  [390, 660],
   [1280, 900],
   [1280, 800],
   [390, 844],
@@ -187,7 +187,7 @@ for (const [width, height] of [
 /** The floor a short section leaves the field: a finger's target short of its view. */
 const floorIn = (drawn: Drawn) => Math.max(0, Math.min(drawn.floor, drawn.room - drawn.target))
 
-/** A short shell can scroll its context away before the graph scrolls to the camera. */
+/** A short panel can scroll its context away before the graph scrolls to the camera. */
 async function showGraphSection(page: Page) {
   await page.locator('.graph').evaluate((section) => {
     section.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
@@ -196,6 +196,9 @@ async function showGraphSection(page: Page) {
 }
 
 for (const [width, height] of [
+  // With the workspace tabs these windows also need the graph's scrolling floor.
+  [1600, 520],
+  [390, 600],
   [844, 340],
   [844, 300],
   [667, 300],
@@ -235,8 +238,11 @@ test('a short phone scrolls the context away before reaching the camera', async 
   await openBroadField(page, 390, 240)
   await settledCamera(page)
   await showGraphSection(page)
-  const outer = await page.locator('.app-main').evaluate((main) => main.scrollTop)
-  expect(outer, 'the shell scrolled past its context').toBeGreaterThan(0)
+  const outer = await page
+    .getByRole('tabpanel')
+    .filter({ has: page.locator('.graph') })
+    .evaluate((panel) => panel.scrollTop)
+  expect(outer, 'the workspace panel scrolled past its context').toBeGreaterThan(0)
 
   await page.locator('.graph').evaluate((section) => {
     section.scrollTop = section.scrollHeight

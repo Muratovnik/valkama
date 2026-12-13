@@ -66,7 +66,7 @@ async function serveSpaces(page: Page, locale: 'en' | 'ru') {
 
 /** The overview's figure of time, its panel reached as a reader reaches it on a narrow screen. */
 async function timeFigure(page: Page) {
-  const analytics = page.locator('.analytics-page')
+  const analytics = page.getByRole('tabpanel').locator('.analytics-page')
   await analytics.locator('.analytics-rail:visible, .analytics-panel:visible').first().waitFor()
   if (!(await analytics.locator('.analytics-panel').isVisible()))
     await analytics.locator('.analytics-rail [aria-current="page"]').click()
@@ -126,9 +126,9 @@ async function servePauses(page: Page) {
 
 /** The pauses section's environments, its panel opened from the rail as a reader opens it. */
 async function pausesEnvironments(page: Page) {
-  const analytics = page.locator('.analytics-page')
+  const analytics = page.getByRole('tabpanel').locator('.analytics-page')
   await analytics.locator('.analytics-rail:visible, .analytics-panel:visible').first().waitFor()
-  const back = page.locator('.analytics-panel-back')
+  const back = analytics.locator('.analytics-panel-back')
   if (await back.isVisible()) await back.click()
   await analytics.locator('.analytics-rail-entry[data-section="pauses"]').click()
   return analytics.locator('.analytics-panel [data-environment]')

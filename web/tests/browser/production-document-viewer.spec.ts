@@ -1,31 +1,23 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { aCardAsking, HUB_TITLE, LINK, linkIn } from './documentBackend.ts'
+import { paneOf, settled } from './documentBeside.ts'
 import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
 
 /**
  * A document opened from a text, in the built app with the real keyboard: from a card
- * and from the questions waiting for an answer, at a width where it stands over them.
+ * into a workspace pane and from the questions waiting for an answer into a drawer.
  */
 
 function viewerOf(page: Page) {
-  const viewer = page.locator('.document-drawer')
-  return {
-    viewer,
-    body: viewer.locator('.document-body'),
-    title: viewer.locator('.overlay-header-name'),
-    status: viewer.getByRole('status').first(),
-  }
+  const { pane: viewer, body, title } = paneOf(page)
+  return { viewer, body, title, status: viewer.getByRole('status').first() }
 }
 
-async function settled(viewer: Locator) {
-  await expect(viewer).toHaveCSS('transform', 'none')
-}
-
-test('from a card: over it at 1100, at the anchor, and Escape comes back to the link', async ({
+test('from a card: beside it at 1100, at the anchor, and Escape comes back to the link', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
@@ -46,11 +38,13 @@ test('from a card: over it at 1100, at the anchor, and Escape comes back to the 
   await expect(target).toBeInViewport()
   await expect.poll(() => body.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
   await requestedShot(page, 'card-1100')
-  // The card is still there under it, out of reach.
-  await expect(drawer.locator('..').locator('.overlay-surface').first()).toHaveAttribute(
-    'inert',
-    '',
-  )
+  await expect(viewer).toHaveAccessibleName('Document: The migration plan')
+  await expect(drawer).toBeVisible()
+  await page.keyboard.press('Shift+F6')
+  await expect(link).toBeFocused()
+  await expect(comment).toHaveValue('Half a thought')
+  await page.keyboard.press('F6')
+  await expect(target).toBeFocused()
 
   await page.keyboard.press('Escape')
   await expect(viewer).toHaveCount(0)
@@ -71,7 +65,7 @@ test('from the questions waiting for an answer: over the dialog, which stays', a
   await link.focus()
   await page.keyboard.press('Enter')
 
-  const { viewer } = viewerOf(page)
+  const viewer = page.locator('.document-drawer')
   await settled(viewer)
   await expect(viewer.locator('.document-block.is-target')).toBeFocused()
   await requestedShot(page, 'questions-1100')
@@ -154,11 +148,13 @@ test('the viewer holds to the accessibility rules with its text and a mark in it
   const { viewer } = viewerOf(page)
   await settled(viewer)
   await expect(viewer.locator('.document-block.is-target')).toBeVisible()
-  const { violations } = await new AxeBuilder({ page }).include('.document-drawer').analyze()
+  const { violations } = await new AxeBuilder({ page })
+    .include('[data-workspace-link] .linked-reader')
+    .analyze()
   expect(violations.map(({ id, nodes }) => [id, nodes[0]?.target])).toEqual([])
 })
 
-test('the keyboard walks the head, then the links of the text, and comes round', async ({
+test('the keyboard walks the head and the links, then returns to the same link across panes', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
@@ -182,13 +178,10 @@ test('the keyboard walks the head, then the links of the text, and comes round',
   await page.keyboard.press('Tab')
   await expect(linkIn(viewer, 'notes.md')).toBeFocused()
 
-  // Round the ends, with the separator at the far one, as in every drawer.
-  await viewer.getByRole('separator').focus()
-  await page.keyboard.press('Shift+Tab')
-  await expect(page.locator(':focus')).not.toHaveCount(0)
-  expect(
-    await page.evaluate(() => document.activeElement?.closest('.document-drawer')),
-  ).not.toBeNull()
+  await page.keyboard.press('Shift+F6')
+  await expect(linkIn(drawer, 'docs/plan.md')).toBeFocused()
+  await page.keyboard.press('F6')
+  await expect(linkIn(viewer, 'notes.md')).toBeFocused()
 })
 
 test.describe('on a phone', () => {
@@ -203,7 +196,12 @@ test.describe('on a phone', () => {
     await expect(title).toHaveText('The migration plan')
     const box = await viewer.boundingBox()
     expect(box?.width).toBe(390)
-    await expect(viewer.getByRole('separator')).toHaveCount(0)
+    await expect(drawer).toBeHidden()
+    await expect(page.getByRole('separator', { name: /Left pane width/u })).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: /docs\/plan\.md/u })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     expect(await body.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await requestedShot(page, 'card-390')

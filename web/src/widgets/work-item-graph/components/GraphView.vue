@@ -18,7 +18,7 @@
  * on each side, so a ring or a finger's reach on the bar's last control is not cut where it
  * stood whole over the workspace's gutter before the section scrolled.
  */
-import { computed, useTemplateRef } from 'vue'
+import { computed, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import GraphBar from '@/widgets/work-item-graph/components/GraphBar.vue'
@@ -35,6 +35,7 @@ import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
 import GraphLiveFlow from '@/widgets/work-item-graph/components/GraphLiveFlow.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import { useGraphCamera } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
+import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import { provideGraphCameraRest } from '@/widgets/work-item-graph/composables/useGraphCameraRest.ts'
 import { provideGraphFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
 import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useGraphFlowElements.ts'
@@ -51,7 +52,7 @@ import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGra
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import { useHeldHeight } from '@/widgets/work-item-graph/composables/useHeldHeight.ts'
 import { drawnBranch } from '@/widgets/work-item-graph/utils/graphCamera.ts'
-import { FOUND_FRAME, GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
+import { FOUND_FRAME } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type {
   LiveWork,
   PlacedFrame,
@@ -67,6 +68,7 @@ import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 const props = defineProps<{
+  cameraMemory: GraphCameraMemory
   edges: PlanningEdge[]
   items: WorkItemBrief[]
   open: boolean
@@ -222,8 +224,9 @@ function chipFor(node: PlacedNode): string | undefined {
 const chainRootId = computed(() => (inChain.value ? props.scopeRootId : null))
 const isRootFrame = (frame: PlacedFrame) => frame.id === chainRootId.value
 
-// Vue Flow owns the camera and all viewport math. The store is keyed so the
-// controls in the strip below and this field share one camera instance.
+// Each mounted field and its controls share one Vue Flow store, even when
+// another tab draws some of the same tasks at a different zoom.
+const flowId = useId()
 const {
   anchorId,
   arrivalId,
@@ -241,7 +244,8 @@ const {
   reveal,
 } = useGraphCamera({
   branch: () => branchFrame.value,
-  flowId: GRAPH_FLOW_ID,
+  flowId,
+  memory: props.cameraMemory,
   placed,
   rootId: () => chainRootId.value,
   selectedId: () => props.selectedId ?? null,
@@ -254,8 +258,8 @@ const {
   narrowings: [() => props.filter, showDone],
 })
 provideGraphFarDash(farDash)
-provideGraphLiveScale(GRAPH_FLOW_ID)
-provideGraphCameraRest(GRAPH_FLOW_ID)
+provideGraphLiveScale(flowId)
+provideGraphCameraRest(flowId)
 provideGraphLineCrowd(() => drawnField.value?.edges, inHand)
 
 /** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
@@ -297,9 +301,9 @@ const {
 
 const canvas = useTemplateRef<HTMLElement>('canvas')
 // First: a press that stayed one moves the focus before a line or a frame's ground takes it.
-useGraphPanFocus(canvas, GRAPH_FLOW_ID)
+useGraphPanFocus(canvas, flowId)
 // Before the ground's tap: a press that finds a line is the line's, not the ground's under it.
-useGraphLineJump({ field: canvas, flowId: GRAPH_FLOW_ID, placed, reveal })
+useGraphLineJump({ field: canvas, flowId, placed, reveal })
 useGraphGroundTap(canvas)
 useGraphPanCapture(canvas)
 const strip = useTemplateRef<HTMLElement>('strip')
@@ -470,6 +474,7 @@ function toggleFrame(frameId: string) {
         />
       </div>
       <GraphField
+        :flow-id="flowId"
         :nodes="flowNodes"
         :edges="flowEdges"
         :settled="fitted"
@@ -528,6 +533,7 @@ function toggleFrame(frameId: string) {
         <template #overlay>
           <GraphEdgeLabels
             ref="edgeLabels"
+            :flow-id="flowId"
             :placed="placed"
             :task="inHand"
             :brief="briefOf"
@@ -537,6 +543,7 @@ function toggleFrame(frameId: string) {
         </template>
       </GraphField>
       <GraphControls
+        :flow-id="flowId"
         :partial="fitted && fitPartial"
         :overview="fitted && fitSmallText"
         @fit="fitWhole"

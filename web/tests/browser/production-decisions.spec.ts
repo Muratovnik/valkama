@@ -31,6 +31,7 @@ const WORDS = {
     mark: 'Agent’s own decision · Goal closed',
     empty: 'No decisions match these filters',
     events: 'System events',
+    overview: 'Overview',
     open: `Open card ${workItemRef.reference}`,
     event: /^Open the decision event for MAIN-/u,
     exact: 'Linked history event #1',
@@ -46,6 +47,7 @@ const WORDS = {
     mark: 'Решение агента · Закрытие цели',
     empty: 'По этим условиям решений нет',
     events: 'Системные события',
+    overview: 'Обзор',
     open: `Открыть карточку ${workItemRef.reference}`,
     event: /^Открыть событие решения по MAIN-/u,
     exact: 'Событие истории №1',
@@ -245,6 +247,10 @@ for (const size of SIZES) {
       await expect.poll(() => path(page)).toBe(view)
       await expect(rows).toHaveCount(1)
       await rows.first().getByRole('link', { name: words.open }).click()
+      await expect(drawer.getByRole('tab', { name: words.overview, exact: true })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
       await expect(drawer.getByRole('tab', { name: words.events })).toHaveAttribute(
         'aria-selected',
         'false',

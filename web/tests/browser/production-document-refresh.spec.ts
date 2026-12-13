@@ -43,7 +43,7 @@ const focusedNode = (page: Page) =>
     const active = document.activeElement
     return {
       body: active === document.body,
-      inPane: Boolean(active?.closest('.overlay-pane')),
+      inPane: Boolean(active?.closest('.linked-reader')),
       text: active?.textContent?.trim() ?? '',
     }
   })

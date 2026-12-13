@@ -27,6 +27,7 @@ import {
   wheelToItsEnd,
 } from './previewPage.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -96,11 +97,6 @@ test("only text shows a card: a tile, a list row and the card's own number alrea
   await expect(entry.locator('[data-reference-preview]').first()).toBeVisible()
   const PREVIEW = '[data-reference-preview]'
 
-  // A tile, which reads its own number.
-  const tile = page.locator('.work-item-tile').filter({ hasText: 'MAIN-12' }).first()
-  await expect(tile).toBeVisible()
-  await expect(page.locator(`.work-item-tile${PREVIEW}, .work-item-tile ${PREVIEW}`)).toHaveCount(0)
-
   // The card's own number, in its head.
   const own = drawer.getByRole('button', { name: 'Copy MAIN-264', exact: true })
   await expect(own).toBeVisible()
@@ -115,7 +111,12 @@ test("only text shows a card: a tile, a list row and the card's own number alrea
 
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
-  await rest(page, page.locator('.work-item-tile').filter({ hasText: 'MAIN-12' }).first())
+  // A tile, which reads its own number.
+  const tile = page.locator('.work-item-tile').filter({ hasText: 'MAIN-12' }).first()
+  await expect(tile).toBeVisible()
+  await expect(page.locator(`.work-item-tile${PREVIEW}, .work-item-tile ${PREVIEW}`)).toHaveCount(0)
+
+  await rest(page, tile)
   expect(await cardsAfterTheDelay(page)).toBe(0)
 })
 
@@ -211,25 +212,27 @@ test('down a list, the card keeps the pointer over the reference it covers', asy
 })
 
 test('a press opens the task, as it did, and leaves no card before or after', async ({ page }) => {
-  const { drawer, entry } = await openReported(page)
+  const { entry } = await openReported(page)
+  const drawer = visibleCard(page)
   const link = reference(entry, 'MAIN-265')
   await rest(page, link)
   // Pressed while the card is still waiting.
   await page.mouse.down()
   await page.mouse.up()
-  await expect(drawer.getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+  await expect(drawer.locator('.head-reference')).toHaveText('MAIN-265')
   await expect(drawer).toContainText('Wire contract freeze')
   expect(await cardsAfterTheDelay(page)).toBe(0)
 
   // And a press with the card up closes it on the way.
-  await drawer.getByRole('button', { name: 'Back', exact: true }).click()
-  const back = reference(drawer.locator('.thread-entry').first(), 'MAIN-265')
-  await rest(page, back)
+  await page.keyboard.press('Escape')
+  await expect(drawer.locator('.head-reference')).toHaveText('MAIN-264')
+  await page.mouse.move(5, 5)
+  await rest(page, link)
   await expect(card(page)).toBeVisible()
   await page.mouse.down()
   await expect(card(page)).toHaveCount(0)
   await page.mouse.up()
-  await expect(drawer.getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+  await expect(drawer.locator('.head-reference')).toHaveText('MAIN-265')
   expect(await cardsAfterTheDelay(page)).toBe(0)
 })
 
@@ -265,9 +268,11 @@ test('a press in the card takes no focus, so the draft holds it and Tab stays in
   await expect(draft).toBeFocused()
   await expect(draft).toHaveValue('A draft in progress')
   await page.keyboard.press('Tab')
-  expect(await page.evaluate(() => document.activeElement?.closest('.overlay-host') !== null)).toBe(
-    true,
-  )
+  await expect(
+    visibleCard(page)
+      .locator('.discussion-form')
+      .getByRole('button', { name: 'Add note', exact: true }),
+  ).toBeFocused()
 })
 
 /** Resolves once no card is on the page: start it before what should close the card. */
@@ -442,9 +447,10 @@ test.describe('by touch', () => {
   test.use({ hasTouch: true })
 
   test('a tap opens the task and shows no card', async ({ page }) => {
-    const { drawer, entry } = await openReported(page)
+    const { entry } = await openReported(page)
     await reference(entry, 'MAIN-265').tap()
-    await expect(drawer).toContainText('Wire contract freeze')
+    await expect(visibleCard(page).locator('.head-reference')).toHaveText('MAIN-265')
+    await expect(visibleCard(page)).toContainText('Wire contract freeze')
     expect(await cardsAfterTheDelay(page)).toBe(0)
   })
 })

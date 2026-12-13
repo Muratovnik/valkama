@@ -17,6 +17,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { blockedWorkItem, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -53,6 +54,13 @@ async function lateSpace(page: Page) {
   return late
 }
 
+async function expectBoardReady(page: Page) {
+  const tile = page.locator(`li[data-reference="${workItemRef.reference}"]`)
+  await expect(tile).toBeAttached()
+  await expect(tile).toBeHidden()
+  await expect(visibleCard(page).getByRole('heading', { name: workItem.title })).toBeVisible()
+}
+
 interface Sample {
   description: boolean
   descriptionTop: number
@@ -73,7 +81,7 @@ async function watchCard(page: Page) {
       new Promise<void>((started) => {
         const samples: Sample[] = []
         const record = () => {
-          const drawer = document.querySelector('.drawer')
+          const drawer = document.querySelector('[data-workspace-card]')
           const copy = drawer?.querySelector('.description-copy')
           const facts = drawer?.querySelector('.card-facts-block')
           const parent = [...(drawer?.querySelectorAll('.card-row') ?? [])].find((row) =>
@@ -116,7 +124,7 @@ for (const width of [1280, 390])
     })
     const late = await lateSpace(page)
     await page.goto(CARD)
-    const drawer = page.locator('.drawer')
+    const drawer = visibleCard(page)
     await expect(drawer.getByRole('heading', { name: workItem.title })).toBeVisible()
     await expect(drawer.locator('.description-copy')).toHaveText(workItem.description)
     expect(late.answered, 'the card stood only once the space had answered').toBe(false)
@@ -127,8 +135,8 @@ for (const width of [1280, 390])
     late.release()
     await expect(drawer.locator('.card-parent')).toContainText(blockedWorkItem.reference)
     expect(late.answered).toBe(true)
-    // A few frames after the space has been drawn, so a late move would be seen.
-    await expect(page.locator('.work-item-tile').first()).toBeVisible()
+    // Keep watching for a late shift after the hidden board receives its items.
+    await expectBoardReady(page)
     await page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     )
@@ -159,9 +167,9 @@ test('a card opened by its address reads its record once, the space beside it', 
       cardReads.push(late.answered)
   })
   await page.goto(CARD)
-  await expect(page.locator('.drawer').getByRole('heading', { name: workItem.title })).toBeVisible()
+  await expect(visibleCard(page).getByRole('heading', { name: workItem.title })).toBeVisible()
   late.release()
-  await expect(page.locator('.work-item-tile').first()).toBeVisible()
+  await expectBoardReady(page)
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   )

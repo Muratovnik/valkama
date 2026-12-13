@@ -99,6 +99,7 @@ async function openAsked(page: Page, locale: Locale, width: number) {
 interface Placement {
   authorLines: number
   authorLinesWithout: number
+  dateOnAuthorLine: boolean
   dateTop: number
   dateTopWithout: number
   entry: string
@@ -145,6 +146,7 @@ const placements = (page: Page) =>
       return {
         authorLines: lines(who),
         dateTop: date.top - box.top,
+        dateOnAuthorLine: Math.abs(date.top - drawn(who)[0].top) < 2,
         markLines: new Set(words.map((rect) => Math.round(rect.top))).size,
         markBeside: words.length > 0 && Math.abs(words[0].top - date.top) < 2,
       }
@@ -184,6 +186,7 @@ const placements = (page: Page) =>
           authorLinesWithout: without.authorLines,
           dateTop: actual.dateTop,
           dateTopWithout: without.dateTop,
+          dateOnAuthorLine: actual.dateOnAuthorLine,
           markLines: actual.markLines,
         }
       })
@@ -223,15 +226,13 @@ for (const locale of ['ru', 'en'] as const)
   test(`${locale}: an author renamed on a read places the mark again, at the same width`, async ({
     page,
   }) => {
-    const opened = await openAsked(page, locale, 1280)
+    const opened = await openAsked(page, locale, 680)
     const before = await placements(page)
     expect(offRule(before), 'before the rename').toEqual([])
     expect(before).toHaveLength(MARKED)
-    const shortDate = of(before, 'Does the import')?.dateTop
-    expect(of(before, 'Which version')?.dateTop).toBeGreaterThan(
-      shortDate ?? Number.POSITIVE_INFINITY,
-    )
-    expect(of(before, 'Should the digest')?.dateTop).toBe(shortDate)
+    expect(of(before, 'Does the import')?.dateOnAuthorLine).toBe(true)
+    expect(of(before, 'Which version')?.dateOnAuthorLine).toBe(false)
+    expect(of(before, 'Should the digest')?.dateOnAuthorLine).toBe(true)
     expect(of(before, 'Which version')?.own).toBe(false)
     expect(of(before, 'Does the import')?.own).toBe(false)
     expect(
@@ -338,22 +339,28 @@ for (const locale of ['ru', 'en'] as const)
 /** Counts the layout reads made of a line with a mark, or of its parts, from the page's start. */
 const countMarkReads = (page: Page) =>
   page.addInitScript(() => {
-    const counter = { reads: 0 }
+    const counter = { reads: 0, first: '' }
     Object.assign(window, { markReads: counter })
     const proto = Element.prototype
     const read = Object.getOwnPropertyDescriptor(proto, 'getBoundingClientRect')?.value as (
       this: Element,
     ) => DOMRect
     proto.getBoundingClientRect = function (this: Element) {
-      if (this.closest('.meta-line')?.querySelector('.meta-after')) counter.reads += 1
+      if (this.closest('.meta-line')?.querySelector('.meta-after')) {
+        if (!counter.reads) counter.first = new Error(this.className.toString()).stack ?? ''
+        counter.reads += 1
+      }
       return read.call(this)
     }
   })
 const markReads = (page: Page, reset = false) =>
   page.evaluate((zero) => {
-    const counter = (window as unknown as { markReads: { reads: number } }).markReads
-    const reads = counter.reads
-    if (zero) counter.reads = 0
+    const counter = (window as unknown as { markReads: { first: string; reads: number } }).markReads
+    const reads = { ...counter }
+    if (zero) {
+      counter.reads = 0
+      counter.first = ''
+    }
     return reads
   }, reset)
 
@@ -366,18 +373,19 @@ for (const locale of ['ru', 'en'] as const)
     // The thread whose reply carries a mark: its replies render again with the draft.
     const thread = opened.thread('Who owns the importer now?')
     await thread.getByRole('button', { name: WORDS[locale].reply, exact: true }).first().click()
+    await expect(thread.getByRole('textbox')).toBeFocused()
+    await page.evaluate(() => document.fonts.ready)
     await settle(page)
     await settle(page)
-    expect(
-      await markReads(page, true),
-      'the marks were placed when the card opened',
-    ).toBeGreaterThan(0)
+    const opening = await markReads(page, true)
+    expect(opening.reads, 'the marks were placed when the card opened').toBeGreaterThan(0)
     const typed = 'a reply typed key by key'
     await page.keyboard.type(typed, { delay: 10 })
     await expect(thread.getByRole('textbox')).toHaveValue(typed)
     await settle(page)
     await settle(page)
-    expect(await markReads(page), 'layout reads of a marked line while typing').toBe(0)
+    const measured = await markReads(page)
+    expect(measured.reads, `layout reads of a marked line while typing: ${measured.first}`).toBe(0)
     const placed = await placements(page)
     expect(placed, 'the marked lines read after typing').toHaveLength(MARKED)
     expect(offRule(placed), 'after typing').toEqual([])

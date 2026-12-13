@@ -100,9 +100,10 @@ const item: WorkItemBrief = {
   comment_count: 0,
 }
 
-async function openGraph(items = [item], space = 'space-1') {
+async function openGraph(items = [item], space = 'space-1', cameraMemory = {}) {
   const graph = mount(GraphView, {
     props: {
+      cameraMemory,
       items,
       edges: [],
       scopeRootId: null,
@@ -197,25 +198,32 @@ describe('graph camera ownership', () => {
     graph.unmount()
   })
 
-  it('finds the camera where it was left on coming back to the same scope from another view', async () => {
-    const graph = await openGraph([item], 'space-return')
+  it('restores a tab’s camera after a different tab in the same space also left the graph', async () => {
+    const memory = {}
+    const graph = await openGraph([item], 'space-return', memory)
     viewport.value = { x: 140, y: 60, zoom: 1.2 }
     graph.unmount()
     camera.initialized = false
+    const other = await openGraph([item], 'space-return')
+    expect(camera.setViewport.mock.calls.at(-1)?.[0]).toMatchObject({ zoom: 1 })
+    viewport.value = { x: 50, y: 80, zoom: 1.1 }
+    other.unmount()
+    camera.initialized = false
     vi.clearAllMocks()
-    const again = await openGraph([item], 'space-return')
+    const again = await openGraph([item], 'space-return', memory)
     expect(camera.setViewport).toHaveBeenCalledTimes(1)
     expect(camera.setViewport.mock.calls[0]?.[0]).toEqual({ x: 140, y: 60, zoom: 1.2 })
     again.unmount()
   })
 
   it('brings a camera it held up to the whole view when it shows the field again', async () => {
-    const graph = await openGraph([item], 'space-held-past')
+    const memory = {}
+    const graph = await openGraph([item], 'space-held-past', memory)
     viewport.value = { x: 140, y: 60, zoom: 0.2 }
     graph.unmount()
     camera.initialized = false
     vi.clearAllMocks()
-    const again = await openGraph([item], 'space-held-past')
+    const again = await openGraph([item], 'space-held-past', memory)
     expect(camera.setViewport).toHaveBeenCalledTimes(1)
     // A field this small fits at the most a fit gives.
     expect(camera.setViewport.mock.calls[0]?.[0]).toMatchObject({ zoom: 1 })

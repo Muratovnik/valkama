@@ -285,7 +285,8 @@ function startGrace() {
 
 /** The pointer is on `asked` from now on: it asks for its hint, at once while one is warm. */
 function enter(asked: Asked) {
-  if (dismissed?.anchor === asked.anchor || scrolledBy) return
+  // Passing another anchor must not replace a card whose text is selected.
+  if (dismissed?.anchor === asked.anchor || scrolledBy || held()) return
   if (shown.value?.anchor === asked.anchor) {
     stopGrace()
     return

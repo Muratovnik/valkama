@@ -26,6 +26,7 @@ import {
 import { spaceScope } from './planningFixtures.ts'
 import { oneLabelSpace } from './served/filter.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const pick = (page: Page, label: string) =>
   page.getByRole('option', { name: label, exact: true }).click()
@@ -176,15 +177,18 @@ test('a label pressed in a card joins in the reading in force', async ({ page })
   await anyOf(page).click()
   await page.keyboard.press('Escape')
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
-  const inCard = page.locator('.drawer .card-labels .label-chip')
-  await inCard.first().click()
-  await expect(chips(page)).toHaveCount(1)
-  await inCard.nth(1).click()
-  await expect(chips(page)).toHaveCount(2)
+  const label = (name: string) =>
+    visibleCard(page).getByRole('button', { name: `Filter: label ${name}`, exact: true })
+  await label('platform').click()
+  await expect(field(page)).toBeVisible()
+  await expect(chips(page)).toHaveText(['Label: platform'])
+  await expect.poll(() => addressState(page)).toMatchObject({ labels: '%any,platform' })
+  await page.goBack()
+  await label('phase-1').click()
+  await expect(field(page)).toBeVisible()
+  await expect(chips(page)).toHaveText(['Label: platform', 'Label: phase-1'])
   await expect(words(page)).toHaveText(['or'])
-  await expect
-    .poll(() => addressState(page))
-    .toMatchObject({ labels: expect.stringMatching(/^%any,/u) as unknown as string })
+  await expect.poll(() => addressState(page)).toMatchObject({ labels: '%any,platform,phase-1' })
 })
 
 test('the keyboard reaches the choice along the arrows, and a screen reader hears it', async ({

@@ -17,6 +17,7 @@ import { expectNoSilentClipping } from './overflow.ts'
 import { blockedWorkItem, now, planningSpace, spaceScope, workItem } from './planningFixtures.ts'
 import { pointerBand } from './pointerBand.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const steps = Array.from(
   { length: 18 },
@@ -83,7 +84,7 @@ test('a long markdown report holds on a whole line, opens, and links what resolv
   })
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   const entry = drawer.locator('.thread-entry').filter({ hasText: 'Delivered' })
   const held = entry.locator('.collapsible-text')
 
@@ -150,11 +151,12 @@ test('a long markdown report holds on a whole line, opens, and links what resolv
   await expect(record).toHaveCount(0)
   await expect(drawer).toHaveCount(1)
 
-  // Another task of the space opens in the card, and Back returns here.
+  // Another task opens in its own tab. Back returns to the expanded report.
   await entry.getByRole('link', { name: 'MAIN-265' }).first().click()
   await expect(drawer.locator('.head-reference')).toHaveText('MAIN-265')
-  await drawer.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.goBack()
   await expect(drawer.locator('.head-reference')).toHaveText('MAIN-264')
+  await expect(entry.getByRole('button', { name: 'Show less', exact: true })).toBeVisible()
 })
 
 test('a line that holds a reference is as tall as a line of plain text', async ({ page }) => {

@@ -49,7 +49,7 @@ const [FIRST_NAME, NEXT_NAME] = LONG_SPACE_NAMES
 const KEEP_TEXT =
   'Keep the replay queue of the ground station where it stands, with its handover notes read by the night shift before each pass.\n\nNothing moves, so nothing has to be undone.'
 const MOVE_TEXT =
-  'Move the replay queue onto the shared intake of the hangar, with the counts checked against the last audit before the move.\n\nUndoing it takes a day.'
+  'Move the replay queue onto the shared intake of the hangar, with the counts checked against the last audit before the move.\n\nUndoing it takes a day and requires a second audit of every handover recorded after the move.'
 const KEEP = 'Keep the queue'
 const MOVE = 'Move the queue'
 const LEAVE = 'Leave it to the shift'

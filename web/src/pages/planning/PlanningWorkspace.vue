@@ -33,6 +33,7 @@ import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
 import { graphView } from '@/pages/planning/utils/graphView.ts'
 import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 
+import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
@@ -113,6 +114,7 @@ const emit = defineEmits<{
 
 /** The graph pulls in Vue Flow, which no other view needs on first paint. */
 const WorkItemGraph = graphView.component
+const cameraMemory: GraphCameraMemory = {}
 
 const workspace = ref<HTMLElement | null>(null)
 const keyHelp = ref(false)
@@ -590,6 +592,7 @@ defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
           v-else-if="stageView === 'graph'"
           v-show="matchedItems.length > 0"
           v-model:space-show-done="graphSpaceClosed"
+          :camera-memory="cameraMemory"
           :scope-kind="graphScopeKind"
           :space="model.planning_space?.planning_space_id ?? ''"
           :items="visibleItems"

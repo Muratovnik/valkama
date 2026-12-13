@@ -29,6 +29,7 @@ import { spaceScope, workItem } from './planningFixtures.ts'
 import { ITEMS, spaceFramesRead } from './served/graphSpaceFrames.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const BOARD = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
 const DEEPEST = 'MAIN-1005 · Stage 1005'
@@ -316,7 +317,10 @@ test('a pending create keeps the same draft through every way of dismissing the 
 
   write.release()
   await expect(dialog).toHaveCount(0)
-  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+  const created = visibleCard(page)
+  await expect(created.locator('.head-reference')).toHaveText(workItem.reference)
+  await created.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.locator('[data-workspace-card]')).toHaveCount(0)
   await page.getByRole('button', { name: words.open, exact: true }).first().click()
   await expect(title).toBeFocused()
   await expect(title).toHaveValue('')

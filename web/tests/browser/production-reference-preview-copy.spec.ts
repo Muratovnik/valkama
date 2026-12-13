@@ -11,8 +11,17 @@ import type { Locator, Page } from '@playwright/test'
 
 import { lastCopiedText, refuseClipboard } from './pageClipboard.ts'
 import { selected, shown, WORDS } from './previewCopyPage.ts'
-import { card, cardsAfterTheDelay, ontoCard, openReported, reference, rest } from './previewPage.ts'
+import {
+  card,
+  cardsAfterTheDelay,
+  middle,
+  ontoCard,
+  openReported,
+  reference,
+  rest,
+} from './previewPage.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 test.beforeEach(async ({ page }) => {
   // A card's delay runs on this clock (`cardsAfterTheDelay`), so a loaded machine moves no
@@ -64,7 +73,7 @@ test('its text can be selected with the pointer, in a colour that shows', async 
 test('a drag that ends outside keeps the card and the selection until a press elsewhere', async ({
   page,
 }) => {
-  const { drawer, link } = await shown(page)
+  const { drawer, entry, link } = await shown(page)
   const box = await boxOf(card(page))
   const outside = { x: box.x + box.width + 60, y: box.y + box.height + 60 }
   await dragOverTitle(page, link, outside)
@@ -72,6 +81,12 @@ test('a drag that ends outside keeps the card and the selection until a press el
   await page.mouse.up()
   const words = await selected(page)
   expect(words).toMatch(/\S{3}/u)
+  // A neighbouring reference normally takes over immediately. A selection keeps this one.
+  const neighbour = await middle(reference(entry, 'MAIN-13'))
+  await page.mouse.move(neighbour.x, neighbour.y)
+  expect(await cardsAfterTheDelay(page)).toBe(1)
+  await expect(card(page)).toContainText('MAIN-12')
+  expect(await selected(page)).toBe(words)
   // The pointer wanders off, as a hand on its way to Ctrl+C does.
   await page.mouse.move(5, 5, { steps: 6 })
   expect(await cardsAfterTheDelay(page)).toBe(1)
@@ -115,9 +130,11 @@ test('a selection hands focus back to a draft at the next Tab, which stays in th
   expect(await selected(page)).toMatch(/\S{3}/u)
   await page.keyboard.press('Tab')
   await expect(draft).toHaveValue('A draft in progress')
-  expect(await page.evaluate(() => document.activeElement?.closest('.overlay-host') !== null)).toBe(
-    true,
-  )
+  await expect(
+    visibleCard(page)
+      .locator('.discussion-form')
+      .getByRole('button', { name: 'Add note', exact: true }),
+  ).toBeFocused()
 })
 
 for (const locale of ['en', 'ru'] as const) {

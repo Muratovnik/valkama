@@ -81,7 +81,7 @@ async function openHeads(page: Page, locale: 'en' | 'ru', width: number) {
 }
 
 for (const locale of ['en', 'ru'] as const)
-  for (const width of [320, 390, 430, 560, 1280]) {
+  for (const width of [320, 390, 430, 560, 720, 1280]) {
     const at = `${locale} at ${width}`
 
     test(`${at}: an agent's session start stands right after its name, the date beside the pair or under it`, async ({
@@ -128,20 +128,20 @@ for (const locale of ['en', 'ru'] as const)
     })
   }
 
-// The top navigation leaves all 720px to the card tab. Even the longest name
+// The top navigation leaves all 760px to the card tab. Even the longest name
 // and session have room beside the date in both languages.
 for (const locale of ['en', 'ru'] as const)
-  test(`${locale} with a 720px card: every date stays on the line of its name and session`, async ({
+  test(`${locale} with a 760px card: every date stays on the line of its name and session`, async ({
     page,
   }) => {
-    const { drawer } = await openHeads(page, locale, 720)
-    await expect(drawer).toHaveCSS('width', '720px')
+    const { drawer } = await openHeads(page, locale, 760)
+    await expect(drawer).toHaveCSS('width', '760px')
     const heads = drawer
       .locator('.meta-line')
       .filter({ has: page.locator('.meta-session'), visible: true })
     expect(await heads.count()).toBeGreaterThanOrEqual(7)
     for (const head of await heads.all()) {
-      const where = `${locale} at 720, ${await head.textContent()}`
+      const where = `${locale} at 760, ${await head.textContent()}`
       expect(await expectSessionWithName(head, where), where).toEqual({
         date: 'its line',
         start: 'after the name',

@@ -315,9 +315,9 @@ for (const width of WIDTHS) {
 
 /** A label that wraps to three lines and more beside the verdict, and on a phone under it. */
 const LONG =
-  'P30 A sign that the client is alive: when the transcript of the session at the top was ' +
-  'last written, and whether it still moves between a prompt and the end of its turn, ' +
-  'including pauses while the client waits for an answer or for another process to finish'
+  'P30 Show the current session status in the workspace whenever it changes between ' +
+  'WAITING_FOR_COMMAND, COMMAND_IN_PROGRESS, WAITING_FOR_REVIEW and REVIEW_COMPLETE, ' +
+  'with the time of the last update'
 
 /** The review with that label on a point of its own ahead of the twelve. */
 function withLongLabel(): InputRequestField[] {
@@ -376,6 +376,7 @@ for (const width of WIDTHS) {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       await page.setViewportSize({ width, height: 844 })
       await page.emulateMedia({ reducedMotion: 'reduce' })
+      expect(LONG.length, 'field label limit').toBeLessThanOrEqual(200)
       const { card, drawer } = await openQuestion(page, [
         asked({ prompt: WAYS_PROMPT, fields: withLongLabel(), title: 'Review of the board' }),
       ])

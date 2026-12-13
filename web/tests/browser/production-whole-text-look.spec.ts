@@ -23,6 +23,10 @@ import { test } from './test.ts'
 
 /** A piece of code a title or a preview starts with. */
 const CODE = 'store.read'
+const FOLLOW_UP =
+  '. Verified the result against the saved inventory and reopened each supported scope after restarting the application. The original store remained readable by the previous release.'
+const OUTCOME = `${DONE}${FOLLOW_UP}`
+const OUTCOME_WORDS = `${DONE_WORDS}${FOLLOW_UP}`
 
 /**
  * What follows the code in a title: after it, within the 200 characters a title may have, and
@@ -96,8 +100,12 @@ for (const width of [1440, 390])
 // A preview whose words start inside a piece of code, or inside a link in the accent's ink
 // (`RichInlines`).
 for (const [start, done, words] of [
-  ['code', `\`${CODE}\` ${DONE}`, `${CODE} ${DONE_WORDS}`],
-  ['a link', `[Shipped](https://example.com/reader)${DONE.slice('Shipped'.length)}`, DONE_WORDS],
+  ['code', `\`${CODE}\` ${OUTCOME}`, `${CODE} ${OUTCOME_WORDS}`],
+  [
+    'a link',
+    `[Shipped](https://example.com/reader)${OUTCOME.slice('Shipped'.length)}`,
+    OUTCOME_WORDS,
+  ],
 ])
   test(`the whole words of an outcome's preview that starts with ${start} are in the preview's type, ink and ground`, async ({
     page,
@@ -150,11 +158,11 @@ for (const width of [1440, 1024])
       page,
     }) => {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-      const preview = await outcomePreview(page, `\`${CODE}\` ${DONE}`, width)
+      const preview = await outcomePreview(page, `\`${CODE}\` ${OUTCOME}`, width)
       const point = await markClamp(preview)
       expect(point, 'a preview its clamp cuts, in sight').not.toBeNull()
       await restAt(page, point ?? { x: 0, y: 0 })
-      await expect(whole(page)).toHaveText(`${CODE} ${DONE_WORDS}`)
+      await expect(whole(page)).toHaveText(`${CODE} ${OUTCOME_WORDS}`)
       const { cut, laid } = await codesAgainstCut(page)
       expect(
         cut.map((code) => code.words),

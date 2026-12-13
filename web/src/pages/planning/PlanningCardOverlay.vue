@@ -64,7 +64,10 @@ const props = defineProps<{
   entity: EntityRef | undefined
   primaryWriteScopeId: string | null
   scope: OperatingScope
-  board?: ReturnType<InstanceType<typeof PlanningModuleSurface>['forCard']>
+  /** A board still mounting owns the space read too. Only an absent board leaves it to the card. */
+  board?:
+    | (ReturnType<InstanceType<typeof PlanningModuleSurface>['forCard']> & { show: () => void })
+    | null
   embedded?: boolean
   /** The item reference and event id named by the page's address. */
   historySelection?: string | number | boolean
@@ -130,7 +133,9 @@ const writable = computed(() =>
 
 /** The card's space, read once per space it opens in and again after the card changed it. */
 const snapshot = shallowRef<PlanningReadModel | null>(null)
-const model = computed(() => (props.board ? props.board.model : snapshot.value))
+const model = computed(() =>
+  props.board === undefined ? snapshot.value : (props.board?.model ?? null),
+)
 const reading = ref(false)
 const spaceKey = computed(() => (bound.value ? JSON.stringify(bound.value.item.space_ref) : ''))
 let generation = 0
@@ -164,7 +169,7 @@ function spaceUnread(error: unknown): string {
   return t(message.key, message.params ?? {})
 }
 watch(
-  [spaceKey, () => Boolean(props.board), () => !props.suspended] as const,
+  [spaceKey, () => props.board !== undefined, () => !props.suspended] as const,
   ([key, owned, visible], [oldKey]) => {
     if (key !== oldKey || owned) snapshot.value = null
     if (owned) {
@@ -203,6 +208,11 @@ usePlanningReferenceLinks(space, model, writable, (reference) => {
 
 /** The chain on the board's graph, in the card's space: the overlay has no graph of its own. */
 function showChain(chain: WorkItemChain, branch: string | null) {
+  if (props.board) {
+    props.board.inputs.onChain(chain, branch)
+    props.board.show()
+    return
+  }
   const target = bound.value
   if (!target) return
   const state = withChain(undefined, { reference: chain.root.reference, scope: chain.scope })
@@ -214,6 +224,11 @@ function showChain(chain: WorkItemChain, branch: string | null) {
 }
 
 function filterFromCard(token: WorkFilterToken) {
+  if (props.board) {
+    props.board.inputs.onFilter(token)
+    props.board.show()
+    return
+  }
   const at = space.value
   if (!at) return
   emit('go', {
@@ -234,7 +249,7 @@ const shownCard = computed((): PlanningCardProps | null =>
         projectId: bound.value.projectId,
         refreshToken: 0,
         workflow: model.value?.workflow ?? null,
-        spaceReading: reading.value,
+        spaceReading: props.board === null || reading.value,
         writable: writable.value,
         parent: parent.value,
         kind: openRecord.value?.kind,

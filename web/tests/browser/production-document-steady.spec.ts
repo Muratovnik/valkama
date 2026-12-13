@@ -2,6 +2,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 
 import { aCardAsking, HUB_TITLE, LINK, linkIn } from './documentBackend.ts'
+import { paneOf } from './documentFocusMoves.ts'
 import { test } from './test.ts'
 
 /**
@@ -94,7 +95,11 @@ const against = (film: readonly number[], direction: 'down' | 'up') =>
  * What must not happen to the main screen while `action` runs: an element of it mounted or
  * taken away, a change in where it stands, or a read of anything but the document.
  */
-async function mainScreenHoldsThrough(page: Page, action: () => Promise<unknown>) {
+async function mainScreenHoldsThrough(
+  page: Page,
+  action: () => Promise<unknown>,
+  screen = { stage: '.module-stage', shell: '.app-shell' },
+) {
   const reads: string[] = []
   const heard = (request: Request) => {
     const { pathname } = new URL(request.url())
@@ -104,9 +109,9 @@ async function mainScreenHoldsThrough(page: Page, action: () => Promise<unknown>
       reads.push(pathname)
   }
   page.on('request', heard)
-  await page.evaluate(() => {
-    const stage = document.querySelector('.module-stage')
-    const shell = document.querySelector('.app-shell')
+  await page.evaluate((selectors) => {
+    const stage = document.querySelector(selectors.stage)
+    const shell = document.querySelector(selectors.shell)
     if (!stage || !shell) throw new Error('No main screen')
     const place = () => JSON.stringify(stage.getBoundingClientRect())
     const first = place()
@@ -120,9 +125,9 @@ async function mainScreenHoldsThrough(page: Page, action: () => Promise<unknown>
     }
     tick()
     Object.assign(window, { held: watch })
-  })
+  }, screen)
   await action()
-  const held = await page.evaluate(() => {
+  const held = await page.evaluate((selector) => {
     const { held: watch } = window as unknown as {
       held: { boxes: Set<string>; mutated: number; running: boolean; stage: Element }
     }
@@ -130,9 +135,9 @@ async function mainScreenHoldsThrough(page: Page, action: () => Promise<unknown>
     return {
       boxes: watch.boxes.size,
       mutated: watch.mutated,
-      same: watch.stage === document.querySelector('.module-stage'),
+      same: watch.stage === document.querySelector(selector),
     }
-  })
+  }, screen.stage)
   page.off('request', heard)
   expect(held).toEqual({ boxes: 1, mutated: 0, same: true })
   expect(reads).toEqual([])
@@ -174,17 +179,54 @@ async function openAndCloseSteadily(page: Page, link: Locator) {
 }
 
 for (const width of [800, 1000, 1280]) {
-  test(`at ${width}, from a card: the main screen dims one way and comes back`, async ({
+  test(`at ${width}, from a card: the rail never dims and the same card comes back`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
-    await openAndCloseSteadily(page, linkIn(drawer, LINK))
-    await expect(drawer).toBeVisible()
+    const link = linkIn(drawer, LINK)
+    const { pane, target } = paneOf(page)
+    const rail = '[data-navigation="side"]'
+    await expect(page.locator(rail)).toBeVisible()
+    // The current navigation entry may change. The gutter to its left never does.
+    const strip = 8
+    await link.scrollIntoViewIfNeeded()
+    await drawer.evaluate((card: HTMLElement) => {
+      card.dataset.heldCard = ''
+    })
+    const before = await still(page, strip)
+    for (const round of [1, 2]) {
+      await mainScreenHoldsThrough(
+        page,
+        async () => {
+          const arriving = await filmed(page, strip, async () => {
+            await link.click()
+            await expect(target).toBeFocused()
+            await expect(drawer).toBeVisible({ visible: width >= 1000 })
+            await expect(page.locator('.workspace-grip')).toBeVisible({ visible: width >= 1000 })
+          })
+          const open = await still(page, strip)
+          const leaving = await filmed(page, strip, async () => {
+            await page.keyboard.press('Escape')
+            await expect(pane).toHaveCount(0)
+            await expect(link).toBeFocused()
+          })
+          await expect(drawer).toHaveAttribute('data-held-card', '')
+          // Switching tabs has no fade. Even a single painted frame must match both endpoints.
+          expect(arriving.length, `round ${round}`).toBeGreaterThan(0)
+          expect(leaving.length, `round ${round}`).toBeGreaterThan(0)
+          const film = [...arriving, open, ...leaving, await still(page, strip)]
+          expect(film.filter((lit) => Math.abs(lit - before) > STILL)).toEqual([])
+        },
+        { stage: rail, shell: rail },
+      )
+    }
   })
 }
 
-test('from the questions waiting for an answer, with no card: the same', async ({ page }) => {
+test('from the questions waiting for an answer, with no card: the screen dims one way and comes back', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1000, height: 800 })
   const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
   await page.keyboard.press('Escape')

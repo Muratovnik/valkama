@@ -91,6 +91,8 @@ async function openIn(page: Page, locale: 'en' | 'ru', key: string, width: numbe
 const segmentWords = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('[role="radio"], [role="tab"]')].map((segment) => {
+      // A custom option can put the ellipsis and the hint on its label inside the tab.
+      const anchor = segment.querySelector<HTMLElement>('[data-tooltip-kind="clipped"]') ?? segment
       const box = segment.getBoundingClientRect()
       const style = getComputedStyle(segment)
       const start = box.left + Number.parseFloat(style.paddingLeft)
@@ -129,8 +131,8 @@ const segmentWords = (page: Page) =>
         // Whether the segment's room holds its words laid out whole.
         fits: laid <= room + 0.5,
         ellipsis,
-        hint: segment.dataset.tooltip ?? null,
-        hintKind: segment.dataset.tooltipKind ?? null,
+        hint: anchor.dataset.tooltip ?? null,
+        hintKind: anchor.dataset.tooltipKind ?? null,
       }
     }),
   )

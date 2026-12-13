@@ -129,7 +129,7 @@ test('the sections are tabs that open on Enter, since Diagnostics runs the check
     strip.getByRole('tab', { name: 'Participation' }),
     strip.getByRole('tab', { name: 'Diagnostics' }),
   ]
-  const panel = page.getByRole('tabpanel')
+  const panel = page.getByRole('tabpanel', { name: /^Settings/u }).getByRole('tabpanel')
   await expect(panel).toHaveAttribute('aria-labelledby', (await general.getAttribute('id')) ?? '')
   await general.focus()
   // The arrows walk the tabs and open nothing: opening Diagnostics reads the installation.

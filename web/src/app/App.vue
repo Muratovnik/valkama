@@ -182,11 +182,11 @@ const {
 const routeRecoveryFailure = computed(
   () => routeFailure.value || (modulesAuthoritative.value ? '' : modulesFailure.value),
 )
+const workspacePending = computed(() => entryRestorePending.value || !modulesSettled.value)
 const workspaceReady = computed(() =>
   Boolean(
     documentPage.value === null &&
-    !entryRestorePending.value &&
-    modulesSettled.value &&
+    !workspacePending.value &&
     workItemLink.value === null &&
     !routeRecoveryFailure.value &&
     !routeUnavailable.value &&
@@ -223,7 +223,7 @@ const {
 const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boardKey ?? key
 const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
 const boardFor = (key: string | undefined, reference: string) =>
-  key ? moduleViews.get(key)?.forCard(reference) : undefined
+  key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
 function boardVisible(key: string) {
   return (
     workspaceReady.value &&
@@ -256,7 +256,6 @@ const askedFor = (key: string) => active.value === key && cardQuestionAsked.valu
 function connected(key: string, state: PlanningConnectionState | null) {
   connections.set(key, state)
 }
-const isCard = (kind: string) => kind === 'card'
 /** A card keeps Escape even without an overlay. A menu, dialog or the other
  * pane takes its own key first, including when a disabled control lost focus. */
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
@@ -280,7 +279,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 })
 const paneKey = (key: string, kind: string, type: 'card' | 'link') =>
   kind === type ? key : undefined
-const cardFocus = (kind: string) => (isCard(kind) ? -1 : undefined)
 function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
   if (entity) openEntity(address, entity)
   else remove(key)
@@ -450,9 +448,14 @@ const { documentView, openDocument } = useAppDocuments([
   () => JSON.stringify(route.value.entity),
   requestsOpen,
 ])
-// What a path written in free text can do from here: see the composable.
 useDocumentOpening(say, (document) => {
-  if (requestsOpen.value || sessionContext.value || transcript.value || !workspaceReady.value)
+  if (
+    overlayTop() !== null ||
+    requestsOpen.value ||
+    sessionContext.value ||
+    transcript.value ||
+    !workspaceReady.value
+  )
     return openDocument(document)
   openLink({ kind: 'document', document })
   return true
@@ -557,6 +560,7 @@ usePlatformEntryRestore({
       <AppContextBar
         v-if="!workspaceReady"
         ref="contextBar"
+        :class="{ 'awaiting-workspace': workspacePending }"
         :title="contextTitle"
         :scope="barScope"
         :hide-scopes="hideScopes"
@@ -584,7 +588,7 @@ usePlatformEntryRestore({
           />
           <AppRouteRecovery
             v-else
-            :pending="entryRestorePending || !modulesSettled"
+            :pending="workspacePending"
             :failure="routeRecoveryFailure"
             :unavailable="routeUnavailable"
             @home="goHome"
@@ -645,10 +649,8 @@ usePlatformEntryRestore({
             <div
               v-else
               class="module-stage"
-              :class="{ drawer: isCard(tab.kind) }"
               :data-workspace-card="paneKey(tab.key, tab.kind, 'card')"
               :data-workspace-link="paneKey(tab.key, tab.kind, 'link')"
-              :tabindex="cardFocus(tab.kind)"
             >
               <PlanningCardOverlay
                 v-if="tab.kind === 'card'"
@@ -681,6 +683,7 @@ usePlatformEntryRestore({
               <TranscriptLinkView
                 v-else
                 :link="tab.link"
+                :openings="tab.openings"
                 :primary="primaryWriteScopeId"
                 :scope="tab.route.scope"
                 :context="contextReady"
@@ -758,6 +761,10 @@ usePlatformEntryRestore({
 </template>
 
 <style scoped>
+.awaiting-workspace {
+  margin-block-start: calc(var(--size-control-height-compact) + 2 * var(--space-1));
+}
+
 .standalone-document {
   display: flex;
   flex-direction: column;

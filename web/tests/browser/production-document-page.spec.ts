@@ -3,6 +3,7 @@ import { expect } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
+import { paneOf } from './documentBeside.ts'
 import {
   addressOf,
   installDocuments,
@@ -228,8 +229,8 @@ test.describe('the button in the viewer', () => {
     const link = linkIn(drawer, written)
     await link.focus()
     await page.keyboard.press('Enter')
-    const viewer = page.locator('.document-drawer')
-    await expect(viewer).toHaveCSS('transform', 'none')
+    const { pane: viewer, target } = paneOf(page)
+    await expect(target).toBeFocused()
     return { comment, drawer, link, viewer }
   }
 

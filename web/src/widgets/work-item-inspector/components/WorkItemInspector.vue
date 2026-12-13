@@ -374,8 +374,10 @@ const onGuard = (guard: string) =>
 
 watch(
   () => props.historyEvent,
-  (id) => {
+  (id, previous) => {
     if (id) section.value = 'activity'
+    // An ordinary link can reuse the tab that showed an exact event.
+    else if (previous) section.value = 'overview'
   },
   { immediate: true },
 )

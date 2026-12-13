@@ -18,6 +18,7 @@ import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { drawnLines, expectUnitHeld } from './textLines.ts'
 import { root } from './threadFixtures.ts'
+import { visibleCard } from './workspacePage.ts'
 
 type Locale = 'en' | 'ru'
 
@@ -107,7 +108,7 @@ async function openCard(page: Page, locale: Locale, width: number, mentions: Men
     card: (read) => (read.reference === workItemRef.reference ? { ...read, ...mentions } : read),
   })
   await page.goto(CARD)
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   await expect(drawer.locator('.thread-entry')).toHaveCount(3)
   await expect(drawer).toHaveCSS('transform', 'none')
   return drawer

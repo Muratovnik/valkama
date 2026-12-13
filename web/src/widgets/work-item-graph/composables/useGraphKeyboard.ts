@@ -245,7 +245,14 @@ export function useGraphKeyboard(input: KeyboardInput) {
   async function handOver(until: number) {
     const active = document.activeElement
     const lost = active === null || active === document.body
-    const returned = !lost && Boolean(input.canvas.value?.contains(active))
+    // The workspace can hand focus to the selected tab while its graph is loading.
+    // Only that graph can accept the handoff, even with two visible panels.
+    const panel = input.canvas.value?.closest('[role="tabpanel"]')
+    const fromTab =
+      panel?.id &&
+      active?.matches('[role="tab"][aria-selected="true"]') &&
+      active.getAttribute('aria-controls') === panel.id
+    const returned = !lost && (fromTab || input.canvas.value?.contains(active))
     // Focus landed outside the field of its own: it stays there.
     if (!lost && !returned && !active.closest('.overlay-host')) return
     const id = arrival()

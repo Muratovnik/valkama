@@ -364,10 +364,14 @@ defineExpose({ reveal })
 <style scoped src="@/shared/ui/rowStates.css"></style>
 
 <style scoped>
-/* What stands over the table in the window, which its frame's height leaves out (`SectionTable`):
-   the context bar, the page's bar, the panel's inset and the table's own heading. */
-.spending-table {
-  --size-section-table-over: 13rem;
+/* In a wide report the table and its two-line heading fit together below the
+   workspace tabs and filters. On a phone the filters themselves take several
+   rows. Keep SectionTable's viewport height there so more rows remain available
+   and its sticky headings can follow the panel's visible edge. */
+@container main (width > 586px) {
+  .spending-table {
+    --size-section-table-over: calc(100dvh - 100cqb + 2.5rem);
+  }
 }
 
 .spending-table-note,

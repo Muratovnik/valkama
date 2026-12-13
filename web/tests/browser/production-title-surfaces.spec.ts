@@ -24,8 +24,13 @@ for (const width of [390, 1280]) {
     })
 
     for (const [surface, open] of Object.entries(TITLE_SURFACES)) {
+      const title =
+        surface === "a card's links"
+          ? `${SLASHED}/validation/incompatible-version/missing-dependency/retry-required/connection-timeout`
+          : SLASHED
+
       test(`a slash-joined title breaks between words in ${surface}`, async ({ page }) => {
-        const text = await open(page, SLASHED)
+        const text = await open(page, title)
         const { count, inside } = await breaksIn(text)
         // The title has to be too long for its line here, or nothing was tested.
         expect(count, 'the title takes more than one line').toBeGreaterThan(0)

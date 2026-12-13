@@ -16,7 +16,7 @@
  * `?zoom=read` opens the field from its top-left at reading size and
  * `?zoom=out` far out, past reading.
  */
-import { computed, defineComponent, h, ref, shallowRef } from 'vue'
+import { computed, defineComponent, h, ref, shallowRef, useId } from 'vue'
 
 import { useVueFlow } from '@vue-flow/core'
 
@@ -26,7 +26,6 @@ import GraphFieldCorner from '@/widgets/work-item-graph/components/GraphFieldCor
 import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useGraphFlowElements.ts'
-import { GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { signsOf, workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
@@ -64,7 +63,8 @@ export const GraphSurface = defineComponent({
     const live = liveOn(placedSample(), query.get('live'))
     const moving = computed(() => new Set(Object.keys(live).filter((id) => workGoesOn(live[id]))))
     const { nodes, edges } = useGraphFlowElements({ focusSet: ref(null), placed, moving })
-    const { fitView, setViewport, zoomTo } = useVueFlow({ id: GRAPH_FLOW_ID })
+    const flowId = useId()
+    const { fitView, setViewport, zoomTo } = useVueFlow({ id: flowId })
 
     const settled = ref(false)
     async function onInit() {
@@ -110,6 +110,7 @@ export const GraphSurface = defineComponent({
           h(
             GraphField,
             {
+              flowId,
               nodes: nodes.value,
               edges: edges.value,
               settled: settled.value,

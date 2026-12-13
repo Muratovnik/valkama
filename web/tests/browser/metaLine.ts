@@ -10,9 +10,12 @@ const NAME_MIN_CH = 14
 
 export const LONG_AUTHOR = 'an-agent-with-a-remarkably-long-working-name-that-runs-past-the-line'
 
-/** The full card tab leaves over 1100px for the name and date on a desktop. */
+/**
+ * The full card tab leaves over 1100px for the name and date on a desktop.
+ * Wide letters let it overflow within the 128-character limit including the session suffix.
+ */
 export function overflowingAuthor(width: number) {
-  return width >= 1280 ? [LONG_AUTHOR, LONG_AUTHOR, LONG_AUTHOR].join('-') : LONG_AUTHOR
+  return width >= 1280 ? Array.from({ length: 9 }, () => 'WWWWWWWWWW').join('-') : LONG_AUTHOR
 }
 
 export type DatePlace = 'first line' | 'own line'
@@ -37,7 +40,9 @@ export async function expectDateHeld(
   { phrase = false } = {},
 ): Promise<DatePlace> {
   const line = await meta.evaluate((root, minCh) => {
-    const [who, when] = [root.firstElementChild, root.lastElementChild]
+    const who = root.querySelector('.meta-who')
+    const when = root.querySelector('.meta-when')
+    const copy = root.querySelector('.meta-copy')?.getBoundingClientRect().width ?? 0
     if (!who || !when || who === when) throw new Error('A name and a time')
     const box = root.getBoundingClientRect()
     const range = document.createRange()
@@ -69,7 +74,7 @@ export async function expectDateHeld(
       gap: Number.parseFloat(getComputedStyle(root).columnGap) || 0,
       minimum,
       // The name laid out end to end, as long as it would be on one line.
-      nameWidth: whose.reduce((sum, rect) => sum + rect.width, 0),
+      nameWidth: whose.reduce((sum, rect) => sum + rect.width, 0) + copy,
       nameTop: whose[0]?.top ?? Number.NaN,
       nameBottom: Math.max(...whose.map((rect) => rect.bottom)),
       left: box.left,
@@ -80,7 +85,7 @@ export async function expectDateHeld(
       whenRight: whenBox.right,
       whenTop: whenBox.top,
       whenWidth: whenBox.width,
-      whoWidth: who.getBoundingClientRect().width,
+      whoWidth: who.getBoundingClientRect().width + copy,
       width: box.width,
     }
   }, NAME_MIN_CH)
@@ -241,7 +246,8 @@ export async function expectSessionWithName(
     // start that is a link returns the link's box beside its text, so a sum counts it twice.
     const startLeft = Math.min(...of('start').map(({ left }) => left))
     const startRight = Math.max(...of('start').map(({ right }) => right))
-    const startWidth = startRight - startLeft
+    const copyWidth = root.querySelector('.meta-copy')?.getBoundingClientRect().width ?? 0
+    const startWidth = startRight - startLeft + copyWidth
     const box = root.getBoundingClientRect()
     return {
       // The name's left edge: where its first line starts.
@@ -258,7 +264,7 @@ export async function expectSessionWithName(
       space: canvas.measureText(' ').width,
       startLines: [...new Set(of('start').map((rect) => rect.line))],
       startLeft,
-      startRight,
+      startRight: startRight + copyWidth,
       timeLines: [...new Set(of('time').map((rect) => rect.line))],
       timeLeft: Math.min(...of('time').map(({ left }) => left)),
       // The pair and the date end to end, with the line's gap between them, against the line.

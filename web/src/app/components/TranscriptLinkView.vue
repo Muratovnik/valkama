@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
 
@@ -13,12 +14,14 @@ import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import { planningWorkItemEntity, planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 const props = defineProps<{
   context: PlatformContextReady | null
   link: TranscriptLink
   primary: string | null
   scope: OperatingScope
+  openings?: number
 }>()
 const emit = defineEmits<{
   close: []
@@ -26,6 +29,7 @@ const emit = defineEmits<{
   navigate: [link: TranscriptLink]
   notice: [message: string]
 }>()
+const { t } = useI18n()
 const card = useTemplateRef<InstanceType<typeof PlanningCardOverlay>>('card')
 const entity = ref(props.link.kind === 'item' ? planningWorkItemEntity(props.link.item) : undefined)
 function show(next?: EntityRef) {
@@ -51,6 +55,27 @@ if (view && props.link.kind === 'document') {
   })
 }
 
+const reader = useTemplateRef('reader')
+const named = computed(() =>
+  view && props.openings
+    ? {
+        'role': 'region',
+        'aria-label': t('documentLinks.viewer.label', { title: view.title.value }),
+      }
+    : {},
+)
+// An already open file keeps its reading position, including an outstanding
+// read. A second press on its link should still hand the keyboard back to it.
+watch(
+  () => props.openings,
+  () => {
+    const panel = reader.value
+    if (panel && !panel.closest('[inert]'))
+      placeFocus(panel.querySelector<HTMLElement>('[data-pane-title]'), { preventScroll: true })
+  },
+  { flush: 'post' },
+)
+
 const dirty = computed(() => card.value?.dirty ?? false)
 function close() {
   if (card.value) card.value.close()
@@ -59,7 +84,11 @@ function close() {
 defineExpose({ close, dirty })
 </script>
 <template>
-  <div class="linked-reader">
+  <div
+    ref="reader"
+    class="linked-reader"
+    v-bind="named"
+  >
     <PlanningCardOverlay
       v-if="link.kind === 'item'"
       ref="card"
@@ -95,6 +124,7 @@ defineExpose({ close, dirty })
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  container: overlay / inline-size;
 }
 
 .linked-commit {

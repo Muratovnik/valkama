@@ -123,7 +123,10 @@ test('@ offers tasks and files; a task is told, a file is a link that opens, and
   await drawer
     .getByRole('link', { name: 'plan.md — Open the document in Valkama: docs/plan.md' })
     .click()
-  const viewer = page.locator('.document-drawer')
+  const viewer = page.locator('.linked-reader .document-viewer:visible')
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  await expect(tabs.getByRole('tab', { name: 'Right pane docs/plan.md' })).toBeVisible()
+  await expect(drawer).toBeVisible()
   await expect(viewer.locator('.overlay-header-name')).toHaveText('The migration plan')
 })
 

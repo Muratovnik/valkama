@@ -306,6 +306,16 @@ function describe(row: Group['rows'][number]) {
   &[aria-current] {
     color: var(--color-text-on-dark);
     background: var(--color-navigation-active);
+
+    @media (forced-colors: active) {
+      color: HighlightText;
+      background: Highlight;
+      forced-color-adjust: none;
+
+      &:focus-visible {
+        outline-color: HighlightText;
+      }
+    }
   }
 
   &:focus-visible {

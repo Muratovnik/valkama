@@ -22,6 +22,7 @@ import {
   SECOND_TITLE,
   serveTwoSpaces,
 } from './twoSpaces.ts'
+import { visibleWorkspace } from './workspacePage.ts'
 
 /** The address of a module in the second space, with nothing after it. */
 const secondAddress = (module: string) =>
@@ -43,7 +44,7 @@ for (const view of ['graph', 'list'] as const) {
   test(`the ${view} stays open from one space to another`, async ({ page }) => {
     await serveTwoSpaces(page)
     await page.goto(firstSpace({ view }))
-    await expect(page.locator(SURFACES[view])).toBeVisible()
+    await expect(visibleWorkspace(page).locator(SURFACES[view])).toBeVisible()
     await chooseScope(page, SECOND_TITLE)
     await inSecond(page)
     await expectEmptyView(page, view)
@@ -55,18 +56,20 @@ for (const view of ['graph', 'list'] as const) {
   }) => {
     await serveTwoSpaces(page)
     await page.goto(firstSpace({ view }))
-    await expect(page.locator(SURFACES[view])).toBeVisible()
+    await expect(visibleWorkspace(page).locator(SURFACES[view])).toBeVisible()
 
     await chooseScope(page, 'All spaces')
-    const second = page.locator('.portfolio-space').filter({ hasText: SECOND_TITLE })
+    const second = visibleWorkspace(page)
+      .locator('.portfolio-space')
+      .filter({ hasText: SECOND_TITLE })
     await second.getByRole('button', { name: /Open space/iu }).click()
     await inSecond(page)
     await expectEmptyView(page, view)
 
     await chooseScope(page, 'All spaces')
-    await expect(page.locator('.portfolio-space')).toHaveCount(2)
+    await expect(visibleWorkspace(page).locator('.portfolio-space')).toHaveCount(2)
     await chooseScope(page, spaceRef.space_key)
-    await expect(page.locator(SURFACES[view])).toBeVisible()
+    await expect(visibleWorkspace(page).locator(SURFACES[view])).toBeVisible()
     expect(addressState(page)).toEqual({ view })
   })
 }
@@ -91,7 +94,7 @@ test('the board’s grouping stays from one space to another', async ({ page }) 
 
 /** The view the bar says is chosen, by its segments or, on a phone, by its menu. */
 const viewShown = (page: Page) =>
-  page
+  visibleWorkspace(page)
     .locator(
       '.workspace-view-segments [aria-checked="true"], .workspace-view-menu [role="combobox"]',
     )
@@ -119,12 +122,14 @@ for (const [view, width] of [
     })
     await serveTwoSpaces(page, () => held)
     await page.goto(firstSpace({ view, group: 'goal' }))
-    const bar = page.locator('.workspace-head')
+    const bar = visibleWorkspace(page).locator('.workspace-head')
     await expect(
-      page.locator('.workspace-stage > :not(.platform-state-panel, [role="status"])').first(),
+      visibleWorkspace(page)
+        .locator('.workspace-stage > :not(.platform-state-panel, [role="status"])')
+        .first(),
     ).toBeVisible()
     // The space's view is drawn here, which is what is gone while the next one is read.
-    const drawnView = page.locator('.work-item-tile, .work-item-list, .graph')
+    const drawnView = visibleWorkspace(page).locator('.work-item-tile, .work-item-list, .graph')
     await expect(drawnView.first()).toBeVisible()
     const before = await bar.boundingBox()
 
@@ -133,7 +138,7 @@ for (const [view, width] of [
     // The same bar, where it was, with the view, the grouping on the board and the filter.
     await expect(bar).toBeVisible()
     expect(await bar.boundingBox()).toEqual(before)
-    const reading = page.locator('.workspace-stage > .platform-state-panel')
+    const reading = visibleWorkspace(page).locator('.workspace-stage > .platform-state-panel')
     await expect(reading).toHaveAttribute('aria-busy', 'true')
     await expect(viewShown(page)).toContainText(VIEW_NAMES[view])
     await expect(page.getByRole('combobox', { name: 'Filter work' })).toBeVisible()
@@ -172,7 +177,9 @@ test('a filter and a chain stay with their space, and Back finds them there', as
 
   await page.goBack()
   await expect(page).toHaveURL(left)
-  await expect(page.locator('.operating-scope [role="combobox"]')).toContainText(spaceRef.space_key)
+  await expect(visibleWorkspace(page).locator('.operating-scope [role="combobox"]')).toContainText(
+    spaceRef.space_key,
+  )
   await expect(page.getByRole('combobox', { name: 'Filter work' })).toHaveValue('gateway')
   expect(addressState(page)).toEqual(state)
 })
@@ -228,7 +235,9 @@ for (const { locale, tab, shared, space } of [
       await chooseScope(page, SECOND_TITLE)
       await expect(participation).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('radio', { name: `${space} ${SECOND_KEY}` })).toBeChecked()
-      await expect(page.locator('[data-participation-row="launch"]')).toBeVisible()
+      await expect(
+        visibleWorkspace(page).locator('[data-participation-row="launch"]'),
+      ).toBeVisible()
       await expect(page).toHaveURL(
         serializePlatformRoute({
           module_id: 'settings',

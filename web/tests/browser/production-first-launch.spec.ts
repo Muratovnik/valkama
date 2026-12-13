@@ -3,7 +3,7 @@
  * shell in its place.
  *
  * Before the application's code arrives, `index.html` draws the shell's chrome — the
- * rail with the mark and its first entries, the context bar, the empty workspace panel —
+ * rail with the mark and its first entries, the tabs, the context bar, the empty panel —
  * and the desktop window draws the same chrome from a data URL while it finds the server
  * (`desktop/startup_page.js`). Neither draws a content row: what the workspace will show
  * is the board's to say once it has read it. Each part stands where the shell draws it,
@@ -53,6 +53,13 @@ interface Box {
 const PARTS = [
   { part: 'rail', skeleton: '.sk-rail', shell: '.app-nav-shell', edges: ['x', 'w'] },
   { part: 'mark', skeleton: '.sk-mark', shell: '.nav-head svg', edges: ['x', 'y', 'w', 'h'] },
+  { part: 'workspace', skeleton: '.sk-main', shell: '#main-content', edges: ['x', 'y', 'w', 'h'] },
+  {
+    part: 'tabs',
+    skeleton: '.sk-tabs',
+    shell: '[data-workspace-tabs]',
+    edges: ['x', 'y', 'w', 'h'],
+  },
   { part: 'bar', skeleton: '.sk-bar', shell: '.context-bar', edges: ['x', 'y', 'w', 'h'] },
   { part: 'title', skeleton: '.sk-title', shell: '.module-title', edges: ['x', 'cy'] },
   {
@@ -74,7 +81,7 @@ const PARTS = [
     shell: '[data-scope-choice="space-menu"]',
     edges: ['x', 'y', 'w', 'h'],
   },
-  { part: 'panel', skeleton: '.sk-panel', shell: '#main-content', edges: ['x', 'y', 'w', 'h'] },
+  { part: 'panel', skeleton: '.sk-panel', shell: '.module-stage', edges: ['x', 'y', 'w', 'h'] },
 ] as const
 
 /** The rail's entries, in the skeleton's order and the shell's. */
@@ -147,6 +154,12 @@ async function measure(page: Page, skeleton: boolean): Promise<Measured> {
   const found: Measured = {}
   for (const part of PARTS) {
     found[part.part] = await boxOf(page.locator(skeleton ? part.skeleton : part.shell).first())
+  }
+  // The short-window board is scrollable. Its panel continues below the
+  // window, but the skeleton must cover exactly the part painted at launch.
+  const viewport = page.viewportSize()
+  if (!skeleton && viewport && found.panel) {
+    found.panel.h = Math.min(found.panel.h, viewport.height - found.panel.y)
   }
   for (const entry of ENTRIES) {
     const node = skeleton

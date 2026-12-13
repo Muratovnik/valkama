@@ -304,12 +304,15 @@ function forCard(reference: string) {
     move: panel.value?.pendingMove,
     inputs: {
       refreshToken: cardVersion.value,
+      spaceReading: reading.value,
       agentsToken: agentsVersion.value,
       neighbours: workspace.value?.neighbours(reference),
       triageQueue: writable.value ? workspace.value?.triageQueue : null,
       triageFocus: reference === triageFocus.value,
       onTriageNext: nextTriage,
       onChanged: loadPlanning,
+      onChain: showChain,
+      onFilter: filterFromCard,
     },
   }
 }
@@ -323,15 +326,12 @@ const shownCard = computed((): PlanningCardProps | null =>
         resourceRef: boundSpaceResourceRef.value,
         projectId: workspaceProject.value,
         workflow: model.value?.workflow ?? null,
-        spaceReading: reading.value,
         writable: writable.value,
         parent: parent.value,
         ownChain: ownChain.value,
         kind: openRecord.value?.kind,
         timing: openRecord.value?.timing,
         questionAsked: props.questionAsked,
-        onChain: showChain,
-        onFilter: filterFromCard,
         onQuestionTaken: () => emit('question-taken'),
       }
     : null,

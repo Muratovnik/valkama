@@ -53,14 +53,14 @@ function measure(page: Page) {
 
 for (const [height, overflow, target] of [
   [768, 'a pixel', () => 1],
-  [750, 'half a row', (row: number) => row / 2],
+  [800, 'half a row', (row: number) => row / 2],
 ] as const)
   test(`at 1280×${height} and with ${overflow} of overflow the table stands at its own height`, async ({
     page,
   }, info) => {
     const initial = await held(page, height)
     await record(info, `table held 1280x${height}`, initial)
-    expect(initial.scroll).toBe(0)
+    await expect.poll(() => measure(page)).toMatchObject({ scroll: 0 })
     const excess = target(initial.shortest)
     const resized = Math.floor(height + initial.table - initial.hold - excess)
     await page.setViewportSize({ width: 1280, height: resized })
@@ -74,16 +74,18 @@ for (const [height, overflow, target] of [
     expect(at.scroll, 'the table scrolls up and down by a sliver').toBe(0)
   })
 
-test('at 1280×600 a table taller than its hold by more than a row scrolls by more than one', async ({
-  page,
-}, info) => {
-  const at = await held(page, 600)
-  await record(info, 'table held 1280x600', at)
-  expect(at.table - at.hold, 'the table taller than its hold by less than a row').toBeGreaterThan(
-    at.tallest,
-  )
-  expect(at.scroll, 'the table scrolls by less than a row').toBeGreaterThanOrEqual(at.tallest)
-})
+// The workspace tabs also put the original 750px window more than a row short.
+for (const height of [750, 600])
+  test(`at 1280×${height} a table taller than its hold by more than a row scrolls by more than one`, async ({
+    page,
+  }, info) => {
+    const at = await held(page, height)
+    await record(info, `table held 1280x${height}`, at)
+    expect(at.table - at.hold, 'the table taller than its hold by less than a row').toBeGreaterThan(
+      at.tallest,
+    )
+    expect(at.scroll, 'the table scrolls by less than a row').toBeGreaterThanOrEqual(at.tallest)
+  })
 
 test('the last task remains between the column names and the total as the panel narrows', async ({
   page,

@@ -2,16 +2,17 @@ import { expect } from '@playwright/test'
 
 import { aCardAsking, HUB_TITLE, LINK, linkIn } from './documentBackend.ts'
 import {
-  CARD_EDGE,
   CARD_TITLE,
+  expectWidth,
   inWindow,
   leading,
   openBesideCard,
   paneOf,
+  readingTabs,
   samePlace,
   settled,
   shot,
-  tabRound,
+  tabBackThrough,
   WINDOW,
 } from './documentBeside.ts'
 import { copiedTexts } from './pageClipboard.ts'
@@ -41,16 +42,21 @@ test('from a card: beside it, at the anchor, F6 between them, and Escape one at 
   await shot(page, 'beside-card-1500')
 
   await settled(drawer)
-  // One dialog holding both, and the card is not put under anything.
-  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(readingTabs(page).card).toHaveAttribute('aria-selected', 'true')
+  await expect(readingTabs(page).plan).toBeVisible()
   await expect(page.locator('.document-drawer')).toHaveCount(0)
   await expect(drawer).not.toHaveAttribute('inert', '')
   const cardBox = await inWindow(page, page.getByRole('region', { name: CARD_TITLE }))
   const paneBox = await inWindow(page, pane)
-  // The document at the window's end, the card to its left, the board's room left over.
+  const grip = await inWindow(page, paneOf(page).edge)
+  expect(cardBox?.x).toBe(260)
+  expect((cardBox?.x ?? 0) + (cardBox?.width ?? 0)).toBe(grip?.x)
+  expect(grip?.width).toBe(12)
+  expect((grip?.x ?? 0) + (grip?.width ?? 0)).toBe(paneBox?.x)
   expect((paneBox?.x ?? 0) + (paneBox?.width ?? 0)).toBe(WINDOW.width)
-  expect((cardBox?.x ?? 0) + (cardBox?.width ?? 0)).toBe(paneBox?.x)
-  expect(cardBox?.x).toBe(400)
+  expect(cardBox?.y).toBe(paneBox?.y)
+  expect(cardBox?.height).toBe(paneBox?.height)
 
   // F6 goes to where focus was, and back to where it came from.
   await page.keyboard.press('F6')
@@ -60,6 +66,7 @@ test('from a card: beside it, at the anchor, F6 between them, and Escape one at 
 
   await page.keyboard.press('Escape')
   await expect(pane).toHaveCount(0)
+  await expect(page.locator('[data-workspace-link]')).toHaveCount(0)
   await expect(link).toBeFocused()
   await expect(comment).toHaveValue('Half a thought')
   await expect(drawer).toBeVisible()
@@ -69,7 +76,7 @@ test('from a card: beside it, at the anchor, F6 between them, and Escape one at 
   await expect(drawer.getByRole('button', { name: 'Discard', exact: true })).toBeVisible()
   await expect(comment).toHaveValue('Half a thought')
   await drawer.getByRole('button', { name: 'Discard', exact: true }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(drawer).toHaveCount(0)
 })
 
 test('with no draft the next Escape closes the card, and the document already went', async ({
@@ -81,11 +88,12 @@ test('with no draft the next Escape closes the card, and the document already we
   await expect(target).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(pane).toHaveCount(0)
+  await expect(page.locator('[data-workspace-link]')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(drawer).toHaveCount(0)
 })
 
-test('Escape in the card closes the card and takes the document with it', async ({ page }) => {
+test('Escape in the card closes it and leaves the document open', async ({ page }) => {
   const { drawer } = await openBesideCard(page)
   const link = linkIn(drawer, LINK)
   await link.click()
@@ -99,8 +107,10 @@ test('Escape in the card closes the card and takes the document with it', async 
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await expect(pane).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(pane).toHaveCount(0)
+  await expect(drawer).toHaveCount(0)
+  await expect(pane).toBeVisible()
+  await expect(readingTabs(page).plan).toHaveAttribute('aria-selected', 'true')
+  await expect(paneOf(page).edge).toHaveCount(0)
 })
 
 test('a blocked window keeps the document beside the card, at the same place', async ({ page }) => {
@@ -128,29 +138,29 @@ test('a blocked window keeps the document beside the card, at the same place', a
   expect(await body.evaluate((node) => node.scrollTop)).toBe(before)
   await page.keyboard.press('Escape')
   await expect(pane).toHaveCount(0)
+  await expect(page.locator('[data-workspace-link]')).toHaveCount(0)
   await expect(link).toBeFocused()
   await expect(comment).toHaveValue('Half a thought')
   await expect(drawer).toBeVisible()
 })
 
-test('one Tab trap goes through both panes and comes round', async ({ page }) => {
+test('Tab crosses both panes and reaches the workspace divider', async ({ page }) => {
   const { drawer } = await openBesideCard(page)
   await linkIn(drawer, LINK).click()
-  const { close, edge, pane, target } = paneOf(page)
+  const { edge, pane, target } = paneOf(page)
   await expect(target).toBeFocused()
 
-  // On from the anchor, through the rest of the document, and round to the card's first.
-  const seen = await tabRound(page)
-  expect(seen).toContain('card')
-  expect(seen).not.toContain('out')
-
-  // Going on from the card reaches the edge between them, then the document's head.
   await edge.focus()
-  await page.keyboard.press('Tab')
-  expect(await page.evaluate(() => document.activeElement?.closest('.overlay-pane'))).not.toBeNull()
-  await close.focus()
   await page.keyboard.press('Shift+Tab')
-  expect(await pane.evaluate((node) => node.contains(document.activeElement))).toBe(true)
+  await expect(pane.locator(':focus')).toHaveCount(1)
+  await page.keyboard.press('Tab')
+  await expect(edge).toBeFocused()
+
+  await page.keyboard.press('Shift+Tab')
+  await tabBackThrough(page, pane)
+  await expect(drawer.locator(':focus')).toHaveCount(1)
+  await page.keyboard.press('Tab')
+  await expect(pane.locator(':focus')).toHaveCount(1)
 })
 
 test('from the questions waiting for an answer: beside the dialog, and nothing in it sends', async ({
@@ -203,101 +213,105 @@ test('from the questions waiting for an answer: beside the dialog, and nothing i
   await expect(hub).toHaveCount(0)
 })
 
-test('the window narrowed past the threshold takes the document over the card, at the same place, and back', async ({
+test('narrowing keeps the card selected and retains both draft and reading place', async ({
   page,
 }) => {
   const { drawer, comment } = await openBesideCard(page)
   await comment.fill('Half a thought')
   await linkIn(drawer, LINK).click()
-  const { pane, body, title, target } = paneOf(page)
+  const { pane, body, title, target, edge } = paneOf(page)
+  const { card, plan } = readingTabs(page)
   await expect(target).toBeFocused()
-
-  // Somewhere that is neither the top of the text nor where it was opened.
   await body.evaluate((node) => node.scrollTo({ top: node.scrollTop + 170 }))
   const before = await leading(body)
 
-  await page.setViewportSize({ width: 1400, height: 900 })
-  const over = page.locator('.document-drawer')
-  await expect(over).toBeVisible()
-  await settled(over)
-  await expect(pane).toHaveCount(0)
-  await expect(over.locator('.overlay-header-name')).toHaveText('The migration plan')
-  await samePlace(over.locator('.document-body'), before)
-  await expect(over.locator('.document-block.is-target')).toContainText('The target')
-  await expect(over.locator('.document-block.is-target')).toBeFocused()
-  // Over the card, which stays mounted under it, its draft in it.
-  await expect(drawer).toHaveAttribute('inert', '')
-  await expect(drawer.locator('.discussion-form textarea')).toHaveValue('Half a thought')
-  // One pane: F6 goes nowhere.
-  await page.keyboard.press('F6')
-  await expect(over.locator('.document-block.is-target')).toBeFocused()
-  await shot(page, 'over-card-1400')
-
-  await page.setViewportSize(WINDOW)
-  await expect(title).toHaveText('The migration plan')
-  await expect(page.getByRole('dialog')).toHaveCount(1)
-  await samePlace(body, before)
-  await expect(target).toBeFocused()
+  await page.setViewportSize({ width: 950, height: 900 })
+  await expect(edge).toHaveCount(0)
+  await expect(card).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('[data-workspace-link]')).toBeAttached()
+  await expect(pane).toBeHidden()
   await expect(comment).toHaveValue('Half a thought')
+  await plan.click()
+  await expect(plan).toHaveAttribute('aria-selected', 'true')
+  await expect(drawer).toBeHidden()
+  await expect(drawer.locator('.discussion-form textarea')).toHaveValue('Half a thought')
+  await expect(title).toHaveText('The migration plan')
+  await samePlace(body, before)
+  await expect(target).toContainText('The target')
+  // The target has scrolled out of view. Focusing it would bring it back into view.
+  await body.focus()
+  await page.keyboard.press('F6')
+  await expect(body).toBeFocused()
+  await samePlace(body, before)
+  await shot(page, 'document-tab-950')
 
-  // Whichever host it was opened through, Escape closes it alone and finds the link.
+  await card.click()
+  await page.setViewportSize(WINDOW)
+  await expect(edge).toBeVisible()
+  await expect(title).toHaveText('The migration plan')
+  await samePlace(body, before)
+  await expect(comment).toHaveValue('Half a thought')
+  await target.focus()
   await page.keyboard.press('Escape')
-  await expect(pane).toHaveCount(0)
+  await expect(page.locator('[data-workspace-link]')).toHaveCount(0)
   await expect(linkIn(drawer, LINK)).toBeFocused()
 })
 
-test('after a move between hosts Escape still finds the link it was opened from', async ({
-  page,
-}) => {
+test('after moving to a single pane Escape still finds the opening link', async ({ page }) => {
   const { drawer } = await openBesideCard(page)
   const link = linkIn(drawer, LINK)
   await link.click()
   await expect(paneOf(page).target).toBeFocused()
-
-  await page.setViewportSize({ width: 1400, height: 900 })
-  const over = page.locator('.document-drawer')
-  await settled(over)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(paneOf(page).edge).toHaveCount(0)
+  await readingTabs(page).plan.click()
+  await expect(paneOf(page).target).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(over).toHaveCount(0)
+  await expect(page.locator('[data-workspace-link]')).toHaveCount(0)
   await expect(link).toBeFocused()
 })
 
-test.describe('exactly at the threshold', () => {
-  test('a card as it opens stands beside the document in a window of 1460', async ({ page }) => {
-    await page.setViewportSize({ width: 1460, height: 900 })
+test.describe('at the split threshold with a 260px rail', () => {
+  test('two 360px panes and their divider fit at 992px', async ({ page }) => {
+    await page.setViewportSize({ width: 992, height: 900 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
     await linkIn(drawer, LINK).click()
-    await expect(paneOf(page).target).toBeFocused()
-    await expect(page.locator('.document-drawer')).toHaveCount(0)
-    await settled(drawer)
-    await inWindow(page, paneOf(page).pane)
+    const { pane, edge, target } = paneOf(page)
+    await expect(target).toBeFocused()
+    await expect(edge).toBeVisible()
+    await expectWidth(page, drawer, 360)
+    await expectWidth(page, pane, 360)
     await shot(page, 'beside-card-threshold')
   })
 
-  test('and under it in a window of 1459', async ({ page }) => {
-    await page.setViewportSize({ width: 1459, height: 900 })
+  test('the document takes the selected tab at 991px', async ({ page }) => {
+    await page.setViewportSize({ width: 991, height: 900 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
     await linkIn(drawer, LINK).click()
-    await expect(page.locator('.document-drawer .document-block.is-target')).toBeFocused()
-    await expect(paneOf(page).pane).toHaveCount(0)
+    await expect(paneOf(page).target).toBeFocused()
+    await expect(readingTabs(page).plan).toHaveAttribute('aria-selected', 'true')
+    await expect(drawer).toBeAttached()
+    await expect(drawer).toBeHidden()
+    await expect(paneOf(page).edge).toHaveCount(0)
   })
 })
 
-test('a drag on the card’s edge moves the document only when it ends', async ({ page }) => {
-  await page.setViewportSize({ width: 1460, height: 900 })
-  const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
+test('dragging the divider resizes both panes continuously and keeps the new widths', async ({
+  page,
+}) => {
+  const { drawer } = await openBesideCard(page)
   await linkIn(drawer, LINK).click()
-  const { pane } = paneOf(page)
-  await expect(pane).toBeVisible()
-  await settled(drawer)
-
-  const edge = page.getByRole('separator', { name: CARD_EDGE })
-  const box = await edge.boundingBox()
-  await page.mouse.move((box?.x ?? 0) + 6, 500)
+  const { pane, edge, target } = paneOf(page)
+  await expect(target).toBeFocused()
+  const grip = await inWindow(page, edge)
+  const x = (grip?.x ?? 0) + 6
+  await page.mouse.move(x, 500)
   await page.mouse.down()
-  await page.mouse.move((box?.x ?? 0) - 40, 500, { steps: 4 })
-  await expect(pane).toBeVisible()
+  await page.mouse.move(x + 40, 500, { steps: 4 })
+  await expect(edge).toHaveAttribute('aria-valuenow', '654')
+  await expectWidth(page, drawer, 654)
+  await expectWidth(page, pane, 574)
   await page.mouse.up()
-  await expect(page.locator('.document-drawer')).toBeVisible()
-  await expect(pane).toHaveCount(0)
+  await expect(edge).toHaveAttribute('aria-valuenow', '654')
+  await expect(target).toBeInViewport()
 })

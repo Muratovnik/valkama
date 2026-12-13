@@ -178,15 +178,28 @@ const nameOf = (id: string, part: string) => `goal-${id}-${part}`
 
 const root = ref<HTMLElement | null>(null)
 const open = (reference: string) => resolve({ kind: 'work-item', value: reference })?.open()
+const rowAt = (index: number) =>
+  root.value?.querySelector<HTMLElement>(`tbody tr:nth-child(${index + 1})`)
+
+/** Centring a tall stage hides its reference behind the sticky sort controls. */
+function reveal(index: number) {
+  const row = rowAt(index)
+  const frame = row?.closest<HTMLElement>('[data-region="table-frame"]')
+  if (!row || !frame) return false
+  const head = frame.querySelector('thead')?.offsetHeight ?? 0
+  if (row.offsetHeight <= frame.clientHeight - head) return false
+  row.scrollIntoView({ block: 'start', inline: 'nearest' })
+  return true
+}
+
 const keys = useListKeys(
   root,
   () => ({
     count: () => rows.value.length,
-    heightAt: (index) =>
-      root.value?.querySelector<HTMLElement>(`tbody tr:nth-child(${index + 1})`)?.offsetHeight ?? 0,
+    heightAt: (index) => rowAt(index)?.offsetHeight ?? 0,
     idAt: (index) => rows.value[index]?.row.id,
     placeOf: tree.placeOf,
-    reveal: () => false,
+    reveal,
   }),
   open,
   { kind: 'row', tree },

@@ -63,19 +63,15 @@ const OVERVIEW_ZOOM = 0.5
 /** Below this the overview's grown words are under 10px on a screen, so a header says less, larger. */
 const FAR_ZOOM = 0.25
 
-/**
- * The last camera a field stood at, and the scope it stood on. Module-level on
- * purpose: one field is drawn at a time, and it unmounts whenever the operator
- * switches to the board or the list, which would otherwise forget the camera
- * and frame the field afresh on the way back. The zoom a fold took is held with
- * it, so a frame folded before the trip still gives the zoom back after it.
- */
-let heldCamera: { scope: string; taken: TakenZoom | null; viewport: ViewportTransform } | null =
-  null
+/** A workspace keeps its own framing while the board or list replaces its graph. */
+export interface GraphCameraMemory {
+  held?: { scope: string; taken: TakenZoom | null; viewport: ViewportTransform }
+}
 
 interface CameraInput {
   /** The Vue Flow store this field's canvas and controls share. */
   flowId: string
+  memory: GraphCameraMemory
   /**
    * Changes that narrow the same field anew: the queue, the search, the
    * switches. The field stays drawn while it is laid out again, and the camera
@@ -128,7 +124,8 @@ export function useGraphCamera(input: CameraInput) {
   const scopeKey = () => JSON.stringify(input.scopes.map((source) => toValue(source)))
   onBeforeUnmount(() => {
     cameraRequest += 1
-    if (fitted.value) heldCamera = { scope: scopeKey(), viewport: { ...viewport.value }, taken }
+    if (fitted.value)
+      input.memory.held = { scope: scopeKey(), viewport: { ...viewport.value }, taken }
   })
 
   /**
@@ -139,7 +136,7 @@ export function useGraphCamera(input: CameraInput) {
    */
   function destination(cause: GraphCameraCause, placed: GraphLayout, frame: HeldFrame | null) {
     const opening = !fitted.value
-    const back = opening && heldCamera?.scope === scopeKey() ? heldCamera : null
+    const back = opening && input.memory.held?.scope === scopeKey() ? input.memory.held : null
     if (back) {
       taken = back.taken
       const held = back.viewport
@@ -187,7 +184,7 @@ export function useGraphCamera(input: CameraInput) {
 
   /** A different scope: the camera it held for the last one means nothing here. */
   function open() {
-    heldCamera = null
+    input.memory.held = undefined
     taken = null
     fitted.value = false
     place('open')

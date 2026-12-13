@@ -53,6 +53,8 @@ import { computed, onMounted, onUpdated, ref, useTemplateRef } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import LineEnd from '@/shared/ui/LineEnd.vue'
+import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import SessionStart from '@/shared/ui/SessionStart.vue'
 
 const props = defineProps<{
@@ -66,6 +68,9 @@ const props = defineProps<{
 
 /** The no-break space that holds the session to the name: a space in the template is dropped there. */
 const linked = computed(() => props.authorLabel === undefined)
+const copySession = computed(() =>
+  props.identity && props.authorLabel ? props.identity.session_id : props.session,
+)
 const apart = computed(() => (props.session ? '\u{A0}' : ''))
 
 const line = useTemplateRef<HTMLElement>('line')
@@ -74,6 +79,7 @@ const ownLine = ref(false)
 
 /** What the line said when it was last placed; empty while it has no state to place. */
 let placedFor = ''
+let awaitingFonts = false
 
 /** The time, the state and the name's words: `textContent` reads no layout. */
 function saying() {
@@ -95,6 +101,9 @@ function place() {
   const withTime = Math.abs(mark.getBoundingClientRect().top - time.getBoundingClientRect().top) < 1
   mark.classList.add('own-line')
   const alone = who.getBoundingClientRect().height
+  // Layout above starts any downloads these words need. A later load from an unrelated
+  // field (such as the first typed reply) cannot change an already settled line.
+  awaitingFonts = document.fonts?.status === 'loading'
   const own = !withTime || beside > alone + 0.5
   mark.classList.toggle('own-line', own)
   ownLine.value = own
@@ -124,7 +133,9 @@ useResizeObserver(
 useEventListener(
   () => (props.after && 'fonts' in document ? document.fonts : null),
   'loadingdone',
-  () => place(),
+  () => {
+    if (awaitingFonts) place()
+  },
 )
 </script>
 
@@ -135,23 +146,32 @@ useEventListener(
     :class="{ 'has-after': after }"
   >
     <span
-      class="meta-who"
-      :class="{ 'is-unit': session || phrase }"
+      class="meta-signature"
+      :class="{ 'is-unit': copySession || phrase }"
     >
-      <SessionStart
-        v-if="identity && authorLabel"
-        :session="identity.session_id"
-        :identity="identity"
-        :label="authorLabel"
-      />
-      <template v-else
-        ><slot />{{ apart
-        }}<SessionStart
-          v-if="session"
-          class="meta-session"
-          :session="session"
-          :linked="linked"
-      /></template>
+      <span class="meta-who">
+        <SessionStart
+          v-if="identity && authorLabel"
+          :session="identity.session_id"
+          :identity="identity"
+          :label="authorLabel"
+          hide-copy
+        />
+        <template v-else
+          ><slot />{{ apart
+          }}<SessionStart
+            v-if="session"
+            class="meta-session"
+            :session="session"
+            :linked="linked"
+            hide-copy
+        /></template>
+      </span>
+      <LineEnd
+        v-if="copySession"
+        class="meta-copy"
+        ><SessionCopy :session="copySession"
+      /></LineEnd>
     </span>
     <span class="meta-when">{{ when }}</span>
     <span
@@ -178,8 +198,10 @@ useEventListener(
   }
 }
 
-.meta-who {
+.meta-signature {
+  display: flex;
   flex: 1 1 14ch;
+  align-items: first baseline;
   min-width: 0;
   max-width: max-content;
   margin-inline-end: auto;
@@ -188,6 +210,10 @@ useEventListener(
   &.is-unit {
     flex-basis: auto;
   }
+}
+
+.meta-who {
+  min-width: 0;
 }
 
 .meta-when {

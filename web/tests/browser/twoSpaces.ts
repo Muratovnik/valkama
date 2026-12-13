@@ -21,6 +21,7 @@ import {
   spaceScope,
 } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
+import { visibleWorkspace } from './workspacePage.ts'
 
 export const SECOND_KEY = 'NEXT'
 export const SECOND_TITLE = 'Second space'
@@ -95,7 +96,7 @@ export const firstSpace = (state?: Record<string, string | boolean>) =>
 
 /** Choose a place in the shell's space choice, by its name or key. */
 export async function chooseScope(page: Page, name: string) {
-  await page.locator('.operating-scope [role="combobox"]').click()
+  await visibleWorkspace(page).locator('.operating-scope [role="combobox"]').click()
   await page.getByRole('option', { name: new RegExp(name, 'u') }).click()
 }
 
@@ -103,5 +104,7 @@ export const inSecond = async (page: Page) => {
   await expect(page).toHaveURL(
     new RegExp(`/modules/planning/space/${dataScopeId}/${SECOND_KEY}(\\?|$)`, 'u'),
   )
-  await expect(page.locator('.operating-scope [role="combobox"]')).toContainText(SECOND_KEY)
+  await expect(visibleWorkspace(page).locator('.operating-scope [role="combobox"]')).toContainText(
+    SECOND_KEY,
+  )
 }

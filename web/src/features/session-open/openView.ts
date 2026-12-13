@@ -236,7 +236,7 @@ export function openWords(t: Translate, view: OpenView): string {
 export function openTip(
   t: Translate,
   view: OpenView,
-  who: { action?: string; client?: SessionFamily },
+  who: { action?: string; client?: SessionFamily; name?: string },
 ): { note: string; text: string } {
   const client = who.client ? t(`workItem.facet.client.${who.client}`) : ''
   const setting = view.setting ? t('open.mark.setting') : ''
@@ -245,9 +245,14 @@ export function openTip(
   const note = [client, state, setting].filter(Boolean).join(' · ')
   if (view.running) return { text: t('open.tip.running'), note }
   if (view.where) {
+    // A holder named after the app already shows which app. Keep the action and the
+    // kind of destination in the hint, and the full destination in the accessible name.
+    const namedApp =
+      (view.place === 'codex-app' || view.place === 'claude-desktop') &&
+      who.name?.toLowerCase() === view.text.toLowerCase()
     // When the destination already names the client, only an override adds information.
     return {
-      text: t('open.tip.at', { where: view.where }),
+      text: t('open.tip.at', { where: namedApp ? t('open.where.app') : view.where }),
       note: client && client === view.text ? setting : note,
     }
   }

@@ -129,13 +129,16 @@ export async function expectUnitHeld(head: Locator, where: string) {
   const whole = await oneLineWidth(head, '.meta-who')
   const room = await head.evaluate((line) => ({
     gap: Number.parseFloat(getComputedStyle(line).columnGap),
+    copy: line.querySelector('.meta-copy')?.getBoundingClientRect().width ?? 0,
     time: line.querySelector('.meta-when')?.getBoundingClientRect().width ?? 0,
     width: line.getBoundingClientRect().width,
   }))
-  const fits = whole + room.gap + room.time
+  const fits = whole + room.copy + room.gap + room.time
   const beside = Math.abs(time.top - who[0].top) < 2
   const label = `${where}: ${fits}px of ${room.width}px`
-  expect(who, `${label}: the lines of who`).toHaveLength(whole < room.width - 1 ? 1 : who.length)
+  expect(who, `${label}: the lines of who`).toHaveLength(
+    whole + room.copy < room.width - 1 ? 1 : who.length,
+  )
   if (Math.abs(fits - room.width) > 1) expect(beside, label).toBe(fits < room.width)
   if (beside) return 'its line'
   expect(time.top, `${label}: the time under who`).toBeGreaterThan(who.at(-1)?.top ?? Number.NaN)

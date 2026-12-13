@@ -23,22 +23,24 @@ import { useI18n } from 'vue-i18n'
 import { ControlButton } from '@vue-flow/controls'
 import { useVueFlow } from '@vue-flow/core'
 
-import { GRAPH_FLOW_ID } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
-
 import VButton from '@/shared/ui/VButton.vue'
 
-const props = defineProps<{ overview: boolean; partial: boolean }>()
+const { flowId, overview, partial } = defineProps<{
+  flowId: string
+  overview: boolean
+  partial: boolean
+}>()
 const emit = defineEmits<{ 'fit': []; 'read-node': [] }>()
 const { t } = useI18n()
 const { maxZoom, minZoom, viewport, zoomIn, zoomOut } = useVueFlow({
-  id: GRAPH_FLOW_ID,
+  id: flowId,
 })
 const atMax = computed(() => viewport.value.zoom >= maxZoom.value)
 const atMin = computed(() => viewport.value.zoom <= minZoom.value)
 const descriptionId = useId()
 const fitDescription = computed(() => {
-  if (props.partial) return t('graph.zoomFloor')
-  return props.overview ? t('graph.zoomOverview') : ''
+  if (partial) return t('graph.zoomFloor')
+  return overview ? t('graph.zoomOverview') : ''
 })
 const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : undefined))
 </script>

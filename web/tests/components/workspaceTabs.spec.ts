@@ -43,6 +43,28 @@ describe('workspace destinations', () => {
     expect(labels()).toEqual(['Triage', 'Release'])
   })
 
+  it.each([true, false])('pairs a card with a document, compact=%s', async (compact) => {
+    const state = workspace()
+    state.compact.value = compact
+    state.route.value = { ...board, entity: planningWorkItemEntity(item) }
+    await nextTick()
+    const card = state.active.value
+    const link = {
+      kind: 'document',
+      document: { project: 'demo', path: 'a.md', line: null, suffix: '' },
+    } as const
+    state.openLink(link)
+    const file = state.tabs.value.find((row) => row.kind === 'link')
+    expect(file).toBeDefined()
+    expect(state.active.value).toBe(compact ? file?.key : card)
+    expect(state.side.value).toBe(compact ? card : file?.key)
+    state.openLink(link)
+    expect(state.tabs.value).toHaveLength(3)
+    state.close(file?.key ?? '')
+    expect(state.side.value).toBeNull()
+    expect(state.active.value).toBe(card)
+  })
+
   it('switches back from a conversation even when the browser address did not move', () => {
     const state = workspace()
     const first = state.active.value

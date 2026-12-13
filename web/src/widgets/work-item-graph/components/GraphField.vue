@@ -34,11 +34,12 @@ import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
 import { GRAPH_FIELD_FLOOR } from '@/widgets/work-item-graph/utils/graphCamera.ts'
-import { GRAPH_FLOW_ID, PRESS_SLOP } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
+import { PRESS_SLOP } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { GRAPH_ZOOM_MAX, GRAPH_ZOOM_MIN } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
 const { minZoom = GRAPH_ZOOM_MIN } = defineProps<{
   edges: FlowEdge[]
+  flowId: string
   nodes: FlowNode[]
   /** The camera has framed the field, so its drawing may show. */
   settled: boolean
@@ -54,7 +55,7 @@ const emit = defineEmits<{
 
 <template>
   <VueFlow
-    :id="GRAPH_FLOW_ID"
+    :id="flowId"
     class="graph-flow"
     zoom-activation-key-code="Control"
     no-pan-class-name="nopan"

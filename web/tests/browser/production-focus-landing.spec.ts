@@ -13,7 +13,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { listEntry, openList } from './commentListBackend.ts'
 import { LINK } from './documentBackend.ts'
-import { openFromCard } from './documentFocusMoves.ts'
+import { openFromCard, paneOf } from './documentFocusMoves.ts'
 import { openCard } from './editorPage.ts'
 import { frames } from './frames.ts'
 import { requestedShot } from './keptShots.ts'
@@ -211,7 +211,7 @@ for (const input of INPUTS) {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const { link } = await openFromCard(page, LINK)
     await act(link, input)
-    const target = page.locator('.overlay-pane .document-block.is-target')
+    const { target } = paneOf(page)
     await expect(target).toContainText('The target')
     expect(await landing(page, target, input)).toEqual(RING_AFTER[input])
   })

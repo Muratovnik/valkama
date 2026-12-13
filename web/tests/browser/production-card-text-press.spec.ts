@@ -98,6 +98,10 @@ async function afterPress(page: Page, press: Press, key: string, holdersTakeFocu
   // Nothing here can hold a press on text, which is the page the card is measured against.
   if (!holdersTakeFocus)
     await drawer.evaluate((node) => {
+      // An ancestor that can hold focus would turn the unhandled page's
+      // next Tab into a walk from the start of the entire workspace.
+      for (let parent = node.parentElement; parent; parent = parent.parentElement)
+        if (parent.getAttribute('tabindex') === '-1') parent.removeAttribute('tabindex')
       for (const holder of [node, ...node.querySelectorAll('[tabindex="-1"]')])
         holder.removeAttribute('tabindex')
     })
@@ -151,31 +155,23 @@ test('a press on the last text sends Shift+Tab to the control before it', async 
   expect(await placeOf(body)).toBe(place)
 })
 
-/**
- * The first stop in the card, where a Tab past the last one comes round to: the grip that
- * resizes it where the window has room for one, and otherwise the first control of its bar,
- * the first of Back, «…» and Close it holds (DESIGN.md, the card's bar).
- */
-for (const [width, first] of [
-  [1440, (drawer: Locator) => drawer.locator('.overlay-resizer')],
-  [390, (drawer: Locator) => drawer.locator('[data-drawer-controls]').getByRole('button').first()],
-] as const) {
-  test(`past the last text a Tab comes round to the first control at ${width}px`, async ({
+// A card occupies an ordinary tab panel. Its leading edge connects to
+// the workspace controls, including when there is no room for a split.
+for (const width of [1440, 390]) {
+  test(`Shift+Tab leaves the first card control for the workspace at ${width}px`, async ({
     page,
   }) => {
     const drawer = await openLongRead(page, width)
-    await drawer
-      .locator('.drawer-frame-body')
-      .evaluate((node) => node.scrollTo({ top: node.scrollHeight }))
-    const line = await THE_END(drawer).boundingBox()
-    await page.mouse.click((line?.x ?? 0) + 20, (line?.y ?? 0) + 6)
-    await page.keyboard.press('Tab')
-    await expect(first(drawer)).toBeFocused()
-    // And back round the other way, from the real edge.
+    const first = drawer.locator('[data-drawer-controls]').getByRole('button').first()
+    await first.focus()
     await page.keyboard.press('Shift+Tab')
-    await expect(drawer.getByRole('textbox', { name: 'Comment' })).toBeFocused()
+    await expect(page.locator('[data-workspace-tabs] :focus')).toHaveCount(1)
     await page.keyboard.press('Tab')
-    await expect(first(drawer)).toBeFocused()
+    await expect(first).toBeFocused()
+    const comment = drawer.getByRole('textbox', { name: 'Comment' })
+    await comment.focus()
+    await page.keyboard.press('Tab')
+    await expect(drawer.locator(':focus')).toHaveCount(0)
   })
 }
 
@@ -211,11 +207,12 @@ async function roundTheTrap(page: Page, surface: Locator, key: string) {
 }
 
 for (const key of ['Tab', 'Shift+Tab']) {
-  test(`${key} from a press stays in the card, all the way round`, async ({ page }) => {
+  test(`${key} from a press can leave the card for the workspace`, async ({ page }) => {
     const drawer = await openLongRead(page)
     const line = await drawer.locator('.drawer-frame-name').boundingBox()
     await page.mouse.click((line?.x ?? 0) + 4, (line?.y ?? 0) + 6)
-    expect(await roundTheTrap(page, drawer, key)).toEqual([])
+    const outside = await roundTheTrap(page, drawer, key)
+    expect(outside.length).toBeGreaterThan(0)
   })
 
   test(`${key} from a press stays in a dialog, all the way round`, async ({ page }) => {
@@ -237,9 +234,10 @@ test('a press in a second pane goes on from there, and not from the first', asyn
   await drawer.evaluate((node) => {
     const pane = document.createElement('div')
     pane.tabIndex = -1
-    pane.style.cssText = 'position: fixed; inset: 0 auto auto 0; z-index: 9; width: 200px;'
+    pane.style.cssText = 'position: absolute; inset: auto 0 0 auto; z-index: 9; width: 200px;'
     pane.innerHTML =
       '<button id="ahead">Ahead</button><p id="said">Said</p><button id="after">After</button>'
+    node.style.position = 'relative'
     node.append(pane)
   })
   const said = page.locator('#said')

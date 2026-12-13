@@ -90,14 +90,14 @@ const reachable = (element: HTMLElement | undefined | null): element is HTMLElem
  * been scrolled away since, and the reader's place outranks it, so this does not scroll.
  * With one pane there is nowhere to go, and the key is the browser's.
  */
-export function usePaneWalk(surface: () => HTMLElement | null) {
+export function usePaneWalk(surface: () => HTMLElement | null, selector = '[data-overlay-pane]') {
   const lastFocus = new WeakMap<Element, HTMLElement>()
 
-  const panes = () => [...(surface()?.querySelectorAll<HTMLElement>('[data-overlay-pane]') ?? [])]
+  const panes = () => [...(surface()?.querySelectorAll<HTMLElement>(selector) ?? [])]
 
   function notePaneFocus({ target }: FocusEvent) {
     if (!(target instanceof HTMLElement)) return
-    const pane = target.closest('[data-overlay-pane]')
+    const pane = target.closest(selector)
     if (pane) lastFocus.set(pane, target)
   }
 
@@ -105,7 +105,7 @@ export function usePaneWalk(surface: () => HTMLElement | null) {
     const all = panes()
     if (all.length < 2) return
     event.preventDefault()
-    const from = document.activeElement?.closest('[data-overlay-pane]')
+    const from = document.activeElement?.closest(selector)
     const next = all.find((pane) => pane !== from && reachable(pane))
     if (!next) return
     const remembered = lastFocus.get(next)
@@ -117,5 +117,5 @@ export function usePaneWalk(surface: () => HTMLElement | null) {
     landing.focus({ preventScroll: true })
   }
 
-  return { notePaneFocus, walkPanes }
+  return { lastFocus, notePaneFocus, walkPanes }
 }

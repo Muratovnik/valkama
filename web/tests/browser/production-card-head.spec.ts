@@ -11,6 +11,7 @@ import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { heldBy, READ_DOWN_GOAL } from './served/cards.ts'
 import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 /**
  * The card's head reads as who the item is, what holds for it, and the one
@@ -51,7 +52,7 @@ async function openCard(page: Page, width: number) {
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   await expect(drawer.locator('.card-facts-block')).toBeVisible()
   return { drawer, moves }
 }
@@ -193,7 +194,7 @@ test('a reference in a checklist step opens its card, and pressing the step text
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   const step = drawer.locator('.step-row').first()
   await expect(step.locator('.step-text code')).toHaveText('npm test')
   // The box is named by its text, markdown and all (a reference is a button
@@ -235,7 +236,7 @@ async function openLongCard(page: Page, width: number, answer?: (page: Page) => 
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  const drawer = page.locator('.drawer')
+  const drawer = visibleCard(page)
   await expect(drawer.locator('.card-facts')).toBeVisible()
   // The drawer has stopped sliding in, so that places read below are its own.
   await expect(drawer).toHaveCSS('transform', 'none')

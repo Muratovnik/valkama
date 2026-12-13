@@ -73,7 +73,6 @@ const chevron = computed(() => {
             size="inline"
             :class="{ 'disclosure-trailing': trailing }"
             :aria-controls="bodyId"
-            flush
           >
             <VIcon
               :name="chevron"
@@ -112,19 +111,17 @@ const chevron = computed(() => {
 }
 
 .disclosure-toggle {
+  flex-shrink: 1;
   min-width: 0;
   max-width: 100%;
 }
 
 .disclosure-trailing {
   width: 100%;
-  text-align: start;
-  white-space: normal;
 
   & .disclosure-summary {
     flex: 1;
     order: -1;
-    overflow-wrap: anywhere;
   }
 }
 
@@ -135,6 +132,9 @@ const chevron = computed(() => {
   align-items: center;
   min-width: 0;
   font: var(--font-disclosure);
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* The root and the body take the host's columns, and the toggle's line spans them. The body

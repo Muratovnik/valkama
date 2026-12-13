@@ -53,7 +53,7 @@ export const settledRefusal = (scope: Locator | Page) =>
   scope.locator('.document-refusal .platform-state-panel:not([aria-busy])')
 
 export const paneOf = (page: Page) => {
-  const pane = page.locator('.overlay-pane')
+  const pane = page.locator('[data-workspace-link] .linked-reader')
   return {
     pane,
     title: pane.locator('.overlay-header-name'),

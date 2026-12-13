@@ -34,8 +34,8 @@ import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
 
 const WORDS = {
-  en: { chain: 'Chain', diagnostics: 'Diagnostics' },
-  ru: { chain: 'Цепочка', diagnostics: 'Диагностика' },
+  en: { beside: /^Show .+ on the right$/u, chain: 'Chain', diagnostics: 'Diagnostics' },
+  ru: { beside: /^Показать .+ справа$/u, chain: 'Цепочка', diagnostics: 'Диагностика' },
 } as const
 
 /** A read the double answers as it does any. */
@@ -89,6 +89,8 @@ for (const width of [1440, 1024] as const)
         backend.item.kind = 'goal'
         await page.reload()
         await expect(drawer).toHaveCSS('transform', 'none')
+        // Retry ends the card's tab order. The divider gives Tab a destination on the page.
+        await page.getByRole('button', { name: words.beside }).click()
         await drawer.getByRole('tab', { name: words.chain, exact: true }).click()
         const failure = drawer.locator('.chain-failure')
         const retry = failure.getByRole('button')

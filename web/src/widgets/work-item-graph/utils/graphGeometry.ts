@@ -107,12 +107,6 @@ export const FRAME_PADDING = 16
 export const FOLDED_WIDTH = 312
 
 /**
- * The field's Vue Flow store. The canvas and the camera controls beside it are
- * not parent and child, so the controls find the field's camera by this id.
- */
-export const GRAPH_FLOW_ID = 'valkama-work-graph'
-
-/**
  * How many pixels a hand may slip and still have pressed. A press on the field's ground or
  * on a frame starts a pan, and past this it was a drag, so it opens or folds nothing: at no
  * slip at all, one pixel of a shaking hand on a far-out frame lost the press to a pan. A card

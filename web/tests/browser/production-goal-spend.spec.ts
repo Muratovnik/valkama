@@ -244,6 +244,8 @@ for (const size of SIZES) {
       const details = drawer.locator('.work-usage-totals').getByRole('button')
       await expect(details.first()).toHaveAccessibleDescription(words.elapsed)
       await expect(details.nth(1)).toHaveAccessibleDescription(words.parallel)
+      // A narrow drawer scrolls on focus. Keep the pointer off the other explanations it passes.
+      await page.mouse.move(0, 0)
       await details.first().focus()
       await expect(page.locator('.why-words-why:visible')).toContainText(words.elapsed)
       await page.keyboard.press('Escape')

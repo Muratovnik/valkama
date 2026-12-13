@@ -2,7 +2,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { aCardAsking, LINK, linkIn } from './documentBackend.ts'
-import { openBesideCard, paneOf, settled, shot } from './documentBeside.ts'
+import { paneOf, settled, shot } from './documentBeside.ts'
 import {
   answerFilePlans,
   EDITOR,
@@ -17,7 +17,7 @@ import { test } from './test.ts'
 
 /**
  * The viewer's head opens the document's own file in the editor, at the line the reader is
- * at, in each place the viewer stands: over a card, beside it, and on its own page. The
+ * at, in each place the viewer stands: alone in a tab, beside a card, and on its own page. The
  * plan is answered as the server answers a browser, and the page follows its link.
  *
  * The lines are the fixtures' own, counted from their text: in the card's plan the anchor
@@ -25,22 +25,20 @@ import { test } from './test.ts'
  * second part.» is line 32 and the title line 6.
  */
 
-const drawerOf = (page: Page) => page.locator('.document-drawer')
-
 /** Brings the text back to its start, as the reader would with Home. */
 const toStart = (body: Locator) =>
   body.evaluate((node) => {
     node.scrollTop = 0
   })
 
-test.describe('over a card', () => {
+test.describe('from a card', () => {
   test('by keyboard from the head, and the file opens at the anchor', async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 800 })
+    await page.setViewportSize({ width: 1600, height: 800 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
     const asked = await answerFilePlans(page)
     await linkIn(drawer, LINK).focus()
     await page.keyboard.press('Enter')
-    const viewer = drawerOf(page)
+    const { pane: viewer } = paneOf(page)
     await settled(viewer)
     const target = viewer.locator('.document-block.is-target')
     await expect(target).toBeFocused()
@@ -49,7 +47,7 @@ test.describe('over a card', () => {
     const room = await ringRoom(target)
     expect(room?.start).toBe(8)
     expect(room?.end).toBeGreaterThanOrEqual(20)
-    await shot(page, 'drawer-1100-en')
+    await shot(page, 'workspace-1600-en')
 
     // Refresh holds no place of its own to lose; the walk to it is the keyboard spec's.
     const editor = viewer.getByRole('button', { name: EDITOR, exact: true })
@@ -76,14 +74,14 @@ test.describe('over a card', () => {
     await expect(viewer).toBeVisible()
   })
 
-  test('on a phone the ring has room at the drawer’s edge, and the head keeps its words', async ({
+  test('on a phone the ring has room at the tab’s edge, and the head keeps its words', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 800 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
     await linkIn(drawer, LINK).focus()
     await page.keyboard.press('Enter')
-    const viewer = drawerOf(page)
+    const { pane: viewer } = paneOf(page)
     await settled(viewer)
     const target = viewer.locator('.document-block.is-target')
     await expect(target).toBeFocused()
@@ -101,21 +99,22 @@ test.describe('over a card', () => {
     expect(editorBox?.y).toBeGreaterThanOrEqual((pathBox?.y ?? 0) + (pathBox?.height ?? 0))
     expect(titleBox?.width).toBeGreaterThan(250)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-    await shot(page, 'drawer-390-en')
+    await shot(page, 'workspace-390-en')
   })
 })
 
 test('beside a card: the top block’s line once the reader has moved, and a refusal copies', async ({
   page,
 }) => {
-  const { drawer } = await openBesideCard(page)
+  await page.setViewportSize({ width: 1100, height: 900 })
+  const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
   await linkIn(drawer, LINK).focus()
   await page.keyboard.press('Enter')
   const { pane, body, target } = paneOf(page)
   await expect(target).toBeFocused()
   await settled(drawer)
   expect(await ringRoom(target)).toEqual({ start: 8, end: 16 })
-  await shot(page, 'beside-1500-en')
+  await shot(page, 'beside-1100-en')
 
   const asked = await answerFilePlans(page)
   await toStart(body)
@@ -209,7 +208,7 @@ test.describe('in a forced palette', () => {
     await page.setViewportSize({ width: 1100, height: 800 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
     await linkIn(drawer, LINK).click()
-    const viewer = drawerOf(page)
+    const { pane: viewer } = paneOf(page)
     await settled(viewer)
     const editor = viewer.getByRole('button', { name: EDITOR, exact: true })
     const box = (await editor.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
@@ -224,6 +223,6 @@ test.describe('in a forced palette', () => {
     const ringed = await inked(page, await page.screenshot({ clip }))
     // A 2 px ring all round a 44 px box: about two hundred pixels more.
     expect(ringed - resting).toBeGreaterThan(150)
-    await shot(page, 'drawer-1100-forced')
+    await shot(page, 'workspace-1100-forced')
   })
 })

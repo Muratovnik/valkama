@@ -30,14 +30,14 @@ const focused = (page: Page) => page.locator(':focus')
 const replyOn = (thread: Locator) =>
   thread.getByRole('button', { name: 'Reply', exact: true }).first()
 
-for (const [size, width] of [
-  ['1280', 1280],
-  ['390', 390],
-] as const) {
-  test(`a reply goes from the keyboard at ${size}`, async ({ page }) => {
+for (const width of [1280, 390]) {
+  test(`a reply goes from the keyboard at ${width}`, async ({ page }) => {
     const { backend, drawer } = await openTalkedOn(page, width)
     const thread = threadOf(drawer, 'Should the second report')
     await thread.focus()
+    await page.keyboard.press('Tab')
+    await expect(focused(page)).toHaveAccessibleName('Copy session ID')
+    await expect(focused(page)).toHaveAttribute('aria-description', '019a2b3c-4d5e')
     await page.keyboard.press('Tab')
     await expect(focused(page)).toHaveAccessibleName('Reply')
     await page.keyboard.press('Tab')
@@ -101,7 +101,7 @@ for (const [size, width] of [
     expect(ring.corner).toBeLessThanOrEqual(ring.control)
   })
 
-  test(`a mark goes from the keyboard and comes off again at ${size}`, async ({ page }) => {
+  test(`a mark goes from the keyboard and comes off again at ${width}`, async ({ page }) => {
     const { backend, drawer } = await openTalkedOn(page, width)
     const thread = threadOf(drawer, 'Should the second report')
     await thread.getByRole('button', { name: 'Resolve', exact: true }).focus()
