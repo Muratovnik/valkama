@@ -23,6 +23,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { LEGEND_SERIES, pageAt, record, serve } from './analyticsPage.ts'
+import { shot } from './boardPage.ts'
 import { openOverview, WORLD } from './overviewPage.ts'
 import { CHANGES } from './served/analyticsOverviewField.ts'
 import { test } from './test.ts'
@@ -32,7 +33,7 @@ import { keepWindowErrors } from './windowErrors.ts'
 async function plotAndRoom(page: Page) {
   return page.evaluate(() => {
     const panel = document.querySelector<HTMLElement>('.analytics-panel')
-    const plot = document.querySelector('.overview-chart .period-field')
+    const plot = document.querySelector('.overview-chart [data-region="field"]')
     const cards = document.querySelector('.overview-cards')
     if (!panel || !plot || !cards) throw new Error('no overview')
     const { x, y, width, height } = plot.getBoundingClientRect()
@@ -63,36 +64,60 @@ const fillsOrScrolls = (measured: Awaited<ReturnType<typeof plotAndRoom>>) => {
   return atFloor && -measured.room <= measured.padding
 }
 
-test('a tall window gives the room under the cards to the plot, and 1440 by 900 keeps 200 pixels of it', async ({
-  page,
-}, info) => {
-  await serve(page, WORLD)
-  await openOverview(page, 1440, 900)
-  const usual = await plotAndRoom(page)
-  await record(info, 'usual', usual)
-  await page.setViewportSize({ width: 1920, height: 1080 })
-  await expect.poll(async () => fieldHeight(page)).toBeGreaterThanOrEqual(280)
-  // The field can grow before the resize observer gives back the short window's end inset.
-  await expect
-    .poll(async () => {
-      const measured = await plotAndRoom(page)
-      return measured.room
-    })
-    .toBeGreaterThanOrEqual(0)
-  const tall = await plotAndRoom(page)
-  await record(info, 'tall', tall)
-  expect(tall.room).toBeGreaterThanOrEqual(0)
-  expect(tall.room).toBeLessThan(40)
-  expect(tall.scrolls).toBe(false)
-  const page1920 = await page.evaluate(() => [
-    document.documentElement.scrollHeight,
-    document.documentElement.clientHeight,
-  ])
-  expect(page1920[0]).toBe(page1920[1])
-  // At 1440 by 900 the plot, across the panel, keeps at least 200 pixels.
-  expect(Math.round(usual.plot.height)).toBeGreaterThanOrEqual(200)
-  expect(Math.round(usual.plot.width)).toBeGreaterThanOrEqual(800)
-})
+for (const locale of ['ru', 'en'] as const)
+  test(`${locale}: the plot grows from 1440 by 900 into the space a tall window leaves`, async ({
+    page,
+  }, info) => {
+    await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+    await serve(page, WORLD)
+    await openOverview(page, 1440, 900)
+    const usual = await plotAndRoom(page)
+    await record(info, `usual ${locale}`, usual)
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await expect.poll(async () => fieldHeight(page)).toBeGreaterThanOrEqual(280)
+    // The field can grow before the resize observer gives back the short window's end inset.
+    await expect
+      .poll(async () => {
+        const measured = await plotAndRoom(page)
+        return measured.room
+      })
+      .toBeGreaterThanOrEqual(0)
+    const tall = await plotAndRoom(page)
+    await page.screenshot(shot(info, `overview-${locale}-1920.png`))
+    await record(info, `tall ${locale}`, tall)
+    expect(tall.room).toBeGreaterThanOrEqual(0)
+    expect(tall.room).toBeLessThan(40)
+    expect(tall.scrolls).toBe(false)
+    const page1920 = await page.evaluate(() => [
+      document.documentElement.scrollHeight,
+      document.documentElement.clientHeight,
+    ])
+    expect(page1920[0]).toBe(page1920[1])
+    // At 1440 by 900 the plot, across the panel, keeps at least 200 pixels.
+    expect(Math.round(usual.plot.height)).toBeGreaterThanOrEqual(200)
+    expect(Math.round(usual.plot.width)).toBeGreaterThanOrEqual(800)
+    for (const [width, height] of [
+      [1919, 1079],
+      [1921, 1081],
+      [1441, 901],
+      [1439, 899],
+      [1440, 650],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      await twoFrames(page)
+      const box = await plotAndRoom(page)
+      await record(info, `${locale} ${width}×${height}`, box)
+      expect(box.plot.height).toBeGreaterThanOrEqual(200)
+      expect(fillsOrScrolls(box)).toBe(true)
+    }
+    await openOverview(page, 390, 844, pageAt({ open: 'section' }))
+    const phone = await plotAndRoom(page)
+    await page.screenshot(shot(info, `overview-${locale}-390.png`))
+    await record(info, `phone ${locale}`, phone)
+    expect(phone.plot.height).toBeGreaterThanOrEqual(200)
+    expect(fillsOrScrolls(phone)).toBe(true)
+  })
 
 /** The frames a second look is given, a second of them at sixty a second. */
 const LOOK_FRAMES = 60
