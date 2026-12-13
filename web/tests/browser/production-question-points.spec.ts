@@ -227,6 +227,11 @@ for (const width of WIDTHS) {
       const words = option.locator('.request-option-label')
       const excerpt = option.locator('.request-option-excerpt')
       await expect(excerpt).toBeVisible()
+      // A short viewport can leave the toggle under the sticky footer. Bring the
+      // option into reading position before measuring what opening it moves.
+      await option.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+      await settle(page)
+      await expect(option).toBeInViewport({ ratio: 1 })
       const pointBefore = await still(row)
       const wordsBefore = await drawnBox(words)
       const lineBefore = await drawnBox(excerpt)
@@ -311,7 +316,8 @@ for (const width of WIDTHS) {
 /** A label that wraps to three lines and more beside the verdict, and on a phone under it. */
 const LONG =
   'P30 A sign that the client is alive: when the transcript of the session at the top was ' +
-  'last written, and whether it still moves between a prompt and the end of its turn'
+  'last written, and whether it still moves between a prompt and the end of its turn, ' +
+  'including pauses while the client waits for an answer or for another process to finish'
 
 /** The review with that label on a point of its own ahead of the twelve. */
 function withLongLabel(): InputRequestField[] {

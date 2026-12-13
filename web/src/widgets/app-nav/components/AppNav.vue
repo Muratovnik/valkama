@@ -13,8 +13,6 @@
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useStorage } from '@vueuse/core'
-
 import NavConnectionButton, {
   connectionTroubled,
 } from '@/widgets/app-nav/components/NavConnectionButton.vue'
@@ -23,7 +21,7 @@ import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
 import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
-import { useNavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
+import { useNavOpen, useNavView } from '@/widgets/app-nav/composables/useNavOpen.ts'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
 
@@ -87,7 +85,7 @@ const emit = defineEmits<{
   'go': [route: PlatformRoute]
   'home': []
   'navigate': [module: ModuleId]
-  'open-session': [target: TranscriptTarget, title: string]
+  'open-session': [target: TranscriptTarget, title: string, space: string]
   'prefetch': [module: ModuleId, trigger: 'hover' | 'focus']
   'refresh': []
   'requests': []
@@ -113,14 +111,14 @@ const systemModules = computed(() =>
 )
 
 const navOpen = useNavOpen()
-const view = useStorage('valkama-nav-view', 'spaces', undefined, { writeDefaults: false })
+const view = useNavView()
 const views = computed(() => [
   { label: t('liveWork.spaces'), value: 'spaces' },
   { label: t('liveWork.now'), value: 'now' },
 ])
-function openSession(target: TranscriptTarget, title: string) {
+function openSession(target: TranscriptTarget, title: string, space: string) {
   menuOpen.value = false
-  emit('open-session', target, title)
+  emit('open-session', target, title, space)
 }
 const liveListId = `nav-live-${useId()}`
 const liveFoldId = `${liveListId}-fold`

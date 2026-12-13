@@ -40,10 +40,13 @@ function isLine(description: string) {
   return text.length <= LINE_LENGTH && !text.includes('\n') && !holdsLink(parseRichInline(text))
 }
 
+export const crowdedOptions = (options: readonly InputRequestOption[]) =>
+  options.filter((option) => option.description).length > DESCRIBED_ON_SCREEN
+
 export function descriptionViews(
   options: readonly InputRequestOption[],
 ): ReadonlyMap<string, DescriptionView> {
-  const crowded = options.filter((option) => option.description).length > DESCRIBED_ON_SCREEN
+  const crowded = crowdedOptions(options)
   return new Map(
     options.map(({ id, description }) => {
       if (!description) return [id, 'none']

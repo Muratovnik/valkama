@@ -8,7 +8,7 @@
  * the menu either way; a save that fails keeps the field and says why; a copy puts the account's
  * UUID, or its organization's id where it has none, on the clipboard and says so.
  */
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +22,7 @@ import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { QuotaAccount, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 import { analyticsI18n } from '../support/analyticsReads.ts'
 import { clipboard } from '../support/documentLinks.ts'
@@ -98,11 +99,13 @@ function actionsOf(account: QuotaAccount, filters: UsageFilters | null = {}) {
   return { actions: actions as Actions, added, focused, renamed }
 }
 
-const entry = (actions: Actions, key: string) => {
-  const found = actions.entries.value.find((one) => one.key === key)
+const menuAction = (entries: readonly MenuEntry[], key: string) => {
+  const found = entries.find((one) => one.key === key)
   if (found?.kind !== 'action') throw new Error(`no action ${key}`)
-  return found as Extract<MenuEntry, { kind: 'action' }>
+  return found
 }
+
+const entry = (actions: Actions, key: string) => menuAction(actions.entries.value, key)
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -183,7 +186,8 @@ describe('the menu at a quota account’s name', () => {
         },
         global: { plugins: [analyticsI18n(locale)] },
       })
-      await card.get('[data-account-head="name-it"]').trigger('click')
+      menuAction(card.getComponent(VMenu).props('entries'), 'rename').select()
+      await nextTick()
       const field = () => card.get<HTMLInputElement>('[data-account-head="field"] input')
       await field().setValue('Day')
       await field().trigger('keydown', { key: 'Enter' })

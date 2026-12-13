@@ -8,13 +8,12 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { expectDateHeld } from './metaLine.ts'
+import { expectDateHeld, LONG_AUTHOR, overflowingAuthor } from './metaLine.ts'
 import { asked, routeField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
 
-const LONG = 'an-agent-with-a-remarkably-long-working-name-that-runs-past-the-line'
-const NAMES = ['claude-retrospective', LONG]
+const NAMES = ['claude-retrospective', LONG_AUTHOR]
 const CHANGED = { en: 'changed ·', ru: 'изменено ·' } as const
 
 function changedAnswer(by: string) {
@@ -68,7 +67,7 @@ for (const locale of ['en', 'ru'] as const) {
   test(`${locale}: a long name over a changed answer wraps by its words at 1500, the time under it`, async ({
     page,
   }) => {
-    const meta = await openChanged(page, locale, LONG, 1500)
+    const meta = await openChanged(page, locale, overflowingAuthor(1500), 1500)
     expect(await expectDateHeld(meta, `${locale} at 1500`, { phrase: true })).toBe('own line')
   })
 }

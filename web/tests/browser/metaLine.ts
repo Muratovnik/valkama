@@ -8,6 +8,13 @@ import type { Locator } from '@playwright/test'
  */
 const NAME_MIN_CH = 14
 
+export const LONG_AUTHOR = 'an-agent-with-a-remarkably-long-working-name-that-runs-past-the-line'
+
+/** The full card tab leaves over 1100px for the name and date on a desktop. */
+export function overflowingAuthor(width: number) {
+  return width >= 1280 ? [LONG_AUTHOR, LONG_AUTHOR, LONG_AUTHOR].join('-') : LONG_AUTHOR
+}
+
 export type DatePlace = 'first line' | 'own line'
 
 /**

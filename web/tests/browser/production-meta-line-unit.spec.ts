@@ -128,21 +128,20 @@ for (const locale of ['en', 'ru'] as const)
     })
   }
 
-// The default drawer above gives some of the line to labelled actions. Widen it here so
-// even the longest name and session have room beside the date in both languages.
+// The top navigation leaves all 720px to the card tab. Even the longest name
+// and session have room beside the date in both languages.
 for (const locale of ['en', 'ru'] as const)
-  test(`${locale} at 1280 with a wide card: every date stays on the line of its name and session`, async ({
+  test(`${locale} with a 720px card: every date stays on the line of its name and session`, async ({
     page,
   }) => {
-    await page.addInitScript(() => localStorage.setItem('valkama-card-drawer-width', '720'))
-    const { drawer } = await openHeads(page, locale, 1280)
+    const { drawer } = await openHeads(page, locale, 720)
     await expect(drawer).toHaveCSS('width', '720px')
     const heads = drawer
       .locator('.meta-line')
       .filter({ has: page.locator('.meta-session'), visible: true })
     expect(await heads.count()).toBeGreaterThanOrEqual(7)
     for (const head of await heads.all()) {
-      const where = `${locale} at 1280, ${await head.textContent()}`
+      const where = `${locale} at 720, ${await head.textContent()}`
       expect(await expectSessionWithName(head, where), where).toEqual({
         date: 'its line',
         start: 'after the name',

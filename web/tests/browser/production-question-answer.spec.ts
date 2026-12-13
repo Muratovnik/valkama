@@ -9,7 +9,7 @@ import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 
 import { frames } from './frames.ts'
 import { inSightClear } from './heldWrite.ts'
-import { expectDateHeld } from './metaLine.ts'
+import { expectDateHeld, overflowingAuthor } from './metaLine.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { asked, mixedField, QUESTION_ID, routeField, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
@@ -219,7 +219,7 @@ for (const width of [1500, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 900 })
     const [first] = whole.history ?? []
-    const long = 'an-agent-with-a-remarkably-long-working-name-that-runs-past-the-line'
+    const long = overflowingAuthor(width)
     const { card } = await openQuestion(page, [
       asked({ ...whole, history: [{ ...first, answered_by: long } as NonNullable<typeof first>] }),
     ])
@@ -233,7 +233,7 @@ for (const width of [1500, 390]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
-    const long = 'an-agent-with-a-remarkably-long-working-name-that-runs-past-the-line'
+    const long = overflowingAuthor(width)
     const { card } = await openQuestion(page, [
       asked({ ...whole, answered_by: long, by_person: false, author: long }),
     ])

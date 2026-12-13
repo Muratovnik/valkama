@@ -31,7 +31,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'go': [route: PlatformRoute]
-  'open-session': [target: TranscriptTarget, title: string]
+  'open-session': [target: TranscriptTarget, title: string, space: string]
 }>()
 
 const PREVIEW = 5
@@ -228,7 +228,7 @@ function describe(row: Group['rows'][number]) {
           :data-nav-session="row.target.session_id"
           :aria-current="currentSession(row.target.session_id)"
           :aria-description="describe(row)"
-          @click="emit('open-session', row.target, row.label)"
+          @click="emit('open-session', row.target, row.label, group.key)"
         >
           <SessionSign
             v-if="row.sign && !store.stale"

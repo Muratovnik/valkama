@@ -29,6 +29,20 @@ function workspace() {
 }
 
 describe('workspace destinations', () => {
+  it('updates the same conversation and distinguishes equal titles from separate spaces', () => {
+    const state = workspace()
+    const first = { session_id: 'one' }
+    state.openConversation(first, 'Folder', 'TEAM')
+    const key = state.active.value
+    state.openConversation({ session_id: 'two' }, 'Release', 'SIDE')
+    state.openConversation(first, 'Release', 'TEAM')
+    expect(state.active.value).toBe(key)
+    const labels = () => state.tabs.value.slice(1).map((tab) => tab.label)
+    expect(labels()).toEqual(['TEAM · Release', 'SIDE · Release'])
+    state.openConversation(first, 'Triage', 'TEAM')
+    expect(labels()).toEqual(['Triage', 'Release'])
+  })
+
   it('switches back from a conversation even when the browser address did not move', () => {
     const state = workspace()
     const first = state.active.value

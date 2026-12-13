@@ -225,8 +225,19 @@ test('a document from a conversation stays available alongside the board and rep
       },
     }),
   )
+  await page.route('**/api/session?*', (route) => route.fulfill({ status: 503 }), { times: 1 })
+  const failed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/session' && response.status() === 503,
+  )
   await conversation.click()
-  await page.getByRole('link', { name: /docs\/plan\.md/ }).click()
+  await failed
+  const link = page.getByRole('link', { name: /docs\/plan\.md/ })
+  await expect(page.getByText('Which fields should we import?')).toBeVisible()
+  await expect(link).toHaveCount(0)
+  await strip(page).getByRole('tab', { name: /MAIN/ }).click()
+  await conversation.click()
+  await expect(strip(page).getByRole('tab')).toHaveCount(2)
+  await link.click()
   const plan = strip(page).getByRole('tab', { name: /docs\/plan\.md/ })
   await expect(plan).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByText('The migration plan', { exact: true }).first()).toBeVisible()

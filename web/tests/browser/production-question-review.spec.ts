@@ -51,7 +51,8 @@ const coveredBy = (card: Locator) =>
   })
 
 const WRAPPED_TITLE =
-  'Readings and alarm texts for the rain gauge, the sensors of every mast and the words of the manual'
+  'Readings and alarm texts for the rain gauge, the sensors of every mast and the words of the manual ' +
+  'for each station in the valley, including the backup instruments and their power supplies'
 
 /** A title's first line, as drawn: a Range over its first text node, not the box around it. */
 const firstLine = (title: Locator) =>

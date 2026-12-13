@@ -292,9 +292,9 @@ function openFromRail(next: PlatformRoute) {
   if (next.entity) writeRoute(next)
   else resume(next)
 }
-function readSession(target: TranscriptTarget, title: string) {
+function readSession(target: TranscriptTarget, title: string, space: string) {
   if (target.client === 'other') void openSession(target.session_id)
-  else openConversation(target, title)
+  else openConversation(target, title, space)
 }
 // A space's stream carries the live-work frame, so the shell opens its own only without one,
 // and at the start until the space's stream has delivered: see the composable. Which spaces

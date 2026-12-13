@@ -64,6 +64,7 @@ import { useRequestWrites } from '@/features/input-requests/composables/useReque
 import { useUncoveredFocus } from '@/features/input-requests/composables/useUncoveredFocus.ts'
 import { ANSWER_VERSION_LIMIT, unsentWords } from '@/features/input-requests/utils/answerChange.ts'
 import { unsentChoices } from '@/features/input-requests/utils/answerDisplay.ts'
+import { crowdedOptions } from '@/features/input-requests/utils/optionDescriptions.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
 import { hasDraft, stillRefused } from '@/features/input-requests/utils/validateAnswers.ts'
@@ -199,6 +200,9 @@ const composed = useComposedText()
 const prompt = computed(() => composed.prompt(request.value))
 /** What the form offers, a purpose's answer named as its buttons name it, which its prompt names. */
 const fields = computed(() => answeredFields(request.value, t, te))
+const crowded = computed(
+  () => !props.standalone && inForm.value && crowdedOptions(fields.value[0]?.options ?? []),
+)
 const kind = useKindAnswers({
   explicitChoice: () => props.sequence,
   answers: () => props.answers,
@@ -349,6 +353,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, reveal, send })
     ref="card"
     class="request-card"
     tabindex="-1"
+    :class="{ 'is-crowded': crowded }"
     :data-visible-request="visibleRequest"
     :aria-busy="busyMark"
     :aria-labelledby="labelledBy"
@@ -502,6 +507,19 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, reveal, send })
   background: var(--color-surface-sheet);
   border-radius: var(--radius-card);
   scroll-margin-top: var(--space-4);
+}
+
+/* Leave room for the last folded labels below the workspace and card tabs.
+   Tighten the space above the choices while keeping each disclosure's full target. */
+.request-card.is-crowded {
+  --space-label-value: 0px;
+
+  padding-block-start: var(--space-1);
+  scroll-margin-top: var(--space-1);
+
+  & .request-prompt {
+    margin-block: calc(-1 * var(--space-3));
+  }
 }
 
 /* The app moves focus here, to the question it stays on, and after a key rings it as it

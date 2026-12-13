@@ -24,6 +24,7 @@ import {
 } from './planningFixtures.ts'
 import { asked, installQuestions, QUESTION_ID } from './questionBackend.ts'
 import { test } from './test.ts'
+import { visibleCard as drawerOf } from './workspacePage.ts'
 
 const ASKED = workItemRef.reference
 const OTHER = blockedWorkItem.reference
@@ -89,7 +90,6 @@ async function asDesktop(page: Page) {
   }
 }
 
-const drawerOf = (page: Page) => page.locator('.drawer')
 const cardOf = (page: Page) => drawerOf(page).locator('.request-card')
 const scrollerOf = (page: Page) => drawerOf(page).locator('.drawer-frame-body')
 const scrolled = (page: Page) => scrollerOf(page).evaluate((element) => element.scrollTop)
@@ -269,32 +269,33 @@ test.describe('a page that is up', () => {
     await expectBroughtToQuestion(page)
   })
 
-  test('over a draft on another card, the leave check asks and the order waits for it', async ({
+  test('a toast reveals the question in its own tab and leaves the other draft until close', async ({
     page,
   }) => {
     const app = await asDesktop(page)
     await installLongCard(page, [asked()])
     await page.goto(cardRoute(OTHER))
-    const strip = drawerOf(page).locator('.confirm-strip')
     const comment = drawerOf(page).getByRole('textbox', { name: 'Comment', exact: true })
     await comment.fill('Half a thought')
-
-    // Kept: the order is over, and opening the card later is an ordinary opening.
     await app.handOver(toastAddress(ASKED))
-    await expect(strip).toContainText('Unsaved changes will be lost: comment')
-    await strip.getByRole('button', { name: 'Keep editing', exact: true }).click()
-    await expect(comment).toHaveValue('Half a thought')
-    await app.handOver(cardRoute(ASKED))
-    await strip.getByRole('button', { name: 'Discard', exact: true }).click()
     await expect(drawerOf(page).locator('.head-reference')).toHaveText(ASKED)
-    await expectLeftAtItsTop(page)
+    await expectBroughtToQuestion(page)
 
-    // Discarded: the move goes on, and so does the order.
     await app.handOver(cardRoute(OTHER))
     await expect(drawerOf(page).locator('.head-reference')).toHaveText(OTHER)
-    await comment.fill('Half a thought')
+    await expect(comment).toHaveValue('Half a thought')
+    const close = page.getByRole('button', { name: `Close ${OTHER}`, exact: true })
+    await close.click()
+    await expect(page.getByText('Unsaved changes will be lost: comment')).toBeVisible()
+    await page.getByRole('button', { name: 'Keep editing', exact: true }).click()
+    await expect(comment).toHaveValue('Half a thought')
+    await close.click()
+    await page.getByRole('button', { name: 'Discard', exact: true }).click()
+    await expect(close).toHaveCount(0)
+    await app.handOver(cardRoute(OTHER))
+    await expect(drawerOf(page).locator('.head-reference')).toHaveText(OTHER)
+    await expect(comment).toHaveValue('')
     await app.handOver(toastAddress(ASKED))
-    await strip.getByRole('button', { name: 'Discard', exact: true }).click()
     await expect(drawerOf(page).locator('.head-reference')).toHaveText(ASKED)
     await expectBroughtToQuestion(page)
   })

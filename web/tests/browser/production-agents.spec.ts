@@ -259,17 +259,18 @@ async function leftFromTheTab(page: Page, then: { agentsOnReturn: number }) {
     agents: () => (left ? agents.slice(0, then.agentsOnReturn) : agents),
     card: (read) => (read.reference === blockedWorkItem.reference ? { ...read, agents: [] } : read),
   })
+  const stream = await installStreamDouble(page)
   await page.goto(CARD)
   const section = await openAgents(page)
   const drawer = visibleCard(page)
   await section.getByRole('link', { name: blockedWorkItem.reference }).click()
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
   left = true
-  return drawer
+  return { drawer, stream }
 }
 
 test('another card opens on Overview, and one with no agents offers no tab', async ({ page }) => {
-  const drawer = await leftFromTheTab(page, { agentsOnReturn: 1 })
+  const { drawer } = await leftFromTheTab(page, { agentsOnReturn: 1 })
   await expect(tabs(page)).toHaveText(WITHOUT_AGENTS)
   await expect(tabs(page).first()).toHaveAttribute('aria-selected', 'true')
   await expect(drawer.locator('.overview')).toBeVisible()
@@ -280,7 +281,7 @@ test('another card opens on Overview, and one with no agents offers no tab', asy
 })
 
 test('Closing a linked card returns to the Agents tab the source was left on', async ({ page }) => {
-  const drawer = await leftFromTheTab(page, { agentsOnReturn: 1 })
+  const { drawer } = await leftFromTheTab(page, { agentsOnReturn: 1 })
   await page.keyboard.press('Escape')
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   await expect(tabs(page).nth(1)).toHaveText('Agents 1')
@@ -291,8 +292,7 @@ test('Closing a linked card returns to the Agents tab the source was left on', a
 test('Closing a linked card after the source lost its agents returns to Overview', async ({
   page,
 }) => {
-  const stream = await installStreamDouble(page)
-  const drawer = await leftFromTheTab(page, { agentsOnReturn: 0 })
+  const { drawer, stream } = await leftFromTheTab(page, { agentsOnReturn: 0 })
   await stream.signal('agents')
   await page.keyboard.press('Escape')
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
