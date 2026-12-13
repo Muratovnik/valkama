@@ -350,7 +350,7 @@ defineExpose({ focusField, scopeTarget })
               v-tooltip.name="{ text: menu.label, clipped: true }"
               class="workspace-command"
               size="compact"
-              variant="ghost"
+              variant="text"
               :aria-label="menu.label"
             >
               <VIcon
@@ -412,12 +412,6 @@ defineExpose({ focusField, scopeTarget })
   &:empty {
     display: none;
   }
-}
-
-/* In a pair the view, scope and filter share one row. Keep the two secondary
-   menus quiet, with their full names still available by keyboard and pointer. */
-.workspace-head:has(.workspace-scope:not(:empty)) .workspace-command {
-  --color-button-fill: transparent;
 }
 
 .workspace-view-menu {

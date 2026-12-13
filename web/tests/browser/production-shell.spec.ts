@@ -21,7 +21,7 @@ import {
   workItemRef,
 } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { visibleCard } from './workspacePage.ts'
+import { boardScope, visibleCard } from './workspacePage.ts'
 
 /** The address of the fixture space's Planning, with nothing after it. */
 const SPACE_ADDRESS = new RegExp(`/modules/planning/space/${dataScopeId}/${spaceRef.space_key}$`)
@@ -56,9 +56,7 @@ test('«All spaces» opens a space using the current context wire contract', asy
   await expect(space).toBeVisible()
   await space.getByRole('button', { name: /Open space/i }).click()
   await expect(page).toHaveURL(SPACE_ADDRESS)
-  await expect(page.locator('.operating-scope:visible [role="combobox"]')).toContainText(
-    spaceRef.space_key,
-  )
+  await expect(boardScope(page)).toHaveAccessibleDescription(spaceRef.space_key)
   await expect(page.locator('.work-item-board')).toBeVisible()
   expect(platformReads.find((entry) => entry.startsWith('/api/planning?'))).toContain(
     `data_scope_id=${dataScopeId}`,

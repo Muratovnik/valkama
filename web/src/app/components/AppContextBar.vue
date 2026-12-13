@@ -20,20 +20,17 @@
  * the same word twice, and it was taking a grid track from the value that has to
  * ellipsize. The word survives as the accessible name.
  *
- * The settings menu manages the active space and its projects: «New space…», which waits while the
- * main store cannot be written, and «Configure space…» while a space of the main store is
- * chosen. It stands from the first frame, so the controls never move once the spaces are
- * read. The selectors stay as they are.
- *
- * Each control's box carries `data-scope-choice`: `space`, `project` and `space-menu`, the
- * hooks a test reaches one by.
+ * On a board the tab identifies the module. Its toolbar opens the same choices in
+ * a dialog, with actions for this space together and creation separate.
+ * `data-scope-choice` identifies the board trigger, space and project selectors
+ * and the space-menu on pages with a full bar.
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { createReusableTemplate } from '@vueuse/core'
 
-import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
+import { spaceActions, useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 
 import type { ShellSpace } from '@/shared/api/platformApiTypes.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
@@ -254,45 +251,38 @@ function chooseProject(value: string) {
 }
 
 const spaceWindow = useSpaceWindow()
-/** The space window's ways in: a new space, and the chosen space while it is the main store's. */
 const spaceEntries = computed<SpaceAction[]>(() => {
-  const opener = spaceWindow
-  if (opener === null) return []
   const { scope } = props
-  const entries: SpaceAction[] = [
+  if (!spaceWindow) return []
+  const actions =
+    scope?.kind === 'space' && openSpace.value ? spaceActions(spaceWindow, scope.space_ref, t) : []
+  return [
+    ...actions,
     {
       key: 'new-space',
       kind: 'action',
       label: t('spaceWindow.createEntry'),
       icon: 'plus',
-      disabled: !opener.creatable(),
+      disabled: !spaceWindow.creatable(),
       opens: true,
-      select: opener.create,
+      select: spaceWindow.create,
     },
   ]
-  if (scope?.kind === 'space' && openSpace.value && opener.editable(scope.space_ref)) {
-    const space = scope.space_ref
-    entries.unshift(
-      {
-        key: 'configure-space',
-        kind: 'action',
-        label: t('spaceWindow.configureEntry'),
-        icon: 'settings',
-        opens: true,
-        select: () => opener.edit(space),
-      },
-      {
-        key: 'add-project',
-        kind: 'action',
-        label: t('spaceWindow.addEntry'),
-        icon: 'plus',
-        opens: true,
-        select: () => opener.edit(space, 'projects'),
-      },
-    )
-  }
-  return entries
 })
+
+const selectedProject = computed(() =>
+  selectedProjectValue.value === ALL_PROJECTS
+    ? undefined
+    : projectOptions.value.find(({ value }) => value === selectedProjectValue.value),
+)
+const scopeDescription = computed(() =>
+  [
+    spaceOptions.value.find(({ value }) => value === selectedSpaceValue.value)?.label,
+    selectedProject.value?.label,
+  ]
+    .filter(Boolean)
+    .join(' · '),
+)
 
 const spaceChoice = useTemplateRef<{ show: () => void }>('spaceChoice')
 /** Opens the choice of a space, for a page whose way out is to choose one. */
@@ -342,15 +332,23 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
       v-tooltip.name="t('platform.scope.choices')"
       size="compact"
       variant="ghost"
+      data-scope-choice="board"
       aria-haspopup="dialog"
+      :aria-description="scopeDescription"
       :aria-label="t('platform.scope.choices')"
-      icon
+      :icon="!selectedProject"
+      reach
       @click="choosing = true"
     >
       <VIcon
         name="layers"
         :size="16"
       />
+      <span
+        v-if="selectedProject"
+        class="scope-project-name"
+        >{{ selectedProject.label }}</span
+      >
     </VButton>
     <DialogFrame
       :open="choosing"
@@ -438,12 +436,28 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   }
 }
 
+.scope-project-name {
+  max-width: 16cqi;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container workspace (width <= 764px) {
+  .scope-project-name {
+    display: none;
+  }
+}
+
 .scope-choices {
   display: grid;
   gap: var(--space-2);
 
   & .scope-action {
     justify-content: flex-start;
+  }
+
+  & .scope-action + .scope-action:last-child {
+    margin-top: var(--space-3);
   }
 
   & :is(.operating-scope, .project-scope) {

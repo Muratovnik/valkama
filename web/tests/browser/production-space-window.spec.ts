@@ -28,7 +28,7 @@ import {
 import { describedText, measureDialog } from './spaceWindowMeasures.ts'
 import { openPortfolio, SIZES, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
-import { visibleWorkspace } from './workspacePage.ts'
+import { boardScope, openBoardScope, visibleWorkspace } from './workspacePage.ts'
 
 /** The space's choice and the menu after it share one line, and the menu stays in the bar. */
 async function menuBesideChoice(page: Page) {
@@ -95,6 +95,8 @@ for (const size of SIZES) {
       ? 'Основной проект задаёт рабочую папку пространства. Он выбран для новых задач, если нет фильтра по проекту. У существующих задач сохраняются их проекты. Задачи без проекта используют новую рабочую папку.'
       : 'The default project sets the space’s working folder and is selected for new tasks unless you filter by project. Existing tasks keep their projects. Tasks without a project use the new working folder.'
 
+  const addProject = size.lang === 'ru' ? 'Добавить проект…' : 'Add project…'
+
   test.describe(`the space window, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
@@ -135,13 +137,10 @@ for (const size of SIZES) {
           author: 'user',
         },
       ])
-      // The shell follows the new space: the bar names it.
-      await expect(visibleWorkspace(page).locator('[data-scope-choice="space"]')).toContainText(
-        'ATS',
-      )
+      await expect(boardScope(page)).toHaveAccessibleDescription('ATS')
     })
 
-    test('the context bar’s menu creates a space anywhere and configures the main store’s chosen space', async ({
+    test('the portfolio and board create a space and the board configures its own space', async ({
       page,
     }) => {
       const state = world()
@@ -165,21 +164,18 @@ for (const size of SIZES) {
           scope: { kind: 'space', space_ref: ref('ATL') },
         }),
       )
-      await expect(visibleWorkspace(page).locator('[data-scope-choice="space"]')).toContainText(
-        'ATL',
-      )
-      await menuBesideChoice(page)
-      await menu.click()
-      await expect(page.getByRole('menuitem')).toHaveText([
-        words.configureEntry,
-        size.lang === 'ru' ? 'Добавить проект…' : 'Add project…',
-        words.createEntry,
-      ])
+      const choices = await openBoardScope(page)
+      await expect(choices.locator('[data-scope-choice="space"]')).toContainText('ATL')
+      await choices.getByRole('button', { name: words.createEntry }).click()
+      await expect(created.getByLabel(words.name, { exact: true })).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(boardScope(page)).toBeFocused()
+      await boardScope(page).click()
       // A slow or failed read must not revert to the previous creation's title.
       await page.route('**/api/planning/space/form*', (route) => route.fulfill({ status: 503 }), {
         times: 1,
       })
-      await page.getByRole('menuitem', { name: words.configureEntry }).click()
+      await choices.getByRole('button', { name: words.configureEntry }).click()
       const edited = page.getByRole('dialog', { name: words.editTitle('ATL') })
       await expect(edited.getByRole('alert')).toBeVisible()
       await expect(edited.getByRole('button', { name: words.save })).toBeDisabled()
@@ -187,10 +183,9 @@ for (const size of SIZES) {
       await expect(edited.locator('[data-project]')).toHaveCount(2)
       await page.keyboard.press('Escape')
       await expect(edited).toBeHidden()
-      await menu.click()
-      await page
-        .getByRole('menuitem', { name: size.lang === 'ru' ? 'Добавить проект…' : 'Add project…' })
-        .click()
+      await expect(boardScope(page)).toBeFocused()
+      await boardScope(page).click()
+      await choices.getByRole('button', { name: addProject }).click()
       const adding = page.getByRole('dialog', {
         name: size.lang === 'ru' ? 'Добавить проект в ATL' : 'Add a project to ATL',
       })
@@ -219,7 +214,7 @@ for (const size of SIZES) {
       expect(state.saves).toEqual([])
     })
 
-    test('while the main store cannot be written the bar’s menu offers no way to write', async ({
+    test('while the main store cannot be written the scope dialog offers no way to write', async ({
       page,
     }) => {
       const state = world()
@@ -232,13 +227,11 @@ for (const size of SIZES) {
           scope: { kind: 'space', space_ref: ref('ATL') },
         }),
       )
-      await expect(visibleWorkspace(page).locator('[data-scope-choice="space"]')).toContainText(
-        'ATL',
-      )
-      await page.getByRole('button', { name: words.menu, exact: true }).click()
-      const create = page.getByRole('menuitem', { name: words.createEntry })
-      await expect(page.getByRole('menuitem')).toHaveCount(1)
-      await expect(create).toHaveAttribute('aria-disabled', 'true')
+      const choices = await openBoardScope(page)
+      await expect(choices.locator('[data-scope-choice="space"]')).toContainText('ATL')
+      await expect(choices.getByRole('button', { name: words.createEntry })).toBeDisabled()
+      await expect(choices.getByRole('button', { name: words.configureEntry })).toHaveCount(0)
+      await expect(choices.getByRole('button', { name: addProject })).toHaveCount(0)
     })
 
     test('a key another space has is refused, and the window keeps what was typed', async ({

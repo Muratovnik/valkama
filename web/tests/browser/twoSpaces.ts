@@ -21,7 +21,7 @@ import {
   spaceScope,
 } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
-import { visibleWorkspace } from './workspacePage.ts'
+import { boardScope, openBoardScope, visibleWorkspace } from './workspacePage.ts'
 
 export const SECOND_KEY = 'NEXT'
 export const SECOND_TITLE = 'Second space'
@@ -95,8 +95,9 @@ export const firstSpace = (state?: Record<string, string | boolean>) =>
   serializePlatformRoute({ module_id: 'planning', scope: spaceScope, state })
 
 /** Choose a place in the shell's space choice, by its name or key. */
-export async function chooseScope(page: Page, name: string) {
-  await visibleWorkspace(page).locator('.operating-scope [role="combobox"]').click()
+export async function chooseScope(page: Page, name: string, from: 'board' | 'bar' = 'board') {
+  const host = from === 'board' ? await openBoardScope(page) : visibleWorkspace(page)
+  await host.locator('[data-scope-choice="space"] [role="combobox"]').click()
   await page.getByRole('option', { name: new RegExp(name, 'u') }).click()
 }
 
@@ -104,7 +105,5 @@ export const inSecond = async (page: Page) => {
   await expect(page).toHaveURL(
     new RegExp(`/modules/planning/space/${dataScopeId}/${SECOND_KEY}(\\?|$)`, 'u'),
   )
-  await expect(visibleWorkspace(page).locator('.operating-scope [role="combobox"]')).toContainText(
-    SECOND_KEY,
-  )
+  await expect(boardScope(page)).toHaveAccessibleDescription(SECOND_KEY)
 }

@@ -225,7 +225,7 @@ const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
 const boardFor = (key: string | undefined, reference: string) =>
   key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
 const inlineTarget = (key: string, visible: boolean) =>
-  visible && side.value && !compact.value ? moduleViews.get(key)?.scopeTarget : null
+  visible ? moduleViews.get(key)?.scopeTarget : null
 function boardVisible(key: string) {
   return (
     workspaceReady.value &&

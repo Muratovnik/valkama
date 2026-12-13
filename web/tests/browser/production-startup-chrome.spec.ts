@@ -23,6 +23,7 @@ import { installBackend } from './backend.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { globalScope, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { boardScope } from './workspacePage.ts'
 
 /** What the chrome showed at one moment; a place that paints nothing reads as ''. */
 interface Sample {
@@ -61,7 +62,9 @@ function sampleChrome() {
       bar: document.querySelector('.context-bar') !== null,
       board: document.querySelector('.work-item-board') !== null,
       rail,
-      scope: words(document.querySelector('.operating-scope [role="combobox"]')),
+      scope:
+        document.querySelector('[data-scope-choice="board"]')?.getAttribute('aria-description') ??
+        words(document.querySelector('.operating-scope [role="combobox"]')),
       title: words(document.querySelector('.context-bar .module-title')),
     }
     const key = JSON.stringify(next)
@@ -135,13 +138,15 @@ async function launch(
   await pause(holds.frame)
   await streams.live(busyFrame())
   await expect(page.locator('.nav-work-list .nav-row').first()).toBeVisible()
-  // The samples end once the chrome has its final values, not at the list's first row: the
-  // shell's own stream can bring that row before the slower read names the module and the
-  // scope, and a launch cut off there would hold no title to judge.
-  await expect(page.locator('.context-bar .module-title')).toHaveText(/\S/u)
-  const picker = page.locator('.operating-scope [role="combobox"]')
-  if (scope === null) await expect(picker).toHaveCount(0)
-  else await expect(picker).toContainText(scope)
+  if (scope === null) {
+    await expect(page.locator('.context-bar .module-title')).toHaveText(/\S/u)
+    await expect(page.locator('[data-scope-choice="space"]')).toHaveCount(0)
+  } else {
+    await expect(boardScope(page)).toHaveAccessibleDescription(scope)
+    await expect(
+      page.getByRole('tab', { selected: true, name: new RegExp(scope, 'u') }),
+    ).toBeVisible()
+  }
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   )
@@ -219,7 +224,8 @@ for (const { name, address, holds, title, scope } of launches) {
         ?.t ?? -Infinity
     expect(listedAt - barAt, record).toBeGreaterThan(150)
     // Each is its own finding, so a run reports every one that fails.
-    expect.soft(shown(samples, 'title'), 'the title').toEqual([title])
+    const titles = shown(samples, 'title')
+    expect.soft(titles, 'the title').toEqual(scope === null || titles.length ? [title] : [])
     const scopes = shown(samples, 'scope')
     expect.soft(scopes.length > 0, 'whether the scope is named').toBe(scope !== null)
     expect
