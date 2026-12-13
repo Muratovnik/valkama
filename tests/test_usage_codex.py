@@ -10,7 +10,7 @@ from unittest import mock
 from server.planning import calls
 from server.telemetry import usage_collect
 from server.telemetry.usage_steps import PEER, PROMPT, Step, codex_step
-from server.telemetry.usage_targets import CLAUDE, CODEX, Target
+from server.telemetry.usage_targets import CLAUDE, CODEX, Finder, Target
 from tests.usage_fixtures import HOUR, Case, CodexRun, stamp
 
 
@@ -155,6 +155,17 @@ class CodexTests(CodexCase):
         self.read()
         self.assertEqual(100, self.tokens("input_tokens"))
         self.assertIsNone(self.segments()[0]["estimated_api_cost_usd"])
+
+    def test_a_warm_walk_does_not_reuse_paths_after_bounds_change(self) -> None:
+        run = self.rollout()
+        run.settings(1)
+        finder = Finder(self.conn, str(self.root))
+        with mock.patch.dict(os.environ, {"VALKAMA_TRANSCRIPT_ROOTS": str(self.root)}):
+            self.assertTrue(any(t.path for t in finder.targets(set())))
+        with mock.patch.dict(os.environ, {"VALKAMA_TRANSCRIPT_ROOTS": str(self.root / "other")}):
+            self.assertFalse(any(t.path for t in finder.targets(set())))
+        with mock.patch.dict(os.environ, {"VALKAMA_TRANSCRIPT_ROOTS": str(self.root)}):
+            self.assertTrue(any(t.path for t in finder.targets(set())))
 
     def test_a_child_thread_is_found_beside_it_and_the_day_after(self) -> None:
         run = self.rollout()
@@ -381,6 +392,22 @@ class CodexRootTests(CodexCase):
         archived.compress()
         self.read()
         self.assertEqual(7, self.tokens("input_tokens"))
+
+    def test_replacing_an_unregistered_rollout_changes_its_target_after_the_next_walk(self) -> None:
+        self.one_turn(self.rollout(), 1)
+        path = self.root / "codex" / "2030/03/05" / "rollout-stray.jsonl"
+        self.one_turn(CodexRun(path, "stray", cwd="AAA"), 7)
+        finder = Finder(self.conn, str(self.root))
+        with mock.patch("server.telemetry.usage_targets.WALK_SECONDS", 0):
+            first = {t.session: t.folder for t in finder.targets(set())}
+            self.assertEqual("AAA", first["stray"])
+            previous = path.stat()
+            new = path.with_suffix(".tmp")
+            new.write_bytes(path.read_bytes().replace(b"AAA", b"BBB"))
+            os.utime(new, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+            new.replace(path)
+            later = {t.session: t.folder for t in finder.targets(set())}
+            self.assertEqual("BBB", later.get("stray"))
 
     def test_a_thread_of_no_session_is_its_own_with_its_folder_from_the_first_day(self) -> None:
         self.one_turn(self.rollout(), 1)

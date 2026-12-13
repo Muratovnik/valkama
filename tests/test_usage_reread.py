@@ -20,6 +20,7 @@ from server import store, store_backups, transcript_roots
 from server.ops import doctor
 from server.telemetry import (
     liveness,
+    rollouts,
     usage_collect,
     usage_ledger,
     usage_prices,
@@ -500,6 +501,79 @@ class SlicedTests(RereadCase):
         self.assertEqual((usage_rebuild.REFUSED, "moved"), (line.outcome, line.reason))
         row = self.run_row("big")
         self.assertEqual((0, None), (row["reading"], row["reread_at"]), "nothing was written")
+
+    def replace_big(self) -> None:
+        """A different transcript at the same path, with the same length and mtime."""
+
+        path = self.big.path
+        old = path.stat()
+        other = path.with_suffix(".new")
+        data = path.read_bytes()
+        self.assertEqual(40, data.count(b'"output_tokens":5'))
+        other.write_bytes(data.replace(b'"output_tokens":5', b'"output_tokens":9'))
+        os.utime(other, ns=(old.st_atime_ns, old.st_mtime_ns))
+        other.replace(path)
+
+    def test_a_replacement_between_passes_is_read_afresh_from_its_start(self) -> None:
+        part = self.part_read()
+        before = self.reader.total_changes
+        self.replace_big()
+        self.assert_dropped(self.go_on(part))
+        self.assertEqual(before, self.reader.total_changes)
+        self.assertEqual([0], self.chunks, "no bytes of the replacement were mixed in")
+        drain(self.history, SLICE_BUDGET)
+        self.assertEqual(40 * 9, self.tokens("output_tokens", session="big"))
+        self.assert_as_one_go()
+
+    def test_a_replacement_between_the_check_and_open_is_not_read(self) -> None:
+        part = self.part_read()
+        original = rollouts.open_bytes
+
+        def replaced(path: str) -> BinaryIO:
+            self.replace_big()
+            return original(path)
+
+        with mock.patch.object(rollouts, "open_bytes", replaced):
+            self.assert_dropped(self.go_on(part))
+        self.assertEqual([0], self.chunks)
+
+    def test_a_larger_replacement_is_not_an_append(self) -> None:
+        part = self.part_read()
+        self.replace_big()
+        self.big.prompt(HOUR)
+        self.assert_dropped(self.go_on(part))
+        self.assertEqual([0], self.chunks)
+
+    def test_a_replacement_after_the_last_chunk_discards_the_reading(self) -> None:
+        part = self.part_read()
+        collector = part[0]
+        original = collector.read_more
+
+        def replaced(again: usage_collect.Rereading, deadline: float) -> bool:
+            result = original(again, deadline)
+            self.replace_big()
+            return result
+
+        with mock.patch.object(collector, "read_more", replaced):
+            self.assert_dropped(self.go_on(part))
+
+    def test_a_same_length_rewrite_in_place_discards_the_reading(self) -> None:
+        part = self.part_read()
+        path = self.big.path
+        old = path.stat()
+        path.write_bytes(path.read_bytes().replace(b'"output_tokens":5', b'"output_tokens":9'))
+        os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns + 2_000_000_000))
+        self.assert_dropped(self.go_on(part))
+
+    def test_appending_to_the_same_file_keeps_the_original_read_limit(self) -> None:
+        part = self.part_read()
+        self.big.prompt(HOUR)
+        self.big.end_turn(HOUR + 20)
+        self.assertEqual(usage_rebuild.REBUILT, self.go_on(part).outcome)
+        self.assertEqual(part[3].end, self.run_row("big")["read_offset"])
+        self.assertEqual(40 * 5, self.tokens("output_tokens", session="big"))
+        self.read()
+        self.assertEqual(41 * 5, self.tokens("output_tokens", session="big"))
 
     def test_a_reading_in_part_goes_on_only_while_its_run_stands_where_it_started(self) -> None:
         with self.subTest("nothing changed"):

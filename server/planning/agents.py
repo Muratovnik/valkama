@@ -83,7 +83,7 @@ def _file_moment(path: str) -> str:
     Only the file's status is asked for. Its content is never opened.
     """
 
-    if not path:
+    if not path or not transcript_roots.readable(path):
         return ""
     try:
         written = os.stat(path).st_mtime

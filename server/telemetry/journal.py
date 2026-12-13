@@ -17,9 +17,10 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
+from .. import transcript_roots
 from ..ops import configuration
 from . import cache, rollouts
-from .cache import _canonical_path, _path_identity
+from .cache import _canonical_path, path_identity
 from .journal_values import (
     _cache_time,
     _journal_timestamp,
@@ -76,7 +77,7 @@ class LocalJournalUsageProvider:
                 else "file"
                 if Path(value).is_file()
                 else "missing",
-                _path_identity(Path(value)),
+                path_identity(Path(value)),
             )
             for value in root_key
         )
@@ -87,10 +88,10 @@ class LocalJournalUsageProvider:
                 cached is not None
                 and cache.JOURNAL_CACHE.index_signatures.get(cache_key) == root_signature
             ):
-                if all(_path_identity(Path(path)) == identity for path, identity in directories):
+                if all(path_identity(Path(path)) == identity for path, identity in directories):
                     return cached
             found: dict[str, list[Path]] = defaultdict(list)
-            directory_identities: dict[str, tuple[int, int] | None] = {}
+            directory_identities: dict[str, cache.FileIdentity | None] = {}
             seen = 0
             for raw in root_key:
                 path = Path(raw)
@@ -104,16 +105,19 @@ class LocalJournalUsageProvider:
                 # the top-level root mtime; checking these identities lets a
                 # fresh provider invalidate the index without a TTL guess.
                 try:
-                    directory_identities[_canonical_path(path)] = _path_identity(path)
+                    directory_identities[_canonical_path(path)] = path_identity(path)
                     for candidate in path.rglob("*"):
                         if candidate.is_dir():
-                            directory_identities[_canonical_path(candidate)] = _path_identity(
+                            directory_identities[_canonical_path(candidate)] = path_identity(
                                 candidate
                             )
                             continue
                         if not rollouts.is_journal(candidate.name):
                             continue
-                        found[rollouts.stem(candidate.name)].append(candidate.resolve())
+                        actual = candidate.resolve()
+                        if not actual.is_relative_to(path) or not rollouts.is_journal(actual.name):
+                            continue
+                        found[rollouts.stem(actual.name)].append(actual)
                         seen += 1
                         if seen >= self.MAX_INDEX_FILES:
                             break
@@ -189,15 +193,14 @@ class LocalJournalUsageProvider:
     def _identity_matches(cls, path: Path, session_id: str) -> bool:
         """Check journal identity once per canonical path/stat/session tuple."""
 
-        candidate = Path(path)
-        identity = _path_identity(candidate)
+        identity = path_identity(path)
         if identity is None:
             return False
-        record_key = ("identity-record", _canonical_path(candidate), identity)
+        record_key = ("identity-record", str(path), identity)
         with cache.JOURNAL_CACHE.lock:
             values = cache.JOURNAL_CACHE.identity_records.get(record_key)
         if values is None:
-            values = cls._identity_values_uncached(candidate)
+            values = cls._identity_values_uncached(path)
             with cache.JOURNAL_CACHE.lock:
                 cache.JOURNAL_CACHE.put_bounded(
                     cache.JOURNAL_CACHE.identity_records,
@@ -206,48 +209,44 @@ class LocalJournalUsageProvider:
                     cache.JOURNAL_CACHE.MAX_IDENTITY_RECORDS,
                 )
         normalized = cls._normal_session_id(session_id)
-        result = normalized is not None and normalized in values
-        with cache.JOURNAL_CACHE.lock:
-            cache.JOURNAL_CACHE.put_bounded(
-                cache.JOURNAL_CACHE.identity,
-                (record_key, normalized),
-                result,
-                cache.JOURNAL_CACHE.MAX_IDENTITY_RECORDS,
-            )
-        return result
+        return normalized is not None and normalized in values
 
     def _matching_files(self, client: str, session_id: str, path: str | None = None) -> list[Path]:
-        roots = [
-            Path(value).resolve()
-            for value in (self.claude_roots if client == "claude" else self.codex_roots)
-        ]
+        bounds = transcript_roots.read_roots()
+        configured = self.claude_roots if client == "claude" else self.codex_roots
+        roots = [Path(_canonical_path(value)) for value in configured]
+
+        def allowed(item: Path) -> bool:
+            if not transcript_roots.readable(str(item), bounds):
+                return False
+            try:
+                actual = item.resolve(strict=True)
+            except OSError, RuntimeError, ValueError:
+                return False
+            return any(actual.is_relative_to(root) for root in roots)
+
         if path:
-            candidate = Path(path).expanduser().resolve()
-            if not any(
-                candidate == root or (root.is_dir() and root in candidate.parents) for root in roots
-            ):
+            candidate = Path(path).expanduser()
+            if not transcript_roots.readable(str(candidate), bounds):
                 return []
             located = rollouts.located(str(candidate))
-            named = Path(located) if located is not None else None
-            candidates = [named] if named is not None and rollouts.is_journal(named.name) else []
-            if candidates and not self._identity_matches(candidates[0], session_id):
+            if not located:
                 return []
-        else:
+            named = Path(located)
+            if not rollouts.is_journal(named.name) or not allowed(named):
+                return []
+            return [named] if self._identity_matches(named, session_id) else []
+
+        index = self._index(client)
+        candidates = [item for item in index.get(session_id, ()) if allowed(item)]
+        if not candidates:
+            # Structured rollouts can prove their identity only through the header.
             candidates = [
                 item
-                for values in self._index(client).values()
+                for values in index.values()
                 for item in values
-                if rollouts.stem(item.name) == session_id
+                if allowed(item) and self._identity_matches(item, session_id)
             ]
-            # A non-stem filename must prove its identity; never use a
-            # substring or arbitrary first/last match.
-            if not candidates:
-                candidates = [
-                    item
-                    for values in self._index(client).values()
-                    for item in values
-                    if self._identity_matches(item, session_id)
-                ]
         unique = sorted(set(candidates))
         if len(unique) != 1:
             return []
@@ -569,7 +568,7 @@ class LocalJournalUsageProvider:
                 "reason": "no exact local journal file configured for this session",
             }
         source = files[0]
-        source_identity = _path_identity(source)
+        source_identity = path_identity(source)
         cache_key = (
             "journal",
             client,

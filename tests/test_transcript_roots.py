@@ -14,9 +14,9 @@ import os
 import unittest
 from unittest import mock
 
-from server import transcript_roots, transcripts
-from server.planning import live_sessions
-from server.telemetry import usage_targets
+from server import session_open, transcript_roots, transcripts
+from server.planning import agents, live_sessions
+from server.telemetry import usage_collect, usage_targets
 from tests.test_transcripts import SESSION, ArchiveCase, synthetic
 
 FOREIGN_SESSION = "6f1c2a8e-0000-4000-8000-0000000000bb"
@@ -42,6 +42,70 @@ class RootsCase(ArchiveCase):
 
 
 class ReadableTests(RootsCase):
+    def test_an_in_bounds_spelling_does_not_authorize_an_external_file(self) -> None:
+        foreign = self.write(self.foreign, "elsewhere.jsonl", synthetic(1))
+        local = os.path.join(self.own, "here.jsonl")
+        try:
+            os.symlink(foreign, local + ".zst")
+        except OSError as error:
+            self.skipTest(str(error))
+        kept = self.write(self.foreign, "archive.jsonl", synthetic(1))
+        target = usage_targets.Target(SESSION, "", "codex", local, kept)
+        with self.bounded():
+            self.assertFalse(transcript_roots.readable(local + ".zst"))
+            self.assertEqual(kept, usage_collect.source(target))
+
+    def test_a_legacy_session_only_derives_its_place_from_an_allowed_transcript(self) -> None:
+        foreign = self.write(self.foreign, "elsewhere.jsonl", synthetic(1))
+        with (
+            self.bounded(),
+            mock.patch.object(session_open, "_last_entrypoint", return_value="") as read,
+            mock.patch.object(session_open.rollouts, "first_line") as head,
+        ):
+            session_open._derived("claude", foreign)
+            session_open._derived("codex", foreign)
+            read.assert_not_called()
+            head.assert_not_called()
+
+    def test_a_parent_component_is_resolved_after_a_directory_link(self) -> None:
+        for root in (self.own, self.foreign):
+            nested = os.path.join(root, "sub")
+            os.makedirs(nested)
+            self.write(root, "file", b"test")
+            link = os.path.join(self.own, os.path.basename(root) + "-link")
+            try:
+                os.symlink(nested, link, target_is_directory=True)
+            except OSError as error:
+                self.skipTest(str(error))
+            with self.bounded(), self.subTest(root=root):
+                path = os.path.join(link, "..", "file")
+                # Windows normalizes ".." before following a directory link, POSIX after.
+                allowed = os.path.samefile(path, os.path.join(self.own, "file"))
+                self.assertEqual(allowed, transcript_roots.readable(path))
+
+    def test_activity_uses_only_a_permitted_session_or_child(self) -> None:
+        own = self.write(self.own, "own.jsonl", b"")
+        foreign = self.write(self.foreign, "elsewhere.jsonl", b"")
+        child = agents.agent_transcript(own, SESSION, "worker")
+        os.makedirs(os.path.dirname(child))
+        try:
+            os.symlink(foreign, child)
+        except OSError as error:
+            self.skipTest(str(error))
+        with self.bounded():
+            self.assertTrue(agents.session_transcript_moment(own))
+            self.assertEqual("", agents.session_transcript_moment(foreign))
+            self.assertEqual("", agents.transcript_moment(own, SESSION, "worker"))
+        self.assertTrue(agents.transcript_moment(own, SESSION, "worker"))
+
+    def test_usage_walk_enters_a_nested_bound_without_listing_its_siblings(self) -> None:
+        with self.bounded(), mock.patch.object(os, "scandir", wraps=os.scandir) as listing:
+            usage_targets._walk([self.home.name, self.foreign], "", transcript_roots.read_roots())
+        listed = {os.path.normcase(call.args[0]) for call in listing.call_args_list}
+        self.assertIn(os.path.normcase(self.own), listed)
+        self.assertNotIn(os.path.normcase(self.foreign), listed)
+        self.assertNotIn(os.path.normcase(self.home.name), listed)
+
     def test_unset_bounds_nothing(self) -> None:
         with mock.patch.dict(os.environ, {VARIABLE: ""}):
             self.assertTrue(transcript_roots.readable(os.path.join(self.foreign, "x.jsonl")))
@@ -106,6 +170,16 @@ class ArchiveTests(RootsCase):
 
 class ReaderTests(RootsCase):
     TITLE = json.dumps({"type": "custom-title", "customTitle": "Named"}).encode() + b"\n"
+
+    def test_a_replacement_with_the_same_size_and_time_refreshes_the_title(self) -> None:
+        path = self.write(self.own, "title.jsonl", self.TITLE)
+        new = self.write(self.own, "new.jsonl", self.TITLE.replace(b"Named", b"Other"))
+        with self.bounded(), mock.patch.object(live_sessions, "_clock", side_effect=[0, 60]):
+            self.assertEqual("Named", live_sessions._title(path))
+            previous = os.stat(path)
+            os.utime(new, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+            os.replace(new, path)
+            self.assertEqual("Other", live_sessions._title(path))
 
     def test_a_session_title_is_read_only_inside_the_roots(self) -> None:
         own = self.write(self.own, "own.jsonl", self.TITLE)
