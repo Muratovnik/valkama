@@ -26,7 +26,6 @@ export const shellScopeMessages = {
       workItemCount: '{count} work items',
       projects: 'Projects',
       noProjects: 'No projects',
-      openSpace: 'Open space',
       numbers: 'Where its work stands',
       numbersAbsent: {
         old_store: 'No data: an earlier build wrote this space’s store.',
@@ -59,7 +58,6 @@ export const shellScopeMessages = {
       workItemCount: 'Задач: {count}',
       projects: 'Проекты',
       noProjects: 'Проектов нет',
-      openSpace: 'Открыть пространство',
       numbers: 'Состояние задач',
       numbersAbsent: {
         old_store: 'Нет данных: хранилище пространства записано прежней сборкой.',
