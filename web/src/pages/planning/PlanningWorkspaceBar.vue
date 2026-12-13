@@ -207,7 +207,8 @@ const chips = useTemplateRef<{ focusLast: () => boolean }>('chips')
 function focusChips() {
   chips.value?.focusLast()
 }
-defineExpose({ focusField })
+const scopeTarget = useTemplateRef<HTMLDivElement>('scopeTarget')
+defineExpose({ focusField, scopeTarget })
 </script>
 
 <template>
@@ -243,6 +244,10 @@ defineExpose({ focusField })
         @group="(value) => emit('group', value)"
         @sort="(value) => emit('sort', value)"
         @state="(state) => emit('state', state)"
+      />
+      <div
+        ref="scopeTarget"
+        class="workspace-scope"
       />
       <FacetFilter
         ref="field"
@@ -399,6 +404,20 @@ defineExpose({ focusField })
   align-items: center;
   min-width: 0;
   min-height: var(--size-control-height-compact);
+}
+
+.workspace-scope {
+  display: flex;
+
+  &:empty {
+    display: none;
+  }
+}
+
+/* In a pair the view, scope and filter share one row. Keep the two secondary
+   menus quiet, with their full names still available by keyboard and pointer. */
+.workspace-head:has(.workspace-scope:not(:empty)) .workspace-command {
+  --color-button-fill: transparent;
 }
 
 .workspace-view-menu {

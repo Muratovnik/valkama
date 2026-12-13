@@ -4,6 +4,7 @@ export const shellScopeMessages = {
   en: {
     scope: {
       label: 'Space',
+      choices: 'Space and project',
       global: 'All spaces',
       project: 'Project',
       allProjects: 'All projects',
@@ -40,6 +41,7 @@ export const shellScopeMessages = {
   ru: {
     scope: {
       label: 'Пространство',
+      choices: 'Пространство и проект',
       global: 'Все пространства',
       project: 'Проект',
       allProjects: 'Все проекты',

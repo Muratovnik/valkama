@@ -137,7 +137,8 @@ function forCard(reference: string, show: () => void) {
   const board = planningSurface.value?.forCard(reference)
   return board ? { ...board, show } : null
 }
-defineExpose({ forCard, createPlace, openCardId, openComposer, refresh })
+const scopeTarget = computed(() => planningSurface.value?.scopeTarget ?? null)
+defineExpose({ scopeTarget, forCard, createPlace, openCardId, openComposer, refresh })
 </script>
 <template>
   <PlanningModuleSurface

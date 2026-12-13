@@ -67,7 +67,7 @@ describe('checklist-linked comments', () => {
     await action.trigger('click')
     await flushPromises()
     expect(document.activeElement).toBe(form.element)
-    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
     expect(wrapper.get('.step-context').text()).toContain('Second step')
     expect(
       (wrapper.get('textarea[aria-label="Comment"]').element as HTMLTextAreaElement).value,

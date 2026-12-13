@@ -527,7 +527,8 @@ function openComposer() {
   return true
 }
 
-defineExpose({ forCard, openComposer, refresh, selectedId, writable })
+const scopeTarget = computed(() => workspace.value?.scopeTarget ?? null)
+defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable })
 </script>
 
 <template>

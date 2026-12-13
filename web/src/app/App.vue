@@ -224,6 +224,8 @@ const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boa
 const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
 const boardFor = (key: string | undefined, reference: string) =>
   key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
+const inlineTarget = (key: string, visible: boolean) =>
+  visible && side.value && !compact.value ? moduleViews.get(key)?.scopeTarget : null
 function boardVisible(key: string) {
   return (
     workspaceReady.value &&
@@ -252,10 +254,9 @@ const selectedLivePlace = computed(() =>
 const hidesProjects = (address: PlatformRoute) => address.module_id === 'settings'
 const hidesScopes = (address: PlatformRoute) =>
   hidesProjects(address) && address.state?.section !== 'participation'
-const askedFor = (key: string) => active.value === key && cardQuestionAsked.value
-function connected(key: string, state: PlanningConnectionState | null) {
+const connected = (key: string, state: PlanningConnectionState | null) =>
   connections.set(key, state)
-}
+const askedFor = (key: string) => active.value === key && cardQuestionAsked.value
 /** A card keeps Escape even without an overlay. A menu, dialog or the other
  * pane takes its own key first, including when a disabled control lost focus. */
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
@@ -283,9 +284,7 @@ function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
   if (entity) openEntity(address, entity)
   else remove(key)
 }
-function navigateModule(module_id: ModuleId) {
-  resume({ module_id, scope: operatingScope.value })
-}
+const navigateModule = (module_id: ModuleId) => resume({ module_id, scope: operatingScope.value })
 function openFromRail(next: PlatformRoute) {
   if (next.entity) writeRoute(next)
   else resume(next)
@@ -613,6 +612,7 @@ usePlatformEntryRestore({
               <AppContextBar
                 :title="moduleName(tab.manifest)"
                 :scope="tab.route.scope"
+                :inline-target="inlineTarget(tab.key, visible)"
                 :hide-scopes="hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
                 :spaces="barSpaces"

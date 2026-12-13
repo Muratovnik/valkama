@@ -3881,6 +3881,10 @@ no longer fit, show the selected pane and keep the other's position. Closing the
 returns to the same conversation. Keep addresses, session identifiers and draft text out of
 the pane's browser history entry.
 
+In a split view the board tab already names the work and its space. Put one space and
+project button beside the filter. Its dialog offers the usual selectors and space actions.
+Restore the full context bar when the board stands alone or its tools are unavailable.
+
 ### Analytics
 
 Analytics is a monitor of what agent work spent, and it fills the window: a bar over a rail

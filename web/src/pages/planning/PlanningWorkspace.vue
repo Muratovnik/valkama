@@ -424,7 +424,8 @@ const hiddenDescription = computed(() =>
     ? t('workBrief.hidden', { count: countedItems.value.length })
     : undefined,
 )
-defineExpose({ toggleFilter, triageQueue, neighbours, returnToList })
+const scopeTarget = computed(() => bar.value?.scopeTarget ?? null)
+defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList })
 </script>
 
 <template>

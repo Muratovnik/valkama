@@ -28,8 +28,10 @@
  * Each control's box carries `data-scope-choice`: `space`, `project` and `space-menu`, the
  * hooks a test reaches one by.
  */
-import { computed, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { createReusableTemplate } from '@vueuse/core'
 
 import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 
@@ -39,7 +41,11 @@ import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
@@ -51,11 +57,25 @@ const props = defineProps<{
   title: string
   hideProjects?: boolean
   hideScopes?: boolean
+  inlineTarget?: HTMLElement | null
 }>()
 
 const emit = defineEmits<{ scope: [value: OperatingScope] }>()
+defineOptions({ inheritAttrs: false })
 
 const { t } = useI18n()
+const [DefineChoices, Choices] = createReusableTemplate()
+const inline = computed(() => (props.hideScopes ? null : props.inlineTarget))
+const choosing = ref(false)
+watch(inline, () => {
+  choosing.value = false
+})
+type SpaceAction = Extract<MenuEntry, { kind: 'action' }>
+async function run(action: SpaceAction) {
+  choosing.value = false
+  await nextTick()
+  action.select()
+}
 
 const GLOBAL = 'global'
 const ALL_PROJECTS = 'all'
@@ -205,6 +225,7 @@ const selectedProjectValue = computed(() => {
 })
 
 function chooseSpace(value: string) {
+  choosing.value = false
   if (value === GLOBAL) {
     emit('scope', { kind: 'global' })
     return
@@ -220,6 +241,7 @@ function chooseSpace(value: string) {
 }
 
 function chooseProject(value: string) {
+  choosing.value = false
   const { scope } = props
   if (scope?.kind !== 'space') return
   const space_ref = scope.space_ref
@@ -233,11 +255,11 @@ function chooseProject(value: string) {
 
 const spaceWindow = useSpaceWindow()
 /** The space window's ways in: a new space, and the chosen space while it is the main store's. */
-const spaceEntries = computed<MenuEntry[]>(() => {
+const spaceEntries = computed<SpaceAction[]>(() => {
   const opener = spaceWindow
   if (opener === null) return []
   const { scope } = props
-  const entries: MenuEntry[] = [
+  const entries: SpaceAction[] = [
     {
       key: 'new-space',
       kind: 'action',
@@ -278,7 +300,90 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
 </script>
 
 <template>
-  <header class="context-bar">
+  <DefineChoices>
+    <div
+      v-if="spaceChoiceShown"
+      class="operating-scope"
+      data-scope-choice="space"
+      :class="{ 'is-unknown': !scopeKnown }"
+    >
+      <ChoiceSelect
+        ref="spaceChoice"
+        :model-value="selectedSpaceValue"
+        :options="spaceOptions"
+        :label="t('platform.scope.label')"
+        :searchable="spaceSearchable"
+        :search-label="t('platform.scope.searchSpaces')"
+        :empty-label="t('settings.noOptions')"
+        @update:model-value="chooseSpace"
+      />
+    </div>
+    <div
+      v-if="!hideProjects && scopeKnown && projectChoiceShown"
+      class="project-scope"
+      data-scope-choice="project"
+    >
+      <ChoiceSelect
+        :model-value="selectedProjectValue"
+        :options="projectOptions"
+        :label="t('platform.scope.project')"
+        :searchable="projectSearchable"
+        :search-label="t('platform.scope.searchProjects')"
+        :empty-label="t('settings.noOptions')"
+        @update:model-value="chooseProject"
+      />
+    </div>
+  </DefineChoices>
+  <Teleport
+    v-if="inline"
+    :to="inline"
+  >
+    <VButton
+      v-tooltip.name="t('platform.scope.choices')"
+      size="compact"
+      variant="ghost"
+      aria-haspopup="dialog"
+      :aria-label="t('platform.scope.choices')"
+      icon
+      @click="choosing = true"
+    >
+      <VIcon
+        name="layers"
+        :size="16"
+      />
+    </VButton>
+    <DialogFrame
+      :open="choosing"
+      :title="t('platform.scope.choices')"
+      :close-label="t('spaceWindow.close')"
+      :as-form="false"
+      @close="choosing = false"
+    >
+      <div class="scope-choices">
+        <Choices />
+        <VButton
+          v-for="action in spaceEntries"
+          :key="action.key"
+          class="scope-action"
+          variant="text"
+          :disabled="action.disabled"
+          @click="run(action)"
+        >
+          <VIcon
+            v-if="action.icon"
+            :name="action.icon"
+            :size="16"
+          />
+          {{ action.label }}
+        </VButton>
+      </div>
+    </DialogFrame>
+  </Teleport>
+  <header
+    v-else
+    class="context-bar"
+    :class="$attrs.class"
+  >
     <div class="context-title">
       <h1
         class="module-title"
@@ -291,38 +396,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
       v-if="!hideScopes"
       class="context-controls"
     >
-      <div
-        v-if="spaceChoiceShown"
-        class="operating-scope"
-        data-scope-choice="space"
-        :class="{ 'is-unknown': !scopeKnown }"
-      >
-        <ChoiceSelect
-          ref="spaceChoice"
-          :model-value="selectedSpaceValue"
-          :options="spaceOptions"
-          :label="t('platform.scope.label')"
-          :searchable="spaceSearchable"
-          :search-label="t('platform.scope.searchSpaces')"
-          :empty-label="t('settings.noOptions')"
-          @update:model-value="chooseSpace"
-        />
-      </div>
-      <div
-        v-if="!hideProjects && scopeKnown && projectChoiceShown"
-        class="project-scope"
-        data-scope-choice="project"
-      >
-        <ChoiceSelect
-          :model-value="selectedProjectValue"
-          :options="projectOptions"
-          :label="t('platform.scope.project')"
-          :searchable="projectSearchable"
-          :search-label="t('platform.scope.searchProjects')"
-          :empty-label="t('settings.noOptions')"
-          @update:model-value="chooseProject"
-        />
-      </div>
+      <Choices />
       <div
         v-if="spaceEntries.length"
         class="space-menu"
@@ -361,6 +435,24 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   :deep(.choice-trigger) {
     min-height: var(--size-control-height);
     padding: 0 var(--space-3);
+  }
+}
+
+.scope-choices {
+  display: grid;
+  gap: var(--space-2);
+
+  & .scope-action {
+    justify-content: flex-start;
+  }
+
+  & :is(.operating-scope, .project-scope) {
+    min-width: 0;
+    max-width: none;
+  }
+
+  & :deep(.choice-select) {
+    width: 100%;
   }
 }
 
@@ -454,11 +546,11 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   .context-controls:has(.space-menu) {
     grid-template-columns: minmax(0, 1fr) auto;
 
-    & .operating-scope {
+    & :deep(.operating-scope) {
       grid-row: 1;
     }
 
-    & .project-scope {
+    & :deep(.project-scope) {
       grid-column: 1 / -1;
     }
 
