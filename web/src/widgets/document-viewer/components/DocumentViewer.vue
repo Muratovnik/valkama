@@ -375,11 +375,11 @@ async function copyPath() {
 .document-head {
   flex: 0 0 auto;
   padding: var(--space-4) max(var(--space-5), var(--document-inset, 0px));
-}
 
-.document-head.in-tab {
-  padding-block: var(--space-3);
-  border: 0;
+  &.in-tab {
+    padding-block: var(--space-3);
+    border: 0;
+  }
 }
 
 /* The path's end tells two files apart, so a long one gives up its start, and the whole

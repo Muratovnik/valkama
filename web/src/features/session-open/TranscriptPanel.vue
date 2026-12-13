@@ -123,6 +123,7 @@ async function back(index: number) {
         name="actions"
       />
       <SessionCopy
+        size="compact"
         :session="selected.session_id"
         :detail="copyDetail"
       />

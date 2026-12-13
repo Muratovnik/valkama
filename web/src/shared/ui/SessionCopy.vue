@@ -8,7 +8,15 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{ session: string; detail?: string; visibleOnly?: boolean }>()
+const props = withDefaults(
+  defineProps<{
+    session: string
+    detail?: string
+    size?: 'compact' | 'inline'
+    visibleOnly?: boolean
+  }>(),
+  { size: 'inline' },
+)
 const { t } = useI18n()
 const { clear, copy, failed, note } = useCopyNote()
 const label = computed(() => t(props.visibleOnly ? 'transcript.copyVisible' : 'transcript.copy'))
@@ -28,7 +36,7 @@ onBeforeUnmount(clear)
     v-tooltip.name="{ text: note || label, note: detail }"
     class="session-copy"
     variant="ghost"
-    size="inline"
+    :size="size"
     :aria-label="label"
     :aria-description="detail || session"
     icon
