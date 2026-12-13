@@ -394,6 +394,7 @@ WITH paths AS (
     FROM execution_events
     WHERE session_id IS NOT NULL AND transcript_path IS NOT NULL
       AND kind NOT IN ('transcript_archived', 'transcript_purged')
+      AND (kind <> 'subagent_stop' OR COALESCE(agent_id, '') <> '')
     GROUP BY session_id, transcript_path
 ),
 ends AS (

@@ -129,6 +129,18 @@ class ClaudeTranscriptTests(unittest.TestCase):
         )
         self.assertFalse(self.driver.transcript_filename("renamed.jsonl", session_id=SESSION))
 
+    def test_explicit_flat_paths_can_use_the_full_agent_id(self):
+        def matches(path):
+            return self.driver.transcript_filename(
+                path, session_id=SESSION, agent_id="agent-4", allow_custom=True
+            )
+
+        self.assertTrue(matches("agent-4.jsonl"))
+        self.assertTrue(matches("agent-agent-4.jsonl"))
+        self.assertFalse(matches("agent-other.jsonl"))
+        self.assertFalse(matches(f"{OTHER}/subagents/agent-agent-4.jsonl"))
+        self.assertFalse(matches(f"{SESSION}/subagents/agent-4.jsonl"))
+
 
 class CodexTranscriptTests(unittest.TestCase):
     driver = driver_for("codex")

@@ -41,7 +41,7 @@ def transcript_filename(
     name = source.name.casefold()
     if name == f"{session_id.casefold()}.jsonl" or thread_uuid(name.removesuffix(".jsonl")):
         return False
-    return not name.startswith("agent-") or source.name == expected
+    return not name.startswith("agent-") or source.name in (expected, f"{agent_id}.jsonl")
 
 
 def subagent_transcript_path(
