@@ -298,7 +298,9 @@ const columnChoices = computed(() => {
 function showColumn(stateId: string) {
   const selector = `[data-column-track="${CSS.escape(stateId)}"]`
   const track = root.value?.querySelector(selector)
-  if (track) showAcross(track)
+  // Target the track's own snap position. The nearest edge can snap back to the
+  // previous column when the folded strip is just outside the board.
+  track?.scrollIntoView({ block: 'nearest', inline: 'start' })
 }
 
 function announce(text: string) {

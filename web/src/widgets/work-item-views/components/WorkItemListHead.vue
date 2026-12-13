@@ -37,6 +37,7 @@ const props = defineProps<{
   level: Level
   /** The order in force: by a column's key, or by one no column shows, such as the queue's. */
   sort: ViewSort
+  minimums?: readonly number[]
 }>()
 
 /** The order a sort asks for, which the list's host keeps. */
@@ -74,6 +75,11 @@ const holdsTitle = (column: ListColumn) => column.key === 'title'
 /** The sorts a heading offers as buttons: its own, and on the title's those folded under it. */
 function sortsIn(column: ListColumn): readonly ListColumn[] {
   return !holdsTitle(column) || choice.value ? [column] : [column, ...props.folded]
+}
+
+function columnSize(column: ListColumn, index: number) {
+  const minimum = props.minimums?.[index]
+  return minimum && !holdsTitle(column) ? { minWidth: `${minimum}px` } : undefined
 }
 
 function headClass(column: ListColumn) {
@@ -118,11 +124,12 @@ function choose(value: string) {
       :class="{ choice: choiceShown, wraps: bare }"
     >
       <th
-        v-for="column in columns"
+        v-for="(column, index) in columns"
         :key="column.key"
         scope="col"
         class="list-head"
         :class="headClass(column)"
+        :style="columnSize(column, index)"
         :aria-sort="sortState(column.key)"
         :data-numeric="numericMark(column)"
       >

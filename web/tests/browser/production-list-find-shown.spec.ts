@@ -230,13 +230,42 @@ test.describe('the Work list with scrollbars shown', () => {
         gutter: getComputedStyle(element).scrollbarGutter,
         scrolls: element.scrollHeight > element.clientHeight,
       }))
+    const kept = list
+      .getByRole('row')
+      .filter({ has: page.getByRole('button', { name: 'MAIN-1005', exact: true }) })
+    const fields = () =>
+      kept.locator('td').evaluateAll((cells) =>
+        cells.map((cell) => ({
+          text: cell.textContent,
+          x: Math.round(cell.getBoundingClientRect().left),
+        })),
+      )
+    await expect(kept).toContainText('Quartz sample 5')
+    const positions = await fields()
+    expect(positions).toHaveLength(7)
     const before = await room()
     expect(before.scrolls).toBe(true)
     expect(before.gutter).toBe('stable')
 
-    await page.getByRole('combobox', { name: 'Filter work' }).fill('quartz')
-    await expect(list.locator('tbody .list-open')).toHaveCount(3)
+    const filter = page.getByRole('combobox', { name: 'Filter work' })
+    await filter.fill('quartz')
+    await expect(list.getByRole('row')).toHaveCount(4)
     await expect.poll(room).toEqual({ ...before, scrolls: false })
+    await stillFrames(page)
+    expect(await fields()).toEqual(positions)
+    await filter.clear()
+    await expect.poll(room).toEqual(before)
+    await stillFrames(page)
+    expect(await fields()).toEqual(positions)
+
+    await filter.fill('quartz')
+    await expect(list.getByRole('row')).toHaveCount(4)
+    await page.setViewportSize({ width: 390, height: 900 })
+    await expect(list).toHaveAttribute('data-fit', 'narrow')
+    await expect(kept.locator('td')).toHaveCount(2)
+    expect(await list.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
+      1,
+    )
   })
 })
 

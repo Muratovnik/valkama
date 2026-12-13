@@ -34,17 +34,29 @@ import type { Level } from '@/widgets/work-item-views/utils/listColumns.ts'
 const ROUNDING = 1
 
 /**
+ * `filtered` marks the first narrowing, while the full table is still on screen.
  * `rows` and `order` are what the table is drawn from: the rows, which a change of the
  * space brings, and what every wider fit is tried again for, the language and the order.
  */
 export function useListFit(
   root: Ref<HTMLElement | null>,
-  { order, rows }: { order: () => unknown; rows: () => unknown },
+  { filtered, order, rows }: { filtered: () => boolean; order: () => unknown; rows: () => unknown },
 ) {
   const width = ref(0)
   const measured = ref(false)
   const level = ref<Level>('full')
   const fit = computed(() => fitOf(level.value))
+  // Removing the widest row must not move the remaining fields. Read the actual
+  // columns before filtering, then let a new layout measure its own widths.
+  const minimums = ref<number[]>([])
+  watch(filtered, (active) => {
+    const cells = root.value?.querySelectorAll('thead th')
+    minimums.value =
+      active && cells ? Array.from(cells, (cell) => cell.getBoundingClientRect().width) : []
+  })
+  watch([width, order, level], () => {
+    minimums.value = []
+  })
   /** What each level's table needed where the list did not hold it, for the rows of `drawing`. */
   const needs = new Map<Level, { drawing: number; need: number }>()
   let drawing = 0
@@ -93,6 +105,7 @@ export function useListFit(
     fit,
     level,
     measured,
+    minimums,
     narrow: computed(() => fit.value === 'narrow'),
     width,
   }
