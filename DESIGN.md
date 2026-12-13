@@ -1089,7 +1089,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   category's name; scrolling, its last categories stood out of sight until the
   table's end. Sideways scroll is the last resort: only a table of figures whose
   least does not fit and that does not stack scrolls, at its second step, its
-  names held at the frame's start. In Analytics the headings over figures keep two lines. The
+  names held at the frame's start while the widest value column also fits. When that space
+  runs out the names scroll with the figures, so the end of each number remains reachable.
+  A tree holds the measured widths of its value columns across folds. A new read, font or
+  frame width lets them fit again. Keyboard navigation reserves the actual height of the
+  sorting controls and the space for a total only where a total stands.
+  In Analytics the headings over figures keep two lines. The
   Model section wraps words with counts before scrolling (`wrap`). The other sections also
   bring the figures closer and wrap the words a cell says in a figure's place (`close`). If the
   table still runs past its frame, it scrolls at `close`. For «Today» at $147,734 a day, the
@@ -1819,6 +1824,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   is the row's and no stop of its own. Before, an agent's dates and id were out of the keyboard's
   reach, and a stop each would have been forty on a task of ten agents. At rest nothing changes:
   a stop shows only by its focus ring.
+  In a work item's inspector the clock and the short age of the last event are visible
+  together. Pointer hover, keyboard focus and a tap each give the exact local date and
+  time. On the board, the tile keeps its one keyboard stop and the clock keeps its
+  meaning when the two times coincide. A tap on the tile opens the item.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole
@@ -3632,8 +3641,9 @@ no tabs. A tab shows only its kind's questions, the answered ones
 put aside among them, and «Question N of M» counts what it shows. When the kind shown empties, as
 its last question is answered elsewhere, the tab goes and the list falls back to All.
 Offer list and single-question views together in the queue toolbar for several questions
-waiting in the displayed tab. A single question has no position counter or step controls.
-Keep the exit available while the sequence is active, even for the final question.
+waiting in the displayed tab. With fewer waiting, show the list without the view selector,
+steps or bulk action. Keep the outcome readable and dismissible beside any remaining
+question. Returning to a tab with several questions resumes the previous view.
 All and the triage tab hold the reminders in one initially folded group. Opening it shows
 the line «time to triage» for each space whose stack of
 work waiting for a triage review has grown past the owner's thresholds: «Пора разобрать · Main:
@@ -4162,6 +4172,9 @@ and so is a split chosen in its heading, so Back returns the split before; a per
 the bar or a measure replaces the step. The rail and
 the panel stand side by side only while the panel keeps 640 pixels; narrower, a section takes
 the rail's place and a way back stands over it. A plain address opens the overview.
+The count has its own line, separated from the leading value. When a breakdown has only
+unknown values, zero refers explicitly to the number of known values. A task name has two lines
+even in the narrow list. Keyboard focus and hover show the whole name when it is cut.
 
 The rail's entries, the ranked rows and the table rows share one model of states. Rest, hover,
 the chosen entry and focus are one box: it is laid out in every state, its edge stands on the
@@ -4746,7 +4759,8 @@ opens the card. A row says where the goal stands, «closed N of M», how many ta
 at acceptance (or at the start of work, which its hint says), what its work spent without the
 cancelled and with them — agent time and the tokens processed anew, the server's sums of
 everything under it — and what its open tasks have left by their estimates, rounded and marked
-«≈», with the done tasks the estimate is judged by under it. A heading sorts the rows that share
+«≈», with the done tasks the estimate is judged by under it. The time and token count each
+carry their unit, in the estimate as in the actual figures. A heading sorts the rows that share
 a parent by its column. A row past the fifth level stands at the fifth indent and names its
 parent. A row's name is its reference over its title, and what the row says of itself, the
 parent it names among it, stands under the title on the title's edge; the words keep a width of
@@ -4756,7 +4770,9 @@ reads on lines as long as a shallow one's. Beside the reference, a goal six leve
 left of its title. Where the table is too narrow for its headings on one line, a spend stands on
 two, its time over its tokens, and the column of names takes the room that gives; where even that
 leaves a column past the frame, the words come down to their longest word and the figures' words
-to theirs, so at 1280 every column stands in the frame (Rows and tables). The table's frame is held to the panel's
+to theirs, so at 1280 every column stands in the frame (Rows and tables). If the columns
+still need more space, each goal shows its name over labelled values. It keeps its depth,
+the same keyboard controls and the sort buttons over the tree. The table's frame is held to the panel's
 height, which the page's layout gives it, so a long tree scrolls in its frame under a heading row
 that stays, whatever rows the bar takes.
 
