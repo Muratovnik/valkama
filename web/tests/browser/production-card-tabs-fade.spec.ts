@@ -186,32 +186,45 @@ async function pickJustClear(strip: Locator, reach: (index: number) => Promise<v
   expect(placed, 'a section the row could place just clear').toBeGreaterThan(0)
 }
 
+// The scroll arrows take room on a phone. At a hard stop a short tab may be completely
+// outside the row, so exercise each end as well as a partial swipe between them.
+const positions = ['start', 'middle', 'end'] as const
+type Position = (typeof positions)[number]
+
+async function placeStrip(strip: Locator, position: Position) {
+  await still(strip)
+  await strip.evaluate((node, at) => {
+    const far = node.scrollWidth - node.clientWidth
+    node.scrollLeft = { start: 0, middle: far / 2, end: far }[at]
+  }, position)
+  await still(strip)
+}
+
 /**
- * The row at either end, each section with its words in sight pressed: those the fade cuts
+ * The row at each position, each section with its words in sight pressed: those the fade cuts
  * at the far end as well as the first and the last. A pointer presses down and up apart, a
  * finger taps; each chooses the section it lands on. Says which it pressed, and which of
  * them the fade cut.
  */
 async function pressEach(page: Page, strip: Locator, touch: boolean) {
   const pressed: string[] = []
-  for (const end of ['start', 'end'] as const)
+  for (const end of positions)
     for (let index = 0; index < 5; index += 1) {
-      const name = await pressAtEnd(page, strip, { end, index, touch })
+      const name = await pressAtPosition(page, strip, { end, index, touch })
       if (name) pressed.push(name)
     }
   return pressed
 }
 
-/** One section pressed with the row at one end, another chosen before; null with none in sight. */
-async function pressAtEnd(
+/** Press a visible section after choosing another one. Skip words completely outside the row. */
+async function pressAtPosition(
   page: Page,
   strip: Locator,
-  { end, index, touch }: { end: 'end' | 'start'; index: number; touch: boolean },
+  { end, index, touch }: { end: Position; index: number; touch: boolean },
 ) {
   const tab = strip.getByRole('tab').nth(index)
   await choose(strip.getByRole('tab').nth(index === 2 ? 0 : 2))
-  await strip.evaluate((node, left) => node.scrollTo({ left }), end === 'end' ? 1e6 : 0)
-  await still(strip)
+  await placeStrip(strip, end)
   const { x, y, seen } = await pressPoint(strip, index)
   if (seen < 6) return null
   const under = await wordsUnderFade(strip, tab)
@@ -279,24 +292,20 @@ for (const locale of ['ru', 'en'] as const) {
 }
 
 /**
- * Each section the fade cuts with the row at either end, enough of its words in sight to press,
+ * Each section the fade cuts at each position, enough of its words in sight to press,
  * with `shown` chosen before it: the scene is set, and `act` is run on it. Says which it ran on.
  */
 async function eachCut(
   strip: Locator,
   shown: (index: number) => number,
-  act: (index: number, end: 'end' | 'start') => Promise<void>,
+  act: (index: number, end: Position) => Promise<void>,
 ) {
   const tabs = strip.getByRole('tab')
   const ran: string[] = []
-  for (const end of ['start', 'end'] as const)
+  for (const end of positions)
     for (let index = 0; index < 5; index += 1) {
       await choose(tabs.nth(shown(index)))
-      // Once the row has brought the choice in, as the section widens to its weight, or it
-      // brings it in again over the scene.
-      await still(strip)
-      await strip.evaluate((node, left) => node.scrollTo({ left }), end === 'end' ? 1e6 : 0)
-      await still(strip)
+      await placeStrip(strip, end)
       const under = await wordsUnderFade(strip, tabs.nth(index))
       const { seen } = await pressPoint(strip, index)
       if (under.length === 0 || seen < 6) continue

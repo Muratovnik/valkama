@@ -26,8 +26,8 @@ const NAMES = {
 // The actions must work without the scrollbar that a desktop pointer might otherwise use.
 test.use({ launchOptions: { args: ['--hide-scrollbars'] } })
 
-/** Six kinds that overrun a phone but fit in the wide dialog. */
-async function openQueue(page: Page, locale: keyof typeof NAMES) {
+/** A wide screen still caps the dialog. Four kinds fit there, six need another scroll. */
+async function openQueue(page: Page, locale: keyof typeof NAMES, long = false) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const { dialog } = await openKinds(
@@ -37,8 +37,7 @@ async function openQueue(page: Page, locale: keyof typeof NAMES) {
       ofPurpose('task'),
       ofPurpose('condition'),
       ofPurpose('cancel'),
-      ofPurpose('confirm'),
-      ofPurpose('return'),
+      ...(long ? [ofPurpose('confirm'), ofPurpose('return')] : []),
     ],
     390,
   )
@@ -80,10 +79,38 @@ const surfaces = [
     open: (page: Page, locale: keyof typeof NAMES) => openCard(page, 390, locale),
     count: 5,
   },
-  { surface: 'queue', open: openQueue, count: 7 },
+  { surface: 'queue', open: openQueue, count: 5 },
 ]
 
 for (const locale of ['en', 'ru'] as const) {
+  test(`all seven queue tabs in ${locale} stay reachable in a capped dialog after resize`, async ({
+    page,
+  }) => {
+    const strip = await openQueue(page, locale, true)
+    const tabs = strip.getByRole('tab')
+    const frame = page.locator('[data-choice-strip-frame]')
+    const before = frame.getByRole('button', { name: NAMES[locale].before, exact: true })
+    const after = frame.getByRole('button', { name: NAMES[locale].after, exact: true })
+    await expect(tabs).toHaveCount(7)
+    const phone = await bounds(strip)
+    await scrollToEnd(after, strip, 'after', 7)
+    await tabs.last().click()
+    await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+    await scrollToEnd(before, strip, 'before', 7)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect
+      .poll(() => strip.evaluate((node) => node.getBoundingClientRect().width))
+      .toBeGreaterThan(phone.width)
+    await expect(before).toBeVisible()
+    await expect(after).toHaveCount(0)
+    expect(await overrun(strip)).toBeGreaterThan(0)
+    await expectFadeOnCut(strip, 'wider dialog with more to the left')
+    expect(await wordsUnderFade(strip, tabs.last())).toEqual([])
+    await scrollToEnd(before, strip, 'before', 7)
+    await scrollToEnd(after, strip, 'after', 7)
+    await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+  })
+
   for (const { surface, open, count } of surfaces) {
     test(`${surface} tabs in ${locale} show and scroll past a cut end with the scrollbar hidden`, async ({
       page,
