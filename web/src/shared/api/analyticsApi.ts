@@ -102,8 +102,8 @@ const groupValueSchema = strictObject({
   /** A work item's kind as a reader sees it, which says whether its card reads its whole tree. */
   kind: enumField(WORK_ITEM_KINDS).nullable().optional(),
   name: boundedText(VALUE, 512).nullable().optional(),
-  /** A project's: on the group of items naming several, each set of projects they name. */
-  combinations: z.array(z.array(combinedProjectSchema).min(2).max(20)).nullable().optional(),
+  /** A goal or stage can combine more projects than a single task can name. */
+  combinations: z.array(z.array(combinedProjectSchema).min(2)).nullable().optional(),
   family: onTheSide().optional(),
   opened_in: onTheSide().optional(),
   opened_host: onTheSide().optional(),
