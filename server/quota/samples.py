@@ -241,7 +241,10 @@ def instant(text: str) -> str:
         raise SampleError(f"not an ISO 8601 time: {text!r}") from error
     if parsed.tzinfo is None:
         raise SampleError(f"a time without an offset: {text!r}")
-    stamped = parsed.astimezone(dt.UTC).isoformat(timespec="milliseconds")
+    try:
+        stamped = parsed.astimezone(dt.UTC).isoformat(timespec="milliseconds")
+    except OverflowError as error:
+        raise SampleError(f"a time outside the UTC range: {text!r}") from error
     return stamped.replace("+00:00", "Z")
 
 
@@ -250,12 +253,15 @@ def seat_for_week(resets_at: str) -> str:
 
     Whole seconds, then ten-minute steps, a half step going to the even one: the rule the
     imported readings were keyed by, so the imported history and a live source
-    name one seat alike.
+    name one seat alike. A valid reset rounding beyond the last year has no seat.
     """
 
     moment = dt.datetime.fromisoformat(instant(resets_at))
     seconds = (moment - _EPOCH) // dt.timedelta(seconds=1)
-    rounded = _EPOCH + dt.timedelta(seconds=round(seconds / 600) * 600)
+    try:
+        rounded = _EPOCH + dt.timedelta(seconds=round(seconds / 600) * 600)
+    except OverflowError as error:
+        raise SampleError("a week reset rounds beyond the last year") from error
     return "week:" + rounded.strftime("%Y-%m-%dT%H:%MZ")
 
 
@@ -264,7 +270,11 @@ def seat_of(windows: Iterable[Window]) -> str | None:
 
     for window in windows:
         if window.kind == "week" and window.resets_at is not None:
-            return seat_for_week(window.resets_at)
+            try:
+                return seat_for_week(window.resets_at)
+            except SampleError:
+                # The seat is optional. The reset itself still has to pass `validated`.
+                return None
     return None
 
 
@@ -277,11 +287,17 @@ def retained_from(now: dt.datetime) -> str:
 def _number(value: float | None, what: str) -> float | None:
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, int | float):
         raise SampleError(f"{what} is not a finite number")
-    if value < 0:
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise SampleError(f"{what} is outside the numeric range") from error
+    if not math.isfinite(number):
+        raise SampleError(f"{what} is not a finite number")
+    if number < 0:
         raise SampleError(f"{what} is below zero")
-    return float(value)
+    return number
 
 
 def _window(window: Window) -> Window:

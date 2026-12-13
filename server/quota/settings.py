@@ -50,13 +50,21 @@ def validate(payload: object) -> Settings:
 def read(conn: sqlite3.Connection) -> Settings:
     """The settings in force: the stored row, or the defaults when there is none."""
 
-    row = conn.execute("SELECT record_json FROM quota_settings WHERE key=?", (_ROW_KEY,)).fetchone()
+    return read_with_revision(conn)[0]
+
+
+def read_with_revision(conn: sqlite3.Connection) -> tuple[Settings, str | None]:
+    """Read the setting and the time it changed together, even across listeners."""
+
+    row = conn.execute(
+        "SELECT record_json, updated_at FROM quota_settings WHERE key=?", (_ROW_KEY,)
+    ).fetchone()
     if row is not None:
         try:
-            return validate(json.loads(str(row[0])))
-        except ValueError, TypeError:
+            return validate(json.loads(str(row[0]))), str(row[1])
+        except ValueError, TypeError, RecursionError:
             pass  # a row no longer valid reads as the defaults, as the module says
-    return validate({})
+    return validate({}), None
 
 
 def write(conn: sqlite3.Connection, payload: object) -> Settings:
@@ -66,7 +74,8 @@ def write(conn: sqlite3.Connection, payload: object) -> Settings:
     conn.execute(
         "INSERT INTO quota_settings(key,record_json,updated_at) VALUES(?,?,?)"
         " ON CONFLICT(key) DO UPDATE SET"
-        " record_json=excluded.record_json, updated_at=excluded.updated_at",
+        " record_json=excluded.record_json, updated_at=excluded.updated_at"
+        " WHERE quota_settings.record_json != excluded.record_json",
         (
             _ROW_KEY,
             json.dumps(settings, sort_keys=True, separators=(",", ":")),
@@ -77,4 +86,12 @@ def write(conn: sqlite3.Connection, payload: object) -> Settings:
     return settings
 
 
-__all__ = ["DEFAULTS", "Settings", "SettingsError", "read", "validate", "write"]
+__all__ = [
+    "DEFAULTS",
+    "Settings",
+    "SettingsError",
+    "read",
+    "read_with_revision",
+    "validate",
+    "write",
+]
