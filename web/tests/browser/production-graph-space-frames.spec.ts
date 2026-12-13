@@ -22,16 +22,19 @@ import type { Page, TestInfo } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
 import { settledZoom } from './graphFieldCamera.ts'
+import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import {
   AWAITING,
   END,
   identity,
+  ITEMS,
   LEVELS,
   spaceFramesRead,
   UNREAD_SOURCE,
 } from './served/graphSpaceFrames.ts'
-import { spaceAnswer } from './servedAnswers.ts'
+import { cardRead, itemAnswer, spaceAnswer, withoutPlace } from './servedAnswers.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const ALPHA_FRAME = 'space:ALPHA'
 const BETA_FRAME = 'space:BETA'
@@ -143,14 +146,34 @@ for (const { width, locale, words } of [
   test.describe(`at ${width}px in ${locale}`, () => {
     test.use({ locale })
 
-    test('a filter can find the goal or a stage without any of its tasks', async ({ page }) => {
-      await openField(page, width)
-      const filter = page.getByRole('combobox', { name: words.filter, exact: true })
-      for (const [title, id] of [
-        ['Ship the release', 1001],
-        ['Stage 1003', 1003],
-      ] as const) {
-        await filter.fill(title)
+    for (const [title, id] of [
+      ['Ship the release', 1001],
+      ['Stage 1003', 1003],
+    ] as const) {
+      const reference = `MAIN-${id}`
+      const selected = ITEMS.find((item) => item.reference === reference)
+      if (!selected) throw new Error(`Missing graph frame for ${reference}`)
+      const details = withoutPlace(selected)
+
+      test(`a filter can find and open ${title} without any of its tasks`, async ({ page }) => {
+        await openField(page, width)
+        const description = `Details of ${reference} in the filtered graph`
+        await page.route(`**${cardRead(reference)}`, (route) =>
+          route.fulfill({
+            json: itemAnswer(
+              spaceScope,
+              { ...workItemRef, reference },
+              {
+                ...workItem,
+                ...details,
+                claim: null,
+                description,
+                links: [],
+              },
+            ),
+          }),
+        )
+        await page.getByRole('combobox', { name: words.filter, exact: true }).fill(title)
         const match = frame(page, identity(id))
         await expect(page.locator('.graph-filter [aria-checked="true"]')).toHaveText(
           `${words.open} · 1`,
@@ -163,8 +186,15 @@ for (const { width, locale, words } of [
         await expect(open).toBeFocused()
         await expect(open).toBeInViewport()
         await expect(open).toHaveAccessibleName(new RegExp(`MAIN-${id}\\b`, 'u'))
-      }
-    })
+        const all = page.getByRole('radio', { name: `${words.all} · 1`, exact: true })
+        await all.click()
+        await expect(all).toBeChecked()
+        await expect(page.locator('.flow-node-card')).toHaveCount(0)
+        await expect(open).toBeInViewport()
+        await open.press('Enter')
+        await expect(visibleCard(page).getByText(description, { exact: true })).toBeVisible()
+      })
+    }
 
     test('draws a frame on each of five levels, each inside the one above it', async ({
       page,
