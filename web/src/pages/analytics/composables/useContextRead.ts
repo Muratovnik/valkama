@@ -12,12 +12,13 @@
  * fails says the composition could not be read. A later read always replaces an earlier one, so
  * a slow answer never draws over a newer one.
  */
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, shallowRef, watch } from 'vue'
 
 import { scopeFilters } from '@/pages/analytics/composables/useSharedUsage.ts'
 import type { UsageScope } from '@/pages/analytics/composables/useSharedUsage.ts'
 import { periodBounds, stepOf } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
+import { CONTEXT_SECTION } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { UsageFilters } from '@/shared/api/analyticsApi.ts'
 import { fetchContextUsage } from '@/shared/api/analyticsContextApi.ts'
@@ -91,6 +92,12 @@ export function useContextRead(options: {
     anew.value = held.status === 'ready' && shownFor !== key
     read.value = held.status === 'ready' ? { ...held, refreshing: true } : { status: 'loading' }
     try {
+      // The server computes one report at a time. Let the reports for this view start
+      // first when only the context tile needs us. Switching sections reuses this read.
+      if (view.by !== CONTEXT_SECTION) {
+        await nextTick()
+        if (controller.signal.aborted || key !== asked.value) return null
+      }
       const usage = await fetchContextUsage(
         {
           ...bounds,

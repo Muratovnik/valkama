@@ -137,6 +137,36 @@ describe('the tiles', () => {
 })
 
 describe('the reads', () => {
+  it.each([
+    ['context_composition', 'context_source'],
+    ['environment', 'environment'],
+    ['overview', 'work_item'],
+  ])('asks for %s before the background tiles on entry, change and refresh', async (by, first) => {
+    const order: (string | null)[] = []
+    stubAnalyticsReads((query) => {
+      order.push(query.get('group_by'))
+      return serveUsage(WORLD, query)
+    })
+    const check = () => {
+      expect(order[0]).toBe(first)
+      expect(order.filter((key) => key === 'context_source')).toHaveLength(1)
+      for (const dimension of USAGE_DIMENSIONS) expect(order).toContain(dimension)
+      order.length = 0
+    }
+
+    const page = await mountAnalytics({ routeState: { by } })
+    check()
+    await page.setProps({ routeState: { by, period: 'weeks4' } })
+    await flushPromises()
+    check()
+    await page.get('.analytics-refresh').trigger('click')
+    await flushPromises()
+    check()
+    await page.setProps({ routeState: { by: 'model', period: 'weeks4' } })
+    await flushPromises()
+    expect(order).not.toContain('context_source')
+  })
+
   it('ask one read a dimension, and again for a new period or filter, never for a section', async () => {
     const reads = stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics()

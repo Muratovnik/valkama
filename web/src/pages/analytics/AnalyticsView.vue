@@ -175,6 +175,9 @@ function narrowToPeriod(span: OwnPeriod, label: string, framed = false) {
 const scope = () => ({ space: props.space, projectId: props.projectId })
 /** The page's reads, asked once however many of its parts ask them (`useSharedUsage`). */
 const shared = provideSharedUsage({ view: () => view.value, scope })
+// Register the selected context report before the page asks for its background tiles.
+// In any other section useContextRead gives the visible report the first request.
+const context = useContextRead({ now: shared.now, scope, view: () => view.value })
 /** What the page's colours are ranked over: the period without its filters (`useColourPlaces`). */
 const places = provideColourPlaces({ shared, view: () => view.value, scope })
 /** The page's one status region for its read waits: it says the word while any of them shows. */
@@ -405,7 +408,6 @@ const { tiles: usageTiles, refresh: refreshTiles } = useRailTiles({
 })
 
 /** The context composition of the view, which its tile and its panel draw (`useContextRead`). */
-const context = useContextRead({ now: shared.now, scope, view: () => view.value })
 const contextTile = useContextTile(() => context.read.value)
 /**
  * The quota of each account now, read whatever the view, on its own interval (`useQuota`), with
@@ -432,9 +434,9 @@ async function readAgain() {
   places.renew()
   refreshes.value += 1
   const results = await Promise.all([
+    context.refresh(),
     read.refresh(offered.value),
     refreshTiles(),
-    context.refresh(),
   ])
   return results.includes(false) ? false : results.every(Boolean) || null
 }
