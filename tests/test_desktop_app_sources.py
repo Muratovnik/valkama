@@ -77,10 +77,13 @@ def asar(files: dict[str, bytes], *, unpacked: frozenset[str] | set[str] = froze
             continue
         node["files"][name] = {"size": len(content), "offset": str(len(body))}
         body += content
-    text = json.dumps(tree).encode("utf-8")
+    return asar_header(json.dumps(tree).encode("utf-8")) + body
+
+
+def asar_header(text: bytes) -> bytes:
     padded = text + b"\0" * (-len(text) % 4)
     header = struct.pack("<2I", 4 + len(padded), len(text)) + padded
-    return struct.pack("<2I", 4, len(header)) + header + body
+    return struct.pack("<2I", 4, len(header)) + header
 
 
 def packed_files(sources: dict[str, bytes], manifest: dict) -> dict[str, bytes]:
@@ -183,10 +186,16 @@ class PackedSourcesTests(unittest.TestCase):
 
     def test_a_damaged_archive_is_a_warning_rather_than_a_crash(self) -> None:
         whole = asar(packed_files(SOURCES, SOURCE_MANIFEST))
+        _, size, payload, length = struct.unpack_from("<4I", whole)
+        larger = struct.pack("<4I", 4, size + 4, payload + 4, length)
         cases = {
             "empty": b"",
             "not an archive": b"PK\x03\x04" + b"\0" * 40,
             "cut short": whole[:-5],
+            "zero payload": whole[:8] + bytes(4) + whole[12:],
+            "oversized payload": whole[:8] + b"\xff" * 4 + whole[12:],
+            "extra padding": larger + whole[16 : 8 + size] + bytes(4) + whole[8 + size :],
+            "deeply nested header": asar_header(b"[" * 100_000 + b"]" * 100_000),
             "a header that is not JSON": whole[:16] + b"!" + whole[17:],
             "an entry that climbs out": asar({"../main.js": b"x"}),
             "an entry named from a drive": asar({"C:main.js": b"x"}),
@@ -212,6 +221,54 @@ class PackedSourcesTests(unittest.TestCase):
         self.assertEqual("current", self.read()["state"])
         outside.write_bytes(b"// another build\n")
         self.assertEqual(["main.js"], self.read()["differs"])
+
+    def test_header_metadata_cannot_mask_different_or_invalid_contents(self) -> None:
+        files = packed_files(SOURCES, SOURCE_MANIFEST)
+        outside = self.machine.archive.with_name("app.asar.unpacked") / "main.js"
+        outside.parent.mkdir(parents=True)
+        outside.write_bytes(files["main.js"])
+        for entry, state in (
+            ({"unpacked": 1, "size": len(files["main.js"]), "offset": "0"}, "unreadable"),
+            ({"unpacked": "true", "size": len(files["main.js"]), "offset": "0"}, "unreadable"),
+            (
+                {"link": "pages/start.js", "size": len(files["main.js"]), "offset": "0"},
+                "unreadable",
+            ),
+            ({"unpacked": True}, "unreadable"),
+            ({"unpacked": True, "size": False}, "unreadable"),
+            ({"unpacked": True, "size": 0}, "differs"),
+            ({"unpacked": True, "size": len(files["main.js"]) + 1}, "differs"),
+            ({"offset": chr(0x0660), "size": len(files["main.js"])}, "unreadable"),
+        ):
+            with self.subTest(entry=entry):
+                contents = asar(files, unpacked={"main.js"} if "offset" not in entry else set())
+                _, size, _, length = struct.unpack_from("<4I", contents)
+                tree = json.loads(contents[16 : 16 + length])
+                tree["files"]["main.js"] = entry
+                rebuilt = asar_header(json.dumps(tree).encode()) + contents[8 + size :]
+                self.machine.install_app(rebuilt)
+                self.assertEqual(state, self.read()["state"])
+
+    def test_equivalent_json_numbers_in_a_manifest_still_match(self) -> None:
+        expected = {**SOURCE_MANIFEST, "config": {"ratio": 1.0, "limit": -0.0}}
+        actual = {**SOURCE_MANIFEST, "config": {"ratio": 1, "limit": 0}}
+        self.machine.write_release(SOURCES, expected)
+        self.machine.install_app(asar(packed_files(SOURCES, actual)))
+        self.assertEqual("current", self.read()["state"])
+
+    def test_a_number_is_not_a_manifest_boolean(self) -> None:
+        changed = {**SOURCE_MANIFEST, "private": 1}
+        self.machine.install_app(asar(packed_files(SOURCES, changed)))
+        self.assertEqual("differs", self.read()["state"])
+
+    def test_a_deeply_nested_manifest_is_a_warning_on_either_side(self) -> None:
+        nested = b"[" * 100_000 + b"]" * 100_000
+        files = packed_files(SOURCES, SOURCE_MANIFEST)
+        self.machine.install_app(asar({**files, "package.json": nested}))
+        self.assertEqual(["package.json"], self.read()["differs"])
+        self.machine.install_app(asar(files))
+        (self.machine.release / "desktop" / "package.json").write_bytes(nested)
+        self.assertEqual("unreadable", self.read()["state"])
 
     def test_a_release_without_a_build_configuration_cannot_be_compared(self) -> None:
         self.machine.install_app(asar(packed_files(SOURCES, SOURCE_MANIFEST)))

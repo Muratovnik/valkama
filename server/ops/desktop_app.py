@@ -208,11 +208,14 @@ REINSTALL = (
 )
 
 
+_INVALID_MANIFEST = (ValueError, RecursionError)
+
+
 class _UnreadableError(ValueError):
     """An archive or a release whose layout this reading cannot follow."""
 
 
-def _archive_files(archive: Path) -> dict[str, bytes]:
+def _archive_files(archive: Path) -> dict[str, bytes | None]:
     """Every file an asar archive holds, by its path inside the archive.
 
     The format is a header and the files' bytes after it: four bytes saying four, the
@@ -224,13 +227,16 @@ def _archive_files(archive: Path) -> dict[str, bytes]:
     data = archive.read_bytes()
     if len(data) < 16:
         raise _UnreadableError("the archive is shorter than its header")
-    marker, header_size, _payload, length = struct.unpack_from("<4I", data)
+    marker, header_size, payload, length = struct.unpack_from("<4I", data)
     base = 8 + header_size
-    if marker != 4 or 16 + length > base or base > len(data):
+    # @electron/asar's inner Pickle holds a length word and the JSON padded
+    # to four bytes. Its payload size also determines where the reader starts.
+    padded = length + (-length % 4)
+    if marker != 4 or header_size != 4 + payload or payload != 4 + padded or base > len(data):
         raise _UnreadableError("the archive's header does not fit the file")
     header = json.loads(data[16 : 16 + length].decode("utf-8"))
     unpacked = archive.with_name(archive.name + ".unpacked")
-    files: dict[str, bytes] = {}
+    files: dict[str, bytes | None] = {}
     pending: list[tuple[str, object]] = [("", header)]
     while pending:
         prefix, node = pending.pop()
@@ -240,6 +246,9 @@ def _archive_files(archive: Path) -> dict[str, bytes]:
         for name, entry in children.items():
             if (
                 not isinstance(entry, dict)
+                or "link" in entry
+                or type(entry.get("unpacked", False)) is not bool
+                or ("files" in entry and ("offset" in entry or "size" in entry))
                 or name in {"", ".", ".."}
                 or any(separator in name for separator in "/\\:")
             ):
@@ -249,13 +258,18 @@ def _archive_files(archive: Path) -> dict[str, bytes]:
                 pending.append((f"{path}/", entry))
                 continue
             size, offset = entry.get("size"), entry.get("offset")
+            if type(size) is not int or size < 0:
+                raise _UnreadableError(f"the archive does not say how large {path} is")
             if entry.get("unpacked") is True:
-                files[path] = unpacked.joinpath(*path.split("/")).read_bytes()
+                contents = unpacked.joinpath(*path.split("/")).read_bytes()
+                # An external file can drift independently of the archive. Report
+                # the changed file even when its new bytes match the checkout.
+                files[path] = contents if len(contents) == size else None
                 continue
-            if not isinstance(size, int) or not isinstance(offset, str) or not offset.isdigit():
+            if not isinstance(offset, str) or not offset.isascii() or not offset.isdecimal():
                 raise _UnreadableError(f"the archive does not say where {path} is")
             start = base + int(offset)
-            if size < 0 or start + size > len(data):
+            if start + size > len(data):
                 raise _UnreadableError(f"the archive's {path} lies past its end")
             files[path] = data[start : start + size]
     return files
@@ -302,8 +316,11 @@ def _release_files(release: Path) -> dict[str, bytes]:
 def _same_manifest(packed: bytes, source: bytes) -> bool:
     """Whether the packed `package.json` is the source one less what the build drops."""
 
-    packed_value = json.loads(packed.decode("utf-8"))
-    source_value = json.loads(source.decode("utf-8"))
+    # JSON has one number type. Wrap numbers in a type JSON cannot express,
+    # so 1 and 1.0 compare equal without also equating them to True.
+    decoder = json.JSONDecoder(parse_int=lambda n: (int(n),), parse_float=lambda n: (float(n),))
+    packed_value = decoder.decode(packed.decode("utf-8"))
+    source_value = decoder.decode(source.decode("utf-8"))
     if not isinstance(source_value, dict):
         return False
     kept = {
@@ -345,26 +362,27 @@ def compare_sources(release: Path, app: Path) -> dict[str, object]:
     archive = app.parent.joinpath(*_ARCHIVE)
     try:
         packed = _archive_files(archive)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         detail = f"the app's {archive.name} cannot be read: {error}"
         return {**reading, "state": "unreadable", "detail": detail, "fix": REINSTALL}
     try:
         expected = _release_files(release)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         detail = f"the release's desktop sources cannot be read: {error}"
         return {**reading, "state": "unreadable", "detail": detail, "fix": REINSTALL}
     differs = []
     for path in sorted(packed.keys() | expected.keys()):
-        if path not in packed or path not in expected:
+        contents = packed.get(path)
+        if contents is None or path not in expected:
             differs.append(path)
         elif path == "package.json":
             try:
-                same = _same_manifest(packed[path], expected[path])
-            except ValueError:
+                same = _same_manifest(contents, expected[path])
+            except _INVALID_MANIFEST:
                 same = False
             if not same:
                 differs.append(path)
-        elif packed[path] != expected[path]:
+        elif contents != expected[path]:
             differs.append(path)
     if not differs:
         return {**reading, "state": "current"}
