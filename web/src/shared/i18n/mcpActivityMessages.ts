@@ -62,7 +62,7 @@ export const mcpActivityMessages = {
   },
   en: {
     partialCount: 'Sessions with partial coverage',
-    partialNote: '{count}\u{A0}sessions have partial coverage.',
+    partialNote: 'Sessions with partial coverage:\u{A0}{count}.',
     pairs: 'Measured session and task pairs / total',
     changed: 'Tasks with recorded changes',
     noReads: 'No reads were recorded in this period. Collection may have been off.',
