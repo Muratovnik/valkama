@@ -293,7 +293,7 @@ def _record_copy(
 
 
 def _agent_path(client: str | None, session: str, agent: str, path: str, *, shared: bool) -> bool:
-    """A client's root filename is never the child's, even when only the stop arrived.
+    """A recognizable journal must name this child, even when only the stop arrived.
 
     An old stop stores just one path. An unshared path may be an explicit
     custom name. When other events also use it, require a positive match.
@@ -303,9 +303,21 @@ def _agent_path(client: str | None, session: str, agent: str, path: str, *, shar
     if client is None or client not in drivers.CLIENTS:
         return not shared
     driver = drivers.driver_for(client)
-    if driver.transcript_filename(path, session_id=session):
-        return False
-    return not shared or driver.transcript_filename(path, session_id=session, agent_id=agent)
+    return driver.transcript_filename(
+        path, session_id=session, agent_id=agent, allow_custom=not shared
+    )
+
+
+def reported_child_path(event: HookEvent) -> str:
+    """Validate the explicit path before storing it or taking a direct copy."""
+    path = event.agent_transcript_path
+    if (
+        path
+        and event.agent_id
+        and _agent_path(event.client, event.session_id, event.agent_id, path, shared=False)
+    ):
+        return path
+    return ""
 
 
 def archive_event(
@@ -324,12 +336,10 @@ def archive_event(
     if event.kind == "session_end":
         source, agent_id = event.transcript_path, None
     elif event.kind == "subagent_stop" and event.agent_id:
-        source, agent_id = event.agent_transcript_path, event.agent_id
+        source, agent_id = reported_child_path(event), event.agent_id
     else:
         return "none"
-    if not source or (
-        agent_id and not _agent_path(event.client, event.session_id, agent_id, source, shared=False)
-    ):
+    if not source:
         return "none"
     try:
         copied = copy(

@@ -258,9 +258,9 @@ plus the subagent's `agent_id`. The parent row gets the heartbeat first.
 It can take its own journal from the common field when the filename matches,
 as on a Claude Code stop. It never takes a child's working directory. In a Codex child
 event the common `transcript_path` may name the child, or on a nested stop
-its immediate parent. The child's own row takes `agent_transcript_path` if
-supplied, otherwise the common path only when the driver recognises the
-child's filename. The reader still verifies the journal's identity.
+its immediate parent. The child's own row takes `agent_transcript_path`
+unless it names someone else's journal. A common path must match the child's
+filename. The reader still verifies the journal's identity.
 The subagent's row is `<session_id>:<agent_id>`, with
 `parent_session_id` and `agent_id` set. The event's transition applies to the
 subagent row. `SubagentStop` ends that row and records the subagent's
@@ -1650,10 +1650,11 @@ The content itself never enters the store, the spool, a log or `doctor`.
 ### In the hook, or later
 
 The immediate copy of a subagent uses its explicit path. A stop also
-identifies the journal for a later copy. Without the explicit path, the
-common field counts only when the client recognises the filename as the
-stopped agent's. A parent's journal is never requested on the strength
-of a stop alone. An earlier child event can already name the same file.
+identifies the journal for a later copy. For both, a standard filename must
+belong to the stopped agent, even if the stop was its only event. The
+common field counts only when the client recognises the child's filename.
+Old stops stored one path without saying which field it came from. A custom
+name there remains eligible when no other session activity uses that path.
 
 The hook copies only after it has written the event directly, so a copy never
 costs the event. It copies only when the source is at most 8 MiB and the copy

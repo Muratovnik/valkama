@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .transcript_text import block, command_text, file_token, text_parts, tool_summary
+from .transcript_text import block, command_text, file_token, text_parts, thread_uuid, tool_summary
 
 _REMINDER = re.compile(r"<system-reminder>.*?(?:</system-reminder>|$)", re.DOTALL)
 
@@ -25,17 +25,23 @@ def transcript_identity(row: dict) -> tuple[str, str | None] | None:
     return session, agent
 
 
-def transcript_filename(path: str, *, session_id: str, agent_id: str | None = None) -> bool:
+def transcript_filename(
+    path: str, *, session_id: str, agent_id: str | None = None, allow_custom: bool = False
+) -> bool:
     if not file_token(session_id):
         return False
     source = Path(path)
     if agent_id is None:
         return source.name == f"{session_id}.jsonl"
-    return file_token(agent_id) and source.parts[-3:] == (
-        session_id,
-        "subagents",
-        f"agent-{agent_id}.jsonl",
-    )
+    if not file_token(agent_id):
+        return False
+    expected = f"agent-{agent_id}.jsonl"
+    if not allow_custom or source.parent.name.casefold() == "subagents":
+        return source.parts[-3:] == (session_id, "subagents", expected)
+    name = source.name.casefold()
+    if name == f"{session_id.casefold()}.jsonl" or thread_uuid(name.removesuffix(".jsonl")):
+        return False
+    return not name.startswith("agent-") or source.name == expected
 
 
 def subagent_transcript_path(
