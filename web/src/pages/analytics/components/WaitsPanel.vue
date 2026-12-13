@@ -121,11 +121,14 @@ const stateRows = computed(() =>
 const displaysNumber = (column: (typeof columns)[number]) => column !== 'name'
 const groupName = (key: string) => (data.value?.by === 'state' ? stateName(key) : key)
 const emptyRanking = computed(() => {
-  const report = data.value
-  if (report && report.coverage.current < report.coverage.total)
+  const coverage = data.value?.coverage
+  if (coverage?.total === 0) return { empty: t('analytics.waits.noRuns') }
+  if (coverage?.current === 0) return { empty: t('analytics.waits.unmeasured') }
+  if (coverage && coverage.current < coverage.total)
     return { empty: t('analytics.waits.emptyIncomplete') }
-  const hasStates = Object.keys(report?.seconds_by_state ?? {}).length > 0
-  return { empty: t(hasStates ? 'analytics.waits.emptyGroup' : 'analytics.waits.empty') }
+  return {
+    empty: t(stateRows.value.length ? 'analytics.waits.emptyGroup' : 'analytics.waits.empty'),
+  }
 })
 const measuredCount = (group: WaitReport['groups'][number]) =>
   group.holding_measured === group.count
