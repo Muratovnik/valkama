@@ -65,8 +65,17 @@ it('resets the selection when crossing questions and preserves typed words on th
   })
   props.waiting.delete(b)
   await nextTick()
+  expect(queue.visible.value).toEqual([first, second])
+  expect(queue.sequenceActive.value).toBe(false)
+  props.drafts[b] = { ...EMPTY_DRAFT, answers: { proceed: false } }
+  props.waiting.add(b)
+  await nextTick()
   expect(queue.visible.value).toEqual([second])
+  expect(props.drafts[b].answers).toEqual({ proceed: false })
   queue.pinned.value = a
+  await nextTick()
+  expect(queue.visible.value).toEqual([first])
+  props.waiting.delete(b)
   await nextTick()
   expect(queue.queue.value).toEqual([first])
   scope.stop()

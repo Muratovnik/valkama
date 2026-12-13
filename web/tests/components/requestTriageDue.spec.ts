@@ -22,9 +22,9 @@ import { i18n, messages } from '@/shared/i18n/index.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import group from '../fixtures/server/request-triage-group.json'
-import { answered, requestEntry, requestList } from '../support/inputRequests.ts'
+import { answered, requestEntry, requestList, twoQuestions } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
-import { answer } from '../support/radioAnswers.ts'
+import { answer, checkedLabels } from '../support/radioAnswers.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -78,6 +78,14 @@ const lines = (wrapper: VueWrapper) =>
     .findAll('[data-triage-due]')
     .map((line) => [line.attributes('data-triage-due'), line.get('[data-triage-due-words]').text()])
 
+const buttonNamed = (wrapper: VueWrapper, label: string) =>
+  present(
+    wrapper.findAll('button').find((button) => button.text() === label),
+    label,
+  )
+const view = '[role="radiogroup"][aria-label="Question view"]'
+const steps = '[role="group"][aria-label="One question at a time"]'
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
   vi.resetAllMocks()
@@ -120,13 +128,14 @@ describe('the line «time to triage»', () => {
     await flushPromises()
     // The question the read holds is drawn, so the line's absence is not an empty window's.
     expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(1)
-    expect(wrapper.find('[role="radiogroup"][aria-label="Question view"]').exists()).toBe(false)
+    expect(wrapper.find(view).exists()).toBe(false)
     expect(wrapper.find('.request-recommended').exists()).toBe(false)
     expect(lines(wrapper)).toEqual([])
   })
 
   it('stands over «All» and the triage tab, and not over another kind', async () => {
     const triage = validateInputRequestDetail(structuredClone(group))
+    triage.request.created_at = '2026-11-18T10:00:00Z'
     const wrapper = hub({ ...requestList([requestEntry(), triage]), triage_due: [MAIN] })
     await flushPromises()
     const tab = (name: string) =>
@@ -135,14 +144,19 @@ describe('the line «time to triage»', () => {
         `tab ${name}`,
       )
     expect(lines(wrapper).map(([key]) => key)).toEqual(['MAIN'])
-    const mode = '[role="radiogroup"][aria-label="Question view"]'
-    expect(wrapper.get(mode).get('[aria-checked="true"]').text()).toBe('List')
+    expect(wrapper.get(view).get('[aria-checked="true"]').text()).toBe('List')
     await tab('Choice').trigger('click')
     expect(lines(wrapper)).toEqual([])
-    expect(wrapper.find(mode).exists()).toBe(false)
+    expect(wrapper.find(view).exists()).toBe(false)
     await tab('Triage').trigger('click')
     expect(lines(wrapper).map(([key]) => key)).toEqual(['MAIN'])
-    expect(wrapper.find(mode).exists()).toBe(false)
+    expect(wrapper.find(view).exists()).toBe(false)
+    await tab('All').trigger('click')
+    await buttonNamed(wrapper, 'One at a time').trigger('click')
+    expect(wrapper.findComponent(SequenceDecision).exists()).toBe(true)
+    await tab('Triage').trigger('click')
+    expect(wrapper.findComponent(SequenceDecision).exists()).toBe(false)
+    expect(wrapper.find('[data-findings]').exists()).toBe(true)
   })
 
   it('restores the kind, question and draft after opening findings and returning', async () => {
@@ -155,11 +169,7 @@ describe('the line «time to triage»', () => {
       triage_due: [MAIN],
     })
     await flushPromises()
-    const control = (label: string) =>
-      present(
-        wrapper.findAll('button').find((button) => button.text() === label),
-        label,
-      )
+    const control = (label: string) => buttonNamed(wrapper, label)
     const triageTab = () =>
       present(
         wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'Triage 2'),
@@ -168,10 +178,8 @@ describe('the line «time to triage»', () => {
     expect(wrapper.text()).not.toContain('Waiting for an answer: 3')
     await triageTab().trigger('click')
     await control('One at a time').trigger('click')
-    expect(
-      wrapper.get('[role="radiogroup"][aria-label="Question view"] [aria-checked="true"]').text(),
-    ).toBe('One at a time')
-    const navigation = () => wrapper.get('[role="group"][aria-label="One question at a time"]')
+    expect(wrapper.get(view).get('[aria-checked="true"]').text()).toBe('One at a time')
+    const navigation = () => wrapper.get(steps)
     const activeId = () => wrapper.get('[data-visible-request]').attributes('data-visible-request')
     const firstId = activeId()
     expect(navigation().get('[role="status"]').text()).toBe('Question 1 of 2')
@@ -189,6 +197,15 @@ describe('the line «time to triage»', () => {
     const day = '2099-01-21'
     await wrapper.get('input[type="date"]').setValue(day)
 
+    await control('Choice 1').trigger('click')
+    expect(wrapper.find(view).exists()).toBe(false)
+    expect(wrapper.find(steps).exists()).toBe(false)
+    expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('Question 1 of 1')
+    await triageTab().trigger('click')
+    expect(activeId()).toBe(chosenId)
+    expect(finding().element.checked).toBe(false)
+
     await control('Spaces with findings to review (1)').trigger('click')
     await control('Show findings').trigger('click')
     expect(wrapper.emitted('open')).toHaveLength(1)
@@ -204,6 +221,38 @@ describe('the line «time to triage»', () => {
     await flushPromises()
     expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(day)
     expect(answerInputRequest).not.toHaveBeenCalled()
+  })
+
+  it('keeps the result and the last waiting question accessible when a sequence shrinks', async () => {
+    const [first, last] = twoQuestions()
+    const wrapper = hub(requestList([first, last]))
+    await flushPromises()
+    const press = (label: string) => buttonNamed(wrapper, label).trigger('click')
+    await press('One at a time')
+    expect(wrapper.get(steps).text()).toContain('Question 1 of 2')
+    await answer(wrapper, 'Yes')
+    vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(first))
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([last]))
+    await press('Send')
+    await flushPromises()
+    expect(wrapper.find(view).exists()).toBe(false)
+    expect(wrapper.find(steps).exists()).toBe(false)
+    expect(wrapper.get('.request-state').text()).toMatch(/^You answered/u)
+    expect(wrapper.get('[data-request-waiting]').text()).toContain('Older question')
+    await answer(wrapper, 'Yes')
+    await press('Remove from list')
+    expect(wrapper.findAll('.request-card')).toHaveLength(1)
+    expect(wrapper.get('[data-request-waiting]').text()).toContain('Older question')
+    expect(checkedLabels(wrapper)).toEqual(['Yes'])
+    expect(answerInputRequest).toHaveBeenCalledTimes(1)
+    vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(last))
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([]))
+    await press('Send')
+    await flushPromises()
+    expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(0)
+    expect(wrapper.get('.request-state').text()).toMatch(/^You answered/u)
+    await press('Remove from list')
+    expect(wrapper.findAll('.request-card')).toHaveLength(0)
   })
 
   it('takes no answer, and focus does not go to it after the last question is answered', async () => {

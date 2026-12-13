@@ -162,7 +162,7 @@ watch(
     >
       <template #mode="{ multiple }">
         <SegmentedControl
-          v-if="multiple || sequence"
+          v-if="multiple"
           size="compact"
           :label="t('requests.kinds.view')"
           :model-value="view"
