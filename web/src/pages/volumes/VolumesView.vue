@@ -46,6 +46,7 @@ import { readView, writeView } from '@/pages/volumes/utils/volumesView.ts'
 import type { VolumesView } from '@/pages/volumes/utils/volumesView.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
+import PeriodRefresh from '@/widgets/period-bar/components/PeriodRefresh.vue'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -57,9 +58,6 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
-import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -137,6 +135,7 @@ const ORDER = ['words', 'gaps', 'span'] as const
 const read = useVolumesRead({
   view: () => ({ ...view.value, scope: props.scope }),
   query: () => {
+    now.value = new Date()
     const days = periodDays(view.value, now.value)
     if (!days) return null
     return {
@@ -232,12 +231,7 @@ function open(target: VolumesTarget) {
   }
 }
 
-/** Read the view again as of now. */
-function refresh() {
-  now.value = new Date()
-  return read.refresh()
-}
-defineExpose({ refresh })
+defineExpose({ refresh: read.refresh })
 </script>
 
 <template>
@@ -277,20 +271,12 @@ defineExpose({ refresh })
         />
       </div>
       <template #end>
-        <VButton
-          v-tooltip.name="t('volumes.refresh')"
+        <PeriodRefresh
           class="volumes-refresh"
-          size="compact"
-          :aria-label="t('volumes.refresh')"
-          :disabled="read.reading.value"
-          icon
-          @click="refresh"
-        >
-          <VIcon
-            name="refresh"
-            :size="16"
-          />
-        </VButton>
+          :label="t('volumes.refresh')"
+          :reading="read.reading.value"
+          @click="read.refresh"
+        />
       </template>
     </PeriodBar>
     <div
@@ -302,7 +288,7 @@ defineExpose({ refresh })
       <PlatformStatePanel
         :state="read.state.value"
         :empty-description="t('volumes.emptyDescription')"
-        @retry="refresh"
+        @retry="read.refresh"
       >
         <template #default="{ payload }">
           <div class="volumes-shown">
@@ -370,7 +356,7 @@ defineExpose({ refresh })
         :project="project"
         :space="space"
         hide-heading
-        @attached="refresh"
+        @attached="read.restart"
         @unread="hearUnread"
       />
     </DialogFrame>

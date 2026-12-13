@@ -23,6 +23,7 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
+import { checkReportRefresh } from './reportRefresh.ts'
 
 /** A Wednesday afternoon in the browser's own time, the moment every read is asked at. */
 const NOW = new Date(2030, 2, 6, 15, 0, 0)
@@ -267,6 +268,15 @@ describe('the Agent decisions page', () => {
     expect(rows(page)).toHaveLength(200)
     expect(page.get('.decisions-table-count').text()).toContain('The newest 200 of 240 are shown.')
     expect(page.text()).toContain('Could not refresh.')
+  })
+
+  it('joins a pending Decisions refresh and allows retry after failure', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const page = mountPage(decisionsDouble(decisionsBack(3, NEWEST)))
+    await flushPromises()
+    await checkReportRefresh(page, page.getComponent(DecisionsView).vm.refresh, () => {
+      expect(rows(page)).toHaveLength(3)
+    })
   })
 
   it('reports a failed refresh to the shell while keeping the complete last answer', async () => {

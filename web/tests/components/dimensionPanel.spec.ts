@@ -212,6 +212,29 @@ describe('the split of a section', () => {
     expect(pairs()).toEqual(shown)
   })
 
+  it.each([
+    ['en', 'The details could not be loaded.', 'Retry'],
+    ['ru', 'Не удалось загрузить подробности.', 'Повторить'],
+  ] as const)(
+    'recovers all values from a direct address after the base read fails (%s)',
+    async (locale, failed, retry) => {
+      let unavailable = true
+      stubAnalyticsReads((query) => (unavailable ? { status: 503 } : serveUsage(WORLD, query)))
+      const detail = JSON.stringify({ by: 'model', all: true })
+      const page = await mountAnalytics({ routeState: { by: 'model', detail } }, locale)
+      const panel = page.getComponent(ValueTable)
+      const status = panel.get('[data-detail="all"] [role="status"]')
+      expect(status.text()).toContain(failed)
+      expect(status.get('button').text()).toBe(retry)
+
+      unavailable = false
+      await status.get('button').trigger('click')
+      await flushPromises()
+      expect(panel.text()).not.toContain(failed)
+      expect(panel.get('[data-detail="all"] table').text()).toContain('model-a')
+    },
+  )
+
   it('keeps its pairs in the side panel of all its values when a refresh cannot read them again, and the panel says so beside its field', async () => {
     let failing = false
     stubAnalyticsReads((query) =>
