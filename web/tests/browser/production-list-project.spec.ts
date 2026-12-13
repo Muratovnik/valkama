@@ -13,7 +13,7 @@ import { installBackend } from './backend.ts'
 import { boardRoute, shot } from './boardPage.ts'
 import { brief, identity, longRead, stateOf, stillFrames } from './longSpace.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { planningSpace, projectId } from './planningFixtures.ts'
+import { now, planningSpace, projectId } from './planningFixtures.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
 
@@ -40,6 +40,8 @@ const items = [
 ]
 
 async function open(page: Page, width: number, locale = 'en') {
+  // A previous year adds the year to the date and changes the space the table needs.
+  await page.clock.setFixedTime(new Date(now))
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.setViewportSize({ width, height: 800 })
   await installBackend(page)
@@ -62,7 +64,7 @@ async function open(page: Page, width: number, locale = 'en') {
   await stillFrames(page)
 }
 
-const list = (page: Page) => page.locator('.work-item-list')
+const list = (page: Page) => page.locator('[data-fit]').filter({ has: page.getByRole('table') })
 const rowOf = (page: Page, reference: string) =>
   list(page)
     .locator('tbody tr.list-row:not(.list-row-held)')
@@ -113,59 +115,101 @@ for (const [width, fit] of [
   })
 }
 
-// In both languages: beside «Conditions» the title of a list 1240px wide kept 34.2 characters
-// in English and 32.8 in Russian, when fixed widths chose the fit.
-for (const [locale, goal, project] of [
-  ['en', 'Goal and stage', 'Project'],
-  ['ru', 'Цель и этап', 'Проект'],
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+
+async function sizeList(page: Page, width: number) {
+  await list(page).evaluate(async (element, inline) => {
+    element.style.inlineSize = `${inline}px`
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  }, width)
+  const title = list(page)
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'MAIN-2', exact: true }) })
+    .getByRole('cell')
+    .nth(1)
+  const { characters, least } = await title.evaluate((cell) => {
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;visibility:hidden;inline-size:36ch'
+    cell.append(probe)
+    const minimum = probe.getBoundingClientRect().width
+    probe.remove()
+    return { characters: (cell.getBoundingClientRect().width * 36) / minimum, least: minimum }
+  })
+  const heads = await list(page)
+    .getByRole('columnheader')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, width, height } = node.getBoundingClientRect()
+        return { x, width, height }
+      }),
+    )
+  const space = await list(page).evaluate((element) => ({
+    room: element.clientWidth,
+    overflow: element.scrollWidth - element.clientWidth,
+    fit: (element as HTMLElement).dataset.fit,
+  }))
+  const seen = { ...space, width, heads, characters, least }
+  const said = JSON.stringify(seen)
+  expect(heads, said).toHaveLength(space.fit === 'full' ? 9 : 7)
+  expect(Math.max(...heads.map((head) => head.height)), said).toBeLessThanOrEqual(41)
+  expect(characters, said).toBeGreaterThanOrEqual(36)
+  expect(space.overflow, said).toBeLessThanOrEqual(0)
+  return seen
+}
+
+const expectedFit = (room: number, need: number) => (room >= Math.round(need) ? 'full' : 'wide')
+
+for (const [locale, goal, project, filterName] of [
+  ['en', 'Goal and stage', 'Project', 'Filter work'],
+  ['ru', 'Цель и этап', 'Проект', 'Фильтр работы'],
 ] as const)
   test(`down to what its table needs «Project» stands beside «Goal and stage», and the title keeps 36 characters in ${locale}`, async ({
     page,
   }, info) => {
     await open(page, 1600, locale)
-    // Both at their widest: the names run past the column's measure.
-    const sized = async (width: number) => {
-      await list(page).evaluate((element, inline) => {
-        element.style.inlineSize = `${inline}px`
-      }, width)
-      return list(page).evaluate((element) => {
-        const title = element.querySelector<HTMLElement>(
-          'tbody tr.list-row:not(.list-row-held) .list-title',
-        )
-        const probe = document.createElement('span')
-        probe.style.cssText = 'position:absolute;visibility:hidden;inline-size:1ch'
-        title?.append(probe)
-        const characters =
-          (title?.getBoundingClientRect().width ?? 0) / probe.getBoundingClientRect().width
-        probe.remove()
-        return { characters, overflow: element.scrollWidth - element.clientWidth }
-      })
-    }
-    const room = await sized(1270)
-    await expect(list(page)).toHaveAttribute('data-fit', 'full')
-    const heads = list(page).locator('thead th .list-sort:not(.folded)')
+    const gutter = await list(page).evaluate(
+      (node) => (node as HTMLElement).offsetWidth - node.clientWidth,
+    )
+    // The table gets 1270px of usable space. A stable scrollbar gutter is outside that budget.
+    const full = await sizeList(page, 1270 + gutter)
+    expect(full.room).toBe(1270)
+    expect(full.fit, JSON.stringify(full)).toBe('full')
+    const heads = list(page).getByRole('columnheader')
     await expect(heads.nth(2)).toHaveText(goal)
     await expect(heads.nth(3)).toHaveText(project)
-    expect(room.characters).toBeGreaterThanOrEqual(36)
-    expect(room.overflow, 'nothing is pushed past the right edge').toBeLessThanOrEqual(0)
     await page.screenshot(shot(info, `list-project-1270-of-list-${locale}.png`))
-    // What the table needs: the other columns as drawn and the title's 36 characters. A
-    // little narrower, the two fold together and the rest of the columns stand; as wide
-    // again, they stand again.
-    const need = await list(page).evaluate((element) => {
-      const others = [...element.querySelectorAll('thead th:not(.list-head-title)')]
-      const title = element.querySelector<HTMLElement>('tbody tr.list-row .list-title')
-      const probe = document.createElement('span')
-      probe.style.cssText = 'position:absolute;visibility:hidden;inline-size:36ch'
-      title?.append(probe)
-      const least = probe.getBoundingClientRect().width
-      probe.remove()
-      const bars = (element as HTMLElement).offsetWidth - element.clientWidth
-      return others.reduce((sum, th) => sum + th.getBoundingClientRect().width, least + bars)
+
+    const filter = page.getByRole('combobox', { name: filterName })
+    await filter.fill('MAIN-2')
+    await expect(list(page).getByRole('row')).toHaveCount(2)
+    const filtered = await sizeList(page, full.width)
+    expect(filtered.heads).toEqual(full.heads)
+    await filter.clear()
+    await expect(list(page).getByRole('row')).toHaveCount(items.length + 1)
+    const reset = await sizeList(page, full.width)
+    expect(reset.heads).toEqual(full.heads)
+
+    const need = full.heads.reduce(
+      (sum, head, index) => sum + (index === 1 ? full.least : head.width),
+      0,
+    )
+    const outer = await sizeList(page, 1270)
+    expect(outer.fit, JSON.stringify({ outer, need })).toBe(expectedFit(outer.room, need))
+    // Approach the last pixel from both sides. A one-pixel tolerance on the way down
+    // used to leave a horizontal scrollbar at the same width that folded on the way up.
+    const boundary = Math.round(need) + gutter
+    const shrinking = await sizeList(page, boundary)
+    expect(shrinking.fit).toBe('full')
+    const below = await sizeList(page, boundary - 1)
+    expect(below.fit).toBe('wide')
+    await expect(heads.nth(1).getByRole('button')).toHaveText([/\S/u, goal, project])
+    await sizeList(page, boundary - 2)
+    const growing = await sizeList(page, boundary - 1)
+    expect(growing).toEqual(below)
+    const above = await sizeList(page, boundary)
+    expect(above).toEqual(shrinking)
+    await info.attach('list fit', {
+      body: JSON.stringify({ gutter, need, full, filtered, reset, outer, below, above }),
+      contentType: 'application/json',
     })
-    await sized(need - 6)
-    await expect(list(page)).toHaveAttribute('data-fit', 'wide')
-    await expect(list(page).locator('thead th .list-sort.folded')).toHaveText([goal, project])
-    await sized(need + 6)
-    await expect(list(page)).toHaveAttribute('data-fit', 'full')
   })

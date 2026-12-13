@@ -30,9 +30,6 @@ import { useResizeObserver } from '@vueuse/core'
 import { fitOf, levelFor } from '@/widgets/work-item-views/utils/listColumns.ts'
 import type { Level } from '@/widgets/work-item-views/utils/listColumns.ts'
 
-/** A table this much wider than its list is a rounding of the columns, not a fit that fails. */
-const ROUNDING = 1
-
 /**
  * `filtered` marks the first narrowing, while the full table is still on screen.
  * `rows` and `order` are what the table is drawn from: the rows, which a change of the
@@ -68,8 +65,10 @@ export function useListFit(
     const table = list?.querySelector('table')
     if (!list || !table || !measured.value) return
     const room = list.clientWidth
-    const drawn = table.getBoundingClientRect().width
-    if (drawn > room + ROUNDING) needs.set(level.value, { drawing, need: drawn })
+    // Compare and remember the same whole pixels as clientWidth. Allowing an extra
+    // pixel only while shrinking gave the same width two fits and a horizontal scrollbar.
+    const drawn = Math.round(table.getBoundingClientRect().width)
+    if (drawn > room) needs.set(level.value, { drawing, need: drawn })
     else needs.delete(level.value)
     const known = new Map<Level, number>()
     for (const [each, { drawing: at, need }] of needs) if (at === drawing) known.set(each, need)
