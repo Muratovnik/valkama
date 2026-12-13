@@ -300,6 +300,7 @@ export function chartsSurface() {
         h(SmallMultiples, {
           label: 'Time per day of each project',
           multiples,
+          periods: week,
           words: multiplesWords,
           formatValue: minutes,
         }),
