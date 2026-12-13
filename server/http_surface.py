@@ -13,6 +13,7 @@ import json
 import os
 import queue
 import re
+import select
 import socket
 import sqlite3
 import sys
@@ -327,6 +328,10 @@ class _Notify(NamedTuple):
     after_answer: bool = False
 
 
+class _ReadAbandonedError(Exception):
+    """A caller that opted out of an answer after closing has left the read."""
+
+
 class _Call(NamedTuple):
     """One request, as the boundary table sees it."""
 
@@ -335,6 +340,7 @@ class _Call(NamedTuple):
     query: str
     parameters: Mapping[str, list[str]]
     payload: dict
+    checkpoint: Callable[[], None] | None = None
 
     def store(self) -> sqlite3.Connection:
         """This request's connection, for a boundary whose policy declares one."""
@@ -571,7 +577,9 @@ def _execution_read(call: _Call) -> _Answer | None:
 
 
 def _analytics_read(call: _Call) -> _Answer | None:
-    return analytics_api.handle_get(call.store(), call.path, call.parameters)
+    return analytics_api.handle_get(
+        call.store(), call.path, call.parameters, checkpoint=call.checkpoint
+    )
 
 
 def _analytics_write(call: _Call) -> _Answer | None:
@@ -1127,6 +1135,20 @@ class Handler(BaseHTTPRequestHandler):
     def _send_generic_failure(self, status: int = 400) -> None:
         self._answer(_generic_failure(status))
 
+    def _check_reader(self) -> None:
+        """Only for opted-in reads. Leave any bytes of the next request untouched."""
+
+        try:
+            ready, _, _ = select.select([self.connection], [], [], 0)
+            if not ready or self.connection.recv(1, socket.MSG_PEEK):
+                return
+        except ConnectionError as error:
+            raise _ReadAbandonedError from error
+        except OSError, ValueError:
+            # A socket that cannot be polled may still have a waiting reader.
+            return
+        raise _ReadAbandonedError
+
     def _dispatch(
         self,
         boundary: _Boundary,
@@ -1149,8 +1171,17 @@ class Handler(BaseHTTPRequestHandler):
             if conn is None:
                 return
         try:
+            # A half-close alone says nothing about whether the client still wants a reply.
+            cancellable = path == analytics_api.USAGE_PATH and self.headers.get_all(
+                "X-Valkama-Cancel-On-Close"
+            ) == ["1"]
             call = _Call(
-                conn, path, query, parameters or {}, payload if payload is not None else {}
+                conn,
+                path,
+                query,
+                parameters or {},
+                payload if payload is not None else {},
+                self._check_reader if cancellable else None,
             )
             try:
                 answer = boundary.handler(call)
@@ -1170,6 +1201,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._answer(answer)
                 if publishes and after_answer:
                     watchers.WATCHERS.publish("changed")
+            except _ReadAbandonedError:
+                self.close_connection = True
             except Exception as error:  # the boundary's own normalized contract
                 if boundary.commit in _ROLLED_BACK_AT_SURFACE and conn is not None:
                     conn.rollback()

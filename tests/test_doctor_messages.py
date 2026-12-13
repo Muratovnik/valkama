@@ -28,6 +28,7 @@ EMITTERS = {"_check", "_fact"}
 I18N = ROOT / "web" / "src" / "shared" / "i18n"
 LOCALES = ("en", "ru")
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
+CHARACTER_ESCAPE = re.compile(r"u\{[0-9a-f]+\}|u[0-9a-f]{4}|x[0-9a-f]{2}", re.IGNORECASE)
 SPREADS = "..."
 
 
@@ -266,6 +267,18 @@ class _Reader:
         while self.text[self.at] != quote:
             if self.text[self.at] == "\\":
                 self.at += 1
+                # The braces in a Unicode escape enclose a code point. A real
+                # placeholder may itself have been written with escaped braces.
+                if self.text[self.at] in "ux":
+                    match = CHARACTER_ESCAPE.match(self.text, self.at)
+                    if not match:
+                        raise UnresolvedError(f"invalid character escape at {self.at}")
+                    value = int(match[0][1:].strip("{}"), 16)
+                    if value > 0x10FFFF:
+                        raise UnresolvedError(f"invalid code point at {self.at}")
+                    out.append(chr(value))
+                    self.at = match.end()
+                    continue
             out.append(self.text[self.at])
             self.at += 1
         self.at += 1
@@ -344,6 +357,22 @@ def catalog(locale: str) -> dict[str, dict]:
     finding = re.compile(r"\n    finding: ").search(source, health.end())
     assert finding is not None, f"{locale}.ts has health.finding"
     return _flatten(_Reader(source, finding.end()).object(), _imports(source))
+
+
+class CatalogReaderTests(unittest.TestCase):
+    def test_placeholders_are_in_the_displayed_string(self) -> None:
+        source = r"{title: 'Runs\u{A0}—\u00a0\x7bcount\u007d {A0}'}"
+        title = _Reader(source, 0).object()["title"]
+        self.assertEqual("Runs\u00a0—\u00a0{count} {A0}", title)
+        self.assertEqual(["count", "A0"], PLACEHOLDER.findall(title))
+
+    def test_a_quoted_backslash_does_not_start_a_character_escape(self) -> None:
+        self.assertEqual(r"\u{A0}", _Reader(r"{text: '\\u{A0}'}", 0).object()["text"])
+
+    def test_a_malformed_character_escape_is_refused(self) -> None:
+        for value in (r"\u{count}", r"\u{110000}", r"\x0"):
+            with self.subTest(value=value), self.assertRaises(UnresolvedError):
+                _Reader("{text: '" + value + "'}", 0).object()
 
 
 class DoctorMessageTests(unittest.TestCase):

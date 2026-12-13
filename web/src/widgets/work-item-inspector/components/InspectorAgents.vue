@@ -32,7 +32,7 @@ import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgres
 import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
 import AgentsUsageSummary from '@/widgets/work-item-inspector/components/AgentsUsageSummary.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
-import { agentFacts, agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
+import { agentFacts } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import type { TimeWords } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import { agentRowGroups } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
@@ -130,23 +130,27 @@ const groups = computed(() =>
     ...group,
     ambiguity: groupAmbiguity(group.agents),
     spends: group.rows.some((row) => row.spent),
-    rows: group.rows.map(({ agent, key, spent: run }) => ({
-      key,
-      agent,
-      /** The run's short id, where the record names no agent to call it by. */
-      runId: agentIdStart(run?.agent_id ?? ''),
-      childId: agent?.agent_id || run?.agent_id,
-      figures: run ? figures({ ...run }, estimated.value) : [],
-      ...(agent
-        ? {
-            ambiguous: isAmbiguous(agent),
-            facts: agentFacts(agent, now.value, words.value),
-            link: linkWords(agent),
-            /** The exact count of an ambiguous row, which the group's line does not repeat. */
-            hint: isAmbiguous(agent) ? linkWords(agent) : undefined,
-          }
-        : { ambiguous: false, facts: null, link: '', hint: undefined }),
-    })),
+    rows: group.rows.map(({ agent, key, spent: run, childId, shortId }) => {
+      const name = agent?.label === agent?.agent_type ? '' : agent?.label
+      const type = agent?.agent_type ? t('workItem.agents.type', { type: agent.agent_type }) : ''
+      const ambiguous = Boolean(agent && isAmbiguous(agent))
+      const link = agent ? linkWords(agent) : ''
+      const hiddenId = name || type || shortId === childId ? '' : childId
+      return {
+        key,
+        agent,
+        shortId,
+        name,
+        type,
+        ambiguous,
+        link,
+        readLabel: [name || type, shortId, group.shortSession].filter(Boolean).join(', '),
+        childId,
+        hint: [hiddenId, ambiguous ? link : ''].filter(Boolean).join('\n') || undefined,
+        figures: run ? figures({ ...run }, estimated.value) : [],
+        facts: agent ? agentFacts(agent, now.value, words.value) : null,
+      }
+    }),
   })),
 )
 
@@ -160,8 +164,6 @@ type Group = (typeof groups.value)[number]
 const sessionOf = (group: Group) => sessions.answers.value.get(group.usageSession) ?? null
 const sessionWaits = (group: Group) => sessions.waiting.value.has(group.usageSession)
 const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSession)
-/** Reserve the labels while the totals are on their way. */
-const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessionOf(group) !== null
 </script>
 
 <template>
@@ -200,19 +202,21 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
           activity
         />
       </div>
-      <div
-        v-if="hasUsage(group)"
-        class="agent-columns"
-      >
-        <span>{{ t('workItem.usage.measuredTime') }}</span>
-        <span>{{ t('workItem.usage.tokensLabel') }}</span>
-        <span>{{ t('workItem.usage.cost') }}</span>
-      </div>
       <AgentSessionUsage
+        v-slot="{ hasRows }"
         :session="sessionOf(group)"
         :waiting="sessionWaits(group)"
         :failed="sessionFailed(group)"
-      />
+      >
+        <div
+          v-if="hasRows || group.spends"
+          class="agent-columns"
+        >
+          <span>{{ t('workItem.usage.measuredTime') }}</span>
+          <span>{{ t('workItem.usage.tokensLabel') }}</span>
+          <span>{{ t('workItem.usage.cost') }}</span>
+        </div>
+      </AgentSessionUsage>
       <p
         v-if="group.ambiguity"
         class="agent-group-link"
@@ -230,7 +234,10 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
             hint,
             key,
             link,
-            runId,
+            name,
+            readLabel,
+            shortId,
+            type,
           } in group.rows"
           :key="key"
           class="agent"
@@ -239,29 +246,29 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
           <!-- The name carries the hint, not the row: the row holds links of its own. -->
           <div class="agent-name">
             <RichText
-              v-if="agent?.label"
+              v-if="name"
               v-tooltip.detail="hint"
-              :source="agent.label"
+              :source="name"
               inline
             />
             <span
               v-else-if="agent"
               v-tooltip.detail="hint"
-              :class="{ 'agent-id': !agent.agent_type }"
-              >{{ agent.agent_type || facts?.shortId }}</span
+              :class="{ 'agent-id': !type }"
+              >{{ type || shortId }}</span
             >
             <span
               v-else
               v-tooltip.detail="hint"
-              :class="{ 'agent-id': runId }"
-              >{{ runId || t('workItem.usage.ownRun') }}</span
+              :class="{ 'agent-id': shortId }"
+              >{{ shortId || t('workItem.usage.ownRun') }}</span
             >
             <TranscriptAction
               v-if="childId"
               :session="agent?.session_id || group.usageSession"
               :client="agent?.executor?.family"
               :agent="childId"
-              :label="agent?.label || agent?.agent_type || childId"
+              :label="readLabel"
             />
           </div>
           <UsageFacts
@@ -334,17 +341,17 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
             </p>
             <p class="agent-source">
               <span
-                v-if="agent.label && agent.agent_type"
+                v-if="name && type"
                 class="agent-fact"
-                >{{ agent.agent_type }}</span
+                >{{ type }}</span
               >
               <span
-                v-if="agent.label || agent.agent_type"
+                v-if="name || type"
                 class="agent-fact"
                 ><span
                   v-tooltip.detail="agent.agent_id"
                   class="agent-id"
-                  >{{ facts.shortId }}</span
+                  >{{ shortId }}</span
                 ></span
               >
               <span
@@ -543,6 +550,7 @@ const hasUsage = (group: Group) => group.spends || sessionWaits(group) || sessio
 
 .agent-id {
   font-family: var(--font-family-mono);
+  overflow-wrap: anywhere;
 }
 
 /* Set solid among the facts, so their line's own leading decides its height. At 13px the

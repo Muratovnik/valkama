@@ -67,10 +67,40 @@ const answer = {
   },
 }
 
+const projects = (first: number, count: number) =>
+  Array.from({ length: count }, (_, index) => ({ id: `project-${first + index}`, name: null }))
+
 describe('a breakdown by project', () => {
   it('is read with the combinations of the group of several', () => {
     const usage = validateUsageAnswer(answer)
     expect(usage.rows[0]?.group.project?.combinations).toEqual(PROJECTS[0]?.combinations)
+  })
+
+  it('accepts a goal combining 11 and 10 disjoint projects in either period', () => {
+    const combined = [...projects(1, 11), ...projects(12, 10)]
+    const project = { ...NOTHING, combinations: [combined] }
+    const group = { model: { id: 'm', unknown: false }, project }
+    const rows = [{ group, ...measures(400) }]
+    const { total, period } = answer.usage
+    const comparison = {
+      period: { from: '2030-03-03T00:00:00+00:00', to: period.from },
+      total,
+      rows,
+      unplaced: null,
+    }
+    const usage = validateUsageAnswer({
+      ...answer,
+      usage: {
+        ...answer.usage,
+        group_by: ['model', 'project'],
+        rows,
+        series: [{ start: period.from, end: period.to, ...measures(400), groups: rows }],
+        comparison,
+      },
+    })
+    for (const row of [usage.rows[0], usage.series[0]?.groups[0], usage.comparison?.rows[0]]) {
+      expect(row?.group.project?.combinations).toEqual([combined])
+    }
   })
 
   it('keeps several projects, no project and unknown work apart', () => {

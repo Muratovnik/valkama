@@ -22,7 +22,7 @@ test.use({ timezoneId: 'UTC' })
 
 const scopeWords = {
   en: {
-    title: 'Timeline',
+    title: 'Goal timeline',
     select: 'Choose a session, card, or goal',
     invalid: 'Enter the IDs or references for this scope',
     group: 'Group by',
@@ -32,6 +32,7 @@ const scopeWords = {
     empty: 'No runs in this scope',
     unmeasured: 'No runs in this scope have been measured',
     failed: 'Could not load waits',
+    unavailable: 'The timeline could not load',
     request: 'This timeline request was rejected. Check the period and the selected scope.',
     scope: 'This scope could not be opened. Check the ID or reference, or choose another scope.',
     retry: 'Try again',
@@ -40,7 +41,7 @@ const scopeWords = {
     states: ['Accepted', 'Ready', 'Done', 'Cancelled'],
   },
   ru: {
-    title: 'Шкала',
+    title: 'Шкала цели',
     select: 'Выберите сессию, карточку или цель',
     invalid: 'Укажите идентификаторы или номера для выбранного охвата',
     group: 'Группировать по',
@@ -50,6 +51,7 @@ const scopeWords = {
     empty: 'В выбранном охвате нет прогонов',
     unmeasured: 'В выбранном охвате нет измеренных прогонов',
     failed: 'Не удалось загрузить ожидания',
+    unavailable: 'Шкала не загрузилась',
     request: 'Запрос шкалы отклонён. Проверьте период и выбранный охват.',
     scope:
       'Не удалось открыть выбранный охват. Проверьте идентификатор или номер либо выберите другой охват.',
@@ -70,7 +72,7 @@ for (const locale of ['en', 'ru'] as const) {
       await serve(page, WORLD)
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       await page.setViewportSize({ width, height: 900 })
-      await serveGoalTimeline(page)
+      const { failNext, reads } = await serveGoalTimeline(page)
       await page.route('**/api/modules/planning/work-item?*', (route) =>
         route.fulfill({ json: itemAnswer(spaceScope, workItemRef, READ_DOWN_GOAL) }),
       )
@@ -115,10 +117,18 @@ for (const locale of ['en', 'ru'] as const) {
       await show.click()
       await expect(page.getByText(words.scope, { exact: true })).toBeVisible()
       await expect(retry).toHaveCount(0)
+      const before = reads.length
+      failNext()
       await reference.fill(workItemRef.reference)
       await show.click()
+      await expect(page.getByText(words.unavailable, { exact: true })).toBeVisible()
+      expect(reads).toHaveLength(before + 1)
+      await retry.click()
       for (const name of words.states)
         await expect(page.getByRole('img', { name: new RegExp(name, 'u') })).toBeVisible()
+      expect(reads).toHaveLength(before + 2)
+      expect(reads[before + 1]).toBe(reads[before])
+      await expect(retry).toHaveCount(0)
     })
 
     test(`in ${locale} at ${width}px an empty breakdown preserves totals and distinguishes missing measurements`, async ({
@@ -212,6 +222,19 @@ for (const width of [1280, 390]) {
       release()
     }
     const shell = table.getByRole('row').filter({ hasText: 'shell' })
+    const background = table.getByRole('row').filter({ hasText: 'download' })
+    await expect(background.getByRole('cell')).toHaveText([
+      '0 s',
+      '4 s',
+      '6 s',
+      '1',
+      '0 s',
+      '0 s',
+      '0 s · Nov 11, 2026, 12:30 PM',
+    ])
+    await expect(page.locator('[data-part="waits-coverage"]')).toHaveText(
+      'Measured runs in scope: 1 of 2, before filtering time and calls.',
+    )
     await expect(shell.getByRole('cell')).toHaveText([
       '10 s',
       '3 s',
@@ -247,6 +270,11 @@ for (const width of [1280, 390]) {
       name: /read,.*Held 7\s+s, Background time 3\s+s, Ran 15\s+s$/u,
     })
     await expect(selectedCall).toHaveAttribute('data-selected', '')
+    const concurrentCall = page.getByRole('img', {
+      name: /lookup,.*Held 7\s+s, Background time 3\s+s, Ran 15\s+s$/u,
+    })
+    await expect(concurrentCall).toBeVisible()
+    await expect(concurrentCall).not.toHaveAttribute('data-selected', '')
     await expect(
       page.getByText('1 call left out of this read. Zoom shows only loaded calls.'),
     ).toBeVisible()
@@ -270,7 +298,7 @@ for (const width of [1280, 390]) {
       .getByRole('radiogroup', { name: 'Period', exact: true })
       .getByRole('radio', { name: 'Now', exact: true })
       .click()
-    await expect(page.getByText('2 runs awaiting processing', { exact: true })).toBeVisible()
+    await expect(page.getByText('3 runs awaiting processing', { exact: true })).toBeVisible()
     await expect(page.locator('[data-part="timeline-moment"]')).toHaveCount(0)
     await expect(page.locator('[data-part="chosen-moment"]')).toHaveCount(0)
     await expect(page.getByText('No work in this scope')).toHaveCount(0)

@@ -7,7 +7,7 @@ import type {
   TranscriptEntry,
   TranscriptTarget,
 } from '@/shared/api/sessionTranscriptApi.ts'
-import { sessionStart } from '@/shared/lib/actor.ts'
+import { distinctIdLabels, sessionStart } from '@/shared/lib/actor.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
@@ -34,15 +34,10 @@ const rows = computed(() => {
       ended_at: null,
     })
   }
-  const starts = new Map<string, number>()
-  for (const id of found.keys()) {
-    const prefix = sessionStart(id)
-    starts.set(prefix, (starts.get(prefix) ?? 0) + 1)
-  }
+  const label = distinctIdLabels(found.keys(), sessionStart)
   return [...found.values()].map((row) => {
     const id = row.target.agent_id
-    const prefix = sessionStart(id)
-    const visibleId = starts.get(prefix) === 1 ? prefix : id
+    const visibleId = label(id)
     return { ...row, visibleId, hiddenId: visibleId === id ? undefined : id }
   })
 })

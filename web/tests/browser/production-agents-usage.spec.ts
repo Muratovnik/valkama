@@ -250,17 +250,22 @@ test('a session nothing was read for has no totals and no zeros', async ({ page 
   await page.goto(CARD)
   const section = await openAgents(page)
   await expect(section.locator('.agent')).toHaveCount(2)
+  await expect(section.locator('.session-usage')).toHaveCount(0)
   await expect(section.locator('.session-usage-row')).toHaveCount(0)
+  await expect(section.locator('.agent-spent').first()).toBeVisible()
+  await expect(section.locator('.agent-columns')).toHaveCount(1)
   await expect(section).not.toContainText('$0.00')
 })
 
-test('an item nobody’s work reached has the tab it had and no numbers in it', async ({ page }) => {
+test('a session keeps its columns when there are no figures for this item', async ({ page }) => {
   await serve(page, noUsage())
   await page.goto(CARD)
   const section = await openAgents(page)
   await expect(section.locator('.agent')).toHaveCount(1)
   await expect(section.locator('.work-usage')).toHaveCount(0)
   await expect(section.locator('.agent-spent')).toHaveCount(0)
+  await expect(section.locator('.session-usage-row').first()).toBeVisible()
+  await expect(section.locator('.agent-columns')).toHaveCount(1)
 })
 
 test('a failed read says so on the tab and reads again on request', async ({ page }) => {

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 
+import { measurement } from './conversationReading.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
 
 export const toolName = `List files ${'path_'.repeat(36)}`
@@ -86,7 +87,8 @@ export async function transcriptFixture(page: Page, navigation = false, childCou
     const messages = Array.from({ length: 27 }, (_, index) => ({
       id: `message-${index}`,
       kind: 'user',
-      text: index === 0 ? 'Long example. '.repeat(180) : `Fictional message ${index}`,
+      text: index === 0 ? `Long example.\n\n${measurement}` : `Fictional message ${index}`,
+      at: index === 26 ? '2026-07-14T08:30:01Z' : undefined,
     }))
     const mentions = childCount
       ? Array.from({ length: childCount }, (_, index) => ({

@@ -47,15 +47,56 @@ export function sessionStart(session: string): string {
   return session.slice(0, SESSION_PREFIX)
 }
 
+/** Repeated references to one id count once. Preserve ordinary starts and never
+ * let a generated abbreviation impersonate a literal id or another start. */
+export function distinctIdLabels(
+  ids: Iterable<string>,
+  start: (id: string) => string,
+  headLength?: number,
+) {
+  const all = new Set(ids)
+  const starts = new Map<string, number>()
+  for (const id of all) {
+    const prefix = start(id)
+    starts.set(prefix, (starts.get(prefix) ?? 0) + 1)
+  }
+  const labels = new Map<string, string>()
+  const owners = new Map<string, string>()
+  for (const id of all) {
+    const prefix = start(id)
+    if (starts.get(prefix) === 1) {
+      labels.set(id, prefix)
+      continue
+    }
+    labels.set(id, id)
+    if (!headLength || id.length <= headLength + 5) continue
+    const label = `${id.slice(0, headLength)}…${id.slice(-4)}`
+    if (all.has(label) || starts.has(label)) continue
+    const previous = owners.get(label)
+    if (previous !== undefined) {
+      labels.set(previous, previous)
+      continue
+    }
+    owners.set(label, id)
+    labels.set(id, label)
+  }
+  return (id: string) => labels.get(id) ?? id
+}
+
+/** Leave room for the last four characters within a session's usual width. */
+export const sessionLabels = (ids: Iterable<string>) => distinctIdLabels(ids, sessionStart, 8)
+
 /**
  * Who holds a work item or a step, as every surface prints it. The server
  * names a holder whose client proved its session `claude (session 5937…)`,
  * so two sessions of one client read as two holders: the name, then the
  * start of the session id. A holder with no session is its name alone.
  */
-export function holderName(raw: string): string {
+export function holderName(raw: string, sessionLabel?: string): string {
   const { name, session } = splitActor(raw)
-  return session && name !== raw.trim() ? `${name} · ${sessionStart(session)}` : name
+  return session && name !== raw.trim()
+    ? `${name} · ${sessionLabel ?? sessionStart(session)}`
+    : name
 }
 
 /** A session no holder names, as a holder of it would print: its client, if known, and its start. */

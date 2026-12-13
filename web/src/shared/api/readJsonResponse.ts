@@ -3,8 +3,13 @@ import { secureFetch } from '@/shared/api/secureFetch.ts'
 type JsonResponse = { payload: unknown; response: Response }
 const READ_TIMEOUT_MS = 15_000
 
-async function consume(input: string, init?: RequestInit): Promise<JsonResponse> {
+async function consume(
+  input: string,
+  init?: RequestInit,
+  onHeaders?: () => void,
+): Promise<JsonResponse> {
   const response = await secureFetch(input, init)
+  onHeaders?.()
   const payload: unknown = await response.json().catch(() => {
     init?.signal?.throwIfAborted()
     return null
@@ -25,25 +30,37 @@ function connectionLost(error: unknown, signal: AbortSignal): unknown {
   })
 }
 
-/** Bound the whole read, including a response body that stops arriving. */
-export async function readJsonResponse(input: string, init?: RequestInit): Promise<JsonResponse> {
+/** Bound the whole read. A longer wait for the service never extends a stalled body. */
+export async function readJsonResponse(
+  input: string,
+  init?: RequestInit,
+  timeoutMs = READ_TIMEOUT_MS,
+): Promise<JsonResponse> {
   if ((init?.method ?? 'GET').toUpperCase() !== 'GET') return consume(input, init)
   const controller = new AbortController()
   const signal = init?.signal
     ? AbortSignal.any([init.signal, controller.signal])
     : controller.signal
   let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
+  let bodyTimer: ReturnType<typeof setTimeout> | undefined
+  const read = new Promise<JsonResponse>((resolve, reject) => {
+    const expire = () => {
       reject(Object.assign(new Error('Request timed out'), { code: 'request_timeout' }))
       controller.abort()
-    }, READ_TIMEOUT_MS)
+    }
+    timer = setTimeout(expire, timeoutMs)
+    consume(input, { ...init, signal }, () => {
+      if (timeoutMs > READ_TIMEOUT_MS && !signal.aborted) {
+        bodyTimer = setTimeout(expire, READ_TIMEOUT_MS)
+      }
+    }).then(resolve, reject)
   })
   try {
-    return await Promise.race([consume(input, { ...init, signal }), deadline])
+    return await read
   } catch (error) {
     throw connectionLost(error, signal)
   } finally {
     clearTimeout(timer)
+    clearTimeout(bodyTimer)
   }
 }

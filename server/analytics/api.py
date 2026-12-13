@@ -135,7 +135,11 @@ def read_skill_profile(
     return 200, {"interface_version": ANALYTICS_API_INTERFACE, "profile": result}
 
 
-def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+def _usage(
+    conn: sqlite3.Connection,
+    parameters: Mapping[str, list[str]],
+    checkpoint: Callable[[], None] | None,
+) -> dict:
     """What agent work spent in a period: `from`, `to`, `step`, `utc_offset`, `group_by`,
     a filter per dimension, `none`, `compare`, `space`, the one space it is narrowed to,
     named as the other reads that take a space name it, and `listing`, each skill's share of
@@ -155,7 +159,10 @@ def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
         listing=_switch(parameters, "listing"),
         environment_detail=_first(parameters, "environment_detail"),
     )
-    return {"interface_version": ANALYTICS_API_INTERFACE, "usage": usage.read(conn, request)}
+    return {
+        "interface_version": ANALYTICS_API_INTERFACE,
+        "usage": usage.read(conn, request, checkpoint=checkpoint),
+    }
 
 
 def _mcp_activity(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
@@ -421,17 +428,22 @@ _READS: dict[
     QUOTA_PATH: _quota,
     QUOTA_WINDOW_PATH: _quota_window,
     TIMELINE_PATH: _timeline,
-    USAGE_PATH: _usage,
     USES_PATH: _uses,
     WAITS_PATH: _waits,
 }
 
 
 def handle_get(
-    conn: sqlite3.Connection, path: str, parameters: Mapping[str, list[str]]
+    conn: sqlite3.Connection,
+    path: str,
+    parameters: Mapping[str, list[str]],
+    *,
+    checkpoint: Callable[[], None] | None = None,
 ) -> tuple[int, dict] | None:
     """Answer one read, or return None when the path is not ours."""
 
+    if path == USAGE_PATH:
+        return 200, _usage(conn, parameters, checkpoint)
     reader = _READS.get(path)
     if reader is None:
         return None
@@ -439,7 +451,7 @@ def handle_get(
     return answer if isinstance(answer, tuple) else (200, answer)
 
 
-READ_PATHS = tuple(sorted(_READS))
+READ_PATHS = tuple(sorted((*_READS, USAGE_PATH)))
 WRITE_PATHS = (USES_PATH,)
 
 

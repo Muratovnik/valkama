@@ -99,13 +99,14 @@ describe("the executor's sign is its client's, as a tile draws it", () => {
     await flushPromises()
     const button = wrapper.get('button.open-action')
     expect(button.get('.open-action-name').text()).toBe(actor)
-    expect(button.attributes('aria-label')).toContain(name)
+    const identity = `${actor}, ${short}`
+    expect(button.attributes('aria-label')).toContain(identity)
     expect(tooltipOf(button.element)).toMatchObject({
       text: 'Open in VS Code',
       note: 'Claude Code · open',
       words: actor,
     })
-    const transcript = wrapper.get(`button[aria-label="Read transcript for ${name}"]`)
+    const transcript = wrapper.get(`button[aria-label="Read transcript for ${identity}"]`)
     expect(transcript.text()).toBe(short)
     expect(tooltipOf(transcript.element)?.note).toBe(SESSION)
     wrapper.unmount()

@@ -200,8 +200,8 @@ for (const locale of ['en', 'ru'] as const)
       const id = page.locator('.drawer .card-holder-value').getByRole('button', {
         name:
           locale === 'en'
-            ? 'Read transcript for claude · 6f1c2a8e-0000'
-            : 'Читать переписку · claude · 6f1c2a8e-0000',
+            ? 'Read transcript for claude, 6f1c2a8e-0000'
+            : 'Читать переписку, claude, 6f1c2a8e-0000',
       })
       await expect(id).toHaveText('6f1c2a8e-0000')
       const cut = await name.evaluate((node) => node.scrollWidth > node.clientWidth)

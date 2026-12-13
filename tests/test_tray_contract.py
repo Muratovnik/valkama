@@ -240,7 +240,8 @@ def run_tray_functions(body: str, *, app_path: str, launcher_directory: str) -> 
     script = f"""
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
-$ast = [System.Management.Automation.Language.Parser]::ParseFile('{escaped}', [ref]$null, [ref]$null)
+$TrayScriptPath = '{escaped}'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($TrayScriptPath, [ref]$null, [ref]$null)
 foreach ($definition in $ast.FindAll({{ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }}, $false)) {{
     . ([scriptblock]::Create($definition.Extent.Text))
 }}
@@ -285,6 +286,41 @@ class OpenPathTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
+
+    def test_tray_and_children_use_the_same_port_on_click_and_restart(self) -> None:
+        answer = run_tray_functions(
+            """
+$cases = foreach ($raw in '09123','65535','1','0','65536','000001','1e2',' 80','') {
+    $env:VALKAMA_PORT = $raw
+    . $TrayScriptPath -PrintPlan -AppPath $AppPath | Out-Null
+    $Port
+}
+$env:VALKAMA_PORT = '9123'
+. $TrayScriptPath -PrintPlan -Port 9321 -AppPath $AppPath | Out-Null
+function Get-ManagedLauncher { [pscustomobject]@{ Python = 'python'; Shim = 'shim' } }
+function Get-ExpectedRuntime { 'ready' }
+function Restart-Server { $script:StoppedPort = $Port }
+function Get-ListenerRuntime { 'ready' }
+function Get-ListenerOwnership { [pscustomobject]@{ state = 'managed' } }
+function Test-RuntimeMatch { $true }
+function Start-Process {
+    param($FilePath, $ArgumentList, $WindowStyle)
+    $script:Started.Add("$FilePath@$env:VALKAMA_PORT")
+    if ($FilePath -eq 'python') { $script:ServePort = $ArgumentList[-1] }
+}
+$click = Open-Valkama
+$restart = Invoke-RestartWork
+[pscustomobject]@{
+    ports = $cases; started = @($script:Started); serve = $script:ServePort; stop = $script:StoppedPort
+} | ConvertTo-Json -Compress
+""",
+            app_path=str(self.app),
+            launcher_directory=self.no_launcher,
+        )
+        self.assertEqual([9123, 65535, 1, 8642, 8642, 8642, 8642, 8642, 8642], answer["ports"])
+        self.assertEqual(9321, answer["stop"])
+        self.assertEqual(9321, answer["serve"])
+        self.assertEqual([f"{self.app}@9321", "python@9321", f"{self.app}@9321"], answer["started"])
 
     def test_with_the_app_installed_a_click_starts_it_and_consults_nothing(self) -> None:
         # The launcher directory does not even exist: had any check run, the

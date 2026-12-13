@@ -20,13 +20,14 @@ const props = withDefaults(
     activity?: boolean
     detail?: string
     executor?: Executor | null
+    sessionLabel?: string
     size?: 'compact' | 'inline'
     variant?: 'ghost' | 'text'
   }>(),
   { detail: '', executor: null, size: 'inline', variant: 'text' },
 )
 
-const name = computed(() => holderName(props.holder))
+const name = computed(() => holderName(props.holder, actor.value ? props.sessionLabel : undefined))
 const actor = computed(() =>
   actorSession(props.holder) === props.executor?.session ? actorName(props.holder) : undefined,
 )
@@ -42,6 +43,7 @@ const lines = computed(() => [props.holder, props.detail].filter(Boolean).join('
   <OpenAction
     v-if="executor?.session"
     :session="executor.session"
+    :session-label="sessionLabel"
     :executor="executor"
     :name="name"
     :actor="actor"

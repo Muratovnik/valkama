@@ -6,6 +6,7 @@ import json
 import sqlite3
 import threading
 import unittest
+from collections.abc import Callable
 from unittest import mock
 
 from server import store
@@ -16,6 +17,7 @@ from server.projects import project_registry
 from server.telemetry import usage_collect
 from server.telemetry.usage_states import BACKGROUND
 from tests.analytics_fixtures import DAY, HOUR, UsageStore, day, stamp, tokens_sum
+from tests.registry_fixtures import project_entry, registry_bytes
 
 #: A project value with nothing to name: work on an item that names no project.
 NO_PROJECT = {"id": None, "unknown": False, "name": None, "combinations": None}
@@ -221,8 +223,10 @@ class ConcurrencyTests(UsageStore):
         self.addCleanup(writer.close)
         collect = usage._collect
 
-        def during_read(conn: sqlite3.Connection, query: usage.UsageQuery) -> usage._Pass:
-            found = collect(conn, query)
+        def during_read(
+            conn: sqlite3.Connection, query: usage.UsageQuery, checkpoint: Callable[[], None] | None
+        ) -> usage._Pass:
+            found = collect(conn, query, checkpoint)
             writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(2 * HOUR),))
             writer.commit()
             return found
@@ -261,13 +265,15 @@ class ConcurrencyTests(UsageStore):
         work_out = usage._read
         answers: list[dict] = []
 
-        def held_open(conn: sqlite3.Connection, query: usage.UsageQuery) -> dict:
+        def held_open(
+            conn: sqlite3.Connection, query: usage.UsageQuery, checkpoint: Callable[[], None] | None
+        ) -> dict:
             if not first_inside.is_set():
                 first_inside.set()
                 first_may_finish.wait(10)
             else:
                 second_inside.set()
-            return work_out(conn, query)
+            return work_out(conn, query, checkpoint)
 
         def one() -> None:
             conn = store.connect_for_read()
@@ -697,6 +703,38 @@ class ProjectTests(UsageStore):
         self.assertEqual(
             [row["group"] for row in read["rows"]], [group["group"] for group in step["groups"]]
         )
+
+    def test_combinations_follow_the_period_and_the_whole_group_key(self) -> None:
+        registry = registry_bytes(
+            [project_entry(name, self.root / name) for name in ("alpha", "beta", "gamma")]
+        )
+        with mock.patch.object(project_registry, "_read_registry_bytes", return_value=registry):
+            _, previous = self.item("Earlier work", projects=["alpha", "gamma"])
+            _, spanning = self.item("Shared work", projects=["beta", "gamma"])
+        self.segment("s-1", -100, -50, item=previous)
+        self.segment("s-1", -50, 50, item=spanning, model="other")
+
+        def sets(rows: list[dict]) -> list[list[str]]:
+            return [
+                [project["id"] for project in combination]
+                for row in rows
+                for combination in row["group"]["project"]["combinations"] or []
+            ]
+
+        for dimensions in ("project", "model,project", "project,context"):
+            with self.subTest(group_by=dimensions):
+                current = self.read_day(group_by=dimensions)
+                prior = self.read(**{"from": day(-1), "to": day(0), "group_by": dimensions})
+                read = self.read_day(group_by=dimensions, compare="true")
+                self.assertCountEqual([["alpha", "beta"], ["beta", "gamma"]], sets(current["rows"]))
+                self.assertCountEqual([["alpha", "gamma"], ["beta", "gamma"]], sets(prior["rows"]))
+                if dimensions == "model,project":
+                    for period in (current, prior):
+                        other = [r for r in period["rows"] if r["group"]["model"]["id"] == "other"]
+                        self.assertEqual([["beta", "gamma"]], sets(other))
+                self.assertEqual(current["rows"], read["rows"])
+                self.assertEqual(current["series"], read["series"])
+                self.assertEqual(prior["rows"], read["comparison"]["rows"])
 
     def test_a_filter_admits_an_item_by_any_project_it_names(self) -> None:
         self.assertEqual(300.0, self.read_day(project="alpha")["total"]["agent_seconds"])

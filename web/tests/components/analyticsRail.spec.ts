@@ -55,12 +55,17 @@ const aside = (page: VueWrapper, section: string) =>
 const count = (page: VueWrapper, section: string) =>
   tile(page, section).find('.analytics-rail-count-words')
 
-/** The reads the rail asks: one by each dimension, none comparing, none of the week before. */
 /** The element an id reference names, or null. */
 const byId = (id = '') => document.querySelector(`[id="${id}"]`)
 
+/** This week's tiles share the page's current reads, excluding the previous week. */
 const railReads = (asked: readonly URLSearchParams[]) =>
   asked.filter((query) => !query.get('compare') && !query.get('from')?.includes('T'))
+
+const groups = (queries: readonly URLSearchParams[]) =>
+  queries.map((query) => query.get('group_by') ?? '')
+const expectOnePerDimension = (queries: readonly URLSearchParams[]) =>
+  expect(groups(queries).toSorted()).toEqual([...USAGE_DIMENSIONS].toSorted())
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
@@ -140,42 +145,34 @@ describe('the reads', () => {
   it('ask one read a dimension, and again for a new period or filter, never for a section', async () => {
     const reads = stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics()
-    const byDimension = Object.fromEntries(
-      USAGE_DIMENSIONS.map((dimension) => [
-        dimension,
-        railReads(reads.asked).filter((query) => query.get('group_by') === dimension).length,
-      ]),
-    )
     // The page's own read of the week by task, and its read by account, ask what two tiles do,
     // and each is asked once for both.
-    expect(byDimension).toEqual(Object.fromEntries(USAGE_DIMENSIONS.map((one) => [one, 1])))
+    expectOnePerDimension(railReads(reads.asked))
 
     // Another section: the page reads it, by model, beside the week before; its read of the week
     // by model is the rail's tile of models, and its read by account the one the view has.
     const opened = reads.asked.length
     await page.setProps({ routeState: { by: 'model' } })
     await flushPromises()
-    const groups = (from: number) =>
-      reads.asked.slice(from).map((query) => query.get('group_by') ?? '')
-    expect(groups(opened)).toEqual(['model'])
+    expect(groups(reads.asked.slice(opened))).toEqual(['model'])
 
     const before = reads.asked.length
     await page.setProps({ routeState: { by: 'model', period: 'weeks4' } })
     await flushPromises()
-    // A new period: a read a dimension, the page's own by account among them.
-    const fresh = reads.asked.slice(before).filter((query) => !query.get('compare'))
-    expect(fresh.map((query) => query.get('group_by') ?? '').toSorted()).toEqual(
-      [...USAGE_DIMENSIONS].toSorted(),
-    )
+    // One read per dimension. The models tile receives the current part of the page's comparison.
+    const check = (requests: URLSearchParams[]) => {
+      expectOnePerDimension(requests)
+      const compared = requests.filter((query) => query.get('compare') === 'true')
+      expect(groups(compared)).toEqual(['model'])
+      expect(lead(page, 'model')).toBe('model-a')
+    }
+    check(reads.asked.slice(before))
 
     const filtered = reads.asked.length
     const filters = JSON.stringify({ model: ['model-a'] })
     await page.setProps({ routeState: { by: 'model', period: 'weeks4', filters } })
     await flushPromises()
-    const narrowed = reads.asked.slice(filtered).filter((query) => !query.get('compare'))
-    expect(narrowed.filter((query) => query.get('model') === 'model-a')).toHaveLength(
-      USAGE_DIMENSIONS.length,
-    )
+    check(reads.asked.slice(filtered).filter((query) => query.get('model') === 'model-a'))
   })
 
   it('say there is no data, never a zero, when a period spent nothing', async () => {

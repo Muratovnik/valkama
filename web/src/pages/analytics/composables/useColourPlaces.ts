@@ -13,7 +13,7 @@
  * of the round before stands, and one never held is the answer's own rows (`rows` gives none); a
  * read of it that fails leaves the key as it stood, and the next answer of that key asks again.
  */
-import { inject, provide, shallowRef } from 'vue'
+import { getCurrentScope, inject, onScopeDispose, provide, shallowRef } from 'vue'
 import type { InjectionKey } from 'vue'
 
 import { scopeFilters } from '@/pages/analytics/composables/useSharedUsage.ts'
@@ -57,15 +57,19 @@ export function createColourPlaces(options: {
     key: '',
   })
   let round = 0
-  /** The keys being asked for, each with the round it was asked in. */
-  let asking = new Map<string, number>()
-  let controller = new AbortController()
+  /** One reader per key. A shared request can still have other readers. */
+  const asking = new Map<string, AbortController>()
+
+  function stopReading() {
+    for (const controller of asking.values()) controller.abort()
+    asking.clear()
+  }
+
+  if (getCurrentScope()) onScopeDispose(stopReading)
 
   /** Every key of a period and scope no longer on show forgotten, its reads dropped. */
   function forget(key: string) {
-    controller.abort()
-    controller = new AbortController()
-    asking = new Map()
+    stopReading()
     held.value = { byGroup: new Map(), key }
   }
 
@@ -87,9 +91,9 @@ export function createColourPlaces(options: {
   function ask(key: string, groupBy: readonly UsageDimension[], usage: Usage) {
     const group = groupOf(groupBy)
     const asked = round
-    asking.set(group, asked)
+    const controller = new AbortController()
+    asking.set(group, controller)
     const { signal } = controller
-    const pending = asking
     const { from, to, utc_offset: utcOffset, step } = usage.period
     options
       .read(
@@ -104,7 +108,7 @@ export function createColourPlaces(options: {
         () => null,
       )
       .finally(() => {
-        if (pending.get(group) === asked) pending.delete(group)
+        if (asking.get(group) === controller) asking.delete(group)
       })
   }
 
@@ -113,10 +117,12 @@ export function createColourPlaces(options: {
     if (held.value.key !== key) forget(key)
     const group = groupOf(groupBy)
     if (unfiltered(filters)) {
+      asking.get(group)?.abort()
+      asking.delete(group)
       hold(key, group, { round, rows: usage.rows })
       return
     }
-    if (held.value.byGroup.get(group)?.round === round || asking.get(group) === round) return
+    if (held.value.byGroup.get(group)?.round === round || asking.has(group)) return
     ask(key, groupBy, usage)
   }
 
@@ -127,6 +133,7 @@ export function createColourPlaces(options: {
   }
 
   const renew = () => {
+    stopReading()
     round += 1
   }
 
