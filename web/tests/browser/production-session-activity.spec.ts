@@ -86,14 +86,23 @@ for (const words of languages) {
           exact: true,
         })
         await expect(child).toBeVisible()
-        for (const label of [parents[i], children[i]]) {
-          const text = panel.getByText(label, { exact: true })
+        for (const text of [
+          parent.getByText(parents[i], { exact: true }),
+          panel.getByText(children[i], { exact: true }),
+        ]) {
           await expect(text).toBeVisible()
           const fits = await text.evaluate((node) => {
             const range = document.createRange()
             range.selectNodeContents(node)
             const box = range.getBoundingClientRect()
-            return range.getClientRects().length === 1 && box.left >= 0 && box.right <= innerWidth
+            const line = box.top + box.height / 2
+            const runs = [...range.getClientRects()]
+            return (
+              box.left >= 0 &&
+              box.right <= innerWidth &&
+              runs.length > 0 &&
+              runs.every((run) => run.top < line && run.bottom > line)
+            )
           })
           expect(fits).toBe(true)
         }
@@ -105,15 +114,16 @@ for (const words of languages) {
       await expect(page.getByRole('dialog', { name: words.panel })).toContainText(
         'Fictional message 12',
       )
-      expect(calls[0].get('session_id')).toBe(secondId)
-      expect(calls[0].get('agent_id')).toBeNull()
+      const parentRead = calls.find((query) => !query.has('progress'))
+      expect(parentRead?.get('session_id')).toBe(secondId)
+      expect(parentRead?.get('agent_id')).toBeNull()
       await page.keyboard.press('Escape')
       await expect(second).toBeFocused()
       await panel.getByRole('button', { name: /Agent number 2 · agent…0002/u }).click()
       await expect(page.getByRole('dialog', { name: words.panel })).toContainText(
         'Fictional child response',
       )
-      const childRead = calls.find((query) => query.has('agent_id'))
+      const childRead = calls.find((query) => !query.has('progress') && query.has('agent_id'))
       expect(childRead?.get('session_id')).toBe(IN_VSCODE)
       expect(childRead?.get('agent_id')).toBe('agent00000000002')
     })
