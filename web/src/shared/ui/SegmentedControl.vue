@@ -316,7 +316,10 @@ defineExpose({ columnsAt })
    stood them two over one, and 13.5rem still holds a figure of 124px beside the least trend. */
 .segmented.size-tile {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+  grid-template-columns: var(
+    --segmented-tile-columns,
+    repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr))
+  );
   gap: var(--space-1);
   padding: var(--space-1);
 

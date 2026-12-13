@@ -182,22 +182,17 @@ const tileOf = (value: Measure) => byValue.value.get(value)
           >{{ tileOf(option.value)?.change }}</span
         >
         <span
-          v-if="option.value !== 'time' || tileOf(option.value)?.notes.length"
-          class="tile-details"
+          v-if="option.value !== 'time'"
+          v-tooltip.detail="tileOf(option.value)?.rate"
+          class="tile-rate"
+          >{{ tileOf(option.value)?.rate?.words }}</span
         >
-          <span
-            v-if="option.value !== 'time'"
-            v-tooltip.detail="tileOf(option.value)?.rate"
-            class="tile-rate"
-            >{{ tileOf(option.value)?.rate?.words }}</span
-          >
-          <span
-            v-for="note in tileOf(option.value)?.notes"
-            :key="note"
-            class="tile-note"
-            >{{ note }}</span
-          >
-        </span>
+        <span
+          v-for="note in tileOf(option.value)?.notes"
+          :key="note"
+          class="tile-note"
+          >{{ note }}</span
+        >
       </span>
     </template>
   </SegmentedControl>
@@ -208,20 +203,20 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   inline-size: 100%;
 }
 
+/* The middle figure breaks down three token kinds. Once even the side tiles keep
+   their 13.5rem minimum, give that sentence more of the row before it wraps. */
+@container (width >= 48rem) {
+  .spending-tiles {
+    --segmented-tile-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+}
+
 /* What a tile says: its name, its figure and trend, its change and its notes. */
 .tile-body {
   display: grid;
   gap: var(--space-1);
   align-content: start;
   min-width: 0;
-}
-
-.tile-details {
-  display: grid;
-  gap: var(--space-1);
-  min-inline-size: 0;
-  padding-block-start: var(--space-2);
-  margin-block-start: var(--space-1);
 }
 
 .tile-name {
