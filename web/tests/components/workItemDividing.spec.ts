@@ -25,7 +25,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
 import { emptyChain } from '../fixtures/chain.ts'
-import { getButton, stateOf, workItemFixture } from '../fixtures/workItem.ts'
+import { deferred, getButton, stateOf, workItemFixture } from '../fixtures/workItem.ts'
 import { requestBody, requestUrl, withSecurityBootstrap } from '../support/request.ts'
 
 const i18n = (locale = 'en') =>
@@ -42,7 +42,7 @@ const json = (payload: unknown, status = 200) =>
 const refused = (message: string) => json({ error: { code: 'invalid_request', message } }, 400)
 
 /** Every write the window or the question sends, answered by `answer`. */
-function serve(answer: () => Response) {
+function serve(answer: () => Response | Promise<Response>) {
   const sent: { body: Record<string, unknown>; path: string }[] = []
   vi.stubGlobal(
     'fetch',
@@ -171,6 +171,42 @@ describe('splitting a part off', () => {
     ])
     expect(wrapper.emitted('done')).toHaveLength(1)
   })
+
+  it.each(['accepted', 'refused'])(
+    'keeps the next split pending when the previous one is %s late',
+    async (outcome) => {
+      const first = deferred<Response>()
+      const second = deferred<Response>()
+      const responses = [first.promise, second.promise]
+      const sent = serve(() => responses.shift() ?? refused('Unexpected repeat'))
+      const wrapper = splitDialog()
+      const send = async (title: string) => {
+        await wrapper.get('input').setValue(title)
+        await wrapper.get('[role="checkbox"]').trigger('click')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+      }
+      await send('First part')
+      await wrapper.setProps({ open: false })
+      await wrapper.setProps({ open: true })
+      await send('Next part')
+      expect(sent).toHaveLength(2)
+      first.resolve(outcome === 'accepted' ? json({}) : refused('The first part is in review'))
+      await flushPromises()
+
+      expect(wrapper.emitted('done')).toBeUndefined()
+      expect(wrapper.get('[role="alert"]').text()).toBe('')
+      expect(wrapper.get<HTMLInputElement>('input').element.value).toBe('Next part')
+      expect(submit(wrapper).attributes('disabled')).toBeDefined()
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(sent.map(({ body }) => body.title)).toEqual(['First part', 'Next part'])
+
+      second.resolve(json({}))
+      await flushPromises()
+      expect(wrapper.emitted('done')).toHaveLength(1)
+    },
+  )
 
   it('keeps the window and what was chosen when the server refuses', async () => {
     serve(() => refused('[split] QA-320 is in review, where the owner checks its steps'))
