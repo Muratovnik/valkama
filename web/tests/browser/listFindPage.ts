@@ -10,7 +10,8 @@ import { picture } from './graphPixels.ts'
 import { reference } from './served/listFind.ts'
 
 export const listOf = (page: Page) => page.locator('.work-item-list')
-export const barOf = (page: Page) => page.getByRole('search', { name: 'Find in the list' })
+export const barOf = (page: Page) =>
+  page.getByRole('search', { name: /^(?:Find in the list|Поиск по списку)$/u })
 export const fieldOf = (page: Page) => barOf(page).getByRole('textbox', { name: 'Find' })
 export const countOf = (page: Page) => barOf(page).locator('.list-find-now')
 
@@ -114,12 +115,17 @@ export async function yellowIn(page: Page, box: Box, token = '--color-find-curre
 }
 
 /** The current match: one, in its row, whole in the room clear of the bar, and painted. */
-export async function expectCurrentIn(page: Page, index: number, centred: boolean) {
+export async function expectCurrentIn(
+  page: Page,
+  index: number,
+  centred: boolean,
+  term = 'quartz',
+) {
   const { current } = await marksOf(page)
   expect(current, `the current match in ${reference(index)}`).toHaveLength(1)
   const [mark] = current as [Mark]
   expect(mark.reference).toBe(reference(index))
-  expect(mark.text.toLowerCase()).toBe('quartz')
+  expect(mark.text.toLowerCase()).toBe(term.toLowerCase())
   const room = await roomOf(page)
   const bar = await barOf(page).boundingBox()
   expect(mark.box.top, 'under the sticky head').toBeGreaterThanOrEqual(room.top)

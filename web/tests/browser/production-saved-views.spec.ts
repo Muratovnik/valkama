@@ -18,6 +18,7 @@ import type { Page } from '@playwright/test'
 
 import { boardSpace } from './boardFixtures.ts'
 import { routeState } from './boardPage.ts'
+import { openSpace as openFilteredSpace } from './filterPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { attachedSpaceRef, planningReadModel, spaceRef } from './planningFixtures.ts'
 import {
@@ -30,6 +31,7 @@ import {
   spaceRoute,
   WORDS,
 } from './savedViewsPage.ts'
+import { sixtyLabelSpace } from './served/filter.ts'
 import { test } from './test.ts'
 
 /** The references the stage draws now. */
@@ -225,6 +227,66 @@ async function pickByKeys(page: Page, role: 'menuitem' | 'menuitemradio', name: 
   await reachByKeys(page, role, name)
   await page.keyboard.press('Enter')
 }
+
+for (const { locale, facet, reset, resetAll } of [
+  { locale: 'ru', facet: 'Метка', reset: 'Сбросить', resetAll: 'Сбросить фильтр' },
+  { locale: 'en', facet: 'Label', reset: 'Reset', resetAll: 'Reset the filter' },
+] as const)
+  for (const width of [390, 1280])
+    test(`a saved view restores a query and labels beyond the address limits (${locale}, ${width}px)`, async ({
+      page,
+    }) => {
+      const items = sixtyLabelSpace()
+      const labels = items.flatMap((item) => item.labels).toSorted()
+      expect(labels).toHaveLength(60)
+      const query = 'illustration '.repeat(24).trim()
+      const words = WORDS[locale]
+      await page.addInitScript(
+        (language) => localStorage.setItem('valkama-locale', language),
+        locale,
+      )
+      await openFilteredSpace(page, { items, width })
+      const field = page.getByRole('combobox', { name: words.filter })
+      await field.click()
+      await page.getByRole('option', { name: facet, exact: true }).click()
+      for (const label of labels)
+        await page.getByRole('option', { name: label, exact: true }).click()
+      await page.keyboard.press('Escape')
+      await field.fill(query)
+      const chips = page
+        .locator('[data-filter-chip]')
+        .getByRole('button', { name: /^(?:Remove from filter|Убрать из фильтра):/u })
+      const expected = labels.map((label) => `${facet}: ${label}`)
+      await expect(chips).toHaveText(expected)
+      await expect(field).toHaveValue(query)
+      await expect.poll(() => routeState(page)).toMatchObject({ query: query.slice(0, 240) })
+      await choose(page, locale, 'menuitem', words.save)
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('textbox', { name: words.name }).fill('Portfolio')
+      await dialog.getByRole('button', { name: words.confirm, exact: true }).click()
+      await expect(dialog).toHaveCount(0)
+      await page.reload()
+      await expect(field).toHaveValue(query.slice(0, 240))
+      await choose(page, locale, 'menuitemradio', 'Portfolio')
+      await expect(field).toHaveValue(query)
+      await expect(chips).toHaveText(expected)
+      await expect(page.getByRole('button', { name: resetAll, exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+      await page.setViewportSize({ width: 844, height: 390 })
+      const resetButton = page.getByRole('button', { name: reset, exact: true })
+      await expect(resetButton).toBeInViewport({ ratio: 1 })
+      await field.click()
+      await page.keyboard.press('Home')
+      await page.keyboard.press('ArrowLeft')
+      await expect(chips.last()).toBeFocused()
+      await expect(chips.last()).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press('Delete')
+      await expect(chips).toHaveText(expected.slice(0, -1))
+      await resetButton.click()
+      await expect(field).toHaveValue('')
+      await expect(chips).toHaveCount(0)
+    })
 
 test('the keyboard alone saves a view, cancels a save, applies a view and deletes it', async ({
   page,
