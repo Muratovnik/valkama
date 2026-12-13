@@ -123,6 +123,7 @@ const busyMark = computed(() => props.loading || undefined)
 const all = computed(() => [...props.entries, ...props.answered])
 const empty = computed(() => Boolean(props.result) && !props.failed && !all.value.length)
 const emptyLabel = computed(() => {
+  if (props.result?.has_more) return t('requests.countIncomplete', { count: 0 })
   return t(props.partial ? 'requests.partialEmpty' : 'requests.empty')
 })
 /**
@@ -148,7 +149,7 @@ const { shown: firstShown, held: firstHeld } = useLoadingPresence(
 const statusText = computed(() => {
   if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
   if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
-  if (waiting.value)
+  if (waiting.value || (all.value.length && incomplete.value))
     return t(incomplete.value ? 'requests.countIncomplete' : 'requests.count', {
       count: waiting.value,
     })
