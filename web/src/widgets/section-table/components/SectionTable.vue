@@ -300,7 +300,7 @@ defineExpose({ reveal })
 /* The heading row over the rows, the names' corner over both. */
 .table-head .chart-cell {
   position: sticky;
-  inset-block-start: var(--section-table-inset, 0px);
+  inset-block-start: var(--section-table-inset, 0);
   z-index: 3;
   background: var(--color-chart-table-ground, var(--color-canvas));
   box-shadow: inset 0 -1px var(--color-rule);
