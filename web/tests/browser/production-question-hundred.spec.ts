@@ -73,34 +73,49 @@ async function pressForFirstScreen(page: Page, rail: Locator) {
   try {
     // Wait for the thread clock to be ready, including its calibration on Windows.
     await devtools.send('Performance.enable', { timeDomain: 'threadTicks' })
-    await rail.evaluate((button) => {
+    await rail.evaluate((button, firstId) => {
       button.addEventListener(
         'click',
         () => {
           console.timeStamp('questions-press')
+          const first = () =>
+            document.querySelector<HTMLElement>('[role="dialog"] [data-request-waiting]')
+          // A warm list can be in place while the entering dialog is still
+          // transparent. Count through that interval, from the original click.
+          // Read the current first card every frame in case the list replaced it.
+          const onScreen = () => {
+            const block = first()
+            if (
+              block?.dataset.visibleRequest === firstId &&
+              block.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+            ) {
+              const { left, right, top, bottom } = block.getBoundingClientRect()
+              const x = (Math.max(0, left) + Math.min(innerWidth, right)) / 2
+              const y = (Math.max(0, top) + Math.min(innerHeight, bottom)) / 2
+              if (
+                left < x &&
+                x < right &&
+                top < y &&
+                y < bottom &&
+                block.contains(document.elementFromPoint(x, y))
+              ) {
+                console.timeStamp('questions-frame')
+                return
+              }
+            }
+            requestAnimationFrame(onScreen)
+          }
           const observer = new MutationObserver(() => {
-            const block = document.querySelector('[role="dialog"] [data-request-waiting]')
-            if (!block) return
+            if (!first()) return
             observer.disconnect()
             console.timeStamp('questions-document')
-            requestAnimationFrame(() => {
-              const bounds = block.getBoundingClientRect()
-              const visible =
-                block.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
-                bounds.width > 0 &&
-                bounds.height > 0 &&
-                bounds.top < innerHeight &&
-                bounds.bottom > 0 &&
-                bounds.left < innerWidth &&
-                bounds.right > 0
-              console.timeStamp(visible ? 'questions-frame' : 'questions-hidden')
-            })
+            requestAnimationFrame(onScreen)
           })
           observer.observe(document, { childList: true, subtree: true })
         },
         { capture: true, once: true },
       )
-    })
+    }, id(0))
 
     // Start with the card at rest. The first poll can run immediately.
     const now = async () => {
@@ -131,7 +146,11 @@ async function pressForFirstScreen(page: Page, rail: Locator) {
         button: 'left',
         clickCount: 1,
       })
-    await expect.poll(() => samples.length).toBeGreaterThanOrEqual(3)
+    await expect
+      .poll(() => samples.length, {
+        message: 'The first question must be visible and reachable after the press',
+      })
+      .toBeGreaterThanOrEqual(3)
     return samples
   } finally {
     await devtools.detach()
