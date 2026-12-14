@@ -283,6 +283,9 @@ onUnmounted(release)
  * like one more panel: it has to read as out of reach, not merely tinted. It carries
  * `data-overlay-scrim`, so whatever asks where a press lands names it by what it is rather
  * than by the classes it is drawn with.
+ * The dialog's pointer guard (`data-overlay-guard`) takes a press while the dialog is
+ * fading in or leaving. It keeps focus where the keyboard needs it, as the scrim does,
+ * but never dismisses anything.
  *
  * Every host keeps its scrim for as long as it stands, covered or not, so each layer dims
  * what is under it and a layer arriving or leaving only moves that by its own fade. Only the
@@ -324,6 +327,13 @@ onUnmounted(release)
           { 'is-passive': !interactive, 'allows-page-pointer': pageClip, 'is-top': active },
         ]"
       >
+        <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
+        <div
+          v-if="variant === 'dialog' && interactive"
+          class="overlay-guard"
+          data-overlay-guard
+          @mousedown.prevent
+        />
         <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
         <div
           v-if="interactive"

@@ -78,6 +78,25 @@
   transform: translateY(var(--space-2));
 }
 
+/* Cover the scrim as well as the surface: a child can opt back into pointer events,
+   and a press falling through to the scrim would dismiss the dialog. Let go halfway
+   through the eased fade, as the drawer header does, and take over at once on exit. */
+.overlay-guard {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+
+  .overlay-enter-active & {
+    transition: pointer-events var(--duration-surface) var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+
+  :is(.overlay-enter-from, .overlay-leave-active) & {
+    pointer-events: auto;
+  }
+}
+
 .overlay-surface {
   position: relative;
   z-index: 1;
