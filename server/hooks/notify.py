@@ -308,23 +308,19 @@ def settings(environ: Mapping[str, str] | None = None) -> tuple[str | None, bool
     default = os.path.join(home, ".valkama", "valkama.sqlite3")
     store = store or default
     guards = (source.get("VALKAMA_PROTECTED_STORE"), source.get("VALKAMA_TEST_PROFILE_STORE"))
-    if any(guards) and not source.get("VALKAMA_DB"):
-        from .. import store_guard
-
-        if store_guard.is_protected(default, source):
-            return None, False
     if any(guards):
-        # A missing store can only alias the excluded path by name. Keep the
-        # empty tool-call path free of store imports even in the test runner.
-        if any(
-            os.path.realpath(store).lower() == os.path.realpath(protected).lower()
-            for protected in guards
-            if protected
-        ):
-            return None, False
-        if os.path.isfile(store):
+        explicit = source.get("VALKAMA_DB")
+        if explicit and not os.path.isfile(store):
+            # A missing store can only alias the excluded path by name. Keep the
+            # empty tool-call path free of store imports even in the test runner.
+            name = os.path.realpath(store).lower()
+            if any(name == os.path.realpath(path).lower() for path in guards if path):
+                return None, False
+        else:
             from .. import store_guard
 
+            if not explicit and store != default and store_guard.is_protected(default, source):
+                return None, False
             if store_guard.is_protected(store, source):
                 return None, False
     return store, (switch or "on").strip().lower() not in OFF_VALUES
