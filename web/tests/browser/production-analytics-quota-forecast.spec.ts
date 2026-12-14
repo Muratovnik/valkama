@@ -146,9 +146,8 @@ const windowsOf = (page: Page) =>
       )
       return {
         key: `${account ?? ''} ${(window as HTMLElement).dataset.window ?? ''}`,
-        lead: (window.querySelector('.quota-window-lead')?.textContent ?? '')
-          .replaceAll(/\s+/gu, ' ')
-          .trim(),
+        // Keep the nonbreaking space that joins the age to its suffix.
+        lead: window.querySelector('.quota-window-lead')?.textContent?.trim() ?? '',
         state: (window as HTMLElement).dataset.state ?? '',
         fill: fill ? share(fill.getBoundingClientRect().right) : null,
         solid: !fill || getComputedStyle(fill).maskImage === 'none',
