@@ -420,9 +420,57 @@ class RunTest(unittest.TestCase):
 
 def present(commit: str) -> bool:
     found = processes.run_text(
-        ["git", "-C", str(affected.ROOT), "cat-file", "-e", f"{commit}^{{commit}}"]
+        [
+            "git",
+            "-C",
+            str(affected.ROOT),
+            "--git-dir=.git",
+            "cat-file",
+            "-e",
+            f"{commit}^{{commit}}",
+        ]
     )
     return found.returncode == 0
+
+
+class CheckoutTest(unittest.TestCase):
+    def test_staged_paths_must_belong_to_the_tested_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            nested = root / "snapshot"
+            nested.mkdir()
+            (root / "parent.py").write_text("pass\n", encoding="utf-8")
+            for args in (("init",), ("add", "parent.py")):
+                result = processes.run_text(["git", "-C", directory, *args])
+                self.assertEqual(0, result.returncode, result.stderr)
+
+            with mock.patch.object(affected, "ROOT", root):
+                self.assertEqual(["parent.py"], affected.changed_files(None, staged=True))
+            with (
+                mock.patch.object(affected, "ROOT", nested),
+                self.assertRaisesRegex(SystemExit, "checkout root"),
+            ):
+                affected.changed_files(None, staged=True)
+
+            commit = processes.run_text(
+                [
+                    "git",
+                    "-C",
+                    directory,
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "commit",
+                    "-m",
+                    "test: parent",
+                ]
+            )
+            self.assertEqual(0, commit.returncode, commit.stderr)
+            with mock.patch.object(affected, "ROOT", root):
+                self.assertTrue(present("HEAD"))
+            with mock.patch.object(affected, "ROOT", nested):
+                self.assertFalse(present("HEAD"))
 
 
 class HistoryTest(unittest.TestCase):

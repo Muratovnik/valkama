@@ -634,6 +634,35 @@ class InstallTests(OnDemandCase):
         before_removal.assert_not_called()
         self.assertEqual(b"manual edit", target.read_bytes())
 
+    def test_edits_during_hook_removal_survive_uninstall(self) -> None:
+        self.install()
+        files = self.files()
+        target = self.directory / launcher.SHIM_NAME
+        with self.assertRaisesRegex(launcher.LauncherError, "changed"):
+            launcher.uninstall(
+                self.directory,
+                platform_name="nt",
+                effects=self.effects(),
+                before_removal=lambda: target.write_bytes(b"someone else's edit"),
+            )
+        self.assertEqual(b"someone else's edit", target.read_bytes())
+        for path, (data, _) in files.items():
+            if path != target:
+                self.assertEqual(data, path.read_bytes())
+
+    def test_a_launcher_appearing_during_cleanup_is_not_reported_as_missing(self) -> None:
+        target = self.directory / launcher.SHIM_NAME
+
+        def appear() -> None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"new")
+
+        with self.assertRaisesRegex(launcher.LauncherError, "changed"):
+            launcher.uninstall(
+                self.directory, platform_name="nt", effects=self.effects(), before_removal=appear
+            )
+        self.assertEqual(b"new", target.read_bytes())
+
     def test_a_removal_cannot_enable_autostart_after_checking_the_port(self) -> None:
         self.install()
         original = self.files()

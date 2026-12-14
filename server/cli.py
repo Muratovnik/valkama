@@ -614,6 +614,8 @@ def _export_main(options: argparse.Namespace) -> None:
 
     conn = connect()
     try:
+        if options.output is not None:
+            export.check_output(conn, options.output, configured=db_path())
         sections = tuple(options.section or export.SECTIONS)
         spaces = tuple(options.space) if options.space else None
         payload = export.export_installation(conn, sections=sections, spaces=spaces)

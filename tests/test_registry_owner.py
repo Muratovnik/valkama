@@ -564,8 +564,10 @@ class RegistryOwnerTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"VALKAMA_DB": str(database)}):
             connection = store.connect()
             try:
+                planning_service.create_planning_space(connection, name="EX", key="OTHER")
                 planning_service.create_planning_space(connection, name="Example", key="EX")
                 connection.commit()
+                connection.execute("ANALYZE planning_spaces")
                 scope_id = store_metadata.read_store_metadata(connection)["data_scope_id"]
             finally:
                 connection.close()
@@ -601,6 +603,7 @@ class RegistryOwnerTests(unittest.TestCase):
                 "CREATE TABLE planning_spaces (planning_space_id TEXT, project_id TEXT,"
                 " name TEXT, key TEXT);"
                 "INSERT INTO planning_spaces VALUES ('s1', 'someone-else', 'Agents', 'ALPHA');"
+                "INSERT INTO planning_spaces VALUES ('s2', 'another', 'Agents', 'BETA');"
                 "CREATE TABLE platform_store_metadata (singleton INTEGER, data_scope_id TEXT,"
                 " owner_id TEXT, is_primary INTEGER, is_writable INTEGER, created_at TEXT);"
                 f"INSERT INTO platform_store_metadata VALUES (1, '{SCOPE}', 'owner', 1, 1, 'now');"
@@ -615,6 +618,10 @@ class RegistryOwnerTests(unittest.TestCase):
                 ["projects", "add", "example", "--name", "Example", "--root", str(self.project)]
             )
             cli.main(["projects", "bind", "example", "--space", "ALPHA"])
+            bound = self._state()
+            with self.assertRaisesRegex(SystemExit, "Agents is ambiguous"):
+                cli.main(["projects", "bind", "example", "--space", "Agents"])
+            self.assertEqual(bound, self._state())
             with self.assertRaisesRegex(SystemExit, "no planning space named NONE"):
                 cli.main(["projects", "bind", "example", "--space", "NONE"])
         self.assertEqual({"example": ("ALPHA", True)}, self._bindings())

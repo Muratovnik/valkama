@@ -934,7 +934,8 @@ def connect(path: str | None = None) -> sqlite3.Connection:
     # this check against a concurrent replacement of the file.
     if os.path.exists(path):
         _probe_generation(path, before_interactions=True)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if parent := os.path.dirname(path):
+        os.makedirs(parent, exist_ok=True)
     with store_lock.migration_lock(path) as migration_handle:
         if os.path.exists(path):
             # A read-only probe is deliberately first. A stale binary therefore

@@ -20,9 +20,11 @@ without a line: the curation rule drops a fix of something that first appeared i
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
+from unittest import mock
 
 from server import processes
 
@@ -124,7 +126,8 @@ def unlisted(section: Section, commits: list[Commit]) -> list[Commit]:
 
 
 def git(*arguments: str) -> processes.TextResult:
-    return processes.run_text(["git", "-C", str(ROOT), *arguments], timeout=60)
+    # Release builds run from an archive. Never read the enclosing checkout's tags.
+    return processes.run_text(["git", "-C", str(ROOT), "--git-dir=.git", *arguments], timeout=60)
 
 
 def tagged(version: str) -> bool:
@@ -238,6 +241,20 @@ class CompletenessRuleTests(unittest.TestCase):
         )
 
         self.assertEqual(unlisted(section, [feature]), [])
+
+
+class HistoryBoundaryTests(unittest.TestCase):
+    def test_the_changelog_does_not_use_tags_from_a_parent_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            nested = parent / "source"
+            nested.mkdir()
+            result = processes.run_text(["git", "-C", directory, "init"])
+            self.assertEqual(0, result.returncode, result.stderr)
+            with mock.patch(f"{__name__}.ROOT", parent):
+                self.assertFalse(tagged("7.8.9"))
+            with mock.patch(f"{__name__}.ROOT", nested), self.assertRaises(unittest.SkipTest):
+                tagged("7.8.9")
 
 
 class ThisChangelogTests(unittest.TestCase):

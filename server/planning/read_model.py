@@ -24,7 +24,8 @@ from dataclasses import dataclass
 
 from ..hooks import receipts
 from ..projects import project_registry
-from ..store_identity.metadata import database_file
+from ..store_identity import spaces
+from ..store_identity.metadata import ScopeError, database_file
 from . import (
     acknowledgements,
     calls,
@@ -118,12 +119,20 @@ def space_row(conn: sqlite3.Connection, reference: object) -> sqlite3.Row:
     """The space a caller named by its id, key or name."""
 
     text = model.text_field(reference, "planning space", limit=SPACE_REFERENCE_LIMIT)
+    try:
+        return spaces.resolve(conn, text)
+    except ScopeError as error:
+        raise model.PlanningError(str(error)) from error
+
+
+def space_by_key(conn: sqlite3.Connection, key: str) -> sqlite3.Row:
+    """A stored binding or exact route must never fall back to another space's name."""
+
     row = conn.execute(
-        "SELECT * FROM planning_spaces WHERE planning_space_id = ? OR key = ? OR name = ?",
-        (text, text, text),
+        "SELECT planning_space_id, key FROM planning_spaces WHERE key = ?", (key,)
     ).fetchone()
     if row is None:
-        raise model.PlanningError(f"no planning space named {text}")
+        raise model.PlanningError(f"no planning space with key {key}")
     return row
 
 

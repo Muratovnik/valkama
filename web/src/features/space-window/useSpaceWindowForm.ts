@@ -118,17 +118,16 @@ export function useSpaceWindowForm(
 
   // The server's key for a new space's name, while the reader has not typed one.
   watch(
-    [() => draft.value.name, () => draft.value.keyTyped, origin, phase, target],
+    [() => draft.value.name.trim(), () => draft.value.keyTyped, origin, phase, target],
     ([name, typed, edited, state, open], _previous, onCleanup) => {
       if (!open || edited !== null || typed || state !== 'ready') return
-      if (!name.trim()) {
-        draft.value.key = ''
-        keyRefusal.value = null
-        return
-      }
+      // The previous name's key must not be submitted while this lookup is pending.
+      draft.value.key = ''
+      keyRefusal.value = null
+      if (!name) return
       const controller = new AbortController()
       const keyTimer = setTimeout(() => {
-        fetchDerivedKey(name.trim(), controller.signal)
+        fetchDerivedKey(name, controller.signal)
           .then((answer) => {
             if (controller.signal.aborted || draft.value.keyTyped) return
             draft.value.key = answer.key ?? ''

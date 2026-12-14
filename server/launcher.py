@@ -1455,8 +1455,8 @@ def uninstall(
     Every step that can refuse comes first: the launcher's own check, made once, and
     the stop of a listener it holds on demand. `before_removal` runs after them and
     before anything is removed: what the caller takes out first, such as the Git hook
-    that runs the shim. So a refused command has removed nothing, and once the caller's
-    part is gone the launcher goes too.
+    that runs the shim. If another writer changes the launcher during the callback,
+    preserve the new files and report the conflict. The callback may already have run.
     """
 
     platform = platform_name or os.name
@@ -1474,6 +1474,7 @@ def uninstall(
             verify_unchanged()
             if before_removal is not None:
                 before_removal()
+                verify_unchanged()
             return current
         used = effects or ListenerEffects()
         autostart = autostart_status(root, platform_name=platform)
@@ -1491,8 +1492,8 @@ def uninstall(
             verify_unchanged()
             if before_removal is not None:
                 before_removal()
-            before = {path: _snapshot(path) for path in paths}
-            with _change_files(before, dict.fromkeys(paths)):
+                verify_unchanged()
+            with _change_files(original, dict.fromkeys(paths)):
                 result = status(root, platform_name=platform)
                 if result["state"] != "missing":
                     raise LauncherError("launcher removal failed verification")

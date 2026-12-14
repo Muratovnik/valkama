@@ -58,6 +58,7 @@ running with the pipe open, which is how a hung adapter becomes a hung server.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import ipaddress
 import json
 import os
@@ -162,7 +163,11 @@ def _checked_header(name: str, value: str) -> str:
 def check_url(url: str) -> parse.ParseResult:
     """The address policy, as a function so the conformance tool can reuse it."""
 
-    parsed = parse.urlparse(url)
+    try:
+        parsed = parse.urlparse(url)
+        _ = parsed.port  # urllib validates the port on first access.
+    except ValueError as failure:
+        raise TransportError("transport_url_invalid", "the adapter address is invalid") from failure
     if parsed.scheme not in SCHEMES:
         raise TransportError("transport_scheme_refused", f"{parsed.scheme or 'no'} is not http(s)")
     if not parsed.hostname:
@@ -249,7 +254,6 @@ class HttpTransport:
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
-        probe = request.Request(url, data=data, headers=headers, method=method)  # noqa: S310
         # The address is configured rather than literal, which is the whole
         # point of the module, so the scheme audit cannot be satisfied by
         # inspection. It is satisfied by `check_url` instead: the scheme is an
@@ -258,6 +262,7 @@ class HttpTransport:
         # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         build = opener or request.build_opener(_NoRedirect)
         try:
+            probe = request.Request(url, data=data, headers=headers, method=method)  # noqa: S310
             with build.open(probe, timeout=self.timeout_ms / 1000) as response:
                 raw = response.read(self.max_payload_bytes + 1)
         except error.HTTPError as failure:
@@ -268,7 +273,7 @@ class HttpTransport:
             raise TransportError(
                 "transport_http_error", f"{failure.code} from the adapter", status=failure.code
             ) from failure
-        except (error.URLError, TimeoutError, OSError) as failure:
+        except (OSError, http.client.HTTPException, ValueError) as failure:
             raise TransportError("transport_unreachable", "the adapter did not answer") from failure
         if len(raw) > self.max_payload_bytes:
             raise TransportError(

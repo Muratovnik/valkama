@@ -321,8 +321,11 @@ def tree_state(root: Path) -> dict[str, object]:
     """Which working tree `root` is, its commit, and whether and how its files differ from it."""
 
     found = artifacts.baseline(str(root))
-    if found["quality"] != "observed":
-        return {"worktree": git_worktrees.canonical(root), "head": "", "dirty": None}
+    # A nested snapshot can discover its parent's Git history even when Git
+    # ignores every byte of the snapshot. Only the checkout root can attest it.
+    current = git_worktrees.canonical(root)
+    if found["quality"] != "observed" or found["repository"] != current:
+        return {"worktree": current, "head": "", "dirty": None}
     changes, paths = _changes(Path(found["repository"]))
     state: dict[str, object] = {
         "worktree": found["repository"],

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from pathlib import Path
 
@@ -38,6 +39,7 @@ from .. import atomic_files
 from ..planning import read_model as planning_read_model
 from ..planning import requests as planning_requests
 from ..planning import service as planning_service
+from ..store_identity.metadata import database_file
 
 #: What one export may carry, so a caller asks for what it wants rather than
 #: getting everything and filtering afterwards.
@@ -153,6 +155,37 @@ def render(payload: dict) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=1, sort_keys=True)
 
 
+# SQLite sidecars also belong to each of the small databases beside the store.
+_STORE_SUFFIX = re.compile(
+    r"(?:\.liveness|\.tunnel-misses-[a-f0-9]{32})?(?:-wal|-shm|-journal)?"
+    r"|\.(?:migration|runner|quota-poll)\.lock|\.quota-poll\.json"
+)
+
+
+def _entry(path: str | os.PathLike[str]) -> str:
+    """Resolve the directory but retain the name an atomic replacement would remove."""
+
+    parent, name = os.path.split(path)
+    return os.path.normcase(os.path.join(os.path.realpath(parent or "."), name))
+
+
+def check_output(
+    conn: sqlite3.Connection, path: str | os.PathLike[str], *, configured: str
+) -> None:
+    """An export may replace an earlier export, never the store it is reading."""
+
+    source = database_file(conn)
+    if not source:
+        return
+    # A store opened through a symlink can have its migration lock next to the
+    # configured name, while SQLite opens the WAL next to the resolved file.
+    targets = {_entry(path), os.path.normcase(os.path.realpath(path))}
+    for database in {_entry(configured), os.path.normcase(os.path.realpath(source))}:
+        for target in targets:
+            if target.startswith(database) and _STORE_SUFFIX.fullmatch(target[len(database) :]):
+                raise ValueError("choose an output file separate from the store and its sidecars")
+
+
 def write(payload: dict, path: str | os.PathLike[str]) -> Path:
     """Write the export to a file whole or not at all.
 
@@ -181,6 +214,7 @@ def summary(payload: dict, path: Path) -> str:
 __all__ = [
     "SECTIONS",
     "ExportIncompleteError",
+    "check_output",
     "export_installation",
     "render",
     "summary",

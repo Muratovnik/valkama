@@ -96,6 +96,17 @@ class SpaceChangesTests(CardCase):
                 with self.assertRaises(model.PlanningError):
                     api.handle_get(self.conn, "/api/planning/space-changes", {**space, key: values})
 
+    def test_activity_filters_require_a_key_even_when_a_name_matches(self) -> None:
+        service.create_planning_space(self.conn, name="GONE", key="HERE")
+        scope = read_store_metadata(self.conn)["data_scope_id"]
+        for path in ("/api/planning/turn-results", "/api/planning/space-changes"):
+            with self.subTest(path=path):
+                valid = {"data_scope_id": [scope], "space_key": ["HERE"]}
+                status, _ = api.handle_get(self.conn, path, valid) or (0, {})
+                self.assertEqual(200, status)
+                with self.assertRaisesRegex(model.PlanningError, "key GONE"):
+                    api.handle_get(self.conn, path, {**valid, "space_key": ["GONE"]})
+
     def test_long_page_does_not_skip_the_next_event(self) -> None:
         row = service.get_work_item(self.conn, self.item("Work"))
         self.conn.executemany(

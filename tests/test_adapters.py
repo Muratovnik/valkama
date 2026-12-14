@@ -8,6 +8,7 @@ checks, or a destination nobody vetted, would be a contract only on paper.
 
 from __future__ import annotations
 
+import http.client
 import http.server
 import json
 import os
@@ -148,6 +149,29 @@ class AdapterTransportTests(unittest.TestCase):
 
 
 class ExternalProviderTests(unittest.TestCase):
+    def test_malformed_http_and_unencodable_requests_do_not_escape_health(self) -> None:
+        provider = external.ExternalProvider(
+            manifest_record=_MANIFEST,
+            channel=external.HttpChannel(transports.HttpTransport(base_url="http://localhost")),
+        )
+        for failure in (
+            http.client.IncompleteRead(b"private"),
+            http.client.BadStatusLine("private"),
+            UnicodeEncodeError("latin-1", "private", 0, 1, "private"),
+        ):
+            opener = mock.MagicMock()
+            if isinstance(failure, http.client.IncompleteRead):
+                opener.open.return_value.__enter__.return_value.read.side_effect = failure
+            else:
+                opener.open.side_effect = failure
+            with (
+                self.subTest(failure=type(failure).__name__),
+                mock.patch.object(transports.request, "build_opener", return_value=opener),
+            ):
+                state, diagnostics = provider.health()
+                self.assertEqual("unavailable", state)
+                self.assertNotIn("private", str(diagnostics))
+
     def test_an_unreachable_endpoint_is_unavailable_rather_than_an_exception(self) -> None:
         provider = external.ExternalProvider(
             manifest_record=_MANIFEST,
@@ -172,6 +196,12 @@ class AddressPolicyTests(unittest.TestCase):
         with self.assertRaises(transports.TransportError) as refused:
             transports.HttpTransport(base_url="http://phoenix.example.com")
         self.assertEqual("transport_insecure_remote", refused.exception.code)
+
+    def test_an_invalid_address_is_a_transport_error_without_its_value(self) -> None:
+        for url in ("http://[::1/private", "http://localhost:abc/private", "https://host:65536"):
+            with self.subTest(url=url), self.assertRaises(transports.TransportError) as error:
+                transports.HttpTransport(base_url=url)
+            self.assertNotIn("private", str(error.exception))
 
     def test_a_remote_host_over_tls_is_allowed(self) -> None:
         self.assertTrue(transports.HttpTransport(base_url="https://cloud.langfuse.com").base_url)

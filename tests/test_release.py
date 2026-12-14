@@ -1534,6 +1534,14 @@ class BuildSmokeTests(unittest.TestCase):
             return []
         return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
 
+    def test_a_nested_snapshot_cannot_build_its_parents_commit(self) -> None:
+        self.commit()
+        nested = self.checkout / "tmp" / "source"
+        nested.mkdir(parents=True)
+        with self.assertRaisesRegex(release.BuildSmokeError, "checkout root"):
+            release.build_smoke(nested)
+        self.assertEqual([], self.entries())
+
     def test_the_commands_run_build_first_in_a_copy_of_the_commit_with_no_git(self) -> None:
         commit = self.commit()
         # In the working tree, not in the commit: ignored output.
