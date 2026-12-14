@@ -14,6 +14,11 @@ MEMORY_API_INTERFACE = "valkama-memory-api"
 RECORD_PATH = "/api/memory/record"
 
 
+def record_unavailable() -> tuple[int, dict]:
+    """The same private refusal whether opening the store or reading the attachment failed."""
+    return 503, {"error": {"code": "memory_unavailable"}}
+
+
 def read_record(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> tuple[int, dict]:
     """Only the same-origin, uncached HTTP boundary dispatches this route."""
     if parameters.keys() != {"work_item_id", "id"} or any(
@@ -27,7 +32,7 @@ def read_record(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
     try:
         result = agentmemory.read_attached(conn, item, identifier)
     except ContractError, sqlite3.Error:
-        return 503, {"error": {"code": "memory_unavailable"}}
+        return record_unavailable()
     except TransportError as error:
         if error.status in (401, 403) or error.code == "memory_disconnected":
             return 503, {"error": {"code": "memory_disconnected"}}
@@ -148,4 +153,5 @@ __all__ = [
     "error_response",
     "handle_get",
     "read_record",
+    "record_unavailable",
 ]
