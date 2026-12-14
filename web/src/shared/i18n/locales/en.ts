@@ -17,6 +17,7 @@ import { doctorDesktopMessages } from '@/shared/i18n/doctorDesktopMessages.ts'
 import { doctorLoginMessages } from '@/shared/i18n/doctorLoginMessages.ts'
 import { doctorProjectMessages } from '@/shared/i18n/doctorProjectMessages.ts'
 import { doctorQuotaMessages } from '@/shared/i18n/doctorQuotaMessages.ts'
+import { doctorSkillMessages } from '@/shared/i18n/doctorSkillMessages.ts'
 import { doctorUsageMessages } from '@/shared/i18n/doctorUsageMessages.ts'
 import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
@@ -512,34 +513,7 @@ export const en = {
         detail: 'The built web interface is missing.',
         fix: 'Run npm ci and then npm run build in the web directory.',
       },
-      'skill-installed': {
-        title: 'Skill for {title} — Current',
-        detail: 'The skill matches the release the launcher pins.',
-      },
-      'skill-missing': {
-        title: 'Skill for {title} — Not installed',
-        detail: 'Agents in {title} use the planning tools without the procedure around them.',
-        fix: 'Run valkama skill install --client {client}.',
-      },
-      'skill-outdated': {
-        title: 'Skill for {title} — Out of date',
-        detail: 'The skill comes from another release than the one the launcher pins.',
-        fix: 'Run valkama skill install --client {client}; valkama launcher install also refreshes it.',
-      },
-      'skill-drifted': {
-        title: 'Skill for {title} — Edited',
-        detail: 'Its files differ from the ones Valkama wrote.',
-        fix: 'Run valkama skill install --client {client} --force to restore it; that discards the edits.',
-      },
-      'skill-unmanaged': {
-        title: 'Skill for {title} — Not written by Valkama',
-        detail: 'The client already has a different skill named valkama.',
-        fix: 'Remove it, or replace it with valkama skill install --client {client} --force.',
-      },
-      'skill-no-client': {
-        title: 'Valkama skill — No client',
-        detail: 'Neither Claude Code nor Codex is set up for this user.',
-      },
+      ...doctorSkillMessages.en,
       ...doctorArchiveMessages.en,
       ...doctorCommitMessages.en,
       ...doctorLoginMessages.en,

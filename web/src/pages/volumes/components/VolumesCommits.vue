@@ -15,131 +15,71 @@
  * words of its title (`SearchCombobox`, `useCardSearch`), in the page's space or in any space at
  * the top, closed cards too, since a commit belongs to whichever card it was made for. «Attach»
  * writes the module's action, the person's attach (`attachCommit`): the commit leaves the list, it
- * is said aloud, and the page reads its numbers again (`attached`). An attach that fails keeps the
+ * is said aloud, and the page reads its numbers again. The page keeps the selection and
+ * the pending write across a collapse and a period change (`useVolumesCommits`). A refusal keeps the
  * row and its line, with the server's reason under the field, and the control it was sent from
  * takes back the focus its wait took (`useFocusThroughWait`): the line is disabled while the
- * attach waits, and the browser drops focus from a control disabled under it to the page. If
- * another line is opened during the wait, it stays usable and the result belongs to the first row.
- * Its refusal is shown by the commit while its editor is closed and when it is opened again. Past
+ * attach waits, and the browser drops focus from a control disabled under it to the page. Past
  * the most one read answers the list shows the newest and says how many there are.
  *
  * Its states are the shared panel's: the wait, a list that could not be read with its retry —
  * the number over it then says «—» (`unread`) — and «All commits are attached». Each row's body
  * carries `data-commit`, its hash.
  */
-import { computed, onMounted, reactive, ref, shallowRef } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { keyOf, SHORT } from '@/pages/volumes/composables/useVolumesCommits.ts'
+import type { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCommits.ts'
 
 import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 
-import { useCardSearch } from '@/entities/work-item/composables/useCardSearch.ts'
-
-import { planningRefusal } from '@/shared/api/planningApi.ts'
-import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
-import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
-import { uiEmpty, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
-import { attachCommit, readUnattachedCommits } from '@/shared/api/unattachedCommitsApi.ts'
-import type { UnattachedCommit, UnattachedCommits } from '@/shared/api/unattachedCommitsApi.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
-import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
-  /** The project the page's space is narrowed to; null for the whole space. */
-  project: string | null
-  /** The page's space; null for every space. */
-  space: PlanningSpaceRef | null
-  /** The dialog already names the list. */
-  hideHeading?: boolean
-}>()
-const emit = defineEmits<{
-  /** A commit was attached: the page reads its numbers again. */
-  attached: []
-  /** Whether the list could not be read, which the number over it says as «—». */
-  unread: [unread: boolean]
+  commits: ReturnType<typeof useVolumesCommits>
 }>()
 
 const { locale, t } = useI18n()
 
-const state = shallowRef<PlatformUiState<UnattachedCommits>>(uiLoading())
-
-async function read() {
-  state.value = uiLoading()
-  try {
-    const list = await readUnattachedCommits({
-      project: props.project,
-      space: props.space?.space_key ?? null,
-    })
-    state.value = list.items.length ? uiReady(list) : uiEmpty('volumes.commits.empty')
-    emit('unread', false)
-  } catch {
-    state.value = uiError('volumes.commits.failed')
-    emit('unread', true)
-  }
-}
-onMounted(read)
-
-/** As much of a hash or a session as names it to a reader: git's own short form. */
-const SHORT = 8
-const keyOf = (commit: UnattachedCommit) => `${commit.repository ?? ''}:${commit.hash}`
+const {
+  state,
+  read,
+  list,
+  attaching,
+  card,
+  cards,
+  options,
+  choose: chooseCard,
+  failure,
+  sending,
+  said,
+  uncertain,
+  startAttach,
+  stopAttach,
+  attach,
+} = props.commits
 
 const timeWords = computed(
   () => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }),
 )
-
-const list = computed(() => (state.value.status === 'ready' ? state.value.payload : null))
-
-/** The chosen target belongs to the write, even if another row is opened before it answers. */
-type Attachment = { target: ChoiceOption; reason?: string }
-
-const attaching = ref<string | null>(null)
-const card = shallowRef<ChoiceOption>()
-const attachments = reactive(new Map<string, Attachment>())
-const sending = computed(() => {
-  const attachment = attaching.value === null ? undefined : attachments.get(attaching.value)
-  return attachment !== undefined && attachment.reason === undefined
-})
-/** What the last attach did, said to assistive technology. */
-const said = ref('')
-const sendWords = computed(() =>
-  t(sending.value ? 'volumes.commits.attaching' : 'volumes.commits.send'),
-)
-
-const cards = useCardSearch(() => ({ own: '', space: props.space ?? undefined, anyCard: true }))
-const options = computed(() => {
-  const found = cards.options.value
-  const chosen = card.value
-  return chosen && !found.some((option) => option.value === chosen.value)
-    ? [chosen, ...found]
-    : found
-})
-
-function failedWords(commit: UnattachedCommit, attachment: Attachment) {
-  return t('volumes.commits.attachFailedAt', {
-    hash: commit.hash.slice(0, SHORT),
-    reference: attachment.target.value,
-    reason: attachment.reason,
-  })
-}
 
 /** The rows as drawn, with a refusal shown by its commit even when that editor is closed. */
 const rows = computed(() =>
   (list.value?.items ?? []).map((commit) => {
     const key = keyOf(commit)
     const open = attaching.value === key
-    const attachment = attachments.get(key)
-    const failed = attachment?.reason !== undefined
     return {
       commit,
       key,
       open,
-      failure:
-        failed && open ? t('volumes.commits.attachFailed', { reason: attachment.reason }) : '',
-      closedFailure: failed && !open ? failedWords(commit, attachment) : '',
+      failure: open ? failure(commit, true) : '',
+      closedFailure: open ? '' : failure(commit, false),
       repository: commit.display_name ?? commit.repository ?? t('volumes.commits.noRepository'),
       hash: commit.hash.slice(0, SHORT),
       session: commit.session?.slice(0, SHORT) ?? '',
@@ -159,60 +99,10 @@ const countWords = computed(() => {
     : t('volumes.commits.count', { count: shown.total }, shown.total)
 })
 
-function startAttach(key: string) {
-  attaching.value = attaching.value === key ? null : key
-  card.value = attaching.value === key ? attachments.get(key)?.target : undefined
-  cards.search('')
-}
-
-function stopAttach() {
-  attaching.value = null
-}
-
-function chooseCard(key: string, reference: string) {
-  card.value = options.value.find((option) => option.value === reference)
-  if (attachments.get(key)?.reason !== undefined) attachments.delete(key)
-}
-
-/** The list without `commit`, which a card now holds. */
-function without(commit: UnattachedCommit) {
-  const current = list.value
-  if (!current) return
-  const items = current.items.filter((one) => keyOf(one) !== keyOf(commit))
-  state.value = items.length
-    ? uiReady({ items, total: current.total - 1 })
-    : uiEmpty('volumes.commits.empty')
-}
-
-async function attach(commit: UnattachedCommit) {
-  const key = keyOf(commit)
-  const target = card.value
-  if (!target || attaching.value !== key || sending.value) return
-
-  attachments.set(key, { target })
-  try {
-    await attachCommit({
-      reference: target.value,
-      repository: commit.repository,
-      hash: commit.hash,
-    })
-    attachments.delete(key)
-    without(commit)
-    said.value = t('volumes.commits.attached', {
-      hash: commit.hash.slice(0, SHORT),
-      reference: target.value,
-    })
-    if (attaching.value === key) stopAttach()
-    emit('attached')
-  } catch (error) {
-    const failure = {
-      target,
-      reason: planningRefusal(error)?.message ?? t('volumes.commits.attachUnknown'),
-    }
-    attachments.set(key, failure)
-    if (attaching.value !== key) said.value = failedWords(commit, failure)
-  }
-}
+const statusClass = computed(() => (uncertain.value ? 'volumes-subheading' : 'visually-hidden'))
+const sendWords = computed(() =>
+  t(sending.value ? 'volumes.commits.attaching' : 'volumes.commits.send'),
+)
 
 const emptyWords = computed(() => ({ empty: t('volumes.commits.empty') }))
 
@@ -232,15 +122,9 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
     :aria-label="t('volumes.commits.label')"
     :data-fit="fit"
   >
-    <h2
-      v-if="!hideHeading"
-      class="volumes-heading"
-    >
-      {{ t('volumes.commits.label') }}
-    </h2>
     <p
-      class="visually-hidden"
       role="status"
+      :class="statusClass"
     >
       {{ said }}
     </p>

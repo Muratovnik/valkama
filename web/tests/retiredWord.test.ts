@@ -16,25 +16,29 @@ import { describe, expect, it } from 'vitest'
 const WEB = fileURLToPath(new URL('..', import.meta.url))
 const RETIRED = new RegExp(['e', 'p', 'i', 'c'].join(''), 'iu')
 
-/** Every file under a directory, as Git would read it: a file holding a NUL byte is binary. */
-function textFiles(directory: string): string[] {
+/** Check the same bytes for the binary marker and the spelling. */
+function scan(directory: string): { file: string; retired: boolean }[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name)
-    if (entry.isDirectory()) return textFiles(path)
+    if (entry.isDirectory()) return scan(path)
     if (!entry.isFile()) return []
-    return readFileSync(path).includes(0) ? [] : [path]
+    const bytes = readFileSync(path)
+    if (bytes.includes(0)) return []
+    return [
+      {
+        file: relative(WEB, path).replaceAll('\\', '/'),
+        retired: RETIRED.test(bytes.toString('utf8')),
+      },
+    ]
   })
 }
 
+const files = ['src', 'tests'].flatMap((part) => scan(join(WEB, part)))
+
 describe('the retired kind of the goal and the stage', () => {
   it('is spelled by no file of the web source or its tests', () => {
-    const files = ['src', 'tests'].flatMap((part) => textFiles(join(WEB, part)))
-    // The walk reached what it is meant to read, this file among it.
     expect(files.length).toBeGreaterThan(1000)
-    expect(files.map((path) => relative(WEB, path))).toContain(join('tests', 'retiredWord.test.ts'))
-    const spelling = files
-      .filter((path) => RETIRED.test(readFileSync(path, 'utf8')))
-      .map((path) => relative(WEB, path).replaceAll('\\', '/'))
-    expect(spelling).toEqual([])
+    expect(files.map(({ file }) => file)).toContain('tests/retiredWord.test.ts')
+    expect(files.filter(({ retired }) => retired).map(({ file }) => file)).toEqual([])
   })
 })

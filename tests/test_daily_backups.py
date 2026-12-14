@@ -32,6 +32,29 @@ class DailyBackupsTests(unittest.TestCase):
             self.reference = item["reference"]
             self.digest = images.store(conn, self.reference, png(7))["sha256"]
 
+    def test_a_verified_snapshot_cannot_hide_a_store_that_is_no_longer_writable(self) -> None:
+        previous = daily_backups.run(self.path)
+        snapshot = Path(previous["directory"], previous["snapshot"])
+        before = snapshot.read_bytes()
+        self.assertFalse(daily_backups.status(self.path)["due"])
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.execute("UPDATE platform_store_metadata SET is_writable=0")
+            conn.commit()
+        status = daily_backups.status(self.path)
+        self.assertTrue(status["due"])
+        self.assertIsNone(status["snapshot"])
+        self.assertIn("metadata", status["error"])
+        with self.assertRaisesRegex(RuntimeError, "metadata"):
+            daily_backups.run(self.path)
+        self.assertEqual(before, snapshot.read_bytes())
+
+    def test_an_explicit_protected_store_creates_no_backup_directory_or_lock(self) -> None:
+        before = set(self.root.rglob("*"))
+        with mock.patch.dict(os.environ, {"VALKAMA_PROTECTED_STORE": self.path}):
+            with self.assertRaises(RuntimeError):
+                daily_backups.run(self.path, force=True, now=self.now)
+        self.assertEqual(before, set(self.root.rglob("*")))
+
     def test_restore_one_pair_and_catch_up_only_once(self) -> None:
         self.assertTrue(daily_backups.status(self.path)["due"])
         report = daily_backups.run(self.path, now=self.now)

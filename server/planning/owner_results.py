@@ -75,7 +75,7 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
         raise model.PlanningError("a filtered space needs its exact store and key")
     if scope and scope != read_store_metadata(conn)["data_scope_id"]:
         return {"items": [], "has_more": False}
-    space = read_model.space_row(conn, space_key) if space_key else None
+    space = read_model.space_by_key(conn, space_key) if space_key else None
     conditions, args = item_projects.space_read(conn, space, project or None)
     if filters:
         extra, values = filters.condition()
@@ -137,7 +137,7 @@ def _page(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict
     project = parameters.get("project_id", [""])[0]
     if scope != scope_id or not key:
         raise model.PlanningError("activity needs the exact primary space")
-    space = read_model.space_row(conn, key)
+    space = read_model.space_by_key(conn, key)
     conditions, args = item_projects.space_read(conn, space, project or None)
     filters = task_filter.named(parameters.get("task_kind", []), parameters.get("task_label", []))
     if filters:

@@ -37,8 +37,10 @@ export function useLiveWorkFeed(page: {
   const attempt = ref(0)
   /** The shell turned out to show a page with no space stream, which ends the start too. */
   const settledWithout = ref(false)
-  /** The shell is starting, and no space's stream has delivered a frame yet. */
-  const starting = () => !settledWithout.value && !store.spaceDelivered
+  // A pin can request a fresh frame during the handover. The open space is
+  // already rereading it, so do not start a second stream for that same read.
+  const starting = () =>
+    !settledWithout.value && !store.spaceDelivered && (store.reread === 0 || !page.spaceStream())
   const withoutSpace = () => page.known() && !page.spaceStream()
   const wanted = computed(() => page.shell() && (starting() || withoutSpace()))
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -53,8 +55,8 @@ export function useLiveWorkFeed(page: {
   )
 
   watch(
-    [wanted, attempt],
-    ([open], _previous, cleanup) => {
+    [wanted, attempt, () => store.reread],
+    ([open, , reread], _previous, cleanup) => {
       clearTimeout(retry)
       if (!open) {
         connection.value = null
@@ -65,7 +67,9 @@ export function useLiveWorkFeed(page: {
           connection.value = state
           if (state === 'reconnecting') store.disconnect()
         },
-        frame: (frame) => store.accept(frame),
+        frame: (frame) => {
+          if (reread === store.reread && wanted.value) store.accept(frame)
+        },
         invalid: (error) => {
           console.error(error)
           retry = setTimeout(() => (attempt.value += 1), RETRY_MS)

@@ -14,7 +14,7 @@ export interface CardSearchScope {
   own: string
   space: PlanningSpaceRef | undefined
   /**
-   * Any card, closed ones too, and of every space where `space` is not given: a card a commit is
+   * Any writable card, closed ones too, in every space when `space` is not given: a card a commit is
    * attached to, rather than one work waits on.
    */
   anyCard?: boolean
@@ -25,8 +25,8 @@ export interface CardSearchScope {
  * what is typed, and never the card itself, which putting off cannot wait on. The server refuses
  * the rest it cannot wait on, an ancestor among them, and says so where the write was made.
  *
- * Asked for any card (`anyCard`), it offers closed cards as well, and those of every space where
- * no space is given.
+ * An attach (`anyCard`) can choose closed cards and, without a space, every space in the
+ * writable store. The POST names a card only by reference, which another store can repeat.
  *
  * Nothing is offered before something is typed: a space's open work runs to hundreds of cards.
  * The card chosen stays among the options while other words are searched, so the field keeps
@@ -56,6 +56,7 @@ export function useCardSearch(scope: () => CardSearchScope) {
       if (controller !== current) return
       found.value = result.items
         .filter(({ target: other, item }) => {
+          if (anyCard && !other.writable) return false
           const inSpace = space
             ? other.space_ref.data_scope_id === space.data_scope_id &&
               other.space_ref.space_key === space.space_key

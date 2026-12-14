@@ -9,6 +9,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 
 import { record } from './analyticsPage.ts'
 import { inkGap, lightOf } from './pictureInk.ts'
+import { visibleWorkspace } from './workspacePage.ts'
 
 /** How far apart the farthest of these edges are. */
 const spread = (edges: number[]) => (edges.length ? Math.max(...edges) - Math.min(...edges) : 0)
@@ -174,4 +175,22 @@ export async function ellipsisGaps(page: Page, dialog: Locator, scale: number) {
     gaps.push({ gap: gap / scale, project: (await row.getAttribute('data-project')) ?? '' })
   }
   return gaps
+}
+
+/** The space's choice and the menu after it share one line, and the menu stays in the bar. */
+export async function menuBesideChoice(page: Page) {
+  const [bar, choice, menu] = await Promise.all(
+    ['.context-bar', '[data-scope-choice="space"]', '[data-scope-choice="space-menu"]'].map(
+      (selector) => visibleWorkspace(page).locator(selector).boundingBox(),
+    ),
+  )
+  const said = JSON.stringify({ bar, choice, menu })
+  expect(bar && choice && menu, said).toBeTruthy()
+  if (!bar || !choice || !menu) return
+  expect(
+    Math.abs(choice.y + choice.height / 2 - (menu.y + menu.height / 2)),
+    said,
+  ).toBeLessThanOrEqual(0.5)
+  expect(menu.x - (choice.x + choice.width), said).toBeGreaterThan(0)
+  expect(menu.x + menu.width, said).toBeLessThanOrEqual(bar.x + bar.width)
 }

@@ -241,6 +241,19 @@ MODEL_ARGUMENTS = (
 )
 
 
+class CheckoutEvidenceTests(unittest.TestCase):
+    def test_a_git_failure_is_not_a_changed_path(self) -> None:
+        result = agent_probes.processes.TextResult
+        with mock.patch.object(agent_probes.processes, "run_text") as run:
+            run.return_value = result(128, "", "fatal: no Git")
+            self.assertIsNone(agent_probes.checkout_changes())
+            self.assertIsNone(agent_probes._checkout_output("rev-parse", "--short", "HEAD"))
+            run.return_value = result(0, "?? note.md\n", "warning")
+            self.assertEqual(["?? note.md"], agent_probes.checkout_changes())
+            run.return_value = result(0, "", "")
+            self.assertEqual([], agent_probes.checkout_changes())
+
+
 class RunCase(unittest.TestCase):
     """A user, a home and an output directory, and one run over them."""
 

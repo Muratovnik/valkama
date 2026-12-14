@@ -29,6 +29,22 @@ class FakeTray:
         return 0 if self.exited else None
 
 
+class TrayLaunchTests(unittest.TestCase):
+    def test_the_session_passes_its_listener_port_to_the_tray(self) -> None:
+        for raw, expected in (("09123", "9123"), ("1e4", "8642")):
+            with (
+                self.subTest(raw=raw),
+                mock.patch.dict(os.environ, {"VALKAMA_PORT": raw, "ELECTRON_RUN_AS_NODE": "1"}),
+                mock.patch.object(tray.subprocess, "Popen") as start,
+            ):
+                tray._spawn("tray.ps1", "icon.ico", "mutex")
+                args = start.call_args.args[0]
+                self.assertIn("-Port", args)
+                self.assertEqual(expected, args[args.index("-Port") + 1])
+                self.assertEqual(expected, start.call_args.kwargs["env"]["VALKAMA_PORT"])
+                self.assertNotIn("ELECTRON_RUN_AS_NODE", start.call_args.kwargs["env"])
+
+
 class TrayFollowTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()

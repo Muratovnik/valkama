@@ -10,7 +10,7 @@
 // server is found or started behind it, and the same window then shows
 // Valkama, or the failure and its remedy.
 
-const { app, BrowserWindow, Menu, clipboard, ipcMain, shell } = require('electron')
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { readFileSync, statSync } = require('node:fs')
@@ -27,6 +27,7 @@ const {
 const { contextMenuTemplate, pageLocale } = require('./context_menu')
 const {
   howToOpen,
+  isAddress,
   openPathFromArgv,
   openPathUrl,
   refusesLaunch,
@@ -36,16 +37,17 @@ const { claudeLiveness } = require('./live_sessions')
 const { readListener } = require('./listener_request')
 const { discoverSupportedOpeners } = require('./opener_catalog')
 const { fetchOpenPlan } = require('./open_plan_request')
-const { establishServer, verifyStartedOwnership } = require('./server_startup')
+const { establishServer, runJsonProcess, verifyStartedOwnership } = require('./server_startup')
 const { readPreferences, rememberPreferences } = require('./preferences')
 const { openSessionRequest } = require('./session_opener')
 const { createStartupLog } = require('./startup_log')
 const { resolveLocale, startupAction, startupPageUrl } = require('./startup_page')
 const { guardWindow } = require('./window_policy')
 
-// Match the managed launcher's listener_port, including malformed overrides.
-const rawPort = process.env.VALKAMA_PORT
-const PORT = /^[0-9]{1,5}$/.test(rawPort) && rawPort > 0 && rawPort <= 65535 ? Number(rawPort) : 8642
+// The same decimal input accepted by server.ops.configuration.listener_port.
+const rawPort = process.env.VALKAMA_PORT || ''
+const configuredPort = /^[0-9]{1,5}$/.test(rawPort) ? Number(rawPort) : 0
+const PORT = configuredPort >= 1 && configuredPort <= 65535 ? configuredPort : 8642
 const HOST = '127.0.0.1'
 const URL = `http://${HOST}:${PORT}/`
 
@@ -103,13 +105,15 @@ let serverProcess = null
 let mainWindow = null
 /** What the starting page offers right now; a remedy link outside it is ignored. */
 let offeredActions = []
+let offeredOwner = null
 /** The one startup in flight, so a second request joins it instead of racing it. */
 let starting = null
-let loadingValkama = null
 let focusWhenCreated = false
 let uiLoadedOnce = false
 /** The card a launch asked for, until Valkama can be shown; the newest launch wins. */
 let requestedPath = openPathFromArgv(process.argv)
+/** Only this attempt may consume its route or replace the starting page. */
+let activeLoad = null
 /** Whether the window holds Valkama rather than the starting page. */
 let showingValkama = false
 /** Whether the page now in the window said it takes routes over the bridge. */
@@ -123,6 +127,7 @@ function isValkamaSender(event) {
 ipcMain.on('valkama:open-route-ready', (event) => {
   if (saysItListens(event, { appUrl: URL, mainContents: mainWindow?.webContents })) {
     pageListens = true
+    openRequestedPath()
   }
 })
 
@@ -157,46 +162,28 @@ ipcMain.handle('valkama:list-session-openers', async (event) => {
   })
 })
 
-function runJsonProcess(command, args) {
-  return new Promise((resolve) => {
-    let child
-    try {
-      child = spawn(command, args, {
-        detached: false,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      })
-    } catch (error) {
-      resolve({ payload: null, detail: error.message })
-      return
-    }
-    let output = ''
-    let errorOutput = ''
-    let settled = false
-    const finish = (value) => {
-      if (settled) return
-      settled = true
-      resolve(value)
-    }
-    child.stdout?.setEncoding?.('utf8')
-    child.stdout?.on?.('data', (chunk) => {
-      output += String(chunk)
-    })
-    child.stderr?.setEncoding?.('utf8')
-    child.stderr?.on?.('data', (chunk) => {
-      errorOutput += String(chunk)
-    })
-    child.once('error', (error) => finish({ payload: null, detail: error.message }))
-    child.once('close', (code) => {
-      const payload = code === 0 ? parseJsonObject(output) : null
-      const detail = payload ? '' : (errorOutput || output || `process exited ${code}`).trim()
-      finish({ payload, detail })
-    })
-  })
-}
-
 function runLauncherJson(launcher, args) {
   return runJsonProcess(launcher.python, [launcher.shim, ...args])
+}
+
+async function runListenerJson(launcher, args, port = PORT) {
+  const result = await runLauncherJson(launcher, args)
+  const { payload } = result
+  if (payload && payload.port !== port) {
+    return { payload: null, detail: 'the launcher did not confirm the requested listener port' }
+  }
+  if (
+    payload?.state === 'managed' &&
+    (!Number.isInteger(payload.pid) ||
+      payload.pid <= 0 ||
+      typeof payload.executable_path !== 'string' ||
+      !payload.executable_path ||
+      typeof payload.process_identity !== 'string' ||
+      !payload.process_identity)
+  ) {
+    return { payload: null, detail: 'the managed listener status lacked its process identity' }
+  }
+  return result
 }
 
 async function readListenerRuntime(timeout) {
@@ -260,6 +247,11 @@ function spawnServer(launcher) {
   }
 }
 
+function readOwnership(launcher, port) {
+  const args = ['launcher', 'listener', 'status', '--directory', launcher.directory, '--port', String(port)]
+  return runListenerJson(launcher, args, port)
+}
+
 function startupDeps({ launcher, detail }) {
   if (!launcher) return { launcher: null, bootstrapDetail: detail }
   return {
@@ -267,18 +259,9 @@ function startupDeps({ launcher, detail }) {
     readStatus: () =>
       runLauncherJson(launcher, ['launcher', 'status', '--directory', launcher.directory]),
     readRuntime: () => runLauncherJson(launcher, ['runtime']),
-    readOwnership: () =>
-      runLauncherJson(launcher, [
-        'launcher',
-        'listener',
-        'status',
-        '--directory',
-        launcher.directory,
-        '--port',
-        String(PORT),
-      ]),
-    stopListener: () =>
-      runLauncherJson(launcher, [
+    readOwnership: () => readOwnership(launcher, PORT),
+    stopListener: (owner) =>
+      runListenerJson(launcher, [
         'launcher',
         'listener',
         'stop',
@@ -286,6 +269,8 @@ function startupDeps({ launcher, detail }) {
         launcher.directory,
         '--port',
         String(PORT),
+        '--expected-owner',
+        JSON.stringify(owner),
       ]),
     probe: readListenerRuntime,
     spawnServer: () => spawnServer(launcher),
@@ -338,9 +323,11 @@ async function showContextMenu(webContents, params) {
 
 function showStartupPage(state) {
   if (!mainWindow) return
-  loadingValkama = null
+  activeLoad = null
   showingValkama = false
+  pageListens = false
   offeredActions = state.phase === 'stale' ? ['restart'] : state.phase === 'failed' ? ['retry'] : []
+  offeredOwner = state.owner ?? null
   const shown = Date.now()
   const pageUrl = startupPageUrl({
     ...state,
@@ -362,54 +349,65 @@ function launcherDetail(result, launcherCandidate) {
   return `${result.detail}\n\nManaged launcher:\n${attempted}`
 }
 
-function loadValkama() {
-  const window = mainWindow
-  const request = requestedPath
-  const replacingPage = showingValkama && uiLoadedOnce
+async function loadValkama() {
   offeredActions = []
-  showingValkama = true
-  const address = request ? openPathUrl(URL, request) : URL
+  const attempt = { route: requestedPath, blocked: false }
+  activeLoad = attempt
+  const address = requestedPath ? openPathUrl(URL, requestedPath) : URL
   const loadStarted = Date.now()
-  const loading = window.loadURL(address)
-  loadingValkama = loading
-  void loading.then(
-    () => {
-      if (window !== mainWindow || loadingValkama !== loading) return
-      loadingValkama = null
-      if (requestedPath === request) requestedPath = null
-      log('ui-loaded', { ms: Date.now() - loadStarted, first: !uiLoadedOnce })
-      uiLoadedOnce = true
-    },
-    (error) => {
-      if (window !== mainWindow || loadingValkama !== loading) return
-      loadingValkama = null
-      log('ui-load-failed', { ms: Date.now() - loadStarted, error: error?.message })
-      if (!replacingPage) showStartupPage({ phase: 'failed', detail: error?.message })
-    },
-  )
+  try {
+    await mainWindow.loadURL(address)
+  } catch (error) {
+    if (activeLoad !== attempt) return
+    activeLoad = null
+    log('ui-load-failed', { ms: Date.now() - loadStarted, error: error?.message })
+    // An older page can veto the navigation to protect a draft. Neither
+    // a retry page nor an automatic second load may overrule that choice.
+    if (attempt.blocked || (showingValkama && error?.code === 'ERR_ABORTED')) return
+    if (requestedPath !== attempt.route) {
+      void loadValkama()
+    } else {
+      showStartupPage({ phase: 'failed', kind: 'navigation', detail: error?.message })
+    }
+    return
+  }
+  if (activeLoad !== attempt) return
+  activeLoad = null
+  showingValkama = true
+  if (requestedPath === attempt.route) requestedPath = null
+  log('ui-loaded', { ms: Date.now() - loadStarted, first: !uiLoadedOnce })
+  uiLoadedOnce = true
+  openRequestedPath()
 }
 
 /** Take the window to the route a launch asked for, in the way the page can bear. */
 function openRequestedPath() {
+  if (!requestedPath || activeLoad || !mainWindow) return
   const how = howToOpen({ showingValkama, pageListens })
   log('open-path', { how })
   if (how === 'load') {
-    loadValkama()
+    void loadValkama()
   } else if (how === 'hand-over') {
-    mainWindow.webContents.send('valkama:open-route', requestedPath)
-    requestedPath = null
+    try {
+      mainWindow.webContents.send('valkama:open-route', requestedPath)
+      requestedPath = null
+    } catch (error) {
+      // Only a navigation or renderer exit invalidates the bridge. A send
+      // failure cannot authorize a reload on the next launch.
+      log('open-path-failed', { error: error.message })
+    }
   }
 }
 
 /** Find or start the server, then show Valkama or say why it cannot be shown. */
-function startValkama({ allowRestart = false } = {}) {
+function startValkama({ allowRestart = false, expectedOwner = null } = {}) {
   if (starting) return starting
   starting = (async () => {
     showStartupPage({ phase: allowRestart ? 'restarting' : 'starting' })
     const deps = startupDeps(readLauncherBootstrap())
     if (!deps.launcher) log('launcher-missing', { detail: deps.bootstrapDetail })
     const begun = Date.now()
-    const result = await establishServer(deps, { allowRestart })
+    const result = await establishServer(deps, { allowRestart, expectedOwner })
     if (!mainWindow) return
     if (!result.ok) {
       log('failure-shown', { phase: result.phase, kind: result.kind, ms: Date.now() - begun })
@@ -418,21 +416,28 @@ function startValkama({ allowRestart = false } = {}) {
       return
     }
     log('server-ready', { mode: result.mode, pid: result.pid, ms: Date.now() - begun })
-    loadValkama()
+    void loadValkama()
     if (result.mode === 'started') {
       // The child was trusted because it is ours; the ownership proof is
       // still taken, after the window has what it needs.
-      void verifyStartedOwnership(deps, result.pid).then((proof) =>
-        log(proof.verified ? 'ownership-verified' : 'ownership-unverified', {
-          state: proof.state,
-          pid: proof.pid,
-          detail: proof.verified ? '' : proof.detail,
-        }),
-      )
+      void verifyStartedOwnership(deps, result.pid)
+        .then((proof) =>
+          log(proof.verified ? 'ownership-verified' : 'ownership-unverified', {
+            state: proof.state,
+            pid: proof.pid,
+            detail: proof.verified ? '' : proof.detail,
+          }),
+        )
+        .catch((error) => log('ownership-unverified', { detail: error.message }))
     }
-  })().finally(() => {
-    starting = null
-  })
+  })()
+    .catch((error) => {
+      log('failure-detail', { detail: error.message })
+      showStartupPage({ phase: 'failed', kind: 'startup', detail: error.message })
+    })
+    .finally(() => {
+      starting = null
+    })
   return starting
 }
 
@@ -495,7 +500,7 @@ function createWindow() {
     const action = startupAction(url)
     if (!action || !offeredActions.includes(action)) return
     log('remedy-chosen', { action })
-    void startValkama({ allowRestart: action === 'restart' })
+    void startValkama({ allowRestart: action === 'restart', expectedOwner: offeredOwner })
   })
   mainWindow.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) pageListens = false
@@ -503,17 +508,47 @@ function createWindow() {
   mainWindow.webContents.on('render-process-gone', () => {
     pageListens = false
   })
+  mainWindow.webContents.on('will-prevent-unload', () => {
+    if (activeLoad) activeLoad.blocked = true
+  })
 
   mainWindow.on('closed', () => {
+    activeLoad = null
+    showingValkama = false
+    pageListens = false
     mainWindow = null
   })
   void startValkama()
 }
 
+// A second instance can belong to a different store. Never navigate this
+// window, start a server with its environment, or forward a raw argument.
+async function openOtherPort(port, route) {
+  try {
+    const { launcher, detail } = readLauncherBootstrap()
+    if (!launcher) throw new Error(detail)
+    const owner = await readOwnership(launcher, port)
+    if (owner.payload?.state !== 'managed') {
+      throw new Error(owner.detail || owner.payload?.detail || 'No managed listener')
+    }
+    // openPathFromArgv supplies a full route or an /open/ link with in=browser.
+    // The listener must not hand the browser back to the desktop.
+    const origin = 'http://' + HOST + ':' + port + '/'
+    await shell.openExternal(route ? openPathUrl(origin, route) : origin)
+    log('other-port-opened', { port })
+  } catch (error) {
+    log('other-port-failed', { port, detail: error.message })
+    const message = startupLocale() === 'ru'
+      ? 'Не удалось открыть Valkama на порту ' + port + '. Проверьте сервер и повторите попытку.'
+      : 'Could not open Valkama on port ' + port + '. Check the server and try again.'
+    dialog.showErrorBox('Valkama', message)
+  }
+}
+
 if (refusesLaunch(process.argv)) {
   log('address-refused', {})
   app.quit()
-} else if (!app.requestSingleInstanceLock()) {
+} else if (!app.requestSingleInstanceLock({ port: PORT })) {
   log('second-launch', { outcome: 'handed to the running window' })
   app.quit()
 } else {
@@ -528,10 +563,20 @@ if (refusesLaunch(process.argv)) {
     })
   })
 
-  app.on('second-instance', (_event, argv) => {
+  app.on('second-instance', (_event, argv, _cwd, additionalData) => {
     // The window exists from app-ready on, so a click during startup lands
     // here and brings the starting window forward instead of being lost.
     const requested = openPathFromArgv(argv)
+    const port = additionalData?.port
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      log('second-instance-refused', { reason: 'missing or invalid port' })
+      return
+    }
+    if (port !== PORT) {
+      if (!requested && (!Array.isArray(argv) || argv.some(isAddress))) return
+      void openOtherPort(port, requested)
+      return
+    }
     log('second-instance', { window: Boolean(mainWindow), path: requested })
     if (requested) requestedPath = requested
     if (!mainWindow) {
@@ -540,9 +585,9 @@ if (refusesLaunch(process.argv)) {
       return
     }
     raiseWindow()
-    // A tray restart can have repaired a failed or stale startup. Recheck
-    // without authorizing a restart, joining any check already in flight.
-    if (!showingValkama) void startValkama()
+    // A restart from the tray may have repaired an earlier failure. Never
+    // reload a live workspace just because the tray brought it forward.
+    if (offeredActions.length) void startValkama()
     else if (requested) openRequestedPath()
   })
 

@@ -10,6 +10,7 @@
 
 import { parseContract, plainObject, strictObject, z } from '@/shared/api/contract.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
+import type { JsonRequestInit } from '@/shared/api/readJsonResponse.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 import { readAccountAliases } from '@/shared/lib/accountAliases.ts'
 import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
@@ -22,7 +23,7 @@ function refused(path: string, detail: string): never {
   throw Object.assign(new Error(`${path}: ${detail}`), { code: 'quota_contract_invalid' })
 }
 
-async function settingsRequest(init?: RequestInit): Promise<QuotaSettings> {
+async function settingsRequest(init?: JsonRequestInit): Promise<QuotaSettings> {
   const { response, payload } = await readJsonResponse('/api/quota/settings', init)
   if (!response.ok)
     throw Object.assign(new Error(`${response.status} /api/quota/settings`), {
@@ -40,6 +41,7 @@ export function fetchQuotaSettings(): Promise<QuotaSettings> {
 export function saveQuotaSettings(settings: QuotaSettings): Promise<QuotaSettings> {
   return settingsRequest({
     method: 'PUT',
+    boundedWrite: true,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(settings),
   })
@@ -54,7 +56,7 @@ function refusalOf(payload: unknown): string | null {
   return typeof error?.message === 'string' ? error.message : null
 }
 
-async function namesRequest(init?: RequestInit): Promise<AccountAliases> {
+async function namesRequest(init?: JsonRequestInit): Promise<AccountAliases> {
   const { response, payload } = await readJsonResponse(NAMES_PATH, init)
   if (!response.ok)
     throw Object.assign(new Error(`${response.status} ${NAMES_PATH}`), {
@@ -78,6 +80,7 @@ export function fetchAccountNames(): Promise<AccountAliases> {
 export function saveAccountNames(names: AccountAliases, replace = true): Promise<AccountAliases> {
   return namesRequest({
     method: 'PUT',
+    boundedWrite: true,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(replace ? { names } : { names, replace }),
   })

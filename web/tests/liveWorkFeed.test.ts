@@ -7,13 +7,19 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, nextTick, ref } from 'vue'
 
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
 import { useLiveWorkFeed } from '@/app/composables/useLiveWorkFeed.ts'
 
-import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import { usePlanningSubscription } from '@/pages/planning/composables/usePlanningSubscription.ts'
 
+import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
+import { FADING_MS, useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+
+import { spaceRef } from './browser/planningFixtures.ts'
 import { busyFrame, liveFrame, liveRow, liveSession, liveSpace } from './support/liveFrame.ts'
+import { withSecurityBootstrap } from './support/request.ts'
 
 const sources: Source[] = []
 class Source extends EventTarget {
@@ -159,4 +165,167 @@ it('opens nothing on a document page, which has no rail', async () => {
   await nextTick()
   expect(sources).toEqual([])
   page.stop()
+})
+
+function show(source: Source, frame: LiveFrame) {
+  source.dispatchEvent(new MessageEvent('live', { data: JSON.stringify(frame) }))
+}
+
+const work = (pinned: boolean, title = 'Budget') =>
+  liveFrame([liveSpace('MAIN', [liveRow('MAIN-1', { pinned, title, state: 'working' })])])
+
+function pendingPins() {
+  const replies: ((value: Response) => void)[] = []
+  const post = vi.fn<typeof fetch>(
+    () =>
+      new Promise<Response>((resolve) => {
+        replies.push(resolve)
+      }),
+  )
+  vi.stubGlobal('fetch', withSecurityBootstrap(post))
+  return {
+    post,
+    reply: (index: number, frame: LiveFrame) => replies[index](new Response(JSON.stringify(frame))),
+  }
+}
+
+it.each(['shell', 'planning', 'handover'])(
+  'rereads only the %s stream when a pin reply races a later frame',
+  async (owner) => {
+    const page = shell()
+    onTestFinished(page.stop)
+    page.known.value = true
+    page.spaceStream.value = owner !== 'shell'
+    const scope = effectScope()
+    onTestFinished(() => scope.stop())
+    if (owner !== 'shell')
+      scope.run(() =>
+        usePlanningSubscription(ref(spaceRef), vi.fn(), vi.fn(), () => 'a'.repeat(64)),
+      )
+    const original = owner === 'shell' ? sources[0] : sources[1]
+    const feed = owner === 'handover' ? sources[0] : original
+    show(feed, work(false))
+    await nextTick()
+    expect(open()).toEqual(feed === original ? [original] : [feed, original])
+    const store = useLiveWorkStore()
+    const { post, reply } = pendingPins()
+    const pending = store.pin('MAIN-1', true)
+    await flushPromises()
+    // Another tab unpinned the item and renamed it before our POST answer arrived.
+    const newer = work(false, 'Newer')
+    show(feed, newer)
+    reply(0, work(true))
+    await pending
+    await nextTick()
+    expect(store.frame).toEqual(newer)
+    expect(original.closed).toBe(true)
+    expect(open().map((source) => source.url)).toEqual([original.url])
+    const [replacement] = open()
+    const latest = work(false, 'Latest')
+    show(replacement, latest)
+    show(original, work(true))
+    if (feed !== original) show(feed, work(true))
+    await nextTick()
+    expect(store.frame).toEqual(latest)
+    expect(open()).toEqual([replacement])
+    expect(post).toHaveBeenCalledOnce()
+  },
+)
+
+it('checks an unobserved pin once, even if another tab restored the first frame between stream samples', async () => {
+  const page = shell()
+  onTestFinished(page.stop)
+  const [first] = open()
+  show(first, work(false))
+  const store = useLiveWorkStore()
+  const { post, reply } = pendingPins()
+  const pending = store.pin('MAIN-1', true)
+  await flushPromises()
+  reply(0, work(true))
+  await pending
+  await nextTick()
+  expect(store.pinned('MAIN-1')).toBe(true)
+  expect(first.closed).toBe(true)
+  expect(open()).toHaveLength(1)
+  show(open()[0], work(false))
+  await nextTick()
+  expect(store.pinned('MAIN-1')).toBe(false)
+  expect(sources).toHaveLength(2)
+  expect(post).toHaveBeenCalledOnce()
+})
+
+it('orders pin writes and keeps the subscription when it already delivered both answers', async () => {
+  const page = shell()
+  onTestFinished(page.stop)
+  const [stream] = open()
+  show(stream, work(false))
+  const store = useLiveWorkStore()
+  const { post, reply } = pendingPins()
+  const first = store.pin('MAIN-1', true)
+  const second = store.pin('MAIN-1', false)
+  await flushPromises()
+  expect(post).toHaveBeenCalledOnce()
+  show(stream, work(true))
+  reply(0, work(true))
+  await first
+  await flushPromises()
+  expect(post).toHaveBeenCalledTimes(2)
+  show(stream, work(false))
+  reply(1, work(false))
+  await second
+  await nextTick()
+  expect(store.pinned('MAIN-1')).toBe(false)
+  expect(sources).toEqual([stream])
+  expect(stream.closed).toBe(false)
+})
+
+it('continues queued writes after a refusal without restarting a healthy stream', async () => {
+  const page = shell()
+  onTestFinished(page.stop)
+  const [stream] = open()
+  show(stream, work(false))
+  const store = useLiveWorkStore()
+  const { post, reply } = pendingPins()
+  post.mockResolvedValueOnce(
+    new Response(JSON.stringify({ error: { code: 'bad_request', message: 'Rejected' } }), {
+      status: 400,
+    }),
+  )
+  const first = store.pin('MAIN-1', true)
+  const second = store.pin('MAIN-1', false)
+  await expect(first).rejects.toThrow()
+  await flushPromises()
+  expect(post).toHaveBeenCalledTimes(2)
+  reply(0, work(false))
+  await second
+  await nextTick()
+  expect(open()).toEqual([stream])
+  expect(sources).toHaveLength(1)
+})
+
+it('expires a batch together without removing a later departure of the same item', () => {
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const store = useLiveWorkStore()
+  const rows = Array.from({ length: 80 }, (_, i) => liveRow(`MAIN-${i + 1}`, { state: 'working' }))
+  const shown = () => store.spaces[0].rows.map((entry) => entry.reference)
+  const first = liveFrame([liveSpace('MAIN', rows)])
+  const last = liveFrame([liveSpace('MAIN', [rows[79], rows[0]])])
+  store.accept(first)
+  store.hold('MAIN-22', true)
+  const timers = vi.getTimerCount()
+  store.accept(last)
+  expect(shown()).toEqual(['MAIN-80', ...rows.slice(0, 79).map((entry) => entry.reference)])
+  expect(vi.getTimerCount() - timers).toBe(1)
+  vi.advanceTimersByTime(10)
+  store.accept(liveFrame([liveSpace('MAIN', [rows[79], rows[0], rows[2]])]))
+  store.accept(last)
+  vi.advanceTimersByTime(FADING_MS - 10)
+  expect(shown()).toEqual(['MAIN-80', 'MAIN-1', 'MAIN-3', 'MAIN-22'])
+  vi.advanceTimersByTime(10)
+  expect(shown()).toEqual(['MAIN-80', 'MAIN-1', 'MAIN-22'])
+  store.hold('MAIN-22', false)
+  expect(shown()).toEqual(['MAIN-80', 'MAIN-1'])
 })

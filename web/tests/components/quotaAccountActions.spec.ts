@@ -24,6 +24,7 @@ import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import VMenu from '@/shared/ui/VMenu.vue'
 
+import { stubAccountNames } from '../support/accountNames.ts'
 import { analyticsI18n } from '../support/analyticsReads.ts'
 import { clipboard } from '../support/documentLinks.ts'
 
@@ -158,22 +159,15 @@ describe('the menu at a quota account’s name', () => {
     actions.type('  Night   shift ')
     actions.press(press('Enter'))
     await flushPromises()
-    expect(save).toHaveBeenCalledWith(ID, 'Night shift')
+    expect(save).toHaveBeenCalledWith(ID, 'Night shift', '  Night   shift ')
     expect([actions.draft.value, focused, renamed]).toEqual([null, ['menu'], ['renamed']])
   })
 
   it.each(['en', 'ru'] as const)(
     'leaves a newer, unsubmitted name editable in %s',
     async (locale) => {
-      const store = useAccountNamesStore()
-      let release!: () => void
-      const pending = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      const save = vi.spyOn(store, 'save').mockImplementation(async (id, name) => {
-        await pending
-        store.names = { [id]: name }
-      })
+      const server = stubAccountNames()
+      server.hold()
       const card = mount(QuotaAccountCard, {
         props: {
           account: ACCOUNT,
@@ -191,49 +185,186 @@ describe('the menu at a quota account’s name', () => {
       const field = () => card.get<HTMLInputElement>('[data-account-head="field"] input')
       await field().setValue('Day')
       await field().trigger('keydown', { key: 'Enter' })
-      expect(save).toHaveBeenCalledWith(ID, 'Day')
-      await field().setValue('Day shift')
-      release()
       await flushPromises()
-      expect(store.names[ID]).toBe('Day')
-      expect(save).toHaveBeenCalledTimes(1)
+      await field().setValue('Day shift')
+      server.release()
+      await flushPromises()
+      expect(server.stored[ID]).toBe('Day')
+      expect(server.writes).toHaveLength(1)
       expect(field().element.value).toBe('Day shift')
 
       await field().trigger('keydown', { key: 'Enter' })
       await flushPromises()
-      expect(store.names[ID]).toBe('Day shift')
+      expect(server.stored[ID]).toBe('Day shift')
       expect(card.find('[data-account-head="field"]').exists()).toBe(false)
     },
   )
 
-  it('saves a second submitted name without closing its editor on the first answer', async () => {
-    let releaseFirst!: () => void
-    let releaseSecond!: () => void
-    const first = new Promise<void>((resolve) => {
-      releaseFirst = resolve
-    })
-    const second = new Promise<void>((resolve) => {
-      releaseSecond = resolve
-    })
-    const save = vi.spyOn(useAccountNamesStore(), 'save')
-    save.mockReturnValueOnce(first).mockReturnValueOnce(second)
+  it.each(['Enter', 'Escape'])('leaves %s to the input method while composing', async (key) => {
+    const server = stubAccountNames()
     const { actions, focused } = actionsOf(ACCOUNT)
     await actions.rename()
-    actions.type('First name')
-    const writing = actions.save()
-    actions.type('Second name')
-    actions.press(press('Enter'))
-    expect(save).toHaveBeenCalledTimes(1)
-
-    releaseFirst()
-    await writing
-    expect(actions.draft.value).toBe('Second name')
-    expect(focused).toEqual([])
-    expect(save).toHaveBeenLastCalledWith(ID, 'Second name')
-    releaseSecond()
+    actions.type('Partial')
+    const event = new KeyboardEvent('keydown', { key, isComposing: true, cancelable: true })
+    actions.press(event)
     await flushPromises()
-    expect(actions.draft.value).toBeNull()
+    expect(event.defaultPrevented).toBe(false)
+    expect(actions.draft.value).toBe('Partial')
+    expect(focused).toEqual([])
+    expect(server.writes).toEqual([])
+    actions.type('Whole')
+    actions.press(press('Enter'))
+    await flushPromises()
+    expect(server.stored).toEqual({ [ID]: 'Whole' })
+  })
+
+  it.each([
+    { account: { ...ACCOUNT, name: 'Old' }, id: ID },
+    { account: { ...UNREAD, organization_name: 'Old' }, id: ORGANIZATION },
+  ])('prefers a confirmed clear over the quota’s older name for $id', async ({ account, id }) => {
+    const server = stubAccountNames({ [id]: 'Old' })
+    const { actions } = actionsOf(account)
+    await actions.rename()
+    expect(actions.draft.value).toBe('Old')
+    actions.type('')
+    await actions.save()
+    expect(server.stored).toEqual({})
+    expect(entry(actions, 'rename').icon).toBe('edit')
+    await actions.rename()
+    expect(actions.draft.value).toBe('')
+    actions.type('Old')
+    await actions.save()
+    expect(server.stored).toEqual({ [id]: 'Old' })
+  })
+
+  it.each(['Second name', ''])(
+    'queues %j without closing the editor on the first answer',
+    async (second) => {
+      const server = stubAccountNames()
+      server.hold()
+      const { actions, focused } = actionsOf(ACCOUNT)
+      await actions.rename()
+      actions.type('First')
+      actions.press(press('Enter'))
+      await flushPromises()
+      actions.type(second)
+      actions.press(press('Enter'))
+      void actions.save()
+      server.releaseOne()
+      await flushPromises()
+      expect(server.stored[ID]).toBe('First')
+      expect(actions.draft.value).toBe(second)
+      expect(focused).toEqual([])
+      server.release()
+      await flushPromises()
+      expect(server.writes.map(({ names }) => names[ID])).toEqual(['First', second])
+      expect(server.stored).toEqual(second ? { [ID]: second } : {})
+      expect(actions.draft.value).toBeNull()
+      expect(focused).toEqual(['menu'])
+    },
+  )
+
+  it('does not close a renamed field or show an old failure over a new edit', async () => {
+    const server = stubAccountNames()
+    server.hold()
+    server.refuse({ status: 400, message: 'First refused' })
+    const { actions, focused } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('First')
+    actions.press(press('Enter'))
+    await flushPromises()
+    actions.type('Second')
+    server.release()
+    await flushPromises()
+    expect([actions.draft.value, actions.failure.value, focused]).toEqual(['Second', '', []])
+    await actions.save()
+    expect(server.stored[ID]).toBe('Second')
     expect(focused).toEqual(['menu'])
+  })
+
+  it.each(['offline', 'unread'] as const)(
+    'clears a name even if its first reply was lost (%s)',
+    async (loss) => {
+      const server = stubAccountNames()
+      server.loseReply(loss)
+      const { actions } = actionsOf(ACCOUNT)
+      await actions.rename()
+      actions.type('Desk')
+      await actions.save()
+      expect(server.stored).toEqual({ [ID]: 'Desk' })
+      expect(server.reads()).toBe(1)
+      if (loss === 'offline') await actions.rename()
+      actions.type('')
+      await actions.save()
+      expect(server.stored).toEqual({})
+      expect(server.writes.map((write) => write.names[ID])).toEqual(['Desk', ''])
+    },
+  )
+
+  it('never sends a stale name on blur after discarding an unconfirmed edit', async () => {
+    const server = stubAccountNames()
+    server.loseReply('unread')
+    const { actions } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('Desk')
+    await actions.save()
+    expect(actions.failure.value).toMatch(/^Name not saved: /u)
+    actions.press(press('Escape'))
+    await actions.rename()
+    await actions.save()
+    expect(server.writes.map(({ names }) => names[ID])).toEqual(['Desk'])
+    expect(server.stored).toEqual({ [ID]: 'Desk' })
+  })
+
+  it('clears a failed edit’s message once a later read confirms the name', async () => {
+    const server = stubAccountNames()
+    server.loseReply('unread')
+    const { actions } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('Desk')
+    await actions.save()
+    expect(actions.failure.value).toMatch(/^Name not saved: /u)
+    await useAccountNamesStore().read()
+    expect(actions.failure.value).toBe('')
+    expect(actions.draft.value).toBe('Desk')
+    await actions.save()
+    expect(server.writes.map(({ names }) => names[ID])).toEqual(['Desk'])
+  })
+
+  it('discards a refused draft on Escape so a later blur cannot save it', async () => {
+    const server = stubAccountNames({ [ID]: 'Original' })
+    const store = useAccountNamesStore()
+    await store.read()
+    server.refuse({ status: 400, message: 'Rejected' })
+    const { actions } = actionsOf(ACCOUNT)
+    await actions.rename()
+    actions.type('Discard me')
+    await actions.save()
+    expect(actions.failure.value).toContain('Rejected')
+    actions.press(press('Escape'))
+    await actions.rename()
+    expect(actions.draft.value).toBe('Original')
+    expect(actions.failure.value).toBe('')
+    await actions.save()
+    expect(server.writes).toEqual([])
+    expect(server.stored).toEqual({ [ID]: 'Original' })
+    expect(server.reads()).toBe(1)
+  })
+
+  it('restores a failed edit in a reopened quota menu and retries it', async () => {
+    const server = stubAccountNames()
+    server.refuse({ status: 400, message: 'Refused name' })
+    const first = actionsOf(ACCOUNT).actions
+    await first.rename()
+    first.type('  Desk  ')
+    await first.save()
+    const again = actionsOf(ACCOUNT).actions
+    await again.rename()
+    expect(again.draft.value).toBe('  Desk  ')
+    expect(again.failure.value).toContain('Refused name')
+    await again.save()
+    expect(again.draft.value).toBeNull()
+    expect(server.stored).toEqual({ [ID]: 'Desk' })
   })
 
   it('renames the organization on the card of one no source read', async () => {
@@ -245,7 +376,7 @@ describe('the menu at a quota account’s name', () => {
     expect(actions.draft.value).toBe('Lab')
     actions.type('Lab two')
     await actions.save()
-    expect(save).toHaveBeenCalledWith(ORGANIZATION, 'Lab two')
+    expect(save).toHaveBeenCalledWith(ORGANIZATION, 'Lab two', 'Lab two')
   })
 
   it('starts from the name the account’s weekly reset was given, until it has its own', () => {
@@ -279,8 +410,7 @@ describe('the menu at a quota account’s name', () => {
   })
 
   it('keeps the field and says why where the save fails', async () => {
-    const store = useAccountNamesStore()
-    vi.spyOn(store, 'save').mockRejectedValue(new Error('offline'))
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new Error('offline')))
     const { actions, focused, renamed } = actionsOf(ACCOUNT)
     await actions.rename()
     actions.type('Night shift')

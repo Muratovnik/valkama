@@ -280,14 +280,27 @@ class RunnerLifecycleTests(unittest.TestCase):
         return {"client": "claude", "repo": self.repo, **overrides}
 
     def test_a_launch_records_its_shape_without_leaking_the_prompt(self) -> None:
-        started = self.runner.launch("QA-11", self.packet(prompt="secret plan details"))
-        self.assertTrue(started["launch_id"].startswith("launch-"))
-        self.assertEqual(self.repo, started["cwd"])
-        self.assertNotIn("secret", " ".join(started["argv_shape"]))
-        argv, cwd, environment = self.spawned[0]
-        self.assertTrue(any("secret plan details" in item for item in argv))
-        self.assertEqual("QA-11", environment["VALKAMA_LAUNCH_WORK_ITEM"])
-        self.assertEqual(self.repo, cwd)
+        with mock.patch.dict(os.environ, {"VALKAMA_CODEX_BIN": sys.executable}):
+            for client, flag in (("claude", "-p"), ("codex", "--json")):
+                for prompt in ("secret plan details", "- secret plan", "--secret=value"):
+                    with self.subTest(client=client, prompt=prompt):
+                        self.process = FakeProcess(code=0)
+                        started = self.runner.launch(
+                            "QA-11", self.packet(client=client, prompt=prompt)
+                        )
+                        ended = self.runner.reap()
+                        self.assertEqual(
+                            [started["launch_id"]], [item["launch_id"] for item in ended]
+                        )
+                        self.runner.recorded(started["launch_id"])
+                        self.assertTrue(started["launch_id"].startswith("launch-"))
+                        self.assertEqual(self.repo, started["cwd"])
+                        self.assertIn(flag, started["argv_shape"])
+                        self.assertNotIn("secret", " ".join(started["argv_shape"]))
+                        argv, cwd, environment = self.spawned[-1]
+                        self.assertTrue(any(prompt in item for item in argv))
+                        self.assertEqual("QA-11", environment["VALKAMA_LAUNCH_WORK_ITEM"])
+                        self.assertEqual(self.repo, cwd)
 
     def test_one_work_item_cannot_be_launched_twice_while_it_runs(self) -> None:
         self.runner.launch("QA-12", self.packet())

@@ -233,6 +233,30 @@ class WhichListenerTests(ReaperHarness):
     """`serve_main` hands the reaper and the usage reader, which raises the quota alerts,
     their answer from the port it really holds."""
 
+    def test_a_listener_that_cannot_bind_does_not_end_a_running_launch(self) -> None:
+        self.launch()
+        with (
+            mock.patch.object(http_surface, "PlatformHTTPServer", side_effect=OSError("busy")),
+            mock.patch.object(http_surface.housekeeping, "start_up", return_value=[]) as upkeep,
+            mock.patch.object(http_surface.housekeeping, "start_transcript_sweep"),
+            self.assertRaisesRegex(OSError, "busy"),
+        ):
+            http_surface.serve_main(0)
+        row = self.conn.execute("SELECT status, ended_at FROM executions").fetchone()
+        self.assertEqual(("running", None), tuple(row))
+        upkeep.assert_not_called()
+
+    def test_a_store_failure_releases_the_port_before_serving(self) -> None:
+        server = mock.Mock(server_port=0)
+        with (
+            mock.patch.object(http_surface, "PlatformHTTPServer", return_value=server),
+            mock.patch.object(http_surface, "connect", side_effect=RuntimeError("store")),
+            self.assertRaisesRegex(RuntimeError, "store"),
+        ):
+            http_surface.serve_main(0)
+        server.server_close.assert_called_once()
+        server.serve_forever.assert_not_called()
+
     def served_with(self, *, port: int, expected: str) -> tuple[bool, bool]:
         server = mock.Mock(server_port=port)
         started: list[dict] = []
@@ -257,6 +281,19 @@ class WhichListenerTests(ReaperHarness):
         (options,) = started
         self.assertEqual(watchers.WATCHERS.run, options["target"])
         return bool(options["kwargs"]["alerts"]), bool(usage.call_args.kwargs["alerts"])
+
+    def test_another_port_does_not_cancel_a_live_run_but_restart_recovers_it(self) -> None:
+        from server import store_lock
+
+        self.launch()
+        with store_lock.listener_lease(http_surface.db_path()) as primary:
+            self.assertTrue(primary)
+            self.served_with(port=18643, expected="18642")
+            row = self.conn.execute("SELECT status, ended_at FROM executions").fetchone()
+            self.assertEqual(("running", None), tuple(row))
+        self.served_with(port=18642, expected="18642")
+        status = self.conn.execute("SELECT status FROM executions").fetchone()[0]
+        self.assertEqual("cancelled", status)
 
     def test_the_listener_on_the_expected_port_alerts(self) -> None:
         self.assertEqual((True, True), self.served_with(port=18642, expected="18642"))

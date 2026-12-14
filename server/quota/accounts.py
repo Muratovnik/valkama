@@ -46,6 +46,7 @@ near the same time do not show this way.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import sqlite3
@@ -223,8 +224,11 @@ class Resolver:
     sample of these seats."""
 
     def __init__(self, conn: sqlite3.Connection, seats: Iterable[str]) -> None:
-        cursor = conn.cursor()
-        cursor.row_factory = None
+        with contextlib.closing(conn.cursor()) as cursor:
+            cursor.row_factory = None
+            self._load(cursor, seats)
+
+    def _load(self, cursor: sqlite3.Cursor, seats: Iterable[str]) -> None:
         #: Each seat's accounts by UUID, as (organization, UUID).
         self._named: dict[str, set[tuple[str, str]]] = {}
         #: Each account's seats, as (organization, UUID) to the seats' weeks.

@@ -70,6 +70,16 @@ class ReleaseMigrationTests(unittest.TestCase):
         with store.read_only(self.path) as conn:
             return [tuple(row) for row in conn.execute(sql)]
 
+    def test_a_foreign_store_cannot_be_migrated_or_snapshotted(self) -> None:
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.execute("UPDATE platform_store_metadata SET owner_id='another-product'")
+            conn.commit()
+        before = self.digest()
+        with self.assertRaisesRegex(sqlite3.OperationalError, "metadata"):
+            store.migrate_release_3_1()
+        self.assertEqual(before, self.digest())
+        self.assertFalse(os.path.exists(os.path.join(self.home, "backups")))
+
     def test_doctor_names_the_migration_for_the_older_store(self) -> None:
         check = next(row for row in doctor._store_checks() if row["id"] == "store-schema")
         self.assertEqual("warn", check["status"])

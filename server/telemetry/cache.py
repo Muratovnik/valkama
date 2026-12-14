@@ -30,7 +30,6 @@ class _JournalCache:
         self.indexes: dict[tuple[str, tuple[str, ...]], dict[str, list[Path]]] = {}
         self.index_signatures: dict[tuple[str, tuple[str, ...]], tuple] = {}
         self.index_directories: dict[tuple[str, tuple[str, ...]], tuple] = {}
-        self.identity: dict[tuple, bool] = {}
         self.identity_records: dict[tuple, frozenset[str]] = {}
         self.journal: dict[tuple, dict] = {}
 
@@ -59,23 +58,29 @@ class _JournalCache:
 JOURNAL_CACHE = _JournalCache()
 
 
+_RESOLUTION_ERRORS = (OSError, RuntimeError, TypeError, ValueError)
+
+
 def _canonical_path(path: str | Path) -> str:
     """Return a stable absolute path for cache keys without requiring exist."""
 
     try:
         return str(Path(path).expanduser().resolve(strict=False))
-    except OSError, RuntimeError, TypeError, ValueError:
+    except _RESOLUTION_ERRORS:
         return os.path.abspath(os.fspath(path))
 
 
-def _path_identity(path: Path) -> tuple[int, int] | None:
-    """Return the stat identity used to invalidate one journal file."""
+type FileIdentity = tuple[int, int, int, int, int]
 
+
+def file_identity(stat: os.stat_result) -> FileIdentity:
+    """A replacement can preserve byte length and modification time."""
+
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def path_identity(path: Path) -> FileIdentity | None:
     try:
-        stat = path.stat()
+        return file_identity(path.stat())
     except OSError:
         return None
-    mtime_ns = getattr(stat, "st_mtime_ns", None)
-    if mtime_ns is None:
-        mtime_ns = int(stat.st_mtime * 1_000_000_000)
-    return (int(mtime_ns), int(stat.st_size))

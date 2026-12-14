@@ -473,6 +473,36 @@ class AnsweredInTheInterfaceTests(Listener):
             "" if answer is None else json.loads(answer)["hookSpecificOutput"]["additionalContext"]
         )
 
+    def test_a_failed_alert_worker_does_not_fail_the_commit_or_block_another_alert(self) -> None:
+        first = self.question()
+        start = threading.Thread.start
+
+        def fail_alert(thread: threading.Thread) -> None:
+            if thread.name == "valkama-alerts":
+                raise RuntimeError("cannot create thread")
+            start(thread)
+
+        with (
+            mock.patch.object(threading.Thread, "start", fail_alert),
+            mock.patch.object(http_surface.watchers.WATCHERS, "publish") as publish,
+        ):
+            answer = self.resolve("answer", first, answers={"answer": "first"})
+        self.assertEqual("answered", answer["request"]["status"])
+        publish.assert_called_once_with("changed")
+        emit.EMITTER.flush(1)
+        self.assertIn("RuntimeError", (self.root / "log").read_text(encoding="utf-8"))
+        second = self.question()
+        self.resolve("decline", second)
+        emit.EMITTER.flush(5)
+        self.assertEqual(
+            [
+                (emit.question_tag(second["request_id"]), messages.GROUP),
+                (self.ref, messages.GROUP),
+                (messages.SUMMARY_TAG, messages.GROUP),
+            ],
+            self.removed,
+        )
+
     def test_the_holder_hears_each_way_a_person_settles_a_question(self) -> None:
         self.agent_claims()
         self.resolve("answer", self.question(), answers={"answer": "first"})

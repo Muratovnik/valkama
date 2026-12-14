@@ -57,15 +57,17 @@ atexit.register(shutil.rmtree, _SUITE_ROOT, ignore_errors=True)
 #: modules all refuse proves nothing.
 SUITE_STORE = os.path.join(_SUITE_ROOT, "suite.sqlite3")
 
-os.environ.setdefault("VALKAMA_DB", SUITE_STORE)
+os.environ["VALKAMA_DB"] = SUITE_STORE
 # The half `SUITE_STORE` cannot cover. A cleanup can still be written to clear
 # the variable, a module can set it from elsewhere, and the adoption tests
 # deliberately go through the default; this is what makes the one path that must
 # never be opened refuse rather than convert. Recorded here, before any test can
-# redirect the home directory, so the path named is the real one.
-os.environ["VALKAMA_PROTECTED_STORE"] = os.path.join(
-    os.path.expanduser("~"), ".valkama", "valkama.sqlite3"
-)
+# redirect the home directory. The isolated runner already moved HOME, so
+# preserve the path it recorded in the original profile.
+_PROFILE_STORE = os.path.join(os.path.expanduser("~"), ".valkama", "valkama.sqlite3")
+os.environ["VALKAMA_TEST_PROFILE_STORE"] = _PROFILE_STORE
+if not os.environ.get("VALKAMA_PROTECTED_STORE"):
+    os.environ["VALKAMA_PROTECTED_STORE"] = _PROFILE_STORE
 
 #: The `LOCALAPPDATA` the process was started with, read before the move below,
 #: and `None` where there was none. Only for what must find the machine's real
@@ -124,11 +126,11 @@ with open(SUITE_GIT_CONFIG, "w", encoding="utf-8", newline="\n") as _file:
     _file.write(_carried_git_settings() + SUITE_GIT_SETTINGS)
 os.environ["GIT_CONFIG_GLOBAL"] = SUITE_GIT_CONFIG
 # A test must never put an icon in the tray or reach a real user runtime root.
-os.environ.setdefault("VALKAMA_NO_TRAY", "1")
+os.environ["VALKAMA_NO_TRAY"] = "1"
 # Nor a toast on the desktop of whoever runs the suite: every process a test starts
 # inherits this, and the tests of the executor take it off with the process start
 # replaced.
-os.environ.setdefault("VALKAMA_NO_ALERTS", "1")
+os.environ["VALKAMA_NO_ALERTS"] = "1"
 
 
 class RunKeyDouble:

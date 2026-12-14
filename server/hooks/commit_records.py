@@ -135,9 +135,7 @@ def registry_path(environ: Mapping[str, str] | None = None) -> str:
     return os.path.join(os.path.expanduser("~"), "AppData", "Local", "Valkama", "projects.json")
 
 
-def registry_roots(
-    loads: Callable[[str], object], environ: Mapping[str, str] | None = None
-) -> list[tuple[str, str]]:
+def registry_roots(environ: Mapping[str, str] | None = None) -> list[tuple[str, str]]:
     """Each registered project's id and root, read as a file; none when it cannot be read.
 
     Only what a record needs is read: the full validation stays with
@@ -151,11 +149,16 @@ def registry_roots(
         return []
     if len(raw) > MAX_BYTES:
         return []
+    from ..projects import registry_json
+
     try:
-        document = loads(raw.decode("utf-8"))
-    except UnicodeDecodeError:
+        document = registry_json.decode(raw.decode("utf-8"))
+    except ValueError:
         return []
-    if not isinstance(document, dict) or document.get("schema_version") != 4:
+    if not isinstance(document, dict):
+        return []
+    version = document.get("schema_version")
+    if type(version) is not int or version != 4:
         return []
     projects = document.get("projects")
     if not isinstance(projects, list):
@@ -434,12 +437,10 @@ def _window(payload: Mapping[str, object]) -> int:
     return DEFAULT_WINDOW_NS
 
 
-def record_directories(
-    store_path: str, loads: Callable[[str], object], environ: Mapping[str, str] | None = None
-) -> list[str]:
+def record_directories(store_path: str, environ: Mapping[str, str] | None = None) -> list[str]:
     """Where records may wait: beside the store, and in each registered project's Git."""
 
-    return [store_directory(store_path), *own_fallbacks(registry_roots(loads, environ))]
+    return [store_directory(store_path), *own_fallbacks(registry_roots(environ))]
 
 
 def taken(
@@ -479,7 +480,7 @@ def taken(
     else:
         return []
     found = []
-    for at, path in scan(record_directories(store_path, loads, environ), file_key(session)):
+    for at, path in scan(record_directories(store_path, environ), file_key(session)):
         windowed = earliest is not None and earliest <= at <= now_ns
         left = at <= now_ns - LEFTOVER_NS
         if not (windowed or left or (call is not None and at <= now_ns)):

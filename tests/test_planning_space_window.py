@@ -196,6 +196,36 @@ class SpaceWindowTests(unittest.TestCase):
         self.assertEqual({}, self.spaces())
         self.assertEqual(before, self.registry_bytes())
 
+    def test_a_registry_io_failure_after_commit_keeps_the_created_space(self) -> None:
+        with mock.patch.object(registry_owner, "update_with_undo", side_effect=OSError("full")):
+            answer = self.create_main()
+        self.assertEqual("created", answer["operation"])
+        self.assertEqual("refused", answer["registry"]["status"])
+        self.assertIn("full", answer["registry"]["message"])
+        self.assertEqual({"MAIN": "Атлас"}, self.spaces())
+
+    def test_a_read_failure_before_commit_refuses_the_save(self) -> None:
+        with mock.patch.object(registry_owner, "read_inventory", side_effect=OSError("unreadable")):
+            self.refused("registry", name="First", key="FIRST", projects=[])
+        self.assertEqual({}, self.spaces())
+        self.assertFalse(self.conn.in_transaction)
+
+    def test_a_failed_commit_and_an_unwritable_undo_report_divergence(self) -> None:
+        self.create_main()
+        with (
+            mock.patch.object(window, "_commit", side_effect=sqlite3.OperationalError("disk")),
+            mock.patch.object(registry_owner, "update", side_effect=OSError("storage")),
+        ):
+            error = self.refused(
+                "registry_diverged",
+                space=self.ref("MAIN"),
+                name="Атлас",
+                key="ATLAS",
+                projects=[{"project_id": "app", "default": True}],
+            )
+        self.assertIn("storage", error["message"])
+        self.assertEqual({"MAIN": "Атлас"}, self.spaces())
+
     def test_a_busy_registry_leaves_the_space_created_and_a_second_save_binds_it(self) -> None:
         with registry_owner._lock(self.target):
             answer = self.create_main()

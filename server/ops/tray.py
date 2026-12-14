@@ -21,6 +21,7 @@ import uuid
 from typing import NamedTuple
 
 from .. import static_assets
+from . import configuration
 
 # Overridable so a test can run in its own namespace instead of fighting the
 # real sessions for the one icon slot.
@@ -102,7 +103,9 @@ def _spawn(script: str, icon: str, session_mutex: str) -> subprocess.Popen[bytes
     # through the agent. Left in place it makes the board app run as plain Node
     # and exit without a window, so clicking the icon appeared to do nothing.
     environment = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
-    # These two parameters are a contract between releases: a session started on
+    port = str(configuration.listener_port())
+    environment["VALKAMA_PORT"] = port
+    # These parameters are a contract between releases: a session started on
     # one release starts the script of the release it switched to.
     return subprocess.Popen(
         [
@@ -117,6 +120,8 @@ def _spawn(script: str, icon: str, session_mutex: str) -> subprocess.Popen[bytes
             icon,
             "-SessionMutex",
             session_mutex,
+            "-Port",
+            port,
         ],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,

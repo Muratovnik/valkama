@@ -74,6 +74,7 @@ import operator
 import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 from itertools import batched
 from typing import Any, NamedTuple
@@ -1434,13 +1435,25 @@ def _collect(
     *,
     series: bool = True,
 ) -> _Pass:
+    # A traceback can keep a half-read stream and its snapshot alive after an error.
+    with closing(conn.cursor()) as cursor:
+        cursor.row_factory = None
+        return _collect_segments(cursor, request, checkpoint, series=series)
+
+
+def _collect_segments(
+    cursor: sqlite3.Cursor,
+    request: UsageQuery,
+    checkpoint: Callable[[], None] | None,
+    *,
+    series: bool,
+) -> _Pass:
+    conn = cursor.connection
     # A totals-only read has no comparison or graph. The ends of the selected
     # period still cut partial stretches exactly as they do in a series.
     bounds, first = _bounds(request) if series else ([request.start, request.end], 0)
     needed = {*request.group_by, *request.filters}
     needs_projects = PROJECT in needed or request.space is not None
-    cursor = conn.cursor()
-    cursor.row_factory = None
     # Stored to the millisecond: rounded outward, the range holds every stretch that can
     # spend time inside, and `_parts` decides exactly.
     cursor.execute(

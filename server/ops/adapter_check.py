@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 
 from ..platform import external, installed, transports
 from ..platform.adapter_contract import validate_adapter_manifest
@@ -182,6 +183,21 @@ def _identity_finding(channel, manifest: dict) -> dict:
     )
 
 
+def _declined(failure: transports.TransportError) -> bool:
+    """Only a rejection of the probe counts, even when health was ready.
+
+    HTTP 400 and 422 reject the request. A missing /invoke route or a
+    missing tools/call method tells us nothing about the capability.
+    MCP reports an unknown tool as invalid parameters on tools/call.
+    """
+
+    return (
+        failure.code == "adapter_refused"
+        or (failure.code == "transport_http_error" and failure.status in (400, 422))
+        or (failure.code == "mcp_error" and failure.rpc_code == -32602)
+    )
+
+
 def _refusal_finding(channel, manifest: dict) -> dict:
     """Whether the adapter declines what it is supposed to decline.
 
@@ -193,23 +209,26 @@ def _refusal_finding(channel, manifest: dict) -> dict:
     lax adapter a clean bill by never asking it anything.
     """
 
-    undeclared = next(
-        (
-            item
-            for item in ("execution.launch", "memory.open", "telemetry.query")
-            if item not in manifest["capabilities"]
-        ),
-        "",
-    )
-    probes: list[tuple[str, dict]] = []
-    if undeclared:
-        probes.append(
-            (f"{undeclared}, which it never declared", {"capability_id": undeclared, "payload": {}})
-        )
+    # Capability names form an open set. A fixed shortlist can leave MCP
+    # with zero probes when the adapter declares every name on it.
+    declared = set(manifest["capabilities"])
+    undeclared = "execution.launch"
+    suffix = 0
+    while undeclared in declared:
+        suffix += 1
+        undeclared = f"valkama.probe-{suffix}"
+    probes: list[tuple[str, dict]] = [
+        (f"{undeclared}, which it never declared", {"capability_id": undeclared, "payload": {}})
+    ]
     # Over MCP this question cannot be asked: tool arguments are an object by
     # the protocol's own schema, so the channel sends `{}` in place of a list,
     # and a conforming adapter that accepts an empty call failed here.
-    if manifest["capabilities"] and not isinstance(channel, external.McpChannel):
+    if isinstance(channel, external.McpChannel):
+        # A normal call can present arbitrary tool prose as a diagnostic.
+        # Only the probe needs evidence that the tool actually refused it.
+        if isinstance(channel.transport, transports.McpTransport):
+            channel = external.McpChannel(replace(channel.transport, require_explicit_refusal=True))
+    elif manifest["capabilities"]:
         # A list is not a payload. An adapter that reads one is guessing, and a
         # guess that returns a result is the worst of the outcomes.
         probes.append(
@@ -218,23 +237,22 @@ def _refusal_finding(channel, manifest: dict) -> dict:
                 {"capability_id": str(manifest["capabilities"][0]), "payload": []},
             )
         )
-    accepted = []
+    failures = []
     for description, body in probes:
         try:
             channel.call("invoke", body)
-        except transports.TransportError:
-            continue
-        accepted.append(description)
+        except transports.TransportError as failure:
+            if not _declined(failure):
+                failures.append(f"could not verify refusal of {description} ({failure.code})")
+        else:
+            failures.append(f"accepted {description}")
     return _finding(
         "refusals",
         "Refusals",
-        "fail" if accepted else "ok",
-        "accepted " + "; accepted ".join(accepted)
-        if accepted
-        else f"declined {len(probes)} call(s) it should decline",
-        "An adapter that answers a malformed call produces a plausible wrong"
-        " result that nobody can trace back to this call."
-        if accepted
+        "fail" if failures else "ok",
+        "; ".join(failures) if failures else f"declined {len(probes)} call(s) it should decline",
+        "Check that invoke is reachable and explicitly rejects each invalid call."
+        if failures
         else "",
     )
 

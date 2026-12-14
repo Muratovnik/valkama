@@ -376,7 +376,7 @@ def read_json_object(headers: Headers, stream: ByteStream, *, max_bytes: int) ->
     body = _read_exactly(stream, length)
     try:
         payload = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (ValueError, RecursionError) as error:
         raise RequestRefusedError(
             400, "malformed_json", "request body must be a JSON object", close=True
         ) from error

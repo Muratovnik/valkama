@@ -179,9 +179,7 @@ def run(
     root = os.path.dirname(common_dir) if os.path.basename(common_dir) == ".git" else top_level
     from . import commit_records, notify
 
-    project_id = commit_records.project_of(
-        root, commit_records.registry_roots(notify.loads, source)
-    )
+    project_id = commit_records.project_of(root, commit_records.registry_roots(source))
     if project_id is None:
         return []
     store_path = notify.settings(source)[0]

@@ -14,9 +14,9 @@ store, the status file, a report line or an exception's text.
 The poll never refreshes or rewrites a login; an expired one waits for Claude Code to
 refresh it. The Claude desktop app's own login is not read.
 
-Between poll steps a login is known by its file's metadata and the expiry it states,
-never by the token or anything made from it. A replaced file calls for a new profile
-even if the replacement has the same size, modification time and expiry.
+Two sign-ins can have the same file times, size and expiry. To distinguish them the
+poller also compares a tag keyed for its lifetime alone. Neither key nor tag leaves
+the poller. A new login needs its own profile, even halfway through a pass.
 
 The profile gives the organization, which is what the usage rows and every other source
 key an account by, the account's UUID and the plan. Only the listener's current profile
@@ -48,22 +48,24 @@ due, the last reading's time and the last HTTP status. Nothing in it names the a
 from __future__ import annotations
 
 import datetime as dt
+import hmac
 import http.client
 import json
 import math
 import os
 import random
 import re
+import secrets
 import sqlite3
 import ssl
 import threading
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from .. import atomic_files
+from .. import atomic_files, store_lock
 from ..ops import skills
 from . import samples, seats
 from . import settings as quota_settings
@@ -88,6 +90,7 @@ RATE_LIMITED_WAIT = dt.timedelta(minutes=10)
 #: The first wait after any other failure.
 FAILURE_WAIT = dt.timedelta(minutes=1)
 MAX_BACKOFF = dt.timedelta(minutes=30)
+_LAST_INSTANT = dt.datetime.max.replace(tzinfo=dt.UTC)
 #: A status line or mod reading this recent covers the five hours and the week.
 FEED_FRESH = dt.timedelta(minutes=10)
 #: A usage segment of the organization that ended this recently makes it a working one.
@@ -130,7 +133,7 @@ def _stamp(moment: dt.datetime | None) -> str | None:
 
 
 class _LoginIdentity(NamedTuple):
-    """What the poll can keep across steps, without retaining anything derived from a token."""
+    """File metadata safe to share with the display layer."""
 
     modified: int
     size: int
@@ -159,8 +162,8 @@ class Login:
     """A Claude Code sign-in as its file holds it, for one request.
 
     The token is behind a property and out of `repr`, so printing a login, or a
-    traceback's account of one, never shows it. `identity` is what the poll remembers
-    instead: the file's metadata and the expiry it states.
+    traceback's account of one, never shows it. Its identity holds the file's
+    metadata and the expiry it states.
     """
 
     __slots__ = ("_token", "expires_at", "identity")
@@ -188,6 +191,12 @@ class Login:
     __str__ = __repr__
 
 
+@dataclass(frozen=True)
+class _SignIn:
+    file: _LoginIdentity
+    tag: bytes = field(repr=False)
+
+
 def credentials_path() -> Path:
     """Where Claude Code keeps its sign-in for this user."""
 
@@ -203,10 +212,7 @@ def read_login(path: Path | None = None) -> Login | None:
             raw = handle.read(_MOST_BYTES)
     except OSError:
         return None
-    try:
-        document = json.loads(raw)
-    except UnicodeDecodeError, ValueError:
-        return None
+    document = _json(raw)
     oauth = document.get("claudeAiOauth") if isinstance(document, dict) else None
     if not isinstance(oauth, dict):
         return None
@@ -246,15 +252,17 @@ def _retry_after(value: str | None, now: dt.datetime) -> dt.timedelta | None:
     if value is None:
         return None
     text = value.strip()
-    if text.isdigit():
-        return dt.timedelta(seconds=int(text))
     try:
-        moment = parsedate_to_datetime(text)
-    except TypeError, ValueError:
+        if text.isdigit():
+            wait = dt.timedelta(seconds=int(text))
+        else:
+            moment = parsedate_to_datetime(text)
+            if moment.tzinfo is None:
+                return None
+            wait = max(moment - now, dt.timedelta(0))
+    except TypeError, ValueError, OverflowError:
         return None
-    if moment.tzinfo is None:
-        return None
-    return max(moment - now, dt.timedelta(0))
+    return wait if wait <= _LAST_INSTANT - now else None
 
 
 def _connect_to_anthropic() -> http.client.HTTPConnection:
@@ -314,7 +322,7 @@ class Profile:
 def _json(body: bytes) -> object:
     try:
         return json.loads(body)
-    except UnicodeDecodeError, ValueError:
+    except ValueError, RecursionError:
         return None
 
 
@@ -390,7 +398,10 @@ def parse_profile(body: bytes) -> Profile | None:
 def _percent(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
     return number if math.isfinite(number) and number >= 0 else None
 
 
@@ -423,7 +434,10 @@ def _money(value: object) -> tuple[float | None, str | None]:
         return None, None
     currency = value.get("currency")
     stated = currency if isinstance(currency, str) and _CURRENCY.fullmatch(currency) else None
-    return minor / 10**exponent, stated
+    try:
+        return minor / 10**exponent, stated
+    except OverflowError:
+        return None, None
 
 
 def _spend(document: dict) -> samples.Window | None:
@@ -436,7 +450,7 @@ def _spend(document: dict) -> samples.Window | None:
     limit, _ = _money(spend.get("limit"))
     percent = _percent(spend.get("percent"))
     if percent is None and limit:
-        percent = amount / limit * 100
+        percent = _percent(amount / limit * 100)
     return samples.Window("extra_usage", percent, None, amount=amount, currency=currency)
 
 
@@ -489,7 +503,10 @@ def backoff(
     A `Retry-After` the server gives is honoured when it asks for longer.
     """
 
-    doubled = min(first * 2 ** max(0, failures - 1), MAX_BACKOFF)
+    doubled = min(first, MAX_BACKOFF)
+    while failures > 1 and dt.timedelta(0) < doubled < MAX_BACKOFF:
+        doubled = min(doubled * 2, MAX_BACKOFF)
+        failures -= 1
     return retry_after if retry_after is not None and retry_after > doubled else doubled
 
 
@@ -563,7 +580,7 @@ def read_status(store_path: str) -> Status | None:
         with open(status_path(store_path), encoding="utf-8") as handle:
             document = json.load(handle)
         status = Status(**document)
-    except OSError, ValueError, TypeError:
+    except OSError, ValueError, TypeError, RecursionError:
         return None
     return status if status.state in STATES else None
 
@@ -610,8 +627,9 @@ class Poller:
         self.last_reading_at: dt.datetime | None = None
         self._profile: Profile | None = None
         self.display: DisplayAccount | None = None
-        self._profile_of: _LoginIdentity | None = None
-        self._refused: _LoginIdentity | None = None
+        self._tag_key = secrets.token_bytes(32)
+        self._profile_of: _SignIn | None = None
+        self._refused: _SignIn | None = None
 
     def status(self) -> Status:
         return Status(
@@ -634,29 +652,38 @@ class Poller:
             self.at = now
         self.state = state
         self.http_status = http_status
-        self.next_at = now + wait
+        # Time can also pass between parsing Retry-After and setting the schedule.
+        self.next_at = now + min(wait, _LAST_INSTANT - now)
 
     def _fail(self, state: str, fetched: Fetched, first: dt.timedelta) -> None:
         self.failures += 1
         self._settle(state, backoff(self.failures, fetched.retry_after, first), fetched.status)
 
-    def _login(self, now: dt.datetime) -> Login | None:
+    def _identity(self, login: Login) -> _SignIn:
+        return _SignIn(login.identity, hmac.digest(self._tag_key, login.token.encode(), "sha256"))
+
+    def _login(self, now: dt.datetime) -> tuple[Login, _SignIn] | None:
         """The sign-in to ask with now; None, with the state settled, when there is none."""
 
         login = self._read_login()
-        if login is None or login.expired(now) or login.identity != self._profile_of:
-            self._profile = self._profile_of = self.display = None
         if login is None:
             self._settle(NO_LOGIN, LOGIN_RECHECK)
         elif login.expired(now):
             self._settle(EXPIRED, LOGIN_RECHECK)
-        elif login.identity == self._refused:
-            self._settle(REFUSED, LOGIN_RECHECK, self.http_status)
         else:
-            return login
+            identity = self._identity(login)
+            if identity != self._refused:
+                if identity != self._profile_of:
+                    self._forget_profile()
+                return login, identity
+            self._settle(REFUSED, LOGIN_RECHECK, self.http_status)
+        self._forget_profile()
         return None
 
-    def _answered(self, fetched: Fetched, identity: _LoginIdentity) -> bool:
+    def _forget_profile(self) -> None:
+        self._profile = self._profile_of = self.display = None
+
+    def _answered(self, fetched: Fetched, identity: _SignIn) -> bool:
         """Whether a request came back with a body; otherwise the state it leaves is settled."""
 
         if fetched.status == 200 and fetched.body is not None:
@@ -664,7 +691,7 @@ class Poller:
         if fetched.status in (401, 403):
             # Signed out, or replaced by a newer sign-in: this one is not tried again.
             self._refused = identity
-            self._profile = self._profile_of = self.display = None
+            self._forget_profile()
             self.failures = 0
             self._settle(REFUSED, LOGIN_RECHECK, fetched.status)
         elif fetched.status == 429:
@@ -683,47 +710,55 @@ class Poller:
             and _fed(conn, organization, now)
         )
 
-    def step(self, conn: sqlite3.Connection) -> bool:
+    def step(self, conn: sqlite3.Connection, *, enabled: Callable[[], bool] = lambda: True) -> bool:
         """Do what is due now; whether anything was asked or the schedule moved.
 
-        `conn` is a store connection that commits nothing on its own; a reading is kept
-        in a transaction of its own.
+        `enabled` checks the same activation before and after each request. A cancelled
+        pass publishes nothing. A reading has its own transaction on `conn`.
         """
 
         now = self._clock()
         if now < self.next_at:
             return False
-        login = self._login(now)
-        if login is None:
+        signed_in = self._login(now)
+        if signed_in is None:
             return True
+        login, identity = signed_in
+        del signed_in
         profile = self._profile
-        if profile is None or self._profile_of != login.identity:
-            identity = login.identity
+        if profile is None:
+            if not enabled():
+                return False
             fetched = self._transport(PROFILE_PATH, login.token)
+            del login
+            if not enabled():
+                return False
             if not self._answered(fetched, identity):
                 return True
             profile = parse_profile(fetched.body or b"")
             if profile is None:
                 self._fail(FAILING, fetched, FAILURE_WAIT)
                 return True
+            signed_in = self._login(self._clock())
+            if signed_in is None:
+                return True
+            login, current = signed_in
+            del signed_in
+            if current != identity:
+                self._settle(WAITING, LOGIN_RECHECK)
+                return True
             self._profile, self._profile_of = profile, identity
-            self.display = _display_account(profile, fetched.body or b"", identity)
-            # Compare the two reads here, while both logins are local to this step.
-            # A change in place may be invisible to a coarse filesystem clock.
-            next_login = self._login(self._clock())
-            if next_login is None:
-                return True
-            if next_login.identity != identity or next_login.token != login.token:
-                self._profile = self._profile_of = self.display = None
-                self.hold(LOGIN_RECHECK)
-                return True
-            login = next_login
+            self.display = _display_account(profile, fetched.body or b"", identity.file)
         if self._covered(conn, profile.organization, now):
             self.next_at = (self.asked_at or now) + IDLE_INTERVAL
             return True
-        identity = login.identity
+        if not enabled():
+            return False
         self.asked_at = now
         fetched = self._transport(USAGE_PATH, login.token)
+        del login
+        if not enabled():
+            return False
         if not self._answered(fetched, identity):
             return True
         windows = parse_usage(fetched.body or b"")
@@ -758,8 +793,6 @@ class Poller:
 
 #: The longest the thread sleeps between looks at its setting and its schedule.
 _LONGEST_PAUSE = 60.0
-#: How long switching the poll on waits for a thread still stopping.
-_STOP_SECONDS = TIMEOUT_SECONDS * 2 + 5
 
 
 class Supervisor:
@@ -791,6 +824,7 @@ class Supervisor:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._display: DisplayAccount | None = None
+        self._restart = False
         self._stop = threading.Event()
 
     @property
@@ -808,34 +842,96 @@ class Supervisor:
         main = next((row[2] for row in databases if row[1] == "main"), "")
         return current if main and Path(main) == Path(self._path).absolute() else None
 
-    def apply(self, on: bool) -> None:
-        """Start the thread when `on` and none runs; stop it when not `on`."""
+    def apply(self, on: bool, *, commit: Callable[[], None] | None = None) -> None:
+        """Publish a switch only once its worker and the setting are both ready."""
 
         with self._lock:
-            thread = self._thread
+            starting = on and self._thread is None
+            if starting:
+                self._stop = threading.Event()
+                thread = threading.Thread(target=self._run, name=THREAD_NAME, daemon=True)
+                thread.start()
+                self._thread = thread
+            if commit is not None:
+                try:
+                    commit()
+                except Exception:
+                    if starting:
+                        self._stop.set()
+                    raise
             if not on:
+                self._restart = False
                 self._stop.set()
-                return
-            if thread is not None and thread.is_alive():
-                if not self._stop.is_set():
-                    return
-                thread.join(_STOP_SECONDS)
-            self._stop = threading.Event()
-            self._thread = threading.Thread(
-                target=self._run, args=(self._stop,), name=THREAD_NAME, daemon=True
-            )
-            self._thread.start()
+            elif self._stop.is_set():
+                self._restart = True
 
     def stop(self, wait: float = 5.0) -> None:
         """End the thread, waiting up to `wait` seconds for a pass under way."""
 
         with self._lock:
             thread = self._thread
+            self._restart = False
             self._stop.set()
         if thread is not None:
             thread.join(wait)
 
-    def _run(self, stop: threading.Event) -> None:
+    def _run(self) -> None:
+        # The first lock acquisition waits for the enabling transaction. A failed
+        # commit must not acquire the lease, write status or issue a request.
+        with self._lock:
+            stop = self._stop
+        while True:
+            try:
+                self._serve(stop)
+            except Exception:
+                with self._lock:
+                    self._thread = None
+                    self._restart = False
+                raise
+            with self._lock:
+                if not self._restart:
+                    self._thread = None
+                    return
+                # Reuse this worker after its last status. Starting another one
+                # here could fail after the owner already saw a successful save.
+                self._restart = False
+                self._stop = stop = threading.Event()
+
+    def _serve(self, stop: threading.Event) -> None:
+        # Ports sharing one store also share the status file and request budget.
+        # Waiters never publish STOPPED, even when their listener shuts down.
+        while not stop.is_set():
+            try:
+                with store_lock.listener_lease(self._path, role="quota-poll") as owner:
+                    if owner:
+                        self._poll(stop)
+                        return
+            except OSError as error:
+                self._report(f"cannot supervise quota poll: {type(error).__name__}")
+                return
+            stop.wait(2)
+
+    def _active_since(self, conn: sqlite3.Connection, stop: threading.Event) -> str | None:
+        if stop.is_set():
+            return None
+        settings, since = quota_settings.read_with_revision(conn)
+        if not settings["poll"]:
+            # Another process switched us off. Serialize retirement with apply(True),
+            # which either won the race or must restart us.
+            with self._lock:
+                settings, since = quota_settings.read_with_revision(conn)
+                if not settings["poll"]:
+                    stop.set()
+        return None if stop.is_set() else since
+
+    def _step(self, poller: Poller, conn: sqlite3.Connection, stop: threading.Event) -> bool:
+        # A listener on another port can switch off and back on while a request runs.
+        since = self._active_since(conn, stop)
+        return since is not None and poller.step(
+            conn, enabled=lambda: self._active_since(conn, stop) == since
+        )
+
+    def _poll(self, stop: threading.Event) -> None:
         poller = self._make_poller(self._report)
         conn: sqlite3.Connection | None = None
         said = ""
@@ -844,9 +940,7 @@ class Supervisor:
                 try:
                     if conn is None:
                         conn = self._open_store()
-                    if not quota_settings.read(conn)["poll"]:
-                        return
-                    if poller.step(conn):
+                    if self._step(poller, conn, stop):
                         self._display = poller.display
                         write_status(self._path, poller.status())
                     said = ""
@@ -879,12 +973,14 @@ class Supervisor:
 SUPERVISOR: Supervisor | None = None
 
 
-def apply_setting(on: bool) -> None:
-    """Tell this process's poll what the owner just set; nothing where none is supervised."""
+def apply_setting(on: bool, *, commit: Callable[[], None]) -> None:
+    """Commit the pending switch in order with this listener's worker changes."""
 
     supervisor = SUPERVISOR
-    if supervisor is not None:
-        supervisor.apply(on)
+    if supervisor is None:
+        commit()
+    else:
+        supervisor.apply(on, commit=commit)
 
 
 __all__ = [

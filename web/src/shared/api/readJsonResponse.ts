@@ -1,7 +1,9 @@
 import { secureFetch } from '@/shared/api/secureFetch.ts'
 
 type JsonResponse = { payload: unknown; response: Response }
-const READ_TIMEOUT_MS = 15_000
+export type JsonRequestInit = RequestInit & { boundedWrite?: true }
+
+const RESPONSE_TIMEOUT_MS = 15_000
 
 async function consume(
   input: string,
@@ -30,17 +32,19 @@ function connectionLost(error: unknown, signal: AbortSignal): unknown {
   })
 }
 
-/** Bound the whole read. A longer wait for the service never extends a stalled body. */
+/**
+ * A longer wait for a report never extends a stalled body. Only short writes
+ * with a reconciliation path opt in. Never retry a write on timeout.
+ */
 export async function readJsonResponse(
   input: string,
-  init?: RequestInit,
-  timeoutMs = READ_TIMEOUT_MS,
+  options?: JsonRequestInit,
+  timeoutMs = RESPONSE_TIMEOUT_MS,
 ): Promise<JsonResponse> {
-  if ((init?.method ?? 'GET').toUpperCase() !== 'GET') return consume(input, init)
+  const { boundedWrite, ...init } = options ?? {}
+  if (!boundedWrite && (init.method ?? 'GET').toUpperCase() !== 'GET') return consume(input, init)
   const controller = new AbortController()
-  const signal = init?.signal
-    ? AbortSignal.any([init.signal, controller.signal])
-    : controller.signal
+  const signal = init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal
   let timer: ReturnType<typeof setTimeout> | undefined
   let bodyTimer: ReturnType<typeof setTimeout> | undefined
   const read = new Promise<JsonResponse>((resolve, reject) => {
@@ -50,8 +54,8 @@ export async function readJsonResponse(
     }
     timer = setTimeout(expire, timeoutMs)
     consume(input, { ...init, signal }, () => {
-      if (timeoutMs > READ_TIMEOUT_MS && !signal.aborted) {
-        bodyTimer = setTimeout(expire, READ_TIMEOUT_MS)
+      if (timeoutMs > RESPONSE_TIMEOUT_MS && !signal.aborted) {
+        bodyTimer = setTimeout(expire, RESPONSE_TIMEOUT_MS)
       }
     }).then(resolve, reject)
   })

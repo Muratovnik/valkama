@@ -17,6 +17,7 @@ import { doctorDesktopMessages } from '@/shared/i18n/doctorDesktopMessages.ts'
 import { doctorLoginMessages } from '@/shared/i18n/doctorLoginMessages.ts'
 import { doctorProjectMessages } from '@/shared/i18n/doctorProjectMessages.ts'
 import { doctorQuotaMessages } from '@/shared/i18n/doctorQuotaMessages.ts'
+import { doctorSkillMessages } from '@/shared/i18n/doctorSkillMessages.ts'
 import { doctorUsageMessages } from '@/shared/i18n/doctorUsageMessages.ts'
 import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
@@ -514,34 +515,7 @@ export const ru = {
         detail: 'Готовая сборка интерфейса отсутствует.',
         fix: 'В каталоге web выполните npm ci, затем npm run build.',
       },
-      'skill-installed': {
-        title: 'Навык для {title} — Актуален',
-        detail: 'Навык совпадает с релизом, закреплённым лаунчером.',
-      },
-      'skill-missing': {
-        title: 'Навык для {title} — Не установлен',
-        detail: 'Агенты в {title} работают с инструментами планирования без описанной процедуры.',
-        fix: 'Выполните valkama skill install --client {client}.',
-      },
-      'skill-outdated': {
-        title: 'Навык для {title} — Устарел',
-        detail: 'Навык взят из другого релиза, чем закреплённый лаунчером.',
-        fix: 'Выполните valkama skill install --client {client}; valkama launcher install тоже его обновляет.',
-      },
-      'skill-drifted': {
-        title: 'Навык для {title} — Изменён',
-        detail: 'Его файлы отличаются от записанных Valkama.',
-        fix: 'Выполните valkama skill install --client {client} --force, чтобы вернуть его; правки будут потеряны.',
-      },
-      'skill-unmanaged': {
-        title: 'Навык для {title} — Не от Valkama',
-        detail: 'В папке клиента уже есть другой навык с именем valkama.',
-        fix: 'Удалите его или замените: valkama skill install --client {client} --force.',
-      },
-      'skill-no-client': {
-        title: 'Навык Valkama — Нет клиентов',
-        detail: 'Ни Claude Code, ни Codex не настроены для этого пользователя.',
-      },
+      ...doctorSkillMessages.ru,
       ...doctorArchiveMessages.ru,
       ...doctorCommitMessages.ru,
       ...doctorLoginMessages.ru,

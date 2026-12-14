@@ -171,6 +171,38 @@ class LaunchLifecycleTests(LaunchHarness):
             .startswith(reference)
         )
 
+    def test_a_malformed_stop_remains_a_launch_refusal(self) -> None:
+        for reference in ("", "malformed"):
+            with self.subTest(reference=reference), self.assertRaises(runner.LaunchError):
+                executions.stop_work_item(self.conn, reference)
+
+    def test_an_item_has_one_launch_slot_under_every_accepted_spelling(self) -> None:
+        reference = self.item("one launch")
+        started = executions.launch_work_item(self.conn, self.packet(f" {reference} "))
+        self.assertEqual(reference, started["reference"])
+        with self.assertRaisesRegex(runner.LaunchError, "already has a running launch"):
+            executions.launch_work_item(self.conn, self.packet(reference, force=True))
+        self.assertEqual(1, len(self.processes))
+        with self.assertRaisesRegex(runner.LaunchError, "no longer the current attempt"):
+            executions.stop_work_item(self.conn, f"{reference} ", execution_id="previous")
+        stopped = executions.stop_work_item(
+            self.conn, f"{reference} ", execution_id=started["execution_id"]
+        )
+        self.assertTrue(stopped["stopped"])
+        self.assertEqual([], runner.RUNNER.running())
+
+    def test_only_an_explicit_true_can_override_a_claim(self) -> None:
+        reference = self.item("claimed")
+        planning.claim_work_item(self.conn, reference, author="codex-one")
+        self.conn.commit()
+        for value in ("false", 1, None):
+            with self.subTest(value=value), self.assertRaisesRegex(runner.LaunchError, "force"):
+                executions.launch_work_item(self.conn, self.packet(reference, force=value))
+            self.assertEqual("codex-one", planning.get_work_item(self.conn, reference)["claim_ref"])
+        self.assertEqual([], self.processes)
+        executions.launch_work_item(self.conn, self.packet(reference, force=True))
+        self.assertEqual(1, len(self.processes))
+
     def test_a_launch_cannot_take_an_item_another_agent_holds(self) -> None:
         reference = self.item("taken")
         planning.claim_work_item(self.conn, reference, author="codex-one")
@@ -864,6 +896,386 @@ class ExecutionRecordTests(LaunchHarness):
             planning.get_work_item(self.conn, reference)["state"]["key"],
             "the item is exactly where it was",
         )
+
+    def test_failed_launch_preparation_leaves_no_client_or_live_claim(self) -> None:
+        for step in ("correlation", "output reader"):
+            with self.subTest(step=step):
+                reference = self.item(step)
+                spawn = runner.RUNNER._spawn
+                output = io.BytesIO()
+                self.addCleanup(output.close)
+
+                def with_output(*args, original=spawn, stream=output):
+                    process = original(*args)
+                    process.stdout = stream
+                    return process
+
+                failure = (
+                    mock.patch.object(
+                        executions,
+                        "_correlation",
+                        side_effect=sqlite3.OperationalError("unreadable"),
+                    )
+                    if step == "correlation"
+                    else mock.patch.object(
+                        threading.Thread,
+                        "start",
+                        side_effect=RuntimeError("cannot start new thread"),
+                    )
+                )
+                with (
+                    mock.patch.object(runner.RUNNER, "_spawn", with_output),
+                    failure,
+                    self.assertRaisesRegex(
+                        sqlite3.OperationalError if step == "correlation" else runner.LaunchError,
+                        "unreadable" if step == "correlation" else "cannot start new thread",
+                    ),
+                ):
+                    executions.launch_work_item(self.conn, self.packet(reference))
+                self.assertFalse(self.spawned)
+                self.assertEqual([], runner.RUNNER.running())
+                self.assertFalse(self.conn.in_transaction)
+                item = planning.get_work_item(self.conn, reference)
+                self.assertEqual(("ready", ""), (item["state"]["key"], item["claim_ref"]))
+                self.assertEqual(
+                    ["launch_failed"], [row["outcome"] for row in self.attempts(reference)]
+                )
+                self.assertEqual(
+                    0,
+                    self.conn.execute(
+                        "SELECT COUNT(*) FROM sessions WHERE status='active'"
+                    ).fetchone()[0],
+                )
+
+    def test_a_busy_store_after_spawn_delays_the_record_not_the_launch(self) -> None:
+        for until in ("running", "ended", "stop"):
+            with self.subTest(until=until):
+                self.busy_at_start(until)
+
+    def busy_at_start(self, until: str) -> None:
+        reference = self.item(f"busy until {until}")
+        spawn = runner.RUNNER._spawn
+        other_reference = self.item("another client finished")
+        executions.launch_work_item(self.conn, self.packet(other_reference))
+        self.deliver(other_reference)
+        self.processes[-1].code = 0
+        before = len(self.spawned)
+        self.conn.execute("PRAGMA busy_timeout=1")
+        with contextlib.closing(store.connect()) as other:
+
+            def hold_writer(*args):
+                process = spawn(*args)
+                other.execute("BEGIN IMMEDIATE")
+                return process
+
+            with (
+                mock.patch.object(runner.RUNNER, "_spawn", hold_writer),
+                contextlib.redirect_stderr(io.StringIO()) as log,
+            ):
+                started = executions.launch_work_item(self.conn, self.packet(reference))
+            self.assertIn(started["launch_id"], log.getvalue())
+            self.assertIn("record", " ".join(started["warnings"]))
+            self.assertTrue(runner.RUNNER.holds(started["execution_id"]))
+            self.assertEqual("starting", self.attempts(reference)[0]["status"])
+            self.assertFalse(self.conn.in_transaction)
+            with self.assertRaises(runner.LaunchError):
+                executions.launch_work_item(self.conn, self.packet(reference, force=True))
+            if until == "ended":
+                self.deliver(reference)
+                self.processes[-1].code = 0
+            elif until == "stop":
+                self.assertTrue(executions.stop_work_item(self.conn, reference)["stopped"])
+                self.assertIsNotNone(self.processes[-1].poll())
+            self.assertEqual([], watchers.reap_finished_launches(self.conn))
+            other.rollback()
+            ordinary, *ended = watchers.reap_finished_launches(other)
+            self.assertEqual(other_reference, ordinary["reference"])
+            self.assertEqual("complete", self.attempts(other_reference)[0]["status"])
+            if until == "running":
+                self.assertEqual([], ended)
+                self.assertEqual("running", self.attempts(reference)[0]["status"])
+                self.assertTrue(executions.stop_work_item(other, reference)["stopped"])
+            else:
+                self.assertEqual(
+                    [started["execution_id"]], [item["execution_id"] for item in ended]
+                )
+            self.assertEqual([], watchers.reap_finished_launches(other))
+        self.assertEqual(before + 1, len(self.spawned))
+        (attempt,) = self.attempts(reference)
+        self.assertEqual("complete" if until == "ended" else "cancelled", attempt["status"])
+        self.assertEqual(started["launch_id"], attempt["launch_id"])
+        self.assertEqual(
+            [(started["client_session_id"], "ended")],
+            [(s["session_id"], s["status"]) for s in attempt["sessions"]],
+        )
+        self.assertEqual(
+            1,
+            sum(
+                "launched on claude" in comment["body"]
+                for comment in planning.get_work_item(self.conn, reference)["comments"]
+            ),
+        )
+        self.assertFalse(runner.RUNNER.holds(started["execution_id"]))
+
+    def test_a_busy_store_keeps_the_exact_ending_for_a_later_reap(self) -> None:
+        self.conn.execute("PRAGMA busy_timeout=1")
+        for path in ("stop", "reap"):
+            with (
+                self.subTest(path=path),
+                contextlib.closing(store.connect()) as other,
+                mock.patch.object(execution_service, "observe_outcome", return_value={}) as observe,
+            ):
+                reference = self.item(f"busy on {path}")
+                started = executions.launch_work_item(self.conn, self.packet(reference))
+                other.execute("BEGIN IMMEDIATE")
+                if path == "stop":
+                    self.assertTrue(executions.stop_work_item(self.conn, reference)["stopped"])
+                else:
+                    self.deliver(reference)
+                    self.processes[-1].code = 0
+                self.assertEqual([], watchers.reap_finished_launches(self.conn))
+                self.assertFalse(self.conn.in_transaction)
+                with self.assertRaisesRegex(runner.LaunchError, "still ending"):
+                    executions.launch_work_item(self.conn, self.packet(reference, force=True))
+                other.rollback()
+                ended = watchers.reap_finished_launches(other)
+                self.assertEqual(
+                    [started["execution_id"]], [item["execution_id"] for item in ended]
+                )
+                self.assertEqual([], watchers.reap_finished_launches(other))
+                self.assertEqual(1, observe.call_count, "do not remeasure a changed checkout")
+                self.assertEqual(
+                    "cancelled" if path == "stop" else "complete",
+                    self.attempts(reference)[0]["status"],
+                )
+                self.assertEqual(
+                    1,
+                    other.execute(
+                        "SELECT COUNT(*) FROM session_events WHERE session_id=? AND kind='session_end'",
+                        (started["session_id"],),
+                    ).fetchone()[0],
+                )
+
+    def test_a_reader_blocking_commit_keeps_the_rolled_back_ending(self) -> None:
+        reference = self.item("busy at commit")
+        started = executions.launch_work_item(self.conn, self.packet(reference))
+        self.deliver(reference)
+        self.processes[0].code = 0
+        # A rollback journal lets the writer begin, but a reader prevents commit.
+        self.conn.execute("PRAGMA journal_mode=DELETE")
+        self.conn.execute("PRAGMA busy_timeout=1")
+        with contextlib.closing(sqlite3.connect(os.environ["VALKAMA_DB"])) as reader:
+            reader.execute("BEGIN")
+            reader.execute("SELECT COUNT(*) FROM executions").fetchone()
+            self.assertEqual([], executions.reap_launches(self.conn))
+            self.assertFalse(self.conn.in_transaction)
+        self.assertEqual("running", self.attempts(reference)[0]["status"])
+        (ended,) = executions.reap_launches(self.conn)
+        self.assertEqual(started["execution_id"], ended["execution_id"])
+        self.assertEqual("complete", self.attempts(reference)[0]["status"])
+        self.assertEqual(
+            "ended", sessions.session_context(self.conn, started["session_id"])["status"]
+        )
+        self.assertEqual([], executions.reap_launches(self.conn))
+
+    def test_the_verdict_and_session_end_become_visible_together(self) -> None:
+        for path in ("stop", "reap"):
+            with self.subTest(path=path):
+                self.read_each_commit(path)
+
+    def read_each_commit(self, path: str) -> None:
+        reference = self.item(f"atomic {path}")
+        started = executions.launch_work_item(self.conn, self.packet(reference))
+        reader = self.conn
+        visible: list[tuple[str, str]] = []
+        observed_inside_write = []
+
+        class InspectCommits(sqlite3.Connection):
+            def commit(self) -> None:
+                super().commit()
+                row = reader.execute(
+                    "SELECT e.status, s.status FROM executions e JOIN sessions s ON s.id=?"
+                    " WHERE e.execution_id=?",
+                    (started["session_id"], started["execution_id"]),
+                ).fetchone()
+                visible.append((row[0], row[1]))
+                if not reader.in_transaction and (row[0] == "running") != (row[1] == "active"):
+                    # Another writer can now prevent the second half being written.
+                    reader.execute("BEGIN IMMEDIATE")
+
+        with contextlib.closing(
+            sqlite3.connect(os.environ["VALKAMA_DB"], timeout=0.001, factory=InspectCommits)
+        ) as writer:
+            writer.row_factory = sqlite3.Row
+
+            def observe(*_args):
+                observed_inside_write.append(writer.in_transaction)
+                return {}
+
+            with mock.patch.object(execution_service, "observe_outcome", side_effect=observe):
+                if path == "stop":
+                    self.assertTrue(executions.stop_work_item(writer, reference)["stopped"])
+                else:
+                    self.deliver(reference)
+                    self.processes[-1].code = 0
+                    watchers.reap_finished_launches(writer)
+            reader.rollback()
+            self.assertFalse(writer.in_transaction)
+        expected = "cancelled" if path == "stop" else "complete"
+        self.assertEqual({(expected, "ended")}, set(visible))
+        self.assertEqual([False], observed_inside_write, "Git must not hold the store lock")
+        self.assertEqual([], watchers.reap_finished_launches(reader))
+
+    def test_a_lock_after_a_committed_ending_must_not_replay_it(self) -> None:
+        reference = self.item("busy after the verdict")
+        started = executions.launch_work_item(self.conn, self.packet(reference))
+        self.deliver(reference)
+        self.processes[0].code = 0
+        self.conn.execute("PRAGMA busy_timeout=1")
+        comment = planning.comment_work_item
+        with contextlib.closing(store.connect()) as other:
+
+            def hold_after_verdict(*args, **kwargs):
+                other.execute("BEGIN IMMEDIATE")
+                return comment(*args, **kwargs)
+
+            with (
+                mock.patch.object(planning, "comment_work_item", side_effect=hold_after_verdict),
+                contextlib.redirect_stderr(io.StringIO()) as log,
+            ):
+                ended = watchers.reap_finished_launches(self.conn)
+            self.assertIn("database is locked", log.getvalue())
+            self.assertFalse(self.conn.in_transaction)
+            self.assertEqual([reference], [item["reference"] for item in ended])
+            self.assertEqual("complete", self.attempts(reference)[0]["status"])
+            other.rollback()
+            self.assertEqual([], watchers.reap_finished_launches(other))
+            self.assertEqual(
+                1,
+                other.execute(
+                    "SELECT COUNT(*) FROM session_events WHERE session_id=? AND kind='session_end'",
+                    (started["session_id"],),
+                ).fetchone()[0],
+            )
+
+    def test_a_rejected_start_note_cannot_block_other_endings_or_lose_the_attempt(self) -> None:
+        delayed = self.item("missing launch note")
+        ordinary = self.item("ordinary delivery")
+        other = executions.launch_work_item(self.conn, self.packet(ordinary))
+        self.deliver(ordinary)
+        self.processes[0].code = 0
+        comment = planning.comment_work_item
+
+        def reject_launch(conn, reference, body, **kwargs):
+            if reference == delayed and body.startswith("launched on"):
+                raise sqlite3.IntegrityError("private diagnostic detail")
+            return comment(conn, reference, body, **kwargs)
+
+        with (
+            mock.patch.object(planning, "comment_work_item", side_effect=reject_launch),
+            contextlib.redirect_stderr(io.StringIO()) as log,
+        ):
+            started = executions.launch_work_item(self.conn, self.packet(delayed))
+            ended = watchers.reap_finished_launches(self.conn)
+            self.assertEqual([other["execution_id"]], [entry["execution_id"] for entry in ended])
+            self.assertEqual("complete", self.attempts(ordinary)[0]["status"])
+            self.assertEqual("running", self.attempts(delayed)[0]["status"])
+            with self.assertRaises(runner.LaunchError):
+                executions.launch_work_item(self.conn, self.packet(delayed, force=True))
+            self.deliver(delayed)
+            self.processes[1].code = 0
+            self.assertEqual(
+                [delayed],
+                [entry["reference"] for entry in watchers.reap_finished_launches(self.conn)],
+            )
+        self.assertIn(started["launch_id"], log.getvalue())
+        self.assertNotIn("private diagnostic detail", log.getvalue())
+        self.assertEqual("complete", self.attempts(delayed)[0]["status"])
+        self.assertEqual(2, len(self.spawned))
+
+    def test_a_rejected_start_row_keeps_its_ending_until_it_can_be_recorded(self) -> None:
+        delayed = self.item("missing launch row")
+        ordinary = self.item("independent launch")
+        executions.launch_work_item(self.conn, self.packet(ordinary))
+        self.processes[0].code = 0
+        with (
+            mock.patch.object(
+                execution_service, "mark_running", side_effect=sqlite3.IntegrityError("refused")
+            ),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            started = executions.launch_work_item(self.conn, self.packet(delayed))
+            self.deliver(delayed)
+            self.processes[1].code = 0
+            self.assertEqual(
+                [ordinary],
+                [entry["reference"] for entry in watchers.reap_finished_launches(self.conn)],
+            )
+            self.assertEqual("partial", self.attempts(ordinary)[0]["status"])
+            self.assertTrue(runner.RUNNER.holds(started["execution_id"]))
+            with self.assertRaises(runner.LaunchError):
+                executions.launch_work_item(self.conn, self.packet(delayed, force=True))
+        self.assertEqual(
+            [delayed], [entry["reference"] for entry in watchers.reap_finished_launches(self.conn)]
+        )
+        self.assertEqual("complete", self.attempts(delayed)[0]["status"])
+        self.assertEqual(2, len(self.spawned))
+
+    def test_a_lost_start_acknowledgement_never_replays_a_committed_start(self) -> None:
+        reference = self.item("commit succeeded")
+
+        class LostReply(sqlite3.Connection):
+            def commit(self) -> None:
+                super().commit()
+                if self.execute("SELECT 1 FROM executions WHERE status='running'").fetchone():
+                    raise sqlite3.OperationalError("lost reply")
+
+        with contextlib.closing(
+            sqlite3.connect(os.environ["VALKAMA_DB"], factory=LostReply)
+        ) as writer:
+            writer.row_factory = sqlite3.Row
+            with contextlib.redirect_stderr(io.StringIO()):
+                started = executions.launch_work_item(writer, self.packet(reference))
+        self.assertEqual("running", self.attempts(reference)[0]["status"])
+        self.processes[0].code = 0
+        self.assertEqual(
+            [reference],
+            [entry["reference"] for entry in watchers.reap_finished_launches(self.conn)],
+        )
+        self.assertEqual(
+            1,
+            self.conn.execute(
+                "SELECT COUNT(*) FROM session_events WHERE session_id=? AND kind='session_start'",
+                (started["session_id"],),
+            ).fetchone()[0],
+        )
+        self.assertEqual(1, len(self.spawned))
+
+    def test_unreadable_checkout_evidence_does_not_hide_history_or_keep_a_session_live(
+        self,
+    ) -> None:
+        too_deep = "[" * 100_000 + "]" * 100_000
+        for label, broken in (("syntax", "{"), ("integer", "9" * 5000), ("nested", too_deep)):
+            with self.subTest(label=label):
+                reference = self.item(f"damaged baseline {label}")
+                started = executions.launch_work_item(self.conn, self.packet(reference))
+                self.conn.execute(
+                    "UPDATE executions SET base_artifact_json=? WHERE execution_id=?",
+                    (broken, started["execution_id"]),
+                )
+                self.conn.commit()
+                self.deliver(reference)
+                self.processes[-1].code = 0
+                watchers.reap_finished_launches(self.conn)
+                with self.subTest(check="session"):
+                    self.assertEqual(
+                        "ended",
+                        sessions.session_context(self.conn, started["session_id"])["status"],
+                    )
+                attempt = self.attempts(reference)[0]
+                self.assertIsNone(attempt["base_artifact"])
+                self.assertEqual("complete", attempt["status"])
+                self.assertEqual("complete", attempt["result"]["outcome"])
 
     def test_reaping_closes_the_attempt_with_the_runners_verdict(self) -> None:
         reference = self.item("finish me")
@@ -1656,6 +2068,22 @@ class ReapLoopTests(unittest.TestCase):
     end all three for the life of the process.
     """
 
+    def test_a_closed_warning_stream_cannot_end_the_watch_loop(self) -> None:
+        registry = watchers.Watchers()
+        stream = registry.subscribe()
+        closed = io.StringIO()
+        closed.close()
+        with (
+            mock.patch.object(
+                watchers,
+                "reap_finished_launches",
+                side_effect=[sqlite3.OperationalError("locked"), [{"reference": "TST-1"}]],
+            ),
+            contextlib.redirect_stderr(closed),
+        ):
+            registry.run(interval=0, cycles=10)
+        self.assertEqual("changed", stream.get_nowait())
+
     def test_a_raising_reap_is_reported_and_the_loop_keeps_publishing(self) -> None:
         registry = watchers.Watchers()
         stream = registry.subscribe()
@@ -1716,6 +2144,51 @@ class ReapBatchTests(LaunchHarness):
     def attempts(self, reference: str) -> list[dict]:
         item = planning.get_work_item(self.conn, reference)
         return execution_service.executions_for_work_item(self.conn, str(item["work_item_id"]))
+
+    def test_a_broken_warning_stream_cannot_hide_a_started_client_or_wedge_its_stop(self) -> None:
+        reference = self.item("closed pipe")
+        stream = mock.Mock(spec=io.StringIO)
+        stream.write.side_effect = BrokenPipeError("closed pipe")
+        with contextlib.redirect_stderr(stream):
+            with mock.patch.object(
+                execution_service, "mark_running", side_effect=sqlite3.IntegrityError("refused")
+            ):
+                started = executions.launch_work_item(self.conn, self.packet(reference))
+            self.assertTrue(started["warnings"])
+            self.assertTrue(runner.RUNNER.holds(started["execution_id"]))
+            self.assertEqual([], executions.reap_launches(self.conn))
+            with mock.patch.object(
+                runner.processes, "stop_process_tree", side_effect=OSError("denied")
+            ):
+                self.assertTrue(executions.stop_work_item(self.conn, reference)["failed"])
+            self.assertTrue(executions.stop_work_item(self.conn, reference)["stopped"])
+        self.assertEqual(1, len(self.spawned))
+        self.assertEqual("cancelled", self.attempts(reference)[0]["status"])
+
+    def test_a_closed_warning_stream_cannot_drop_the_rest_of_the_batch(self) -> None:
+        first, second = self.item("refused"), self.item("another delivery")
+        for reference in (first, second):
+            executions.launch_work_item(self.conn, self.packet(reference))
+            self.deliver(reference)
+            self.processes[-1].code = 0
+        ingest = executions.op_ingest_session_event
+
+        def reject_one(conn: sqlite3.Connection, event: dict) -> object:
+            if event["work_item"] == first:
+                raise sqlite3.IntegrityError("refused")
+            return ingest(conn, event)
+
+        stream = io.StringIO()
+        stream.close()
+        with (
+            mock.patch.object(executions, "op_ingest_session_event", side_effect=reject_one),
+            contextlib.redirect_stderr(stream),
+        ):
+            ended = watchers.reap_finished_launches(self.conn)
+        self.assertEqual([first, second], [item["reference"] for item in ended])
+        for reference in (first, second):
+            self.assertEqual("complete", self.attempts(reference)[0]["status"])
+        self.assertEqual([], watchers.reap_finished_launches(self.conn))
 
     def test_one_unrecordable_ending_does_not_lose_the_rest_of_the_batch(self) -> None:
         first = self.item("breaks while recording")

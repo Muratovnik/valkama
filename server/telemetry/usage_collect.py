@@ -50,10 +50,11 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import BinaryIO
 
-from .. import sessions, transcripts
+from .. import sessions, transcript_roots, transcripts
 from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
 from . import liveness, rollouts, usage_claims, usage_timeline
+from .cache import file_identity
 from .usage_claims import Claimant
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
 from .usage_context import Context
@@ -229,6 +230,10 @@ class Reading:
     tracks: Tracks = field(default_factory=Tracks)
 
 
+class SourceMovedError(Exception):
+    """The transcript opened for a reading is no longer the one it started from."""
+
+
 @dataclass
 class Rereading:
     """A reading again in progress: where it stands, kept in memory between passes.
@@ -242,6 +247,7 @@ class Rereading:
     end: int
     run_id: int
     work: _Pass
+    source_stat: os.stat_result
     offset: int = 0
     progress: Progress = field(default_factory=Progress)
     rows: list[Row] = field(default_factory=list)
@@ -257,7 +263,22 @@ class Rereading:
     ) -> Rereading:
         """A reading of `path` from its start to `end`, not begun."""
 
-        return cls(target, path, end, run_id, _Pass(coverage, math.inf))
+        return cls(target, path, end, run_id, _Pass(coverage, math.inf), os.stat(path))
+
+    def same_source(self) -> bool:
+        """A transcript may grow by appends while we read its original prefix."""
+
+        try:
+            current = os.stat(self.path)
+        except OSError:
+            return False
+        if not os.path.samestat(current, self.source_stat):
+            return False
+        if current.st_size <= self.source_stat.st_size:
+            return file_identity(current) == file_identity(self.source_stat)
+        # Remember the growth so a later rewrite of that length is caught too.
+        self.source_stat = current
+        return True
 
     @property
     def done(self) -> bool:
@@ -330,7 +351,7 @@ def source(target: Target) -> str | None:
     """
 
     own = rollouts.located(target.path)
-    if own is not None:
+    if own is not None and transcript_roots.readable(own):
         return own
     return target.archive if target.archive and os.path.isfile(target.archive) else None
 
@@ -341,8 +362,11 @@ def _meta(transcript: str) -> dict:
 
     if not transcript.endswith(_TRANSCRIPT_SUFFIX):
         return {}
+    path = transcript[: -len(_TRANSCRIPT_SUFFIX)] + _META_SUFFIX
+    if not transcript_roots.readable(path):
+        return {}
     try:
-        with open(transcript[: -len(_TRANSCRIPT_SUFFIX)] + _META_SUFFIX, "rb") as handle:
+        with open(path, "rb") as handle:
             found = json.loads(handle.read(_MOST_META_BYTES))
     except OSError, ValueError, RecursionError:
         return {}
@@ -593,6 +617,9 @@ class Collector:
         if again.done:
             return True
         with rollouts.open_bytes(again.path) as handle:
+            # A replacement can land between checking the path and opening it.
+            if not os.path.samestat(os.fstat(handle.fileno()), again.source_stat):
+                raise SourceMovedError
             while not again.done:
                 offset, end = again.offset, again.end
                 lines, reached, _more = _read_lines(handle, offset, min(CHUNK_BYTES, end - offset))

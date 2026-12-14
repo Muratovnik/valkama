@@ -135,7 +135,11 @@ def _edited(conn: sqlite3.Connection, scope: str, value: object) -> sqlite3.Row 
 
     if value is None:
         return None
-    if not isinstance(value, Mapping) or set(value) != {"data_scope_id", "space_key"}:
+    if (
+        not isinstance(value, Mapping)
+        or set(value) != {"data_scope_id", "space_key"}
+        or not all(isinstance(part, str) for part in value.values())
+    ):
         raise _invalid("space must be {data_scope_id, space_key}")
     if value["data_scope_id"] != scope:
         raise SpaceWindowError(
@@ -219,7 +223,10 @@ def _preview(changes: Sequence[registry_owner.Change]) -> None:
 def _write(changes: Sequence[registry_owner.Change]) -> registry_owner.Restore | None:
     """Write the changes; the answer undoes this write alone, `None` when nothing was written."""
 
-    return registry_owner.update_with_undo(*_registry(), changes) if changes else None
+    try:
+        return registry_owner.update_with_undo(*_registry(), changes) if changes else None
+    except OSError as error:
+        raise registry_owner.RegistryOwnerError(str(error)) from error
 
 
 # -- the save -----------------------------------------------------------------
@@ -316,7 +323,7 @@ def _registry_first(
         if undo is not None:
             try:
                 registry_owner.update(*_registry(), [undo])
-            except registry_owner.RegistryOwnerError as refused:
+            except (OSError, registry_owner.RegistryOwnerError) as refused:
                 raise SpaceWindowError(
                     500,
                     "registry_diverged",
@@ -342,14 +349,17 @@ def save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         raise model.OwnerOnlyError("only the owner's interface edits a space here")
     if not isinstance(payload, Mapping) or not set(payload) <= _FIELDS:
         raise _invalid("the save takes space, name, key, projects, new_projects and remove")
-    with registry_owner.binding_guard(registry_owner.projection_path()):
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            return _save(conn, payload)
-        except BaseException:
-            if conn.in_transaction:
-                conn.rollback()
-            raise
+    try:
+        with registry_owner.binding_guard(registry_owner.projection_path()):
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                return _save(conn, payload)
+            except BaseException:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise
+    except OSError as error:
+        raise registry_owner.RegistryOwnerError(str(error)) from error
 
 
 def _save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:

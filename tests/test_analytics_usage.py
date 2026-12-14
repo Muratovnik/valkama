@@ -192,9 +192,11 @@ class TotalsTests(UsageStore):
         self.assertEqual("2030-03-03T18:30:00-05:30", shifted["series"][0]["start"])
 
     def test_an_empty_period_reads_nothing_rather_than_zero_tokens(self) -> None:
+        self.assertIsNone(self.read(**{"from": day(0), "to": day(2)})["last_event_at"])
         self.session("s-1")
         self.segment("s-1", 10 * DAY, 10 * DAY + 60)
         read = self.read(**{"from": day(0), "to": day(2), "group_by": "model", "compare": "true"})
+        self.assertEqual(stamp(10 * DAY + 60), read["last_event_at"])
         self.assertEqual(0.0, read["total"]["agent_seconds"])
         self.assertEqual({None}, set(read["total"]["tokens"].values()))
         self.assertIsNone(read["total"]["estimated_api_cost_usd"])
@@ -216,9 +218,10 @@ class TotalsTests(UsageStore):
 
 class ConcurrencyTests(UsageStore):
     def test_usage_and_last_event_read_one_revision(self) -> None:
+        _, item = self.item("Before")
         self.session("s-1")
-        self.segment("s-1", 0, HOUR)
-        request = usage.query(start=day(0), end=day(1), step="day", utc_offset=0)
+        self.segment("s-1", 0, HOUR, item=item)
+        request = usage.query(start=day(0), end=day(1), group_by=["work_item"])
         writer = store.connect()
         self.addCleanup(writer.close)
         collect = usage._collect
@@ -228,13 +231,58 @@ class ConcurrencyTests(UsageStore):
         ) -> usage._Pass:
             found = collect(conn, query, checkpoint)
             writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(2 * HOUR),))
+            writer.execute("UPDATE work_items SET title = 'After' WHERE work_item_id = ?", (item,))
             writer.commit()
             return found
 
         with mock.patch.object(usage, "_collect", during_read):
-            self.assertEqual(stamp(HOUR), usage.read(self.conn, request)["last_event_at"])
+            before = usage.read(self.conn, request)
+        self.assertEqual(stamp(HOUR), before["last_event_at"])
+        self.assertEqual("Before", before["rows"][0]["group"]["work_item"]["title"])
         self.assertFalse(self.conn.in_transaction)
-        self.assertEqual(stamp(2 * HOUR), usage.read(self.conn, request)["last_event_at"])
+        after = usage.read(self.conn, request)
+        self.assertEqual(stamp(2 * HOUR), after["last_event_at"])
+        self.assertEqual("After", after["rows"][0]["group"]["work_item"]["title"])
+
+    def test_an_interrupted_account_lookup_releases_the_analytics_snapshot(self) -> None:
+        self.session("s-1")
+        self.segment("s-1", 0, HOUR, organization="org-a")
+        self.quota_sample(0, SEAT_1, organization="org-a", account="acct-1")
+        self.quota_sample(60, SEAT_2, organization="org-a", account="acct-2")
+        writer = store.connect()
+        self.addCleanup(writer.close)
+        request = usage.query(start=day(0), end=day(1), group_by=["seat"])
+        try:
+            with mock.patch("server.quota.accounts._week_of", side_effect=RuntimeError("week")):
+                usage.read(self.conn, request)
+        except RuntimeError as error:
+            self.assertEqual("week", str(error))
+            with writer:
+                writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(3 * HOUR),))
+            plain = usage.query(start=day(0), end=day(1))
+            self.assertEqual(stamp(3 * HOUR), usage.read(self.conn, plain)["last_event_at"])
+        else:
+            self.fail("the read did not reach account resolution")
+
+    def test_interrupted_stream_releases_the_snapshot_even_with_a_live_traceback(self) -> None:
+        self.session("s-1")
+        self.segment("s-1", 0, HOUR)
+        self.segment("s-1", HOUR, 2 * HOUR)
+        writer = store.connect()
+        self.addCleanup(writer.close)
+        request = usage.query(start=day(0), end=day(1))
+        try:
+            with mock.patch.object(usage, "_parts", side_effect=RuntimeError("interrupted")):
+                usage.read(self.conn, request)
+        except RuntimeError as error:
+            self.assertEqual("interrupted", str(error))
+            # The traceback still holds the first read's frame and its unfinished cursors.
+            with writer:
+                writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(3 * HOUR),))
+            self.assertFalse(self.conn.in_transaction)
+            self.assertEqual(stamp(3 * HOUR), usage.read(self.conn, request)["last_event_at"])
+        else:
+            self.fail("the read did not reach the interruption")
 
     def test_read_neither_ends_nor_discards_the_callers_transaction(self) -> None:
         self.session("s-1")
