@@ -11,7 +11,13 @@ import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { frames, motionsEnded } from './frames.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
-import { IN_VSCODE, openPlanFor, shortHolderCard, threeAgents } from './openSessionFixtures.ts'
+import {
+  IN_DESKTOP,
+  IN_VSCODE,
+  openPlanFor,
+  shortHolderCard,
+  threeAgents,
+} from './openSessionFixtures.ts'
 import { openCard } from './openSessionPage.ts'
 import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
@@ -78,7 +84,7 @@ for (const words of languages) {
       const parents = ['6f1c2a8e…0001', '6f1c2a8e…0002', '6f1c2a8e…0004']
       const children = ['agent…0001', 'agent…0002', 'agent…0003']
       for (const [i, agent] of agents.entries()) {
-        const session = (agent.executor as { session: string }).session
+        const session = agent.executor.session
         const parent = panel.getByRole('button', { name: words.read + session, exact: true })
         await expect(parent).toHaveText(parents[i])
         const child = panel.getByRole('button', {
@@ -110,24 +116,33 @@ for (const words of languages) {
       await expect(panel.locator('.session-usage')).toHaveCount(0)
       await expect(panel.locator('.agent-columns')).toHaveCount(0)
       await page.screenshot(shot(info, `identities-${words.locale}-${width}.png`))
-      const secondId = '6f1c2a8e-0000-4000-8000-000000000002'
-      const second = panel.getByRole('button', { name: words.read + secondId, exact: true })
-      await second.click()
-      await expect(page.getByRole('dialog', { name: words.panel })).toContainText(
-        'Fictional message 12',
-      )
-      const parentRead = calls.find((query) => !query.has('progress'))
-      expect(parentRead?.get('session_id')).toBe(secondId)
-      expect(parentRead?.get('agent_id')).toBeNull()
-      await page.keyboard.press('Escape')
-      await expect(second).toBeFocused()
-      await panel.getByRole('button', { name: /Agent number 2, agent…0002/u }).click()
-      await expect(page.getByRole('dialog', { name: words.panel })).toContainText(
-        'Fictional child response',
-      )
-      const childRead = calls.find((query) => !query.has('progress') && query.has('agent_id'))
-      expect(childRead?.get('session_id')).toBe(IN_VSCODE)
-      expect(childRead?.get('agent_id')).toBe('agent00000000002')
+      const dialog = page.getByRole('dialog', { name: words.panel })
+      const caption = dialog.locator('.overlay-header-context')
+      for (const [i, id] of [IN_VSCODE, IN_DESKTOP].entries()) {
+        const child = agents[i]
+        const parentLink = panel.getByRole('button', { name: words.read + id, exact: true })
+        const childLink = panel.getByRole('button', {
+          name: words.read + [child.label, children[i], parents[i]].join(', '),
+          exact: true,
+        })
+        for (const [link, agent] of [
+          [parentLink, null],
+          [childLink, child.agent_id],
+        ] as const) {
+          const before = calls.length
+          await link.click()
+          await expect(dialog).toContainText(
+            agent ? 'Fictional child response' : 'Fictional message 12',
+          )
+          await expect(caption).toContainText(parents[i])
+          const read = calls.slice(before).find((query) => !query.has('progress'))
+          expect(read?.get('session_id')).toBe(id)
+          expect(read?.get('agent_id')).toBe(agent)
+          expect(read?.has('sessionLabel')).toBe(false)
+          await page.keyboard.press('Escape')
+          await expect(link).toBeFocused()
+        }
+      }
     })
   }
 }
@@ -193,10 +208,10 @@ for (const words of languages)
     }, info) => {
       const { holder, show, since } = await session(page, words.locale, width)
       const id = holder.getByRole('button', {
-        name: `${words.read}claude, 6f1c2a8e-0000`,
+        name: `${words.read}claude, 6f1c2a8e…0001`,
         exact: true,
       })
-      await expect(id).toHaveText('6f1c2a8e-0000')
+      await expect(id).toHaveText('6f1c2a8e…0001')
       await expect(holder.getByRole('img', { name: 'Claude Code' })).toBeVisible()
       const activity = holder.locator('[data-session-activity]')
       await expect(activity).toHaveCount(0)
@@ -223,6 +238,7 @@ for (const words of languages)
 
       await id.click()
       const dialog = page.getByRole('dialog', { name: words.panel })
+      await expect(dialog.locator('.overlay-header-context')).toContainText('6f1c2a8e…0001')
       const status = dialog.locator('[data-session-activity]')
       await expect(status).toHaveText(words.tool)
       await motionsEnded(dialog)

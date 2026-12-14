@@ -11,10 +11,7 @@ import { agentsUsageExample } from '../fixtures/agentsUsageExample.ts'
 import { CARD, narrowUsageRows, openAgents, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { brokenWords } from './brokenWords.ts'
-import { conversations } from './conversationReading.ts'
 import { hint } from './hintFramesPage.ts'
-import { IN_DESKTOP, IN_VSCODE, threeAgents } from './openSessionFixtures.ts'
-import { openCard } from './openSessionPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
@@ -41,13 +38,7 @@ async function address(link: Locator) {
   return readAddress(route.state)
 }
 
-async function read(
-  page: Page,
-  opener: Locator,
-  session: string,
-  agent: string | null,
-  caption?: Locator,
-) {
+async function read(page: Page, opener: Locator, session: string, agent: string | null) {
   const request = page.waitForRequest((call) => {
     const url = new URL(call.url())
     return url.pathname === '/api/session-transcript' && !url.searchParams.has('progress')
@@ -57,8 +48,6 @@ async function read(
   const query = new URL(sent.url()).searchParams
   expect(query.get('session_id')).toBe(session)
   expect(query.get('agent_id')).toBe(agent)
-  expect(query.has('sessionLabel')).toBe(false)
-  if (caption) await expect(caption).toContainText(`${session.slice(0, 8)}…${session.slice(-4)}`)
   const conversation = page.locator('.transcript-pages')
   await expect(conversation).toBeVisible()
   await expect(conversation).toContainText(
@@ -68,37 +57,6 @@ async function read(
   await expect(conversation).toHaveCount(0)
   await expect(opener).toBeVisible()
   await expect(opener).toBeFocused()
-}
-
-for (const words of conversations) {
-  const width = words.locale === 'ru' ? 390 : 1280
-  test(`one session label from holder to parent and child in ${words.locale}`, async ({ page }) => {
-    await openCard(page, { locale: words.locale, width })
-    await transcriptFixture(page, true)
-    const first = '6f1c2a8e…0001'
-    const caption = page
-      .getByRole('dialog', { name: words.panel })
-      .locator('.overlay-header-context')
-    const holder = page.locator('.drawer .card-holder').getByRole('button', { name: words.read })
-    await expect(holder).toHaveText(first)
-    await expect(page.locator('.step-holder').first()).toContainText(first)
-    await read(page, holder, IN_VSCODE, null, caption)
-    await page.getByRole('tab', { name: words.agents }).click()
-    const groups = page.locator('.drawer .agents .agent-group')
-    for (const [index, session] of [IN_VSCODE, IN_DESKTOP].entries()) {
-      const group = groups.nth(index)
-      const opener = group.locator('button.agent-group-id')
-      await expect(opener).toHaveText(index ? '6f1c2a8e…0002' : first)
-      await read(page, opener, session, null, caption)
-      await read(
-        page,
-        group.locator('.agent-name button'),
-        session,
-        threeAgents()[index].agent_id,
-        caption,
-      )
-    }
-  })
 }
 
 for (const locale of ['ru', 'en'] as const) {

@@ -9,19 +9,53 @@ import {
 import type { WorkItem, WorkItemAgent } from '@/shared/api/planningModel.ts'
 import type { UsageAgent } from '@/shared/api/planningUsageApi.ts'
 
+import { richUsage } from './fixtures/usage.ts'
+import { workItemFixture } from './fixtures/workItem.ts'
+
 const SESSION = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
 
 test('one card distinguishes holders, subscribers and agents even on different tabs', () => {
   const ids = 'bcdef'.split('').map((end) => `${SESSION.slice(0, -1)}${end}`)
   const actor = (session: string) => `claude (session ${session})`
-  const item = {
+  const record = workItemFixture('Review', 1)
+  const item: WorkItem = {
+    ...record,
     claim_ref: actor(SESSION),
-    checklist: [{ claimed_by: actor(SESSION) }, { done: true, done_by: actor(ids[1]) }],
-    refs: [],
-    subscribers: [{ label: actor(ids[2]), session: ids[2] }],
-    agents: [{ session_id: ids[3], agent_id: 'backfill' }],
-  } as WorkItem
-  const spent = [{ session_id: ids[4], agent_id: null }] as UsageAgent[]
+    checklist: [
+      {
+        id: '00000000-0000-4000-8000-000000000022',
+        text: 'Read',
+        claimed_by: '',
+        done: true,
+        by_previous_holder: false,
+        done_by: actor(ids[1]),
+      },
+    ],
+    subscribers: [
+      {
+        label: actor(ids[2]),
+        session: ids[2],
+        client: 'claude',
+        agent: '',
+        since: record.created_at,
+      },
+    ],
+    agents: [
+      {
+        session_id: ids[3],
+        agent_id: 'backfill',
+        agent_type: 'reader',
+        label: 'Review',
+        steps: [],
+        started_at: record.created_at,
+        last_activity_at: record.created_at,
+        ended_at: null,
+        link: 'exact',
+        coordinator_items: null,
+      },
+    ],
+  }
+  const spent = [{ ...richUsage().agents[0], session_id: ids[4] }]
   const label = cardSessionLabels(item, spent)
   expect(ids.map(label)).toEqual(ids.map((id) => `019a2b3c…${id.slice(-4)}`))
   expect(agentRowGroups(item.agents ?? [], [], label)[0]?.shortSession).toBe('019a2b3c…4a5e')
