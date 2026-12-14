@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
+import LineEnd from '@/shared/ui/LineEnd.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -23,31 +24,36 @@ const messages = {
 </script>
 
 <template>
-  <span class="transcript-byline">
-    <span
-      v-if="result"
-      v-tooltip.name="t(messages[result])"
-      class="transcript-result"
-    >
-      <SemanticState
-        dimension="transcript-result"
-        variant="dot"
-        :state="result"
-        :label="t(messages[result])"
-      />
+  <span
+    class="transcript-byline"
+    :class="{ 'long-name': collapsible }"
+  >
+    <span class="transcript-title">
+      <LineEnd
+        v-if="result"
+        v-tooltip.name="t(messages[result])"
+        class="transcript-result"
+      >
+        <SemanticState
+          dimension="transcript-result"
+          variant="dot"
+          :state="result"
+          :label="t(messages[result])"
+        />
+      </LineEnd>
+      <CollapsibleText
+        v-if="collapsible"
+        class="transcript-speaker"
+        :reset-key="speaker"
+        :lines="1"
+        ><strong>{{ speaker }}</strong></CollapsibleText
+      >
+      <strong
+        v-else
+        class="transcript-speaker"
+        >{{ speaker }}</strong
+      >
     </span>
-    <CollapsibleText
-      v-if="collapsible"
-      class="transcript-speaker"
-      :reset-key="speaker"
-      :lines="1"
-      ><strong>{{ speaker }}</strong></CollapsibleText
-    >
-    <strong
-      v-else
-      class="transcript-speaker"
-      >{{ speaker }}</strong
-    >
     <span v-if="description">{{ description }}</span>
     <slot />
     <time
@@ -70,6 +76,23 @@ const messages = {
   color: var(--color-text-muted);
   font: var(--font-note);
 
+  /* The sign travels with the name, including when a long name opens. Only
+     the description, child action and time can move to a line of their own. */
+  & .transcript-title {
+    display: flex;
+    gap: var(--space-2);
+    align-items: first baseline;
+    min-width: 0;
+  }
+
+  &.long-name {
+    align-items: first baseline;
+
+    & .transcript-title {
+      flex: 1 1 24ch;
+    }
+  }
+
   & .transcript-time {
     margin-inline-start: auto;
   }
@@ -83,6 +106,5 @@ const messages = {
 
 .transcript-result {
   position: relative;
-  display: inline-flex;
 }
 </style>

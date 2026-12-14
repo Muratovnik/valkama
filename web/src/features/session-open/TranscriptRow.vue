@@ -104,6 +104,7 @@ function openChild(event: MouseEvent) {
     <TranscriptByline
       v-if="!inlineHeading"
       v-bind="byline"
+      class="transcript-head"
       :collapsible="longName"
     >
       <VButton
@@ -223,6 +224,11 @@ function openChild(event: MouseEvent) {
     padding: var(--space-1) var(--space-3);
     background: var(--color-surface-sheet);
     border-radius: var(--radius-control);
+
+    /* A head outside the disclosure starts where its toggle's words start. */
+    & .transcript-head {
+      padding-inline: var(--space-fill-inset);
+    }
   }
 }
 
