@@ -7,6 +7,7 @@
 import { expect } from '@playwright/test'
 
 import { alignmentGaps, measure, openCard } from './cardHeadPage.ts'
+import { openCard as openSessionCard } from './openSessionPage.ts'
 import { test } from './test.ts'
 
 /**
@@ -99,4 +100,36 @@ for (const locale of ['ru', 'en'] as const) {
         expect(gap, label).toBeLessThanOrEqual(room)
     })
   }
+}
+
+// A full action can take two lines. Its marks belong on the first, not on a line of their own.
+for (const [locale, agents, action, name] of [
+  ['ru', 'Агенты 3', 'Открыть родительскую сессию', 'Открыть родительскую сессию в VS Code'],
+  ['en', 'Agents 3', 'Open the parent session', 'Open the parent session in VS Code'],
+] as const) {
+  test(`the parent session’s signs stay with the action in ${locale}`, async ({ page }) => {
+    await openSessionCard(page, { locale, width: 320 })
+    await page.getByRole('tab', { name: agents, exact: true }).click()
+    const command = page.getByRole('button', { name, exact: true })
+    await expect(command).toHaveText(action)
+    const button = `button[aria-label="${name}"]`
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect(command).toBeVisible()
+      const line = await measure(page, {
+        root: 'body',
+        texts: { label: button },
+        marks: {
+          client: `${button} [data-mark="client"] svg`,
+          state: `${button} [data-mark="live"] svg`,
+        },
+      })
+      expect(line.texts.label?.text).toBe(action)
+      for (const { gap, label, room } of alignmentGaps(line, [
+        ['client', 'label'],
+        ['state', 'label'],
+      ]))
+        expect(gap, `${width} px: ${label}`).toBeLessThanOrEqual(room)
+    }
+  })
 }
