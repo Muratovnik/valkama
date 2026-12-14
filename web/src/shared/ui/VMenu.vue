@@ -44,6 +44,7 @@ import {
   DropdownMenuTrigger,
 } from 'reka-ui'
 
+import { pressedLast } from '@/shared/lib/pressFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
@@ -135,8 +136,24 @@ function closed(event: Event) {
   run?.()
 }
 
-function keepOnOpen(event: Event) {
+function keepOnPress(event: Event) {
   if (props.keepFocus) event.preventDefault()
+}
+
+function focusOnOpen(event: Event) {
+  if (props.keepFocus) {
+    event.preventDefault()
+    return
+  }
+  if (pressedLast()) return
+  // The first trigger can leave when the workspace bar moves. Use the app's input
+  // record so the next keyboard opening still reaches the first available entry.
+  const first = list.value?.querySelector<HTMLElement>(
+    '[role^="menuitem"]:not([aria-disabled="true"])',
+  )
+  if (!first) return
+  event.preventDefault()
+  placeFocus(first, { preventScroll: true })
 }
 
 function keepOnMove(event: PointerEvent) {
@@ -181,10 +198,10 @@ function keepOnMove(event: PointerEvent) {
         :collision-padding="12"
         :aria-describedby="described"
         loop
-        @open-auto-focus="keepOnOpen"
+        @open-auto-focus="focusOnOpen"
         @interact-outside="interactedOutside = true"
         @close-auto-focus="closed"
-        @mousedown.capture="keepOnOpen"
+        @mousedown.capture="keepOnPress"
         @pointermove.capture="keepOnMove"
       >
         <div

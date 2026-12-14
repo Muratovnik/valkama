@@ -101,7 +101,8 @@ const segmentWords = (page: Page) =>
         box.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
       let [left, right, laid] = [Infinity, -Infinity, 0]
       let ellipsis = true
-      const walker = document.createTreeWalker(segment, NodeFilter.SHOW_TEXT)
+      // The tab can also contain a separate, visually hidden accessible name.
+      const walker = document.createTreeWalker(anchor, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (!node.textContent?.trim()) continue
         const range = document.createRange()
@@ -125,7 +126,7 @@ const segmentWords = (page: Page) =>
           ellipsis &&= clip !== null && getComputedStyle(clip).textOverflow === 'ellipsis'
       }
       return {
-        text: segment.textContent?.trim() ?? '',
+        text: anchor.textContent?.trim() ?? '',
         inside: left >= start - 0.5 && right <= end + 0.5,
         cut: right - left < laid - 0.5,
         // Whether the segment's room holds its words laid out whole.
