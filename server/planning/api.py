@@ -766,6 +766,66 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
 _TURN_OPENED = "/api/planning/turn-results/opened"
 
 
+_INTENT_FIELDS = {
+    "/api/planning/work-items": {"space", "title"},
+    "/api/planning/work-item/comment": {
+        "id",
+        "body",
+        "checklist_item_id",
+        "mentions",
+        "reply_to",
+        "reply_to_request",
+    },
+}
+
+
+def _prior_write(
+    conn: sqlite3.Connection, path: str, payload: Mapping[str, object], *, checking: bool = False
+) -> dict | None:
+    """Read back an inspector's task or message after an interrupted response.
+
+    Only plain creations and comments use this contract. A composite write can
+    have other results which cannot be reconstructed from the item alone.
+    """
+
+    allowed = _INTENT_FIELDS.get(path)
+    if allowed is None or payload.keys() - allowed - {"intent_id", "author"}:
+        raise model.PlanningError("intent_id is not supported for this write")
+    receipt = calls.browser_intent(conn, path, _text(payload, "intent_id"), payload)
+    if receipt is None:
+        return None
+    identity = receipt.item_id
+    changed = PlanningHttpError(
+        409, "intent_changed", "The write was saved but its result changed. Review the card."
+    )
+    if not checking and not receipt.exact:
+        raise changed
+    try:
+        row = read_model.item_by_id(conn, identity)
+    except model.PlanningError as error:
+        raise changed from error
+    if path == "/api/planning/work-items":
+        item = read_model.present(conn, row, full=True)
+        if not item["open"] or item["title"] != _text(payload, "title").strip():
+            raise changed
+        return item
+    # A merge may have moved the thread to another item. Never post it again.
+    comment = conn.execute(
+        "SELECT id, reply_to, reply_to_request FROM work_item_comments"
+        " WHERE work_item_id = ? AND call_id = ?",
+        (identity, receipt.call_id),
+    ).fetchone()
+    if comment is None:
+        raise changed
+    return {
+        "work_item": read_model.reference(conn, row),
+        "comment_count": read_model.comment_count(conn, row),
+        "comment_id": comment["id"],
+        "reply_to": comment["reply_to"],
+        "reply_to_request": comment["reply_to_request"],
+    }
+
+
 def handle_post(
     conn: sqlite3.Connection, path: str, payload: Mapping[str, object]
 ) -> tuple[int, dict] | None:
@@ -778,6 +838,20 @@ def handle_post(
         return None
     if not isinstance(payload, Mapping):
         raise PlanningHttpError(400, "invalid_request", "request body must be a JSON object")
+    if "check_intent" in payload:
+        # With no top-level title or body even an older server cannot turn a
+        # check into a second creation. A missing receipt is not a retry.
+        original = payload["check_intent"]
+        if not isinstance(original, Mapping) or payload.keys() - {"check_intent", "author"}:
+            raise model.PlanningError("check_intent must contain only the original request")
+        prior = _prior_write(conn, path, original, checking=True)
+        if prior is None:
+            raise PlanningHttpError(409, "intent_missing", "No matching write was saved.")
+        return 200, prior
+    if "intent_id" in payload:
+        prior = _prior_write(conn, path, payload)
+        if prior is not None:
+            return 200, prior
     # A person's act on a goal or stage that nobody hears waits for the next
     # session, in the same transaction as the act (`waiting.after_person`), which
     # the end of the write's marks leaves before a container that stopped awaiting
@@ -846,6 +920,7 @@ def _created(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
             projects=payload.get("projects"),
             set_by_source={name: payload.get(name) for name in ("parent", "state", "acceptance")},
             force=_flag(payload, "force"),
+            expected_revision=_optional_int(payload, "expected_revision"),
             author=_author(payload),
         )
     if payload.get("steps") is not None:
@@ -979,6 +1054,7 @@ def _transition(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict
         _text(payload, "state"),
         reason=str(payload.get("reason") or ""),
         force=_flag(payload, "force"),
+        expected_refusal=_optional_text(payload, "expected_refusal"),
         expected_revision=_optional_int(payload, "expected_revision"),
         author=author,
         acceptance=payload.get("acceptance"),

@@ -2,7 +2,6 @@ import { isCommentList } from '@/features/input-requests/utils/requestIdentity.t
 import { fillRecommended } from '@/features/input-requests/utils/reviewForm.ts'
 import {
   checkAnswers,
-  choosesIn,
   commentOn,
   editField,
   isShown,
@@ -159,7 +158,12 @@ function fillChoicesOnce(fields: Fields, draft: RequestDraft) {
   let filled = 0
   for (const field of fields) {
     if (field.type !== 'choice' && field.type !== 'multi_choice') continue
-    if (!isShown(field, next.answers) || choosesIn(next, field.id) || commentOn(next, field))
+    // An empty array means the person unticked every option. Only absent fields are undecided.
+    if (
+      !isShown(field, next.answers) ||
+      Object.hasOwn(next.answers, field.id) ||
+      commentOn(next, field)
+    )
       continue
     const ids = field.options.filter((option) => option.recommended).map(({ id }) => id)
     const [first] = ids
@@ -190,7 +194,9 @@ function recommendedDraft(fields: Fields, draft: RequestDraft) {
 
 /** A question with what accepting its recommendation would send, filled over its draft. */
 export interface RecommendedAnswer {
+  checked: ReturnType<typeof checkAnswers>
   draft: RequestDraft
+  picked: InputAnswers
   record: QuestionRecord
 }
 
@@ -212,13 +218,12 @@ export function recommendedAnswers(
     if (record.kind !== 'choice') continue
     const { entry } = record
     const { fields, status } = entry.request
-    const { draft, filled } = recommendedDraft(fields, drafts(record))
+    const original = drafts(record)
+    const { draft, filled } = recommendedDraft(fields, original)
+    const checked = checkAnswers(fields, draft, { list: isCommentList(entry) })
     const sendable =
-      filled > 0 &&
-      status === 'pending' &&
-      entry.target.writable &&
-      !checkAnswers(fields, draft, { list: isCommentList(entry) }).refused.length
-    if (sendable) ready.push({ draft, record })
+      filled > 0 && status === 'pending' && entry.target.writable && !checked.refused.length
+    if (sendable) ready.push({ draft, record, checked, picked: original.answers })
     else rest.push(record)
   }
   return { ready, rest }

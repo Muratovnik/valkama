@@ -144,6 +144,64 @@ class ReviewHarness(unittest.TestCase):
         return str(row[0]), str(row[1])
 
 
+class ConfirmedTransitionTests(ReviewHarness):
+    def test_a_forced_takeover_is_only_for_the_holder_seen_before_asking(self) -> None:
+        claim = "/api/planning/work-item/claim"
+        asked = self.item()
+        takeover = {"id": self.ref, "force": True}
+        self.write(B, claim, takeover)
+        current = self.item()
+        self.assertNotEqual(asked["claim_ref"], current["claim_ref"])
+        _, refusal = self.refused(
+            PERSON, claim, {**takeover, "expected_revision": asked["revision"]}
+        )
+        self.assertEqual("revision_conflict", refusal["code"])
+        self.assertEqual(current["claim_ref"], self.item()["claim_ref"])
+
+    def test_a_forced_tick_cannot_take_a_step_from_its_next_holder(self) -> None:
+        claim = "/api/planning/work-item/checklist/claim"
+        tick = "/api/planning/work-item/checklist/tick"
+        self.write(
+            A, APPLY, {"id": self.ref, "checklist": [{"text": "parse it"}, {"text": "read it"}]}
+        )
+        step = {"id": self.ref, "item_id": self.item()["checklist"][1]["id"]}
+        self.write(A, claim, step)
+        asked = self.item()
+        self.write(B, claim, {**step, "force": True})
+        current = self.item()["checklist"][1]
+        self.assertNotEqual(asked["checklist"][1]["claimed_by"], current["claimed_by"])
+        _, refusal = self.refused(
+            PERSON, tick, {**step, "expected_revision": asked["revision"], "force": True}
+        )
+        self.assertEqual("revision_conflict", refusal["code"])
+        self.assertEqual(current, self.item()["checklist"][1])
+
+    def test_an_override_does_not_cover_a_new_rule_at_the_same_revision(self) -> None:
+        self.write(
+            A, APPLY, {"id": self.ref, "checklist": [{"text": "parse it"}, {"text": "finish it"}]}
+        )
+        move = {"id": self.ref, "state": "done", "expected_revision": self.item()["revision"]}
+        status, first = self.refused(PERSON, TRANSITION, move)
+        self.assertEqual((409, "workflow_guard"), (status, first["code"]))
+        self.assertIn("[checklist]", first["message"])
+        self.assertNotIn("[transition]", first["message"])
+
+        self.conn.execute(
+            "DELETE FROM workflow_transitions WHERE to_state_id IN"
+            " (SELECT state_id FROM workflow_states WHERE category = 'completed')"
+        )
+        self.conn.commit()
+        force = {**move, "force": True, "expected_refusal": first["message"]}
+        status, second = self.refused(PERSON, TRANSITION, force)
+        self.assertEqual((409, "workflow_guard"), (status, second["code"]))
+        self.assertIn("[transition]", second["message"])
+        self.assertEqual("dev", self.state())
+        self.assertEqual(move["expected_revision"], self.item()["revision"])
+
+        self.write(PERSON, TRANSITION, {**force, "expected_refusal": second["message"]})
+        self.assertEqual("done", self.state())
+
+
 class EnteringReviewTests(ReviewHarness):
     def test_review_without_to_check_is_refused_and_force_does_not_carry_it(self) -> None:
         # Refused without to_check; then in review, released, asked, no launch.

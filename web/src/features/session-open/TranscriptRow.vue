@@ -19,6 +19,7 @@ const props = defineProps<{
   outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   repeatTime?: boolean
   result?: TranscriptEntry
+  sequence?: { count: number; position: number }
   toolName?: string
 }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
@@ -42,6 +43,8 @@ const parts = computed(() =>
       ? [
           {
             token: part.detail_token,
+            input: part.kind === 'tool',
+            command: part.kind === 'tool' ? part.name : undefined,
             label: t(part.kind === 'tool' ? 'transcript.input' : 'transcript.output'),
             clipped: part.truncated,
           },
@@ -79,11 +82,15 @@ const fallback = computed<'unknown' | 'received' | undefined>(() => {
   if (props.entry.kind === 'result' || props.result) return 'received'
   return props.entry.kind === 'tool' ? 'unknown' : undefined
 })
+const description = computed(() => {
+  if (props.sequence) return t('transcript.noDescription', props.sequence)
+  return props.entry.kind === 'tool' ? props.entry.text : undefined
+})
 const byline = computed(() => ({
   speaker: speaker.value,
   at: props.entry.at,
   timestamp: props.repeatTime && !timedCall.value ? '' : timestamp.value,
-  description: props.entry.kind === 'tool' ? props.entry.text : undefined,
+  description: description.value,
   result: props.entry.status ?? props.result?.status ?? props.outcome ?? fallback.value,
 }))
 const longName = computed(() => toolMessage.value && speaker.value.length > 36)
@@ -184,10 +191,11 @@ function openChild(event: MouseEvent) {
           class="transcript-part"
         >
           <template v-if="revealed(part.token)">
-            <strong v-if="parts.length > 1">{{ part.label }}</strong>
             <TranscriptDetail
               :token="part.token"
               :label="part.label"
+              :input="part.input"
+              :command="part.command"
               :clipped="part.clipped"
               :target="target"
             />

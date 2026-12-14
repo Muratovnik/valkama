@@ -2,8 +2,8 @@
  * A live period reads itself again on a fixed interval, and only while a person can see the page.
  *
  * The interval runs from the last read of the view, whatever asked it: this, the bar's refresh or
- * a new period or filter (`restart`). While the document is hidden no timer runs, so a page left in
- * a background tab asks nothing at all; when it is shown again it reads at once if an interval was
+ * a new period or filter (`restart`). The timer stops while the document or the workspace tab is
+ * hidden. When both are visible again the page reads at once if an interval was
  * missed meanwhile, and otherwise waits out the rest of the one running. A period that is not live
  * never reads itself again.
  */
@@ -17,8 +17,12 @@ export const LIVE_INTERVAL = 30_000
 export function useLiveRefresh(options: {
   /** Whether the period on show is live. */
   live: () => boolean
+  /** Read on opening and when this selection changes, as soon as the page is seen. */
+  readOnChange?: () => string
   /** Reads the view again, as of a new moment. */
   refresh: () => void
+  /** A workspace tab can be hidden even in a visible document. */
+  visible?: () => boolean
 }) {
   const visibility = useDocumentVisibility()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -30,7 +34,8 @@ export function useLiveRefresh(options: {
     timer = undefined
   }
 
-  const running = () => options.live() && visibility.value === 'visible'
+  const seen = () => visibility.value === 'visible' && options.visible?.() !== false
+  const running = () => options.live() && seen()
 
   /** Waits for the next read, if the period is live and the page is seen. */
   function schedule() {
@@ -52,11 +57,18 @@ export function useLiveRefresh(options: {
   }
 
   watch(options.live, (live) => (live ? restart() : stop()), { immediate: true })
-  watch(visibility, (shown) => {
-    if (shown !== 'visible') stop()
-    else if (Date.now() >= due) tick()
-    else schedule()
-  })
+  watch(
+    [seen, () => options.readOnChange?.()],
+    ([shown, selection], previous) => {
+      // A missed interval and a changed period require just one read on return.
+      if (selection !== previous?.[1]) due = 0
+      stop()
+      if (!shown) return
+      if (Date.now() >= due) tick()
+      else schedule()
+    },
+    { immediate: Boolean(options.readOnChange) },
+  )
   onScopeDispose(stop)
 
   return { restart }

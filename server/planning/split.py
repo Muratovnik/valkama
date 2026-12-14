@@ -446,6 +446,7 @@ def split_off(
     projects: object = None,
     set_by_source: Mapping[str, object] | None = None,
     force: bool = False,
+    expected_revision: int | None = None,
     author: str | None = None,
 ) -> dict:
     """Split a part off an open task: a new item beside it, with the steps `steps` names.
@@ -469,7 +470,7 @@ def split_off(
     """
 
     with service.one_write(conn) as entered:
-        row = service.locked_row(conn, reference)
+        row = service.locked_row(conn, reference, expected_revision)
         item = read_model.reference(conn, row)
         identity = str(row["work_item_id"])
         sent = [

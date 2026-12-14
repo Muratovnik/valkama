@@ -74,7 +74,13 @@ def argv(request: CommandRequest) -> list[str]:
 
     if request.effort and request.effort not in EFFORTS:
         raise DriverError(f"claude does not accept effort {request.effort!r}, use one of {EFFORTS}")
-    command = [request.binary, "-p", request.prompt, "--output-format", "json"]
+    # -p selects print mode. A task starting with a list marker must come
+    # after the end of options, including the variadic --add-dir.
+    after_options = request.prompt.startswith("-")
+    command = [request.binary, "-p"]
+    if not after_options:
+        command.append(request.prompt)
+    command += ["--output-format", "json"]
     if request.schema is not None:
         command += ["--json-schema", json.dumps(request.schema, separators=(",", ":"))]
     if request.resume:
@@ -91,6 +97,8 @@ def argv(request: CommandRequest) -> list[str]:
         command += ["--add-dir", directory]
     if request.no_delegation:
         command += ["--disallowedTools", "Agent"]
+    if after_options:
+        command += ["--", request.prompt]
     return command
 
 

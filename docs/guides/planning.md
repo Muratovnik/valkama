@@ -212,18 +212,28 @@ and return to the same conversation.
 
 The viewer formats Markdown in messages and keeps tool output as text.
 It opens at the latest messages in a Claude Code or Codex journal. Scroll
-up to load earlier entries. Expand a tool entry for more text. Choose a child
-under **Subagents** to open its conversation in the same panel. Use **Back to
-parent conversation** to return to the message you were reading. An active session
-receives updates while you read. Opening the transcript never resumes the client
-or runs the commands in it.
+up to load earlier entries. An active session receives updates while you
+read. **Go to latest** returns to the end, even in a finished conversation.
+Expand a tool entry to read its input or output. **Copy tool input** and
+**Copy tool output** copy the corresponding text. Opening the transcript
+never resumes the client or runs the commands in it.
+
+Expand **Subagents** to see the sessions below the current one. Select a
+child to read its conversation in the same pane. Choose **Back to parent
+conversation** to return to the message you were reading, or select an
+earlier conversation in the path above the messages.
+
+On a goal or stage, select the time summary to open **Agents**. The tab
+counts the item's own agents. Sessions from work lower in the tree appear
+in a separate group, even if the goal or stage has no agents of its own.
 
 The **Agents** tab groups subagents by their parent session. The last activity
 shows when Valkama saw a sign of work. An agent may have stopped without
 reporting an end. For visible agents with an active session record, the tab can
-show up to three recent tool names and their descriptions. These previews are
-on by default. Turn off **Settings → General → Subagent tool activity** in each
-browser or desktop app where you want to stop automatic reads.
+show up to three recent tool names and their descriptions. You can also
+see these previews in an expanded **Subagents** list. They are on by
+default. Turn off **Settings → General → Subagent tool activity** in each
+browser or desktop app where you want to stop automatic tool previews.
 
 Missing files, unverified session identities and files outside the allowed
 roots can make a transcript unavailable. Individual records can be skipped

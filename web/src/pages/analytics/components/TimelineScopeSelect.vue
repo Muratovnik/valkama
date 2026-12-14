@@ -2,7 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { addressFits, TIMELINE_SCOPES, timelineSelection } from '@/shared/api/analyticsAddress.ts'
+import {
+  addressFits,
+  checkTimelineSelection,
+  MAX_TIMELINE_ID,
+  MAX_TIMELINE_REFERENCES,
+  TIMELINE_SCOPES,
+} from '@/shared/api/analyticsAddress.ts'
 import type {
   AnalyticsView,
   TimelineScope,
@@ -12,7 +18,7 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-const props = defineProps<{ view: AnalyticsView; allowAll?: boolean }>()
+const props = defineProps<{ view: AnalyticsView; allowAll?: boolean; stateBytes?: number }>()
 const emit = defineEmits<{ selection: [selection?: TimelineSelection] }>()
 const { t } = useI18n()
 const draftScope = ref<TimelineScope | 'all'>(props.allowAll ? 'all' : 'session')
@@ -30,9 +36,30 @@ const inputHint = computed(() =>
 const shortHint = computed(() =>
   draftScope.value === 'session' ? t('analytics.timeline.shortId') : inputLabel.value,
 )
-const inputError = computed(() =>
-  refused.value ? t('analytics.timeline.invalidScope') : undefined,
-)
+const draft = computed(() => {
+  const scope = draftScope.value
+  if (scope === 'all') return { selection: undefined }
+  const values = draftReferences.value.split(/[,\s]+/u)
+  const result = checkTimelineSelection(scope, values)
+  if ('error' in result) return result
+  const view = { ...props.view, timeline: result.selection, timelineMoment: undefined }
+  return addressFits(view, props.stateBytes) ? result : { error: 'full' as const }
+})
+const inputError = computed(() => {
+  const result = draft.value
+  if (!('error' in result)) return ''
+  if (result.error === 'empty')
+    return refused.value || draftReferences.value ? t('analytics.timeline.invalidScope') : ''
+  if (result.error === 'single') return t('analytics.timeline.single')
+  if (result.error === 'many')
+    return t('analytics.timeline.many', { limit: MAX_TIMELINE_REFERENCES })
+  if (result.error === 'long') {
+    const key =
+      draftScope.value === 'items' ? 'analytics.timeline.long' : 'analytics.timeline.longId'
+    return t(key, { index: result.index, limit: MAX_TIMELINE_ID })
+  }
+  return t('analytics.timeline.full')
+})
 const applyLabel = computed(() =>
   t(props.allowAll ? 'analytics.waits.apply' : 'analytics.timeline.apply'),
 )
@@ -58,16 +85,9 @@ function chooseScope(value: string) {
 }
 
 function show() {
-  const scope = draftScope.value
-  if (scope === 'all') {
-    emit('selection')
-    return
-  }
-  const values =
-    scope === 'items' ? draftReferences.value.split(/[,\s]+/u) : [draftReferences.value]
-  const selection = timelineSelection(scope, values)
-  refused.value = selection === null || !addressFits({ ...props.view, timeline: selection })
-  if (selection && !refused.value) emit('selection', selection)
+  const result = draft.value
+  if ('error' in result) refused.value = true
+  else emit('selection', result.selection)
 }
 </script>
 
@@ -97,6 +117,7 @@ function show() {
       class="timeline-submit"
       type="submit"
       variant="primary"
+      :disabled="Boolean(inputError)"
       >{{ applyLabel }}</VButton
     >
   </form>

@@ -20,7 +20,7 @@ import { provideQuotaStanding } from '@/pages/analytics/composables/useReadStand
 
 const TICK_MS = 5000
 
-export function useQuota(options: { from: () => string | null }) {
+export function useQuota(options: Parameters<typeof useQuotaRead>[0]) {
   const { read, refresh } = useQuotaRead(options)
   const clock = useNow({ scheduler: (tick) => useIntervalFn(tick, TICK_MS) })
   const now = computed(() => clock.value.getTime())

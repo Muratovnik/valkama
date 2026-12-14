@@ -125,6 +125,9 @@ test('while it waits the page draws the shell at the rail width the reader last 
   const chosen = renderStartupPage({ phase: 'starting', locale: 'en', navWidth: 319.6 })
   assert.match(chosen, /--sk-chosen: 320px;/)
   assert.match(chosen, /class="sk-rail"/)
+  const folded = renderStartupPage({ phase: 'starting', locale: 'ru', navWidth: 64 })
+  assert.match(folded, /--sk-folded: 64px;/)
+  assert.doesNotMatch(folded, /--sk-chosen:/)
   assert.match(chosen, /aria-busy="true"/)
   // Nothing remembered, or nothing usable: the rail falls back to the shell's default.
   for (const navWidth of [undefined, null, 'wide', 0, -40]) {

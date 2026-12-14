@@ -584,14 +584,6 @@ defineExpose({ focusField, scopeTarget })
     order: 2;
   }
 
-  /* The closed items and the goals drawn as rows are facts the wide bar has room
-     for: on a phone the line keeps the counts and the reset, and a third
-     fact would make the bar taller while a filter turns on. */
-  .workspace-closed,
-  .workspace-rows {
-    display: none;
-  }
-
   /* The chain and the picked facets each take a line under it. */
   .workspace-chip,
   .workspace-chips {

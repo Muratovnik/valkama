@@ -5,7 +5,8 @@ type Category = PlanningWorkflow['states'][number]['category']
 export function stateMovePrompt(
   from: Category | undefined,
   to: Category | undefined,
-): 'cancel' | 'defer' | 'reason' | 'to_check' | null {
+): 'cancel' | 'complete' | 'defer' | 'reason' | 'to_check' | null {
+  if (to === 'completed') return 'complete'
   if (to === 'cancelled') return 'cancel'
   if (to === 'deferred') return 'defer'
   if (to === 'blocked') return 'reason'

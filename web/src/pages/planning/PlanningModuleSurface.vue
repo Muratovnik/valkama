@@ -61,6 +61,7 @@ import { withoutUnreadValues } from '@/pages/planning/utils/savedViewReads.ts'
 import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
 
 import { triageState } from '@/features/work-item-compose/composerChoices.ts'
+import { useComposerWorkflow } from '@/features/work-item-compose/useComposerWorkflow.ts'
 import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
@@ -96,6 +97,8 @@ const props = defineProps<{
   scope: OperatingScope
   /** The planning manifest's bound on the route state. */
   stateBytes: number
+  /** Card shown beside this exact board by the workspace. */
+  openCard?: string
   /** An address asked the open card to go to its waiting question. */
   questionAsked?: boolean
   suspended?: boolean
@@ -190,30 +193,20 @@ const agentsVersion = ref(0)
 const trail = usePlanningCardTrail({ open: () => open.value, show })
 const { closeItem, openItem, reset: resetTrail } = trail
 const composerOpen = ref(false)
-const externalTriage = shallowRef<ReturnType<typeof triageState>>(null)
-watch(
-  () => (composerOpen.value ? externalProject.value?.space_key : null),
-  async (key, _, onCleanup) => {
-    externalTriage.value = null
+const { workflow: externalWorkflow, retry: retryComposerContext } = useComposerWorkflow(
+  () => {
     const source = listedSpace.value
     const project = externalProject.value
-    if (!key || !source || !project) return
-    let active = true
-    onCleanup(() => {
-      active = false
-    })
-    try {
-      const home = await fetchPlanning({
-        data_scope_id: source.data_scope_id,
-        space_key: key,
-        project: project.project_id,
-      })
-      if (active) externalTriage.value = triageState(home.workflow?.states ?? [])
-    } catch (error) {
-      if (!active) return
-      const message = failureMessage(typedFailure(error))
-      emit('notice', t(message.key, message.params ?? {}))
+    if (!composerOpen.value || !source || !project?.space_key) return null
+    return {
+      data_scope_id: source.data_scope_id,
+      space_key: project.space_key,
+      project: project.project_id,
     }
+  },
+  (error) => {
+    const message = failureMessage(typedFailure(error))
+    emit('notice', t(message.key, message.params ?? {}))
   },
 )
 
@@ -296,6 +289,12 @@ watch(open, (reference, previous) => {
 const filterFromCard = (token: WorkFilterToken) => workspace.value?.toggleFilter(token)
 
 const selectedId = computed(() => openRecord.value?.work_item_id ?? null)
+const shownCardId = computed(
+  () =>
+    selectedId.value ??
+    model.value?.work_items.find((item) => item.reference === props.openCard)?.work_item_id ??
+    null,
+)
 
 /** A detached card still belongs to the board that supplies its workflow and actions. */
 function forCard(reference: string) {
@@ -451,10 +450,16 @@ onBeforeUnmount(() => {
   resource.value = cancelResource(resource.value)
 })
 
-/** Route to one item of the bound space, or back to the space itself, which names no entity. */
+/** A foreign card keeps its store and names its own space; Back keeps the source tab. */
 function show(reference: string | null) {
   const space = boundSpace.value
   if (space === undefined) return
+  const key = reference === null ? space.space_key : referenceSpaceKey(reference)
+  if (reference !== null && key !== space.space_key) {
+    const target = { reference, space_ref: { ...space, space_key: key }, writable: writable.value }
+    emit('go', planningTargetRoute(target))
+    return
+  }
   emit(
     'entity',
     reference === null ? undefined : planningWorkItemEntity({ space_ref: space, reference }),
@@ -497,14 +502,7 @@ const {
 
 function itemCreated(reference: string) {
   composerOpen.value = false
-  const space = boundSpace.value
-  const key = referenceSpaceKey(reference)
-  if (space && key !== space.space_key) {
-    const target = { reference, space_ref: { ...space, space_key: key }, writable: true }
-    emit('go', planningTargetRoute(target))
-    return
-  }
-  void loadPlanning()
+  if (boundSpace.value?.space_key === referenceSpaceKey(reference)) void loadPlanning()
   show(reference)
 }
 
@@ -562,7 +560,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
       :graph-focus="chainShown"
       :grouping="grouping"
       :confirmed-board-moves="confirmedBoardMoves"
-      :selected-id="selectedId"
+      :selected-id="shownCardId"
       :stale="stale"
       :version="version"
       :view="view"
@@ -612,14 +610,17 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     :key="`${boundSpace?.data_scope_id ?? ''}:${boundSpace?.space_key ?? ''}`"
     :open="composerOpen"
     :space="model.planning_space.planning_space_id"
+    :space-key="model.planning_space.key"
+    :workflow="model.workflow"
     :items="model.work_items"
     :projects="model.planning_space.projects"
     :external-project="externalProject"
-    :external-triage="externalTriage"
+    :external-workflow="externalWorkflow"
     :project="workspaceProject"
     :triage="triageState(model.workflow?.states ?? [])"
     @close="composerOpen = false"
     @created="itemCreated"
+    @retry-context="retryComposerContext"
   />
 </template>
 

@@ -16,8 +16,8 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import RequestRecommendation from '@/features/input-requests/components/RequestRecommendation.vue'
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
-import { unsentChoices } from '@/features/input-requests/utils/answerDisplay.ts'
 import { recommendedAnswers } from '@/features/input-requests/utils/questionRecord.ts'
 import type {
   QuestionRecord,
@@ -38,10 +38,11 @@ const props = defineProps<{
   scope: string
   /** What each question's form holds now. */
   draftOf: (record: QuestionRecord) => RequestDraft
+  held: (record: QuestionRecord) => boolean
   /** Fills one question as given and writes it through its record. */
   send: (answer: RecommendedAnswer) => Promise<Outcome>
 }>()
-const { t, te } = useI18n()
+const { t } = useI18n()
 const titleId = useId()
 const title = ref<HTMLElement | null>(null)
 const reviewed = ref<string | null>(null)
@@ -80,17 +81,22 @@ const resultText = computed(() => {
 /** The question as the list names it: its task's number and its title. */
 const nameOf = ({ record }: RecommendedAnswer) =>
   `${record.entry.request.reference} · ${record.entry.request.title}`
-const chosen = ({ draft, record }: RecommendedAnswer) =>
-  unsentChoices(record.entry.request, draft, t, te)
+const blocked = computed(
+  () =>
+    !sending.value &&
+    reviewed.value !== null &&
+    listed.value.some(({ record }) => props.held(record)),
+)
 
 // A poll may replace the records while the preview is open. An unchanged read
 // keeps it, but a new question, a revised request or a different draft needs
 // a fresh review. Never expand the set behind an existing confirmation.
 const contents = computed(() =>
   JSON.stringify(
-    split.value.ready.map(({ record, draft }) => [
+    split.value.ready.map(({ record, draft, picked }) => [
       requestIdentity(record.entry),
-      record.entry.request.revision,
+      record.entry.request,
+      picked,
       draft,
     ]),
   ),
@@ -129,7 +135,8 @@ function close() {
 }
 async function accept() {
   const { ready } = split.value
-  if (sending.value || !available.value || reviewed.value !== contents.value) return
+  if (sending.value || blocked.value || !available.value || reviewed.value !== contents.value)
+    return
   const focus = grantFocus()
   sending.value = ready
   const outcomes = await Promise.all(ready.map((answer) => props.send(answer)))
@@ -192,12 +199,7 @@ defineExpose({ entries })
           class="request-recommended-item"
         >
           <span class="request-recommended-name">{{ nameOf(answer) }}</span>
-          <span
-            v-for="line in chosen(answer)"
-            :key="line"
-            class="request-recommended-chosen"
-            >{{ line }}</span
-          >
+          <RequestRecommendation :answer="answer" />
         </li>
       </ul>
       <p
@@ -206,10 +208,16 @@ defineExpose({ entries })
       >
         {{ t('requests.record.left', { n: split.rest.length }) }}
       </p>
+      <span
+        v-if="blocked"
+        role="status"
+        >{{ t('requests.record.held') }}</span
+      >
       <VButton
         v-if="listed.length"
         class="request-recommended-confirm"
         variant="primary"
+        :disabled="blocked"
         :aria-disabled="busyMark"
         @click="accept"
         >{{ t('requests.record.acceptN', { n: listed.length }) }}</VButton
@@ -270,6 +278,9 @@ defineExpose({ entries })
   display: grid;
   gap: var(--space-half);
   min-width: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 
 .request-recommended-confirm {
@@ -277,13 +288,6 @@ defineExpose({ entries })
 }
 
 .request-recommended-name {
-  font: var(--font-detail);
-  overflow-wrap: anywhere;
-}
-
-.request-recommended-chosen {
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  overflow-wrap: anywhere;
+  color: var(--color-text);
 }
 </style>

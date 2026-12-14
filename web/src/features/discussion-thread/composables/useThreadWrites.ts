@@ -1,9 +1,10 @@
-import { ref, watch } from 'vue'
+import { onScopeDispose, ref, watch } from 'vue'
 
 import { checklistWith } from '@/features/discussion-thread/utils/stepPoints.ts'
 
 import { replyInThread, resolveThread, setWorkItemChecklist } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
 
 type Submit = (operation: () => Promise<unknown>, accepted?: () => void) => Promise<boolean>
 
@@ -21,15 +22,23 @@ export type ThreadParent = { reply_to: number } | { reply_to_request: string }
  * on the server, so it never reaches the host as one.
  */
 export function useThreadWrites(identity: () => string, submit: Submit) {
-  const unmarked = ref(new Set<number>())
-  watch(identity, () => unmarked.value.clear())
+  const replyIntent = usePlanningIntent(identity, replyInThread)
+  const unmarked = ref(new Map<number, 'failed' | 'offered'>())
+  let generation = 0
+  function discard() {
+    generation++
+    unmarked.value.clear()
+  }
+  watch(identity, discard, { flush: 'sync' })
+  onScopeDispose(discard)
 
   async function markBlank(root: number) {
+    const here = generation
     try {
       await resolveThread({ id: identity(), comment_id: root, resolution: '' })
-      unmarked.value.delete(root)
+      if (here === generation) unmarked.value.delete(root)
     } catch {
-      unmarked.value.add(root)
+      if (here === generation) unmarked.value.set(root, 'failed')
     }
   }
 
@@ -38,17 +47,22 @@ export function useThreadWrites(identity: () => string, submit: Submit) {
    * `accepted` hears the id of the reply just written.
    */
   function reply(
-    parent: ThreadParent,
-    words: { body: string; mentions?: string[] },
+    key: string,
+    words: ThreadParent & { body: string; mentions?: string[] },
     markRoot: number | null,
     accepted: (commentId: number) => void,
   ) {
     let written = 0
     return submit(
       async () => {
-        const answer = await replyInThread({ id: identity(), ...words, ...parent })
+        const here = generation
+        const checking = replyIntent.checking(key)
+        const answer = await replyIntent.submit({ id: identity(), ...words }, key)
         written = answer.comment_id
-        if (markRoot !== null) await markBlank(markRoot)
+        if (markRoot === null || here !== generation) return
+        // A receipt check may find the reply. It must not write a resolution.
+        if (checking) unmarked.value.set(markRoot, 'offered')
+        else await markBlank(markRoot)
       },
       () => accepted(written),
     )
@@ -82,5 +96,5 @@ export function useThreadWrites(identity: () => string, submit: Submit) {
       accepted,
     )
 
-  return { addSteps, markAgain, reopen, reply, resolve, unmarked }
+  return { addSteps, markAgain, reopen, reply, replyIntent, resolve, unmarked }
 }

@@ -199,7 +199,9 @@ and only fades the end of a strip that scrolls on past it.
   over, at `--radius-shell`. The tone step between the two zones is the whole
   boundary — the corner drew a hairline on its two edges once, which was a
   second divider on a boundary the tone had already divided. Its other three
-  sides run to the window, so the shape costs no working width.
+  sides run to the window, so the shape costs no working width. Clip the
+  whole pane area once, keeping the same corner when a card, a board or
+  a reader occupies the left pane. The inner divider stays straight.
 - Surfaces are one ramp and depth is a step on it: chrome, workspace panel,
   ground, sheet. An object lies one step above the container holding it — a card
   on a lane, a lane on the workspace — and never level with it. Each rung has
@@ -477,6 +479,11 @@ and only fades the end of a strip that scrolls on past it.
   before it is sorted: the owner's own write otherwise lands where the workflow puts it. A
   workflow with no such state, or two, draws no switch (`triageState`). Every field starts
   over each time the dialog opens, and the title field takes focus.
+  Before Create, name the destination space and the initial state below the fields.
+  Read both from the selected project's home workflow; a parent in the current space
+  keeps the item there instead. A workflow that has not loaded blocks creation and offers
+  a retry without discarding the draft. After creation, open the new card even when the
+  current filter excludes it.
 - **«Новая работа» chooses its parent from the tree.** The field offers «Без цели» first,
   then every open goal and stage of the space at any depth, laid out by the tree's model
   (`treeRows`) as the list draws them: each under the one it stands in and the newest first
@@ -909,7 +916,10 @@ says why under it, once: the reason states the key's form, and no hint says it a
 field holds the room of every hint and reason it can come to say from the start, the hint that
 names the key as wide as the widest key, so a reason appearing or another taking its place
 moves nothing under the field; given room only while it stood, a reason a line longer than the
-hint pushed the projects down at 390px. A key typed in place of the space's says that the
+hint pushed the projects down at 390px. Check a typed key against the main store's
+other spaces before saving. Keep the name and projects if a competing save takes
+the key in the meantime, and let the reader choose a different key. Keys in
+attached stores do not block a save. A key typed in place of the space's says that the
 space's projects move to it; an emptied one gives the key's form instead, since there is no key
 for them to move to. Once the space has issued a number its key stands as
 text with the reason it does not change, since it is in those numbers; a renamed space says
@@ -968,7 +978,10 @@ opens its board, and a
 conversation opens its transcript. A session attached to several tasks has one row.
 The search finds it by any of those task names or references. Each group shows the
 first five conversations plus pinned and selected ones. The reader can expand the
-rest. An editable space's own menu configures that space or adds a project to it,
+rest. Keep the reader's order for spaces and for conversations in each space
+on this device. Allow moves by menu or Alt+Shift+Up or Down while the list
+is unfiltered. Keep the live queue in activity order. An editable space's
+own menu configures that space or adds a project to it,
 even while another board is selected. The plus beside Spaces creates a space.
 Both sections use the latest live
 frame. The shell opens its own stream at startup and closes it when a visible
@@ -985,15 +998,28 @@ A card keeps its draft across switches and asks before closing with unsaved edit
 Escape closes the card when no popup or dialog has taken the key. A conversation
 and its documents keep their paths and session identifiers out of the address.
 
-Show on the right places another tab beside the selected one. The divider takes a
+Opening a Kanban card pairs it with its source board. When that board already
+has one of its cards beside it, show the new card there and keep both tabs.
+If the second pane holds unrelated work, follow the link in its source pane
+and restore the source when the reader closes the new tab. Keep a card's
+conversation in a tab too. A session opened inside a dialog stays in the dialog.
+
+Dragging along the tab strip changes its order. Below the strip, show the
+side where a tab will land or the single pane a drop in the middle will leave.
+Apply the move on release and discard the preview on Escape. Offer reordering
+and splitting in the selected tab's layout menu. Alt+Shift+Left or Right moves a tab
+along the strip. Show on the right places another tab beside the selected one. The divider takes a
 drag or arrow keys. Swapping the panes keeps both reading positions. When there
 is too little room for both, only the selected tab shows. Widening the window
 restores the pair. Show one pane ends the split and leaves both tabs available.
 
 The rail's width is the reader's. Its right edge is a window splitter, the same edge a
 drawer is resized by: dragged, or stepped 16px by the arrow keys, Home and End taking it to
-its narrowest and widest. It starts at 260px, goes no narrower than 200px and no wider than
-480px or than leaves the workspace 500px, and keeps the width chosen across a reload. A
+its narrowest and widest. The expanded rail starts at 260px, goes no narrower than
+200px and no wider than 480px or than leaves the workspace 500px. Dragging
+past the lower limit folds the rail to 64px. Enter on the splitter or the
+button at the foot toggles that icon strip. Remember both the folded state
+and the last expanded width across reloads, including the startup screen. A
 name the rail still cuts short says itself whole over its own place, reading on past the
 rail's edge from where it stands (Hints). At 760px and narrower the top bar
 leaves the workspace its full width. Its two labelled controls open the
@@ -2284,9 +2310,17 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   and nothing here draws it. Inside a card's Overview each field also takes a picture
   pasted or dropped into it (`useEditorImages`, provided by the card): a PNG, JPEG,
   WebP or GIF up to 10 MB, told by its first bytes, is sent to the item and written
-  at the caret as `![name](</api/images/<sha256>>)` on a line of its own; anything
+  at the original insertion point as `![name](</api/images/<sha256>>)` on a line of its own; anything
   else is refused in the field's foot before it is sent, and a clipboard that also
-  carries words pastes the words. A field outside a card, such as a new task's,
+  carries words pastes the words. Further pastes join the queue, and edits before
+  each insertion move its reserved position. Typing stays available; the form's
+  submit button and Ctrl+Enter wait for all its editors to finish uploading. A nested
+  reply waits only for its own editor. The foot names the upload while it is pending.
+  Finishing an upload keeps the current focus and selection. Leaving that editor or
+  changing cards cancels its queue and ignores late replies. An upload failure leaves
+  typed text and successfully inserted pictures intact; an image that cannot fit the
+  text limit produces an error rather than an announcement of success.
+  A field outside a card, such as a new task's,
   pastes as it always did. A long text held by `CollapsibleText` ends on its
   last whole line, and a link below the cut that takes focus opens the text.
 
@@ -2319,15 +2353,16 @@ in both directions. «Direction» names what comes first for the selected order.
 Sorting the list from a column header also selects that column in the dialog. The
 address records the order in `sort` and `desc`, omitting both for the default.
 A tile shows one age beside a clock, measured from the last recorded activity.
-In the inspector hovering over the age reveals the event date and time and,
-where recorded, how long the item has been in its state. A press keeps that
+Its hint names the event date and time and, where recorded, the duration in the
+current state. In the inspector hovering over the age reveals the same details.
+A press keeps that
 same panel in place. Escape dismisses it. A list sorted by «Time in state»
 shows that duration beside the task, falling back to the activity age for an
 item without an entry time.
 
-«Work commands» offers bulk editing where available and opens the keyboard
+«Task actions» offers bulk editing where available and opens the keyboard
 guide for the current view, including the graph. The view menu keeps layout,
-ordering and saved views. On the board, «Columns» names every state with its
+ordering and saved views. On the board, «Go to column» names every state with its
 visible count and reveals the chosen column.
 Pressing `?` while a task has focus opens the same guide.
 «Save view…» keeps the address's state —
@@ -2390,6 +2425,12 @@ address a negated value rides its facet's own key behind `%-`, which no older li
 is on, so the work does not move as a filter turns on. Identify the population behind
 each count. Distinguish matches from displayed rows and from work available to take.
 If closed matches are hidden, account for them even when open items also match.
+The board's count follows its tiles in the selected grouping. Name goals and stages
+outside the columns separately, with both their total and their open count. Cards
+from another space whose native state has no column remain reachable above the
+board, named with that space and state. Open them in their own space in the same
+store and preserve the source tab's filter. A column's live count says how many tasks agents are
+working on; several agents on one task still count as one task.
 A goal's progress, lane state, and active work share the same semantic palette.
 Aggregate activity under a goal belongs to its lane's head, including its compact state,
 and to its frame on the graph, where it is the one sign of work moving
@@ -3030,7 +3071,7 @@ it there. A goal's button is brought into sight from its header's start, the fol
 beside it with it, since the button is drawn across the whole header.
 
 A header says how its work stands in words, a number beside each word and never
-rounded to «99+»: «8 из 21 выполнено», then how many are in review, in progress and
+rounded to «99+»: «Задачи: 8 из 21 выполнено», then how many are in review, in progress and
 blocked, each only when it is not zero, and how many are being worked on now. The
 goal's standing is said once its work has moved, and quietly on a closed goal that still
 holds open work. Its reference line is as wide as a folded frame lets it, and a folded frame
@@ -3041,9 +3082,13 @@ never cut, and take a row under the name before they would be. Under the row a 3
 edge draws the same counts as a chain's lane is drawn: finished, review, under way,
 blocked, then what is ahead (ready, untriaged and deferred work, and a nested goal or
 stage still open, together), each part as long as its
-share, in the board's hues, and a part too short to see still a dot. The counts
-describe the goal and not the view: every item under the frame, open and closed,
-nested frames' included, whatever is drawn or a filter lets through. Over the whole
+share, in the board's hues, and a part too short to see still a dot. The progress
+counts tasks under the frame, including those in nested stages, open and closed,
+whatever is drawn or a filter lets through. A frame for another space counts its
+cards, including goals, and labels that population as «Карточки» instead.
+With a filter, show «По фильтру: N» separately: matching tasks and containers,
+including closed matches. The expand button counts only what it would reveal
+under the current filter and closed-work switch. Over the whole
 space the key names the parts the frames' edges draw, «Впереди» for all that is
 ahead together, and finished work by the board's word, «Выполнено», which the
 header's count says too.
@@ -3397,7 +3442,9 @@ open blocker, for example «Ждёт MAIN-12». On deferred work a pause icon ne
 to the state shows the condition for returning and the reason for the wait.
 Hover or press to read them and use Escape to dismiss them.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
-and a refusal keeps what was chosen with the server's reason under it. «Отложить» asks when the
+and a refusal keeps what was chosen with the server's reason under it. Completing a task asks
+next to its state which card will close and in which state. An override is for the revision and
+the refusal shown when it was asked. «Отложить» asks when the
 work comes back and why it waits, which the server takes nothing without. It comes back on a
 day, «До даты»; after a count of new comments, «Новых комментариев», from 1 to 999, every
 comment and reply written on the card after it is put off counting; on both together, whichever
@@ -3571,10 +3618,15 @@ choice in one review block or across outstanding choice blocks. It fills
 only what the person has not chosen and sends nothing by itself. In «Needs my answer»,
 «Review recommendations» appears in the question actions menu only in list view, when
 several questions wait in the current tab and a recommendation can answer at least one of them.
-Switching to one question at a time hides the group action. The menu entry opens
-in place the list of what would go, a line per block with its task's number, its title and what
-would be chosen in it, says how many blocks it leaves out because their recommendation does not
-answer them, and sends only on «Accept N» at the list's foot. If the proposed answers change
+Switching views and stepping between questions keep each block's answers, including
+unticked options and its own date. A new revision clears the single-question action.
+The group action is available in list view. Its preview names the task, question
+and recipient for each proposed answer. It distinguishes suggestions from choices
+already made and lists the selected options' writes, including changes to other
+cards. Show text answers, own options and comments with the field or block that
+receives them. Omit hidden fields. Count the blocks whose recommendation cannot
+answer them. Only «Accept N» sends the listed answers. A pending image insertion
+holds that confirmation and the question's own Send. If the proposed answers change
 before confirmation, the reader must review them again. Each block is filled and written
 by its own question, one write each, so a block refused does not hold the others back: one that
 went folds, and one that did not keeps what was filled, with the reason in its foot, and the
@@ -3683,8 +3735,16 @@ that line, and while it scrolls it is a stop of the keyboard. A scroll of the pa
 makes still moves the answers and ends the asking. Confirming it
 sends that list's token, never the one the question was asked with, which listed the findings the
 answer cancels first; a list that changed meanwhile is refused and shown again the same way.
-«Needs my answer» opens on Questions. The same scope applies across Questions,
-Findings and Results. The arrow keys switch sections. Drafts and the selected
+«Needs my answer» opens on Questions. Its chip and subtitle describe the active
+section. Questions keep the board, project, kind and label filters. Findings
+cover a space's whole stack even when opened from a filtered report. The chip
+there names only the space, and the subtitle explains which filters were set
+aside. Results keep the task filters within the primary store. For an attached
+space, say that results are unavailable and offer all primary results.
+If any source failed, name it and offer another read alongside available
+questions and findings. Qualify counts as lower bounds. When none could be
+read, report a failed read and an unknown count.
+The arrow keys switch sections. Drafts and the selected
 kind of question survive a switch. Only Questions offers answer navigation.
 Where the list holds more than one kind, tabs over it offer All and each kind it holds.
 The heading gives the total once. Each specific tab names its count. A single kind needs
@@ -3885,7 +3945,19 @@ not call the session ended; it only stops moving its work.
 The related work/session/evidence context is one grouped relationship region,
 not a decorative sequence. Execution history and native session opening stay
 inside work-item context. Memory is a typed reference there. The card's Execution
-tab is off by default, and a switch in Settings turns it on.
+tab is off by default, and a switch in Settings turns it on. Keep execution
+history available on goals and stages without offering a new attempt.
+An unanswered stop remains unresolved. Offer a status read before another
+attempt to stop that same execution. Keep the count on Agents local to the
+card. Show the other sessions counted by the whole tree in their own group.
+
+Open a conversation at the newest entries. Keep following the end through
+layout changes until the reader scrolls away. Offer Go to latest even on
+a finished transcript. Fold subagents under their count and keep a path back
+to the parent and earlier branches. A short tool description may accompany
+the current turn. Keep arguments and results behind a deliberate action.
+Mark options, strings and operators in a recognised command with their own
+code colours. A command's result has a separate status.
 
 Opening an item, document or commit from the conversation keeps the conversation mounted.
 Reuse the unpinned preview. Keep pinned tabs and cards with unsent changes. Readers can move
@@ -3909,8 +3981,13 @@ Usage figures follow the scope selected in the context bar. In a space they incl
 work on items the board holds, its own and items of other spaces that name its projects,
 and the work on no item whose session stands in one of its projects; a project chosen there
 narrows it as it narrows the board, and «All spaces» reads every space of the store this
-service writes, the one store usage is counted in. The quota is each
-account's and no space's: no scope narrows it.
+service writes, the one store usage is counted in. The quota belongs to each
+account and follows no space or project filter.
+
+Analytics and Agent decisions check the store and space together before either report
+reads data. With attached stores, the global choice reads «Spaces in the main store».
+Choosing an attached space or following a link to it explains this limit and asks for a
+space in the main store. A matching key there never substitutes for the space in the link.
 
 In the environment report pair the recorded client with its environment, including in
 the legend, table, time series, selection and drill-down. Two clients using the same
@@ -3923,8 +4000,19 @@ current local settings and labels uncertain availability. Its preview leaves the
 configuration unchanged. Changing the report period affects observations alone.
 
 Show the scope of each section beside its results when it differs from the
-page selection. Timeline uses period, space and the selected references.
-Project and spending filters do not narrow it. Waits also receives the project.
+page selection. Timeline uses the period, space, project and selected references,
+including for sessions. Spending filters narrow Waits and leave Timeline unchanged.
+Both accept up to 100 distinct references of up to 64 characters each. Check the
+whole address against the module's byte limit while typing. The list shares that
+budget with the period and filters. Keep the 240-character limit for individual
+address values outside this list.
+
+On a narrow screen, «Show results» makes room for a custom period's report by
+hiding the controls. Keep the date range visible, move focus into the report and
+let «Show controls» restore the same dates. Pause the live usage and quota timers
+while a workspace tab or the document is hidden. Catch up once on return if a
+read was due.
+
 Anonymous MCP reads belong only to the unfiltered global view.
 The Timeline draws recorded state and call tracks for sessions, work items and
 goals. Subagents keep their own tracks. The work-item strip shows workflow states
@@ -4694,7 +4782,8 @@ It stands in the rail's Understand group beside Analytics and, like it, fills th
 over one table.
 
 Its scope is the context bar's, as on every page that reads a space: a space, a project of it
-or every space at the top, that of the store this service writes, where decisions are recorded.
+or every space in the main store, where decisions are recorded. As in Analytics, an attached
+space has no report. A decision links to the event on its card in the same store.
 The page has no choice of space or project of its own, so the scope
 is chosen once and a page never disagrees with the bar over it.
 
@@ -4769,9 +4858,10 @@ and why («BETA: Store could not be opened»). A read with no work that left a s
 zeros under those words rather than «No work matches these filters». The
 period strip offers today, this week, the past four weeks or the reader's own
 dates. The facet filter and its chips work as on Work. A task matches any
-selected kind and must have every selected label. The filter keeps labels
-already seen in this scope and the labels in the link, so narrowing the result
-leaves other choices available. Only matching tasks contribute to the numbers
+selected kind and must have every selected label. The filter offers labels of
+counted tasks, even under a goal or stage, and labels from the estimates.
+It keeps labels already seen for this scope and period and the labels in the
+link, so narrowing the result leaves other choices available. Only matching tasks contribute to the numbers
 and goal rows. A goal's count at acceptance covers the whole goal, so under
 a filter it shows «—» and the reason. A choice updates the period, dates,
 kinds and labels in the address. Older links with one kind or label still work.

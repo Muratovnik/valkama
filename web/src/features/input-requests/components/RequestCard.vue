@@ -66,6 +66,7 @@ import { ANSWER_VERSION_LIMIT, unsentWords } from '@/features/input-requests/uti
 import { unsentChoices } from '@/features/input-requests/utils/answerDisplay.ts'
 import { crowdedOptions } from '@/features/input-requests/utils/optionDescriptions.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
+import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
 import { hasDraft, stillRefused } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
@@ -82,6 +83,7 @@ import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
+import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
@@ -125,6 +127,7 @@ provide(
   computed(() => !props.sequence),
 )
 const { t, te, d } = useI18n()
+const uploading = provideEditorUploads()
 const promptId = useId()
 const metaId = useId()
 const titleId = useId()
@@ -180,6 +183,7 @@ const {
   draft: () => props.draft,
   entry: () => props.entry,
   itemClosed: () => props.itemClosed,
+  uploading: () => uploading.value,
   write: (draft) => emit('update:draft', draft),
   failed: async (right) => {
     await nextTick()
@@ -205,8 +209,13 @@ const fields = computed(() => answeredFields(request.value, t, te))
 const crowded = computed(
   () => !props.standalone && inForm.value && crowdedOptions(fields.value[0]?.options ?? []),
 )
+// The foot is replaced on a view change. Keep its selection on the card for this revision only.
+const sequenceChoice = ref('')
+watch([() => requestIdentity(props.entry), () => request.value.revision], () => {
+  sequenceChoice.value = ''
+})
 const kind = useKindAnswers({
-  explicitChoice: () => props.sequence,
+  sequenceChoice: () => (props.sequence ? sequenceChoice.value : null),
   answers: () => props.answers,
   entry: () => props.entry,
   draft: () => props.draft,
@@ -347,7 +356,9 @@ function writeNote(note: string) {
 }
 const visibleRequest = computed(() => (waiting.value ? request.value.request_id : undefined))
 const sequenceEntry = computed(() => (props.sequence ? props.entry : undefined))
-const holdsAnswer = computed(() => busy.value || requiresRefresh.value || listed.value !== null)
+const holdsAnswer = computed(
+  () => uploading.value || busy.value || requiresRefresh.value || listed.value !== null,
+)
 defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, send })
 </script>
 
@@ -462,6 +473,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     <RequestFoot
       v-if="hasFoot"
       ref="foot"
+      v-model:sequence-choice="sequenceChoice"
       :sequence-entry="sequenceEntry"
       :answers="offered"
       :asking="asking"

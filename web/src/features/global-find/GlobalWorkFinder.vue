@@ -56,7 +56,12 @@ const emit = defineEmits<{
 const { t, te } = useI18n()
 const stateName = useStandingName()
 const query = ref('')
-const actions = computed(() => query.value.trimStart().startsWith('>'))
+// Text handed over by a filter is a search even when it begins with the
+// command prefix. Keep that intent while editing it and on returning from Actions.
+const literalSearch = ref(false)
+const actions = computed(() => !literalSearch.value && query.value.trimStart().startsWith('>'))
+const queryLength = computed(() => Array.from(query.value.trim()).length)
+const queryTooLong = computed(() => !actions.value && queryLength.value > 200)
 const lastSearch = ref('')
 const lastAction = ref('>')
 const aimedKey = ref('')
@@ -140,6 +145,10 @@ const skipped = computed(() => {
         : '',
   }))
 })
+const unavailable = computed(() => {
+  const coverage = result.value?.coverage ?? []
+  return coverage.length > 0 && coverage.every((source) => source.status === 'unavailable')
+})
 /**
  * A query shaped like a task reference that names no task found here.
  *
@@ -181,12 +190,14 @@ function missingFeedback(reference: string) {
 /** The one sentence that says where the search stands, or nothing once rows speak for it. */
 const feedback = computed(() => {
   if (actions.value) return note.value || (commands.value.length ? '' : t('finder.noActions'))
+  if (queryTooLong.value) return t('finder.queryTooLong', { count: queryLength.value, limit: 200 })
   if (waitHeld.value) return waitFeedback()
   if (failure.value !== null) {
     const known = FAILURES.has(failure.value) ? failure.value : 'request_failed'
     return t(`finder.failures.${known}`)
   }
   if (!hasQuery.value) return t('finder.prompt')
+  if (unavailable.value) return t('finder.unavailable')
   if (missingReference.value) return missingFeedback(missingReference.value)
   if (result.value && !result.value.items.length)
     return t(skipped.value.length ? 'finder.partialEmpty' : 'finder.empty')
@@ -201,7 +212,9 @@ const pageControl = computed(() => ({
 const commandList = useTemplateRef<{ focusInput: () => void }>('command-list')
 const canRetry = computed(() =>
   Boolean(
-    failure.value || resultsShifted.value || (missingReference.value && skipped.value.length),
+    !queryTooLong.value &&
+    !actions.value &&
+    (failure.value || resultsShifted.value || skipped.value.length),
   ),
 )
 
@@ -284,9 +297,11 @@ const foundRows = computed(() =>
 
 /** Capture the row before changing mode clears the search response. A miss or pending
  * query cannot hand commands an unrelated card, even when another card is open behind it. */
-function updateQuery(value: string) {
+function updateQuery(value: string, intent: 'typing' | 'tasks' | 'actions' = 'typing') {
+  const prefix = value.trimStart().startsWith('>')
+  const literal = prefix && (intent === 'tasks' || (intent === 'typing' && literalSearch.value))
   if (actions.value) lastAction.value = query.value
-  if (!actions.value && value.trimStart().startsWith('>')) {
+  if (!actions.value && prefix && !literal) {
     lastSearch.value = query.value
     const explicit = foundRows.value.find((row) => row.key === aimedKey.value)
     const wanted = query.value.trim().toUpperCase()
@@ -294,12 +309,14 @@ function updateQuery(value: string) {
     picked.value = (explicit || (exact.length === 1 ? exact[0] : undefined))?.target ?? null
   }
   aimedKey.value = ''
+  literalSearch.value = literal
   query.value = value
 }
 
 function setMode(mode: string) {
   if (mode === finderMode.value.mode) return
-  updateQuery(mode === 'actions' ? lastAction.value : lastSearch.value)
+  if (mode === 'actions') updateQuery(lastAction.value, 'actions')
+  else updateQuery(lastSearch.value, 'tasks')
 }
 
 type Action = {
@@ -408,9 +425,10 @@ function submit() {
 watch(
   [() => props.open, () => props.text],
   ([open, text]) => {
-    if (open && text) updateQuery(text)
+    aimedKey.value = ''
+    if (open && text) updateQuery(text, 'tasks')
     if (!open && actions.value) {
-      updateQuery(lastSearch.value)
+      updateQuery(lastSearch.value, 'tasks')
       picked.value = null
     }
   },
@@ -418,8 +436,9 @@ watch(
 )
 
 watch(
-  [query, () => props.open, retry],
+  [query, () => props.open, retry, actions],
   ([text, open], _previous, cleanup) => {
+    aimedKey.value = ''
     result.value = null
     failure.value = null
     loading.value = false
@@ -427,7 +446,7 @@ watch(
     resultsShifted.value = false
     pendingOpen.value = false
     searchController = null
-    if (!open || !text.trim() || actions.value) return
+    if (!open || !text.trim() || actions.value || queryTooLong.value) return
     const controller = new AbortController()
     searchController = controller
     const signal = controller.signal
@@ -477,6 +496,7 @@ function select(target: PlanningTarget) {
       v-if="open"
       ref="command-list"
       :query="query"
+      :invalid="queryTooLong"
       :label="finderMode.label"
       :placeholder="finderMode.placeholder"
       :results-label="finderMode.results"
@@ -538,8 +558,9 @@ function select(target: PlanningTarget) {
           >{{ item.match.after }}
         </span>
       </template>
-      <template #feedback>
+      <template #feedback="{ id }">
         <div
+          :id="id"
           class="finder-feedback"
           role="status"
           aria-live="polite"

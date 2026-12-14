@@ -387,6 +387,8 @@ def category_counts(
     scope: Scope,
     period: Period | None = None,
     beside: Sequence[sqlite3.Connection] = (),
+    *,
+    task_labels: set[str] | None = None,
 ) -> dict[str, dict]:
     """The scope's tasks, goals and stages in each stored category, with the card longest there.
 
@@ -396,6 +398,8 @@ def category_counts(
     there. With a period, a completed or cancelled card counts only when it came to
     stand there inside it; without one, every card counts as it stands now. The stores
     `beside` count too, but for one an earlier build wrote (`holds_the_work_model`).
+    When requested, collect filter choices from these same tasks, even under a
+    stage whose row only exposes totals. Portfolio counts need no label decoding.
     """
 
     rows = _standing(conn, scope)
@@ -414,6 +418,8 @@ def category_counts(
         since = usage.stored_micro(str(row["since"]))
         counted = found[category]
         shape = model.outward_kind(row["kind"], row["parent_id"])
+        if task_labels is not None and shape in model.TASK_KINDS and row["labels"] != "[]":
+            task_labels.update(model.labels(json.loads(str(row["labels"]))))
         counted["goals" if shape == "goal" else "stages" if shape == "stage" else "tasks"] += 1
         order = (since, str(row["space_key"]), int(row["number"]))
         if category not in first or order < first[category]:
@@ -435,13 +441,15 @@ def _counted(row: sqlite3.Row, period: Period | None) -> bool:
     return period.holds(usage.stored_micro(str(row["since"])))
 
 
-def _categories(conn: sqlite3.Connection, request: Request) -> list[dict]:
+def _categories(conn: sqlite3.Connection, request: Request, task_labels: set[str]) -> list[dict]:
     """The eight categories in the model's order, the longest-standing card of each open one.
 
     Under a filter only tasks match, and `goals` and `stages` are null rather than none.
     """
 
-    counted = category_counts(conn, request.matching(), request.period, request.beside)
+    counted = category_counts(
+        conn, request.matching(), request.period, request.beside, task_labels=task_labels
+    )
     filtered = request.work_filter is not None
     return [
         {
@@ -512,10 +520,13 @@ def _unattached_commits(conn: sqlite3.Connection, scope: Scope) -> int | None:
 
 def _counts(reading: Reading) -> dict:
     conn, request = reading.conn, reading.request
+    labels: set[str] = set()
+    categories = _categories(conn, request, labels)
     # A commit on no card has no task whose kind and labels a filter could test, and its
     # number opens the list it is attached from: no filter narrows it.
     return {
-        "categories": _categories(conn, request),
+        "categories": categories,
+        "task_labels": sorted(labels),
         "waiting_owner": _waiting_owner(conn, request.matching(), request.beside),
         "unattached_commits": _unattached_commits(conn, request.scope),
     }

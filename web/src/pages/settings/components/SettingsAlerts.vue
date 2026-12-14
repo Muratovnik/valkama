@@ -27,7 +27,9 @@ import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ locale: string }>()
 const { t } = useI18n()
-const { settings, panelState, load, update, failureOf } = useAlertSettings(() => props.locale)
+const { settings, panelState, load, update, failureOf, saveLanguage } = useAlertSettings(
+  () => props.locale,
+)
 const { readiness, checking, sending, testOutcome, recheck, sendTest } = useAlertChannel()
 
 const EVENTS_LABEL_ID = 'settings-alerts-events-label'
@@ -62,14 +64,13 @@ function eventChecked(event: AlertEvent): boolean {
   return settings.value !== null && settings.value.enabled && settings.value.events[event]
 }
 
-function setEvent(event: AlertEvent, on: boolean) {
-  if (settings.value === null) return
-  update('events', { events: { ...settings.value.events, [event]: on } })
+function eventFailureId(event: AlertEvent): string | undefined {
+  return failureOf(event) ? `${EVENTS_LABEL_ID}-${event}` : undefined
 }
 
 function selectContent(value: string) {
   const content = ALERT_CONTENTS.find((known) => known === value)
-  if (content !== undefined) update('content', { content })
+  if (content !== undefined) update({ key: 'content', value: content })
 }
 
 function readinessLabel(answer: AlertReadiness): string {
@@ -88,13 +89,22 @@ function readinessDetail(answer: AlertReadiness): string {
 <template>
   <SettingsGroup :title="t('alerts.title')">
     <template
-      v-if="failureOf('locale')"
+      v-if="settings && failureOf('locale')"
       #note
     >
       <FieldError
         class="settings-alerts-failure"
         role="alert"
-        >{{ failureOf('locale') }}</FieldError
+        >{{ failureOf('locale') }}
+        {{
+          t('alerts.confirmedLanguage', { language: t(`language.${settings.locale}`) })
+        }}</FieldError
+      >
+      <VButton
+        class="settings-alerts-retry"
+        size="compact"
+        @click="saveLanguage"
+        >{{ t('alerts.retryLanguage') }}</VButton
       >
     </template>
     <!-- In place of the rows, the panel lies inside the group as a thing of its own: flush
@@ -123,7 +133,7 @@ function readinessDetail(answer: AlertReadiness): string {
           :label="t('alerts.enabled')"
           :on-label="t('alerts.on')"
           :off-label="t('alerts.off')"
-          @update:model-value="update('enabled', { enabled: $event })"
+          @update:model-value="update({ key: 'enabled', value: $event })"
         />
       </SettingsRow>
 
@@ -131,7 +141,6 @@ function readinessDetail(answer: AlertReadiness): string {
         :label="t('alerts.events')"
         :hint="t('alerts.eventsHint')"
         :label-id="EVENTS_LABEL_ID"
-        :failure="failureOf('events')"
         stack
       >
         <div
@@ -139,21 +148,31 @@ function readinessDetail(answer: AlertReadiness): string {
           role="group"
           :aria-labelledby="EVENTS_LABEL_ID"
         >
-          <label
+          <template
             v-for="event in ALERT_EVENTS"
             :key="event"
-            class="settings-alerts-event"
-            :class="{ muted: !settings.enabled }"
           >
-            <input
-              class="settings-alerts-box"
-              type="checkbox"
-              :checked="eventChecked(event)"
-              :disabled="!settings.enabled"
-              @change="setEvent(event, ($event.target as HTMLInputElement).checked)"
-            />
-            {{ t(`alerts.event.${event}`) }}
-          </label>
+            <label
+              class="settings-alerts-event"
+              :class="{ muted: !settings.enabled }"
+            >
+              <input
+                class="settings-alerts-box"
+                type="checkbox"
+                :checked="eventChecked(event)"
+                :disabled="!settings.enabled"
+                :aria-describedby="eventFailureId(event)"
+                @change="update({ key: event, value: ($event.target as HTMLInputElement).checked })"
+              />
+              {{ t(`alerts.event.${event}`) }}
+            </label>
+            <FieldError
+              v-if="failureOf(event)"
+              :id="eventFailureId(event)"
+              role="alert"
+              >{{ failureOf(event) }}</FieldError
+            >
+          </template>
         </div>
       </SettingsRow>
 
@@ -251,6 +270,7 @@ function readinessDetail(answer: AlertReadiness): string {
 
 /* Only as wide as what they say: a press beside a switch or a button's words is not on it. */
 .settings-alerts-switch,
+.settings-alerts-retry,
 .settings-alerts-test {
   justify-self: start;
   width: auto;

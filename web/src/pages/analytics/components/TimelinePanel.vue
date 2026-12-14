@@ -24,6 +24,7 @@ const props = defineProps<{
   view: AnalyticsView
   projectId?: string | null
   space?: string | null
+  stateBytes?: number
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
 const { d, locale, n, t, te } = useI18n()
@@ -263,8 +264,10 @@ const open = (reference: string) =>
     >
       <TimelineScopeSelect
         :view="view"
+        :state-bytes="stateBytes"
         @selection="(selection) => emit('selection', selection)"
       />
+      <p class="timeline-coverage">{{ t('analytics.timeline.filters') }}</p>
       <DataEmptyState
         v-if="!view.timeline"
         :title="t('analytics.timeline.choose')"

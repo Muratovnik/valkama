@@ -13,27 +13,31 @@ const props = defineProps<{
   timing: NonNullable<WorkItemBrief['timing']>
   compact?: boolean
   standalone?: boolean
+  /** A list ordered by waiting time names that measure instead of activity age. */
+  stateFirst?: boolean
 }>()
 // A tile's own open button reads the date as the arrows walk its column.
 const tabStop = computed(() => (props.compact ? -1 : undefined))
 const { t, d } = useI18n()
 const wordsOf = useWorkTimingWords()
 const words = computed(() => wordsOf(props.timing))
-const combined = computed(
-  () => props.compact && props.timing.last_activity_at === props.timing.state_since,
-)
 const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), 'activity'))
 const label = computed(() => t('workTiming.activity', { age: words.value.age }))
+const statePrimary = computed(() => props.stateFirst && Boolean(props.timing.state_since))
+const primary = computed(() => (statePrimary.value ? words.value.state : words.value.age))
+const primaryLabel = computed(() => (statePrimary.value ? words.value.state : label.value))
+const primaryAt = computed(() =>
+  statePrimary.value ? props.timing.state_since : props.timing.last_activity_at,
+)
+const detail = computed(() =>
+  [t('workTiming.activityAt', { date: lastActivity.value }), words.value.state]
+    .filter(Boolean)
+    .join('\n'),
+)
 </script>
 
 <template>
   <span class="work-timing">
-    <time
-      v-if="timing.state_since && !combined"
-      :datetime="timing.state_since"
-    >
-      {{ words.state }}
-    </time>
     <ActivityDetail
       v-if="standalone"
       :timing="timing"
@@ -44,20 +48,17 @@ const label = computed(() => t('workTiming.activity', { age: words.value.age }))
     />
     <time
       v-else
-      v-tooltip.detail="lastActivity"
-      :class="{ 'activity-age': !combined }"
-      :datetime="timing.last_activity_at"
+      v-tooltip.detail="detail"
+      class="activity-age"
+      :datetime="primaryAt ?? undefined"
       :tabindex="tabStop"
     >
-      <template v-if="combined">{{ words.state }}</template>
-      <template v-else>
-        <VIcon
-          name="clock"
-          :size="14"
-        />
-        <span class="visually-hidden">{{ label }}</span>
-        <span aria-hidden="true">{{ words.age }}</span>
-      </template>
+      <VIcon
+        name="clock"
+        :size="14"
+      />
+      <span class="visually-hidden">{{ primaryLabel }}</span>
+      <span aria-hidden="true">{{ primary }}</span>
     </time>
   </span>
 </template>

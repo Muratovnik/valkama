@@ -2297,6 +2297,7 @@ def transition_work_item(
     *,
     reason: str = "",
     force: bool = False,
+    expected_refusal: str | None = None,
     expected_revision: int | None = None,
     author: str | None = None,
     acceptance: object = None,
@@ -2369,6 +2370,7 @@ def transition_work_item(
         state,
         reason=reason,
         force=force,
+        expected_refusal=expected_refusal,
         expected_revision=expected_revision,
         author=author,
         acceptance=acceptance,
@@ -2491,6 +2493,7 @@ def _transition(
     *,
     reason: str = "",
     force: bool = False,
+    expected_refusal: str | None = None,
     expected_revision: int | None = None,
     author: str | None = None,
     acceptance: object = None,
@@ -2563,7 +2566,7 @@ def _transition(
         settings=participation.load(conn),
     )
     refusals = [finding for finding in refusals if finding[0] not in spared]
-    transitions.refuse(refusals, force)
+    transitions.refuse(refusals, force, expected_refusal=expected_refusal)
     # Past every other refusal, so the list it hands over is the last thing in the way.
     cancelling = _cancel_listing(
         conn, row, current, target, cancels, confirms_preview=confirms_preview

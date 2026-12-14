@@ -49,6 +49,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import hashlib
+import json
 import re
 import sqlite3
 import uuid
@@ -510,6 +511,70 @@ def labelled_session(conn: sqlite3.Connection, spelled: str) -> str:
         if label_id(str(session)) == spelled:
             return str(session)
     return spelled
+
+
+@dataclass(frozen=True)
+class BrowserReceipt:
+    call_id: int
+    item_id: str
+    exact: bool
+
+
+def _digest(payload: Mapping[str, object]) -> str:
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(body).hexdigest()
+
+
+def browser_intent(
+    conn: sqlite3.Connection, path: str, token: str, payload: Mapping[str, object]
+) -> BrowserReceipt | None:
+    """Bind the first attempt to its browser intent, or return its committed call.
+
+    The append-only event is already written in the same transaction as the result.
+    Its unique key stores a digest of the request, never a second copy of the words.
+    Hold the write lock from the lookup through the first attempt: a simultaneous
+    retry must see either the result or a rollback. A replay keeps its fresh, unwritten
+    call identity so observers cannot notify the owner about the same write again.
+    """
+
+    call = _CURRENT.get()
+    if call is None or call.tool != path or not by_person():
+        raise model.PlanningError("intent_id is for a browser write")
+    try:
+        intent = uuid.UUID(token)
+    except ValueError as error:
+        raise model.PlanningError("intent_id must be a UUIDv4") from error
+    if str(intent) != token or intent.version != 4:
+        raise model.PlanningError("intent_id must be a UUIDv4")
+    prefix = f"browser:{token}:"
+    digest = _digest(payload)
+    uid = prefix + digest
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    found = conn.execute(
+        "SELECT id, work_item_id, event_uid, tool, kind, identity_source"
+        " FROM execution_events WHERE event_uid GLOB ?",
+        (prefix + "*",),
+    ).fetchone()
+    if found is None:
+        call.event_uid = uid
+        # A reloaded tab has the reply draft but never restores notification
+        # choices. A second digest lets it check only that exact draft.
+        if "mentions" in payload and ("reply_to" in payload or "reply_to_request" in payload):
+            draft = {key: value for key, value in payload.items() if key != "mentions"}
+            call.event_uid += ":draft:" + _digest(draft)
+        return None
+    saved = found["event_uid"]
+    exact = saved == uid or saved.startswith(uid + ":draft:")
+    if (
+        (not exact and not saved.endswith(":draft:" + digest))
+        or found["tool"] != path
+        or found["kind"] != KIND
+        or found["identity_source"] != BROWSER
+        or not found["work_item_id"]
+    ):
+        raise model.PlanningError("intent_id already belongs to a different write")
+    return BrowserReceipt(int(found["id"]), str(found["work_item_id"]), exact)
 
 
 def written(conn: sqlite3.Connection) -> tuple[int, str | None] | None:

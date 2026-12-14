@@ -88,6 +88,8 @@ export function useRequestWrites(host: {
    * goes on under `right`.
    */
   settled: (result: InputRequestEntry, reread: boolean, right: FocusRight) => Promise<void> | void
+  /** A pending editor insertion can still change the outgoing answer. */
+  uploading?: () => boolean
   /** What the form holds is replaced. */
   write: (draft: RequestDraft) => void
 }) {
@@ -190,7 +192,7 @@ export function useRequestWrites(host: {
   const declining = computed(() => asked.value && writable.value && !requiresRefresh.value)
   /** Whether a write of this kind can go: none waits on a read, and the form has something to say. */
   function opens(action: Action) {
-    if (requiresRefresh.value) return false
+    if (requiresRefresh.value || host.uploading?.()) return false
     return action === 'change' ? changeable.value && !unchanged.value : writable.value
   }
   /** The way on can send nothing from what the form holds now. */

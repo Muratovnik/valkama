@@ -305,6 +305,56 @@ class SettingsOverHttpTests(Listener):
         self.assertIn(status, (401, 403))
         self.assertTrue(self.call("GET", "/api/alerts/settings")[1]["enabled"])
 
+    def test_windows_editing_separate_settings_keep_each_others_changes(self) -> None:
+        path = "/api/alerts/settings"
+        events = {"question": True, "review": True, "launchFailed": False, "quota": True}
+        initial = {
+            "enabled": True,
+            "events": events,
+            "content": "prompt",
+            "locale": "en",
+        }
+        edits = [{"content": "generic"}, {"events": {"review": False}}]
+        other = [{"locale": "ru"}, {"events": {"quota": False}}]
+        wanted = {
+            **initial,
+            "content": "generic",
+            "locale": "ru",
+            "events": {**events, "review": False, "quota": False},
+        }
+        for changes in (edits + other, other + edits):
+            with self.subTest(changes=changes):
+                self.assertEqual((200, initial), self.call("PUT", path, initial))
+                for change in changes:
+                    status, answer = self.call("POST", path, change)
+                    self.assertEqual(200, status)
+                    self.assertEqual(answer, self.call("GET", path)[1])
+                self.assertEqual(wanted, self.call("GET", path)[1])
+                self.assertEqual([], self.shown)
+
+    def test_a_change_needs_credentials_and_exactly_one_valid_setting(self) -> None:
+        path = "/api/alerts/settings"
+        _, before = self.call("PUT", path, {"content": "generic"})
+        status, _ = self.call("POST", path, {"content": "prompt"}, credentials=False)
+        self.assertIn(status, (401, 403))
+        invalid_settings: tuple[dict[str, object], ...] = (
+            {},
+            {"content": "prompt", "enabled": False},
+            {"events": {"review": False, "quota": True}},
+            {"events": {}},
+            {"events": {"unknown": False}},
+            {"events": {"review": 1}},
+            {"events": None},
+            {"enabled": "true"},
+            {"content": "full"},
+            {"locale": "other"},
+            {"sound": True},
+        )
+        for invalid in invalid_settings:
+            with self.subTest(invalid=invalid):
+                self.assertEqual(400, self.call("POST", path, invalid)[0])
+                self.assertEqual(before, self.call("GET", path)[1])
+
 
 class TrialAndStatusTests(Listener):
     def test_the_trial_shows_a_toast_when_windows_would(self) -> None:

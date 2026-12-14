@@ -18,6 +18,27 @@ checkouts are therefore distinguishable even at the same version.
 - Choose a subagent in a conversation and return to the same reading position.
   The Agents tab previews recent tool names and descriptions by default. To hide
   private descriptions, turn off **Settings → General → Subagent tool activity**.
+- Keep a board beside its card, arrange workspace tabs and panes, and return to
+  the same draft and reading position. The navigation rail can fold to icons.
+- Review the destination and effects of a write before sending it. An interrupted
+  task or comment submission can be checked before retrying; a related task's
+  creation and link have separate recovery actions.
+
+### Bug Fixes
+
+- **planning:** preserve the store when opening a card in another space, keep
+  foreign states reachable and distinguish board tiles, excluded containers,
+  filter matches and whole-goal progress.
+- **questions:** show the actual scope of Questions, Findings and Results,
+  preserve answers while changing views, and list selected effects before a
+  group confirmation.
+- **editing:** keep text, selection and image order while uploads finish; hold
+  submission until all relevant uploads finish and retain partial failures.
+- **execution:** require the confirmed driver policy before launch, keep
+  history on goals and stages, and check an uncertain stop before repeating it.
+- **reports:** refuse attached-store analytics without substituting a main-store
+  namesake, keep nested labels in Volumes and pause hidden analytics polling.
+- **spaces:** retain edits after a competing save takes the chosen space key.
 
 ## [3.2.0](https://github.com/Muratovnik/valkama/compare/v3.1.0...v3.2.0) (2026-12-11)
 

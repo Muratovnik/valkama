@@ -682,6 +682,10 @@ def _alert_settings_write(call: _Call) -> _Answer | None:
     return 200, dict(alert_settings.write(call.store(), call.payload))
 
 
+def _alert_settings_change(call: _Call) -> _Answer | None:
+    return 200, dict(alert_settings.change(call.store(), call.payload))
+
+
 def _alert_status_read(_call: _Call) -> _Answer | None:
     return 200, dict(alert_readiness.status())
 
@@ -959,6 +963,12 @@ _POST_BOUNDARIES: tuple[_Boundary, ...] = (
         commit=_Commit.DOMAIN,
         notify=_Notify(),
         after_commit=_alerts_after_write,
+    ),
+    _Boundary(
+        exact=frozenset({"/api/alerts/settings"}),
+        handler=_alert_settings_change,
+        errors=_alerts_error,
+        commit=_Commit.DOMAIN,
     ),
     _Boundary(
         exact=frozenset({"/api/alerts/presence"}),

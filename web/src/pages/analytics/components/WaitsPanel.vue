@@ -28,6 +28,7 @@ const props = defineProps<{
   projectId?: string | null
   routeScope?: OperatingScope
   space?: string | null
+  stateBytes?: number
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
 const { d, n, t } = useI18n()
@@ -167,6 +168,7 @@ function exampleHref(example: WaitExample) {
     <div class="waits-panel">
       <TimelineScopeSelect
         :view="view"
+        :state-bytes="stateBytes"
         allow-all
         @selection="(selection) => emit('selection', selection)"
       />

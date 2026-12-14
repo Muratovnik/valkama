@@ -6,17 +6,21 @@ together with the session it ran in.
 
 ## Turn on the Execution tab
 
-The launch dialog opens from the card's Execution tab, which is off by default.
-Turn it on under Settings → General → Interface, on each device you use; it takes
-effect at once. With the tab off, a card does not offer launching and does not read
-attempts, and launching itself keeps working as described here.
+The Execution tab is off by default. Turn it on under Settings → General →
+Interface on each device you use. The change takes effect at once. With the tab
+off, a card does not offer launching and does not read attempts.
+
+Open the Execution tab on a task, bug or improvement. Goals and stages hold
+work and cannot run an agent themselves. The launch dialog starts a new
+attempt in a new client session. If a client is unavailable, the dialog
+shows why and disables **Start** for it.
 
 The dialog suggests the directory a launch runs in by the space's launch place,
 `space` by default. With `space` it is the space's root, the root of its default
 project. With `item_project` it is the root of the card's project when the card
 names exactly one, even a project of another space; with none or several it is
-the space's root, since a set of projects has no first one. A goal or stage
-always takes the space's root. The launch place is the owner's setting,
+the space's root, since a set of projects has no first one.
+The launch place is the owner's setting,
 written through `POST /api/planning/space/settings` with `{space, launch_place}`;
 no planning tool writes it. The attempt records the project of that root as its
 `project_id`. Each claim answers with the root of every project the card changes
@@ -69,12 +73,17 @@ attempt records why compensation was skipped.
 
 ## Resume
 
-Resume works only with the client's own stored session identity: a generated
-UUID for fresh Claude launches, the thread id from Codex's JSON event stream.
-An attempt keeps that identity whether it ended on its own or was stopped, so a
-Codex attempt stopped after it announced its thread resumes on that thread, and
-one stopped before has nothing to resume. The runner never guesses which task to continue from a title, a directory, a
-timestamp or `--last`.
+To continue a previous conversation, open its session in the client. Opening
+the session does not start another Valkama attempt.
+
+The HTTP route `POST /api/execution/launch` also accepts `"resume": true`.
+That starts a new attempt in the session of the most recent launch for this
+item and client. The launch dialog does not send this option. An attached
+session alone cannot be used for this kind of resume.
+
+Valkama needs the exact session ID the launch recorded, a UUID assigned to
+Claude or the thread ID Codex reported. If Codex stopped before it reported
+the ID, the resume is refused even if an older attempt has one.
 
 ## Worktree launches
 

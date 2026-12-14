@@ -63,13 +63,18 @@ REVIEW = "review"
 MOVED_INTO_ONLY = ("review", "blocked", "completed", "cancelled")
 
 
-def refuse(refusals: list[Finding], force: bool) -> None:
-    """Refuse a write its findings stop: any of them without `force`, an unforced one with it."""
+def refuse(refusals: list[Finding], force: bool, *, expected_refusal: str | None = None) -> None:
+    """An override can cover only what its reader saw. A workflow change need
+    not touch the item's revision, so compare the findings under the write lock.
+    """
 
-    if any(guard in UNFORCED for guard, _ in refusals) or (refusals and not force):
+    message = "; ".join(f"[{guard}] {detail}" for guard, detail in refusals)
+    if force and expected_refusal is not None and message != expected_refusal:
         raise model.WorkflowGuardError(
-            "; ".join(f"[{guard}] {message}" for guard, message in refusals)
+            message or "[transition] There is no longer a refusal to override. Try the move again."
         )
+    if any(guard in UNFORCED for guard, _ in refusals) or (refusals and not force):
+        raise model.WorkflowGuardError(message)
 
 
 def placement(

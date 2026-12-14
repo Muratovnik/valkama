@@ -166,10 +166,6 @@ const shown = computed(() => props.entries.filter((entry) => inTab(entry)))
 const shownAnswered = computed(() => props.answered.filter((entry) => inTab(entry)))
 const shownAll = computed(() => [...shown.value, ...shownAnswered.value])
 const cards: Record<string, CardHandle | null> = {}
-// Stepping normally clears a choice. A pending or refused write still owns the filled form.
-function resetChoice(id: string, value: RequestDraft) {
-  if (!cards[id]?.holdsAnswer) emit('draft', id, value)
-}
 const {
   pinned,
   queue,
@@ -178,7 +174,7 @@ const {
   waiting: shownWaiting,
   multiple,
   sequenceActive,
-} = useQuestionSequence(shown, props, resetChoice, pinnedRequest)
+} = useQuestionSequence(shown, props, pinnedRequest)
 // Hide the form, but keep the owner of the write mounted until the question leaves the list.
 const visibleEntries = computed(() => new Set(visible.value))
 const isVisible = (entry: InputRequestEntry) => visibleEntries.value.has(entry)
@@ -288,12 +284,14 @@ const statusText = computed(() => {
   return t('requests.count', { count })
 })
 const review = ref<InstanceType<typeof RequestRecommendedAll> | null>(null)
+const held = (record: QuestionRecord) => cards[requestIdentity(record.entry)]?.holdsAnswer ?? true
 /**
  * One block accepted as filled: the form holds what goes, so a write that fails keeps it, and
  * the block's own record writes it.
  */
 async function sendFilled({ draft, record }: RecommendedAnswer): Promise<Outcome> {
   const key = requestIdentity(record.entry)
+  if (held(record)) return 'held'
   emit('draft', key, draft)
   return (await cards[key]?.send(draft, NO_FOCUS_RIGHT)) ?? 'held'
 }
@@ -447,6 +445,7 @@ defineExpose({ holdsFocus, holdsReader })
           :scope="kinds.tab.value"
           :draft-of="recordDraft"
           :records="waitingRecords"
+          :held="held"
           :send="sendFilled"
         />
         <RequestCard

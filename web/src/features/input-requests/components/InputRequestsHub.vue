@@ -3,7 +3,8 @@
  * The questions waiting for an answer, every space's, or those on what one space's board holds
  * when the window was opened from a place narrowed to it (`scope`), narrowed to its project too
  * when the place was, and to the tasks of the Volumes page's kind and label when the page has
- * them. The narrowing stands as a chip over the list naming the space, the project by its name
+ * them. Findings always cover each space's whole stack. Results keep the task filters within the
+ * primary store. Questions name the space, the project by its name
  * as the context bar names it, the kind and the label, and the subtitle says it; the chip is the
  * way back to every space's questions (`all`). The rail's count is always every space's: a
  * second reader keeps it while the list is narrowed.
@@ -34,6 +35,7 @@ import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
+import SourceCoverageNotes from '@/shared/ui/SourceCoverageNotes.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
 import TabStrip from '@/shared/ui/TabStrip.vue'
@@ -43,6 +45,7 @@ const props = defineProps<{
   open: boolean
   pane?: OverlayPaneNames | null
   resultsLabel?: string
+  resultsOutside?: boolean
   /** The space and its project, or every space, and the tasks whose questions the list shows. */
   scope?: QuestionScope | null
 }>()
@@ -109,6 +112,9 @@ const { shown: findingWait, held: findingHeld } = useLoadingPresence(
   () => shown.value.loading && !shown.value.result,
 )
 const findingsLoading = computed(() => (findingWait.value ? t('platform.states.loading') : ''))
+const noFindings = computed(() =>
+  t(shown.value.partial ? 'requests.hub.noFindingsChecked' : 'requests.hub.noFindings'),
+)
 const due = computed(() => shown.value.result?.triage_due ?? [])
 const sections = computed(() => {
   const count = due.value.reduce((sum, line) => sum + line.count, 0)
@@ -116,7 +122,11 @@ const sections = computed(() => {
     { value: 'questions', label: t('requests.hub.questions') },
     {
       value: 'findings',
-      label: count ? t('requests.hub.findingsCount', { count }) : t('requests.hub.findings'),
+      label: count
+        ? t('requests.hub.findingsCount', {
+            count: shown.value.partial ? `${count}+` : count,
+          })
+        : t('requests.hub.findings'),
     },
   ]
   if (slots.results)
@@ -124,7 +134,12 @@ const sections = computed(() => {
   return choices
 })
 const spaces = useSpaceNames()
-const words = computed(() => questionScopeWords(props.scope ?? null, spaces.value, t))
+const words = computed(() =>
+  questionScopeWords(props.scope ?? null, spaces.value, t, {
+    section: section.value,
+    outside: props.resultsOutside,
+  }),
+)
 function refresh() {
   void shown.value.refresh()
 }
@@ -166,7 +181,7 @@ watch(
     @pane-fit="(fit) => emit('pane-fit', fit)"
   >
     <ScopeChip
-      v-if="scope"
+      v-if="words.chip"
       class="requests-scope"
       data-part="scope"
       :label="words.chip"
@@ -231,12 +246,17 @@ watch(
         >{{ findingsLoading }}</span
       >
       <div
-        v-else-if="shown.failed"
+        v-else-if="shown.failed || shown.partial"
         role="status"
       >
-        {{ t('requests.hub.findingsFailed') }}
+        <span v-if="shown.failed">{{ t('requests.hub.findingsFailed') }}</span>
+        <SourceCoverageNotes
+          v-if="section === 'findings'"
+          :coverage="shown.result?.coverage ?? []"
+        />
         <VButton
           size="compact"
+          :disabled="shown.loading"
           @click="refresh"
           >{{ t('requests.refresh') }}</VButton
         >
@@ -248,7 +268,7 @@ watch(
       />
       <DataEmptyState
         v-else-if="!findingHeld && shown.result && !shown.failed"
-        :title="t('requests.hub.noFindings')"
+        :title="noFindings"
         compact
       />
     </TabPanel>

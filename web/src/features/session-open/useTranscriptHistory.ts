@@ -29,6 +29,7 @@ export function useTranscriptHistory(
   let before: string | null = null
   const prepending = ref(false)
   const unread = ref(0)
+  const away = ref(false)
   const verifiedOnly = ref(false)
   const skipped = ref(0)
   const live = ref(false)
@@ -51,7 +52,11 @@ export function useTranscriptHistory(
     if (entry?.kind !== 'tool' || entry.status || !entry.at) return null
     const at = Date.parse(entry.at)
     const age = Math.max(now.value, tailReadAt.value) - at
-    return age >= 0 && age < MINUTE_MS ? { at, name: entry.name ?? '' } : null
+    // The page carries only the tool's description. Arguments require an
+    // explicit request for its detail token, even in a live conversation.
+    return age >= 0 && age < MINUTE_MS
+      ? { at, name: entry.name ?? '', description: entry.text }
+      : null
   })
   let after = ''
   let controller: AbortController | null = null
@@ -65,6 +70,7 @@ export function useTranscriptHistory(
   function scrollEnd() {
     const box = feed.value
     if (box) box.scrollTop = box.scrollHeight
+    away.value = false
     unread.value = 0
   }
   // A short page may have no scrollbar. Check again on resize and when a
@@ -86,8 +92,10 @@ export function useTranscriptHistory(
     )
   }
   function scrolled() {
+    if (!active() || document.hidden || !feed.value?.clientHeight) return
     if (needsHistory()) void read('earlier')
-    if (!atEnd()) return
+    away.value = !atEnd()
+    if (away.value) return
     const paused = unread.value >= FOLLOW_WINDOW
     unread.value = 0
     if (paused) schedule()
@@ -137,6 +145,7 @@ export function useTranscriptHistory(
     if (page.state !== 'ready') {
       entries.value = []
       before = null
+      away.value = false
       unread.value = 0
       skipped.value = 0
     }
@@ -235,8 +244,12 @@ export function useTranscriptHistory(
       schedule()
     }
   }
+  // A new toolbar, branch summary or status can shrink the feed while the
+  // reader is following the tail. A layout change is not a request to pause.
   useResizeObserver(feed, () => {
-    if (needsHistory()) void read('earlier')
+    if (!active() || document.hidden || !feed.value?.clientHeight) return
+    if (state.value === 'ready' && !away.value && !prepending.value) scrollEnd()
+    scrolled()
   })
   watch(active, resume, { flush: 'post' })
   useEventListener(document, 'visibilitychange', resume)
@@ -256,6 +269,7 @@ export function useTranscriptHistory(
     state,
     verifiedOnly,
     prepending,
+    away,
     unread,
     skipped,
     hasNewer,

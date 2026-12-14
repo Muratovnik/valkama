@@ -158,7 +158,12 @@ export function useInputRequests(
           ? items.filter((entry) => targetIdentity(entry.target) === targetIdentity(selected))
           : items,
       }
-      failed.value = false
+      // A global read can return HTTP 200 even when every source failed.
+      failed.value =
+        !items.length &&
+        !response.triage_due.length &&
+        response.coverage.length > 0 &&
+        response.coverage.every((line) => line.status === 'unavailable')
       settle()
     } catch {
       if (generation === current) failed.value = true

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Selecting the next outcome never writes. Only the separate Send or date confirmation does. */
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
@@ -20,7 +20,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ answer: [index: number, confirmed: boolean]; refresh: [] }>()
 const { t, te } = useI18n()
-const selected = ref('')
+const selected = defineModel<string>({ default: '' })
 const offered = computed(() =>
   props.answers.map((answer) => ({
     label: answer.label,

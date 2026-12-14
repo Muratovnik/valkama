@@ -27,7 +27,16 @@ const emit = defineEmits<{ close: []; done: [] }>()
 const { t } = useI18n()
 
 const title = ref('')
-const chosen = ref<ReadonlySet<string>>(new Set())
+const selectedConditions = ref<ReadonlyMap<string, string>>(new Map())
+const chosen = computed({
+  get: () => new Set(selectedConditions.value.keys()),
+  set: (ids: ReadonlySet<string>) => {
+    const current = new Map(props.item.checklist.map((step) => [step.id, step.text]))
+    selectedConditions.value = new Map(
+      [...ids].map((id) => [id, selectedConditions.value.get(id) ?? current.get(id) ?? '']),
+    )
+  },
+})
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
   () => props.open && props.item.work_item_id,
 )
@@ -36,6 +45,10 @@ const hintId = useId()
 
 /** The conditions a part can take: those still open, in the task's order. */
 const takeable = computed(() => props.item.checklist.filter((step) => !step.done))
+const changed = computed(() => {
+  const current = new Map(takeable.value.map((step) => [step.id, step.text]))
+  return [...selectedConditions.value].some(([id, text]) => current.get(id) !== text)
+})
 
 // Each open starts from nothing named and nothing chosen: the part is named for what it takes.
 watch(
@@ -51,11 +64,16 @@ watch(
 
 /** Why the part cannot be created yet; empty once it can. */
 const blocked = computed(() => {
+  if (changed.value) return t('workItem.dividing.split.changed')
   if (!title.value.trim()) return t('workItem.dividing.split.untitled')
   return chosen.value.size ? '' : t('workItem.dividing.split.unchosen')
 })
 /** The press names the hint that says why it is unavailable, and nothing while it is not. */
 const describedBy = computed(() => (blocked.value ? hintId : undefined))
+
+function clearSelection() {
+  chosen.value = new Set()
+}
 
 async function submit() {
   if (busy.value || unconfirmed.value || blocked.value) return
@@ -64,6 +82,7 @@ async function submit() {
     () =>
       splitWorkItem({
         from: props.item.reference,
+        expected_revision: props.item.revision,
         title: title.value.trim(),
         steps: takeable.value.filter((step) => chosen.value.has(step.id)).map((step) => step.id),
       }),
@@ -116,6 +135,13 @@ async function submit() {
       >
         {{ blocked }}
       </p>
+      <VButton
+        v-if="changed"
+        size="compact"
+        :disabled="busy"
+        @click="clearSelection"
+        >{{ t('workItem.dividing.split.clearSelection') }}</VButton
+      >
     </div>
     <template #footer>
       <VButton

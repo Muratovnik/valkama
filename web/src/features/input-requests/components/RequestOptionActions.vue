@@ -13,10 +13,13 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { OptionAction, OptionActionResult } from '@/shared/api/optionActionModel.ts'
+import { labelled } from '@/shared/lib/sentences.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 
 const props = defineProps<{
   actions: readonly OptionAction[]
+  /** In a grouped review include the rest of the closing report beside the action. */
+  complete?: boolean
   /** How each action ended, in their order; only under the chosen option of an answer. */
   results?: readonly OptionActionResult[]
 }>()
@@ -27,12 +30,22 @@ function endedWords(result: OptionActionResult) {
   const word = t(`requests.optionActions.${result.outcome}`)
   return result.why ? t('requests.optionActions.because', { outcome: word, why: result.why }) : word
 }
+function report(action: OptionAction): string[] {
+  if (!props.complete || action.line.key !== 'close') return []
+  const { next, why, friction } = action.line.values.summary
+  return [
+    next && labelled(t('workItem.summaryNext'), next),
+    why && labelled(t('workItem.summaryWhy'), why),
+    friction && labelled(t('workItem.summaryFriction'), friction),
+  ].filter((line): line is string => Boolean(line))
+}
 /** Each action's line, with how it ended where the answer says. */
 const rows = computed(() =>
   props.actions.map((action, index) => {
     const result = props.results?.[index]
     return {
       line: composed.action(action.line),
+      report: report(action),
       outcome: result?.outcome,
       ended: result ? endedWords(result) : '',
     }
@@ -59,6 +72,12 @@ const rows = computed(() =>
         data-option-action
       >
         <span class="option-action-line">{{ row.line }}</span>
+        <span
+          v-for="part in row.report"
+          :key="part"
+          class="option-action-outcome"
+          >{{ part }}</span
+        >
         <span
           v-if="row.ended"
           class="option-action-outcome"

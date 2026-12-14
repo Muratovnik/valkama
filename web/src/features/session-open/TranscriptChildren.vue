@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import TranscriptBranchActivity from '@/features/session-open/TranscriptBranchActivity.vue'
+
 import type {
   TranscriptChild,
   TranscriptEntry,
@@ -16,10 +18,11 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   children: readonly TranscriptChild[]
   entries: readonly TranscriptEntry[]
+  active?: boolean
 }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
 const { t, d } = useI18n()
-const expanded = ref(true)
+const expanded = ref(false)
 
 // A journal can name a child that never sent a hook. Preserve the verified route
 // from that entry, including every ancestor, until the page leaves the reader.
@@ -42,6 +45,7 @@ const rows = computed(() => {
   })
 })
 
+const ended = computed(() => rows.value.filter((row) => row.ended_at).length)
 function when(row: TranscriptChild) {
   const at = Date.parse(row.ended_at ?? row.last_activity_at ?? '')
   if (!Number.isFinite(at)) return t('transcript.unknown')
@@ -58,8 +62,12 @@ function show(target: TranscriptTarget, event: MouseEvent) {
     v-model:open="expanded"
     class="transcript-children"
   >
-    <template #summary>{{ t('transcript.children', { count: rows.length }) }}</template>
+    <template #summary>
+      <span>{{ t('transcript.children', { count: rows.length }) }}</span>
+      <span v-if="ended">{{ t('transcript.finishedCount', { count: ended }) }}</span>
+    </template>
     <nav
+      v-if="expanded"
       class="child-list"
       :aria-label="t('transcript.children', { count: rows.length })"
     >
@@ -81,6 +89,11 @@ function show(target: TranscriptTarget, event: MouseEvent) {
           <span class="child-label">{{ row.label || t('transcript.subagent') }}</span>
           <span class="child-id">{{ row.visibleId }}</span>
           <span class="child-time">{{ when(row) }}</span>
+          <TranscriptBranchActivity
+            v-if="!row.target.via"
+            :active="active"
+            :child="row"
+          />
         </span>
       </VButton>
     </nav>
@@ -99,10 +112,14 @@ function show(target: TranscriptTarget, event: MouseEvent) {
 .child-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  margin-inline-start: var(--space-2);
 }
 
 .child-row {
   justify-content: start;
+  padding-inline-start: var(--space-3);
+  text-align: start;
+  white-space: normal;
 }
 
 .child-description {
@@ -114,6 +131,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
   min-width: 0;
   padding-block: var(--space-1);
   font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 
 .child-label {
@@ -126,6 +144,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
 }
 
 .child-time {
-  margin-inline-start: auto;
+  color: var(--color-text-muted);
+  font: var(--font-note);
 }
 </style>

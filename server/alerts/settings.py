@@ -6,14 +6,15 @@ reader, and never a page, so these settings live in the store, in
 `owner_alert_settings`, rather than in a browser's storage. A store without the
 row answers the defaults below.
 
-A payload is held to an exact shape: an unknown key is refused rather than kept,
+A replacement is held to an exact shape: an unknown key is refused rather than kept,
 because a key nothing reads is a setting the owner believes in and nothing obeys;
 a missing key takes its default. A stored row is read through the same check,
 and one that fails it reads as the defaults: a broken row must not break the
-write that wanted to alert.
+write that wanted to alert. A change to one setting keeps all the others,
+including the other events, as they are at the time of the write.
 
-The language a toast is written in is stored with the settings, from the
-interface the owner used to save them. Until then it is the system's: Russian
+Changing the interface language also sets the language of future toasts.
+Until a language is stored it is the system's: Russian
 when the Windows display language is, otherwise English -- the rule the desktop
 start page uses.
 """
@@ -161,6 +162,31 @@ def write(
     )
     conn.commit()
     return settings
+
+
+def change(
+    conn: sqlite3.Connection, payload: object, *, language: LanguageProbe = system_language
+) -> Settings:
+    """Change one setting from one window without replacing another window's choices."""
+
+    if not isinstance(payload, Mapping) or len(payload) != 1:
+        raise SettingsError("send exactly one alert setting")
+    if "events" in payload:
+        events = payload["events"]
+        if not isinstance(events, Mapping) or len(events) != 1:
+            raise SettingsError("send exactly one alert event")
+
+    # Take the writer before reading, even if the row has yet to be created.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        current = read(conn, language=language)
+        merged = {**current, **payload}
+        if "events" in payload:
+            merged["events"] = {**current["events"], **payload["events"]}
+        return write(conn, merged, language=language)
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def wants(settings: Settings, event: str) -> bool:

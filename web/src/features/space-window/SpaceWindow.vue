@@ -50,6 +50,7 @@ const {
   gap,
   keyError,
   keyReasons,
+  needsReview,
   notice,
   origin,
   phase,
@@ -126,15 +127,19 @@ const choices = computed(() =>
 )
 const takenIds = computed(() => registered.value.map((project) => project.project_id))
 const removable = computed(
-  () => !addingProjects.value && origin.value !== null && origin.value.workItems === 0,
+  () =>
+    registryKnown.value &&
+    !needsReview.value &&
+    !addingProjects.value &&
+    origin.value !== null &&
+    origin.value.workItems === 0,
 )
 /** Saved as it stands, the edit would change nothing: its button waits for a change. */
 const unchanged = computed(
   () => origin.value !== null && !notice.value && !draftChanged(draft.value, origin.value),
 )
 /**
- * A save sends the space's whole list of projects, so an edit made while the registry could not
- * be read would send none and take every project out of the space: it waits for a read.
+ * The name alone can be saved without a project list. A key change moves every binding.
  */
 const sendable = computed(
   () =>
@@ -142,15 +147,18 @@ const sendable = computed(
     !folderOpen.value &&
     !asking.value &&
     !saving.value &&
+    !needsReview.value &&
     gap.value === null &&
     !keyError.value &&
     !unchanged.value &&
-    (registryKnown.value || origin.value === null),
+    (registryKnown.value || (origin.value !== null && !keyMoves.value)),
 )
 const registryLine = computed(() =>
   t(origin.value === null ? 'spaceWindow.registryUnreadableNew' : 'spaceWindow.registryUnreadable'),
 )
-const closeLabel = computed(() => (notice.value ? t('spaceWindow.close') : t('spaceWindow.cancel')))
+const closeLabel = computed(() =>
+  notice.value || needsReview.value ? t('spaceWindow.close') : t('spaceWindow.cancel'),
+)
 const busy = computed(() => saving.value || phase.value === 'reading')
 /**
  * What a new name changes, said over the foot while the name differs from the space's, and
@@ -175,7 +183,7 @@ watch(
   { flush: 'post' },
 )
 const submitLabel = computed(() => {
-  if (notice.value) return t('spaceWindow.retryBinding')
+  if (notice.value && !renamed.value && !keyMoves.value) return t('spaceWindow.retryBinding')
   return editingKey.value === null ? t('spaceWindow.createButton') : t('spaceWindow.save')
 })
 </script>
@@ -186,6 +194,7 @@ const submitLabel = computed(() => {
     :title="title"
     :close-label="closeLabel"
     :busy="busy"
+    :writing="saving"
     :error="error"
     :note="renameNote"
     :note-id="renameHintId"
@@ -279,7 +288,7 @@ const submitLabel = computed(() => {
         >
       </p>
       <ConfirmStrip
-        v-if="asking && origin"
+        v-if="asking && origin && !needsReview"
         tone="danger"
         :message="t('spaceWindow.removeAsk', { key: origin.key })"
         :cancel-label="t('spaceWindow.removeKeep')"

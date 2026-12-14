@@ -1,24 +1,46 @@
 <script setup lang="ts">
-import { ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { commandParts } from '@/features/session-open/commandParts.ts'
 
 import { transcriptDetail } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { useCopyNote } from '@/shared/lib/copyNote.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   label: string
   target: TranscriptTarget
   token: string
   clipped?: boolean
+  command?: string
+  input?: boolean
 }>()
 const { t } = useI18n()
 const detail = shallowRef<Awaited<ReturnType<typeof transcriptDetail>> | null>(null)
+const parts = computed(() =>
+  commandParts(detail.value?.text ?? '', props.input ? props.command : undefined),
+)
+const { copy, clear, failed: copyFailed, note } = useCopyNote()
+const copyLabel = computed(() => t(props.input ? 'transcript.copyInput' : 'transcript.copyOutput'))
+const icon = computed(() => {
+  if (!note.value) return 'copy'
+  return copyFailed.value ? 'alert' : 'check'
+})
+function copyVisible() {
+  if (detail.value)
+    void copy(detail.value.text, t('transcript.copiedText'), t('transcript.copyTextFailed'))
+}
+onBeforeUnmount(clear)
 const failed = ref(false)
 const retry = ref(0)
 watch(
   [retry, () => props.token],
   async ([, token], _, cleanup) => {
+    clear()
     detail.value = null
     failed.value = false
     const controller = new AbortController()
@@ -41,7 +63,35 @@ watch(
       role="region"
       tabindex="0"
       :aria-label="label"
-      >{{ detail.text }}</pre>
+    ><span
+        v-for="(part, index) in parts"
+        :key="index"
+        :data-syntax="part.kind"
+      >{{ part.text }}</span></pre>
+    <div
+      v-if="detail"
+      class="transcript-source-label"
+    >
+      <strong>{{ label }}</strong>
+      <VButton
+        v-tooltip.name="note || copyLabel"
+        size="compact"
+        variant="ghost"
+        :aria-label="copyLabel"
+        icon
+        @click="copyVisible"
+      >
+        <VIcon
+          :name="icon"
+          :size="16"
+        />
+        <span
+          class="visually-hidden"
+          role="status"
+          >{{ note }}</span
+        >
+      </VButton>
+    </div>
     <small v-if="clipped || detail?.truncated">{{ t('transcript.clipped') }}</small>
     <p
       v-if="failed"
@@ -71,13 +121,47 @@ watch(
   justify-items: start;
 }
 
+.transcript-source-label {
+  display: flex;
+  grid-row: 1;
+  gap: var(--space-2);
+  align-items: center;
+  font: var(--font-detail);
+}
+
+[data-syntax='option'] {
+  color: var(--color-command-option);
+}
+
+[data-syntax='string'] {
+  color: var(--color-command-string);
+}
+
+[data-syntax='operator'] {
+  color: var(--color-command-operator);
+  font-weight: 700;
+}
+
+[data-syntax='comment'] {
+  color: var(--color-text-muted);
+}
+
+@media (forced-colors: active) {
+  [data-syntax='option'] {
+    text-decoration: underline;
+  }
+
+  [data-syntax='string'] {
+    font-style: italic;
+  }
+}
+
 .transcript-output {
   width: 100%;
   max-height: min(18lh, 38dvh);
   padding: var(--space-3);
   margin: 0;
-  font: var(--font-note);
-  font-family: var(--font-family-mono);
+  font: var(--font-code);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   background: var(--color-surface-recess);

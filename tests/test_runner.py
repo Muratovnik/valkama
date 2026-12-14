@@ -107,10 +107,32 @@ class PacketTests(unittest.TestCase):
             with self.assertRaisesRegex(runner.LaunchError, "Git repository"):
                 runner.validate_packet(self.packet(environment="worktree"))
 
-    def test_control_characters_are_stripped_from_a_prompt(self) -> None:
-        noisy = "do" + chr(0) + " the thing" + chr(7)
-        parsed = runner.validate_packet(self.packet(prompt=noisy))
-        self.assertEqual("do the thing", parsed.prompt)
+    def test_a_prompt_keeps_indentation_and_line_endings_even_at_the_limit(self) -> None:
+        start = "\tfirst line\r\n    second line\n"
+        prompt = start + "x" * (8000 - len(start) - 2) + " \n"
+        parsed = runner.validate_packet(self.packet(prompt=prompt))
+        self.assertEqual(prompt, parsed.prompt)
+        self.assertEqual(prompt, parsed.as_dict()["prompt"])
+        self.assertTrue(parsed.command_prompt().startswith(prompt + "\n\nVALKAMA RESULT CONTRACT"))
+
+    def test_an_unsupported_character_or_excess_length_is_refused_without_rewriting(self) -> None:
+        for field, value in (
+            ("prompt", "x" * 8001),
+            ("prompt", "do\x00 not"),
+            ("prompt", "line\x07"),
+            ("prompt", "\x1bbold"),
+            ("prompt", "\x7f"),
+            ("prompt", "\u0085"),
+            ("prompt", "\ud800"),
+            ("model", "x" * 121),
+            ("model", "name\n"),
+            ("model", "a\tb"),
+            ("model", " name"),
+            ("model", "--option"),
+        ):
+            with self.subTest(field=field, value=value[:12]):
+                with self.assertRaisesRegex(runner.LaunchError, field):
+                    runner.validate_packet(self.packet(**{field: value}))
 
 
 class ArgvTests(unittest.TestCase):
@@ -142,6 +164,14 @@ class ArgvTests(unittest.TestCase):
         argv = self.build(model="claude-opus-5", effort="high")
         self.assertEqual("claude-opus-5", argv[argv.index("--model") + 1])
         self.assertEqual("high", argv[argv.index("--effort") + 1])
+
+    def test_both_clients_receive_the_model_through_the_full_form_limit(self) -> None:
+        for client in ("claude", "codex"):
+            for size in (64, 65, 120):
+                with self.subTest(client=client, size=size):
+                    model = "x" * (size - 1) + "z"
+                    argv = self.build(client=client, model=model)
+                    self.assertEqual(model, argv[argv.index("--model") + 1])
 
     def test_claude_receives_exact_session_and_structured_result_contract(self) -> None:
         packet = runner.validate_packet(

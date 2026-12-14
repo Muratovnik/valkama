@@ -14,6 +14,40 @@ Server-Sent Events. The question inbox also refreshes every 30 seconds while
 visible and when the window regains focus. What the board shows and how it is
 worked is in [Kanban planning](planning.md).
 
+## Keeping a board in reach
+
+1. Select a card on the Kanban board. It opens in a tab beside the board.
+   When there is room for two panes, the board stays visible. Opening a
+   second card there keeps the first card in its tab, including unsent edits.
+2. Select a session ID on the card to [read its conversation](planning.md#reading-a-session).
+   If both panes are occupied, the conversation takes the card's place.
+3. Close the conversation to return to the card. Select the board tab to
+   continue with the same filter. If the window is too narrow for two panes,
+   widening it restores the pair.
+
+Drag a tab along the strip to reorder it. Drag it to a highlighted side of
+the workspace to split the view, or to the centre of a split view to show
+one pane. Press **Escape** before releasing to cancel. You can also use
+**Arrange the selected tab** to reorder tabs or start a split. Focus a tab
+and press
+**Alt+Shift+Left** or **Alt+Shift+Right** to move it along the strip.
+**Show one pane** keeps both tabs open.
+
+## Arranging the navigation panel
+
+On a wide screen, use **Collapse navigation** or drag the panel's right
+edge past its narrowest width to show icons. **Expand navigation** brings
+back the width you chose. With focus on that edge, **Enter** switches
+between the two and the arrow keys adjust the width.
+
+Under **Spaces**, select a name to open its board or the arrow beside it
+to see conversations. **Find a conversation** also searches the names
+and references of linked tasks. Clear the search before changing the order.
+Use a space or conversation's menu to move it, or focus it and press
+**Alt+Shift+Up** or **Alt+Shift+Down**. **Restore default order** resets
+that list. The order belongs to this browser or desktop app. The live
+queue continues to follow activity across spaces.
+
 ## Choosing a project
 
 Choose a space in the top bar. **All projects** includes work without a

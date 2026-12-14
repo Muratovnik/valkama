@@ -19,10 +19,12 @@ import {
   draftGap,
   draftOf,
   emptyDraft,
+  expectedBindings,
   saveOf,
   SPACE_KEY_FORM,
 } from '@/features/space-window/spaceDraft.ts'
 import type { DraftOrigin, SpaceDraft } from '@/features/space-window/spaceDraft.ts'
+import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 import type { SpaceWindowTarget } from '@/features/space-window/spaceWindowHost.ts'
 
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
@@ -34,6 +36,7 @@ import {
   spaceWindowRefusal,
 } from '@/shared/api/spaceWindowApi.ts'
 import type { RegisteredProject, SpaceForm, SpaceSaved } from '@/shared/api/spaceWindowApi.ts'
+import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
 
 /** What a save did, for the shell to follow: the space it made, renamed the key of or removed. */
 export interface SpaceWindowOutcome {
@@ -51,6 +54,8 @@ export function useSpaceWindowForm(
   const i18n = useI18n()
   const { t } = i18n
   const te = (key: string) => i18n.te(key)
+  const spaces = useSpaceNames()
+  const host = useSpaceWindow()
 
   const phase = ref<'reading' | 'failed' | 'ready'>('reading')
   const origin = shallowRef<DraftOrigin | null>(null)
@@ -60,7 +65,11 @@ export function useSpaceWindowForm(
   const workflow = shallowRef<SpaceForm['workflow'] | null>(null)
   /** Why the server gives the name no key: a code of `spaceWindow.reasons`. */
   const keyRefusal = ref<string | null>(null)
+  /** The store can learn of a competing creation before the shell's directory does. */
+  const rejectedKey = ref<string | null>(null)
   const saving = ref(false)
+  /** A stale draft or an uncertain result needs a fresh read before another save. */
+  const needsReview = ref(false)
   /** Why the last save went nowhere, in the reader's words. */
   const error = ref('')
   /** What the last save did not do although the space stands: its registry part was refused. */
@@ -78,9 +87,11 @@ export function useSpaceWindowForm(
   async function read(next: SpaceWindowTarget) {
     const current = ++reading
     phase.value = 'reading'
+    needsReview.value = false
     error.value = ''
     notice.value = ''
     keyRefusal.value = null
+    rejectedKey.value = null
     const key = next.kind === 'edit' ? next.space.space_key : null
     try {
       const [projects, form] = await Promise.all([fetchRegisteredProjects(), fetchSpaceForm(key)])
@@ -153,6 +164,16 @@ export function useSpaceWindowForm(
     keyRefusal.value = null
   }
 
+  watch(
+    () => draft.value.key,
+    (key) => {
+      if (rejectedKey.value !== null && rejectedKey.value !== key) {
+        rejectedKey.value = null
+        error.value = ''
+      }
+    },
+  )
+
   /** Why the key cannot be sent as it stands, in the reader's words; empty when it can. */
   const keyError = computed(() => {
     if (keyRefusal.value !== null && !draft.value.keyTyped) {
@@ -160,7 +181,12 @@ export function useSpaceWindowForm(
       return te(key) ? t(key) : t('spaceWindow.keyForm')
     }
     const { key } = draft.value
-    return key && !SPACE_KEY_FORM.test(key) ? t('spaceWindow.reasons.key_invalid') : ''
+    if (!key || key === origin.value?.key) return ''
+    if (!SPACE_KEY_FORM.test(key)) return t('spaceWindow.reasons.key_invalid')
+    if (key === rejectedKey.value) return t('spaceWindow.replaceKey')
+    // Attached stores can use the same key. Only the writable store is edited here.
+    const taken = spaces.value.some((space) => space.space_key === key && host?.editable(space))
+    return taken ? t('spaceWindow.reasons.key_taken') : ''
   })
 
   /**
@@ -170,6 +196,8 @@ export function useSpaceWindowForm(
    */
   const keyReasons = computed(() => [
     t('spaceWindow.reasons.key_invalid'),
+    t('spaceWindow.reasons.key_taken'),
+    t('spaceWindow.replaceKey'),
     ...(origin.value === null
       ? [
           t('spaceWindow.reasons.key_underivable'),
@@ -182,13 +210,13 @@ export function useSpaceWindowForm(
   const gap = computed(() => draftGap(draft.value))
 
   async function send(save: Parameters<typeof saveSpace>[0], before: PlanningSpaceRef | null) {
-    if (saving.value) return
+    if (saving.value || needsReview.value) return
     saving.value = true
     error.value = ''
     try {
       const saved = await saveSpace(save)
       const refused = saved.registry.status === 'refused'
-      if (refused && saved.space_ref !== null) {
+      if (refused && saved.space_ref !== null && 'name' in save) {
         notice.value = t(
           before === null ? 'spaceWindow.bindRefused' : 'spaceWindow.editBindRefused',
           {
@@ -198,7 +226,7 @@ export function useSpaceWindowForm(
         )
         origin.value = {
           ref: saved.space_ref,
-          name: draft.value.name.trim(),
+          name: save.name,
           key: saved.space_ref.space_key,
           keyLocked: origin.value?.keyLocked ?? false,
           workItems: origin.value?.workItems ?? 0,
@@ -209,10 +237,31 @@ export function useSpaceWindowForm(
       } else notice.value = ''
       done({ saved, before }, !refused)
     } catch (error_) {
-      error.value = t('spaceWindow.refused', { reason: reasonOf(error_) })
+      refuseSave(error_, save)
     } finally {
       saving.value = false
     }
+  }
+
+  function refuseSave(error_: unknown, save: Parameters<typeof saveSpace>[0]) {
+    const refusal = spaceWindowRefusal(error_)
+    if (refusal?.code === 'registry_diverged') {
+      needsReview.value = true
+      error.value = t('spaceWindow.reasons.registry_diverged')
+    } else if (
+      !refusal ||
+      refusal.code === 'request_failed' ||
+      (refusal.status >= 500 && refusal.code !== 'store_refused')
+    ) {
+      needsReview.value = true
+      error.value = t('spaceWindow.unconfirmed')
+    } else {
+      if (refusal.code === 'key_taken' && 'key' in save) rejectedKey.value = save.key
+      needsReview.value =
+        refusal.code === 'registry_changed' || refusal.reason === 'registry_incomplete'
+      error.value = t('spaceWindow.refused', { reason: reasonOf(error_) })
+    }
+    if (needsReview.value) notice.value = ''
   }
 
   /** The registry's reason for a refused part, in the reader's words where they have it. */
@@ -223,13 +272,16 @@ export function useSpaceWindowForm(
 
   function save() {
     if (gap.value !== null || keyError.value) return
-    void send(saveOf(draft.value, origin.value), origin.value?.ref ?? null)
+    const change = saveOf(draft.value, origin.value, registered.value)
+    if (!registryKnown.value && 'expected_registry' in change) return
+    void send(change, origin.value?.ref ?? null)
   }
 
   function remove() {
     const edited = origin.value
-    if (edited === null || edited.workItems !== 0) return
-    void send({ space: edited.ref, remove: true }, edited.ref)
+    if (!registryKnown.value || edited === null || edited.workItems !== 0) return
+    const expected = expectedBindings(registered.value, edited)
+    void send({ space: edited.ref, remove: true, expected_registry: expected }, edited.ref)
   }
 
   function retry() {
@@ -242,6 +294,7 @@ export function useSpaceWindowForm(
     gap,
     keyError,
     keyReasons,
+    needsReview,
     notice,
     origin,
     phase,

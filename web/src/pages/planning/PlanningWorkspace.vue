@@ -335,16 +335,17 @@ const listKind = computed(
  */
 const barExclusion = computed(() => census.exclusion.value)
 
-/** Filter matches the board cannot put in a workflow column or name in a lane. */
-const boardContainers = computed(() => {
-  if (stageView.value !== 'kanban' || !filtered.value) return []
+/** Matches outside local columns: foreign states and containers not named by a lane. */
+const boardMatches = computed(() => {
+  if (stageView.value !== 'kanban') return []
   const grouping = boardGrouping.value
+  const states = new Set(props.model.workflow?.states.map((state) => state.state_id))
   const tiles = matchedItems.value.filter(standsAsTile)
   const lanes =
     grouping === 'none'
       ? []
       : boardLanes({
-          filtered: true,
+          filtered: filtered.value,
           grouping,
           projects: props.model.planning_space?.projects,
           scope: scopeItems.value,
@@ -352,7 +353,11 @@ const boardContainers = computed(() => {
           visible: tiles,
         })
   const heads = new Set(lanes.map((lane) => lane.goal?.work_item_id))
-  return matchedItems.value.filter((item) => !standsAsTile(item) && !heads.has(item.work_item_id))
+  return matchedItems.value.filter(
+    (item) =>
+      (item.other_space && (!item.state || !states.has(item.state.state_id))) ||
+      (filtered.value && !standsAsTile(item) && !heads.has(item.work_item_id)),
+  )
 })
 
 /**
@@ -380,12 +385,15 @@ const triageQueue = computed(() =>
     : null,
 )
 const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
+/** Reset removes its button, so return focus to the filter that remains. */
+function resetAndFocusFilter() {
+  resetFilter()
+  bar.value?.focusField()
+}
 const board = useTemplateRef<InstanceType<typeof WorkItemBoard>>('board')
-const boardVisible = computed(() => matchedItems.value.length > boardContainers.value.length)
+const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
 const boardColumns = computed(() =>
-  stageView.value === 'kanban' && matchedItems.value.length
-    ? board.value?.columnChoices
-    : undefined,
+  stageView.value === 'kanban' && boardVisible.value ? board.value?.columnChoices : undefined,
 )
 const showBoardColumn = (state: string) => board.value?.showColumn(state)
 const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
@@ -489,7 +497,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
     />
     <div
       class="workspace-stage"
-      :class="{ 'with-board-matches': boardContainers.length }"
+      :class="{ 'with-board-matches': boardMatches.length }"
       :data-view="stageView"
     >
       <PlatformStatePanel
@@ -502,7 +510,9 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           :description="hiddenDescription"
         >
           <template #action
-            ><VButton @click="resetFilter">{{ t('workItem.filter.resetAll') }}</VButton></template
+            ><VButton @click="resetAndFocusFilter">{{
+              t('workItem.filter.resetAll')
+            }}</VButton></template
           >
         </DataEmptyState>
         <DataEmptyState
@@ -531,21 +541,28 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           </template>
         </DataEmptyState>
         <ul
-          v-if="boardContainers.length"
+          v-if="boardMatches.length"
           class="board-matches"
         >
           <li
-            v-for="item in boardContainers"
+            v-for="item in boardMatches"
             :key="item.work_item_id"
           >
             <VButton
               class="board-match"
               size="compact"
               variant="ghost"
+              :data-reference="item.reference"
               @click="emit('open', item.reference)"
             >
               <strong>{{ item.reference }}</strong>
               <span v-work-item-title="item.title" />
+              <span v-if="item.other_space">{{
+                t('workItem.countsExclude.fromSpace', {
+                  space: item.other_space.name,
+                  state: standingName(item),
+                })
+              }}</span>
             </VButton>
           </li>
         </ul>
@@ -553,6 +570,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           v-if="stageView === 'kanban' && model.workflow"
           ref="board"
           :visible="boardVisible"
+          :selected-id="selectedId"
           :confirmed-moves="confirmedBoardMoves"
           :workflow="model.workflow"
           :items="visibleItems"
@@ -578,6 +596,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           ref="listView"
           :key="listKind"
           :items="visibleItems"
+          :selected-id="selectedId"
           :links="model.links"
           :filter="filter"
           :tree="listTree"

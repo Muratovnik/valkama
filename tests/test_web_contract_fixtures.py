@@ -1146,7 +1146,8 @@ class _Scenario:
             ).fetchone()[0]
             # The filtered read keeps it, so its goal and stage add up its work alone.
             conn.execute(
-                "UPDATE work_items SET labels = '[\"ui\"]' WHERE work_item_id = ?", (under_stage,)
+                'UPDATE work_items SET labels = \'["ui", "nested"]\' WHERE work_item_id = ?',
+                (under_stage,),
             )
             run = conn.execute(
                 "INSERT INTO usage_runs(session_id, agent_id, client, path, first_at, last_at,"

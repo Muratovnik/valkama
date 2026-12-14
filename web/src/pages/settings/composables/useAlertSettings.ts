@@ -6,15 +6,13 @@ import { useStoredRecord } from '@/pages/settings/composables/useStoredRecord.ts
 import {
   alertRefusalDetail,
   fetchAlertSettings,
+  isAlertEvent,
   saveAlertSettings,
 } from '@/shared/api/alertsApi.ts'
-import type { AlertSettings } from '@/shared/api/alertsApi.ts'
+import type { AlertChange, AlertSettings } from '@/shared/api/alertsApi.ts'
 import { uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
-
-/** The row a write came from, so that its failure stands beside what was changed. */
-export type AlertSettingsRow = 'enabled' | 'events' | 'content' | 'locale'
 
 const PANEL_PAYLOAD = true as const
 
@@ -32,9 +30,16 @@ export function useAlertFailureText() {
 /** The stored alert settings, written through the page's one write queue. */
 export function useAlertSettings(locale: () => string) {
   const { t } = useI18n()
-  const stored = useStoredRecord<AlertSettings, AlertSettingsRow>({
+  const stored = useStoredRecord<AlertSettings, AlertChange['key'], AlertChange>({
     read: fetchAlertSettings,
     write: saveAlertSettings,
+    slotOf: (key) => key,
+    apply: (record, { key, value }) =>
+      isAlertEvent(key)
+        ? { ...record, events: { ...record.events, [key]: value } }
+        : { ...record, [key]: value },
+    isApplied: (record, { key, value }) =>
+      (isAlertEvent(key) ? record.events[key] : record[key]) === value,
     failureText: useAlertFailureText(),
   })
   const settings = stored.record
@@ -46,31 +51,34 @@ export function useAlertSettings(locale: () => string) {
     return stored.loadFailed.value ? uiError('alerts.loadFailed') : uiLoading()
   })
 
-  /** Change one row of the record; a language always comes along from the interface. */
-  function update(row: AlertSettingsRow, change: Partial<AlertSettings>) {
-    if (settings.value === null) return
-    stored.put(row, { ...settings.value, ...change, locale: language() })
+  function update(change: AlertChange) {
+    stored.put(change.key, change)
   }
 
-  function failureOf(row: AlertSettingsRow): string {
+  function failureOf(row: AlertChange['key']): string {
     const reason = stored.failureOf(row)
-    return reason ? t('alerts.saveFailed', { reason }) : ''
+    if (!reason) return ''
+    return t(stored.loadFailed.value ? 'alerts.unconfirmed' : 'alerts.saveFailed', { reason })
+  }
+
+  function saveLanguage() {
+    update({ key: 'locale', value: language() })
   }
 
   // Toasts are written in the interface's language, so changing it here changes theirs.
   watch(locale, () => {
     if (settings.value === null) localeChangedWhileLoading = true
-    else update('locale', {})
+    else saveLanguage()
   })
 
   async function load() {
     await stored.load()
     if (settings.value === null || !localeChangedWhileLoading) return
     localeChangedWhileLoading = false
-    if (settings.value.locale !== language()) update('locale', {})
+    if (settings.value.locale !== language()) saveLanguage()
   }
 
   onMounted(load)
 
-  return { settings, panelState, load, update, failureOf }
+  return { settings, panelState, load, update, failureOf, saveLanguage }
 }
