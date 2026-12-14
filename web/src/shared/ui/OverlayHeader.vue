@@ -72,37 +72,39 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
     >
       <slot name="start" />
     </div>
-    <div class="overlay-header-title">
-      <component
-        :is="heading"
-        ref="name"
-        v-tooltip.clipped="cutTitle"
-        class="overlay-header-name"
-        :class="{ 'one-line': singleLine }"
-        :tabindex="nameFocus"
-        :data-pane-title="nameMark"
+    <div class="overlay-header-main">
+      <div class="overlay-header-title">
+        <component
+          :is="heading"
+          ref="name"
+          v-tooltip.clipped="cutTitle"
+          class="overlay-header-name"
+          :class="{ 'one-line': singleLine }"
+          :tabindex="nameFocus"
+          :data-pane-title="nameMark"
+        >
+          {{ title }}
+        </component>
+        <p
+          v-if="subtitle"
+          class="overlay-header-subtitle"
+        >
+          {{ subtitle }}
+        </p>
+        <span
+          v-if="contextRuns"
+          v-text-runs="contextRuns"
+          v-tooltip.clipped="contextText"
+          class="overlay-header-context one-line"
+        />
+        <slot name="meta" />
+      </div>
+      <div
+        v-if="$slots.actions"
+        class="overlay-header-actions"
       >
-        {{ title }}
-      </component>
-      <p
-        v-if="subtitle"
-        class="overlay-header-subtitle"
-      >
-        {{ subtitle }}
-      </p>
-      <span
-        v-if="contextRuns"
-        v-text-runs="contextRuns"
-        v-tooltip.clipped="contextText"
-        class="overlay-header-context one-line"
-      />
-      <slot name="meta" />
-    </div>
-    <div
-      v-if="$slots.actions"
-      class="overlay-header-actions reach-compact-row"
-    >
-      <slot name="actions" />
+        <slot name="actions" />
+      </div>
     </div>
     <VButton
       v-if="closeLabel"
@@ -140,6 +142,10 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
 .overlay-header-start,
 .overlay-header-actions,
 .overlay-header-close {
+  /* The row owns the visible button size. In content the same copy or menu
+     action may fit a text line, but here it stands beside the way out. */
+  --size-button-target: var(--size-control-target);
+
   margin-block: calc(-1 * var(--overlay-header-reach));
 }
 
@@ -148,6 +154,10 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
   flex: 0 0 auto;
   align-items: center;
   min-height: var(--size-control-target);
+}
+
+.overlay-header-main {
+  display: contents;
 }
 
 .overlay-header-title {
@@ -197,6 +207,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
 .overlay-header-actions {
   display: flex;
   flex: 0 0 auto;
+  gap: var(--space-1);
   align-items: center;
   min-height: var(--size-control-target);
 
@@ -212,7 +223,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
    where the document's own head and text step in too; beside four icons a pane of 480 px
    cut the title to its first two words and the path to its last letters. */
 @container (width <= 560px) {
-  /* A reader with only the open and details icons can keep them beside its title. */
+  /* A document or a group of labelled actions has the whole row. */
   .overlay-header.has-actions:not(:has(.overlay-header-actions [data-header-inline])) {
     flex-wrap: wrap;
     row-gap: var(--space-3);
@@ -231,14 +242,29 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
       margin-block: 0;
     }
   }
-}
 
-/* Reader actions and the way out have the same visible surface and target. */
-.overlay-header-close {
-  flex: 0 0 auto;
-  width: var(--size-control-target);
-  height: var(--size-control-target);
+  /* The title, session and commands can all change while a reader is open.
+     Use their natural widths to wrap the group before either line is cut. */
+  .overlay-header.has-actions:has([data-header-inline]) {
+    column-gap: var(--space-2);
+
+    .overlay-header-main {
+      display: flex;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      gap: var(--space-6) var(--space-1);
+      align-items: flex-start;
+      min-width: 0;
+    }
+
+    .overlay-header-actions {
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
+
+    .overlay-header-close {
+      margin-inline-end: calc(-1 * var(--space-2));
+    }
+  }
 }
 </style>
-
-<style scoped src="./reach.css"></style>

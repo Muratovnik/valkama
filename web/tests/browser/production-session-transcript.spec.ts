@@ -2,6 +2,11 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { shot } from './boardPage.ts'
+import {
+  conversations,
+  expectExpandedMeasurement,
+  openFirstConversation,
+} from './conversationReading.ts'
 import { settledBox } from './editorPage.ts'
 import { openCard, openedLinks } from './openSessionPage.ts'
 import { workItemRef } from './planningFixtures.ts'
@@ -24,58 +29,12 @@ async function expectReadable(entry: Locator) {
   expect(clear).toBe(true)
 }
 
-const conversations = [
-  {
-    locale: 'en' as const,
-    read: /Read transcript for/,
-    panel: 'Session transcript',
-    destination: 'Open in VS Code',
-    feed: 'Conversation',
-    output: 'Tool output',
-    child: 'Read subagent transcript',
-    children: 'Subagents (2)',
-    ended: 'Ended',
-    parent: 'Back to parent conversation',
-    agents: 'Agents 3',
-    navigate: 'Jump within conversation',
-    loaded: 'In loaded entries',
-    user: 'Last user message',
-    error: 'Last tool error',
-    assistant: 'Last assistant message',
-    back: 'Back to reading position',
-  },
-  {
-    locale: 'ru' as const,
-    read: /Читать переписку ·/,
-    panel: 'Переписка сессии',
-    destination: 'Открыть в VS Code',
-    feed: 'Разговор',
-    output: 'Вывод инструмента',
-    child: 'Читать переписку субагента',
-    children: 'Субагенты (2)',
-    ended: 'Завершён',
-    parent: 'К разговору родительской сессии',
-    agents: /Агент.*3/u,
-    navigate: 'Перейти в переписке',
-    loaded: 'Среди загруженных записей',
-    user: 'Последнее сообщение пользователя',
-    error: 'Последняя ошибка инструмента',
-    assistant: 'Последний ответ ассистента',
-    back: 'Вернуться к месту чтения',
-  },
-]
-
 test('a short conversation keeps the active turn by the last entry and reports gaps separately', async ({
   page,
 }) => {
   await openCard(page, { locale: 'en', width: 1280 })
   await shortConversation(page)
-  await page.getByRole('tab', { name: 'Agents 3' }).click()
-  await page
-    .getByRole('button', { name: /Read transcript for/ })
-    .first()
-    .click()
-  const panel = page.getByRole('dialog', { name: 'Session transcript' })
+  const panel = await openFirstConversation(page)
   const last = panel.getByRole('listitem').filter({ hasText: 'Checking the report' })
   const active = panel.getByRole('status').filter({ hasText: 'Session active' })
   const gap = panel.getByRole('note').filter({ hasText: 'Skipped records: 1' })
@@ -142,15 +101,31 @@ for (const setup of conversations.flatMap((labels) =>
 for (const setup of conversations) {
   const width = setup.locale === 'ru' ? 390 : 1280
 
-  test(`jump to a loaded message or failed tool and back across a prepend at ${width}`, async ({
-    page,
-  }, info) => {
+  const openTranscript = async (page: Page) => {
     await openCard(page, { ...setup, width })
     await page.setViewportSize({ width, height: width === 390 ? 844 : 720 })
     const calls = await transcriptFixture(page, true)
-    await page.getByRole('tab', { name: setup.agents }).click()
-    await page.locator('.drawer .agents').getByRole('button', { name: setup.read }).first().click()
-    const panel = page.getByRole('dialog', { name: setup.panel })
+    return { calls, panel: await openFirstConversation(page, setup) }
+  }
+
+  test(`keeps the assistant's table and exact command readable after expansion at ${width}`, async ({
+    page,
+  }, info) => {
+    const { panel } = await openTranscript(page)
+    const answer = panel.getByRole('listitem').filter({ hasText: 'Long example.' })
+    await expect(answer.getByText(setup.speaker, { exact: true })).toBeVisible()
+    const more = answer.getByRole('button', { name: setup.expand, exact: true })
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await more.click()
+    await expectExpandedMeasurement(answer, panel, info, `reading-assistant-${width}.png`)
+    await answer.getByRole('button', { name: setup.collapse, exact: true }).click()
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test(`jump to a loaded message or failed tool and back across a prepend at ${width}`, async ({
+    page,
+  }, info) => {
+    const { calls, panel } = await openTranscript(page)
     const trigger = panel.getByRole('button', { name: setup.navigate })
     const item = (name: string) => page.getByRole('menuitem', { name, exact: true })
     const row = (text: string) => panel.getByRole('listitem').filter({ hasText: text })
@@ -178,7 +153,12 @@ for (const setup of conversations) {
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     await trigger.click()
     await item(setup.assistant).click()
-    await expect(row('Fictional message 26')).toBeFocused()
+    const answer = row('Fictional message 26')
+    await expect(answer).toBeFocused()
+    await expectReadable(answer.getByText(setup.speaker, { exact: true }))
+    const timestamp = answer.getByRole('time')
+    await expect(timestamp).toHaveAttribute('datetime', '2026-07-14T08:30:01Z')
+    await expectReadable(timestamp)
     await tail.click()
     await expect(panel.getByText('Fictional child response')).toBeVisible()
     await trigger.click()
@@ -228,8 +208,10 @@ for (const setup of conversations.flatMap((labels) =>
     const open = panel.getByRole('button', { name: setup.destination, exact: true })
     await expect(open).toHaveText('')
     const close = panel.locator('.overlay-header-close')
+    const copy = panel.locator('.overlay-header .session-copy')
     const surfaces = []
-    for (const button of [open, close]) {
+    for (const button of [open, close, copy, navigate]) {
+      await expectReadable(button)
       await button.hover()
       surfaces.push(
         await button.evaluate((element) => {
@@ -239,7 +221,8 @@ for (const setup of conversations.flatMap((labels) =>
         }),
       )
     }
-    expect(surfaces[0]).toEqual(surfaces[1])
+    expect(surfaces[0]).toMatchObject({ width: 44, height: 44 })
+    for (const surface of surfaces.slice(1)) expect(surface).toEqual(surfaces[0])
     await page.mouse.move(1, 1)
     const heading = panel.getByRole('heading', { name: setup.panel })
     const centers = await Promise.all(
@@ -357,13 +340,7 @@ for (const setup of conversations) {
       await openCard(page, { ...setup, width })
       await page.setViewportSize({ width, height: 911 })
       const calls = await transcriptFixture(page, false, 87)
-      await page.getByRole('tab', { name: setup.agents }).click()
-      await page
-        .locator('.drawer .agents')
-        .getByRole('button', { name: setup.read })
-        .first()
-        .click()
-      const panel = page.getByRole('dialog', { name: setup.panel })
+      const panel = await openFirstConversation(page, setup)
       const feed = panel.getByRole('region', { name: setup.feed, exact: true })
       const children = panel.locator('.transcript-children')
       const toggle = children.getByRole('button', { name: /\(87\)/u })

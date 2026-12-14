@@ -30,6 +30,7 @@ export const workItemAgentMessages = {
     },
     agents: {
       tab: 'Agents {count}',
+      type: 'Type: {type}',
       holdsStep: 'Holds condition:',
       started: 'Started',
       ended: 'ended',
@@ -74,6 +75,7 @@ export const workItemAgentMessages = {
     },
     agents: {
       tab: 'Агенты {count}',
+      type: 'Тип: {type}',
       holdsStep: 'Держит условие:',
       started: 'Запущен',
       ended: 'завершён',

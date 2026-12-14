@@ -386,16 +386,28 @@ describe('the accounts in Settings', () => {
     expect(names.stored).toEqual({ [A]: 'Desk' })
     expect(names.writes).toEqual([])
     expect(statusOf(failed).exists()).toBe(false)
-    failed.unmount()
+  })
 
+  it('recovers the account known only to quota when the quota read is retried', async () => {
+    let quotaFailed = true
     serve(
       (query) => serveUsage(STRETCHES, query),
-      {},
-      () => ({ status: 503 }),
+      { [C]: 'Quota only' },
+      () => (quotaFailed ? { status: 503 } : quota()),
     )
     const unread = await mountAccounts()
     expect(statusOf(unread).text()).toContain('Accounts seen in quota could not be read (HTTP 503')
     expect(rowsOf(unread)).toEqual([])
+    expect(reads.quotaAsked).toHaveLength(1)
+
+    quotaFailed = false
+    await retryOf(unread).trigger('click')
+    await flushPromises()
+    expect(reads.quotaAsked).toHaveLength(2)
+    expect(rowsOf(unread)).toHaveLength(6)
+    expect(valueOf(accountField(unread, C))).toBe('Quota only')
+    expect(statusOf(unread).exists()).toBe(false)
+    expect(names.writes).toEqual([])
   })
 
   it('lists no field until Valkama’s names are read, and reads them again on request', async () => {

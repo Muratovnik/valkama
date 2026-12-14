@@ -7,6 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { answersTap } from './commentListBackend.ts'
+import { openFirstConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
 import { settledBox } from './editorPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
@@ -83,12 +84,7 @@ async function openReader(page: Page, width: number) {
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  await page.getByRole('tab', { name: 'Agents 3' }).click()
-  await page
-    .getByRole('button', { name: /Read transcript for/ })
-    .first()
-    .click()
-  return page.getByRole('dialog', { name: 'Session transcript' })
+  return openFirstConversation(page)
 }
 
 const edge = async (target: Locator, side: 'left' | 'right' | 'width' | 'top') =>
@@ -106,12 +102,37 @@ test('a narrow reader keeps each header and linked tab target separate', async (
     expect.soft(await answersTap(tool), (await tool.getAttribute('aria-label')) ?? '').toBe(true)
   await panel.getByRole('button', { name: 'Back to conversation' }).click()
   await expect(link).toBeFocused()
-  const actions = panel.locator('.overlay-header-actions button.reach:visible')
+  const actions = panel.locator('.overlay-header-actions button:visible')
   await expect(actions.nth(1)).toBeVisible()
   for (const action of await actions.all())
     expect
       .soft(await answersTap(action), (await action.getAttribute('aria-label')) ?? '')
       .toBe(true)
+})
+
+test('a reader keeps its title and session visible when the command row wraps', async ({
+  page,
+}) => {
+  const panel = await openReader(page, 320)
+  const head = panel.locator('.overlay-header')
+  const copy = head.locator('.session-copy')
+  await expect(copy).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const context = head.locator('.overlay-header-context')
+  const title = head.locator('.overlay-header-name')
+  const close = head.locator('.overlay-header-close')
+  const box = await settledBox(context)
+  expect(await edge(copy, 'top')).toBeGreaterThan(box.y + box.height)
+  for (const width of [320, 370, 380, 389, 390, 720, 1280]) {
+    await page.setViewportSize({ width, height: 840 })
+    for (const line of [title, context, head])
+      expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    expect(await edge(close, 'top')).toBeLessThan(await edge(title, 'top'))
+    for (const action of await head.locator('button:visible').all()) {
+      expect(await answersTap(action)).toBe(true)
+      expect(await edge(action, 'width')).toBe(await edge(close, 'width'))
+    }
+  }
 })
 
 test('a pinned document stays open while a commit is inspected, dragged and resized', async ({

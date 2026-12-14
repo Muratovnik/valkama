@@ -73,6 +73,8 @@ const props = withDefaults(
     hideCopy?: boolean
     /** The holder it opens, as the surface prints holders. */
     name?: string
+    /** A list may need more than the usual start to distinguish its sessions. */
+    sessionLabel?: string
     size?: 'compact' | 'default' | 'inline'
     transcript?: boolean
     variant?: 'ghost' | 'primary' | 'text'
@@ -144,7 +146,7 @@ const client = computed(() => family.value ?? (plan.value?.client || undefined))
 const shortId = computed(() => {
   if (!props.transcript || !reader.available(props.session, client.value)) return ''
   if (props.name === props.session) return props.session
-  return props.actor ? sessionStart(props.session) : ''
+  return props.actor ? (props.sessionLabel ?? sessionStart(props.session)) : ''
 })
 const actor = computed(() => (shortId.value ? props.actor || t('session.open') : undefined))
 const ownTurn = computed(() => {
@@ -170,10 +172,14 @@ const caption = computed(() => {
   if (props.destination && !props.action) return t('session.open')
   return actor.value ?? props.name ?? props.action
 })
+// The client and id have separate visible controls. Both actions name the same owner.
+const ownerLabel = computed(() =>
+  props.actor && shortId.value ? `${props.actor}, ${shortId.value}` : props.name,
+)
 const spoken = computed(() =>
   props.destination
     ? caption.value
-    : openName(t, view.value, { action: props.action, name: props.name }),
+    : openName(t, view.value, { action: props.action, name: ownerLabel.value }),
 )
 /** Nothing to press, so nothing to name it by: why, and who it is. */
 const standing = computed(() =>
@@ -362,7 +368,7 @@ watch(
       :session="session"
       :client="client"
       :agent="executor?.agent"
-      :label="name"
+      :label="ownerLabel"
       :short-id="shortId"
     />
     <SessionActivity
@@ -399,16 +405,11 @@ watch(
 }
 
 .open-action {
-  &[data-header-inline] {
-    width: var(--size-control-target);
-    height: var(--size-control-target);
-  }
-
   &:not(.icon-only) {
     justify-content: flex-start;
+    min-width: 0;
   }
 
-  min-width: 0;
   max-width: 100%;
   text-align: start;
 }

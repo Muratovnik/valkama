@@ -34,17 +34,34 @@ function sourceFiles(): string[] {
     .filter((name) => name.endsWith('.ts') || name.endsWith('.vue'))
 }
 
-function resolves(catalog: unknown, key: string): boolean {
+function catalogValue(catalog: unknown, key: string): unknown {
   let node: unknown = catalog
   for (const part of key.split('.')) {
-    if (!node || typeof node !== 'object' || Array.isArray(node)) return false
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return undefined
     node = (node as Record<string, unknown>)[part]
   }
-  return typeof node === 'string'
+  return node
+}
+
+function resolves(catalog: unknown, key: string): boolean {
+  return typeof catalogValue(catalog, key) === 'string'
 }
 
 test('English and Russian catalogs have exactly the same keys', () => {
   assert.deepEqual(catalogKeys(messages.en), catalogKeys(messages.ru))
+})
+
+test('a trailing count after a dash stays with the word it measures', () => {
+  const loose: string[] = []
+  for (const [locale, catalog] of Object.entries(messages)) {
+    for (const key of catalogKeys(catalog)) {
+      const caption = catalogValue(catalog, key)
+      if (typeof caption !== 'string') continue
+      const parts = /(\s—\s)\{(?:count|n)\}\.?$/u.exec(caption)
+      if (parts && parts[1] !== '\u{A0}—\u{A0}') loose.push(`${locale}.${key}`)
+    }
+  }
+  assert.deepEqual(loose, [])
 })
 
 /**

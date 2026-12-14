@@ -19,8 +19,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from ..planning import usage as item_usage
+from .context_parts import KINDS, priced
 
-KINDS = len(item_usage.TOKEN_KINDS)
 #: The figures of a stretch's window, in this order: the token kinds of `TOKEN_KINDS`, then
 #: millionths of a dollar, then requests.
 MICROS = KINDS
@@ -73,13 +73,13 @@ class Window:
         if cost is not None:
             self.micro_usd = (self.micro_usd or 0) + cost
         else:
-            self.unpriced += sum(int(figures[index] or 0) for index in PRICED)
+            self.unpriced += priced(figures)
         self.requests += int(figures[REQUESTS] or 0)
 
     def priced(self) -> int:
         """Its tokens of the priced kinds: `reasoning` is part of `output`."""
 
-        return sum(int(self.tokens[index] or 0) for index in PRICED)
+        return priced(self.tokens)
 
     def measures(self) -> dict:
         return {
@@ -92,14 +92,6 @@ class Window:
             ),
             "unpriced_tokens": self.unpriced,
         }
-
-
-#: Where each priced kind stands among a window's figures.
-PRICED = tuple(
-    index
-    for index, (_, column) in enumerate(item_usage.TOKEN_KINDS)
-    if column in item_usage.PRICED_COLUMNS
-)
 
 
 def ranked(windows: dict[str | None, Window]) -> list[tuple[str | None, Window]]:

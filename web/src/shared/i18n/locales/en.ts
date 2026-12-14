@@ -437,7 +437,7 @@ export const en = {
         fix: 'Read the .rejected files in the spool folder; they are never retried. Delete each one once it is understood.',
       },
       'hook-delivery': {
-        title: 'Spool delivery — {count}',
+        title: 'Spool delivery\u{A0}—\u{A0}{count}',
         detail: '{count} hook events reached the store through the spool in the last {days} days.',
       },
       'planning-write-identity': {
@@ -499,7 +499,7 @@ export const en = {
         detail: 'No stale runs are open.',
       },
       'attempts-open': {
-        title: 'Runs without a runner — {count}',
+        title: 'Runs without a runner\u{A0}—\u{A0}{count}',
         detail: '{count} runs have no recorded end.',
         fix: 'Start the server once. It closes runs whose processes can no longer be polled.',
       },

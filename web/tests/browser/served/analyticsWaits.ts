@@ -11,6 +11,69 @@ const TOTALS = { model: 64.1, tool: 160.25 }
 const REPORT = { interface_version: 'valkama-analytics-api' }
 const RANGE = { from: '2026-11-11T00:00:00.000Z', to: '2026-11-12T00:00:00.000Z' }
 
+// Different runs can supply the same call key, even within a session.
+const track = (agent: string, tool: string) => ({
+  id: agent,
+  session_id: SESSION,
+  client: 'codex',
+  agent_id: agent,
+  parent_id: null,
+  segments: [
+    {
+      start: MOMENT,
+      end: MOMENT + 7000,
+      seconds: 7,
+      state: 'tool',
+      work_item_id: null,
+      provisional: false,
+      outside_claim: false,
+    },
+  ],
+  calls: [
+    {
+      id: 'call-2',
+      call_id: 'call-2',
+      kind: 'call',
+      start: MOMENT,
+      end: MOMENT + 15_000,
+      tool,
+      command_class: null,
+      program: null,
+      matcher: null,
+      held: 7,
+      held_background: 3,
+      ran: 15,
+      hook_before_ms: 0,
+      hook_after_ms: 0,
+      work_item_id: null,
+    },
+  ],
+  calls_outside_resolution: agent === ACTOR ? 1 : 0,
+  seconds_by_state: { tool: 7 },
+})
+
+const backgroundOnly = {
+  count: 1,
+  group: 'download',
+  held: 0,
+  held_background: 4,
+  holding_measured: 1,
+  longest: [
+    {
+      agent_id: ACTOR,
+      at: AT,
+      call_id: 'download-1',
+      held: 0,
+      ran: 6,
+      session_id: SESSION,
+      work_item_id: null,
+    },
+  ],
+  median: 0,
+  p90: 0,
+  ran: 6,
+}
+
 const ranking = (by: string | null) => [
   {
     count: 3,
@@ -33,6 +96,7 @@ const ranking = (by: string | null) => [
     p90: 7,
     ran: 124.123456,
   },
+  ...(by === 'tool' ? [backgroundOnly] : []),
 ]
 
 export async function serveWaits(page: Page) {
@@ -79,60 +143,18 @@ export async function serveWaits(page: Page) {
           scope: 'session',
           from,
           to,
-          tracks: holdsMoment
-            ? [
-                {
-                  id: SESSION,
-                  session_id: SESSION,
-                  client: 'codex',
-                  agent_id: ACTOR,
-                  parent_id: null,
-                  segments: [
-                    {
-                      start: MOMENT,
-                      end: MOMENT + 7000,
-                      seconds: 7,
-                      state: 'tool',
-                      work_item_id: null,
-                      provisional: false,
-                      outside_claim: false,
-                    },
-                  ],
-                  calls: [
-                    {
-                      id: 'call-2',
-                      call_id: 'call-2',
-                      kind: 'call',
-                      start: MOMENT,
-                      end: MOMENT + 15_000,
-                      tool: 'read',
-                      command_class: null,
-                      program: null,
-                      matcher: null,
-                      held: 7,
-                      held_background: 3,
-                      ran: 15,
-                      hook_before_ms: 0,
-                      hook_after_ms: 0,
-                      work_item_id: null,
-                    },
-                  ],
-                  calls_outside_resolution: 1,
-                  seconds_by_state: { tool: 7 },
-                },
-              ]
-            : [],
+          tracks: holdsMoment ? [track('worker-1', 'lookup'), track(ACTOR, 'read')] : [],
           coverage: holdsMoment
-            ? { current: 1, total: 2, unavailable: { waiting: 1 } }
-            : { current: 0, total: 2, unavailable: { waiting: 2 } },
+            ? { current: 2, total: 3, unavailable: { waiting: 1 } }
+            : { current: 0, total: 3, unavailable: { waiting: 3 } },
           item_strips: [],
           items: {},
           client_limits: holdsMoment
             ? { codex: ['hook_durations', 'permission_waits', 'background_work'] }
             : {},
-          seconds_by_state: holdsMoment ? { tool: 7 } : {},
-          agent_seconds: holdsMoment ? 9 : 0,
-          timeline_agent_seconds: holdsMoment ? 7 : 0,
+          seconds_by_state: holdsMoment ? { tool: 14 } : {},
+          agent_seconds: holdsMoment ? 16 : 0,
+          timeline_agent_seconds: holdsMoment ? 14 : 0,
           unread_agent_seconds: holdsMoment ? 2 : 0,
           more_tracks: { count: 0, seconds_by_state: {} },
           idle_folds: [],
@@ -144,6 +166,8 @@ export async function serveWaits(page: Page) {
 }
 
 export async function serveGoalTimeline(page: Page) {
+  let unavailable = false
+  const reads: string[] = []
   const goal = '00000000-0000-4000-8000-000000000401'
   const categories = ['container', 'ready', 'completed', 'cancelled']
   await page.route('**/api/analytics/timeline?*', (route) => {
@@ -164,6 +188,14 @@ export async function serveGoalTimeline(page: Page) {
           },
         },
       })
+    reads.push(query.toString())
+    if (unavailable) {
+      unavailable = false
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: 'unavailable', message: 'Retry later' } },
+      })
+    }
     return route.fulfill({
       json: {
         ...REPORT,
@@ -201,6 +233,12 @@ export async function serveGoalTimeline(page: Page) {
       },
     })
   })
+  return {
+    reads,
+    failNext: () => {
+      unavailable = true
+    },
+  }
 }
 
 export async function serveProjectWaits(page: Page) {

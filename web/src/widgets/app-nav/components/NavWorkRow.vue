@@ -118,7 +118,8 @@ const status = computed(() =>
 const turnComplete = computed(() => status.value === 'turnComplete')
 const sign = computed(() => (status.value === 'turnComplete' ? 'waiting' : status.value))
 
-const title = computed(() => rowTitle(t, props.entry))
+const title = computed(() => rowTitle(t, props.entry, ' · '))
+const spokenTitle = computed(() => rowTitle(t, props.entry))
 const goal = computed(() =>
   props.entry.kind === 'item' && props.lines === 1 ? props.entry.goal : null,
 )
@@ -127,11 +128,7 @@ const detail = computed(() => {
   if (props.lines !== 2) return ''
   return stale.value ? t('liveWork.stale') : secondLine(t, props.entry, now.value, turns.value)
 })
-const sentence = computed(() =>
-  stale.value
-    ? [row.value?.reference, title.value, t('liveWork.stale')].filter(Boolean).join(' · ')
-    : rowSentence(words, props.entry, now.value),
-)
+const sentence = computed(() => rowSentence(words, props.entry, now.value, stale.value))
 const hidden = computed(() =>
   stale.value ? t('liveWork.stale') : rowHidden(words, props.entry, now.value, props.lines),
 )
@@ -269,7 +266,7 @@ function press(event: MouseEvent) {
       :session="opens.session"
       :client="opens.family"
       :agent="opens.agent"
-      :label="title"
+      :label="spokenTitle"
     />
     <NavWorkOpen
       v-if="row && opens"

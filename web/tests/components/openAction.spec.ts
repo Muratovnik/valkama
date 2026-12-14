@@ -357,6 +357,9 @@ describe('what stands before any press', () => {
     expect(button.attributes('aria-description')).toContain('Responsible')
     // The hover says what a press does; the holder's name is on the button.
     expect(hintOf(button)).toBe('Open in Claude Desktop')
+    await wrapper.setProps({ sessionLabel: '6f1c2a8e…0001' })
+    expect(button.get('.open-action-name').text()).toBe('claude · 6f1c2a8e…0001')
+    expect(wrapper.get('.session-copy').attributes('aria-description')).toBe(SESSION)
   })
 })
 
