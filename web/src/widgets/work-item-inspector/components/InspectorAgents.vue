@@ -124,6 +124,10 @@ function groupAmbiguity(agents: readonly WorkItemAgent[]): string {
 const spent = computed(() => inspector?.rows.value ?? null)
 const estimated = computed(() => Boolean(spent.value && isEstimated(spent.value)))
 const timeLabel = (elapsed?: string) => (elapsed ? t('workItem.usage.measuredTime') : undefined)
+function elapsedLabel({ ended, elapsed }: ReturnType<typeof agentFacts>) {
+  const key = ended ? 'workItem.agents.fromStart' : 'workItem.agents.toLastActivity'
+  return t(key, { time: elapsed })
+}
 
 const sessionLabel = useSessionLabel()
 const groups = computed(() =>
@@ -298,8 +302,14 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
               :agent="agent.agent_id"
               :client="agent.executor?.family"
             />
-            <p class="agent-times inline-facts">
-              <span class="agent-fact">
+            <p
+              v-if="facts.started || facts.ended || facts.activity"
+              class="agent-times inline-facts"
+            >
+              <span
+                v-if="facts.started"
+                class="agent-fact"
+              >
                 {{ t('workItem.agents.started') }}
                 <time
                   v-tooltip.detail="facts.started.full"
@@ -337,7 +347,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
               <span
                 v-if="facts.elapsed"
                 class="agent-fact"
-                >{{ t('workItem.agents.fromStart', { time: facts.elapsed }) }}</span
+                >{{ elapsedLabel(facts) }}</span
               >
             </p>
             <p class="agent-source inline-facts">
