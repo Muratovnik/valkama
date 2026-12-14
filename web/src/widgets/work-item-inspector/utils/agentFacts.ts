@@ -35,7 +35,7 @@ interface AgentFacts {
   ended: AgentMoment | null
   /** How long ago it started, when nothing since says more. */
   quiet: string
-  started: AgentMoment
+  started: AgentMoment | null
 }
 
 interface AgentGroup {
@@ -84,37 +84,22 @@ function moment(at: string, now: number, words: TimeWords, relativeTo = now): Ag
  * instead of a span of no length that would read as having just begun.
  */
 export function agentFacts(agent: WorkItemAgent, now: number, words: TimeWords): AgentFacts {
-  const start = agent.started_at ?? agent.last_activity_at ?? ''
-  const startAt = Date.parse(start)
-  const lastAt = Date.parse(agent.last_activity_at ?? start)
-  const started = moment(start, now, words)
-  const ended = agent.ended_at ? moment(agent.ended_at, now, words, startAt) : null
-  if (agent.ended_at !== null) {
-    return {
-      started,
-      quiet: '',
-      ended,
-      activity: null,
-      ago: '',
-      elapsed: spanWords(Date.parse(agent.ended_at) - startAt, words),
-    }
-  }
-  if (lastAt <= startAt) {
-    return {
-      started,
-      quiet: agoWords(startAt, now, words),
-      ended: null,
-      activity: null,
-      ago: '',
-      elapsed: '',
-    }
-  }
+  const started = agent.started_at ? moment(agent.started_at, now, words) : null
+  const startAt = started ? Date.parse(started.at) : null
+  const ended = agent.ended_at ? moment(agent.ended_at, now, words, startAt ?? now) : null
+  const last = agent.last_activity_at
+  const activity =
+    !ended && last && (startAt === null || Date.parse(last) > startAt)
+      ? moment(last, now, words, startAt ?? now)
+      : null
+  const until = ended ?? activity
+  const elapsed = startAt !== null && until ? Date.parse(until.at) - startAt : null
   return {
     started,
-    quiet: '',
-    ended: null,
-    activity: moment(agent.last_activity_at ?? start, now, words, startAt),
-    ago: agoWords(lastAt, now, words),
-    elapsed: spanWords(lastAt - startAt, words),
+    quiet: startAt !== null && !until ? agoWords(startAt, now, words) : '',
+    ended,
+    activity,
+    ago: activity ? agoWords(Date.parse(activity.at), now, words) : '',
+    elapsed: elapsed !== null && elapsed >= 0 ? spanWords(elapsed, words) : '',
   }
 }

@@ -298,8 +298,14 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
               :agent="agent.agent_id"
               :client="agent.executor?.family"
             />
-            <p class="agent-times inline-facts">
-              <span class="agent-fact">
+            <p
+              v-if="facts.started || facts.ended || facts.activity"
+              class="agent-times inline-facts"
+            >
+              <span
+                v-if="facts.started"
+                class="agent-fact"
+              >
                 {{ t('workItem.agents.started') }}
                 <time
                   v-tooltip.detail="facts.started.full"
@@ -337,7 +343,11 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
               <span
                 v-if="facts.elapsed"
                 class="agent-fact"
-                >{{ t('workItem.agents.fromStart', { time: facts.elapsed }) }}</span
+                >{{
+                  t(facts.ended ? 'workItem.agents.fromStart' : 'workItem.agents.toLastActivity', {
+                    time: facts.elapsed,
+                  })
+                }}</span
               >
             </p>
             <p class="agent-source inline-facts">

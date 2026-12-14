@@ -93,7 +93,7 @@ describe('a row', () => {
     expect(text).toContain('Check the export')
     expect(text).toContain('Started 11:00')
     expect(text).toContain('last activity 11:29, 31\u{A0}min\u{A0}ago')
-    expect(text).toContain('29\u{A0}min from the start')
+    expect(text).toContain('Start to last activity: 29\u{A0}min including pauses')
     expect(text).toContain('Explore')
     expect(text).toContain('a4d2c8f1')
     expect(text).toContain('wrote to this item')
@@ -116,7 +116,7 @@ describe('a row', () => {
       ]),
     )
     expect(text).toContain('ended 11:40')
-    expect(text).toContain('40\u{A0}min from the start')
+    expect(text).toContain('40\u{A0}min from the start, including pauses')
     expect(text).not.toContain('last activity')
   })
 
@@ -136,12 +136,48 @@ describe('a row', () => {
     ])
   })
 
-  it('an agent silent since its start says so rather than a span of nothing', () => {
-    const text = row(mountAgents([agent({ last_activity_at: '2026-11-02T11:00:00Z' })]))
-    expect(text).toContain('Started 11:00, 1\u{A0}h\u{A0}ago')
-    expect(text).toContain('no sign of it since')
-    expect(text).not.toContain('from the start')
+  it('distinguishes the last signal from a recorded end in Russian', () => {
+    const active = row(mountAgents([agent()], 'ru'))
+    expect(active).toContain('От запуска до последнего сигнала — 29\u{A0}мин с паузами')
+    const ended = row(mountAgents([agent({ ended_at: '2026-11-02T11:40:00Z' })], 'ru'))
+    expect(ended).toContain('завершён 11:40')
+    expect(ended).toContain('С запуска прошло 40\u{A0}мин с учётом пауз')
+    expect(ended).not.toContain('последнего сигнала')
   })
+
+  it('keeps only known moments when the start is missing', () => {
+    const missing = agent({ started_at: null })
+    const last = row(mountAgents([missing]))
+    expect(last).toContain('last activity 11:29, 31\u{A0}min\u{A0}ago')
+    const finished = mountAgents([{ ...missing, ended_at: '2026-11-02T11:40:00Z' }])
+    expect(finished.find('.agent-times').exists()).toBe(true)
+    const end = row(finished)
+    expect(end).toContain('ended 11:40')
+    const unknown = mountAgents([{ ...missing, last_activity_at: null }])
+    expect(unknown.find('.agent-times').exists()).toBe(false)
+    for (const text of [last, end, row(unknown)]) {
+      expect(text).not.toContain('Started')
+      expect(text).not.toContain('including pauses')
+      expect(text).not.toContain('no sign of it since')
+    }
+  })
+
+  it('shows a recorded end before the start without inventing a duration', () => {
+    const text = row(mountAgents([agent({ ended_at: '2026-11-02T10:59:00Z' })]))
+    expect(text).toContain('ended 10:59')
+    expect(text).not.toContain('including pauses')
+  })
+
+  it.each([null, '2026-11-02T11:00:00Z'])(
+    'says there is no signal after the start with %s',
+    (last_activity_at) => {
+      const text = row(mountAgents([agent({ last_activity_at })]))
+      expect(text).toContain('Started 11:00, 1\u{A0}h\u{A0}ago')
+      expect(text).toContain('no sign of it since')
+      expect(text).not.toContain('from the start')
+      expect(text).not.toContain('including pauses')
+    },
+  )
 
   it.each([
     ['en', 'Export', 'Explore', ['Export', 'Type: Explore']],
