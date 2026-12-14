@@ -139,6 +139,64 @@ const splitDialog = (item = task()) =>
 const submit = (wrapper: ReturnType<typeof splitDialog>) => wrapper.get('button[type="submit"]')
 
 describe('splitting a part off', () => {
+  it.each(['completed', 'removed', 'rewritten'])(
+    'requires reviewing the selection after a step was %s in another view',
+    async (change) => {
+      const sent = serve(() => json({}))
+      const item = task()
+      const wrapper = splitDialog(item)
+      await wrapper.get('input').setValue('The selected part')
+      await wrapper.get('[role="checkbox"]').trigger('click')
+      expect(submit(wrapper).attributes('disabled')).toBeUndefined()
+      const changed =
+        change === 'removed'
+          ? item.checklist.filter((entry) => entry.id !== step(2, false).id)
+          : item.checklist.map((entry) =>
+              entry.id === step(2, false).id
+                ? change === 'rewritten'
+                  ? { ...entry, text: 'A completely different condition' }
+                  : { ...entry, done: true }
+                : entry,
+            )
+      await wrapper.setProps({ item: { ...item, revision: item.revision + 1, checklist: changed } })
+      expect(submit(wrapper).attributes('disabled')).toBeDefined()
+      expect(wrapper.text()).toContain('Selected conditions changed')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(sent).toEqual([])
+      await getButton(wrapper, 'Clear selection').trigger('click')
+      expect(wrapper.text()).toContain('Choose a condition')
+      wrapper.unmount()
+    },
+  )
+
+  it('keeps the choice after unrelated changes and accepts a rewritten step only after reselecting', async () => {
+    const sent = serve(() => json({}))
+    const item = task()
+    const wrapper = splitDialog(item)
+    try {
+      await wrapper.get('input').setValue('The selected part')
+      const checkbox = wrapper.get('[role="checkbox"]')
+      await checkbox.trigger('click')
+      await wrapper.setProps({ item: { ...item, title: 'Another title', revision: 2 } })
+      expect(submit(wrapper).attributes('disabled')).toBeUndefined()
+      const checklist = item.checklist.map((entry) =>
+        entry.id === step(2, false).id ? { ...entry, text: 'Revised condition' } : entry,
+      )
+      await wrapper.setProps({ item: { ...item, checklist, revision: 3 } })
+      expect(submit(wrapper).attributes('disabled')).toBeDefined()
+      await checkbox.trigger('click')
+      await checkbox.trigger('click')
+      expect(submit(wrapper).attributes('disabled')).toBeUndefined()
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(sent).toHaveLength(1)
+      expect(sent[0]?.body).toMatchObject({ expected_revision: 3, steps: [step(2, false).id] })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('lists only the open conditions, and creates nothing until it is named and takes one', async () => {
     const sent = serve(() => json({}))
     const wrapper = splitDialog()
@@ -164,6 +222,7 @@ describe('splitting a part off', () => {
         body: {
           author: 'user',
           split_from: 'QA-320',
+          expected_revision: task().revision,
           title: 'Switches: saving',
           steps: [step(3, false).id],
         },

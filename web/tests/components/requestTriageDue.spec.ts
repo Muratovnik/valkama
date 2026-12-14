@@ -22,7 +22,13 @@ import { i18n, messages } from '@/shared/i18n/index.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import group from '../fixtures/server/request-triage-group.json'
-import { answered, requestEntry, requestList, twoQuestions } from '../support/inputRequests.ts'
+import {
+  answered,
+  requestEntry,
+  requestList,
+  twoQuestions,
+  unavailableSource,
+} from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels } from '../support/radioAnswers.ts'
 import { residentView } from '../support/residentView.ts'
@@ -102,6 +108,60 @@ afterEach(async () => {
 })
 
 describe('the triage reminder', () => {
+  it('keeps available findings, qualifies their count and retries the failed source', async () => {
+    const list = requestList([])
+    list.coverage.push(unavailableSource('BROKEN', 'store_not_attached'))
+    const wrapper = hub({ ...list, triage_due: [MAIN] })
+    await flushPromises()
+    const tab = section(wrapper, 'Findings')
+    await tab.trigger('click')
+    const panel = wrapper.get(`[role="tabpanel"][aria-labelledby="${tab.attributes('id')}"]`)
+    expect(tab.text()).toBe('Findings (120+)')
+    expect(panel.text()).toContain('BROKEN: Store not attached')
+    expect(panel.text()).toContain('120 awaiting triage')
+    vi.mocked(fetchInputRequests).mockResolvedValue({
+      ...requestList([]),
+      triage_due: [MAIN, ALPHA],
+    })
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    expect(section(wrapper, 'Findings').text()).toBe('Findings (121)')
+    expect(panel.text()).not.toContain('BROKEN')
+  })
+
+  it('does not mistake a missed source for zero findings', async () => {
+    const list = requestList([])
+    list.coverage.push(unavailableSource('BROKEN', 'store_not_attached'))
+    const wrapper = hub(list)
+    await flushPromises()
+    const tab = section(wrapper, 'Findings')
+    await tab.trigger('click')
+    const panel = wrapper.get(`[role="tabpanel"][aria-labelledby="${tab.attributes('id')}"]`)
+    expect(panel.text()).toContain('No findings are due in the sources checked.')
+    expect(panel.text()).toContain('BROKEN: Store not attached')
+  })
+
+  it('reports a total outage on each section and recovers without leaving the window', async () => {
+    const wrapper = hub({
+      ...requestList([]),
+      coverage: [unavailableSource('BROKEN', 'store_not_attached')],
+    })
+    await flushPromises()
+    expect(wrapper.emitted('count')?.at(-1)).toEqual(['unknown'])
+    expect(wrapper.text()).toContain('Questions could not be refreshed.')
+    expect(wrapper.text()).not.toContain('No questions in the sources checked.')
+    const tab = section(wrapper, 'Findings')
+    await tab.trigger('click')
+    const panel = wrapper.get(`[role="tabpanel"][aria-labelledby="${tab.attributes('id')}"]`)
+    expect(panel.text()).toContain('Could not refresh findings.')
+    expect(panel.text()).not.toContain('No findings')
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([]))
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    expect(panel.text()).toContain('No findings are due for review.')
+    expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 0, incomplete: false }])
+  })
+
   it('stands for each due space with how many wait unmarked and how long the oldest has', async () => {
     const wrapper = hub({ ...requestList(), triage_due: [MAIN, ALPHA] })
     await flushPromises()
@@ -192,6 +252,14 @@ describe('the triage reminder', () => {
     await flushPromises()
     const day = '2099-01-21'
     await wrapper.get('input[type="date"]').setValue(day)
+
+    await control('List').trigger('click')
+    await control('One at a time').trigger('click')
+    await control('Next question').trigger('click')
+    expect(activeId()).toBe(chosenId)
+    expect(finding().element.checked).toBe(false)
+    expect(decision().props()).toMatchObject({ modelValue: 'later' })
+    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(day)
 
     await control('Choice 1').trigger('click')
     expect(wrapper.find(view).exists()).toBe(false)

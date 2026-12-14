@@ -147,6 +147,40 @@ afterEach(() => {
 })
 
 describe('one population above the stage', () => {
+  it.each(['none', 'goal', 'stage', 'project'] as const)(
+    'keeps a foreign native state reachable in the %s board, with and without a filter',
+    async (grouping) => {
+      const source = boardItem(73, 'todo', {
+        other_space: { key: 'SIDE', name: 'Side' },
+        reference: 'SIDE-73',
+      })
+      const row = {
+        ...source,
+        state: {
+          ...present(source.state, 'native state'),
+          state_id: '71111111-0000-4000-8000-000000000211',
+        },
+      }
+      const wrapper = workspace({ grouping, model: { ...model, work_items: [...space, row] } })
+      try {
+        await flushPromises()
+        const reference = wrapper.get('button[data-reference="SIDE-73"]')
+        expect(reference.isVisible()).toBe(true)
+        expect(reference.text()).toContain('From Side')
+        expect(countsLine(wrapper)).toContain('1 from other spaces')
+        await wrapper.get('input[role="combobox"]').setValue('SIDE-73')
+        expect(reference.isVisible()).toBe(true)
+        expect(wrapper.findAll('[data-reference="SIDE-73"]')).toHaveLength(1)
+        expect(countsLine(wrapper)).not.toContain('Goals and stages')
+        await reference.trigger('click')
+        expect(wrapper.emitted('open')).toEqual([['SIDE-73']])
+        expect(wrapper.get('input[role="combobox"]').element).toHaveProperty('value', 'SIDE-73')
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
+
   it('keeps the graph’s whole-space choice while the list replaces the graph', async () => {
     const wrapper = workspace({ view: 'graph' })
     const graph = () => wrapper.getComponent({ name: 'GraphDouble' })
@@ -174,18 +208,20 @@ describe('one population above the stage', () => {
       messages.en.workBrief.hidden.replace('{count}', String(space.length)),
     )
     const reset = hidden
-      .findAll('button')
+      .findAll('.workspace-stage button')
       .find((button) => button.text() === messages.en.workItem.filter.resetAll)
+    present(reset, 'reset button').element.focus()
     await present(reset, 'reset button').trigger('click')
     await nextTick()
     expect(hidden.getComponent(WorkItemBoard).isVisible()).toBe(true)
+    expect(document.activeElement).toBe(hidden.get('input[role="combobox"]').element)
     hidden.unmount()
   })
 
   it('gives the chain chip the number the counts line says, the board drawing its members', () => {
     const wrapper = workspace({ chain: chain() })
     expect(wrapper.get('.workspace-chip').text()).toBe('Chain MAIN-1 · 3')
-    expect(countsLine(wrapper)).toBe('3 open of 3')
+    expect(countsLine(wrapper)).toBe('3 open of 3 · Goals and stages outside columns: 1 (1 open)')
     // The board draws the members: the root goal is under way, and a goal under way is no
     // tile (`standsAsTile`).
     const tiles = wrapper
@@ -229,7 +265,7 @@ describe('one population above the stage', () => {
 
   it('says how many goals the grouped board draws as rows, and counts the rest in its columns', () => {
     const wrapper = workspace({ grouping: 'goal' })
-    expect(countsLine(wrapper)).toBe('5 open of 7 · 2 parents as rows')
+    expect(countsLine(wrapper)).toBe('5 open of 7 · Goals and stages outside columns: 2 (1 open)')
     const totals = wrapper.findAll('[data-column-total]')
     expect(totals).toHaveLength(boardWorkflow.states.length)
     const columns = totals.reduce((sum, count) => sum + Number(count.text()), 0)
@@ -241,7 +277,9 @@ describe('one population above the stage', () => {
     const wrapper = workspace({ grouping: 'goal' })
     await wrapper.get('input[role="combobox"]').setValue('item 1')
     // MAIN-1 heads a lane; MAIN-10 to MAIN-13 are tiles; all five are open.
-    expect(figures(wrapper)).toEqual(['5 of 5 open · 1 parent as a row · Reset'])
+    expect(figures(wrapper)).toEqual([
+      '5 of 5 open · Goals and stages outside columns: 1 (1 open) · Reset',
+    ])
   })
 
   it.each(['goal', 'stage'] as const)(
@@ -273,8 +311,12 @@ describe('one population above the stage', () => {
     expect(wrapper.find('.workspace-left-out').exists()).toBe(false)
   })
 
-  it('leaves nothing out of the flat board, the list or a chain graph', async () => {
-    expect(countsLine(workspace({ view: 'kanban' }))).toBe('5 open of 7')
+  it('names containers omitted by flat and project columns, while the list and graph draw them', async () => {
+    for (const grouping of ['none', 'project'] as const) {
+      expect(countsLine(workspace({ view: 'kanban', grouping }))).toBe(
+        '5 open of 7 · Goals and stages outside columns: 2 (1 open)',
+      )
+    }
     const list = workspace({ view: 'list' })
     expect(countsLine(list)).toBe('5 open of 7')
     expect(await goalSpent(list)).toBe('Spent 2\u{A0}h · 30K tokens')

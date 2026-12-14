@@ -25,7 +25,7 @@ import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
 import { serveUsage } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
-import { ITEM, NOW, on, sample, WORLD } from '../fixtures/analyticsModule.ts'
+import { ITEM, NOW, on, reportContext, sample, WORLD } from '../fixtures/analyticsModule.ts'
 import { chosenRows, menuRows, openDimension, openFilter } from '../support/analyticsFilter.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 
@@ -100,7 +100,7 @@ describe('the Analytics address', () => {
     const stage = mount(AppModuleStage, {
       props: {
         activeModule: 'analytics',
-        context: null,
+        context: reportContext,
         locale: 'en',
         moduleTitle: 'Analytics',
         primaryWriteScopeId: null,

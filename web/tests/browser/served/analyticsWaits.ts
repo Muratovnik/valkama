@@ -165,6 +165,37 @@ export async function serveWaits(page: Page) {
   return { requests, opens, release: () => release?.() }
 }
 
+/** A valid set with no measured runs. Preserve each ID string exactly as the request sent it. */
+export async function serveCardTimelines(page: Page) {
+  const reads: string[] = []
+  await page.route('**/api/analytics/timeline?*', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    if (query.get('scope') !== 'items') return route.abort()
+    reads.push(query.get('id') ?? '')
+    return route.fulfill({
+      json: {
+        ...REPORT,
+        timeline: {
+          ...RANGE,
+          scope: 'items',
+          tracks: [],
+          coverage: { current: 0, total: 0, unavailable: {} },
+          item_strips: [],
+          items: {},
+          client_limits: {},
+          seconds_by_state: {},
+          agent_seconds: 0,
+          timeline_agent_seconds: 0,
+          unread_agent_seconds: 0,
+          more_tracks: { count: 0, seconds_by_state: {} },
+          idle_folds: [],
+        },
+      },
+    })
+  })
+  return reads
+}
+
 export async function serveGoalTimeline(page: Page) {
   let unavailable = false
   const reads: string[] = []
@@ -278,6 +309,11 @@ const outside = new URLSearchParams({
 
 /** Exercise the same successful replies as the UI, including time outside the call. */
 export const routes: DrivenRoutes[] = [
+  {
+    name: 'a set of cards with no measured runs',
+    install: serveCardTimelines,
+    reads: [`/api/analytics/timeline?scope=items&id=MAIN-100,MAIN-101&${period}`],
+  },
   {
     name: 'goal with changes of state',
     install: serveGoalTimeline,

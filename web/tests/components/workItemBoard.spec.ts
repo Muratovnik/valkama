@@ -71,6 +71,25 @@ const foreignBlock = (finished: boolean): PlanningEdge => ({
 })
 
 describe('the board grouped by goal', () => {
+  it.each(['none', 'goal', 'stage', 'project'] as const)(
+    'marks the card open beside the %s board without moving keyboard focus',
+    async (grouping) => {
+      const wrapper = board({ grouping, selectedId: boardId(10) })
+      const chosen = wrapper.get('li[data-reference="MAIN-10"]')
+      expect(chosen.get('[aria-current="true"]').text()).toContain('MAIN-10')
+      expect(chosen.text()).toContain('Open in next pane')
+      const previousFocus = document.activeElement
+      await wrapper.setProps({ selectedId: boardId(11) })
+      expect(wrapper.findAll('[aria-current="true"]')).toHaveLength(1)
+      expect(wrapper.get('[aria-current="true"]').text()).toContain('MAIN-11')
+      expect(chosen.text()).not.toContain('Open in next pane')
+      expect(document.activeElement).toBe(previousFocus)
+      await wrapper.setProps({ selectedId: null })
+      expect(wrapper.findAll('[aria-current="true"]')).toHaveLength(0)
+      wrapper.unmount()
+    },
+  )
+
   it('heads each lane with its goal and its counts, the work under no goal last', () => {
     const wrapper = board({ grouping: 'goal' })
     const lanes = wrapper.findAll('.board-lane')
@@ -206,15 +225,15 @@ describe('a tile on the board is never placed by hand', () => {
     })
     const head = () => wrapper.get('[data-state="dev"] .column-head')
     expect(head().get('.column-count').text()).toBe('35')
-    expect(head().get('.column-working').text()).toBe('Active now 1')
+    expect(head().get('.column-working').text()).toBe('Agents working on: 1')
     expect(wrapper.find('[data-state="todo"] .column-working').exists()).toBe(false)
     await wrapper.setProps({ items: items.slice(0, 4), filtered: true })
     expect(head().get('.column-count').text()).toBe('4')
-    expect(head().get('.column-working').text()).toBe('No signal')
+    expect(head().get('.column-working').text()).toBe('No work detected')
     await wrapper.setProps({ live: { [boardId(100)]: { state: 'working' } } })
-    expect(head().get('.column-working').text()).toBe('Active now 1')
+    expect(head().get('.column-working').text()).toBe('Agents working on: 1')
     await wrapper.setProps({ grouping: 'goal' })
-    expect(wrapper.get('.lanes-state .column-working').text()).toBe('Active now 1')
+    expect(wrapper.get('.lanes-state .column-working').text()).toBe('Agents working on: 1')
   })
 })
 

@@ -187,12 +187,12 @@ test('work the view hides is still counted, and is offered once the view can dra
   const frame = frameOf(page, FINISHED)
   // «Open» hides all seven finished tasks: the count stays the goal's own, the
   // edge full, and there is nothing to unfold until «All» draws them.
-  await expect(frame.locator('.graph-frame-count')).toHaveText(['7 из 7 выполнено'])
+  await expect(frame.locator('.graph-frame-count')).toHaveText(['Задачи: 7 из 7 выполнено'])
   await expect(frame.locator('.frame-progress')).toHaveCount(1)
   await expect(foldOf(page, FINISHED)).toHaveCount(0)
   await page.getByRole('radio', { name: /^Все/u }).click()
   await expect(foldOf(page, FINISHED)).toHaveCount(1)
-  await expect(frame.locator('.graph-frame-count')).toHaveText(['7 из 7 выполнено'])
+  await expect(frame.locator('.graph-frame-count')).toHaveText(['Задачи: 7 из 7 выполнено'])
   await foldOf(page, FINISHED).focus()
   await page.keyboard.press('Enter')
   await expect(page.locator(`.flow-node-card[data-walk-target="${identity(21)}"]`)).toHaveCount(1)
@@ -205,8 +205,9 @@ test('a filter that finds nothing in a goal draws no «no tasks» for it', async
   await expect(page.getByText('Нет задач', { exact: true })).toHaveCount(0)
   // The frame the filter found its card in still counts its whole goal.
   await expect(
-    frameOf(page, OPEN).locator('.graph-frame-counts .graph-frame-count').first(),
-  ).toHaveText('3 из 5 выполнено')
+    frameOf(page, OPEN).locator('.graph-frame-count:not(.graph-frame-matches)').first(),
+  ).toHaveText('Задачи: 3 из 5 выполнено')
+  await expect(frameOf(page, OPEN).locator('.graph-frame-matches')).toHaveText('По фильтру: 1')
 })
 
 test('a header gives its title three lines of the card’s width and keeps the rest in its names', async ({
@@ -329,7 +330,7 @@ test('zoomed out, a header is its reference and edge, in one place folded and op
   await expect(empty.locator('.frame-progress')).toHaveCount(0)
 })
 
-test('a folded goal says what it hides, counted by the goal and not by a filter', async ({
+test('a folded goal counts what it will reveal and keeps the whole goal progress separate', async ({
   page,
 }) => {
   await openField(page)
@@ -339,12 +340,21 @@ test('a folded goal says what it hides, counted by the goal and not by a filter'
   await expect(frame.locator('button.graph-frame-open')).toHaveAccessibleName(
     /· 66 открытых внутри$/u,
   )
-  // A filter opens the frame it found work in; folded again, it counts the goal.
+  // The filter opens its one match. Folding it must promise that one card while
+  // the progress still describes all 186 tasks under the goal.
   await page.getByPlaceholder('Фильтр: номер, название…').fill('MAIN-225')
   await expect(page.locator('.graph-frame')).toHaveCount(1)
   await toggleAndSettle(page, CROWDED)
   await expect(frame).toHaveClass(/folded/u)
-  await expect(frame.locator('.graph-frame-inside')).toHaveText('66 открытых внутри')
+  await expect(frame.locator('.graph-frame-inside')).toHaveText('1 открытая внутри')
+  await expect(foldOf(page, CROWDED)).toHaveAccessibleName(/ · 1 открытая внутри$/u)
+  await expect(frame.locator('.graph-frame-matches')).toHaveText('По фильтру: 1')
+  await expect(frame.locator('.graph-frame-count:not(.graph-frame-matches)').first()).toHaveText(
+    'Задачи: 120 из 186 выполнено',
+  )
+  await toggleAndSettle(page, CROWDED)
+  await expect(frame).not.toHaveClass(/folded/u)
+  await expect(page.locator('.graph-flow .flow-node-card')).toHaveCount(1)
 })
 
 /** How far up and down a line through the header's left a press reaches its button. */

@@ -11,7 +11,11 @@ import { fetchPlanning, subscribePlanning, transitionWorkItem } from '@/shared/a
 import { validateReadModel } from '@/shared/api/planningModel.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import { fetchPlatformPlanning } from '@/shared/api/platformPlanningApi.ts'
-import { planningSpaceRef, planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import {
+  planningSpaceRef,
+  planningWorkItemEntity,
+  planningWorkItemRef,
+} from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { messages } from '@/shared/i18n/index.ts'
@@ -92,6 +96,7 @@ function place(space: PlanningSpaceRef, open = false) {
 }
 
 const workspace = {
+  name: 'PlanningWorkspaceProbe',
   props: ['model', 'reading', 'stale', 'writable'],
   // These cards open from the route, with no visit to a list row.
   methods: { neighbours: () => null },
@@ -166,6 +171,39 @@ beforeEach(() => {
 })
 
 describe('Planning exact resource lifecycle', () => {
+  it.each([spaceRef, attachedSpaceRef])(
+    'opens a foreign card in its own space within the same store $data_scope_id',
+    async (source) => {
+      const read = model('Foreign card')
+      const row = read.work_items[0]
+      if (!row) throw new Error('Expected the source card')
+      read.work_items = [
+        { ...row, reference: 'SIDE-73', other_space: { key: 'SIDE', name: 'Side' } },
+      ]
+      vi.mocked(fetchPlanning).mockResolvedValue(read)
+      const wrapper = surface()
+      await wrapper.setProps({ ...place(source) })
+      await flushPromises()
+      const state = { query: 'SIDE-73', labels: 'ui' }
+      await wrapper.setProps({ route: { ...place(source).route, state } })
+      const view = wrapper.getComponent({ name: 'PlanningWorkspaceProbe' })
+      view.vm.$emit('open', 'SIDE-73')
+      await flushPromises()
+      const next = wrapper.emitted<[PlatformRoute]>('go')?.at(-1)?.[0]
+      expect(next?.scope).toEqual({
+        kind: 'space',
+        space_ref: { ...source, space_key: 'SIDE' },
+      })
+      expect(planningWorkItemRef(next?.entity)).toEqual({
+        reference: 'SIDE-73',
+        space_ref: { ...source, space_key: 'SIDE' },
+      })
+      expect(wrapper.props('route').state).toEqual(state)
+      expect(wrapper.emitted('entity')).toBeUndefined()
+      wrapper.unmount()
+    },
+  )
+
   it('opens the stream once the read has answered, with the revision it answered', async () => {
     const initial = deferred<ReturnType<typeof model>>()
     vi.mocked(fetchPlanning).mockReturnValueOnce(initial.promise)

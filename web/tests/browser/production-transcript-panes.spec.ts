@@ -7,11 +7,10 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { answersTap } from './commentListBackend.ts'
-import { openFirstConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
 import { settledBox } from './editorPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
-import { heldCard, openPlanFor, threeAgents } from './openSessionFixtures.ts'
+import { heldCard, IN_VSCODE, openPlanFor, threeAgents } from './openSessionFixtures.ts'
 import { now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -33,7 +32,11 @@ async function openReader(page: Page, width: number) {
   await enableExecutionTab(page)
   await installBackend(page, {
     agents: threeAgents,
-    card: (read) => ({ ...heldCard(read), commits: [commit] }),
+    card: (read) => ({
+      ...heldCard(read),
+      description: `Discussed in ${IN_VSCODE}`,
+      commits: [commit],
+    }),
     openPlan: openPlanFor,
   })
   await installDocuments(page)
@@ -84,7 +87,10 @@ async function openReader(page: Page, width: number) {
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  return openFirstConversation(page)
+  // An exact session reference opens its context dialog. The card's dedicated
+  // read action instead has a workspace tab and no nested overlay panes.
+  await page.getByRole('button', { name: IN_VSCODE, exact: true }).click()
+  return page.getByRole('dialog', { name: 'Session transcript', exact: true })
 }
 
 const edge = async (target: Locator, side: 'left' | 'right' | 'width' | 'top') =>

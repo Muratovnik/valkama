@@ -40,13 +40,15 @@ const inThread = (entry: Entry, reply: Entry) =>
     ? (entry.reply_to ?? entry.id) === reply.reply_to
     : entry.reply_to_request === reply.reply_to_request
 
-function writeReply(item: WorkItem, body: Record<string, unknown>) {
+export function writeComment(item: WorkItem, body: Record<string, unknown>) {
   const reply: WorkItem['comments'][number] = {
     id: nextId(item),
     kind: 'comment',
     author: 'user',
     at: new Date().toISOString(),
     ...asRoot,
+    ...checklistQuote(item, body.checklist_item_id),
+    ...told(body),
     by_person: true,
     reply_to: (body.reply_to as number | undefined) ?? null,
     reply_to_request: (body.reply_to_request as string | undefined) ?? null,
@@ -95,10 +97,8 @@ function selectSummary(item: WorkItem, body: Record<string, unknown>) {
   item.summary_comment_id = entry.id
 }
 
-const isThreadWrite = (path: string, body: Record<string, unknown>) =>
-  path.endsWith('/comment/resolve') ||
-  body.reply_to !== undefined ||
-  body.reply_to_request !== undefined
+const isThreadWrite = (path: string) =>
+  path.endsWith('/comment/resolve') || path.endsWith('/comment')
 
 function threadWrite(
   item: WorkItem,
@@ -106,7 +106,7 @@ function threadWrite(
   body: Record<string, unknown>,
   marks: { failNext: boolean },
 ) {
-  if (!path.endsWith('/comment/resolve')) return { json: writeReply(item, body) }
+  if (!path.endsWith('/comment/resolve')) return { json: writeComment(item, body) }
   if (!marks.failNext) return markThread(item, body)
   marks.failNext = false
   return { status: 500, json: {} }
@@ -145,11 +145,14 @@ export async function installDiscussionBackend(page: Page) {
     if (failNext) {
       failNext = false
       item.revision += 1
-      return route.fulfill({ status: 409, json: {} })
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: 'revision_conflict', message: 'This task changed.' } },
+      })
     }
     const path = new URL(request.url()).pathname
     // The contract's two thread answers: neither is the item, and neither moves its revision.
-    if (isThreadWrite(path, body)) return route.fulfill(threadWrite(item, path, body, marks))
+    if (isThreadWrite(path)) return route.fulfill(threadWrite(item, path, body, marks))
     if (path.endsWith('/transition')) {
       if (!item.summary) {
         return route.fulfill({
@@ -168,32 +171,18 @@ export async function installDiscussionBackend(page: Page) {
     else if (path.endsWith('/update')) item.description = String(body.description)
     else if (path.endsWith('/summary/select')) selectSummary(item, body)
     else {
-      const report =
-        (body.report as { done: string; next: string; why?: string } | undefined) ?? null
-      const saved = {
-        id: item.comments.length + 1,
+      const report = body.report as { done: string; next: string; why?: string }
+      const entry: WorkItem['comments'][number] = {
+        id: nextId(item),
         author: 'user',
         at: now,
+        kind: 'report',
+        ...asRoot,
+        report,
+        body: '',
+        checklist_item_id: null,
+        checklist_item_text: null,
       }
-      const entry: WorkItem['comments'][number] = report
-        ? {
-            ...saved,
-            kind: 'report',
-            ...asRoot,
-            report,
-            body: '',
-            checklist_item_id: null,
-            checklist_item_text: null,
-          }
-        : {
-            ...saved,
-            kind: 'comment',
-            ...asRoot,
-            report: null,
-            body: String(body.body),
-            ...checklistQuote(item, body.checklist_item_id),
-            ...told(body),
-          }
       item.comments.push(entry)
       if (body.make_current === true) {
         item.summary = report

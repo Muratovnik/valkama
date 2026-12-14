@@ -60,7 +60,7 @@ const drawn = (moves: ReturnType<typeof setUp>['moves']) =>
 afterEach(() => vi.resetAllMocks())
 
 describe('a move from the board', () => {
-  it.each(['review', 'blocked', 'deferred', 'cancelled'] as const)(
+  it.each(['review', 'blocked', 'deferred', 'cancelled', 'completed'] as const)(
     'hands %s to the card for required input, leaving the board unchanged',
     (category) => {
       const { model, moves, reload, requestMove } = setUp()
@@ -70,7 +70,7 @@ describe('a move from the board', () => {
         name: 'Checks',
         category,
         position: 4,
-        is_terminal: category === 'cancelled',
+        is_terminal: category === 'cancelled' || category === 'completed',
       }
       model.value = {
         ...model.value,

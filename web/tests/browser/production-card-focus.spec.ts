@@ -278,7 +278,14 @@ for (const [where, offset, visible, outside] of [
     expect(frames.filter((inCard) => !inCard)).toEqual([])
     await expect(action).toBeFocused()
     await expect(action).not.toHaveAttribute('aria-disabled')
-    expect(claims).toEqual([{ author: 'user', id: workItemRef.reference, force: true }])
+    expect(claims).toEqual([
+      {
+        author: 'user',
+        id: workItemRef.reference,
+        force: true,
+        expected_revision: workItem.revision,
+      },
+    ])
   })
 }
 

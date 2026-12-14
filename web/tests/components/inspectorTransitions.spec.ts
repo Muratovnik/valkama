@@ -7,6 +7,7 @@ import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { getButton, stateOf, workItemFixture } from '../fixtures/workItem.ts'
 import {
   choose,
+  DONE,
   json,
   mountInspector,
   serveWrites,
@@ -68,6 +69,67 @@ const transitions = (writes: ReturnType<typeof serveWrites>) =>
 describe('manual inspector transitions', () => {
   useInspectorHarness()
 
+  it('asks before closing a finished task and cancels without sending anything', async () => {
+    const item = {
+      ...workItemFixture('Ready to finish', 4),
+      summary: { done: 'Shipped', next: 'None' },
+    }
+    const writes = serveWrites({
+      '/api/planning/work-item/transition': () =>
+        json({ ...item, open: false, state: DONE, revision: 5 }),
+    })
+    const wrapper = mountInspector(item)
+    await flushPromises()
+    await choose(wrapper, 'done')
+    expect(writes).toHaveLength(0)
+    expect(wrapper.get('.state-move-prompt').text()).toContain('Close QA-320 as “Done”?')
+    await wrapper.get('.state-move-prompt .confirm-cancel').trigger('click')
+    expect(writes).toHaveLength(0)
+    await choose(wrapper, 'done')
+    await wrapper.get('.state-move-prompt .confirm-go').trigger('click')
+    await flushPromises()
+    expect(transitions(writes).map(({ body }) => body)).toEqual([
+      { author: 'user', id: item.reference, state: 'done', expected_revision: 4 },
+    ])
+    wrapper.unmount()
+  })
+
+  it('keeps the original step holder’s revision through a reread and an override', async () => {
+    const held = {
+      id: '00000000-0000-4000-8000-000000000022',
+      text: 'Read the export',
+      done: false,
+      claimed_by: 'claude',
+      done_by: '',
+      by_previous_holder: false,
+    }
+    const item = { ...workItemFixture('A handoff', 4), checklist: [held] }
+    const changed = { ...item, revision: 5, checklist: [{ ...held, claimed_by: 'codex' }] }
+    const writes = serveWrites({
+      '/api/planning/work-item/checklist/tick': (body) => {
+        vi.mocked(fetchWorkItem).mockResolvedValue(changed)
+        return body.force
+          ? json({ error: { code: 'revision_conflict', message: 'A new holder' } }, 409)
+          : json({ error: { code: 'invalid_request', message: 'Held by claude' } }, 400)
+      },
+    })
+    const wrapper = mountInspector(item)
+    await flushPromises()
+    await wrapper.get('button.step').trigger('click')
+    await flushPromises()
+    await getButton(wrapper, 'Complete anyway').trigger('click')
+    expect(wrapper.get('.confirm-strip').text()).toContain('claude holds this condition')
+    await wrapper.get('.confirm-strip .confirm-go').trigger('click')
+    await flushPromises()
+    expect(writes.map(({ body }) => [body.expected_revision, body.force])).toEqual([
+      [4, undefined],
+      [4, true],
+    ])
+    expect(wrapper.get('.refusal').text()).toContain('A new holder')
+    expect(wrapper.get('button.step').attributes('aria-checked')).toBe('false')
+    wrapper.unmount()
+  })
+
   it('focuses a requested move field and lets Escape keep the original state', async () => {
     const item = workItemFixture('Review this', 4)
     const writes = serveWrites({})
@@ -122,7 +184,13 @@ describe('manual inspector transitions', () => {
     await getButton(wrapper, 'Move').trigger('click')
     await flushPromises()
     expect(transitions(writes).map(({ body }) => body)).toEqual([
-      { author: 'user', id: item.reference, state: target.key, [field]: text },
+      {
+        author: 'user',
+        id: item.reference,
+        state: target.key,
+        expected_revision: 4,
+        [field]: text,
+      },
     ])
     expect(wrapper.find(`textarea[aria-label="${label}"]`).exists()).toBe(false)
     wrapper.unmount()
@@ -191,8 +259,20 @@ describe('manual inspector transitions', () => {
     await wrapper.get('.closing-form').trigger('submit')
     await flushPromises()
     expect(transitions(writes).map(({ body }) => body)).toEqual([
-      { author: 'user', id: item.reference, state: REVIEW.key, to_check: 'Open the export.' },
-      { author: 'user', id: item.reference, state: REVIEW.key, to_check: 'Open the export.' },
+      {
+        author: 'user',
+        id: item.reference,
+        state: REVIEW.key,
+        expected_revision: 4,
+        to_check: 'Open the export.',
+      },
+      {
+        author: 'user',
+        id: item.reference,
+        state: REVIEW.key,
+        expected_revision: 5,
+        to_check: 'Open the export.',
+      },
     ])
     expect(wrapper.find('.refusal').exists()).toBe(false)
     wrapper.unmount()

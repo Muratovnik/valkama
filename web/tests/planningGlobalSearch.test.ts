@@ -68,6 +68,19 @@ describe('global Planning search contract', () => {
     ).rejects.toThrow()
   })
 
+  it('accepts 200 query code points and rejects 201, including astral characters', async () => {
+    const query = '🌲'.repeat(200)
+    serve(finderResponse(query))
+    expect((await searchGlobalPlanningWorkItems(query, new AbortController().signal)).query).toBe(
+      query,
+    )
+    const tooLong = `${query}x`
+    serve(finderResponse(tooLong))
+    await expect(
+      searchGlobalPlanningWorkItems(tooLong, new AbortController().signal),
+    ).rejects.toThrow()
+  })
+
   it('rejects target references belonging to another space and unknown fields', () => {
     expect(
       planningTargetSchema.safeParse({ ...finderTarget(), reference: 'OTHER-7' }).success,

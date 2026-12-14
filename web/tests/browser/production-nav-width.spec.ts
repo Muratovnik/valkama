@@ -3,8 +3,8 @@
  *
  * The rail stood at 260px with no way to widen it, and most names in the list of work
  * going on now were cut by an ellipsis whose only rescue was the browser's `title`. Its
- * right edge is now a window splitter, dragged or stepped by the arrow keys between 200px
- * and what the window leaves, and kept across a reload; a phone's icon rail has no edge.
+ * The splitter remembers the expanded width, even if a deliberate drag past
+ * the minimum folds the rail to icons. The top bar has no splitter.
  * A name the rail cuts says itself whole over its own place, reading on past the rail's edge
  * and inside the window, and a name it does not cut shows none.
  */
@@ -82,7 +82,7 @@ test('the rail is resized from its edge by the keys and the pointer, and keeps i
   expect(await railWidth(page)).toBe(480)
   expect(await main()).toBe(480)
 
-  // Dragged: the edge follows the pointer, and the rail stops at its narrowest.
+  // The ordinary minimum allows a small overshoot. A deliberate drag folds it.
   const box = await edge.boundingBox()
   const y = (box?.y ?? 0) + (box?.height ?? 0) / 2
   const x = (box?.x ?? 0) + (box?.width ?? 0) / 2
@@ -93,7 +93,7 @@ test('the rail is resized from its edge by the keys and the pointer, and keeps i
   expect(await railWidth(page)).toBe(340)
   await page.mouse.move(x - 140, y)
   await page.mouse.down()
-  await page.mouse.move(0, y, { steps: 4 })
+  await page.mouse.move(192, y, { steps: 4 })
   await page.mouse.up()
   expect(await railWidth(page)).toBe(200)
 
@@ -105,6 +105,59 @@ test('the rail is resized from its edge by the keys and the pointer, and keeps i
   )
   expect(await railWidth(page)).toBe(480)
 })
+
+for (const width of [1280, 1920]) {
+  test(`folding at the edge keeps the chosen width, shortcuts and destinations at ${width}`, async ({
+    page,
+  }) => {
+    await open(page, { width, height: 895 })
+    const edge = page.getByRole('separator', { name: 'Navigation width' })
+    const expand = page.getByRole('button', { name: 'Expand navigation' })
+    const collapse = page.getByRole('button', { name: 'Collapse navigation' })
+    const nav = page.locator('[data-navigation="side"]')
+    await edge.press('ArrowRight')
+    const { x, right, y, bottom } = await boxOf(edge)
+    const drag = async () => {
+      await page.mouse.move((x + right) / 2, (y + bottom) / 2)
+      await page.mouse.down()
+      await page.mouse.move(70, (y + bottom) / 2, { steps: 6 })
+      await expect(expand).toBeVisible()
+    }
+    await drag()
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    expect(await railWidth(page)).toBe(276)
+    await drag()
+    await page.mouse.up()
+    expect(await railWidth(page)).toBe(64)
+    await expect(edge).toHaveAttribute('aria-valuenow', '64')
+    await expect(expand).toHaveAttribute('aria-expanded', 'false')
+    await expect(nav.getByRole('button', { name: 'Settings' })).toBeVisible()
+    const live = nav.getByRole('button', { name: /Work going on now.*7/u })
+    await live.click()
+    await expect(page.getByRole('dialog')).toContainText(LONG_NAME)
+    await page.keyboard.press('Escape')
+    await expect(live).toBeFocused()
+    await page.reload()
+    await expect(expand).toBeVisible()
+    expect(await railWidth(page)).toBe(64)
+    await page.setViewportSize({ width: 760, height: 895 })
+    await expect(page.locator('[data-navigation="top"]')).toBeVisible()
+    await expect(edge).toHaveCount(0)
+    await expect(expand).toHaveCount(0)
+    await page.setViewportSize({ width, height: 895 })
+    await expand.press('Enter')
+    await expect(collapse).toBeFocused()
+    expect(await railWidth(page)).toBe(276)
+    await collapse.click()
+    await edge.press('Enter')
+    expect(await railWidth(page)).toBe(276)
+    await edge.press('Enter')
+    await nav.getByRole('button', { name: 'Show spaces and conversations' }).click()
+    await expect(nav.getByRole('button', { name: 'Spaces', exact: true })).toBeFocused()
+    expect(await railWidth(page)).toBe(276)
+  })
+}
 
 test('the phone gives the workspace its full width and opens labelled destinations', async ({
   page,

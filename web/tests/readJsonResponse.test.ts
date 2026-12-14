@@ -1,8 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
+import { commentWorkItem, createWorkItem, linkWorkItems } from '@/shared/api/planningApi.ts'
 import { saveAccountNames, saveQuotaSettings } from '@/shared/api/quotaApi.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 import { attachCommit } from '@/shared/api/unattachedCommitsApi.ts'
+
+import { withSecurityBootstrap } from './support/request.ts'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -30,6 +33,16 @@ it.each(['headers', 'body'])(
 )
 
 it.each([
+  ['note', () => commentWorkItem({ id: 'MAIN-1', body: 'Words', intent_id: crypto.randomUUID() })],
+  [
+    'related task',
+    () => createWorkItem({ space: 'MAIN', title: 'Plan', intent_id: crypto.randomUUID() }),
+  ],
+  [
+    'submission check',
+    () => commentWorkItem({ id: 'MAIN-1', body: 'Words', intent_id: crypto.randomUUID() }, 'check'),
+  ],
+  ['link', () => linkWorkItems({ id: 'MAIN-1', other: 'MAIN-2', kind: 'blocks' })],
   ['names', () => saveAccountNames({ main: 'Desk' })],
   ['settings', () => saveQuotaSettings({ poll: true })],
   ['commit', () => attachCommit({ reference: 'MAIN-1', repository: 'alpha', hash: 'abc1234' })],
@@ -52,6 +65,23 @@ it.each([
   expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: 'request_timeout' }))
   expect(calls.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true)
   await pending
+})
+
+it.each([
+  null,
+  {},
+  { from: 'MAIN-1', to: 'MAIN-2', kind: 'relates-to', removed: false },
+  { from: 'MAIN-1', to: 'MAIN-2', kind: 'blocks', removed: true },
+  { from: 'MAIN-1', to: 'MAIN-1', kind: 'blocks', removed: false },
+  { from: 'MAIN-2', to: 'MAIN-1', kind: 'blocks', removed: false },
+])('rejects a link answer that does not confirm the requested change: %j', async (receipt) => {
+  vi.stubGlobal(
+    'fetch',
+    withSecurityBootstrap(async () => Response.json(receipt)),
+  )
+  await expect(
+    linkWorkItems({ id: 'MAIN-1', other: 'MAIN-2', kind: 'blocks' }),
+  ).rejects.toMatchObject({ code: 'platform_api_contract_invalid' })
 })
 
 it('leaves a long write without a reconciliation path alone', async () => {

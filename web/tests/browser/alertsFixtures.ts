@@ -79,9 +79,9 @@ export const READINESS_CASES = [
 ] as const
 
 type AlertsDouble = {
-  /** An answer that stands for the whole `PUT`, instead of storing what was sent. */
+  /** An answer that refuses the change instead of storing it. */
   refuseWrite?: { body: unknown; status: number }
-  settings?: unknown
+  settings?: typeof ALERT_SETTINGS
   status?: unknown
   test?: unknown
 }
@@ -93,15 +93,15 @@ const fulfill = (route: Route, body: unknown, status = 200) =>
 export async function installAlerts(page: Page, double: AlertsDouble = {}) {
   const writes: unknown[] = []
   let tests = 0
-  let stored: unknown = double.settings ?? ALERT_SETTINGS
+  let stored = double.settings ?? ALERT_SETTINGS
   await page.route('**/api/alerts/settings', async (route) => {
-    if (route.request().method() !== 'PUT') return fulfill(route, stored)
-    const body: unknown = route.request().postDataJSON()
+    if (route.request().method() !== 'POST') return fulfill(route, stored)
+    const body = route.request().postDataJSON() as Partial<typeof ALERT_SETTINGS>
     writes.push(body)
     if (double.refuseWrite)
       return fulfill(route, double.refuseWrite.body, double.refuseWrite.status)
-    stored = body
-    return fulfill(route, body)
+    stored = { ...stored, ...body, events: { ...stored.events, ...body.events } }
+    return fulfill(route, stored)
   })
   await page.route('**/api/alerts/status', (route) =>
     fulfill(route, double.status ?? ALERT_STATUS_READY),

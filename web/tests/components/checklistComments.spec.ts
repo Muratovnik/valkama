@@ -76,6 +76,7 @@ describe('checklist-linked comments', () => {
     await form.trigger('submit')
     await flushPromises()
     expect(commentWorkItem).toHaveBeenCalledExactlyOnceWith({
+      intent_id: expect.any(String),
       id: item.work_item_id,
       body: 'Existing plain draft',
       checklist_item_id: stepB,
@@ -109,14 +110,19 @@ describe('checklist-linked comments', () => {
       item: { ...renamed, checklist: renamed.checklist.filter((step) => step.id !== stepA) },
     })
     expect(wrapper.get('.step-context').text()).toContain('Condition has been removed')
+    expect(getButton(wrapper, 'Remove condition link').attributes('disabled')).toBeDefined()
+    const first = vi.mocked(commentWorkItem).mock.calls[0][0]
+    await getButton(wrapper, 'Edit as new').trigger('click')
     await getButton(wrapper, 'Remove condition link').trigger('click')
     vi.mocked(commentWorkItem).mockResolvedValueOnce()
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(commentWorkItem).toHaveBeenLastCalledWith({
+      intent_id: expect.any(String),
       id: item.work_item_id,
       body: 'Keep this draft',
     })
+    expect(vi.mocked(commentWorkItem).mock.calls[1][0].intent_id).not.toBe(first.intent_id)
     wrapper.unmount()
   })
 
@@ -213,6 +219,7 @@ describe('checklist-linked comments', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(commentWorkItem).toHaveBeenLastCalledWith({
+      intent_id: expect.any(String),
       id: next.work_item_id,
       body: 'Second item note',
       checklist_item_id: stepB,

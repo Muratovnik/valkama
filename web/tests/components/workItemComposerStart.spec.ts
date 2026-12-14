@@ -16,7 +16,7 @@ import { validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-import { workItem } from '../browser/planningFixtures.ts'
+import { planningReadModel, workItem } from '../browser/planningFixtures.ts'
 import { deferred } from '../fixtures/workItem.ts'
 import { present } from '../support/present.ts'
 
@@ -65,7 +65,15 @@ const mounted: ReturnType<typeof mount>[] = []
 function mountComposer(props: Props = {}, locale = 'en') {
   const wrapper = mount(WorkItemComposer, {
     attachTo: document.body,
-    props: { open: true, space: SPACE, items: [GOAL], ...props },
+    props: {
+      open: true,
+      space: SPACE,
+      spaceKey: 'MAIN',
+      workflow: planningReadModel.workflow,
+      externalWorkflow: planningReadModel.workflow,
+      items: [GOAL],
+      ...props,
+    },
     global: {
       plugins: [createI18n({ legacy: false, locale, messages })],
       stubs: { OverlayHost: { template: '<div><slot /></div>' } },
@@ -203,6 +211,45 @@ describe('the kind of new work', () => {
 })
 
 describe('the project of new work', () => {
+  it('names the actual initial state for ordinary, triage and external creation', async () => {
+    const ready = state('queued', 'ready', 4)
+    const workflow = {
+      ...planningReadModel.workflow,
+      initial_state_id: TRIAGE.state_id,
+      states: [ready, TRIAGE],
+    }
+    const wrapper = mountComposer({ projects: PROJECTS, triage: TRIAGE })
+    await wrapper.setProps({ workflow })
+    const destination = () => wrapper.get('.composer-destination').text()
+    expect(destination()).toBe('Will be created in MAIN, in “Queued”.')
+    await wrapper.get('[role="switch"]').trigger('click')
+    expect(destination()).toBe('Will be created in MAIN, in “Triage”.')
+    await wrapper.setProps({
+      open: false,
+      project: 'other-tools',
+      externalProject: { project_id: 'other-tools', display_name: 'Tools', space_key: 'SIDE' },
+      externalWorkflow: null,
+    })
+    await wrapper.setProps({ open: true })
+    await wrapper.get('input').setValue('Placed work')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    expect(destination()).toContain('could not be read')
+    const again = wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Read destination again')
+    await present(again, 'retry destination').trigger('click')
+    expect(wrapper.emitted('retry-context')).toHaveLength(1)
+    await wrapper.setProps({ externalWorkflow: workflow })
+    expect(destination()).toBe('Will be created in SIDE, in “Queued”.')
+    await chooseParent(wrapper, 'Parser')
+    expect(destination()).toBe('Will be created in MAIN, in “Queued”.')
+    expect(await create(wrapper)).toMatchObject({
+      space: SPACE,
+      parent: 'MAIN-12',
+      projects: ['other-tools'],
+    })
+  })
+
   it('creates in the project’s home unless a parent keeps the task here', async () => {
     const externalProject = { project_id: 'other-tools', display_name: 'Tools', space_key: 'SIDE' }
     const props = { projects: PROJECTS, project: externalProject.project_id, externalProject }

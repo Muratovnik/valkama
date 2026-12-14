@@ -34,6 +34,8 @@ const WORDS = {
     one: 'Question 1 of 1',
     menu: 'Question actions',
     reviewTitle: 'Proposed answers',
+    recipient: 'To operator',
+    suggested: 'suggested',
     closeReview: 'Close preview',
     acceptAll: 'Review recommendations',
     acceptN: (n: number) => `Accept ${n}`,
@@ -55,6 +57,8 @@ const WORDS = {
     one: 'Вопрос 1 из 1',
     menu: 'Действия с вопросами',
     reviewTitle: 'Ответы к отправке',
+    recipient: 'Получатель — operator',
+    suggested: 'рекомендация',
     closeReview: 'Закрыть просмотр',
     acceptAll: 'Посмотреть рекомендации',
     acceptN: (n: number) => `Принять ${n}`,
@@ -185,9 +189,9 @@ for (const { width, locale } of CASES) {
     await expect(lines).toHaveCount(3)
     // Newest first, as the blocks stand.
     await expect(lines).toHaveText([
-      `MAIN-264 · Release notesRoute: ${RECOMMENDED}`,
-      `MAIN-264 · Settings windowRoute: ${RECOMMENDED}`,
-      `MAIN-264 · Tray delivery adapterRoute: ${RECOMMENDED}`,
+      `MAIN-264 · Release notes${words.recipient}Route: ${RECOMMENDED} · ${words.suggested}`,
+      `MAIN-264 · Settings window${words.recipient}Route: ${RECOMMENDED} · ${words.suggested}`,
+      `MAIN-264 · Tray delivery adapter${words.recipient}Route: ${RECOMMENDED} · ${words.suggested}`,
     ])
     await expect(list).toContainText(words.left)
     const accept = list.getByRole('button', { name: words.acceptN(3), exact: true })
@@ -203,7 +207,7 @@ for (const { width, locale } of CASES) {
     const refused: unknown[] = []
     await page.route('**/api/modules/planning/request/answer', async (route) => {
       const body = route.request().postDataJSON() as { id: string }
-      if (body.id !== ids[1]) return route.fallback()
+      if (body.id !== ids[1] || refused.length) return route.fallback()
       refused.push(body)
       return route.fulfill({ status: 409, json: {} })
     })
@@ -239,6 +243,12 @@ for (const { width, locale } of CASES) {
     await expect(send).toBeEnabled()
     await expect(chosenIn(failed)).toBeChecked()
     expect(refused).toHaveLength(1)
+    await send.click()
+    await expect(failed.locator('.request-state')).toContainText(words.answered)
+    expect(requests.writes.map((write) => write.body.id)).toHaveLength(3)
+    expect(requests.writes.map((write) => write.body.id)).toEqual(
+      expect.arrayContaining(ids.slice(0, 3)),
+    )
     // What no recommendation answers was left as it was.
     await expect(
       record('The block with no advice').getByRole('radio', { checked: true }),

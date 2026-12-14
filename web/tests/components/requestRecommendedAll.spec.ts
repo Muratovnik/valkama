@@ -13,9 +13,11 @@ import { requestIdentity } from '@/features/input-requests/utils/requestIdentity
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import { answerInputRequest, InputRequestError } from '@/shared/api/inputRequestApi.ts'
+import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
+import actionFixture from '../fixtures/server/request-option-actions.json'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { checkedLabels } from '../support/radioAnswers.ts'
@@ -121,6 +123,74 @@ afterEach(() => {
 })
 
 describe('accepting what is recommended in all the blocks', () => {
+  it('lists every selected write and only the text that will go with each answer', async () => {
+    const wrapper = list()
+    const { request } = validateInputRequestDetail(structuredClone(actionFixture))
+    const edit = structuredClone(first)
+    edit.request.fields = [
+      ...request.fields,
+      { ...recommendsNothing, id: 'manual', label: 'Manual' },
+      { ...recommendsNothing, id: 'alternate', label: 'Alternative' },
+      { id: 'text', label: 'Explanation', required: false, type: 'text', options: [] },
+      {
+        id: 'hidden',
+        label: 'Unused',
+        required: false,
+        type: 'text',
+        options: [],
+        under: { field: 'route', option: 'keep' },
+      },
+    ]
+    const draft: RequestDraft = {
+      answers: { manual: 'keep', text: 'Keep the [old](docs/main.md) notes', hidden: 'not sent' },
+      comments: { manual: 'review by Sunday', alternate: 'my other option' },
+      note: 'For this question only',
+      changing: null,
+    }
+    await wrapper.setProps({ entries: [edit, second], drafts: { [requestIdentity(edit)]: draft } })
+    await reviewRecommendations(wrapper)
+    const preview = wrapper.get('.request-recommended-list')
+    const rows = preview.findAll('.request-recommended-item')
+    const details = present(rows[0], 'first answer')
+    expect(details.findAll('[data-option-action]')).toHaveLength(3)
+    expect(details.text()).toContain('MAIN-42')
+    expect(details.text()).toContain('The route answers 410')
+    expect(details.text()).toContain('Nothing.')
+    expect(details.text()).not.toContain('Waits for the vendor.')
+    expect(details.text()).toContain('Manual: Keep')
+    expect(details.text()).toContain('review by Sunday')
+    expect(details.text()).toContain('my other option')
+    expect(details.text()).toContain('Keep the [old](docs/main.md) notes')
+    expect(details.text()).toContain('For this question only')
+    expect(details.text()).not.toContain('not sent')
+    expect(rows[1]?.text()).not.toContain('For this question only')
+    expect(answerInputRequest).not.toHaveBeenCalled()
+    vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
+    await press(wrapper, 'Accept 2')
+    expect(vi.mocked(answerInputRequest).mock.calls[0]?.slice(1)).toEqual([
+      { route: 'drop', manual: 'keep', text: 'Keep the [old](docs/main.md) notes' },
+      'For this question only',
+      { field_notes: { manual: 'review by Sunday' }, own: { alternate: 'my other option' } },
+    ])
+    expect(vi.mocked(answerInputRequest).mock.calls[1]?.[2]).toBe('')
+  })
+
+  it('closes the review if action details change under an otherwise identical answer', async () => {
+    const wrapper = list()
+    const { request } = validateInputRequestDetail(structuredClone(actionFixture))
+    const edit = structuredClone(first)
+    edit.request.fields = request.fields
+    await wrapper.setProps({ entries: [edit, second] })
+    await reviewRecommendations(wrapper)
+    const newer = structuredClone(edit)
+    const option = present(newer.request.fields[0]?.options[0], 'chosen option')
+    option.actions = option.actions?.slice(1)
+    await wrapper.setProps({ entries: [newer, second] })
+    expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Review them again')
+    expect(answerInputRequest).not.toHaveBeenCalled()
+  })
+
   it('is not offered where the list is not told to offer it', () => {
     expect(list(false).find('.request-toolbar [aria-haspopup="menu"]').exists()).toBe(false)
   })
@@ -132,8 +202,8 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(wrapper.get('.request-recommended-list').attributes('role')).toBe('region')
     const items = wrapper.findAll('.request-recommended-item').map((item) => item.text())
     expect(items).toEqual([
-      'TASK-7 · First questionRoute: Merge',
-      'TASK-7 · Second questionRoute: Merge',
+      'TASK-7 · First questionTo operatorRoute: Merge · suggested',
+      'TASK-7 · Second questionTo operatorRoute: Merge · suggested',
     ])
     expect(wrapper.get('.request-recommended-left').text()).toBe(
       'No matching recommendation for 1\u{A0}more.',

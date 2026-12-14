@@ -328,6 +328,7 @@ describe("confirming a goal's close", () => {
     await flushPromises()
     expect(confirmWorkItemClose).toHaveBeenCalledWith({
       id: 'QA-1',
+      expectedRevision: item.revision,
       state: 'done',
       ticks: [step(2, false).id, step(3, true).id],
       summary: {
@@ -353,10 +354,41 @@ describe("confirming a goal's close", () => {
     await flushPromises()
     expect(confirmWorkItemClose).toHaveBeenCalledWith({
       id: 'QA-1',
+      expectedRevision: item.revision,
       state: 'done',
       ticks: [],
       summary: undefined,
     })
+  })
+
+  it('cannot confirm a rewritten condition with the check on its old wording', async () => {
+    const original = step(2, false)
+    const item = goal({ container_state: 'awaiting_confirmation', checklist: [original] })
+    const wrapper = mountOf(ConfirmCloseDialog, { item, state: 'done' })
+    await wrapper.get('[role="checkbox"]').trigger('click')
+    await wrapper.setProps({ item: { ...item } } as never)
+    expect(wrapper.get('[role="checkbox"]').attributes('aria-checked')).toBe('true')
+
+    const changed = {
+      ...item,
+      revision: 2,
+      checklist: [{ ...original, text: 'Read a new report' }],
+    }
+    await wrapper.setProps({ item: changed } as never)
+    await press(wrapper)
+    await flushPromises()
+    expect(confirmWorkItemClose).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Review the updated card')
+    expect(wrapper.get('[role="checkbox"]').attributes('aria-checked')).toBe('false')
+    await wrapper.setProps({ open: false } as never)
+    await wrapper.setProps({ open: true } as never)
+    expect(wrapper.text()).toContain('Read a new report')
+    await wrapper.get('[role="checkbox"]').trigger('click')
+    await press(wrapper)
+    await flushPromises()
+    expect(confirmWorkItemClose).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedRevision: 2, ticks: [original.id] }),
+    )
   })
 
   it('keeps the window and the boxes on a refusal', async () => {

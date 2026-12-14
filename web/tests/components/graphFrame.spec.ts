@@ -64,22 +64,43 @@ const countsOf = (wrapper: ReturnType<typeof header>) =>
   wrapper.findAll('.graph-frame-count').map((count) => count.text().replaceAll(/\s+/g, ' '))
 
 describe("a frame's header", () => {
+  it('names matches and promises only the cards unfolding can reveal', async () => {
+    const wrapper = header({
+      frame: frame({ folded: true, matches: 2, visible: { total: 1, done: 0 } }),
+    })
+    expect(countsOf(wrapper)).toEqual([
+      'Matches: 2',
+      'Tasks: 8 of 21 done',
+      '2 in progress',
+      '1 blocked',
+    ])
+    expect(wrapper.get('.graph-frame-inside').text()).toBe('1 open inside')
+    expect(wrapper.get('.graph-frame-fold').attributes('aria-label')).toContain('1 open inside')
+    await wrapper.setProps({
+      frame: frame({ folded: true, matches: 1, visible: { total: 1, done: 1 } }),
+    })
+    expect(wrapper.get('.graph-frame-matches').text()).toBe('Matches: 1')
+    expect(wrapper.get('.graph-frame-inside').text()).toBe('1 closed inside')
+    await wrapper.get('.graph-frame-fold').trigger('click')
+    expect(wrapper.emitted('toggle')).toEqual([[GOAL.work_item_id]])
+  })
+
   it('says how the work stands in words, and writes no group that holds nothing', () => {
     const wrapper = header({ frame: frame() })
-    expect(countsOf(wrapper)).toEqual(['8 of 21 done', '2 in progress', '1 blocked'])
+    expect(countsOf(wrapper)).toEqual(['Tasks: 8 of 21 done', '2 in progress', '1 blocked'])
     // Review holds nothing here, so it is not written.
     expect(wrapper.find('[data-group="review"]').exists()).toBe(false)
   })
 
   it('takes the Russian plural of each word from its own number', () => {
     const one = header({ frame: frame({ progress: progress({ done: 1, blocked: 1 }) }) }, 'ru')
-    expect(countsOf(one)).toEqual(['1 из 2 выполнено', '1 заблокирована'])
+    expect(countsOf(one)).toEqual(['Задачи: 1 из 2 выполнено', '1 заблокирована'])
     one.unmount()
     const few = header({ frame: frame({ progress: progress({ review: 3, blocked: 4 }) }) }, 'ru')
-    expect(countsOf(few)).toEqual(['0 из 7 выполнено', '3 на проверке', '4 заблокированы'])
+    expect(countsOf(few)).toEqual(['Задачи: 0 из 7 выполнено', '3 на проверке', '4 заблокированы'])
     few.unmount()
     const many = header({ frame: frame({ progress: progress({ blocked: 15 }) }) }, 'ru')
-    expect(countsOf(many)).toEqual(['0 из 15 выполнено', '15 заблокировано'])
+    expect(countsOf(many)).toEqual(['Задачи: 0 из 15 выполнено', '15 заблокировано'])
   })
 
   it('stands each number beside its word rather than inside the translated words', () => {
@@ -90,7 +111,7 @@ describe("a frame's header", () => {
 
   it('counts a goal far past a badge’s ninety-nine whole', () => {
     const wrapper = header({ frame: frame({ progress: progress({ done: 300, ahead: 158 }) }) })
-    expect(countsOf(wrapper)).toEqual(['300 of 458 done'])
+    expect(countsOf(wrapper)).toEqual(['Tasks: 300 of 458 done'])
   })
 
   it('folds and opens with two buttons, each named for what it does', () => {
@@ -101,7 +122,7 @@ describe("a frame's header", () => {
     expect(fold.attributes('data-walk-target')).toBe(`frame:${GOAL.work_item_id}:fold`)
     const open = wrapper.get('button.graph-frame-open')
     expect(open.attributes('aria-label')).toBe(
-      'Goal MAIN-12 “Frames on the graph” · 8 of 21 done · 2 in progress · 1 blocked',
+      'Goal MAIN-12 “Frames on the graph” · Tasks: 8 of 21 done · 2 in progress · 1 blocked',
     )
     expect(open.attributes('data-walk-target')).toBe(`frame:${GOAL.work_item_id}`)
   })
@@ -122,7 +143,11 @@ describe("a frame's header", () => {
     )
     expect(fold.attributes('aria-expanded')).toBe('false')
     expect(wrapper.get('.graph-frame').classes()).toContain('folded')
-    expect(countsOf(wrapper)).toEqual(['8 из 21 выполнено', '2 в работе', '1 заблокирована'])
+    expect(countsOf(wrapper)).toEqual([
+      'Задачи: 8 из 21 выполнено',
+      '2 в работе',
+      '1 заблокирована',
+    ])
     expect(wrapper.findAll('.frame-progress-part')).toHaveLength(4)
   })
 
@@ -251,7 +276,7 @@ describe('a frame with nothing to unfold', () => {
     const wrapper = header({
       frame: frame({ folded: true, foldable: false, progress: progress({ done: 7 }) }),
     })
-    expect(countsOf(wrapper)).toEqual(['7 of 7 done'])
+    expect(countsOf(wrapper)).toEqual(['Tasks: 7 of 7 done'])
     expect(wrapper.findAll('.frame-progress-part')).toHaveLength(1)
     expect(wrapper.find('.graph-frame-fold').exists()).toBe(false)
   })
@@ -290,7 +315,7 @@ describe('a folded frame', () => {
     )
     const far = header({ frame: folded(), overview: true, far: true })
     expect(far.get('button.graph-frame-open').attributes('aria-label')).toBe(
-      'Goal MAIN-12 “Frames on the graph” · 180 of 270 done · 90 in progress · 90 open inside',
+      'Goal MAIN-12 “Frames on the graph” · Tasks: 180 of 270 done · 90 in progress · 90 open inside',
     )
   })
 

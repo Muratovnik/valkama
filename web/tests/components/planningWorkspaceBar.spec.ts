@@ -123,7 +123,7 @@ describe('the work bar', () => {
     expect(graph.entries.map((entry) => entry.key)).toEqual(['save'])
     const commandMenu = wrapper
       .findAllComponents(MenuStub)
-      .find((menu) => menu.props('label') === 'Work commands')
+      .find((menu) => menu.props('label') === 'Task actions')
     const help = commandMenu?.props('entries')?.find((entry) => entry.key === 'help')
     if (help?.kind !== 'action') throw new Error('No shortcut guide')
     expect(help).toMatchObject({ label: 'Keyboard shortcuts · ?', opens: true })
@@ -135,7 +135,7 @@ describe('the work bar', () => {
     const wrapper = bar({ columns: [{ key: 'held', label: 'Deferred · 17' }] })
     const menu = wrapper
       .findAllComponents(MenuStub)
-      .find((item) => item.props('label') === 'Columns')
+      .find((item) => item.props('label') === 'Go to column')
     const entry = menu?.props('entries')[0]
     if (entry?.kind !== 'action') throw new Error('No action to reveal the state')
     expect(entry.label).toBe('Deferred · 17')
@@ -169,36 +169,35 @@ describe('the work bar', () => {
   )
 
   it.each([
-    ['en', 1, '1 parent as a row'],
-    ['en', 2, '2 parents as rows'],
-    ['ru', 1, '1\u{A0}родитель строкой'],
-    ['ru', 2, '2\u{A0}родителя строками'],
-    ['ru', 5, '5\u{A0}родителей строками'],
-    ['ru', 21, '21\u{A0}родитель строкой'],
-  ] as const)(
-    'says how many parents the grouped board draws as rows (%s, %i)',
-    (locale, goals, text) => {
-      const wrapper = bar(
-        { grouping: 'goal', exclusion: { kind: 'lane-heads', count: goals } },
-        locale,
-      )
-      // Unfiltered, the rows come last on the counts line: no Reset follows them.
-      expect(wrapper.get('.workspace-figures').text().endsWith(`· ${text}`)).toBe(true)
-    },
-  )
+    ['en', 1, 'Goals and stages outside columns: 1 (1 open)'],
+    ['en', 2, 'Goals and stages outside columns: 2 (1 open)'],
+    ['ru', 1, 'Цели и этапы вне колонок: 1 (открытых: 1)'],
+    ['ru', 2, 'Цели и этапы вне колонок: 2 (открытых: 1)'],
+    ['ru', 5, 'Цели и этапы вне колонок: 5 (открытых: 1)'],
+    ['ru', 21, 'Цели и этапы вне колонок: 21 (открытых: 1)'],
+  ] as const)('says how many containers are outside columns (%s, %i)', (locale, goals, text) => {
+    const wrapper = bar(
+      { grouping: 'goal', exclusion: { kind: 'containers', count: goals, open: 1 } },
+      locale,
+    )
+    // Unfiltered, the rows come last on the counts line: no Reset follows them.
+    expect(wrapper.get('.workspace-figures').text().endsWith(`· ${text}`)).toBe(true)
+  })
 
-  it('says nothing about rows where the board is flat or not on the stage', async () => {
-    const wrapper = bar({ exclusion: { kind: 'lane-heads', count: 2 } })
-    expect(wrapper.get('.workspace-figures').text()).not.toContain('row')
-    await wrapper.setProps({ grouping: 'none' })
-    expect(wrapper.get('.workspace-figures').text()).not.toContain('row')
+  it('keeps the exclusion for a flat board and removes it when the view draws containers', async () => {
+    const wrapper = bar({ grouping: 'none', exclusion: { kind: 'containers', count: 2, open: 1 } })
+    expect(wrapper.get('.workspace-figures').text()).toContain(
+      'Goals and stages outside columns: 2 (1 open)',
+    )
+    await wrapper.setProps({ grouping: null, exclusion: null })
+    expect(wrapper.get('.workspace-figures').text()).not.toContain('outside columns')
   })
 
   it.each([
     ['en', [42, 319, 0], '42 of 319 open · Reset'],
-    ['en', [5, 319, 2], '5 of 319 open · Reset'],
+    ['en', [5, 319, 2], '5 of 319 open · 2 closed matches · Reset'],
     ['ru', [42, 319, 0], '42 из 319\u{A0}открытых · Сбросить'],
-    ['ru', [1, 21, 1], '1 из 21\u{A0}открытой · Сбросить'],
+    ['ru', [1, 21, 1], '1 из 21\u{A0}открытой · есть 1\u{A0}закрытая · Сбросить'],
     // With nothing open let through, the closed ones that came with it are said.
     ['en', [0, 319, 1], '0 of 319 open · 1 closed match · Reset'],
     ['en', [0, 319, 3], '0 of 319 open · 3 closed matches · Reset'],

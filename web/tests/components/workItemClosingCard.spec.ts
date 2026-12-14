@@ -196,6 +196,7 @@ describe('the reason a cancel asks in place', () => {
     await flushPromises()
     expect(cancelWorkItem).toHaveBeenCalledWith({
       id: 'QA-320',
+      expectedRevision: item.revision,
       state: 'dropped',
       reason: 'Duplicate of QA-12',
       summary: {

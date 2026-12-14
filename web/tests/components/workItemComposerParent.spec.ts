@@ -18,7 +18,7 @@ import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-import { workItem } from '../browser/planningFixtures.ts'
+import { planningReadModel, workItem } from '../browser/planningFixtures.ts'
 import { present } from '../support/present.ts'
 import { requestBody, requestUrl, withSecurityBootstrap } from '../support/request.ts'
 
@@ -73,7 +73,13 @@ const mounted: VueWrapper[] = []
 function mountComposer(items: readonly WorkItemBrief[], locale = 'en') {
   const wrapper = mount(WorkItemComposer, {
     attachTo: document.body,
-    props: { open: true, space: SPACE, items },
+    props: {
+      open: true,
+      space: SPACE,
+      spaceKey: 'MAIN',
+      workflow: planningReadModel.workflow,
+      items,
+    },
     global: {
       plugins: [createI18n({ legacy: false, locale, messages })],
       stubs: { OverlayHost: { template: '<div><slot /></div>' } },

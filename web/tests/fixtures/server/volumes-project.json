@@ -96,6 +96,9 @@
           "oldest": null
         }
       ],
+      "task_labels": [
+        "ui"
+      ],
       "waiting_owner": {
         "count": 0,
         "oldest": null

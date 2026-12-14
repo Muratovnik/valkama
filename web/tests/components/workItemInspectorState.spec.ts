@@ -33,6 +33,8 @@ vi.mock('@/shared/api/executionApi.ts', async (load) => ({
 }))
 
 // The usage read holds the head for a moment; these cases are about the record alone.
+vi.mock('@/shared/api/goalVolumesReadApi.ts', () => ({ readGoalVolumes: async () => [] }))
+
 // Only the read is a double: the analytics contract the card's link reaches builds on its schemas.
 vi.mock('@/shared/api/planningUsageApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningUsageApi.ts')>()),
@@ -178,6 +180,25 @@ describe('WorkItemInspector resource state', () => {
     expect(fetchExecutionHistory).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
+
+  it.each(['goal', 'stage'] as const)(
+    'keeps %s history without offering a launch',
+    async (kind) => {
+      vi.mocked(fetchWorkItem).mockResolvedValue({ ...record('Container', 1), kind })
+      const wrapper = mountInspector(true)
+      try {
+        await flushPromises()
+        expect(fetchExecutionHistory).toHaveBeenCalledTimes(1)
+        expect(wrapper.find('launch-dialog-stub').exists()).toBe(false)
+        const tab = wrapper.findAll('[role="tab"]').find((node) => node.text() === 'Execution')
+        expect(tab).toBeDefined()
+        await tab?.trigger('click')
+        expect(wrapper.get('inspector-execution-stub').attributes('historyonly')).toBe('true')
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
 
   it('with the tab off it never asks about attempts and has no launch form, until turned on', async () => {
     localStorage.clear()

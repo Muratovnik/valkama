@@ -18,7 +18,7 @@ import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import { requestEntry } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 
-it('resets the selection when crossing questions and preserves typed words on the right one', async () => {
+it('keeps the selected answer and typed words with their question across modes and steps', async () => {
   const first = requestEntry()
   const second = requestEntry()
   second.request.request_id = '22222222-2222-4222-8222-222222222223'
@@ -44,9 +44,6 @@ it('resets the selection when crossing questions and preserves typed words on th
       useQuestionSequence(
         computed(() => [first, second]),
         props,
-        (id, draft) => {
-          props.drafts[id] = draft
-        },
       ),
     ),
     'question sequence',
@@ -60,7 +57,7 @@ it('resets the selection when crossing questions and preserves typed words on th
   expect(queue.visible.value).toEqual([second])
   expect(props.drafts[b]).toEqual({
     ...EMPTY_DRAFT,
-    answers: { notes: 'typed privately' },
+    answers: { proceed: true, notes: 'typed privately' },
     note: 'keep',
   })
   props.waiting.delete(b)

@@ -40,7 +40,7 @@ const SIZES = [
   { width: 390, height: 844 },
 ] as const
 /** The rail as the reader left it; null is a reader who never moved it. */
-const RAILS = [null, 200, 320, 480] as const
+const RAILS = [null, 64, 200, 320, 480] as const
 
 interface Box {
   h: number

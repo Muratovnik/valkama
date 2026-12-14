@@ -179,13 +179,15 @@ function factBaselines(page: Page) {
 }
 
 for (const locale of ['ru', 'en'] as const) {
-  for (const width of [1280, 390]) {
+  for (const width of [1280, 390, 360]) {
     const russian = locale === 'ru'
     const line = russian ? ['Состояние', 'Проверка'] : ['State', 'Review']
     const action = russian ? 'Ответить' : 'Answer'
     for (const blocked of [false, true]) {
       const example = blocked ? 'blocked goal' : 'unblocked task'
-      const wraps = !blocked && russian && width === 390
+      const mustWrap = !blocked && russian && width === 360
+      const mayWrap = width === 360 || (!blocked && russian && width === 390)
+      const expectedWrap = (fits: boolean) => mustWrap || (mayWrap && !fits)
 
       test(`a row's name and its value's words share a baseline, ${example}, ${locale} at ${width}px`, async ({
         page,
@@ -209,20 +211,28 @@ for (const locale of ['ru', 'en'] as const) {
         const answer = drawer.locator('.card-question')
         await expect(answer).toBeVisible()
         await expect(answer).toHaveAccessibleName(action)
-        const insideValue = await answer.evaluate((button) => {
-          const value = button.closest('.card-row-value')?.getBoundingClientRect()
+        const { insideValue, fits } = await answer.evaluate((button) => {
+          const row = button.closest('.card-row-value')
+          const value = row?.getBoundingClientRect()
+          const state = row?.querySelector('.card-state')?.getBoundingClientRect()
           const word = button.querySelector('.card-question-word')
-          if (!value || !word) throw new Error('answer outside the state row')
+          if (!row || !value || !state || !word) throw new Error('answer outside the state row')
           const box = button.getBoundingClientRect()
-          return (
-            box.left >= value.left &&
-            box.right <= value.right &&
-            box.top >= value.top &&
-            box.bottom <= value.bottom &&
-            word.scrollWidth <= word.clientWidth
-          )
+          // At 390px the Russian pair can fit exactly. Use the widths and
+          // intended gap, independently of the line the button ended up on.
+          const gap = Number.parseFloat(getComputedStyle(row).columnGap)
+          return {
+            fits: state.width + gap + box.width <= value.width,
+            insideValue:
+              box.left >= value.left &&
+              box.right <= value.right &&
+              box.top >= value.top &&
+              box.bottom <= value.bottom &&
+              word.scrollWidth <= word.clientWidth,
+          }
         })
         expect(insideValue).toBe(true)
+        const wraps = expectedWrap(fits)
         const state = rows.find((row) => row.fact === 'state')
         expect(state?.words.map(({ text }) => text)).toEqual(wraps ? line : [...line, action])
         expect(state?.wrapped).toEqual(wraps ? [action] : [])

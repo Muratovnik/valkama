@@ -40,8 +40,10 @@ describe('ChoiceSelect as an action select', () => {
       await flushPromises()
       const done = optionNamed('Done')
       expect(done.getAttribute('aria-selected')).toBe('false')
-      done.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      done.dispatchEvent(enter)
       await flushPromises()
+      expect(enter.defaultPrevented).toBe(true)
     }
     expect(chosen).toEqual(['done', 'done'])
     expect(wrapper.get('.choice-title').text()).toBe('Move to')

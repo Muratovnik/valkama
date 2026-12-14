@@ -176,6 +176,8 @@ export interface VolumesInput {
   skipped?: { reason: string; space_ref: { data_scope_id: string; space_key: string } }[]
   /** The space read; null for every space. */
   space?: string | null
+  /** Labels of the counted tasks, including any under goals. */
+  taskLabels?: string[]
   /** Commits on no card; null where their list cannot be read. */
   unattached?: number | null
   /** Questions waiting for the owner. */
@@ -225,6 +227,8 @@ export function volumesAnswer(input: VolumesInput = {}) {
         categories: CATEGORIES.map((category) =>
           categoryLine(category, input.categories?.[category] ?? 0, filtered),
         ),
+        task_labels:
+          input.taskLabels ?? (input.outside?.byLabel ?? []).flatMap((row) => row.label ?? []),
         waiting_owner: {
           count: input.waiting ?? 0,
           oldest: input.waiting ? { request_id: uuid(2), reference: 'MAIN-1', since: SINCE } : null,

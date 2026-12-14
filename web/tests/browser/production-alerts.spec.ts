@@ -5,7 +5,7 @@ import type { AlertPresence } from '@/shared/api/alertsApi.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { ALERT_SETTINGS, installAlerts, READINESS_CASES } from './alertsFixtures.ts'
+import { installAlerts, READINESS_CASES } from './alertsFixtures.ts'
 import { installBackend } from './backend.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
@@ -80,23 +80,18 @@ test('the whole group answers to the keyboard, and keeps focus through every pre
   await page.keyboard.press('Space')
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   await expect(toggle).toBeFocused()
-  await expect.poll(() => alerts.writes.at(-1)).toMatchObject({ enabled: false })
+  await expect.poll(() => alerts.writes.at(-1)).toEqual({ enabled: false })
   await page.keyboard.press('Space')
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
   await expect(toggle).toBeFocused()
-  await expect
-    .poll(() => alerts.writes.at(-1))
-    .toMatchObject({
-      enabled: true,
-      events: ALERT_SETTINGS.events,
-    })
+  await expect.poll(() => alerts.writes.at(-1)).toEqual({ enabled: true })
 
   await page.keyboard.press('Tab')
   await expect(boxes(page).nth(0)).toBeFocused()
   await page.keyboard.press('Space')
   await expect(boxes(page).nth(0)).not.toBeChecked()
   await expect(boxes(page).nth(0)).toBeFocused()
-  await expect.poll(() => alerts.writes.at(-1)).toMatchObject({ events: { question: false } })
+  await expect.poll(() => alerts.writes.at(-1)).toEqual({ events: { question: false } })
   await page.keyboard.press('Tab')
   await expect(boxes(page).nth(1)).toBeFocused()
   await page.keyboard.press('Tab')

@@ -103,6 +103,13 @@ describe('the questions their recommendation answers', () => {
     expect(answersOf(split)).toEqual([{ route: 'keep', areas: ['web', 'docs'] }])
   })
 
+  it('respects an explicit decision to untick every optional area', () => {
+    const chosen: RequestDraft = { ...EMPTY_DRAFT, answers: { areas: [] } }
+    const split = recommendedAnswers([asked([route, areas])], () => chosen)
+    expect(answersOf(split)).toEqual([{ route: 'merge', areas: [] }])
+    expect(split.ready[0]?.checked.values).toEqual({ route: 'merge' })
+  })
+
   it('leaves out a question the person already decided: nothing is left to accept', () => {
     const record = asked([route])
     const chosen: RequestDraft = { ...EMPTY_DRAFT, answers: { route: 'keep' } }

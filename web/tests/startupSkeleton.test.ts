@@ -7,6 +7,7 @@ import { test } from 'vitest'
 
 import {
   NAV_DEFAULT_WIDTH,
+  NAV_ICON_WIDTH,
   NAV_MAX_WIDTH,
   NAV_MIN_WIDTH,
   NAV_TOP_BAR_WIDTH,
@@ -157,6 +158,9 @@ test('the skeleton uses the shell’s rail width and gives narrow windows a top 
 
 test('both pages read the rail width and the language from the keys the shell writes', () => {
   assert.ok(index.includes(`localStorage.getItem('${NAV_WIDTH_STORAGE_KEY}')`))
+  assert.ok(index.includes(`setProperty('--sk-folded', '${NAV_ICON_WIDTH}px')`))
+  const folded = startupPage.renderStartupPage({ phase: 'starting', navWidth: NAV_ICON_WIDTH })
+  assert.ok(styleOf(folded).includes(`--sk-folded: ${NAV_ICON_WIDTH}px`))
   // The window hears them from its preload, which reads the page's storage by these keys.
   const preload = read('../../desktop/preload.js')
   assert.ok(preload.includes(`navWidth: '${NAV_WIDTH_STORAGE_KEY}'`))

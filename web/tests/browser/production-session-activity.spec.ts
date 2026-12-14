@@ -9,6 +9,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
+import { workspaceConversation } from './conversationReading.ts'
 import { focusStop } from './dialogFocus.ts'
 import { frames, motionsEnded } from './frames.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
@@ -98,7 +99,7 @@ for (const words of languages) {
     await page.keyboard.press('Shift+Tab')
     await wholeRing(drawer, first)
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('dialog', { name: words.panel })).toBeVisible()
+    await expect(workspaceConversation(page, words.panel)).toBeVisible()
     await page.keyboard.press('Escape')
     await wholeRing(drawer, first)
     const second = link(IN_DESKTOP)
@@ -165,8 +166,8 @@ for (const words of languages) {
       await expect(panel.locator('.session-usage')).toHaveCount(0)
       await expect(panel.locator('.agent-columns')).toHaveCount(0)
       await page.screenshot(shot(info, `identities-${words.locale}-${width}.png`))
-      const dialog = page.getByRole('dialog', { name: words.panel })
-      const caption = dialog.locator('.overlay-header-context')
+      const reader = workspaceConversation(page, words.panel)
+      const caption = page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true })
       for (const [i, id] of [IN_VSCODE, IN_DESKTOP].entries()) {
         const child = agents[i]
         const parentLink = panel.getByRole('button', { name: words.read + id, exact: true })
@@ -180,7 +181,7 @@ for (const words of languages) {
         ] as const) {
           const before = calls.length
           await link.click()
-          await expect(dialog).toContainText(
+          await expect(reader).toContainText(
             agent ? 'Fictional child response' : 'Fictional message 12',
           )
           await expect(caption).toContainText(parents[i])
@@ -286,11 +287,12 @@ for (const words of languages)
       await page.screenshot(shot(info, `holder-${at}.png`))
 
       await id.click()
-      const dialog = page.getByRole('dialog', { name: words.panel })
-      await expect(dialog.locator('.overlay-header-context')).toContainText('6f1c2a8e…0001')
-      const status = dialog.locator('[data-session-activity]')
+      const reader = workspaceConversation(page, words.panel)
+      const caption = page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true })
+      await expect(caption).toContainText('6f1c2a8e…0001')
+      const status = reader.locator('[data-session-activity]')
       await expect(status).toHaveText(words.tool)
-      await motionsEnded(dialog)
+      await motionsEnded(reader)
       await expect(status).toBeInViewport({ ratio: 1 })
       const text = status.getByText(words.tool, { exact: true })
       await expect.poll(() => motion(text)).toBe(1)

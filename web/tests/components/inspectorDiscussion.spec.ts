@@ -50,6 +50,13 @@ function editingPlugins() {
   }
 }
 
+function discussion(item: WorkItem) {
+  return mount(InspectorDiscussion, {
+    props: { reread, item, writable: true },
+    global: editingPlugins(),
+  })
+}
+
 describe('task description and discussion', () => {
   beforeEach(() => {
     vi.mocked(updateWorkItemDescription).mockReset()
@@ -119,36 +126,41 @@ describe('task description and discussion', () => {
 
   it('keeps comments while pending and on failure; clears only a confirmed success', async () => {
     const item = record('Task', 1)
-    const wrapper = mount(InspectorDiscussion, {
-      props: { reread, item, writable: true },
-      global: editingPlugins(),
-    })
+    const wrapper = discussion(item)
     await wrapper.get('textarea').setValue('A useful comment')
     const request = deferred<void>()
     vi.mocked(commentWorkItem).mockReturnValueOnce(request.promise)
     await wrapper.get('form').trigger('submit')
     await wrapper.get('form').trigger('submit')
     expect(commentWorkItem).toHaveBeenCalledTimes(1)
+    const [first] = vi.mocked(commentWorkItem).mock.calls[0]
+    expect(first).toMatchObject({ intent_id: expect.any(String), body: 'A useful comment' })
     expect(value(wrapper, 'Comment')).toBe('A useful comment')
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
     request.reject(new Error('offline'))
     await flushPromises()
     expect(value(wrapper, 'Comment')).toBe('A useful comment')
     await wrapper.setProps({ item: { ...item, revision: 2 } })
+    expect(wrapper.get('button[type="submit"]').text()).toBe('Check submission')
     expect(value(wrapper, 'Comment')).toBe('A useful comment')
     vi.mocked(commentWorkItem).mockResolvedValueOnce()
     await wrapper.get('form').trigger('submit')
     await flushPromises()
+    expect(commentWorkItem).toHaveBeenLastCalledWith(first, 'check')
     expect(value(wrapper, 'Comment')).toBe('')
     expect(reread).toHaveBeenCalledTimes(1)
+
+    await wrapper.get('textarea').setValue('A useful comment')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const [next] = vi.mocked(commentWorkItem).mock.calls[2]
+    expect(next.body).toBe(first.body)
+    expect(next.intent_id).not.toBe(first.intent_id)
   })
 
   it('publishes the outcome a closing move asks for, keeps a failed draft and carries the move on', async () => {
     const item = record('Task', 4)
-    const wrapper = mount(InspectorDiscussion, {
-      props: { reread, item, writable: true },
-      global: editingPlugins(),
-    })
+    const wrapper = discussion(item)
     expect(wrapper.find('textarea[aria-label="What was done"]').exists()).toBe(false)
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
     expect(wrapper.text()).toContain('Moving this task to “Done” needs its outcome')
@@ -175,7 +187,9 @@ describe('task description and discussion', () => {
       expected_revision: 4,
     })
     expect(reread).toHaveBeenCalledTimes(1)
-    expect(wrapper.emitted('resume')).toEqual([[{ key: 'done', name: 'Done' }]])
+    expect(wrapper.emitted('resume')).toEqual([
+      [{ key: 'done', name: 'Done', expected_revision: item.revision }],
+    ])
     // The form has answered its question, and the comment is back.
     expect(wrapper.find('textarea[aria-label="What was done"]').exists()).toBe(false)
     expect(wrapper.find('textarea[aria-label="Comment"]').exists()).toBe(true)
@@ -198,10 +212,7 @@ describe('task description and discussion', () => {
 
   it('steps back to the comment with both drafts kept, and the move left where it stopped', async () => {
     const item = record('Task', 4)
-    const wrapper = mount(InspectorDiscussion, {
-      props: { reread, item, writable: true },
-      global: editingPlugins(),
-    })
+    const wrapper = discussion(item)
     await wrapper.get('textarea[aria-label="Comment"]').setValue('A comment draft')
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
     await wrapper.get('textarea[aria-label="What was done"]').setValue('An outcome draft')
@@ -228,15 +239,14 @@ describe('task description and discussion', () => {
         },
       ],
     }
-    const wrapper = mount(InspectorDiscussion, {
-      props: { reread, item, writable: true },
-      global: editingPlugins(),
-    })
+    const wrapper = discussion(item)
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
     vi.mocked(selectWorkItemSummary).mockResolvedValueOnce(item)
     await getButton(wrapper, 'Make task outcome').trigger('click')
     await flushPromises()
-    expect(wrapper.emitted('resume')).toEqual([[{ key: 'done', name: 'Done' }]])
+    expect(wrapper.emitted('resume')).toEqual([
+      [{ key: 'done', name: 'Done', expected_revision: item.revision }],
+    ])
     expect(wrapper.find('textarea[aria-label="What was done"]').exists()).toBe(false)
   })
 
@@ -255,10 +265,7 @@ describe('task description and discussion', () => {
         },
       ],
     }
-    const wrapper = mount(InspectorDiscussion, {
-      props: { reread, item, writable: true },
-      global: editingPlugins(),
-    })
+    const wrapper = discussion(item)
     expect(wrapper.text()).toContain('Unknown time')
     expect(wrapper.text()).toContain('<img src=x>')
     expect(wrapper.find('img').exists()).toBe(false)
@@ -401,10 +408,7 @@ describe('task description and discussion', () => {
 
   it('does not clear a new item draft when an earlier item request finishes', async () => {
     const item = record('Task A', 1)
-    const wrapper = mount(InspectorDiscussion, {
-      props: { reread, item, writable: true },
-      global: editingPlugins(),
-    })
+    const wrapper = discussion(item)
     const request = deferred<void>()
     vi.mocked(commentWorkItem).mockReturnValueOnce(request.promise)
     await wrapper.get('textarea').setValue('A note')

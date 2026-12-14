@@ -4,7 +4,7 @@
  */
 import { serve } from '../boardBackend.ts'
 import { workItem } from '../planningFixtures.ts'
-import { SPACE_READ } from '../servedAnswers.ts'
+import { cardRead, SPACE_READ } from '../servedAnswers.ts'
 import type { DrivenRoutes } from '../servedRoutes.ts'
 
 export const routes: DrivenRoutes[] = [
@@ -13,6 +13,7 @@ export const routes: DrivenRoutes[] = [
     install: (page) => serve(page),
     reads: [
       SPACE_READ,
+      cardRead('MAIN-402'),
       `/api/planning/work-item/chain?id=${workItem.work_item_id}&scope=chain`,
       {
         method: 'POST',

@@ -45,7 +45,7 @@ for (const [width, oneRow] of [
     const lanes = page.locator('.board-lane')
     await expect(lanes).toHaveCount(4)
     const active = page.locator(`[data-column-track="${DEV.state_id}"]`)
-    await expectColumnActivity(active, '3', 'No signal')
+    await expectColumnActivity(active, '3', 'No work detected')
     await expect(lanes.locator('.lane-reference')).toHaveText(['MAIN-401', 'MAIN-410', 'MAIN-420'])
     await expect(lanes.nth(3)).toHaveAttribute('aria-label', 'No goal')
     await expect(lanes.locator('.lane-counts')).toHaveText([

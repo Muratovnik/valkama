@@ -7,10 +7,30 @@ import {
   timelineSelection,
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
+import { roundTripPlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { throughTheAddress } from './support/analyticsAddress.ts'
 
 const ITEM = '00000000-0000-4000-8000-000000000012'
+
+it.each([239, 240, 241])('allows %i characters only where the address can carry them', (size) => {
+  const entry = 'a'.repeat(size)
+  const roundTrip = (moduleId: string, key: string) =>
+    roundTripPlatformRoute({
+      module_id: moduleId,
+      scope: { kind: 'global' },
+      state: { [key]: entry },
+    })
+  expect(roundTrip('analytics', 'timeline').state?.timeline).toBe(entry)
+  for (const [moduleId, key] of [
+    ['analytics', 'filters'],
+    ['planning', 'timeline'],
+    ['other', 'timeline'],
+  ] as const) {
+    if (size <= 240) expect(roundTrip(moduleId, key).state?.[key]).toBe(entry)
+    else expect(() => roundTrip(moduleId, key)).toThrow('string value is too long')
+  }
+})
 
 it('keeps the timeline scope and its selected cards in a pasted Analytics address', () => {
   const timeline = timelineSelection('items', ['DEMO-12', ITEM, 'DEMO-12'])

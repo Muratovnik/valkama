@@ -18,12 +18,15 @@ describe('the server fixtures of volumes', () => {
     expect(outside.by_project.map((row) => row.project.id)).toEqual(['example-project'])
     expect(outside.by_label.map((row) => row.label)).toEqual(['ui'])
     const space = validateVolumesAnswer(read('volumes-space.json'))
+    expect(space.counts.task_labels).toEqual(['nested', 'ui'])
+    expect(space.outside.by_label.map((row) => row.label)).not.toContain('nested')
     expect(space.counts.waiting_owner.oldest?.reference).toMatch(/^MAIN-\d+$/u)
     expect(space.outside.by_project.map((row) => row.project.id)).toContain(null)
   })
 
   it('carry a filter that keeps only tasks, and count no goals or stages under it', () => {
     const filtered = validateVolumesAnswer(read('volumes-filtered.json'))
+    expect(filtered.counts.task_labels).toEqual(['nested', 'ui'])
     expect(filtered.filter).toEqual({ kinds: ['task', 'bug'], labels: ['ui'] })
     expect(filtered.counts.categories.map((row) => row.tasks).reduce((all, n) => all + n)).toBe(2)
     expect(filtered.outside.by_label.map((row) => row.label)).toEqual(['ui'])

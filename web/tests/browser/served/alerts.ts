@@ -12,6 +12,7 @@ export const REFUSED_TRIAL = { ...statusOf('helper-unavailable')?.windows, shown
 
 const READS = [
   '/api/alerts/settings',
+  { method: 'POST', url: '/api/alerts/settings', body: { events: { review: false } } },
   '/api/alerts/status',
   { method: 'POST', url: '/api/alerts/test', body: {} },
 ] as const

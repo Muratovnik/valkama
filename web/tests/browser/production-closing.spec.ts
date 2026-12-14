@@ -23,6 +23,10 @@ async function refusedClose(page: Page, prepare?: Parameters<typeof seed>[0]) {
   const drawer = page.locator('.drawer')
   await drawer.getByRole('combobox', { name: /^State: In progress/u }).click()
   await page.getByRole('option', { name: 'Done', exact: true }).click()
+  const question = drawer.locator('.state-move-prompt')
+  await expect(question).toContainText('Close MAIN-264 as “Done”?')
+  expect(transitions(backend.writes)).toEqual([])
+  await question.getByRole('button', { name: 'Close task' }).click()
   await expect(drawer.locator('.refusal')).toContainText('There is no closing summary')
   return { backend, drawer }
 }
@@ -106,7 +110,7 @@ for (const width of [1680, 390]) {
       make_current: true,
       expected_revision: 3,
     })
-    expect(closing).toMatchObject({ state: 'done' })
+    expect(closing).toMatchObject({ state: 'done', expected_revision: 4 })
     expect(closing?.force).toBeUndefined()
   })
 }

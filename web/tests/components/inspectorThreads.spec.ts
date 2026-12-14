@@ -12,11 +12,12 @@ import { provideDraftGuard } from '@/widgets/work-item-inspector/utils/useDraftG
 
 import ReplyComposer from '@/features/discussion-thread/components/ReplyComposer.vue'
 
-import { replyInThread, resolveThread } from '@/shared/api/planningApi.ts'
+import { replyInThread, resolveThread, write } from '@/shared/api/planningApi.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 
 import { getButton } from '../fixtures/workItem.ts'
+import { withSecurityBootstrap } from '../support/request.ts'
 import {
   card,
   entryIds,
@@ -56,7 +57,10 @@ beforeEach(() => {
   vi.mocked(replyInThread).mockReset()
   vi.mocked(resolveThread).mockReset()
 })
-afterEach(unmountAll)
+afterEach(() => {
+  unmountAll()
+  vi.unstubAllGlobals()
+})
 
 describe('a thread on the card', () => {
   it('names its article by the root meta line, and says the mark once it has one', () => {
@@ -157,6 +161,7 @@ describe('replying', () => {
     key(replyField(wrapper), 'Enter', { ctrlKey: true })
     await flushPromises()
     expect(replyInThread).toHaveBeenCalledWith({
+      intent_id: expect.any(String),
       id: item.work_item_id,
       body: 'My answer',
       reply_to: 1,
@@ -183,9 +188,19 @@ describe('replying', () => {
     const wrapper = open(card([root(1)]))
     await inThread(wrapper, 1, 'Reply').trigger('click')
     await replyField(wrapper).setValue('My answer')
-    vi.mocked(replyInThread).mockRejectedValueOnce(
-      Object.assign(new Error('conflict'), { status: 409 }),
+    vi.stubGlobal(
+      'fetch',
+      withSecurityBootstrap(async () =>
+        Response.json(
+          { error: { code: 'revision_conflict', message: 'This task changed.' } },
+          { status: 409 },
+        ),
+      ),
     )
+    const refusal = await write('/api/planning/work-item/comment', {}).catch(
+      (error: unknown) => error,
+    )
+    vi.mocked(replyInThread).mockRejectedValueOnce(refusal)
     await thread(wrapper, 1).get('.reply-composer').trigger('submit')
     await flushPromises()
     expect((replyField(wrapper).element as HTMLTextAreaElement).value).toBe('My answer')
@@ -274,6 +289,7 @@ describe('replying', () => {
     key(replyField(wrapper), 'Enter', { ctrlKey: true })
     await flushPromises()
     expect(replyInThread).toHaveBeenCalledWith({
+      intent_id: expect.any(String),
       id: item.work_item_id,
       body: 'Ask MAIN-7, not MAIN-8',
       reply_to: 1,

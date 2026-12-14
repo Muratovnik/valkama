@@ -20,7 +20,7 @@ import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { searchPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-import { doneState, workItem } from '../browser/planningFixtures.ts'
+import { doneState, planningReadModel, workItem } from '../browser/planningFixtures.ts'
 import { hintOf } from '../support/hint.ts'
 import { present } from '../support/present.ts'
 
@@ -33,7 +33,13 @@ const SPACE = '7a1c2f3e-4b5d-4e6f-8a9b-0c1d2e3f4a5b'
 function mountComposer(locale = 'en', items: readonly WorkItemBrief[] = []) {
   return mount(WorkItemComposer, {
     attachTo: document.body,
-    props: { open: true, space: SPACE, items },
+    props: {
+      open: true,
+      space: SPACE,
+      spaceKey: 'MAIN',
+      workflow: planningReadModel.workflow,
+      items,
+    },
     global: {
       plugins: [createI18n({ legacy: false, locale, messages })],
       stubs: { OverlayHost: { template: '<div><slot /></div>' } },

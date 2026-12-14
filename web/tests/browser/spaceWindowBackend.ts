@@ -276,6 +276,10 @@ function save(state: World, body: Body): Answer {
   const space = edited && state.spaces.find((one) => one.key === edited.space_key)
   if (edited && !space) return refusal('space_missing', 404)
   if (body.remove === true && space) return removeSpace(state, space)
+  if (space && !('projects' in body)) {
+    space.name = String(body.name)
+    return saved('edited', space.key, { status: 'unchanged' })
+  }
   const key = String(body.key)
   if (state.spaces.some((one) => one.key === key && one !== space)) return refusal('key_taken')
   const operation = space ? 'edited' : 'created'
