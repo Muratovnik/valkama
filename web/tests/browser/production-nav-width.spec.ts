@@ -196,7 +196,8 @@ for (const [locale, resize, work, stale] of [
       await expect(requests).toContainText('99+')
       await expect(queue).toContainText('99+')
 
-      const checkWidths = async (count: number) => {
+      const badge = queue.locator('.nav-work-rail-count')
+      const checkWidths = async (count: number, badges: number) => {
         for (const width of [320, 341, 360, 385, 390, 456, 457, 704]) {
           await page.setViewportSize({ width, height: 844 })
           await expect
@@ -213,15 +214,25 @@ for (const [locale, resize, work, stale] of [
               }),
             )
             .toEqual({ document: width, controls: Array.from({ length: count }, () => true) })
+          const aligned = await head.getByText('99+', { exact: true }).evaluateAll((nodes) =>
+            nodes.map((node) => {
+              const button = node.closest('button')?.getBoundingClientRect()
+              const box = node.getBoundingClientRect()
+              return (
+                button && Math.abs((box.top + box.bottom - button.top - button.bottom) / 2) <= 1
+              )
+            }),
+          )
+          expect(aligned, `centre the counts at ${width}px`).toEqual(new Array(badges).fill(true))
         }
       }
-      await checkWidths(4)
+      await checkWidths(4, 2)
       await streams.drop()
       await expect(head.locator('.nav-refresh')).toBeVisible()
       await expect(requests).toContainText('99+')
       await expect(queue).toHaveAccessibleName(stale)
-      await expect(queue.locator('.nav-work-rail-count')).toHaveCount(0)
-      await checkWidths(5)
+      await expect(badge).toHaveCount(0)
+      await checkWidths(5, 1)
     })
   })
 }
