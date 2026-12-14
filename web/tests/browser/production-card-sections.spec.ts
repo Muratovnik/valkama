@@ -192,9 +192,12 @@ const placeOf = (body: Locator) => body.evaluate((node) => node.scrollTop)
 
 for (const [width, height] of [
   [1680, 700],
+  // The head and tabs fill exactly half of the new section's reading area.
+  // A shorter section just before it must not make the head look taller.
+  [1680, 660],
   [390, 700],
 ]) {
-  test(`walking the sections from the keyboard holds the strip, and Tab passes it once, at ${width}px`, async ({
+  test(`walking the sections from the keyboard holds the strip, and Tab passes it once, at ${width}×${height}px`, async ({
     page,
   }) => {
     const { atRest, body, drawer, edge, place, sections, tabs } = await cardReadDown(
