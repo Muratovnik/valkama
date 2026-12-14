@@ -10,8 +10,15 @@ import type { Locator } from '@playwright/test'
 
 import { agentsUsageExample } from '../fixtures/agentsUsageExample.ts'
 import { noUsage, richUsage, usageAnswer } from '../fixtures/usage.ts'
-import { CARD, narrowUsageRows, openAgents, serve, serveGoal } from './agentsUsagePage.ts'
-import { record } from './analyticsPage.ts'
+import {
+  CARD,
+  LEFT_OUT,
+  narrowUsageRows,
+  openAgents,
+  serve,
+  serveGoal,
+  usageWithExcluded,
+} from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import {
@@ -90,18 +97,6 @@ test('a cost that leaves models out says which, and is marked incomplete', async
     'The cost is incomplete: no price for model-with-no-price.',
   )
 })
-
-/** What the session's agents left out of work, two hours and three minutes of it background. */
-const LEFT_OUT = { human: 10, subagent: 20, parent: 25, background: 7380, external: 30, gap: 40 }
-
-function usageWithExcluded(excluded: typeof LEFT_OUT) {
-  const {
-    item,
-    sessions: [session],
-  } = agentsUsageExample()
-  const [main, ...subagents] = session.runs
-  return { item, session: { ...session, excluded, runs: [{ ...main, excluded }, ...subagents] } }
-}
 
 test('the session’s head says its whole, its background beside its work and what bound to no item', async ({
   page,
@@ -199,51 +194,6 @@ for (const [width, checkReadings] of [
     await page.screenshot(shot(info, `two-sessions-${width}.png`))
   })
 }
-
-/** What the session's read waits on until a test answers it. */
-const UNANSWERED = () => {}
-
-/** Where the first agent's row stands, from the top of the drawer's scrolled content. */
-const firstAgentTop = (section: Locator) =>
-  section
-    .locator('.agent')
-    .first()
-    .evaluate((row) => Math.round(row.getBoundingClientRect().top * 10) / 10)
-
-for (const width of [620, 760, 1024, 1280])
-  for (const [name, left] of [
-    ['with background', LEFT_OUT],
-    ['without background', { ...LEFT_OUT, background: 0 }],
-  ] as const)
-    test(`at ${width}px the agents do not move when the session’s read answers, ${name}`, async ({
-      page,
-    }, info) => {
-      await page.setViewportSize({ width, height: 900 })
-      const { item, session } = usageWithExcluded(left)
-      await serve(page, item, session)
-      let answer: () => void = UNANSWERED
-      const held = new Promise<void>((resolve) => (answer = resolve))
-      await page.route('**/api/planning/session/usage?*', async (route) => {
-        await held
-        await route.fulfill({
-          contentType: 'application/json',
-          body: JSON.stringify(usageAnswer(session)),
-        })
-      })
-      await page.goto(CARD)
-      const section = await openAgents(page)
-      await expect(section.locator('.session-usage.is-waiting')).toBeVisible()
-      await expect(section.locator('.session-progress')).toContainText('Loading session usage')
-      await expect(section.locator('.session-usage')).toHaveAttribute('aria-busy', 'true')
-      expect(await narrowUsageRows(section)).toEqual([])
-      const waiting = await firstAgentTop(section)
-      answer()
-      await expect(section.locator('.session-usage-row')).toHaveCount(3)
-      await expect(section.locator('.session-progress')).toHaveCount(0)
-      const answered = await firstAgentTop(section)
-      await record(info, `agents shift ${width} ${name}`, { waiting, answered })
-      expect(answered).toBe(waiting)
-    })
 
 test('a session nothing was read for has no totals and no zeros', async ({ page }) => {
   await serve(page, agentsUsageExample().item, emptySession())

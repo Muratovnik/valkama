@@ -9,6 +9,7 @@ import type { ItemUsage, SessionUsage } from '@/shared/api/planningUsageApi.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { agentsUsageExample } from '../fixtures/agentsUsageExample.ts'
 import { PARENT_SESSION, sessionUsage, usageAnswer } from '../fixtures/usage.ts'
 import { installBackend } from './backend.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
@@ -35,6 +36,25 @@ export function narrowUsageRows(section: Locator) {
         .map((child) => child.className),
     )
   })
+}
+
+/** What the session's agents left out of work, two hours and three minutes of it background. */
+export const LEFT_OUT = {
+  human: 10,
+  subagent: 20,
+  parent: 25,
+  background: 7380,
+  external: 30,
+  gap: 40,
+}
+
+export function usageWithExcluded(excluded: typeof LEFT_OUT) {
+  const {
+    item,
+    sessions: [session],
+  } = agentsUsageExample()
+  const [main, ...subagents] = session.runs
+  return { item, session: { ...session, excluded, runs: [{ ...main, excluded }, ...subagents] } }
 }
 
 /** The one agent the record names, the same run the read counts first. */
