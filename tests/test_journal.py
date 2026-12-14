@@ -231,6 +231,20 @@ class JournalTests(unittest.TestCase):
                     reopened = provider.usage_for_session("different-session", "codex", path)
                     self.assertEqual(31, reopened["tokens"]["input_tokens"])
 
+            with (
+                mock.patch.dict(
+                    os.environ, {"VALKAMA_TRANSCRIPT_ROOTS": str(plain.parent / "other")}
+                ),
+                mock.patch.object(
+                    analytics.rollouts, "open_text", wraps=analytics.rollouts.open_text
+                ) as opened,
+            ):
+                for path in (None, str(packed)):
+                    self.assertFalse(
+                        provider.usage_for_session("different-session", "codex", path)["observed"]
+                    )
+                opened.assert_not_called()
+
             only_packed = analytics.LocalJournalUsageProvider(codex_roots=[str(packed)])
             for path in (None, str(packed)):
                 with self.subTest(single_file=path):
@@ -371,6 +385,58 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(7, usage["tokens"]["input_tokens"])
             self.assertIsNone(usage["cost"])
             self.assertTrue({row["date"]: row for row in usage["daily"]}["2026-01-01"]["unknown"])
+
+    def test_replacement_with_identical_size_and_time_invalidates_the_cached_usage(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "journal.jsonl"
+            new = path.with_suffix(".tmp")
+            self._write_codex_journal(str(path), "thread", input_tokens=2)
+            provider = analytics.LocalJournalUsageProvider(codex_roots=[directory])
+            first = provider.usage_for_session("thread", "codex", str(path))
+            previous = path.stat()
+            self._write_codex_journal(str(new), "thread", input_tokens=7)
+            self.assertEqual(previous.st_size, new.stat().st_size)
+            os.utime(new, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+            new.replace(path)
+            later = provider.usage_for_session("thread", "codex", str(path))
+            self.assertEqual(2, first["tokens"]["input_tokens"])
+            self.assertEqual(7, later["tokens"]["input_tokens"])
+
+    def test_an_index_hit_and_a_supplied_path_both_obey_narrowed_bounds(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as other:
+            path = os.path.join(directory, "thread.jsonl")
+            self._write_codex_journal(path, "thread")
+            provider = analytics.LocalJournalUsageProvider(codex_roots=[directory])
+            self.assertTrue(provider.usage_for_session("thread", "codex")["observed"])
+            with mock.patch.dict(os.environ, {"VALKAMA_TRANSCRIPT_ROOTS": other}):
+                for given in (None, path):
+                    self.assertFalse(
+                        provider.usage_for_session("thread", "codex", given)["observed"]
+                    )
+
+    def test_neither_the_index_nor_a_compressed_alternative_may_leave_a_root(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as other:
+            external = pathlib.Path(other) / "thread.jsonl"
+            self._write_codex_journal(str(external), "thread")
+            local = pathlib.Path(directory) / external.name
+            try:
+                local.symlink_to(external)
+            except OSError as error:
+                self.skipTest(str(error))
+            provider = analytics.LocalJournalUsageProvider(codex_roots=[directory])
+            with mock.patch.object(
+                analytics.rollouts, "open_text", wraps=analytics.rollouts.open_text
+            ) as opened:
+                with self.subTest("indexed"):
+                    self.assertFalse(provider.usage_for_session("thread", "codex")["observed"])
+                local.unlink()
+                compressed = external.with_suffix(".jsonl.zst")
+                compressed.write_bytes(zstd.compress(external.read_bytes()))
+                local.with_suffix(".jsonl.zst").symlink_to(compressed)
+                self.assertFalse(
+                    provider.usage_for_session("thread", "codex", str(local))["observed"]
+                )
+                opened.assert_not_called()
 
     def test_repeated_identity_projection_does_not_rescan_jsonl(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

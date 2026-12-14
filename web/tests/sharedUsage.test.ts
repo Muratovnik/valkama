@@ -30,14 +30,17 @@ function server() {
     vi.fn<typeof fetch>(
       (input, init) =>
         new Promise<Response>((resolve, reject) => {
+          assert.ok(typeof input === 'string')
+          const query = new URL(input, 'http://127.0.0.1').searchParams
           init?.signal?.addEventListener('abort', () => {
             reject(new DOMException('aborted', 'AbortError'))
           })
           asked.push({
-            url: input as string,
+            url: input,
             signal: init?.signal ?? undefined,
             answer: (status = 200) => {
               const body = usageAnswer({
+                before: query.get('compare') === 'true' ? [] : null,
                 days: 1,
                 first: new Date(2026, 10, 9),
                 groupBy: [],
@@ -167,5 +170,118 @@ describe('the shared reads of the Analytics page', () => {
     void shared.read(query('model'))
     await settle()
     assert.equal(asked.length, 2)
+  })
+
+  test('share the current period with a tile without giving it the comparison', async () => {
+    const asked = server()
+    const shared = createSharedUsage(() => 'custom')
+    const current = query('environment')
+    const both = { ...current, compare: true }
+    const main = shared.read(both)
+    const tile = shared.read(current)
+    await settle()
+    assert.equal(asked.length, 1)
+    asked[0]?.answer()
+    const full = await main
+    assert.ok(full.comparison)
+    const expected = { ...full, comparison: null }
+    assert.deepEqual(await tile, expected)
+    assert.deepEqual(shared.peek(current), expected)
+    assert.deepEqual(await shared.read(current), expected)
+    assert.equal(shared.peek(both), full)
+    assert.equal(asked.length, 1)
+  })
+
+  test('use an answered comparison only for its own period, scope and filters', async () => {
+    const asked = server()
+    let space = 'a'
+    const shared = createSharedUsage(
+      () => space,
+      undefined,
+      () => space,
+    )
+    const current = query('work_item')
+    const main = shared.read({ ...current, compare: true })
+    await settle()
+    asked[0]?.answer()
+    const usage = await main
+    assert.deepEqual(shared.peek(current), { ...usage, comparison: null })
+    const cached = await shared.read(current)
+    assert.equal(cached.comparison, null)
+    assert.equal(shared.peek({ ...current, step: 'hour' }), undefined)
+    assert.equal(shared.peek({ ...current, filters: { model: ['other'] } }), undefined)
+    assert.equal(shared.peek({ ...current, from: '2026-11-08' }), undefined)
+    space = 'b'
+    assert.equal(shared.peek(current), undefined)
+    const tile = shared.read(current)
+    const next = shared.read({ ...current, compare: true })
+    await settle()
+    assert.equal(asked.length, 3)
+    asked[1]?.answer()
+    asked[2]?.answer()
+    const [plain, compared] = await Promise.all([tile, next])
+    assert.equal(plain.comparison, null)
+    assert.ok(compared.comparison)
+  })
+
+  test('ask once without comparison if the combined read fails while tiles still wait', async () => {
+    const asked = server()
+    const shared = createSharedUsage(() => 'custom')
+    const current = query('model')
+    const both = { ...current, compare: true }
+    const main = shared.read(both)
+    const first = shared.read(current)
+    const second = shared.read(current)
+    await settle()
+    assert.equal(asked.length, 1)
+    asked[0]?.answer(500)
+    await assert.rejects(main)
+    await settle()
+    assert.equal(asked.length, 2)
+    assert.doesNotMatch(asked[1]?.url ?? '', /compare/u)
+    asked[1]?.answer()
+    assert.equal(await first, await second)
+    assert.equal(shared.peek(both), undefined)
+    assert.equal(shared.peek(current)?.comparison, null)
+  })
+
+  test('a waiting tile keeps the read alive only until its last reader leaves', async () => {
+    const asked = server()
+    const shared = createSharedUsage(() => 'custom')
+    const current = query('model')
+    const page = new AbortController()
+    const tile = new AbortController()
+    const main = shared.read({ ...current, compare: true }, page.signal)
+    const waiting = shared.read(current, tile.signal)
+    await settle()
+    page.abort()
+    await assert.rejects(main)
+    assert.equal(asked[0]?.signal?.aborted, false)
+    tile.abort()
+    await assert.rejects(waiting)
+    assert.equal(asked[0]?.signal?.aborted, true)
+    await assert.rejects(shared.read(current, tile.signal))
+    await settle()
+    assert.equal(asked.length, 1)
+    assert.equal(shared.peek(current), undefined)
+  })
+
+  test('do not ask for the failed period again after refresh', async () => {
+    const asked = server()
+    const shared = createSharedUsage(() => 'custom')
+    const current = query('work_item')
+    const main = shared.read({ ...current, compare: true })
+    const waiting = shared.read(current)
+    await settle()
+    assert.equal(asked.length, 1)
+    shared.renew()
+    const latest = shared.read(current)
+    asked[0]?.answer(500)
+    await Promise.all([assert.rejects(main), assert.rejects(waiting)])
+    await settle()
+    assert.equal(asked.length, 2)
+    asked[1]?.answer()
+    const fresh = await latest
+    assert.equal(shared.peek(current), fresh)
   })
 })

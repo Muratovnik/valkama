@@ -30,7 +30,7 @@ const ringedControls = (page: Page) => page.locator('.drawer :is(button, a[href]
 const ringed = (control: Locator) => control.evaluate((node) => node.matches(':focus-visible'))
 
 /**
- * Where a Tab into the card goes first: its first control, the first of Back, «…» and Close
+ * Where a Tab into the card goes first: its first control, the first of Back and «…»
  * that its bar holds, in that order (DESIGN.md, the card's bar). Which of them stand there
  * depends on the card: Back only after a link, «…» only once the item is read and offers
  * something.
@@ -115,9 +115,9 @@ test('a card opened from the keyboard shows where focus is', async ({ page }) =>
   await opener.focus()
   await page.keyboard.press('Enter')
   const drawer = await cardBeingRead(page)
-  const close = drawer.locator('.drawer-frame-close')
-  await expect(close).toBeFocused()
-  expect(await ringed(close)).toBe(true)
+  const first = firstControl(drawer)
+  await expect(first).toBeFocused()
+  expect(await ringed(first)).toBe(true)
 })
 
 test('a card opened with the pointer has focus on its first control and no ring', async ({
@@ -128,9 +128,9 @@ test('a card opened with the pointer has focus on its first control and no ring'
   await page.goto(BOARD)
   await page.locator('.work-item-column[data-state="dev"] .tile-open').first().click()
   const drawer = await cardBeingRead(page)
-  const close = drawer.locator('.drawer-frame-close')
-  await expect(close).toBeFocused()
-  expect(await ringed(close)).toBe(false)
+  const first = firstControl(drawer)
+  await expect(first).toBeFocused()
+  expect(await ringed(first)).toBe(false)
 })
 
 test('a reload forgets the input before it: the card it opens rings nothing', async ({ page }) => {
@@ -175,9 +175,9 @@ test('a route handed over to a card read from the keyboard shows where focus wen
   await expect(firstControl(drawer)).toBeFocused()
   await handOver(page, OTHER_CARD)
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
-  const close = drawer.locator('.drawer-frame-close')
-  await expect(close).toBeFocused()
-  expect(await ringed(close)).toBe(true)
+  const first = firstControl(drawer)
+  await expect(first).toBeFocused()
+  expect(await ringed(first)).toBe(true)
 })
 
 /**
@@ -335,7 +335,7 @@ for (const width of [1440, 390]) {
     const drawer = await cardBeingRead(page)
     const body = drawer.locator('.drawer-frame-body')
     await readWithTheKeys(page, body)
-    await expect(drawer.locator('.drawer-frame-close:focus-visible')).toHaveCount(0)
+    await expect(ringedControls(page)).toHaveCount(0)
     await expect(body).toHaveCSS('outline-style', 'none')
     await expect(drawer).toHaveRole('region')
     await expect(drawer).toHaveAccessibleName(workItem.title)
@@ -350,7 +350,7 @@ test('a card opened with the pointer reads from the keyboard too, from its bar',
   await page.goto(BOARD)
   await page.locator('.work-item-column[data-state="dev"] .tile-open').first().click()
   const drawer = await cardBeingRead(page)
-  await expect(drawer.locator('.drawer-frame-close')).toBeFocused()
+  await expect(firstControl(drawer)).toBeFocused()
   await readWithTheKeys(page, drawer.locator('.drawer-frame-body'))
 })
 

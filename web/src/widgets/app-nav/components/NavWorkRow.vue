@@ -118,7 +118,8 @@ const status = computed(() =>
 const turnComplete = computed(() => status.value === 'turnComplete')
 const sign = computed(() => (status.value === 'turnComplete' ? 'waiting' : status.value))
 
-const title = computed(() => rowTitle(t, props.entry))
+const title = computed(() => rowTitle(t, props.entry, ' · '))
+const spokenTitle = computed(() => rowTitle(t, props.entry))
 const goal = computed(() =>
   props.entry.kind === 'item' && props.lines === 1 ? props.entry.goal : null,
 )
@@ -127,11 +128,7 @@ const detail = computed(() => {
   if (props.lines !== 2) return ''
   return stale.value ? t('liveWork.stale') : secondLine(t, props.entry, now.value, turns.value)
 })
-const sentence = computed(() =>
-  stale.value
-    ? [row.value?.reference, title.value, t('liveWork.stale')].filter(Boolean).join(' · ')
-    : rowSentence(words, props.entry, now.value),
-)
+const sentence = computed(() => rowSentence(words, props.entry, now.value, stale.value))
 const hidden = computed(() =>
   stale.value ? t('liveWork.stale') : rowHidden(words, props.entry, now.value, props.lines),
 )
@@ -153,7 +150,9 @@ const meta = computed(() => {
     : null
 })
 const touch = computed(() => props.size === 'touch')
-const pinShown = computed(() => row.value !== null && (!touch.value || row.value.pinned))
+// A fading row keeps its former group, but only a current row can still have a pin.
+const pinned = computed(() => Boolean(row.value?.pinned && !row.value.fading))
+const pinShown = computed(() => row.value !== null && (!touch.value || pinned.value))
 /** The session behind an item, which «Open session» opens, while the frame has the row. */
 const opens = computed(() => {
   const executor = row.value?.executor
@@ -167,7 +166,7 @@ const depthStyle = { '--nav-row-depth': 1 }
 const rowClass = computed(() => ({
   'current': props.current,
   'muted': muted.value,
-  'pinned': row.value?.pinned,
+  'pinned': pinned.value,
   'nav-row-two': props.lines === 2,
   'nav-row-touch': touch.value,
   'nav-row-leadless': leadless.value,
@@ -269,7 +268,7 @@ function press(event: MouseEvent) {
       :session="opens.session"
       :client="opens.family"
       :agent="opens.agent"
-      :label="title"
+      :label="spokenTitle"
     />
     <NavWorkOpen
       v-if="row && opens"
@@ -281,7 +280,7 @@ function press(event: MouseEvent) {
     <NavWorkPin
       v-if="row && pinShown"
       class="nav-row-pin"
-      :pinned="row.pinned"
+      :pinned="pinned"
       :reference="row.reference"
       :size="size"
     />

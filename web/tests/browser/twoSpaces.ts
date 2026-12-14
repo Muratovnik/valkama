@@ -13,15 +13,13 @@ import { installBackend } from './backend.ts'
 import {
   dataScopeId,
   globalScope,
-  planningReadModel,
   planningReadyFor,
-  planningSpace,
   shellSpaceFor,
   spaceRef,
   spaceScope,
 } from './planningFixtures.ts'
-import { planningReadFor } from './planningReadFixture.ts'
-import { visibleWorkspace } from './workspacePage.ts'
+import { emptyBoardFor, planningReadFor } from './planningReadFixture.ts'
+import { boardScope, openBoardScope, visibleWorkspace } from './workspacePage.ts'
 
 export const SECOND_KEY = 'NEXT'
 export const SECOND_TITLE = 'Second space'
@@ -69,16 +67,9 @@ export async function serveTwoSpaces(page: Page, hold?: () => Promise<unknown>) 
     const query = new URL(route.request().url()).searchParams
     if (query.get('space_key') === SECOND_KEY) {
       await hold?.()
-      const space = { ...planningSpace, key: SECOND_KEY, name: SECOND_TITLE }
       await route.fulfill({
         contentType: 'application/json',
-        body: JSON.stringify({
-          ...planningReadModel,
-          planning_spaces: [{ ...planningReadModel.planning_spaces[0], ...space }],
-          planning_space: space,
-          work_items: [],
-          links: [],
-        }),
+        body: JSON.stringify(emptyBoardFor(SECOND_KEY, SECOND_TITLE)),
       })
       return
     }
@@ -95,8 +86,9 @@ export const firstSpace = (state?: Record<string, string | boolean>) =>
   serializePlatformRoute({ module_id: 'planning', scope: spaceScope, state })
 
 /** Choose a place in the shell's space choice, by its name or key. */
-export async function chooseScope(page: Page, name: string) {
-  await visibleWorkspace(page).locator('.operating-scope [role="combobox"]').click()
+export async function chooseScope(page: Page, name: string, from: 'board' | 'bar' = 'board') {
+  const host = from === 'board' ? await openBoardScope(page) : visibleWorkspace(page)
+  await host.locator('[data-scope-choice="space"] [role="combobox"]').click()
   await page.getByRole('option', { name: new RegExp(name, 'u') }).click()
 }
 
@@ -104,7 +96,5 @@ export const inSecond = async (page: Page) => {
   await expect(page).toHaveURL(
     new RegExp(`/modules/planning/space/${dataScopeId}/${SECOND_KEY}(\\?|$)`, 'u'),
   )
-  await expect(visibleWorkspace(page).locator('.operating-scope [role="combobox"]')).toContainText(
-    SECOND_KEY,
-  )
+  await expect(boardScope(page)).toHaveAccessibleDescription(SECOND_KEY)
 }

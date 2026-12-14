@@ -162,6 +162,18 @@ class CheckTests(TreeCase):
         ):
             self.assertIn(line, helped.getvalue())
 
+    def test_an_unpacked_copy_inside_a_checkout_cannot_use_its_parents_record(self) -> None:
+        record = self.record_of(self.repo)
+        copy = self.repo / "tmp" / "unpacked"
+        self.write("tmp/unpacked/VERSION", "0.0.0\n")
+
+        code, reason = self.checked(record, copy)
+
+        self.assertEqual(run_record.REFUSED, code, reason)
+        self.assertIn(git_worktrees.canonical(copy), reason)
+        self.assertTrue(run_record.unrecordable(run_record.tree_state(copy)))
+        self.assertEqual(0, self.checked(record, self.repo)[0])
+
     def test_a_record_of_another_worktree_of_the_repository_is_refused(self) -> None:
         # Both trees are at the same commit and clean: only which tree it is differs.
         record = self.record_of(self.other)

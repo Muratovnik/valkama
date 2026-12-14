@@ -33,7 +33,7 @@ from typing import Any, NamedTuple
 from .. import atomic_files
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import planning_space_ref
-from . import project_registry, scopes
+from . import project_registry, registry_json, scopes
 
 SCHEMA_VERSION = 2
 FORMER_SCHEMA_VERSION = 1
@@ -149,32 +149,14 @@ def _lock(target: Path) -> Iterator[None]:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)  # type: ignore[attr-defined]
 
 
-def _replace(path: Path, expected: bytes | None, replacement: bytes | None) -> bool:
-    if _read(path) != expected:
-        raise RegistryOwnerError(f"state changed during update: {path}")
-    if replacement == expected:
-        return False
-    if replacement is None:
-        path.unlink(missing_ok=True)
-        return True
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_files.write(path, replacement)
-    return True
+_replace = atomic_files.replace_checked
 
 
 def _replace_all(changes: list[tuple[Path, bytes | None, bytes | None]]) -> None:
-    """Write each file in order; on a failure, put back every one already written."""
-
-    reached = 0
     try:
-        for path, before, after in changes:
-            reached += 1
-            _replace(path, before, after)
-    except BaseException:
-        for path, before, after in reversed(changes[:reached]):
-            if after != before and _read(path) == after:
-                _replace(path, after, before)
-        raise
+        atomic_files.write_group(changes, _replace)
+    except atomic_files.ChangeConflictError as error:
+        raise RegistryOwnerError(str(error)) from error
 
 
 def _text(value: Any, label: str, maximum: int) -> str:
@@ -373,8 +355,8 @@ def render_projection(projects: list[dict[str, Any]]) -> bytes:
 
 def _json(raw: bytes) -> object:
     try:
-        return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        return registry_json.decode(raw.decode("utf-8"))
+    except ValueError as error:
         raise RegistryOwnerError(f"project projection is malformed: {error}") from error
 
 
@@ -419,15 +401,6 @@ def _former_projects(raw: bytes, *, projection: bool) -> list[dict[str, Any]]:
     return _projects(document["projects"], resolve_root=False, former=True)
 
 
-def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise RegistryOwnerError(f"project projection has duplicate key {key!r}")
-        result[key] = value
-    return result
-
-
 def _encoded(value: bytes | None) -> str | None:
     return None if value is None else base64.b64encode(value).decode("ascii")
 
@@ -452,7 +425,7 @@ def _snapshot(inventory: bytes | None, target: bytes | None) -> bytes:
 
 def _decode_snapshot(raw: bytes) -> tuple[bytes | None, bytes | None]:
     try:
-        document = json.loads(raw.decode("ascii"))
+        document = registry_json.decode(raw.decode("ascii"))
         if not isinstance(document, dict) or set(document) != {"inventory", "projection"}:
             raise ValueError("invalid rollback snapshot")
         return _decoded(document["inventory"]), _decoded(document["projection"])
@@ -481,7 +454,7 @@ def _decode_upgrade_snapshot(raw: bytes) -> tuple[bytes | None, bytes | None, by
 
     keys = {key for field in _UPGRADE_FIELDS for key in (field, f"{field}_sha256")}
     try:
-        document = json.loads(raw.decode("ascii"))
+        document = registry_json.decode(raw.decode("ascii"))
         if not isinstance(document, dict) or set(document) != keys:
             raise ValueError("unknown or missing fields")
         inventory, target, backup = (_decoded(document[field]) for field in _UPGRADE_FIELDS)

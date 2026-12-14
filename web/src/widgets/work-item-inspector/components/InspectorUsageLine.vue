@@ -102,7 +102,7 @@ const explanation = computed(() => {
     <ScreenLink
       v-if="timeline"
       :href="timeline"
-      >{{ t('analytics.timeline.section') }}</ScreenLink
+      >{{ t('workItem.usage.taskTimeline') }}</ScreenLink
     >
   </div>
   <McpUsageNote

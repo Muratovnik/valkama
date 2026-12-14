@@ -73,7 +73,12 @@ export function useOverlayFocus(options: {
   async function focusSurface() {
     await nextTick()
     const surface = options.surface()
-    if (!options.active() || surface?.contains(document.activeElement)) return
+    if (
+      !options.active() ||
+      ((!options.embedded || surface !== document.activeElement) &&
+        surface?.contains(document.activeElement))
+    )
+      return
     if (options.isDrawer() && !pageWasTouched()) {
       waitingOn = surface?.querySelector<HTMLElement>('[data-overlay-scroller]') ?? surface ?? null
       placeFocus(waitingOn)

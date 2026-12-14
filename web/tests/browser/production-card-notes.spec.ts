@@ -36,27 +36,26 @@ test('on a desktop drawer the date is whole or not there, never a piece of one',
   expect([null, { text: before, whole: true }]).toContainEqual(after)
 })
 
-test('a link the clipboard refuses is said to have failed, not to have been copied', async ({
-  page,
-}) => {
-  const drawer = await openCard(page, 390)
-  await refuseClipboard(page)
-  await drawer
-    .getByRole('button', { name: `Копировать ссылку на ${workItemRef.reference}` })
-    .click()
-  await expect(drawer.locator('.identity-note-glyph')).toBeVisible()
-  // On a phone the glyph alone tells a refusal from a copy: its words have stepped aside.
-  await expectNote(page, drawer, 'Ссылка не скопирована', {
-    words: 'stepped aside',
-    glyph: 'circle-alert',
+for (const [width, words] of [
+  [390, 'whole'],
+  [320, 'stepped aside'],
+] as const) {
+  test(`a refused link copy is announced as a failure at ${width}px`, async ({ page }) => {
+    const drawer = await openCard(page, width)
+    await refuseClipboard(page)
+    await drawer
+      .getByRole('button', { name: `Копировать ссылку на ${workItemRef.reference}` })
+      .click()
+    await expect(drawer.locator('.identity-note-glyph')).toBeVisible()
+    await expectNote(page, drawer, 'Ссылка не скопирована', { words, glyph: 'circle-alert' })
   })
-})
+}
 
 test('a note goes after a few seconds, and what stepped aside for it comes back', async ({
   page,
 }) => {
   await page.clock.install()
-  const drawer = await openCard(page, 390)
+  const drawer = await openCard(page, 320)
   const kind = drawer.locator('.identity-kind')
   const anchor = drawer.locator('.identity-source')
   await expect(kind).toBeVisible()
@@ -78,13 +77,14 @@ test('a note goes after a few seconds, and what stepped aside for it comes back'
   await expect(anchor).toBeVisible()
 })
 
-// 430px is a phone whose line holds a note's words once the date, the kind and the anchor have
-// stepped aside; at 390px the bar's «…» leaves the line too short for them, and the glyph says it.
+// The tab owns the close button, so the card has room for both messages at 390px.
+// At 320px only the glyph fits. The tooltip and the status still give the full message.
 const notesAt = [
   [1500, 'whole'],
   [1280, 'whole'],
   [430, 'whole'],
-  [390, 'stepped aside'],
+  [390, 'whole'],
+  [320, 'stepped aside'],
 ] as const
 for (const [width, words] of notesAt) {
   test(`every note in the head is said whole, never cut, at ${width}px`, async ({ page }) => {

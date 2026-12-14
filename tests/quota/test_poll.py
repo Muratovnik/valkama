@@ -18,6 +18,7 @@ import tempfile
 import threading
 import unittest
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 from unittest import mock
@@ -42,6 +43,8 @@ SEAT = "week:2030-03-08T09:00Z"
 FIVE_MINUTES = dt.timedelta(minutes=5)
 TEN_MINUTES = dt.timedelta(minutes=10)
 FIFTEEN_MINUTES = dt.timedelta(minutes=15)
+# The C decoder on Python 3.15 can accept tens of thousands of nested arrays.
+NESTED = "[" * 150_000 + "]" * 150_000
 
 PROFILE = json.dumps(
     {
@@ -226,10 +229,52 @@ class ParseTests(unittest.TestCase):
         )
         self.assertEqual((samples.Window("extra_usage", 25.0, None, amount=5.0),), windows)
 
+    def test_a_reset_outside_utc_range_leaves_the_reading_without_that_time(self) -> None:
+        usage = {
+            "limits": [
+                {"kind": "weekly_all", "percent": 5, "resets_at": "9999-12-31T23:59:59-12:00"},
+                {"kind": "session", "percent": 7, "resets_at": "2030-03-08T12:00:00+03:00"},
+            ]
+        }
+        windows = poll.parse_usage(json.dumps(usage).encode())
+        self.assertEqual(
+            (
+                samples.Window("week", 5),
+                samples.Window("five_hour", 7, "2030-03-08T09:00:00.000Z"),
+            ),
+            windows,
+        )
+        self.assertIsNone(samples.seat_of(windows))
+
     def test_an_answer_that_is_not_a_reading_gives_no_window(self) -> None:
         for body in (b"{}", b"[]", b"<html>", b'{"spend":{"enabled":false}}', b"\xff"):
             with self.subTest(body=body):
                 self.assertEqual((), poll.parse_usage(body))
+
+    def test_an_unusable_retry_header_does_not_replace_the_failure_schedule(self) -> None:
+        for value in ("9" * 5000, "9" * 20, "²", "Fri, 31 Dec 9999 23:59:59 -1200"):
+            with self.subTest(header=value[:30]):
+                self.assertIsNone(poll._retry_after(value, START))
+        self.assertEqual(dt.timedelta(minutes=45), poll._retry_after("2700", START))
+        self.assertEqual(
+            dt.timedelta(minutes=45), poll._retry_after("Tue, 05 Mar 2030 12:45:00 GMT", START)
+        )
+
+    def test_answers_beyond_the_json_decoder_limits_give_no_reading(self) -> None:
+        for body in (NESTED.encode(), b"9" * 5000):
+            with self.subTest(first=body[:1]):
+                self.assertEqual((), poll.parse_usage(body))
+                self.assertIsNone(poll.parse_profile(body))
+
+    def test_unrepresentable_amounts_and_shares_leave_other_windows_intact(self) -> None:
+        large = 10**400
+        usage = {
+            "limits": [{"kind": "session", "percent": large}, {"kind": "weekly_all", "percent": 5}],
+            "spend": {"enabled": True, "used": {"amount_minor": large}},
+        }
+        self.assertEqual(
+            (samples.Window("week", 5, None),), poll.parse_usage(json.dumps(usage).encode())
+        )
 
     def test_a_profile_gives_ids_and_a_plan_and_nothing_personal(self) -> None:
         profile = poll.parse_profile(PROFILE)
@@ -256,6 +301,10 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(
             [10, 20, 30, 30], [poll.backoff(n, None, ten) // minute for n in range(1, 5)]
         )
+        for first in (minute, ten):
+            with self.subTest(first=first):
+                self.assertEqual(30 * minute, poll.backoff(1000, None, first))
+                self.assertEqual(45 * minute, poll.backoff(1000, 45 * minute, first))
 
 
 class LoginTests(_Profile):
@@ -272,13 +321,15 @@ class LoginTests(_Profile):
     def test_a_file_without_a_usable_sign_in_is_no_login(self) -> None:
         file = self.claude / ".credentials.json"
         for text in (
+            NESTED,
+            "9" * 5000,
             '{"mcpOAuth":{}}',
             '{"claudeAiOauth":{"accessToken":""}}',
             '{"claudeAiOauth":{"accessToken":42}}',
             '{"claudeAiOauth":{"accessToken":"has a space and\\nnewline"}}',
             "not json",
         ):
-            with self.subTest(text=text):
+            with self.subTest(text=text[:80]):
                 file.write_text(text, encoding="utf-8")
                 self.assertIsNone(poll.read_login())
         file.unlink()
@@ -296,6 +347,65 @@ class LoginTests(_Profile):
 
 
 class PollerTests(_Profile):
+    def replace_token(self, suffix: str) -> str:
+        """A different login with the same file size, timestamp and expiry."""
+
+        file = poll.credentials_path()
+        before = file.stat()
+        token = TOKEN[:-1] + suffix
+        self.sign_in(token, expires_at=START + dt.timedelta(hours=8))
+        os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))
+        after = file.stat()
+        self.assertEqual((before.st_size, before.st_mtime_ns), (after.st_size, after.st_mtime_ns))
+        return token
+
+    def test_a_changed_login_between_requests_needs_its_own_profile(self) -> None:
+        def ask(path: str, token: str) -> poll.Fetched:
+            answer = self.transport(path, token)
+            if token == TOKEN:
+                self.replace_token("x")
+            return answer
+
+        other = b'{"account":{"uuid":"another-user"},"organization":{"uuid":"another-org"}}'
+        self.transport.profile = [ok(PROFILE), ok(other)]
+        poller = poll.Poller(transport=ask, clock=lambda: self.now)
+        poller.step(self.conn)
+        self.assertEqual([poll.PROFILE_PATH], self.transport.paths())
+        self.assertEqual([], self.poll_samples())
+        self.assertEqual([], self.conn.execute("SELECT * FROM quota_accounts").fetchall())
+        self.advance(dt.timedelta(minutes=1))
+        poller.step(self.conn)
+        self.assertEqual(
+            [poll.PROFILE_PATH, poll.PROFILE_PATH, poll.USAGE_PATH], self.transport.paths()
+        )
+        rows = self.poll_samples()
+        self.assertEqual(4, len(rows))
+        self.assertEqual({("another-org", "another-user")}, {row[1:3] for row in rows})
+
+    def test_a_replacement_inherits_neither_profile_nor_refusal(self) -> None:
+        self.poller.step(self.conn)
+        self.assertIsNotNone(self.poller.display)
+        kept = self.poll_samples()
+        refused = self.replace_token("x")
+        self.transport.profile = [poll.Fetched(403)]
+        self.advance(FIFTEEN_MINUTES)
+        self.poller.step(self.conn)
+        self.assertEqual(poll.REFUSED, self.poller.state)
+        self.assertIsNone(self.poller.display)
+        self.advance(dt.timedelta(minutes=1))
+        self.poller.step(self.conn)
+        self.assertEqual([(poll.PROFILE_PATH, refused)], self.transport.asked[2:])
+        self.assertEqual(kept, self.poll_samples())
+
+        renewed = self.replace_token("y")
+        self.transport.profile = [ok(PROFILE)]
+        self.advance(dt.timedelta(minutes=1))
+        self.poller.step(self.conn)
+        self.assertEqual(
+            [(poll.PROFILE_PATH, renewed), (poll.USAGE_PATH, renewed)], self.transport.asked[3:]
+        )
+        self.assertEqual(poll.OK, self.poller.state)
+
     def test_a_reading_is_kept_as_the_poll_of_the_organization_and_the_next_waits(self) -> None:
         self.assertTrue(self.poller.step(self.conn))
 
@@ -441,6 +551,14 @@ class PollerTests(_Profile):
         self.transport.usage = [poll.Fetched(429, b"", dt.timedelta(minutes=25))]
         self.poller.step(self.conn)
         self.assertEqual(self.now + dt.timedelta(minutes=25), self.poller.next_at)
+
+    def test_processing_time_does_not_overflow_the_last_representable_retry(self) -> None:
+        retry = poll._retry_after("Fri, 31 Dec 9999 23:59:59 GMT", START)
+        self.advance(dt.timedelta(seconds=2))
+        self.transport.usage = [poll.Fetched(429, retry_after=retry)]
+        self.poller.step(self.conn)
+        self.assertEqual(poll.RATE_LIMITED, self.poller.state)
+        self.assertEqual(dt.datetime.max.replace(tzinfo=dt.UTC), self.poller.next_at)
 
     def test_a_refused_sign_in_is_not_sent_again_until_it_changes(self) -> None:
         self.transport.usage = [poll.Fetched(401, b"{}")]
@@ -663,8 +781,12 @@ class SettingTests(_Profile):
                 quota_settings.validate(payload)
         self.assertEqual({"poll": True}, quota_settings.write(self.conn, {"poll": True}))
         self.assertEqual({"poll": True}, quota_settings.read(self.conn))
-        self.conn.execute("UPDATE quota_settings SET record_json='{\"poll\":1}'")
-        self.assertEqual({"poll": False}, quota_settings.read(self.conn), "a broken row is off")
+        for raw in ('{"poll":1}', NESTED, "9" * 5000):
+            with self.subTest(record=raw[:12]):
+                self.conn.execute("UPDATE quota_settings SET record_json=?", (raw,))
+                self.assertEqual(
+                    {"poll": False}, quota_settings.read(self.conn), "a broken row is off"
+                )
 
 
 class _Listener(_Profile):
@@ -734,7 +856,94 @@ def _wait(condition: Callable[[], bool], seconds: float = 10.0) -> bool:
         timer.cancel()
 
 
+class InterruptedPollTests(_Profile):
+    def interrupt(
+        self, changes: tuple[bool, ...], *, notify: bool, during: str = poll.PROFILE_PATH
+    ) -> None:
+        entered = threading.Event()
+        release = threading.Event()
+
+        def ask(path: str, token: str) -> poll.Fetched:
+            answer = self.transport(path, token)
+            if path == during and not entered.is_set():
+                entered.set()
+                release.wait(5)
+            return answer
+
+        supervisor = poll.Supervisor(
+            self.path,
+            lambda _line: None,
+            open_store=self.open_store,
+            make_poller=lambda _report: poll.Poller(transport=ask),
+        )
+        self.addCleanup(supervisor.stop)
+        quota_settings.write(self.conn, {"poll": True})
+        supervisor.apply(True)
+        try:
+            self.assertTrue(entered.wait(4))
+            for on in changes:
+                quota_settings.write(self.conn, {"poll": on})
+                if notify:
+                    supervisor.apply(on)
+        finally:
+            release.set()
+        expected = poll.OK if changes[-1] else poll.STOPPED
+        self.assertTrue(
+            _wait(lambda: getattr(poll.read_status(self.path), "state", "") == expected, 4)
+        )
+
+    def test_switching_off_during_a_profile_stops_before_usage(self) -> None:
+        self.interrupt((False,), notify=True)
+        self.assertEqual([poll.PROFILE_PATH], self.transport.paths())
+        self.assertEqual([], self.poll_samples())
+
+    def test_another_listeners_switch_stops_before_usage_without_a_local_notice(self) -> None:
+        self.interrupt((False,), notify=False)
+        self.assertEqual([poll.PROFILE_PATH], self.transport.paths())
+        self.assertEqual([], self.poll_samples())
+
+    def test_switching_back_on_only_allows_the_new_worker_to_ask_for_usage(self) -> None:
+        self.interrupt((False, True), notify=True)
+        self.assertEqual(
+            [poll.PROFILE_PATH, poll.PROFILE_PATH, poll.USAGE_PATH], self.transport.paths()
+        )
+        self.assertEqual(4, len(self.poll_samples()))
+
+    def test_an_external_off_on_cycle_invalidates_the_pending_profile(self) -> None:
+        self.interrupt((False, True), notify=False)
+        self.assertEqual(
+            [poll.PROFILE_PATH, poll.PROFILE_PATH, poll.USAGE_PATH], self.transport.paths()
+        )
+        self.assertEqual(4, len(self.poll_samples()))
+
+    def test_saving_the_same_setting_does_not_repeat_the_request(self) -> None:
+        self.interrupt((True,), notify=False)
+        self.assertEqual([poll.PROFILE_PATH, poll.USAGE_PATH], self.transport.paths())
+        self.assertEqual(4, len(self.poll_samples()))
+
+    def test_switching_off_during_usage_discards_the_in_flight_response(self) -> None:
+        self.interrupt((False,), notify=True, during=poll.USAGE_PATH)
+        self.assertEqual([poll.PROFILE_PATH, poll.USAGE_PATH], self.transport.paths())
+        self.assertEqual([], self.poll_samples())
+
+
 class SwitchingTests(_Listener):
+    def test_worker_start_failure_leaves_polling_off_and_a_retry_still_works(self) -> None:
+        start = threading.Thread.start
+
+        def fail_poll(thread: threading.Thread) -> None:
+            if thread.name == poll.THREAD_NAME:
+                raise RuntimeError("cannot create thread")
+            start(thread)
+
+        with mock.patch.object(threading.Thread, "start", fail_poll):
+            self.assertEqual(500, self.call("PUT", {"poll": True})[0])
+        self.assertEqual((200, {"poll": False}), self.call("GET"))
+        self.assertFalse(self.supervisor.running)
+        self.assertEqual([], self.transport.paths())
+        self.assertEqual((200, {"poll": True}), self.call("PUT", {"poll": True}))
+        self.assertTrue(self.transport.asked_event.wait(5))
+
     def test_switching_on_starts_the_poll_in_the_running_listener_and_off_stops_it(self) -> None:
         self.assertEqual((200, {"poll": False}), self.call("GET"))
         self.assertFalse(self.supervisor.running)
@@ -792,6 +1001,169 @@ class SwitchingTests(_Listener):
         self.assertIsNone(self.supervisor.display_for(self.conn))
         self.assertNotIn(EMAIL, json.dumps(quota.read(self.conn, 0)))
 
+    def test_reenable_during_stop_after_an_external_setting_change(self) -> None:
+        stopping = threading.Event()
+        release = threading.Event()
+        resumed = threading.Event()
+
+        def publish(_path: str, status: poll.Status) -> None:
+            if status.state == poll.STOPPED:
+                stopping.set()
+                release.wait(8)
+
+        def step(_poller: poll.Poller, _conn: sqlite3.Connection, **_kwargs: object) -> bool:
+            resumed.set()
+            _poller.hold(poll.LOGIN_RECHECK)
+            return False
+
+        with (
+            mock.patch.object(poll, "write_status", publish),
+            mock.patch.object(poll.Poller, "step", step),
+        ):
+            try:
+                # A second process turned the setting off before the first read.
+                quota_settings.write(self.conn, {"poll": False})
+                self.supervisor.apply(True)
+                self.assertTrue(stopping.wait(4))
+                self.assertEqual(200, self.call("PUT", {"poll": True})[0])
+                release.set()
+                self.assertTrue(resumed.wait(4))
+            finally:
+                release.set()
+                self.supervisor.stop()
+
+    def test_only_one_listener_polls_a_store_and_the_next_takes_over(self) -> None:
+        first = threading.Event()
+        second = threading.Event()
+        other = poll.Supervisor(self.path, self.reported.append, open_store=self.open_store)
+
+        def step(_poller: poll.Poller, _conn: sqlite3.Connection, **_kwargs: object) -> bool:
+            (second if first.is_set() else first).set()
+            _poller.hold(poll.LOGIN_RECHECK)
+            return False
+
+        with mock.patch.object(poll.Poller, "step", step):
+            try:
+                self.assertEqual(200, self.call("PUT", {"poll": True})[0])
+                self.assertTrue(first.wait(4))
+                other.apply(True)
+                self.assertFalse(second.wait(0.5), "two simultaneous polls")
+                self.supervisor.stop()
+                self.assertTrue(second.wait(5), "the other listener never took over")
+            finally:
+                other.stop()
+                self.supervisor.stop()
+
+    def test_a_slow_poll_retires_before_another_can_publish(self) -> None:
+        entered = threading.Event()
+        release = threading.Event()
+        restarted = threading.Event()
+        overlap: list[bool] = []
+
+        def step(_poller: poll.Poller, _conn: sqlite3.Connection, **_kwargs: object) -> bool:
+            if not entered.is_set():
+                entered.set()
+                release.wait(8)
+            else:
+                overlap.append(not release.is_set())
+                restarted.set()
+            return False
+
+        with (
+            mock.patch.object(poll.Poller, "step", step),
+            ThreadPoolExecutor(1) as requests,
+        ):
+            try:
+                self.assertEqual(200, self.call("PUT", {"poll": True})[0])
+                self.assertTrue(entered.wait(5))
+                self.assertEqual(200, self.call("PUT", {"poll": False})[0])
+                started = requests.submit(self.call, "PUT", {"poll": True})
+                self.assertEqual(200, started.result(3)[0])
+                self.assertFalse(restarted.is_set())
+            finally:
+                release.set()
+            self.assertTrue(restarted.wait(5))
+            self.assertEqual([False], overlap)
+            self.assertTrue(self.supervisor.running)
+
+    def test_failed_commit_releases_the_worker_without_touching_the_store(self) -> None:
+        def fail() -> None:
+            raise sqlite3.OperationalError("commit failed")
+
+        with mock.patch.object(poll.store_lock, "listener_lease") as lease:
+            with self.assertRaises(sqlite3.OperationalError):
+                self.supervisor.apply(True, commit=fail)
+            self.supervisor.stop()
+            lease.assert_not_called()
+        self.assertFalse(self.supervisor.running)
+        self.assertEqual([], self.transport.paths())
+        self.assertIsNone(poll.read_status(self.path))
+
+    def test_shutdown_waits_for_a_settings_writer_before_stopping_the_worker(self) -> None:
+        from server import http_surface
+
+        applying = threading.Event()
+        release = threading.Event()
+        stopped = threading.Event()
+        apply = self.supervisor.apply
+
+        def paused(on: bool, *, commit: Callable[[], None]) -> None:
+            applying.set()
+            release.wait(5)
+            apply(on, commit=commit)
+
+        def shutdown() -> None:
+            http_surface._stop_quota_poll(self.supervisor)
+            stopped.set()
+
+        with (
+            mock.patch.object(self.supervisor, "apply", paused),
+            ThreadPoolExecutor(2) as requests,
+        ):
+            try:
+                write = requests.submit(self.call, "PUT", {"poll": True})
+                self.assertTrue(applying.wait(4))
+                stop = requests.submit(shutdown)
+                self.assertFalse(stopped.wait(0.25))
+            finally:
+                release.set()
+            self.assertEqual((200, {"poll": True}), write.result(5))
+            stop.result(5)
+        self.assertIsNone(poll.SUPERVISOR)
+        self.assertFalse(self.supervisor.running)
+
+    def test_overlapping_writes_apply_in_commit_order(self) -> None:
+        first_saved = threading.Event()
+        second_applied = threading.Event()
+        applied: list[bool] = []
+
+        def apply(on: bool, *, commit: Callable[[], None]) -> None:
+            commit()
+            if on:
+                first_saved.set()
+                second_applied.wait(1)
+            applied.append(on)
+            if not on:
+                second_applied.set()
+
+        with mock.patch.object(poll, "apply_setting", apply), ThreadPoolExecutor(2) as requests:
+            first = requests.submit(self.call, "PUT", {"poll": True})
+            self.assertTrue(first_saved.wait(5))
+            second = requests.submit(self.call, "PUT", {"poll": False})
+            self.assertEqual((200, {"poll": True}), first.result(8))
+            self.assertEqual((200, {"poll": False}), second.result(8))
+        self.assertEqual([True, False], applied)
+        self.assertEqual((200, {"poll": applied[-1]}), self.call("GET"))
+
+    def test_the_listener_cannot_apply_a_different_stores_setting(self) -> None:
+        self.server.runner_identity = (self.path, "different-scope")
+        with mock.patch.object(poll, "apply_setting") as apply:
+            status, answer = self.call("PUT", {"poll": True})
+            self.assertEqual(409, status)
+            self.assertEqual("store_changed", answer["error"]["code"])
+            apply.assert_not_called()
+        self.assertEqual((200, {"poll": False}), self.call("GET"))
+
     def test_an_unknown_setting_is_a_400_and_writes_nothing(self) -> None:
         status, answer = self.call("PUT", {"poll": True, "interval": 1})
         self.assertEqual(400, status)
@@ -801,6 +1173,14 @@ class SwitchingTests(_Listener):
 
 
 class DoctorTests(_Profile):
+    def test_an_unreadable_poll_status_is_the_same_as_a_missing_one(self) -> None:
+        self.switch_on()
+        for raw in (NESTED, "9" * 5000):
+            with self.subTest(status=raw[:12]):
+                Path(poll.status_path(self.path)).write_text(raw, encoding="utf-8")
+                self.assertIsNone(poll.read_status(self.path))
+                self.assertEqual("quota-poll-not-running", self.check()["presentation"]["code"])
+
     def check(self) -> dict:
         (found,) = doctor._quota_poll_checks()
         return found

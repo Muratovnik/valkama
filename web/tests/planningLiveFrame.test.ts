@@ -58,6 +58,56 @@ describe('the live-work frame', () => {
     expect(() => validateLiveFrame(frame({ ...turn, since: 'unknown' }))).toThrow()
   })
 
+  it('accepts a complete large frame and still checks the final row', () => {
+    const rows = Array.from({ length: 2001 }, (_, index) => ({
+      ...row,
+      reference: `${space.key}-${index + 1}`,
+      parent: null,
+    }))
+    const projects = Array.from({ length: 501 }, (_, index) => ({
+      project_id: `project-${index}`,
+      display_name: `Project ${index}`,
+    }))
+    const sessions = (prefix: string) =>
+      Array.from({ length: 501 }, (_, index) => {
+        const sessionId = `${prefix}-0000-4000-8000-${String(index).padStart(12, '0')}`
+        return {
+          ...session,
+          session: sessionId,
+          executor: { ...session.executor, session: sessionId },
+        }
+      })
+    const spaces = Array.from({ length: 200 }, (_, index) => ({
+      ...space,
+      key: `X${String.fromCharCode(65 + Math.floor(index / 26), 65 + (index % 26))}`,
+      rows: [],
+      sessions: [],
+      projects: [],
+      default_project: null,
+    }))
+    const frame = {
+      spaces: [
+        {
+          ...space,
+          projects,
+          default_project: projects[0].project_id,
+          rows,
+          sessions: sessions('11111111'),
+        },
+        ...spaces,
+      ],
+      elsewhere: sessions('22222222'),
+    }
+    const result = validateLiveFrame(frame)
+    expect(result.spaces).toHaveLength(201)
+    expect(result.spaces[0].rows.at(-1)).toEqual(rows.at(-1))
+    expect(result.spaces[0].projects).toHaveLength(501)
+    expect(result.spaces[0].sessions).toHaveLength(501)
+    expect(result.elsewhere).toHaveLength(501)
+    rows[2000].reference = 'invalid'
+    expect(() => validateLiveFrame(frame)).toThrow()
+  })
+
   it('reads a space no project binds, a session under no space, and an empty frame', () => {
     const unbound = {
       spaces: [{ ...space, projects: [], default_project: null, rows: [] }],

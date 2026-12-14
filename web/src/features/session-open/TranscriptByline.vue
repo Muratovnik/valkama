@@ -10,6 +10,7 @@ defineProps<{
   timestamp: string
   at?: string
   collapsible?: boolean
+  description?: string
   result?: 'ok' | 'error' | 'received' | 'unknown'
 }>()
 const { t } = useI18n()
@@ -47,6 +48,7 @@ const messages = {
       class="transcript-speaker"
       >{{ speaker }}</strong
     >
+    <span v-if="description">{{ description }}</span>
     <slot />
     <time
       v-if="timestamp"

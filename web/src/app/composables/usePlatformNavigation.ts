@@ -10,8 +10,10 @@
  * where the operator was, which `usePlatformEntryRestore` then writes.
  */
 
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
+
+import { useEventListener } from '@vueuse/core'
 
 import { router } from '@/app/router.ts'
 
@@ -114,7 +116,6 @@ export function usePlatformNavigation(
   const documentPage = shallowRef<DocumentPageAddress | null>(null)
   const entryRestorePending = ref(false)
   const pendingSession = ref('')
-  let navigationVersion = 0
   /** How many times an address has asked for the panel of questions, which the shell holds. */
   const questionsAsked = ref(0)
   /**
@@ -123,23 +124,49 @@ export function usePlatformNavigation(
    * card opened first, ends it, so an ordinary opening later on scrolls nowhere. The route
    * may stand on this card already, and then only this moves, as nothing in the address does.
    */
-  const askedCard = ref<string | null>(null)
+  // Two moves can target the same entity. Only the move carrying this order
+  // may cancel it if its leave check is refused.
+  const askedCard = shallowRef<PlatformRoute | null>(null)
+  // A raw /open link has no entity until the panel finds its card. The order
+  // is removed from history immediately and belongs to that panel's reference.
+  let questionLink: string | null = null
   const cardQuestionAsked = computed(
-    () => askedCard.value !== null && askedCard.value === entityKey(route.value),
+    () => askedCard.value !== null && entityKey(askedCard.value) === entityKey(route.value),
   )
   function cardQuestionTaken() {
     askedCard.value = null
   }
+  function askForQuestionsPanel() {
+    questionLink = null
+    cardQuestionTaken()
+    questionsAsked.value += 1
+  }
   function askForQuestion(next: PlatformRouteResolution) {
     if (isPlatformRouteUnavailable(next) || next.entity?.kind !== 'work-item') return
-    askedCard.value = entityKey(next)
+    askedCard.value = next
   }
   watch(
     () => entityKey(route.value),
     (now) => {
-      if (askedCard.value !== now) askedCard.value = null
+      if (askedCard.value && entityKey(askedCard.value) !== now) cardQuestionTaken()
     },
   )
+
+  // A desktop address may still be resolving while another move or Back takes its place.
+  let lookup: AbortController | null = null
+  let disposed = false
+  function cancelLookup() {
+    lookup?.abort()
+    lookup = null
+  }
+  onScopeDispose(() => {
+    disposed = true
+    cancelLookup()
+  })
+
+  // Back and Forward supersede a lookup when they start. A route finishing
+  // its leave check may have started before the current desktop address.
+  useEventListener(window, 'popstate', cancelLookup)
 
   function applyLocation() {
     // The window's address and not the router's: the first read comes before the router has
@@ -161,7 +188,10 @@ export function usePlatformNavigation(
     const address = new URL(router.currentRoute.value.fullPath, location.origin)
     const rest = withoutQuestionsAsk(address)
     const card = withoutQuestionReveal(address)
-    if (rest !== null) questionsAsked.value += 1
+    const link = workItemLinkText(address.pathname)
+    if (questionLink !== link) questionLink = null
+    if (rest !== null) askForQuestionsPanel()
+    else if (card !== null && link !== null) questionLink = link
     else if (card !== null) {
       try {
         askForQuestion(resolvePlatformRoute(new URL(card, location.origin)))
@@ -241,14 +271,13 @@ export function usePlatformNavigation(
    * a move the guard refused, or a newer one overtook, leaves it as it was.
    */
   async function navigate(next: PlatformRoute, mode: 'push' | 'replace' = 'push') {
-    navigationVersion += 1
     const href = serializePlatformRoute(next)
     const failure = await (mode === 'push' ? router.push(href) : router.replace(href))
     if (
       isNavigationFailure(failure, NavigationFailureType.aborted) ||
       isNavigationFailure(failure, NavigationFailureType.cancelled)
     ) {
-      if (askedCard.value === entityKey(next)) askedCard.value = null
+      if (askedCard.value === next) cardQuestionTaken()
       return
     }
     routeFailure.value = ''
@@ -258,8 +287,38 @@ export function usePlatformNavigation(
     route.value = next
   }
 
+  // A desktop redirect and the move it starts can both await an answer.
+  // Keep the latest explicit move separate from automatic entry restoration.
+  let moving: Promise<unknown> = Promise.resolve()
   function writeRoute(next: PlatformRoute, mode: 'push' | 'replace' = 'push') {
-    void navigate(next, mode)
+    cancelLookup()
+    moving = navigate(next, mode)
+  }
+
+  /** A fallback result completes the same address. Wait for a newer choice,
+   * including its leave check. If refused, the old address still needs its card. */
+  async function openLinkedCard(next: PlatformRoute) {
+    const from = workItemLink.value
+    let current: Promise<unknown>
+    do {
+      current = moving
+      await current
+    } while (current !== moving)
+    // The panel keeps the same read when the query alone changes, including
+    // when the router removes a fresh question order for that very card.
+    if (disposed || from === null || workItemLinkText(router.currentRoute.value.path) !== from)
+      return
+    if (from === questionLink) {
+      questionLink = null
+      askForQuestion(next)
+    }
+    await navigate(next, 'replace')
+  }
+
+  function stayOnRoute() {
+    cancelLookup()
+    // A private tab keeps the address but supersedes a move still awaiting its leave check.
+    moving = router.replace(router.currentRoute.value.fullPath)
   }
 
   function switchModule(moduleId: ModuleId) {
@@ -317,23 +376,21 @@ export function usePlatformNavigation(
    * out. Its redirect says where the card is. An address it does not redirect is left
    * to the shell, which reads it and says what is wrong, as it does on any other load.
    */
-  async function followWorkItemAddress(address: URL, request: number) {
-    const from = router.currentRoute.value
-    const stillCurrent = () => request === navigationVersion && router.currentRoute.value === from
+  async function followWorkItemAddress(address: URL) {
+    lookup = new AbortController()
+    const { signal } = lookup
     try {
-      const response = await secureFetch(address)
-      if (
-        stillCurrent() &&
-        response.ok &&
-        response.redirected &&
-        moveToAddress(new URL(response.url))
-      ) {
-        return
-      }
+      // Only a deadline should fall back. The caller's signal still names
+      // an address the user superseded, which must not move the page.
+      const response = await secureFetch(address, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      })
+      if (signal.aborted) return
+      if (response.ok && response.redirected && moveToAddress(new URL(response.url))) return
     } catch {
       // The shell asks again below, and says what it finds.
     }
-    if (stillCurrent()) void router.push(`${address.pathname}${address.search}`)
+    if (!signal.aborted) await router.push(`${address.pathname}${address.search}`)
   }
 
   /**
@@ -344,16 +401,20 @@ export function usePlatformNavigation(
    * cannot read leaves it where it is. A document's own window holds no card and does not
    * listen: its saying so would tell the app that the main window's page is ready.
    */
-  ;(documentPage.value === null ? window.valkamaDesktop : undefined)?.onOpenRoute?.((href) => {
-    const request = ++navigationVersion
+  const desktop = documentPage.value === null ? window.valkamaDesktop : undefined
+  desktop?.onOpenRoute?.((href) => {
+    if (disposed) return
+    cancelLookup()
     try {
       const address = new URL(href, location.origin)
       if (withoutQuestionsAsk(address) !== null) {
-        questionsAsked.value += 1
+        askForQuestionsPanel()
         return
       }
-      if (workItemLinkText(address.pathname) !== null) {
-        void followWorkItemAddress(address, request)
+      const link = workItemLinkText(address.pathname)
+      if (link !== null) {
+        if (link === questionLink && withoutQuestionReveal(address) === null) questionLink = null
+        moving = followWorkItemAddress(address)
         return
       }
       moveToAddress(address)
@@ -373,6 +434,7 @@ export function usePlatformNavigation(
     entryRestorePending,
     goHome,
     inScope,
+    openLinkedCard,
     openSpace,
     operatingScope,
     pendingSession,
@@ -381,13 +443,14 @@ export function usePlatformNavigation(
     routeBlocked,
     routeFailure,
     routeUnavailable,
+    stayOnRoute,
     switchModule,
     switchScope,
     updateModuleState,
     workItemLink,
     writeRoute,
-    /** `writeRoute` for a caller that waits: it settles once the route has moved, or the
-     *  router has refused the move. */
+    /** Automatic startup restoration can finish while a desktop address is
+     * resolving. Only a new user navigation through writeRoute supersedes it. */
     moveRoute: navigate,
   }
 }

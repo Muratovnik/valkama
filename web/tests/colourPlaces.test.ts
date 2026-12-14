@@ -6,6 +6,8 @@
  */
 import assert from 'node:assert/strict'
 
+import { effectScope } from 'vue'
+
 import { describe, test } from 'vitest'
 
 import { createColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
@@ -38,13 +40,15 @@ const MEDIUM = answer(STRETCHES.filter((one) => one.group.effort?.id === 'medium
 function reader() {
   const asked: UsageQuery[] = []
   const pending: { reject: (error: Error) => void; resolve: (usage: Usage) => void }[] = []
-  const read = (query: UsageQuery) => {
+  const signals: (AbortSignal | undefined)[] = []
+  const read = (query: UsageQuery, signal?: AbortSignal) => {
     asked.push(query)
+    signals.push(signal)
     return new Promise<Usage>((resolve, reject) => {
       pending.push({ resolve, reject })
     })
   }
-  return { asked, pending, read }
+  return { asked, pending, read, signals }
 }
 
 /** Lets every answer in flight reach its reader. */
@@ -126,6 +130,46 @@ describe('the rows the page ranks its colours over', () => {
     pending[0]?.resolve(fresh)
     await settle()
     assert.equal(colours.rows('model'), fresh.rows)
+  })
+
+  test('a late colour key from before refresh cannot replace the new one', async () => {
+    const { colours, pending, signals } = places()
+    const filters = { effort: ['medium'] }
+    colours.take(['model'], MEDIUM, filters)
+    colours.renew()
+    colours.take(['model'], MEDIUM, filters)
+    assert.equal(pending.length, 2)
+    const fresh = answer(STRETCHES.slice(1))
+    pending[1]?.resolve(fresh)
+    await settle()
+    assert.equal(colours.rows('model'), fresh.rows)
+    pending[0]?.resolve(ALL)
+    await settle()
+    assert.equal(colours.rows('model'), fresh.rows)
+    assert.equal(signals[0]?.aborted, true)
+    assert.equal(signals[1]?.aborted, false)
+  })
+
+  test('clearing a filter stops only its redundant ranking and leaving stops the rest', async () => {
+    const scope = effectScope()
+    const state = scope.run(() => places())
+    assert.ok(state)
+    const { colours, signals, pending } = state
+    try {
+      colours.take(['model'], MEDIUM, { effort: ['medium'] })
+      const crossed = answer(STRETCHES, ['model', 'effort'])
+      colours.take(['model', 'effort'], crossed, { effort: ['medium'] })
+      assert.equal(pending.length, 2)
+      colours.take(['model'], ALL, {})
+      pending[0]?.resolve(answer(STRETCHES.slice(1)))
+      await settle()
+      assert.equal(colours.rows('model'), ALL.rows)
+      assert.equal(signals[0]?.aborted, true)
+      assert.equal(signals[1]?.aborted, false)
+    } finally {
+      scope.stop()
+    }
+    assert.equal(signals[1]?.aborted, true)
   })
 
   test('keep the key when its read fails, and ask again with the next answer', async () => {

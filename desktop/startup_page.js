@@ -197,13 +197,13 @@ function startupView(state) {
 
 /**
  * While Valkama is found or started, the window already shows the shell it will open
- * on: the rail with its mark and first entries, the context bar, the empty workspace
+ * on: the rail with its mark and first entries, the tabs, the empty workspace
  * panel, each where the application draws it. Nothing in it is text, because a data
  * URL cannot load the application's font, and nothing in it depends on what the
  * workspace will show, so the application replaces it without moving it. The rail
  * stands at the width the reader last chose (`navWidth`, remembered by the main
- * process from the page's storage), clamped as the application clamps it, and at its
- * icons alone where the application draws them alone. What the page is waiting for is
+ * process from the page's storage), clamped as the application clamps it, with a top
+ * bar on narrow screens. What the page is waiting for is
  * said in the panel only once a start lasts long enough to be read.
  *
  * `web/index.html` draws the same skeleton while the application's code loads.
@@ -246,26 +246,18 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 .sk-entry:nth-child(2)::after { width: 124px; }
 .sk-work::after { left: 46px; width: 56px; }
 .sk-foot .sk-entry::after { left: 46px; width: 72px; }
-.sk-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; container: sk-main / inline-size; }
-.sk-tabs { flex: none; height: 44px; padding: 4px 12px; }
-.sk-tabs::before { content: ''; display: block; width: 112px; height: 36px; border-radius: 8px; background: ${c.raised}; }
-.sk-bar { flex: none; display: flex; gap: 16px; align-items: center; justify-content: space-between; height: 64px; padding: 12px 20px; }
-.sk-title-row { display: flex; align-items: center; height: 26px; }
-.sk-title { display: block; width: 80px; height: 12px; border-radius: 6px; background: ${c.raised}; }
-.sk-scope { display: flex; flex: none; gap: 12px; height: 40px; }
-.sk-choice { display: block; flex: 1 1 auto; width: 220px; border-radius: 8px; background: ${c.raised}; }
-/* The space menu's sign, which draws no fill of its own. */
-.sk-menu { display: block; flex: none; width: 40px; }
-.sk-panel { display: grid; flex: 1 1 auto; place-items: center; min-height: 0; background: ${c.canvas}; border-top-left-radius: 12px; }
+.sk-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: ${c.canvas}; }
+.sk-tabs { flex: none; margin-bottom: 4px; padding: 4px 12px 0; background: ${c.background}; }
+.sk-tabs::before { content: ''; display: block; width: 112px; height: 36px; border-radius: 8px 8px 0 0; background: ${c.canvas}; }
+@media (pointer: coarse), (width <= 620px) {
+  .sk-tabs::before { height: 44px; }
+}
+.sk-panel { display: grid; flex: 1 1 auto; place-items: center; min-height: 0; }
 @media (width <= 760px) {
   .sk { grid-template-rows: 60px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
   .sk-head { display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 8px 12px 8px 16px; }
   .sk-head::after { width: 110px; height: 32px; background: ${c.raised}; border-radius: 5px; content: ''; }
   .sk-list, .sk-foot { display: none; }
-}
-@container sk-main (width <= 586px) {
-  .sk-bar { flex-direction: column; gap: 8px; align-items: stretch; height: auto; padding: 8px 12px; }
-  .sk-scope { gap: 8px; width: 100%; }
 }
 /* What the window waits for, said only once the wait is long enough to read it. */
 .sk-status { display: grid; gap: 8px; justify-items: center; max-width: 440px; padding: 24px; text-align: center; animation: appear 160ms ease-out ${delay}ms both; }
@@ -289,7 +281,6 @@ p { margin: 0; color: ${c.muted}; }
 </div>
 <div class="sk-main">
 <div class="sk-tabs" aria-hidden="true"></div>
-<div class="sk-bar" aria-hidden="true"><div class="sk-title-row"><i class="sk-title"></i></div><span class="sk-scope"><i class="sk-choice"></i><i class="sk-menu"></i></span></div>
 <div class="sk-panel"><div class="sk-status">${status}</div></div>
 </div>
 </main>

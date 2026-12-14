@@ -48,7 +48,7 @@ from .. import sessions, transcript_roots, transcripts
 from ..hooks.normalize import normalize_path
 from ..ops import configuration
 from ..planning import agents
-from . import rollouts
+from . import cache, rollouts
 
 CODEX = "codex"
 CLAUDE = "claude"
@@ -88,18 +88,17 @@ class _Head:
     folder: str
 
 
-#: The heads read, by path. A compressed rollout never changes, and a plain one's first
-#: line is written before anything else, so a head once read stands; a plain file whose
-#: first line said no thread yet is read again. A walk drops the heads of files it no
-#: longer found.
-_HEADS: dict[str, _Head | None] = {}
+#: A replacement at the same path may belong to another thread.
+_HEADS: dict[str, tuple[cache.FileIdentity, _Head | None]] = {}
 
 
 def _rollout_head(path: str) -> _Head | None:
     """What a rollout's first line says, or None when it says no thread."""
 
-    if path in _HEADS:
-        return _HEADS[path]
+    identity = cache.path_identity(Path(path))
+    cached = _HEADS.get(path)
+    if cached is not None and cached[0] == identity:
+        return cached[1]
     try:
         row = json.loads(rollouts.first_line(path, _HEAD_BYTES))
     except (OSError, ValueError, RecursionError, *rollouts.DAMAGED):
@@ -113,8 +112,8 @@ def _rollout_head(path: str) -> _Head | None:
             str(payload.get("parent_thread_id") or ""),
             folder if isinstance(folder, str) else "",
         )
-    if head is not None or rollouts.is_compressed(path):
-        _HEADS[path] = head
+    if identity is not None and (head is not None or rollouts.is_compressed(path)):
+        _HEADS[path] = (identity, head)
     return head
 
 
@@ -183,7 +182,22 @@ class _Walk:
     files: dict[str, str] = field(default_factory=dict)
     heads: dict[str, _Head] = field(default_factory=dict)
     #: Each file's size and time when walked, which says whether a thread changed.
-    stamps: dict[str, tuple[int, int]] = field(default_factory=dict)
+    stamps: dict[str, cache.FileIdentity] = field(default_factory=dict)
+
+
+def _walk_roots(roots: Sequence[str], bounds: tuple[str, ...]) -> list[str]:
+    """Start at the allowed subtree when a configured root is above the boundary."""
+
+    if not bounds:
+        return list(roots)
+    allowed = set()
+    for root in roots:
+        if transcript_roots.readable(root, bounds):
+            allowed.add(root)
+            continue
+        prefix = os.path.normcase(os.path.abspath(root)).rstrip(os.sep) + os.sep
+        allowed.update(bound for bound in bounds if bound.startswith(prefix))
+    return sorted(allowed)
 
 
 def _walk(roots: Sequence[str], since: str, bounds: tuple[str, ...]) -> _Walk:
@@ -191,9 +205,11 @@ def _walk(roots: Sequence[str], since: str, bounds: tuple[str, ...]) -> _Walk:
 
     found = _Walk(tuple(roots), since, time.monotonic())
     seen: set[str] = set()
-    folders = list(roots)
+    folders = _walk_roots(roots, bounds)
     while folders:
         folder = folders.pop()
+        if not transcript_roots.readable(folder, bounds):
+            continue
         try:
             with os.scandir(folder) as entries:
                 listed = list(entries)
@@ -206,11 +222,11 @@ def _walk(roots: Sequence[str], since: str, bounds: tuple[str, ...]) -> _Walk:
                     continue
                 if not rollouts.is_rollout(entry.name):
                     continue
+                day = _day(entry.path)
+                if (day and day < since) or not transcript_roots.readable(entry.path, bounds):
+                    continue
                 stat = entry.stat()
             except OSError:
-                continue
-            day = _day(entry.path)
-            if (day and day < since) or not transcript_roots.readable(entry.path, bounds):
                 continue
             seen.add(entry.path)
             head = _rollout_head(entry.path)
@@ -223,9 +239,9 @@ def _walk(roots: Sequence[str], since: str, bounds: tuple[str, ...]) -> _Walk:
                 continue
             found.files[head.thread] = entry.path
             found.heads[head.thread] = head
-            found.stamps[entry.path] = (stat.st_size, stat.st_mtime_ns)
+            found.stamps[entry.path] = cache.file_identity(stat)
     for gone in _HEADS.keys() - seen:
-        del _HEADS[gone]
+        _HEADS.pop(gone, None)
     return found
 
 
@@ -262,6 +278,7 @@ class Finder:
         self.archive_root = archive_root
         self._settled: dict[str, object] = {}
         self._walked = _Walk()
+        self._bounds: tuple[str, ...] = ()
         #: The archived copies found by the last `targets`, by session and then agent.
         self.archives: dict[str, dict[str, str]] = {}
 
@@ -275,6 +292,10 @@ class Finder:
         ).fetchall()
         known = {str(row["id"]) for row in rows}
         bounds = transcript_roots.read_roots()
+        if self._bounds != bounds:
+            self._walked = _Walk()
+            self._settled.clear()
+            self._bounds = bounds
         codex = [row for row in rows if sessions.client_family(row["client"]) == CODEX]
         walk = self._walk(codex, bounds)
         parents = {thread: head.parent for thread, head in walk.heads.items()}
@@ -317,7 +338,9 @@ class Finder:
             if owner in known:
                 continue
             stamps = tuple(
-                walk.stamps[walk.files[one]] for one in (owner, *threads) if one in walk.files
+                (one, walk.files[one], walk.stamps[walk.files[one]])
+                for one in (owner, *threads)
+                if one in walk.files
             )
             if self._settled.get(owner) == stamps:
                 continue
@@ -349,7 +372,7 @@ class Finder:
         """A Codex session's own rollout, where there is one, and every thread read under it."""
 
         own = rollouts.located(path)
-        head = _rollout_head(own) if own is not None else None
+        head = _rollout_head(own) if own is not None and transcript_roots.readable(own) else None
         threads = children.get(session, [])
         folder = head.folder if head is not None else ""
         if not folder and threads:
@@ -375,8 +398,8 @@ class Finder:
 
     def _claude_agents(self, session: str, path: str, kept: dict[str, str]) -> Iterator[Target]:
         found = {agent for agent in kept if agent}
-        if path:
-            with_files = os.path.join(os.path.dirname(path), session, "subagents")
+        with_files = os.path.join(os.path.dirname(path), session, "subagents")
+        if path and transcript_roots.readable(with_files):
             try:
                 with os.scandir(with_files) as entries:
                     for entry in entries:

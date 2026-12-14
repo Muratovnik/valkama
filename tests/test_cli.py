@@ -287,6 +287,78 @@ class ExportTests(CliTestCase):
         self.item("in the narrowed export")
         self.target = os.path.join(self.home.name, "export.json")
 
+    def test_export_refuses_the_open_store_and_its_sidecars(self) -> None:
+        self.conn.close()
+        database = Path(self.database)
+        child = database.parent / "sub"
+        child.mkdir()
+        for suffix in (
+            "",
+            "-wal",
+            "-shm",
+            "-journal",
+            ".migration.lock",
+            ".runner.lock",
+            ".quota-poll.lock",
+        ):
+            target = child / ".." / (database.name + suffix)
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(SystemExit, "store"):
+                self.invoke("export", "--output", str(target))
+        with contextlib.closing(store.connect()) as reopened:
+            self.assertEqual(2, reopened.execute("SELECT COUNT(*) FROM work_items").fetchone()[0])
+        Path(self.target).write_text("previous", encoding="utf-8")
+        self.invoke("export", "--output", self.target)
+        self.assertEqual(
+            2, len(json.loads(Path(self.target).read_bytes())["planning"]["work_items"])
+        )
+
+    def test_export_keeps_the_migration_lock_beside_a_store_alias(self) -> None:
+        self.conn.close()
+        alias = Path(self.home.name) / "alias.db"
+        try:
+            alias.symlink_to(self.database)
+        except OSError as error:
+            self.skipTest(f"cannot make a file symlink: {error}")
+        lock = Path(f"{alias}.migration.lock")
+        with mock.patch.dict(os.environ, {"VALKAMA_DB": str(alias)}):
+            self.invoke("export")
+            original = lock.read_bytes()
+            with self.assertRaisesRegex(SystemExit, "store"):
+                self.invoke("export", "--output", str(lock))
+            self.assertEqual(original, lock.read_bytes())
+
+    def test_export_preserves_the_stores_own_side_databases(self) -> None:
+        liveness.tick(self.database, 1_800_000_000)
+        alive = Path(liveness.path_for(self.database))
+        snapshot = alive.read_bytes()
+        counters = ".tunnel-misses-" + "b" * 32
+        for suffix in (
+            ".liveness",
+            ".liveness-journal",
+            counters,
+            counters + "-wal",
+            ".quota-poll.json",
+        ):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(SystemExit, "store"):
+                self.invoke("export", "--output", self.database + suffix)
+        self.assertEqual(snapshot, alive.read_bytes())
+        self.assertTrue(liveness.intervals(self.database))
+        self.invoke("export", "--output", self.database + ".json")
+
+    def test_bare_store_filename_works_for_creation_and_reopening(self) -> None:
+        with (
+            contextlib.chdir(self.home.name),
+            mock.patch.dict(os.environ, {"VALKAMA_DB": "tiny.sqlite3"}),
+        ):
+            with contextlib.closing(store.connect()) as connection:
+                service.create_planning_space(connection, key="NEW", name="Relative path")
+                connection.commit()
+            self.invoke("export", "--output", self.target)
+            spaces = json.loads(Path(self.target).read_bytes())["planning"]["planning_spaces"]
+            self.assertEqual(["NEW"], [space["key"] for space in spaces])
+            with self.assertRaisesRegex(SystemExit, "store"):
+                self.invoke("export", "--output", "./tiny.sqlite3")
+
     def test_without_output_the_export_goes_to_stdout_as_before(self) -> None:
         payload = json.loads(self.invoke("export"))
         self.assertEqual(

@@ -357,6 +357,15 @@ class SpoolTests(StoreCase):
         self.addCleanup(self.conn.close)
         self.assert_spooled_then_delivered("missing")
 
+    def test_a_read_only_primary_spools_until_it_can_accept_the_reading(self) -> None:
+        self.conn.execute("UPDATE platform_store_metadata SET is_writable=0")
+        self.conn.commit()
+        printed, _errors = self.run_command(encoded(INPUT))
+        self.assertEqual(b"", printed)
+        self.conn.execute("UPDATE platform_store_metadata SET is_writable=1")
+        self.conn.commit()
+        self.assert_spooled_then_delivered("schema")
+
     def test_a_store_at_another_schema_spools_the_reading(self) -> None:
         with mock.patch.object(statusline, "SCHEMA_VERSION", store.STORE_SCHEMA_VERSION + 1):
             self.run_command(encoded(INPUT))

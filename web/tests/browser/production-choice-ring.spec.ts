@@ -11,6 +11,7 @@ import { installBackend } from './backend.ts'
 import { boardRoute, serve } from './boardPage.ts'
 import { frames } from './frames.ts'
 import { test } from './test.ts'
+import { openBoardScope } from './workspacePage.ts'
 
 /**
  * What holds focus, and whether it is drawn ringed, two frames after the last change: a key or a
@@ -77,22 +78,33 @@ async function openComposer(page: Page) {
   return dialog
 }
 
-// A phone chooses the view from a menu; a desktop has only the space in one.
-for (const [width, choice, option] of [
-  [1280, 'Space', /^MAIN/u],
-  [390, 'View', /^List$/u],
-] as const) {
-  test(`at ${width}px the first press of the page makes a choice and rings nothing`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 800 })
-    await installBackend(page)
-    await serve(page)
-    await page.goto(boardRoute())
-    await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
-    await chooseWithPointer(page, page.getByRole('combobox', { name: choice, exact: true }), option)
-  })
+async function openChoices(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 })
+  await installBackend(page)
+  await serve(page)
+  await page.goto(boardRoute())
+  await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
 }
+
+test('a first press on the desktop opens the board scope and a space choice rings nothing', async ({
+  page,
+}) => {
+  await openChoices(page, 1280)
+  const dialog = await openBoardScope(page)
+  await expect(dialog).toHaveAccessibleName('Space and project')
+  await chooseWithPointer(
+    page,
+    dialog.getByRole('combobox', { name: 'Space', exact: true }),
+    /^MAIN/u,
+  )
+})
+
+test('a first press on a phone chooses the view and rings nothing', async ({ page }) => {
+  await openChoices(page, 390)
+  const view = page.getByRole('combobox', { name: 'View', exact: true })
+  await chooseWithPointer(page, view, /^List$/u)
+  await expect(view).toContainText('List')
+})
 
 for (const width of [1280, 390]) {
   test(`at ${width}px a choice by the pointer rings nothing and one by the keys rings`, async ({

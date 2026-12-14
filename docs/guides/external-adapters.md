@@ -25,10 +25,8 @@ a tool whose name is not a Valkama capability is simply not one, so a
 general-purpose server can serve Valkama without becoming only that. Valkama
 opens a session per call and owns no process between them.
 
-Nothing goes on the command line, because argv is readable by every process on
-the machine. An answer carrying `{"error": "..."}` is a refusal on either
-transport: stdin and stdout have no status line, and a refusal only one
-transport could make is one the conformance tool would miss.
+Invocation payloads travel in the HTTP request body or on stdin. Keep
+sensitive data out of command arguments because other processes can read them.
 
 No module calls an installed adapter yet: today the contract is what an adapter
 is checked, declared and health-reported against.
@@ -64,12 +62,24 @@ answer the three calls above would be asking it to become a Valkama plugin.
 
 ## Checking and installing an adapter
 
-`adapter check` needs a destination: `--at`, `--command`, `--mcp`, or an installed
-record supplied with `--record`. It fetches and validates the manifest, then
-probes the running adapter for calls it should refuse, such as an undeclared
-capability or a payload that is not an object. It also checks that the manifest
-still identifies the adapter at that destination. A record describing one
-adapter while its destination runs another cannot establish a valid connection.
+`adapter check` takes a destination through `--at`, `--command`, `--mcp`, or a
+record supplied with `--record`. It validates the manifest, checks health and
+compares the adapter's identity with the declaration.
+
+The `Refusals` check asks for an undeclared capability. Over HTTP and CLI it
+also sends a list as the payload for a declared capability, if there is one.
+MCP tool arguments must be an object, so MCP gets only the first probe.
+
+Each probe needs an explicit refusal. A JSON object with a string error, such
+as `{"error": "unknown capability"}`, counts in CLI output, an HTTP 2xx
+response or an MCP tool result. The check also accepts HTTP 400 or 422 from
+`/valkama/v1/invoke`. For MCP, a valid tool result with `"isError": true` or
+a JSON-RPC error `-32602` in response to `tools/call` also counts.
+
+Even when health reports `ready`, a probe fails if it times out, returns an
+unreadable reply or HTTP 404, or fails during MCP initialization.
+Plain text alone cannot confirm an MCP refusal. If `Refusals` reports
+`fail`, check the response to the named probe before installing.
 
 Check a maintained adapter at the destination its owner documents, then install
 that same destination only after the check passes:

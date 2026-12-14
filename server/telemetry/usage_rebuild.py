@@ -89,7 +89,7 @@ REASONS = {
     "unreadable": "the reader could not read its transcript",
     "shorter": "its transcript is now shorter than what was read",
     "changed": "its transcript no longer ends a line where reading stopped",
-    "moved": "a reader pass moved it meanwhile; nothing was written, run the rebuild again",
+    "moved": "the run or its transcript changed. Nothing was written. Run the rebuild again",
     "claimed": "another run claimed one of its requests meanwhile; nothing was written, run"
     " the rebuild again",
     "stranded": "it no longer holds a request it counted, and a run that left that request"
@@ -268,11 +268,15 @@ def rebuild_run(
             again = resume
         try:
             whole_lines = collector.read_more(again, deadline)
+        except usage_collect.SourceMovedError:
+            raise _RefusedError("moved") from None
         except OSError:
             if resume is None:
                 raise
             # The file went between the check and the read: as moved as any other.
             raise _RefusedError("moved") from None
+        if not again.same_source():
+            raise _RefusedError("moved")
         if not whole_lines:
             raise _RefusedError("changed")
         if not again.done:
@@ -372,7 +376,7 @@ def _stands(run: sqlite3.Row, again: Rereading) -> bool:
 
     if run["status"] != "reading" or int(run["read_offset"]) != again.end:
         return False
-    if usage_collect.source(again.target) != again.path:
+    if usage_collect.source(again.target) != again.path or not again.same_source():
         return False
     try:
         return rollouts.size(again.path) >= again.end

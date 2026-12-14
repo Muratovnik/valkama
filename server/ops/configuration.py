@@ -171,7 +171,7 @@ def read_file(path: str | None = None) -> dict[str, str]:
         raise ConfigurationError(f"configuration file exceeds {MAX_CONFIG_BYTES} bytes: {target}")
     try:
         value = json.loads(raw.decode("utf-8"))
-    except (UnicodeError, json.JSONDecodeError) as error:
+    except (ValueError, RecursionError) as error:
         raise ConfigurationError(f"configuration file is not valid JSON: {target}") from error
     if not isinstance(value, dict):
         raise ConfigurationError(f"configuration file is not an object: {target}")

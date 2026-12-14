@@ -90,10 +90,8 @@ const entryIdentity = (entry: InputRequestEntry) =>
 /**
  * Every question the read names, page after page while the server says more follow.
  *
- * A page that brings nothing new ends the read with `has_more` still true, so a list that
- * moved under the read says it is incomplete rather than reading forever; a source one
- * page could not read stays unavailable in the whole. The line that a space's triage is
- * due belongs to the whole list, and only the first page carries it.
+ * Start again once if the pages disagree. A second change leaves `has_more` true,
+ * so the list says it is incomplete. Only the first page carries triage reminders.
  */
 export async function fetchInputRequests(
   options: {
@@ -124,6 +122,7 @@ export async function fetchInputRequests(
     ...(scope?.labels ?? []).map((label) => ['task_label', label]),
   ]
   const read = async (offset: number) => {
+    signal?.throwIfAborted()
     const parameters = new URLSearchParams([
       ...query,
       ...(offset ? [['offset', String(offset)]] : []),
@@ -132,32 +131,54 @@ export async function fetchInputRequests(
       await request(`/api/modules/planning/requests?${parameters}`, { signal }),
     )
   }
-  let page = await read(0)
-  const due = page.triage_due
-  let offset = page.items.length
-  const items = [...page.items]
-  const seen = new Set(items.map((entry) => entryIdentity(entry)))
-  const skipped = new Map<string, InputRequestList['coverage'][number]>()
-  const note = (list: InputRequestList) => {
-    for (const source of list.coverage) {
-      const key = JSON.stringify(source.space_ref)
-      if (source.status === 'unavailable' && !skipped.has(key)) skipped.set(key, source)
+  const result = await readPages(read)
+  return result.has_more ? readPages(read) : result
+}
+
+type Source = InputRequestList['coverage'][number]
+const sourceKey = ({ space_ref }: Source) => `${space_ref.data_scope_id}/${space_ref.space_key}`
+
+/** Keep every unavailable source, including one a later page stopped naming. */
+function sameSources(sources: Map<string, Source>, page: InputRequestList) {
+  let matches = sources.size === page.coverage.length
+  const keys = new Set<string>()
+  for (const source of page.coverage) {
+    const key = sourceKey(source)
+    const previous = sources.get(key)
+    if (keys.has(key) || previous?.status !== source.status) matches = false
+    keys.add(key)
+    if (!previous || source.status === 'unavailable') sources.set(key, source)
+  }
+  return matches
+}
+
+/**
+ * Offsets are positions, not a snapshot. A deletion can skip a question without
+ * repeating a single id, and an insertion can repeat one without changing the total.
+ * On a contradiction keep only the pages that agreed, including their first triage line.
+ */
+async function readPages(read: (offset: number) => Promise<InputRequestList>) {
+  const first = await read(0)
+  const sources = new Map(first.coverage.map((source) => [sourceKey(source), source]))
+  const items: InputRequestEntry[] = []
+  const seen = new Set<string>()
+  let page = first
+  for (;;) {
+    const end = items.length + page.items.length
+    for (const entry of page.items) seen.add(entryIdentity(entry))
+    if (
+      !sameSources(sources, page) ||
+      page.total !== first.total ||
+      end !== Math.min(items.length + page.limit, first.total) ||
+      seen.size !== end ||
+      page.has_more !== end < first.total
+    ) {
+      return { ...first, items, coverage: [...sources.values()], has_more: true }
     }
+    items.push(...page.items)
+    if (!page.has_more) return { ...first, items, has_more: false }
+    page = await read(end)
   }
-  note(page)
-  while (page.has_more) {
-    page = await read(offset)
-    note(page)
-    offset += page.items.length
-    const fresh = page.items.filter((entry) => !seen.has(entryIdentity(entry)))
-    if (!fresh.length) break
-    for (const entry of fresh) seen.add(entryIdentity(entry))
-    items.push(...fresh)
-  }
-  const coverage = page.coverage.map(
-    (source) => skipped.get(JSON.stringify(source.space_ref)) ?? source,
-  )
-  return { ...page, items, coverage, triage_due: due }
 }
 
 export async function fetchInputRequest(

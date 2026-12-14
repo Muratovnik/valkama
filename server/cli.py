@@ -395,6 +395,23 @@ def _adapter_report(options) -> tuple[dict, dict | None]:
     return adapter_check.inspect_source(transport, where)
 
 
+def _expected_owner(raw: str) -> dict[str, object]:
+    """A previous listener status may narrow a stop, never authorize one."""
+    owner = json.loads(raw)
+    if (
+        not isinstance(owner, dict)
+        or owner.get("state") != "managed"
+        or type(owner.get("port")) is not int
+        or type(owner.get("pid")) is not int
+        or owner["pid"] <= 0
+        or not isinstance(owner.get("process_identity"), str)
+        or not isinstance(owner.get("executable_path"), str)
+        or ("on_demand" in owner and owner["on_demand"] is not True)
+    ):
+        raise argparse.ArgumentTypeError("expected a managed launcher listener status")
+    return owner
+
+
 def _launcher_parser(commands: argparse._SubParsersAction) -> None:
     launcher_command = commands.add_parser(
         "launcher",
@@ -419,6 +436,13 @@ def _launcher_parser(commands: argparse._SubParsersAction) -> None:
         action = listener_actions.add_parser(name)
         action.add_argument("--directory", default=None)
         action.add_argument("--port", type=int, default=8642)
+        if name == "stop":
+            action.add_argument(
+                "--expected-owner",
+                type=_expected_owner,
+                metavar="JSON",
+                help="refuse if the managed process in this earlier listener status has changed",
+            )
     autostart = actions.add_parser(
         "autostart",
         help="start the on-demand listener at Windows login; off unless you turn it on",
@@ -475,7 +499,15 @@ def _launcher_main(parser: argparse.ArgumentParser, options: argparse.Namespace)
                 options.directory, force=options.force, before_removal=take_out_the_hook
             )
         elif options.launcher_action == "listener" and options.listener_action == "stop":
-            result = launcher.stop_listener(options.directory, port=options.port)
+            owner = options.expected_owner
+            if owner is None:
+                result = launcher.stop_listener(options.directory, port=options.port)
+            elif owner["port"] != options.port:
+                parser.error("the expected owner belongs to another port")
+            else:
+                result = launcher.stop_listener(
+                    options.directory, port=options.port, expected=owner
+                )
         elif options.launcher_action == "listener":
             result = launcher.listener_status(options.directory, port=options.port)
         else:
@@ -582,6 +614,8 @@ def _export_main(options: argparse.Namespace) -> None:
 
     conn = connect()
     try:
+        if options.output is not None:
+            export.check_output(conn, options.output, configured=db_path())
         sections = tuple(options.section or export.SECTIONS)
         spaces = tuple(options.space) if options.space else None
         payload = export.export_installation(conn, sections=sections, spaces=spaces)

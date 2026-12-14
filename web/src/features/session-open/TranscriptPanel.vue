@@ -14,7 +14,9 @@ import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 const props = withDefaults(
   defineProps<{
@@ -34,11 +36,13 @@ const heading = computed(() => ({ title: t('transcript.title') }))
 const trail = shallowRef([props.target])
 const activePage = (index: number) => index === trail.value.length - 1
 const selected = computed(() => trail.value.at(-1) ?? props.target)
-const context = computed(() =>
-  [selected.value.client, sessionStart(selected.value.session_id), selected.value.agent_id]
+const context = computed(() => {
+  const { client, session_id, agent_id } = selected.value
+  return [client, props.inline ? session_id : sessionStart(session_id), agent_id]
     .filter(Boolean)
-    .join(' · '),
-)
+    .join(' · ')
+})
+const copyDetail = computed(() => (props.inline ? context.value : undefined))
 const actionLabel = computed(() => (selected.value.agent_id ? t('open.action.parent') : undefined))
 const family = computed(() => {
   const { client } = selected.value
@@ -95,13 +99,34 @@ async function back(index: number) {
     @close="emit('close')"
   >
     <template #pane><slot name="pane" /></template>
+    <template
+      v-if="inline && trail.length > 1"
+      #start
+    >
+      <VButton
+        v-tooltip.name="t('transcript.parent')"
+        class="conversation-back"
+        variant="ghost"
+        size="compact"
+        :aria-label="t('transcript.parent')"
+        icon
+        @click="back(trail.length - 2)"
+        ><VIcon
+          name="arrow-left"
+          :size="16"
+      /></VButton>
+    </template>
     <template #actions>
       <slot name="reader-actions" />
       <slot
         v-if="trail.length === 1"
         name="actions"
       />
-      <SessionCopy :session="selected.session_id" />
+      <SessionCopy
+        size="compact"
+        :session="selected.session_id"
+        :detail="copyDetail"
+      />
       <VMenu
         v-if="jumps.length"
         icon="format-list"
@@ -136,7 +161,7 @@ async function back(index: number) {
       />
     </div>
     <template
-      v-if="trail.length > 1"
+      v-if="!inline && trail.length > 1"
       #footer
     >
       <VButton
@@ -149,6 +174,10 @@ async function back(index: number) {
   </component>
 </template>
 <style scoped>
+.conversation-back {
+  margin-inline-end: auto;
+}
+
 .transcript-pages {
   display: grid;
   grid-template-rows: minmax(0, 1fr);

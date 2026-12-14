@@ -17,9 +17,10 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
+from .. import transcript_roots
 from ..ops import configuration
 from . import cache, rollouts
-from .cache import _canonical_path, _path_identity
+from .cache import _canonical_path, path_identity
 from .journal_values import (
     _cache_time,
     _journal_timestamp,
@@ -76,7 +77,7 @@ class LocalJournalUsageProvider:
                 else "file"
                 if Path(value).is_file()
                 else "missing",
-                _path_identity(Path(value)),
+                path_identity(Path(value)),
             )
             for value in root_key
         )
@@ -87,10 +88,10 @@ class LocalJournalUsageProvider:
                 cached is not None
                 and cache.JOURNAL_CACHE.index_signatures.get(cache_key) == root_signature
             ):
-                if all(_path_identity(Path(path)) == identity for path, identity in directories):
+                if all(path_identity(Path(path)) == identity for path, identity in directories):
                     return cached
             found: dict[str, list[Path]] = defaultdict(list)
-            directory_identities: dict[str, tuple[int, int] | None] = {}
+            directory_identities: dict[str, cache.FileIdentity | None] = {}
             seen = 0
             for raw in root_key:
                 path = Path(raw)
@@ -104,16 +105,19 @@ class LocalJournalUsageProvider:
                 # the top-level root mtime; checking these identities lets a
                 # fresh provider invalidate the index without a TTL guess.
                 try:
-                    directory_identities[_canonical_path(path)] = _path_identity(path)
+                    directory_identities[_canonical_path(path)] = path_identity(path)
                     for candidate in path.rglob("*"):
                         if candidate.is_dir():
-                            directory_identities[_canonical_path(candidate)] = _path_identity(
+                            directory_identities[_canonical_path(candidate)] = path_identity(
                                 candidate
                             )
                             continue
                         if not rollouts.is_journal(candidate.name):
                             continue
-                        found[rollouts.stem(candidate.name)].append(candidate.resolve())
+                        actual = candidate.resolve()
+                        if not actual.is_relative_to(path) or not rollouts.is_journal(actual.name):
+                            continue
+                        found[rollouts.stem(actual.name)].append(actual)
                         seen += 1
                         if seen >= self.MAX_INDEX_FILES:
                             break
@@ -186,32 +190,42 @@ class LocalJournalUsageProvider:
         return frozenset(values)
 
     @classmethod
-    def _matching_journal(cls, candidate: Path, session_id: str, roots: list[Path]) -> Path | None:
-        """Check the current form of a journal before looking up its session identity.
+    def _matching_journal(
+        cls, candidate: Path, session_id: str, roots: list[Path], bounds: tuple[str, ...]
+    ) -> Path | None:
+        """Check the current form of a journal before looking up its session identity."""
 
-        Compression and removal can leave the directory timestamp unchanged. The index
-        then names the old form. Keep one stat for a plain file still in place, and
-        prefer it again when a compressed journal has been reopened.
-        """
+        def allowed(item: Path) -> bool:
+            # A cached entry or its sibling may have been replaced by a link.
+            if not transcript_roots.readable(str(item), bounds):
+                return False
+            try:
+                return item.resolve(strict=True) == item
+            except OSError, RuntimeError, ValueError:
+                return False
+
         in_directory = any(candidate != root and candidate.is_relative_to(root) for root in roots)
         if not in_directory and candidate not in roots:
             return None
-        identity = _path_identity(candidate)
-        # A configured file permits only that file, even when both forms exist.
-        if in_directory and (identity is None or rollouts.is_compressed(str(candidate))):
+        # A cached directory can keep its timestamp through compression or reopening.
+        # Only a directory root permits switching to a sibling file.
+        if in_directory:
             located = rollouts.located(str(candidate))
             if located is None:
                 return None
             sibling = Path(located)
-            # A sibling link must not redirect the read outside the configured tree.
-            if sibling != candidate and sibling.resolve() == sibling:
+            if allowed(sibling):
                 candidate = sibling
-                identity = _path_identity(candidate)
-        if identity is None:
+            elif sibling == candidate or not allowed(candidate):
+                return None
+        elif not allowed(candidate):
             return None
         if rollouts.stem(candidate.name) == session_id:
             return candidate
-        record_key = ("identity-record", _canonical_path(candidate), identity)
+        identity = path_identity(candidate)
+        if identity is None:
+            return None
+        record_key = ("identity-record", str(candidate), identity)
         with cache.JOURNAL_CACHE.lock:
             values = cache.JOURNAL_CACHE.identity_records.get(record_key)
         if values is None:
@@ -224,36 +238,36 @@ class LocalJournalUsageProvider:
                     cache.JOURNAL_CACHE.MAX_IDENTITY_RECORDS,
                 )
         normalized = cls._normal_session_id(session_id)
-        result = normalized is not None and normalized in values
-        with cache.JOURNAL_CACHE.lock:
-            cache.JOURNAL_CACHE.put_bounded(
-                cache.JOURNAL_CACHE.identity,
-                (record_key, normalized),
-                result,
-                cache.JOURNAL_CACHE.MAX_IDENTITY_RECORDS,
-            )
-        return candidate if result else None
+        return candidate if normalized is not None and normalized in values else None
 
     def _matching_files(self, client: str, session_id: str, path: str | None = None) -> list[Path]:
-        roots = [
-            Path(value).resolve()
-            for value in (self.claude_roots if client == "claude" else self.codex_roots)
-        ]
+        bounds = transcript_roots.read_roots()
+        configured = self.claude_roots if client == "claude" else self.codex_roots
+        roots = [Path(_canonical_path(value)) for value in configured]
+
+        def matches(items: Iterable[Path]) -> set[Path]:
+            return {
+                match
+                for item in items
+                if (match := self._matching_journal(item, session_id, roots, bounds)) is not None
+            }
+
         if path:
-            candidate = Path(path).expanduser().resolve()
+            candidate = Path(path).expanduser()
+            if not transcript_roots.readable(str(candidate), bounds):
+                return []
+            candidate = Path(_canonical_path(candidate))
             if not rollouts.is_journal(candidate.name):
                 return []
-            files = [candidate]
+            unique = matches([candidate])
         else:
-            indexed = [item for values in self._index(client).values() for item in values]
-            # An index key may name a link. Only a resolved filename can take
-            # precedence over matching the session in every journal's metadata.
-            files = [item for item in indexed if rollouts.stem(item.name) == session_id] or indexed
-        unique = {
-            match
-            for item in files
-            if (match := self._matching_journal(item, session_id, roots)) is not None
-        }
+            index = self._index(client)
+            # Only a resolved filename can take precedence over a header match.
+            unique = matches(
+                item for item in index.get(session_id, ()) if rollouts.stem(item.name) == session_id
+            )
+            if not unique:
+                unique = matches(item for values in index.values() for item in values)
         return list(unique) if len(unique) == 1 else []
 
     @staticmethod
@@ -572,7 +586,7 @@ class LocalJournalUsageProvider:
                 "reason": "no exact local journal file configured for this session",
             }
         source = files[0]
-        source_identity = _path_identity(source)
+        source_identity = path_identity(source)
         cache_key = (
             "journal",
             client,

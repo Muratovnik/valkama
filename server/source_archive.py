@@ -153,11 +153,11 @@ def read(root: Path) -> SourceArchive:
 
     try:
         document = json.loads((root / RECORD).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         raise SourceArchiveError(f"{root / RECORD} cannot be read: {error}. {_again()}") from error
     if not isinstance(document, dict):
         problem: str | None = "it is not an object"
-    elif document.get("schema_version") != SCHEMA_VERSION:
+    elif type(version := document.get("schema_version")) is not int or version != SCHEMA_VERSION:
         problem = f"it is not schema {SCHEMA_VERSION}"
     else:
         problem = _record_problem(

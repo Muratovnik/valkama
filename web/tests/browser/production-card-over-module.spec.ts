@@ -20,6 +20,7 @@ import { CARD_CHUNK } from './cardCode.ts'
 import { globalScope, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 const path = (page: Page) => page.url().slice(new URL(page.url()).origin.length)
 
@@ -193,17 +194,13 @@ test('a card opened over Settings before its code arrives waits in its frame the
   await expectCardOver(page, 'settings')
 })
 
-test('a card over Settings still waiting for its code closes from its bar and with Escape, back to Settings', async ({
+test('a card over Settings still waiting for its code closes from its tab and with Escape, back to Settings', async ({
   page,
 }) => {
   await page.route(CARD_CHUNK, () => {})
   const before = await openSettings(page)
   const drawer = page.locator('.drawer')
-  // The frame's own close, and the drawer's: Escape, which asks the panel and not the frame.
-  for (const close of [
-    () => drawer.getByRole('button', { name: 'Close', exact: true }).click(),
-    () => page.keyboard.press('Escape'),
-  ]) {
+  for (const close of [() => cardTabClose(page).click(), () => page.keyboard.press('Escape')]) {
     const { link } = await questionLink(page)
     await link.click()
     await expect(drawer.locator('[aria-busy="true"]')).toContainText('Loading')

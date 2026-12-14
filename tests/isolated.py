@@ -637,7 +637,9 @@ def gates(steps: Sequence[Step], out: Path, *, allow_dirty: bool = False) -> int
     home = out / HOME
     prepare_home(home)
     environment = release.tool_environment(interpreter, isolated_environment(home))
-    head = processes.run_text(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"])
+    head = processes.run_text(
+        ["git", "-C", str(ROOT), "--git-dir=.git", "rev-parse", "--short", "HEAD"]
+    )
     _say(f"root: {ROOT}  head: {head.stdout.strip()}")
     runs = [
         Run(

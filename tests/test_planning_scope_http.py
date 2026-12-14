@@ -166,6 +166,59 @@ class PlanningScopeHttpTests(unittest.TestCase):
         self.assertEqual(200, status, body)
         self.assertEqual(("agent", "item_project"), (value("primary"), place("primary")))
 
+    def test_a_refusal_can_quote_a_json_escape_without_dropping_the_answer(self) -> None:
+        repeated = {"project_id": "\ud800", "default": True}
+        status, body = self.request(
+            "/api/planning/space/save", {"name": "Test", "projects": [repeated, repeated]}
+        )
+        self.assertEqual(400, status)
+        self.assertEqual("invalid_request", body["error"]["code"])
+
+    def test_space_edit_rejects_non_text_references_before_sql(self) -> None:
+        for field in ("space_key", "data_scope_id"):
+            for value in ([], {}, True, 1, None):
+                with self.subTest(field=field, value=value):
+                    ref = {**self.refs["primary"], field: value}
+                    status, body = self.request(
+                        "/api/planning/space/save", {"space": ref, "remove": True}
+                    )
+                    self.assertEqual((400, "invalid_request"), (status, body["error"]["code"]))
+
+    def test_a_busy_store_after_open_answers_both_write_owners_without_saving(self) -> None:
+        writer = store.connect()
+        self.addCleanup(writer.close)
+        writer.execute("BEGIN IMMEDIATE")
+
+        def competing_writer() -> sqlite3.Connection:
+            # Acquire the connection as if the first writer started after bring-up.
+            conn = sqlite3.connect(self.primary, timeout=0)
+            conn.row_factory = sqlite3.Row
+            return conn
+
+        with mock.patch.object(http_surface, "connect", competing_writer):
+            for path in ("/api/planning/spaces", "/api/planning/space/save"):
+                with self.subTest(path=path):
+                    status, body = self.request(path, {"name": "Busy", "key": "BUSY"})
+                    self.assertEqual((503, "request_failed"), (status, body["error"]["code"]))
+        writer.rollback()
+        self.assertIsNone(
+            writer.execute("SELECT 1 FROM planning_spaces WHERE key='BUSY'").fetchone()
+        )
+
+    def test_unmapped_domain_errors_are_private_and_the_write_rolls_back(self) -> None:
+        def fail(conn, *_args):
+            conn.execute("UPDATE planning_spaces SET name = 'Changed'")
+            raise RuntimeError("private database path")
+
+        with mock.patch.object(http_surface.planning_api, "handle_post", fail):
+            status, body = self.request("/api/planning/spaces", {"name": "New"})
+        self.assertEqual((500, "request_failed"), (status, body["error"]["code"]))
+        self.assertNotIn("private", json.dumps(body))
+        with contextlib.closing(store.connect()) as conn:
+            self.assertEqual(
+                "Shared name", conn.execute("SELECT name FROM planning_spaces").fetchone()[0]
+            )
+
     def test_goal_cancel_preview_retries_without_writing_after_its_last_child_closes(self) -> None:
         create = "/api/planning/work-items"
         apply = "/api/planning/work-item/apply"

@@ -1,8 +1,8 @@
-import { agentsByParent } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
+import { agentIdStart, agentsByParent } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import type { UsageAgent } from '@/shared/api/planningUsageApi.ts'
-import { sessionStart } from '@/shared/lib/actor.ts'
+import { distinctIdLabels, sessionLabels } from '@/shared/lib/actor.ts'
 
 /**
  * The agents a card's record names and the runs its usage read counts are two lists of the same
@@ -19,6 +19,8 @@ interface AgentRow {
   /** What the read says it spent; null for an agent that spent nothing here. */
   spent: UsageAgent | null
 }
+
+const childId = (row: AgentRow) => row.agent?.agent_id || row.spent?.agent_id || ''
 
 /** A run's key; the session's own run has no agent, and `join` writes nothing for it. */
 const rowKey = (session: string, agent: string | null) => [session, agent].join(':')
@@ -56,7 +58,6 @@ export function agentRowGroups(agents: readonly WorkItemAgent[], spent: readonly
         agents: [],
         executor: null,
         session: run.session_id,
-        shortSession: sessionStart(run.session_id),
         usageSession: run.session_id,
         rows: [],
       }
@@ -72,5 +73,20 @@ export function agentRowGroups(agents: readonly WorkItemAgent[], spent: readonly
       if (!counted.has(key)) group.rows.push({ agent, key, spent: null })
     }
   }
-  return groups
+  // Only after the join do we know every id that will appear in the same list.
+  const sessionLabel = sessionLabels(groups.map((group) => group.session))
+  const agentLabel = distinctIdLabels(
+    groups.flatMap((group) => group.rows.map((row) => childId(row))),
+    agentIdStart,
+    5,
+  )
+  return groups.map((group) => ({
+    ...group,
+    shortSession: sessionLabel(group.session),
+    rows: group.rows.map((row) => ({
+      ...row,
+      childId: childId(row),
+      shortId: agentLabel(childId(row)),
+    })),
+  }))
 }

@@ -21,13 +21,14 @@ export function usePlanningSubscription(
 ) {
   const connection = ref<PlanningConnectionState>('connecting')
   const attempt = ref(0)
+  const liveWork = useLiveWorkStore()
   watch(
-    [() => JSON.stringify(target.value), attempt],
-    ([key], _previous, cleanup) => {
+    [() => JSON.stringify(target.value), attempt, () => liveWork.reread],
+    ([key, , reread], _previous, cleanup) => {
       const selected = target.value
       connection.value = 'connecting'
       if (selected === null) return
-      const current = () => key === JSON.stringify(target.value)
+      const current = () => reread === liveWork.reread && key === JSON.stringify(target.value)
       cleanup(
         subscribePlanning(
           selected,
@@ -38,15 +39,15 @@ export function usePlanningSubscription(
             connection: (state) => {
               if (!current()) return
               connection.value = state
-              if (state === 'reconnecting') useLiveWorkStore().disconnect()
+              if (state === 'reconnecting') liveWork.disconnect()
             },
             invalid: () => {
-              if (current()) useLiveWorkStore().disconnect()
+              if (current()) liveWork.disconnect()
             },
             // The tab's one stream carries the side panel's frame too, so the shell opens none,
             // and the one it opened at the start closes once this has come.
             live: (frame) => {
-              if (current()) useLiveWorkStore().acceptFromSpace(frame)
+              if (current()) liveWork.acceptFromSpace(frame)
             },
             snapshot: (model) => {
               if (current()) snapshot(model, connection.value === 'reconnecting')

@@ -13,8 +13,8 @@ export const NAME_INDENT_TOUCH = 'calc(var(--size-control-target) + var(--space-
  *
  * Under a space's head stands the work to follow now, items and the sessions on no item in
  * one run, a row that asks first and then the freshest, each on two lines (`liveList`). Then
- * up to three rows fold the rest, each drawn only when it holds something and named by what
- * it holds: the items held by a session at work on others, what has waited for over four
+ * up to four rows fold the rest, each drawn only when it holds something and named by what
+ * it holds: other tasks in the same sessions, the items held by a session at work on others, what has waited for over four
  * hours, and the items silent for over a day. Each starts folded, opens in place and keeps
  * its place when it does, so nothing above it moves. Last, under a caption of their own, the
  * pinned items not on view. The sessions under no space stand under a head of their own,
@@ -125,6 +125,7 @@ interface SpaceTree {
 
 /** The folds in the order they stand, and the words each is named by. */
 const FOLDS = [
+  ['related', 'liveWork.relatedMore'],
   ['held', 'liveWork.heldMore'],
   ['long', 'liveWork.longMore'],
   ['quiet', 'liveWork.quietMore'],
@@ -196,9 +197,7 @@ const trees = computed<SpaceTree[]>(() =>
   [
     ...ordered.value.map(({ space, list }) => spaceTree(space, list)),
     ...(props.elsewhere.length > 0 ? [elsewhereTree()] : []),
-  ].filter(
-    ({ list, folds }) => !query.value || list.live.length || folds.length || list.pinned.length,
-  ),
+  ].filter(({ list, folds }) => list.live.length || folds.length || list.pinned.length),
 )
 const touch = computed(() => props.size === 'touch')
 const searchSize = computed(() => (touch.value ? 'default' : 'compact'))
@@ -210,7 +209,10 @@ watch(showSearch, async (visible) => {
   await nextTick()
   placeFocus(emptyNote.value)
 })
-const emptyLabel = computed(() => t(query.value ? 'liveWork.noMatches' : 'liveWork.empty'))
+const emptyLabel = computed(() => {
+  if (query.value) return t('liveWork.noMatches')
+  return t(store.stale ? 'liveWork.stale' : 'liveWork.empty')
+})
 /** A sizing sample as long as the widest number in the tree, including folded items. */
 const numberColumn = computed(() => {
   const entries = trees.value.flatMap(({ list }) => Object.values(list).flat())
@@ -289,7 +291,7 @@ function escape(event: KeyboardEvent) {
       v-model="words"
       autocomplete="off"
       type="search"
-      class="nav-tree-search"
+      class="nav-search nav-tree-search"
       :label="t('liveWork.search')"
       :placeholder="t('liveWork.search')"
       :short-placeholder="t('liveWork.searchShort')"
@@ -418,6 +420,7 @@ function escape(event: KeyboardEvent) {
   </div>
 </template>
 
+<style scoped src="./navSearch.css"></style>
 <style scoped>
 /* The column the list counts from: the start padding of a space's head and the width of
    the lead its fold stands in. A row indents by one step of 12px from the same start
@@ -434,15 +437,7 @@ function escape(event: KeyboardEvent) {
 }
 
 .nav-tree-search {
-  --color-control-surface: var(--color-navigation-raised);
-  --color-rule-strong: var(--color-navigation-text-muted);
-  --color-text: var(--color-text-on-dark);
-  --color-text-muted: var(--color-navigation-text-muted);
-  --color-action-primary: var(--color-text-on-dark);
-
-  min-width: 0;
   margin: var(--space-1);
-  color-scheme: dark;
 }
 
 .nav-tree-spaces {

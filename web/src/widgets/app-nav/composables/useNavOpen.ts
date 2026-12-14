@@ -3,11 +3,6 @@ import { useStorage } from '@vueuse/core'
 /** Which nodes of the side panel's list the reader folded or opened, kept on this device. */
 const STORAGE_KEY = 'valkama-nav-open'
 
-/** Spaces and Now share one preference, independent of the current route and folds. */
-export function useNavView() {
-  return useStorage('valkama-nav-view', 'spaces', undefined, { writeDefaults: false })
-}
-
 /**
  * What a node of the list is to the memory: the list itself, a space, the sessions outside
  * any space, or one of the rows a space's other work is folded under: the items held by a
@@ -17,6 +12,8 @@ export function useNavView() {
  */
 export type NavNode =
   | 'work'
+  | 'spaces'
+  | `related:${string}`
   | 'elsewhere'
   | `chats:${string}`
   | `more:${string}`
@@ -26,7 +23,7 @@ export type NavNode =
   | `quiet:${string}`
 
 /** The folded work starts folded: the list is there for the work going on now. */
-const foldedFirst = (node: NavNode) => /^(?:held|long|quiet|more):/u.test(node)
+const foldedFirst = (node: NavNode) => /^(?:related|held|long|quiet|more):/u.test(node)
 
 /** Whether each node of the list is open, and the way to fold or open one. */
 export interface NavOpen {

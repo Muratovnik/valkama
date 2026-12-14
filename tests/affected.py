@@ -143,6 +143,9 @@ def changed_files(revisions: str | None, *, staged: bool) -> list[str]:
     A rename is its two paths, so the old name still reaches what named it.
     """
 
+    top = Path(_git("rev-parse", "--show-toplevel").rstrip("\r\n"))
+    if top.resolve() != ROOT.resolve():
+        raise SystemExit(f"{ROOT} is not the checkout root ({top})")
     diff = ["diff", "--name-only", "--no-renames", "-z"]
     if staged:
         found = [_git(*diff, "--cached")]

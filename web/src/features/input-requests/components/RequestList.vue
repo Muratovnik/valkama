@@ -118,6 +118,7 @@ const busyMark = computed(() => props.loading || undefined)
 const all = computed(() => [...props.entries, ...props.answered])
 const empty = computed(() => Boolean(props.result) && !props.failed && !all.value.length)
 const emptyLabel = computed(() => {
+  if (props.result?.has_more) return t('requests.countIncomplete', { count: 0 })
   return t(props.partial ? 'requests.partialEmpty' : 'requests.empty')
 })
 /**
@@ -269,9 +270,10 @@ const announcedOnly = computed(
 const statusText = computed(() => {
   if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
   if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
-  if (!waiting.value) return all.value.length ? t('requests.noneWaiting') : ''
   const count = waiting.value
-  if (incomplete.value) return t('requests.countIncomplete', { count })
+  if (incomplete.value && (count || all.value.length))
+    return t('requests.countIncomplete', { count })
+  if (!count) return all.value.length ? t('requests.noneWaiting') : ''
   if (sequenceActive.value) return ''
   if (kinds.offered.value) return multiple.value ? '' : t('requests.kinds.total', { count })
   return t('requests.count', { count })

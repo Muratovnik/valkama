@@ -133,7 +133,7 @@ def cuts(begin: Fraction, end: Fraction, step: str, offset: int) -> list[Fractio
     return [*found, end]
 
 
-def spent(total: int, moment: Fraction, stretch: Mapping) -> int:
+def spent(total: int, moment: Fraction, stretch: Mapping, output: int | None = None) -> int:
     """What a stretch has spent of `total` by this moment."""
 
     start = Fraction(stretch["start"], 1000)
@@ -143,6 +143,9 @@ def spent(total: int, moment: Fraction, stretch: Mapping) -> int:
         if length == 0
         else min(max((moment - start) / length, Fraction(0)), Fraction(1))
     )
+    if output and 0 <= total <= output:
+        received = math.floor(output * share + Fraction(1, 2))
+        share = Fraction(received, output)
     return math.floor(total * share + Fraction(1, 2))
 
 
@@ -285,8 +288,8 @@ class Figures:
         self.unpriced += other.unpriced
 
     def add(self, stretch: Mapping, low: Fraction, high: Fraction) -> None:
-        def part(total: int) -> int:
-            return spent(total, high, stretch) - spent(total, low, stretch)
+        def part(total: int, output: int | None = None) -> int:
+            return spent(total, high, stretch, output) - spent(total, low, stretch, output)
 
         milliseconds = stretch["length"] if stretch["timed"] else 0
         self.milliseconds += part(milliseconds)
@@ -294,11 +297,13 @@ class Figures:
             self.estimated += part(milliseconds)
         if stretch["cost"] is not None:
             self.micro_usd = (self.micro_usd or 0) + part(stretch["cost"])
-        for kind, count in zip(KINDS, stretch["tokens"], strict=True):
+        counts = dict(zip(KINDS, stretch["tokens"], strict=True))
+        for kind, count in counts.items():
             if count is not None:
-                self.tokens[kind] = (self.tokens[kind] or 0) + part(count)
+                share = part(count, counts["output"] if kind == "reasoning" else None)
+                self.tokens[kind] = (self.tokens[kind] or 0) + share
                 if stretch["cost"] is None and kind in PRICED:
-                    self.unpriced += part(count)
+                    self.unpriced += share
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Figures) and vars(self) == vars(other)

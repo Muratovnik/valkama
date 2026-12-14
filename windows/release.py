@@ -1454,6 +1454,9 @@ def require_clean(checkout: Path) -> None:
     first stage, so a candidate a dirty tree builds is not one prepare would take.
     """
 
+    top = run("git", "rev-parse", "--show-toplevel", cwd=checkout).decode("utf-8")
+    if Path(top.rstrip("\r\n")).resolve() != checkout.resolve():
+        raise BuildSmokeError(f"release build-smoke: {checkout} is not the checkout root")
     listed = run(
         "git",
         "status",

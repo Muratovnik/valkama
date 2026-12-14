@@ -13,7 +13,7 @@ import { test } from './test.ts'
 
 /**
  * The head every overlay wears, where the room in it runs short: a document beside a card,
- * whose title and path have to share a pane with four icons, and a dialog whose title has
+ * whose title and path have to share a pane with its actions, and a dialog whose title has
  * what it is about under it.
  */
 
@@ -41,7 +41,6 @@ const headParts = (head: Locator) =>
     return {
       inner,
       title: box(node.querySelector('.overlay-header-name')),
-      close: box(node.querySelector('.overlay-header-close')),
       actions: [...node.querySelectorAll('.overlay-header-actions > *')].map((each) => box(each)),
     }
   })
@@ -88,22 +87,22 @@ test('beside a card the title and the path keep the row, and the actions stand u
   await expect(pane).toHaveCSS('width', '484px')
   const parts = await headParts(pane.locator('.overlay-header'))
   const [first] = parts.actions
-  // At this width only the way out shares the title's row.
-  expect(first?.top).toBeGreaterThanOrEqual(parts.close.bottom)
-  expect(parts.title.width).toBeGreaterThanOrEqual(parts.inner - parts.close.width - 16 - 1)
+  expect(parts.actions).toHaveLength(3)
+  expect(first?.top).toBeGreaterThanOrEqual(parts.title.bottom)
+  expect(parts.title.width).toBeCloseTo(parts.inner, 0)
   const path = pane.getByRole('button', { name: `Copy the path ${NAMED_PATH}` })
   expect(await path.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
 })
 
-test('the actions are one group, closer to each other than to the way out', async ({ page }) => {
+test('the actions are one group beside the title', async ({ page }) => {
   // At 1920 the pane is wide enough for the actions to stay on the title's row.
   const pane = await namedBesideCard(page, 1920)
-  const { actions, close, title } = await headParts(pane.locator('.overlay-header'))
+  const { actions, title } = await headParts(pane.locator('.overlay-header'))
   expect(actions.length).toBeGreaterThan(1)
   for (const action of actions) expect(action.top).toBeLessThan(title.bottom)
   const gaps = actions.slice(1).map((action, index) => action.left - (actions[index]?.right ?? 0))
   for (const gap of gaps) expect(gap).toBeCloseTo(4, 0)
-  expect(close.left - (actions.at(-1)?.right ?? 0)).toBeCloseTo(16, 0)
+  expect((actions[0]?.left ?? 0) - title.right).toBeCloseTo(16, 0)
 })
 
 test('what a dialog is about stands a step under its title, in the weight of a note', async ({
@@ -156,9 +155,7 @@ for (const width of [1280, 390]) {
   })
 }
 
-test('a document head stands Back, its actions and the way out on its title line', async ({
-  page,
-}) => {
+test('a document head stands Back and its actions on its title line', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 900 })
   const { drawer } = await aCardAsking(page, 'Read `docs/plan.md:9` first.')
   await linkIn(drawer, 'docs/plan.md:9').click()
@@ -170,8 +167,7 @@ test('a document head stands Back, its actions and the way out on its title line
   const { line, controls } = await rowAxes(pane.locator('.overlay-header'))
   const names = controls.map(({ name }) => name)
   expect(names[0]).toBe('Back to docs/plan.md')
-  expect(names.at(-1)).toBe('Close the document')
-  // Back, the actions between and the way out: all of them, not the first one.
-  expect(names.length).toBeGreaterThan(3)
+  expect(names).toHaveLength(4)
+  expect(names.at(-1)).toBe('Open in a new window')
   for (const control of controls) expect(control.middle).toBeCloseTo(line, 0)
 })

@@ -131,12 +131,14 @@ test('the phone gives the workspace its full width and opens labelled destinatio
   await expect(menu).toBeFocused()
 })
 
-for (const [locale, resize, work] of [
-  ['en-US', 'Navigation width', 'Work going on now'],
-  ['ru-RU', 'Ширина навигации', 'Работа сейчас'],
+for (const [locale, resize, work, stale] of [
+  ['en-US', 'Navigation width', 'Work going on now', 'Activity unavailable'],
+  ['ru-RU', 'Ширина навигации', 'Работа сейчас', 'Нет свежих данных'],
 ] as const) {
   test.describe(`compact navigation in ${locale}`, () => {
     test.use({ locale })
+    // The shorter Russian label fits even at the rail's minimum width.
+    const narrow = locale === 'en-US' ? [work] : []
 
     test('the work switch keeps its count and arrow inside and reveals only cut words', async ({
       page,
@@ -148,12 +150,16 @@ for (const [locale, resize, work] of [
       await edge.press('Home')
       await expect(fold).toBeVisible()
       expect(await fold.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0)
+      const label = fold.locator('.one-line')
+      const clipped = () => label.evaluate((node) => node.scrollWidth > node.clientWidth)
+      expect(await clipped()).toBe(narrow.length > 0)
       await fold.hover()
-      await expect(whole).toHaveText(work)
+      await expect(whole).toHaveText(narrow)
       await edge.press('End')
+      expect(await clipped()).toBe(false)
       await expect(whole).toHaveCount(0)
       await edge.press('Home')
-      await expect(whole).toHaveText(work)
+      await expect(whole).toHaveText(narrow)
       await page.keyboard.press('Escape')
       await expect(whole).toHaveCount(0)
       await expect(edge).toBeFocused()
@@ -190,7 +196,8 @@ for (const [locale, resize, work] of [
       await expect(requests).toContainText('99+')
       await expect(queue).toContainText('99+')
 
-      const checkWidths = async (count: number) => {
+      const badge = queue.locator('.nav-work-rail-count')
+      const checkWidths = async (count: number, badges: number) => {
         for (const width of [320, 341, 360, 385, 390, 456, 457, 704]) {
           await page.setViewportSize({ width, height: 844 })
           await expect
@@ -207,14 +214,27 @@ for (const [locale, resize, work] of [
               }),
             )
             .toEqual({ document: width, controls: Array.from({ length: count }, () => true) })
+          const aligned = await head.getByText('99+', { exact: true }).evaluateAll((nodes) =>
+            nodes.map((node) => {
+              const button = node.closest('button')?.getBoundingClientRect()
+              const box = node.getBoundingClientRect()
+              return (
+                button && Math.abs((box.top + box.bottom - button.top - button.bottom) / 2) <= 1
+              )
+            }),
+          )
+          expect(aligned, `centre the counts at ${width}px`).toEqual(
+            Array.from({ length: badges }, () => true),
+          )
         }
       }
-      await checkWidths(4)
+      await checkWidths(4, 2)
       await streams.drop()
       await expect(head.locator('.nav-refresh')).toBeVisible()
       await expect(requests).toContainText('99+')
-      await expect(queue).toContainText('99+')
-      await checkWidths(5)
+      await expect(queue).toHaveAccessibleName(stale)
+      await expect(badge).toHaveCount(0)
+      await checkWidths(5, 1)
     })
   })
 }

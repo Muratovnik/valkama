@@ -117,7 +117,7 @@ const figures = computed(() => {
     <ScreenLink
       v-if="timeline"
       :href="timeline"
-      >{{ t('analytics.timeline.section') }}</ScreenLink
+      >{{ t('workItem.usage.goalTimeline') }}</ScreenLink
     >
   </div>
 </template>

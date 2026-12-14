@@ -21,7 +21,7 @@ import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
-from .. import atomic_files, store_lock
+from .. import atomic_files, store_guard, store_lock
 from ..sqlite_uri import file_uri
 from ..store_identity import metadata as store_metadata
 from ..store_identity.primitives import ContractError
@@ -294,6 +294,8 @@ def open_readonly(scope: dict, wait: float = 5.0) -> sqlite3.Connection:
     """
     if not os.path.isfile(scope["path"]):
         raise ScopeError(f"scope {scope['name']!r} file is not present: {scope['path']}")
+    if store_guard.is_protected(scope["path"]):
+        raise ScopeError(f"scope {scope['name']!r} names the protected store")
     connection = sqlite3.connect(file_uri(scope["path"], "ro"), uri=True, timeout=wait)
     connection.row_factory = sqlite3.Row
     try:

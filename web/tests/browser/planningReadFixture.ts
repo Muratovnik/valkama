@@ -5,6 +5,7 @@ import {
   dataScopeId,
   globalScope,
   planningReadModel,
+  planningSpace,
   projectId,
   spaceRef,
 } from './planningFixtures.ts'
@@ -49,4 +50,25 @@ export function scopeOf(query: URLSearchParams): OperatingScope {
   return project === null
     ? { kind: 'space', space_ref }
     : { kind: 'space', space_ref, project_ref: { project_id: project } }
+}
+
+/** A board read for an additional space without any cards on view. */
+export function emptyBoardFor(key: string, name: string, projects = planningSpace.projects) {
+  const space = {
+    ...planningSpace,
+    key,
+    name,
+    projects,
+    default_project: projects.find((project) => project.default)?.project_id ?? null,
+  }
+  return {
+    ...planningReadModel,
+    planning_spaces: [
+      { ...planningReadModel.planning_spaces[0], ...space, work_items: 0, open: 0, active: 0 },
+    ],
+    planning_space: space,
+    work_items: [],
+    links: [],
+    stale_claims: [],
+  }
 }

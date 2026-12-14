@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 
+import { measurement } from './conversationReading.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
 
 export const toolName = `List files ${'path_'.repeat(36)}`
@@ -86,7 +87,8 @@ export async function transcriptFixture(page: Page, navigation = false, childCou
     const messages = Array.from({ length: 27 }, (_, index) => ({
       id: `message-${index}`,
       kind: 'user',
-      text: index === 0 ? 'Long example. '.repeat(180) : `Fictional message ${index}`,
+      text: index === 0 ? `Long example.\n\n${measurement}` : `Fictional message ${index}`,
+      at: index === 26 ? '2026-07-14T08:30:01Z' : undefined,
     }))
     const mentions = childCount
       ? Array.from({ length: childCount }, (_, index) => ({
@@ -147,4 +149,26 @@ function childEntries(agent: string, navigation: boolean) {
     ...(navigation ? [{ id: 'check', kind: 'user', text: 'Which files changed?' }] : []),
     { id: 'review', kind: 'assistant', text: '**Fictional child response** with `code`.' },
   ]
+}
+
+export async function shortConversation(page: Page) {
+  await transcriptFixture(page)
+  await page.route('**/api/session-transcript?**', async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    if (query.has('progress')) {
+      await route.fallback()
+      return
+    }
+    const next = query.has('after')
+    await route.fulfill({
+      json: {
+        state: 'ready',
+        entries: next ? [] : [{ id: 'one', kind: 'assistant', text: 'Checking the report' }],
+        live: true,
+        skipped: next ? 0 : 1,
+        before: null,
+        after: 'tail',
+      },
+    })
+  })
 }

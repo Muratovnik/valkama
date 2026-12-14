@@ -47,9 +47,11 @@ _MAX_LOG_BYTES = 1024 * 1024
 _REQUEST_WAIT_SECONDS = 0.1
 #: More than the head of the one request answered here; anything longer is not it.
 _MOST_REQUEST_BYTES = 8192
-#: `launcher.LAUNCHER_ENV` and `launcher.MANIFEST_NAME`, for the same reason.
+#: Launcher manifest constants, for the same reason.
 _LAUNCHER_ENV = "VALKAMA_LAUNCHER_DIR"
 _MANIFEST_NAME = "valkama-launcher.json"
+_LAUNCHER_SCHEMA_VERSION = 1
+_SHIM_NAME = "valkama-launcher.py"
 _OWN_ENTRY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "valkama.py")
 
 
@@ -194,14 +196,26 @@ def _named_release() -> str | None:
 
     try:
         with open(os.path.join(directory, _MANIFEST_NAME), encoding="utf-8") as stream:
-            named = json.load(stream).get("source_script")
-    except OSError, ValueError, AttributeError:
+            document = json.load(stream)
+    except OSError, ValueError, RecursionError:
         return None
-    return named if isinstance(named, str) else None
+    if not isinstance(document, dict):
+        return None
+    version = document.get("schema_version")
+    if type(version) is not int or version != _LAUNCHER_SCHEMA_VERSION:
+        return None
+    named = document.get("source_script")
+    return named if isinstance(named, str) and named and "\0" not in named else None
 
 
-def _follow_release(port: int, listener: socket.socket | None = None) -> bool:
-    """Hand over to the pinned release if it is no longer this one, and say so.
+def _own_entry(named: str) -> bool:
+    return os.path.normcase(os.path.abspath(named)) == os.path.normcase(_OWN_ENTRY)
+
+
+def _follow_release(
+    port: int, listener: socket.socket | None = None, *, was_pinned: bool = False
+) -> bool | None:
+    """True to retire, False to continue, None to retry a failed handover.
 
     `launcher install` restarts a listener it can prove is this one. What it cannot
     reach is a process still waiting for a taken port, or a stop that was refused,
@@ -209,21 +223,55 @@ def _follow_release(port: int, listener: socket.socket | None = None) -> bool:
     """
 
     named = _named_release()
-    if named is None or os.path.normcase(os.path.abspath(named)) == os.path.normcase(_OWN_ENTRY):
+    if named is None and was_pinned:
+        # A waiter is absent from the TCP owner table. An uninstall cannot stop
+        # it there, so it must retire when both files have gone away.
+        directory = os.environ.get(_LAUNCHER_ENV)
+        if directory and not any(
+            os.path.lexists(os.path.join(directory, name)) for name in (_MANIFEST_NAME, _SHIM_NAME)
+        ):
+            if listener is not None:
+                listener.close()
+            _log("the launcher was removed")
+            return True
+    if named is None or _own_entry(named):
         return False
     from . import launcher
 
-    if listener is not None:
-        listener.close()
-    _log(f"the launcher now names {named}; starting that release")
+    # Only a change of release pays for checking the launcher's files. Follow
+    # the verified pin even if it moved again since the first read.
+    directory = os.environ.get(_LAUNCHER_ENV)
+    if not directory:
+        return False
     try:
-        launcher.start_on_demand_listener(os.environ.get(_LAUNCHER_ENV), port)
+        current = launcher.status(directory)
+    except OSError, launcher.LauncherError:
+        return False
+    source, python = current.get("source_script"), current.get("python")
+    if (
+        current["state"] != "installed"
+        or not current.get("source_available")
+        or not isinstance(source, str)
+        or _own_entry(source)
+        or not isinstance(python, str)
+        or not os.path.isabs(python)
+        or "\0" in python
+    ):
+        return False
+    # The detached start returns immediately. A replacement that happens to
+    # bind first already knows how to wait for a busy port.
+    try:
+        launcher.start_on_demand_listener(directory, port)
     except (OSError, launcher.LauncherError) as error:
         _log(f"could not start that release: {error}")
+        return None
+    if listener is not None:
+        listener.close()
+    _log(f"the launcher now names {source}; started that release")
     return True
 
 
-def _bind_when_free(port: int, retry_seconds: float) -> socket.socket | None:
+def _bind_when_free(port: int, retry_seconds: float, *, was_pinned: bool) -> socket.socket | None:
     """Wait for the port, touching nobody; None once a newer release has taken over."""
 
     told = False
@@ -235,7 +283,7 @@ def _bind_when_free(port: int, retry_seconds: float) -> socket.socket | None:
                 _log(f"port {port} is taken ({error}); trying every {retry_seconds:g} s")
                 told = True
         time.sleep(retry_seconds)
-        if _follow_release(port):
+        if _follow_release(port, was_pinned=was_pinned):
             return None
 
 
@@ -322,21 +370,6 @@ def _answer_presence(connection: socket.socket, request: bytes) -> None:
             pass
 
 
-def _take_connection(listener: socket.socket, port: int) -> Waiting | None:
-    """Accept one connection, and return it if the server has to answer it."""
-
-    try:
-        connection, address = listener.accept()
-    except OSError:
-        return None
-    request = _peek_request(connection)
-    if _asks_presence(request, port):
-        _answer_presence(connection, request)
-        return None
-    connection.settimeout(None)
-    return connection, address
-
-
 def _load_server(
     listener: socket.socket, port: int, development_origin: str | None, waiting: Waiting
 ) -> None:
@@ -365,31 +398,43 @@ def run(
         raise SystemExit(f"invalid listener port {port}")
     _give_output_a_home()
     become_server = load or _load_server
-    listener = _bind_when_free(port, retry_seconds)
+    # Uninstall can remove both files during the successful bind itself.
+    # The initial observation must survive the transition to a listener.
+    was_pinned = _named_release() is not None
+    listener = _bind_when_free(port, retry_seconds, was_pinned=was_pinned)
     if listener is None:
         return 0
     _log(f"holding port {port} until the first connection")
+    if _follow_release(port, listener, was_pinned=was_pinned):
+        return 0
     failed_at: float | None = None
     while True:
         if not select.select([listener], [], [], _WAKE_SECONDS)[0]:
             continue
+        try:
+            connection, address = listener.accept()
+        except OSError:
+            continue
         if failed_at is not None and time.monotonic() - failed_at < RELOAD_AFTER_SECONDS:
             # Check the deadline for each client. Draining a moving queue
             # can keep refusing new arrivals long after the pause expired.
-            try:
-                connection, _address = listener.accept()
-            except OSError:
-                continue
             _refuse(connection)
             continue
-        waiting = _take_connection(listener, port)
-        if waiting is None:
-            continue
-        if _follow_release(port, listener):
-            waiting[0].close()
+        request = _peek_request(connection)
+        handover = _follow_release(port, listener, was_pinned=was_pinned)
+        if handover:
+            connection.close()
             return 0
+        if handover is None:
+            failed_at = time.monotonic()
+            _refuse(connection)
+            continue
+        if _asks_presence(request, port):
+            _answer_presence(connection, request)
+            continue
+        connection.settimeout(None)
         try:
-            become_server(listener, port, development_origin, waiting)
+            become_server(listener, port, development_origin, (connection, address))
             return 0
         except KeyboardInterrupt:
             raise
@@ -401,7 +446,7 @@ def run(
                 print(f"the server stopped: {error}", file=sys.stderr)  # noqa: T201
                 return 1
             failed_at = time.monotonic()
-            _refuse(waiting[0])
+            _refuse(connection)
 
 
 def main(arguments: Sequence[str]) -> int | None:

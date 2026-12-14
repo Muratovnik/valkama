@@ -15,6 +15,16 @@ const props = defineProps<{
   value: string
 }>()
 const { t, n } = useI18n()
+const summary = computed(() => {
+  const { writes, without_usage, partial_sessions } = props.counts
+  const sentences = [t('mcpActivity.note', { count: n(writes) })]
+  if (!props.measured) sentences.push(t('mcpActivity.noMeter'))
+  else if (without_usage) sentences.push(t('mcpActivity.partial', { count: n(without_usage) }))
+  if (partial_sessions) {
+    sentences.push(t('mcpActivity.partialNote', { count: n(partial_sessions) }))
+  }
+  return sentences.join(' ')
+})
 /** A single item filter would silently drop writes by descendants or linked items. */
 const href = computed(() => {
   const { counts, scope, value } = props
@@ -36,14 +46,8 @@ const linkName = computed(() =>
   <div class="mcp-usage-note">
     <span>
       <span class="mcp-scope">{{ t(`mcpActivity.scope.${scope}`) }}</span>
-      {{ t('mcpActivity.note', { count: n(counts.writes) }) }}
-      <template v-if="!measured">{{ t('mcpActivity.noMeter') }}</template><template
-        v-else-if="counts.without_usage"
-        >{{ t('mcpActivity.partial', { count: n(counts.without_usage) }) }}</template
-      ><template v-if="counts.partial_sessions">
-        {{ t('mcpActivity.partialNote', { count: n(counts.partial_sessions) }) }}
-      </template></span
-    >
+      {{ summary }}
+    </span>
     <ScreenLink
       v-if="href"
       :href="href"

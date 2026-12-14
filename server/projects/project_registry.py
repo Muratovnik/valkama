@@ -16,7 +16,6 @@ says it is older rather than broken, so a caller can name the upgrade it waits f
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -24,6 +23,7 @@ from typing import Any, Literal, TypedDict
 
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import planning_space_entity, planning_space_ref
+from . import registry_json
 
 RegistryReader = Callable[[], bytes | None]
 RegistryStatus = Literal["available", "absent", "malformed", "unavailable"]
@@ -92,7 +92,7 @@ def parse_registry(raw: bytes | None) -> RegistryResult:
     if not isinstance(raw, bytes):
         return _result("malformed", reason="project registry reader must return bytes")
     try:
-        document = json.loads(raw.decode("utf-8"))
+        document = registry_json.decode(raw.decode("utf-8"))
         document = _exact_mapping(document, _DOCUMENT_KEYS, "registry")
         version = document["schema_version"]
         if type(version) is int and 0 < version < SCHEMA_VERSION:
@@ -107,7 +107,7 @@ def parse_registry(raw: bytes | None) -> RegistryResult:
         if not isinstance(projects, list):
             raise RegistryError("registry.projects must be an array")
         validated = _validate_projects(projects)
-    except (UnicodeDecodeError, json.JSONDecodeError, RegistryError) as error:
+    except ValueError as error:
         return _result("malformed", reason=f"Valkama project registry is malformed: {error}")
     return _result("available", projects=validated)
 

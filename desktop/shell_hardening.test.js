@@ -111,7 +111,7 @@ test('a launch address never reaches the session opener', () => {
 
   const refusal = main.indexOf('if (refusesLaunch(process.argv))')
   assert.ok(refusal > 0, 'a refused address is checked at launch')
-  const lock = main.indexOf('app.requestSingleInstanceLock()')
+  const lock = main.indexOf('app.requestSingleInstanceLock({ port: PORT })')
   assert.ok(refusal < lock, 'the refusal comes before the single-instance hand-over')
   for (const window of main.matchAll(/^\s+createWindow\(\)/gm)) {
     assert.ok(window.index > lock, 'a window opens only after the launch was accepted')

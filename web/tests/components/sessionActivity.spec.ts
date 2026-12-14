@@ -26,6 +26,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
   const local = ref(true)
   const child = ref<{ agent_id?: string; via?: string }>({})
   let live = true
+  let skipped = 0
   const call = { id: 'tool', kind: 'tool', name: 'Bash', at: since, text: 'private argument' }
   let entries: object[] = [call]
   vi.stubGlobal('fetch', async () => {
@@ -35,7 +36,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
       before: null,
       after: 'head',
       live,
-      skipped: 0,
+      skipped,
     })
     entries = []
     return answer
@@ -85,6 +86,16 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     expect(status().text()).toBe('Using a tool')
     await vi.advanceTimersByTimeAsync(60_000)
     expect(status().text()).toBe('Working on the request')
+    entries = [{ ...call, id: 'later', at: new Date().toISOString() }]
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(status().text()).toBe('Running a command')
+    const notice = () => wrapper.find('[role="note"]')
+    expect(notice().exists()).toBe(false)
+    skipped = 1
+    await vi.advanceTimersByTimeAsync(3000)
+    skipped = 0
+    expect(notice().text()).toBe('Skipped records: 1')
+    expect(status().text()).toBe('Working on the request')
     turn.value = { state: 'waiting', since }
     await nextTick()
     expect(status().text()).toBe('Turn complete')
@@ -92,6 +103,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     live = false
     await vi.advanceTimersByTimeAsync(3000)
     expect(status().exists()).toBe(false)
+    expect(notice().text()).toBe('Skipped records: 1')
   } finally {
     wrapper.unmount()
   }

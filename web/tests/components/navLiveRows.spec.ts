@@ -11,6 +11,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MINUTE_MS } from '@/shared/lib/useMinuteClock.ts'
+import { FADING_MS } from '@/shared/stores/liveWorkStore.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
@@ -78,6 +79,23 @@ const states = () =>
     ],
   )
 
+it('offers a new pin while a formerly pinned item fades under the pointer', async () => {
+  const { store, wrapper } = rail(space([liveRow('MAIN-1', { pinned: true, is_terminal: true })]))
+  const pin = vi.spyOn(store, 'pin').mockResolvedValue(undefined)
+  const button = () => wrapper.get('.nav-row-pin')
+  expect(button().attributes('aria-label')).toBe('Pinned to Work: press to remove the pin')
+  row(wrapper, 'MAIN-1').dispatchEvent(new Event('pointerenter'))
+  store.accept(liveFrame([]))
+  vi.advanceTimersByTime(FADING_MS)
+  await flushPromises()
+  expect(button().attributes('aria-label')).toBe('Pin to Work')
+  await button().trigger('click')
+  expect(pin).toHaveBeenCalledExactlyOnceWith('MAIN-1', true)
+  row(wrapper, 'MAIN-1').dispatchEvent(new Event('pointerleave'))
+  await flushPromises()
+  expect(drawn(wrapper)).toEqual([])
+})
+
 describe('the second line', () => {
   it('says each state in Russian, how long, and the goal or the folder after a dot', () => {
     const { wrapper } = rail(states(), 'ru')
@@ -102,6 +120,11 @@ describe('the second line', () => {
   it('keeps destinations on a dropped connection but retires their current activity', async () => {
     const { wrapper, store } = rail(states())
     const session = row(wrapper, 'Compare two exports')
+    const item = row(wrapper, 'MAIN-1')
+    const identity = () =>
+      item.querySelector('a.nav-row-link')?.getAttribute('aria-label')?.split(':')[0]
+    const before = identity()
+    expect(before).toMatch(/^MAIN-1 .+/u)
     const link = session.querySelector('button')
     expect(link?.getAttribute('aria-description')).toBe('Claude Code')
     expect(link?.getAttribute('aria-label')).toContain('working')
@@ -111,10 +134,13 @@ describe('the second line', () => {
     expect(link?.isConnected).toBe(true)
     expect(link?.getAttribute('aria-label')).toContain('Activity unavailable')
     expect(session.querySelector('.session-sign-working')).toBeNull()
+    expect(row(wrapper, 'MAIN-1')).toBe(item)
+    expect(identity()).toBe(before)
     expect(detailOf(row(wrapper, 'MAIN-1'))).toBe('Activity unavailable')
     store.accept(states())
     await flushPromises()
     expect(session.querySelector('.session-sign-working')).not.toBeNull()
+    expect(identity()).toBe(before)
   })
 
   it('says each state in English', () => {

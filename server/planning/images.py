@@ -25,10 +25,12 @@ import os
 import re
 import sqlite3
 from hashlib import sha256
+from pathlib import Path
 from typing import NamedTuple
 
 from .. import atomic_files
 from ..store_identity import metadata as store_metadata
+from ..store_identity import pictures
 from . import calls, model, read_model
 
 #: The largest picture taken, in bytes; the editor refuses a larger one before sending it.
@@ -42,7 +44,7 @@ PATH_PREFIX = "/api/images/"
 #: database file, so a second store opened in the same directory finds the same one; the
 #: marker is what tells it the pictures there are not its own to keep or to remove.
 #: `store_backups` copies it with the pictures under the same name.
-MARKER = ".store"
+MARKER = pictures.MARKER
 _HASH = re.compile(r"[0-9a-f]{64}")
 #: What `_write` leaves behind when the process dies before its file takes its name.
 _TORN = re.compile(r"\.[0-9a-f]{64}\..+\.tmp")
@@ -105,19 +107,9 @@ def _identity(conn: sqlite3.Connection) -> str | None:
     return str(row[0]) if row else None
 
 
-def _owner(folder: str) -> str | None:
-    """The identity the directory's marker names, or None when it has none."""
-
-    try:
-        with open(os.path.join(folder, MARKER), encoding="utf-8") as handle:
-            return handle.read(200).strip()
-    except FileNotFoundError:
-        return None
-
-
 def _owns(conn: sqlite3.Connection, folder: str) -> bool:
     identity = _identity(conn)
-    return identity is not None and _owner(folder) == identity
+    return identity is not None and pictures.owner(Path(folder)) == identity.encode()
 
 
 def _claim(conn: sqlite3.Connection, folder: str) -> None:
@@ -131,13 +123,13 @@ def _claim(conn: sqlite3.Connection, folder: str) -> None:
     identity = _identity(conn)
     if identity is None:
         raise ImageRefusedError(503, "unavailable", "this store has no identity yet")
-    os.makedirs(folder, exist_ok=True)
-    with (
-        contextlib.suppress(FileExistsError),
-        open(os.path.join(folder, MARKER), "x", encoding="utf-8") as handle,
-    ):
-        handle.write(identity)
-    if _owner(folder) != identity:
+    root = Path(folder)
+    root.mkdir(exist_ok=True, parents=True)
+    # A missing marker beside existing files is not permission to adopt them.
+    if pictures.real_directory(root) and not any(root.iterdir()):
+        with contextlib.suppress(FileExistsError), (root / MARKER).open("xb") as handle:
+            handle.write(identity.encode())
+    if pictures.owner(root) != identity.encode():
         raise ImageRefusedError(
             409,
             "store_conflict",
@@ -178,7 +170,8 @@ def store(conn: sqlite3.Connection, reference: object, data: bytes) -> dict:
 
     The file is written under the store's write lock and before the row, so a
     reader never finds a row without its file, and a removal never runs between
-    the two. A write that fails takes back a file it put there itself.
+    the two. After a rollback another item may already rely on the same bytes,
+    either through a concurrent upload or because this upload repaired its file.
     """
 
     if len(data) > MAX_BYTES:
@@ -204,11 +197,14 @@ def store(conn: sqlite3.Connection, reference: object, data: bytes) -> dict:
             (item, digest, kind, len(data), calls.call_id(conn, item)),
         )
         conn.commit()
-    except BaseException:
-        conn.rollback()
-        if wrote:
-            with contextlib.suppress(OSError):
-                os.remove(os.path.join(folder, digest))
+    except BaseException as error:
+        try:
+            conn.rollback()
+        except sqlite3.Error as failure:
+            error.add_note(f"image upload rollback failed: {failure}")
+        else:
+            if wrote:
+                _remove_unheld(conn, folder, {digest})
         raise
     return {
         "work_item_id": item,
@@ -335,11 +331,18 @@ def settle(conn: sqlite3.Connection) -> int:
     """
 
     noted = _FREED.pop(id(conn), None)
-    if noted is None or conn.in_transaction:
+    if noted is None:
         return 0
-    folder, hashes = noted
+    return _remove_unheld(conn, *noted)
+
+
+def _remove_unheld(conn: sqlite3.Connection, folder: str, hashes: set[str]) -> int:
+    """Recheck ownership and committed rows under a new lock, or leave files for sweep."""
+
     removed = 0
     try:
+        if conn.in_transaction:
+            return 0
         conn.execute("BEGIN IMMEDIATE")
         try:
             if directory(conn) == folder and _owns(conn, folder):
@@ -349,8 +352,9 @@ def settle(conn: sqlite3.Connection) -> int:
                         removed += 1
         finally:
             conn.rollback()
-    except sqlite3.Error:
-        return removed
+    except sqlite3.Error, OSError, UnicodeError:
+        # A busy writer or an unreadable marker cannot undo the original outcome.
+        pass
     return removed
 
 

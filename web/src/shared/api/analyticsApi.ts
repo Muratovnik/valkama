@@ -102,8 +102,8 @@ const groupValueSchema = strictObject({
   /** A work item's kind as a reader sees it, which says whether its card reads its whole tree. */
   kind: enumField(WORK_ITEM_KINDS).nullable().optional(),
   name: boundedText(VALUE, 512).nullable().optional(),
-  /** A project's: on the group of items naming several, each set of projects they name. */
-  combinations: z.array(z.array(combinedProjectSchema).min(2).max(20)).nullable().optional(),
+  /** A goal or stage can combine more projects than a single task can name. */
+  combinations: z.array(z.array(combinedProjectSchema).min(2)).nullable().optional(),
   family: onTheSide().optional(),
   opened_in: onTheSide().optional(),
   opened_host: onTheSide().optional(),
@@ -250,9 +250,10 @@ export function validateUsageAnswer(payload: unknown): Usage {
 async function readAnalytics(
   path: string,
   query: URLSearchParams,
-  signal?: AbortSignal,
+  init: RequestInit,
+  timeoutMs?: number,
 ): Promise<unknown> {
-  const { response, payload } = await readJsonResponse(`${path}?${query}`, { signal })
+  const { response, payload } = await readJsonResponse(`${path}?${query}`, init, timeoutMs)
   if (response.ok) return payload
   const refusal = readRefusal(payload)?.error
   throw Object.assign(new Error(`${path}: HTTP ${response.status}`), {
@@ -262,10 +263,25 @@ async function readAnalytics(
   })
 }
 
-export async function fetchUsage(query: UsageQuery, signal?: AbortSignal): Promise<Usage> {
-  return validateUsageAnswer(
-    await readAnalytics('/api/analytics/usage', usageParameters(query), signal),
+// The service computes usage reports one at a time. A daily series can span the entire
+// history, and its last tile waits for the selected report and the other tiles.
+const DAILY_USAGE_TIMEOUT_MS = 60_000
+
+/** Both usage views abandon the answer when navigation or the read deadline closes the fetch. */
+export function readUsagePayload(
+  parameters: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  return readAnalytics(
+    '/api/analytics/usage',
+    parameters,
+    { signal, headers: { 'X-Valkama-Cancel-On-Close': '1' } },
+    parameters.get('step') === 'day' ? DAILY_USAGE_TIMEOUT_MS : undefined,
   )
+}
+
+export async function fetchUsage(query: UsageQuery, signal?: AbortSignal): Promise<Usage> {
+  return validateUsageAnswer(await readUsagePayload(usageParameters(query), signal))
 }
 
 /** Who read a quota window: the status line, the mod, the poll of the usage endpoint, an import. */
@@ -498,7 +514,7 @@ export async function fetchQuota(
   const path = '/api/analytics/quota'
   const query = new URLSearchParams({ utc_offset: String(utcOffset) })
   if (from !== null) query.set('from', from)
-  return validateQuotaAnswer(await readAnalytics(path, query, signal))
+  return validateQuotaAnswer(await readAnalytics(path, query, { signal }))
 }
 
 /** The past window's answer, or a refusal naming what does not fit the contract. */

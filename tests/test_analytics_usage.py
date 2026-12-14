@@ -6,6 +6,7 @@ import json
 import sqlite3
 import threading
 import unittest
+from collections.abc import Callable
 from unittest import mock
 
 from server import store
@@ -16,6 +17,7 @@ from server.projects import project_registry
 from server.telemetry import usage_collect
 from server.telemetry.usage_states import BACKGROUND
 from tests.analytics_fixtures import DAY, HOUR, UsageStore, day, stamp, tokens_sum
+from tests.registry_fixtures import project_entry, registry_bytes
 
 #: A project value with nothing to name: work on an item that names no project.
 NO_PROJECT = {"id": None, "unknown": False, "name": None, "combinations": None}
@@ -190,9 +192,11 @@ class TotalsTests(UsageStore):
         self.assertEqual("2030-03-03T18:30:00-05:30", shifted["series"][0]["start"])
 
     def test_an_empty_period_reads_nothing_rather_than_zero_tokens(self) -> None:
+        self.assertIsNone(self.read(**{"from": day(0), "to": day(2)})["last_event_at"])
         self.session("s-1")
         self.segment("s-1", 10 * DAY, 10 * DAY + 60)
         read = self.read(**{"from": day(0), "to": day(2), "group_by": "model", "compare": "true"})
+        self.assertEqual(stamp(10 * DAY + 60), read["last_event_at"])
         self.assertEqual(0.0, read["total"]["agent_seconds"])
         self.assertEqual({None}, set(read["total"]["tokens"].values()))
         self.assertIsNone(read["total"]["estimated_api_cost_usd"])
@@ -214,23 +218,71 @@ class TotalsTests(UsageStore):
 
 class ConcurrencyTests(UsageStore):
     def test_usage_and_last_event_read_one_revision(self) -> None:
+        _, item = self.item("Before")
         self.session("s-1")
-        self.segment("s-1", 0, HOUR)
-        request = usage.query(start=day(0), end=day(1), step="day", utc_offset=0)
+        self.segment("s-1", 0, HOUR, item=item)
+        request = usage.query(start=day(0), end=day(1), group_by=["work_item"])
         writer = store.connect()
         self.addCleanup(writer.close)
         collect = usage._collect
 
-        def during_read(conn: sqlite3.Connection, query: usage.UsageQuery) -> usage._Pass:
-            found = collect(conn, query)
+        def during_read(
+            conn: sqlite3.Connection, query: usage.UsageQuery, checkpoint: Callable[[], None] | None
+        ) -> usage._Pass:
+            found = collect(conn, query, checkpoint)
             writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(2 * HOUR),))
+            writer.execute("UPDATE work_items SET title = 'After' WHERE work_item_id = ?", (item,))
             writer.commit()
             return found
 
         with mock.patch.object(usage, "_collect", during_read):
-            self.assertEqual(stamp(HOUR), usage.read(self.conn, request)["last_event_at"])
+            before = usage.read(self.conn, request)
+        self.assertEqual(stamp(HOUR), before["last_event_at"])
+        self.assertEqual("Before", before["rows"][0]["group"]["work_item"]["title"])
         self.assertFalse(self.conn.in_transaction)
-        self.assertEqual(stamp(2 * HOUR), usage.read(self.conn, request)["last_event_at"])
+        after = usage.read(self.conn, request)
+        self.assertEqual(stamp(2 * HOUR), after["last_event_at"])
+        self.assertEqual("After", after["rows"][0]["group"]["work_item"]["title"])
+
+    def test_an_interrupted_account_lookup_releases_the_analytics_snapshot(self) -> None:
+        self.session("s-1")
+        self.segment("s-1", 0, HOUR, organization="org-a")
+        self.quota_sample(0, SEAT_1, organization="org-a", account="acct-1")
+        self.quota_sample(60, SEAT_2, organization="org-a", account="acct-2")
+        writer = store.connect()
+        self.addCleanup(writer.close)
+        request = usage.query(start=day(0), end=day(1), group_by=["seat"])
+        try:
+            with mock.patch("server.quota.accounts._week_of", side_effect=RuntimeError("week")):
+                usage.read(self.conn, request)
+        except RuntimeError as error:
+            self.assertEqual("week", str(error))
+            with writer:
+                writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(3 * HOUR),))
+            plain = usage.query(start=day(0), end=day(1))
+            self.assertEqual(stamp(3 * HOUR), usage.read(self.conn, plain)["last_event_at"])
+        else:
+            self.fail("the read did not reach account resolution")
+
+    def test_interrupted_stream_releases_the_snapshot_even_with_a_live_traceback(self) -> None:
+        self.session("s-1")
+        self.segment("s-1", 0, HOUR)
+        self.segment("s-1", HOUR, 2 * HOUR)
+        writer = store.connect()
+        self.addCleanup(writer.close)
+        request = usage.query(start=day(0), end=day(1))
+        try:
+            with mock.patch.object(usage, "_parts", side_effect=RuntimeError("interrupted")):
+                usage.read(self.conn, request)
+        except RuntimeError as error:
+            self.assertEqual("interrupted", str(error))
+            # The traceback still holds the first read's frame and its unfinished cursors.
+            with writer:
+                writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(3 * HOUR),))
+            self.assertFalse(self.conn.in_transaction)
+            self.assertEqual(stamp(3 * HOUR), usage.read(self.conn, request)["last_event_at"])
+        else:
+            self.fail("the read did not reach the interruption")
 
     def test_read_neither_ends_nor_discards_the_callers_transaction(self) -> None:
         self.session("s-1")
@@ -261,13 +313,15 @@ class ConcurrencyTests(UsageStore):
         work_out = usage._read
         answers: list[dict] = []
 
-        def held_open(conn: sqlite3.Connection, query: usage.UsageQuery) -> dict:
+        def held_open(
+            conn: sqlite3.Connection, query: usage.UsageQuery, checkpoint: Callable[[], None] | None
+        ) -> dict:
             if not first_inside.is_set():
                 first_inside.set()
                 first_may_finish.wait(10)
             else:
                 second_inside.set()
-            return work_out(conn, query)
+            return work_out(conn, query, checkpoint)
 
         def one() -> None:
             conn = store.connect_for_read()
@@ -697,6 +751,38 @@ class ProjectTests(UsageStore):
         self.assertEqual(
             [row["group"] for row in read["rows"]], [group["group"] for group in step["groups"]]
         )
+
+    def test_combinations_follow_the_period_and_the_whole_group_key(self) -> None:
+        registry = registry_bytes(
+            [project_entry(name, self.root / name) for name in ("alpha", "beta", "gamma")]
+        )
+        with mock.patch.object(project_registry, "_read_registry_bytes", return_value=registry):
+            _, previous = self.item("Earlier work", projects=["alpha", "gamma"])
+            _, spanning = self.item("Shared work", projects=["beta", "gamma"])
+        self.segment("s-1", -100, -50, item=previous)
+        self.segment("s-1", -50, 50, item=spanning, model="other")
+
+        def sets(rows: list[dict]) -> list[list[str]]:
+            return [
+                [project["id"] for project in combination]
+                for row in rows
+                for combination in row["group"]["project"]["combinations"] or []
+            ]
+
+        for dimensions in ("project", "model,project", "project,context"):
+            with self.subTest(group_by=dimensions):
+                current = self.read_day(group_by=dimensions)
+                prior = self.read(**{"from": day(-1), "to": day(0), "group_by": dimensions})
+                read = self.read_day(group_by=dimensions, compare="true")
+                self.assertCountEqual([["alpha", "beta"], ["beta", "gamma"]], sets(current["rows"]))
+                self.assertCountEqual([["alpha", "gamma"], ["beta", "gamma"]], sets(prior["rows"]))
+                if dimensions == "model,project":
+                    for period in (current, prior):
+                        other = [r for r in period["rows"] if r["group"]["model"]["id"] == "other"]
+                        self.assertEqual([["beta", "gamma"]], sets(other))
+                self.assertEqual(current["rows"], read["rows"])
+                self.assertEqual(current["series"], read["series"])
+                self.assertEqual(prior["rows"], read["comparison"]["rows"])
 
     def test_a_filter_admits_an_item_by_any_project_it_names(self) -> None:
         self.assertEqual(300.0, self.read_day(project="alpha")["total"]["agent_seconds"])

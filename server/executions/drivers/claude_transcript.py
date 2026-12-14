@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .transcript_text import block, command_text, file_token, text_parts, thread_uuid, tool_summary
+from .transcript_text import block, command_block, file_token, text_parts, thread_uuid, tool_summary
 
 _REMINDER = re.compile(r"<system-reminder>.*?(?:</system-reminder>|$)", re.DOTALL)
 
@@ -97,10 +97,9 @@ def read_transcript_record(
             items.extend(_message(role, row, part.get("text")))
         elif role == "assistant" and kind in ("tool_use", "server_tool_use"):
             items.append(
-                block(
-                    "tool",
+                command_block(
                     row,
-                    command_text(part.get("input")),
+                    part.get("input"),
                     name=part.get("name"),
                     call_id=part.get("id"),
                 )

@@ -24,8 +24,8 @@
  * class and owner — and exits 1 when anything missed, 2 when the run itself failed. The rules each
  * class judges by are in `sweepRules.ts`; how the page is walked, in `sweepStates.ts`.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -33,6 +33,7 @@ import { chromium } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 
 import { lockAvailable, lockedCommand, spawnInherited } from '../heavyLock.ts'
+import { sweepWriter } from './sweepOutput.ts'
 import { installHelpers, readCore, readForbidden, readOverflow, watchNames } from './sweepPage.ts'
 import { rest, sweepReach } from './sweepReach.ts'
 import { coreMiss, holdsCore, occurrences, panelNote, scrollMiss } from './sweepRules.ts'
@@ -93,11 +94,14 @@ if (!values.out || Boolean(values.url) === Boolean(values.stand))
   refuse('--out and exactly one of --stand and --url are required')
 const stand = values.stand ? standAt(resolve(values.stand)) : null
 const out = resolve(values.out)
-if (relative(scratch, out).startsWith('..') || resolve(scratch) === out)
-  refuse(
-    `${out} is not under ${scratch}, which Git ignores; a sweep of a store copy writes the owner's data`,
-  )
-mkdirSync(out, { recursive: true })
+function prepareWriter() {
+  try {
+    return sweepWriter(scratch, out)
+  } catch (error) {
+    return refuse(String(error))
+  }
+}
+const saveReport = prepareWriter()
 const base = stand?.url ?? values.url ?? refuse('the server address is missing')
 const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone
 const forbid = values.forbid
@@ -443,7 +447,7 @@ async function main() {
     calendar: { timeZone, ...daysSpanned(started, finished), today },
     notes,
   }
-  writeFileSync(join(out, 'sweep.json'), JSON.stringify({ run, summary, misses }, null, 1))
+  saveReport(JSON.stringify({ run, summary, misses }, null, 1))
   console.log(`${states} states, ${pointed} points, ${misses.length} misses in ${minutes} min`)
   for (const group of summary.groups)
     console.log(`${group.class} ${group.rule} ${group.owner}: ${group.count}`)

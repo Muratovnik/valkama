@@ -9,136 +9,42 @@
  * reads and writes it there by the account's id or the organization's, and that saving, a failed
  * save and a cleared name each say so.
  */
-import { flushPromises, mount } from '@vue/test-utils'
-import type { DOMWrapper } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import SettingsAccounts from '@/pages/settings/components/SettingsAccounts.vue'
-
-import type { QuotaAccount } from '@/shared/api/analyticsApi.ts'
-import VButton from '@/shared/ui/VButton.vue'
-import VTextInput from '@/shared/ui/VTextInput.vue'
-
-import { seatValue, serveUsage } from '../fixtures/analytics.ts'
-import { quotaAnswer, quotaAt } from '../fixtures/quota.ts'
-import { stubAccountNames } from '../support/accountNames.ts'
-import { analyticsI18n, stubAnalyticsReads } from '../support/analyticsReads.ts'
-
-const MAIN = 'f0f0f0f0-1111-4222-8333-444455556666'
-const SIDE = '9c0de5b1-1111-4222-8333-444455556666'
-const OLD = '00aa11bb-1111-4222-8333-444455556666'
-/** Two accounts of the main organization, one the quota alone read, and the side's weekly one. */
-const A = `${MAIN}/a1a1a1a1-2222-4333-8444-555566667777`
-const B = `${MAIN}/b2b2b2b2-2222-4333-8444-555566667777`
-const C = `${MAIN}/c3c3c3c3-2222-4333-8444-555566667777`
-const WEEKLY = `${SIDE}/weekly:4T09:00Z`
-const TODAY = new Date(2026, 10, 12, 15, 0)
-
-/**
- * Twenty hours of this week: fifteen on A, whose week resets on Monday at 09:00 UTC, three on B,
- * one of the main organization's on no known account, and one on the side's weekly account, under
- * which two accounts may run.
- */
-const STRETCHES = [
-  {
-    at: new Date(2026, 10, 10, 9),
-    group: { seat: seatValue(A, { weeklyReset: '1T09:00Z' }) },
-    spend: { seconds: 15 * 3600 },
-  },
-  { at: new Date(2026, 10, 10, 9), group: { seat: seatValue(B) }, spend: { seconds: 3 * 3600 } },
-  {
-    at: new Date(2026, 10, 11, 9),
-    group: { seat: seatValue(`${MAIN}/`) },
-    spend: { seconds: 3600 },
-  },
-  {
-    at: new Date(2026, 10, 11, 9),
-    group: { seat: seatValue(WEEKLY, { shared: true }) },
-    spend: { seconds: 3600 },
-  },
-]
-
-/** An account of the main organization as the quota's answer names it, with no window read. */
-const entry = (id: string): QuotaAccount => ({
-  account: id,
-  organization: MAIN,
-  account_uuid: id.slice(MAIN.length + 1),
-  weekly_reset: '2T15:00Z',
-  shared: false,
-  plan: null,
-  name: null,
-  organization_name: null,
-  no_source: false,
-  windows: [],
-})
-
-/** The quota's answer: B, whose work the year saw, and C, which it read and the year did not. */
-const quota = () => quotaAnswer({ ...quotaAt(TODAY), accounts: [entry(B), entry(C)] })
-
-const placeholder = (input: DOMWrapper<Element>) => input.attributes('placeholder')
-
-/** When a week resets on the ISO weekday `isoDay` at `hours` UTC, in the reader's own time. */
-function resetAt(isoDay: number, hours: number) {
-  // 1 January 2024 was a Monday, so 1–7 January are the ISO weekdays in order.
-  const reset = new Date(Date.UTC(2024, 0, isoDay, hours))
-  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][reset.getDay()]
-  const time = [reset.getHours(), reset.getMinutes()]
-    .map((part) => String(part).padStart(2, '0'))
-    .join(':')
-  return `${day} ${time}`
-}
+import { serveUsage } from '../fixtures/analytics.ts'
+import { resetAt, stubAccountNames } from '../support/accountNames.ts'
+import { stubAnalyticsReads } from '../support/analyticsReads.ts'
+import {
+  A,
+  B,
+  C,
+  FORMER,
+  MAIN,
+  OLD,
+  quota,
+  SIDE,
+  STRETCHES,
+  TODAY,
+  WEEKLY,
+} from '../support/seenAccounts.ts'
+import {
+  accountField,
+  clearOf,
+  mountAccounts,
+  organizationField,
+  placeholder,
+  retryOf,
+  rowsOf,
+  statusOf,
+  valueOf,
+} from './settingsAccountsHost.ts'
 
 /** When the side's account's week resets, Thursday 09:00 UTC: «Thu 12:00» at +03:00. */
 const SIDE_RESET = resetAt(4, 9)
 /** When A's week resets, Monday 09:00 UTC, and B's, as the quota reads it, Tuesday 15:00 UTC. */
 const A_RESET = resetAt(1, 9)
 const B_RESET = resetAt(2, 15)
-
-async function mountAccounts(locale: 'en' | 'ru' = 'en') {
-  const wrapper = mount(SettingsAccounts, {
-    attachTo: document.body,
-    global: { plugins: [analyticsI18n(locale)] },
-  })
-  await flushPromises()
-  return wrapper
-}
-
-type Wrapper = Awaited<ReturnType<typeof mountAccounts>>
-
-const rowsOf = (wrapper: Wrapper) =>
-  wrapper.findAll('[data-account-row]').map((row) => ({
-    kind: row.attributes('data-account-row'),
-    text: row.text(),
-  }))
-
-const field = (wrapper: Wrapper, label: string) => {
-  const found = wrapper
-    .findAllComponents(VTextInput)
-    .find((input) => input.props('label') === label)
-  if (!found) throw new Error(`no field ${label}`)
-  return found.find('input')
-}
-const accountField = (wrapper: Wrapper, id: string) => field(wrapper, `Name of account ${id}`)
-const organizationField = (wrapper: Wrapper, id: string) =>
-  field(wrapper, `Name of organization ${id}`)
-
-const valueOf = (input: ReturnType<typeof field>) => (input.element as HTMLInputElement).value
-
-const clearOf = (wrapper: Wrapper, id: string) => {
-  const found = wrapper
-    .findAllComponents(VButton)
-    .find((button) => button.attributes('aria-label') === `Clear the name of account ${id}`)
-  if (!found) throw new Error(`no clear for ${id}`)
-  return found
-}
-
-const statusOf = (wrapper: Wrapper) => wrapper.find('[role="status"]')
-
-const retryOf = (wrapper: Wrapper) => {
-  const found = wrapper.findAllComponents(VButton).find((button) => button.text() === 'Retry')
-  if (!found) throw new Error('no retry')
-  return found
-}
 
 describe('the accounts in Settings', () => {
   let reads: ReturnType<typeof stubAnalyticsReads>
@@ -234,6 +140,33 @@ describe('the accounts in Settings', () => {
     ])
   })
 
+  it('keeps an organization id separate from inherited property names', async () => {
+    serve((query) => serveUsage(STRETCHES, query), { constructor: 'Workshop' })
+    const wrapper = await mountAccounts()
+    const input = organizationField(wrapper, 'constructor')
+    expect(valueOf(input)).toBe('Workshop')
+    await input.trigger('focusout')
+    expect(names.writes).toEqual([])
+    await input.setValue('Team')
+    await input.trigger('focusout')
+    await flushPromises()
+    expect(names.stored).toEqual({ constructor: 'Team' })
+    expect(valueOf(input)).toBe('Team')
+  })
+
+  it('lets Enter finish the composition before the next Enter saves', async () => {
+    const wrapper = await mountAccounts()
+    const input = accountField(wrapper, A)
+    await input.setValue('draft')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    await flushPromises()
+    expect(names.writes).toEqual([])
+    await input.setValue('Team')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(names.stored).toEqual({ [A]: 'Team' })
+  })
+
   it('saves an account’s name by its id once the field is left, keeping a space while it is typed', async () => {
     const wrapper = await mountAccounts()
     const input = accountField(wrapper, A)
@@ -267,6 +200,46 @@ describe('the accounts in Settings', () => {
     await flushPromises()
     expect(names.stored).toEqual({ [SIDE]: 'Night shift' })
     expect(statusOf(wrapper).text()).toBe('Saved the name of organization 9c0de5b1.')
+  })
+
+  it('clears a name even before the first write returns, across a change of tab', async () => {
+    const wrapper = await mountAccounts()
+    names.hold()
+    const input = accountField(wrapper, A)
+    await input.setValue('Desk')
+    await input.trigger('focusout')
+    await flushPromises()
+    wrapper.unmount()
+    const again = await mountAccounts()
+    expect(valueOf(accountField(again, A))).toBe('Desk')
+    await clearOf(again, A).trigger('click')
+    names.release()
+    await flushPromises()
+    expect(names.stored).toEqual({})
+    expect(valueOf(accountField(again, A))).toBe('')
+    expect(statusOf(again).text()).toContain('Cleared')
+  })
+
+  it('saves once for Enter and blur, and keeps independent writes to another account', async () => {
+    const wrapper = await mountAccounts()
+    names.hold()
+    const input = accountField(wrapper, A)
+    await input.setValue('Desk')
+    await input.trigger('keydown', { key: 'Enter' })
+    await input.trigger('focusout')
+    await accountField(wrapper, B).setValue('Travel')
+    await accountField(wrapper, B).trigger('focusout')
+    await clearOf(wrapper, A).trigger('click')
+    names.release()
+    await flushPromises()
+    expect(names.writes.map((write) => write.names)).toEqual([
+      { [A]: 'Desk' },
+      { [B]: 'Travel' },
+      { [A]: '' },
+    ])
+    expect(names.stored).toEqual({ [B]: 'Travel' })
+    expect(valueOf(accountField(wrapper, A))).toBe('')
+    expect(valueOf(accountField(wrapper, B))).toBe('Travel')
   })
 
   it('says why a save failed, keeps what was typed, and saves it on request', async () => {
@@ -345,7 +318,6 @@ describe('the accounts in Settings', () => {
   })
 
   it('keeps a row for an organization and an account named before that the year did not see', async () => {
-    const FORMER = `${OLD}/d4d4d4d4-2222-4333-8444-555566667777`
     serve((query) => serveUsage(STRETCHES, query), { [OLD]: 'Former', [FORMER]: 'Desk' })
     const wrapper = await mountAccounts('ru')
     const rows = rowsOf(wrapper)
@@ -386,16 +358,28 @@ describe('the accounts in Settings', () => {
     expect(names.stored).toEqual({ [A]: 'Desk' })
     expect(names.writes).toEqual([])
     expect(statusOf(failed).exists()).toBe(false)
-    failed.unmount()
+  })
 
+  it('recovers the account known only to quota when the quota read is retried', async () => {
+    let quotaFailed = true
     serve(
       (query) => serveUsage(STRETCHES, query),
-      {},
-      () => ({ status: 503 }),
+      { [C]: 'Quota only' },
+      () => (quotaFailed ? { status: 503 } : quota()),
     )
     const unread = await mountAccounts()
     expect(statusOf(unread).text()).toContain('Accounts seen in quota could not be read (HTTP 503')
     expect(rowsOf(unread)).toEqual([])
+    expect(reads.quotaAsked).toHaveLength(1)
+
+    quotaFailed = false
+    await retryOf(unread).trigger('click')
+    await flushPromises()
+    expect(reads.quotaAsked).toHaveLength(2)
+    expect(rowsOf(unread)).toHaveLength(6)
+    expect(valueOf(accountField(unread, C))).toBe('Quota only')
+    expect(statusOf(unread).exists()).toBe(false)
+    expect(names.writes).toEqual([])
   })
 
   it('lists no field until Valkama’s names are read, and reads them again on request', async () => {

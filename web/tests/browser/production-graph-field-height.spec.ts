@@ -158,7 +158,9 @@ for (const [width, height] of [
   [1280, 600],
   // Wide and short: the field stands just above its floor, under a key of two rows.
   [1600, 580],
+  [1600, 520],
   [390, 660],
+  [390, 600],
   [1280, 900],
   [1280, 800],
   [390, 844],
@@ -196,9 +198,9 @@ async function showGraphSection(page: Page) {
 }
 
 for (const [width, height] of [
-  // With the workspace tabs these windows also need the graph's scrolling floor.
-  [1600, 520],
-  [390, 600],
+  // With scope on the toolbar, the graph reaches its floor in shorter windows.
+  [1600, 460],
+  [390, 520],
   [844, 340],
   [844, 300],
   [667, 300],

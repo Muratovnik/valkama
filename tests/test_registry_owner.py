@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import cli, store
+from server.hooks import commit_records
 from server.planning import service as planning_service
 from server.projects import project_registry, registry_owner, scopes
 from server.store_identity import metadata as store_metadata
@@ -210,6 +211,77 @@ class RegistryOwnerTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(registry_owner.RegistryOwnerError, "projects upgrade"):
                 call()
+
+    def test_the_hook_and_registry_agree_on_invalid_projection_input(self) -> None:
+        self._add("example")
+        original = self.target.read_bytes()
+        with mock.patch.object(commit_records, "registry_path", return_value=self.target):
+            self.assertEqual(
+                [("example", str((self.directory / "example").resolve()))],
+                commit_records.registry_roots(),
+            )
+            for raw in (
+                json.dumps({**json.loads(original), "schema_version": 4.0}).encode(),
+                b"[" * 150_000 + b"]" * 150_000,
+            ):
+                with self.subTest(prefix=raw[:12]):
+                    self.target.write_bytes(raw)
+                    self.assertEqual([], commit_records.registry_roots())
+                    self.assertEqual("malformed", project_registry.parse_registry(raw)["status"])
+                    with self.assertRaises(registry_owner.RegistryOwnerError):
+                        self._check()
+                    self.assertEqual(raw, self.target.read_bytes())
+
+    def test_every_reader_refuses_duplicate_registry_keys(self) -> None:
+        raw = registry_owner.render_projection([self.entry])
+        for token in (b'"projects":', b'"project_id":'):
+            with self.subTest(token=token):
+                repeated = raw.replace(token, token + b"null," + token, 1)
+                self.assertNotEqual(raw, repeated)
+                self.target.write_bytes(repeated)
+                self.assertEqual("malformed", project_registry.parse_registry(repeated)["status"])
+                with mock.patch.object(commit_records, "registry_path", return_value=self.target):
+                    self.assertEqual([], commit_records.registry_roots())
+        with self.assertRaisesRegex(registry_owner.RegistryOwnerError, "duplicate key"):
+            registry_owner._decode_snapshot(
+                b'{"inventory":null,"inventory":null,"projection":null}'
+            )
+
+    def test_a_refused_replace_does_not_undo_another_writers_matching_bytes(self) -> None:
+        self.target.write_bytes(b"other")
+        with self.assertRaisesRegex(registry_owner.RegistryOwnerError, "state changed"):
+            registry_owner._replace_all(
+                [(self.inventory, None, b"first"), (self.target, None, b"other")]
+            )
+        self.assertFalse(self.inventory.exists())
+        self.assertEqual(b"other", self.target.read_bytes())
+
+    def test_one_failed_restore_does_not_skip_the_others(self) -> None:
+        backup = registry_owner.rollback_path(self.target)
+        self.inventory.write_bytes(b"before")
+        self.target.write_bytes(b"changed")
+        write = registry_owner.atomic_files.write
+
+        def fail_restore(path: Path, data: bytes) -> None:
+            if data == b"before":
+                raise PermissionError("restore refused")
+            write(path, data)
+
+        with (
+            mock.patch.object(registry_owner.atomic_files, "write", fail_restore),
+            self.assertRaisesRegex(
+                registry_owner.RegistryOwnerError, "state changed.*restore refused"
+            ),
+        ):
+            registry_owner._replace_all(
+                [
+                    (backup, None, b"copy"),
+                    (self.inventory, b"before", b"after"),
+                    (self.target, None, b"project"),
+                ]
+            )
+        self.assertFalse(backup.exists())
+        self.assertEqual(b"changed", self.target.read_bytes())
 
     def test_duplicate_json_keys_are_refused_before_any_write(self) -> None:
         original = b'{"schema_version":4,"projects":[],"projects":[]}'
@@ -492,8 +564,10 @@ class RegistryOwnerTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"VALKAMA_DB": str(database)}):
             connection = store.connect()
             try:
+                planning_service.create_planning_space(connection, name="EX", key="OTHER")
                 planning_service.create_planning_space(connection, name="Example", key="EX")
                 connection.commit()
+                connection.execute("ANALYZE planning_spaces")
                 scope_id = store_metadata.read_store_metadata(connection)["data_scope_id"]
             finally:
                 connection.close()
@@ -529,6 +603,7 @@ class RegistryOwnerTests(unittest.TestCase):
                 "CREATE TABLE planning_spaces (planning_space_id TEXT, project_id TEXT,"
                 " name TEXT, key TEXT);"
                 "INSERT INTO planning_spaces VALUES ('s1', 'someone-else', 'Agents', 'ALPHA');"
+                "INSERT INTO planning_spaces VALUES ('s2', 'another', 'Agents', 'BETA');"
                 "CREATE TABLE platform_store_metadata (singleton INTEGER, data_scope_id TEXT,"
                 " owner_id TEXT, is_primary INTEGER, is_writable INTEGER, created_at TEXT);"
                 f"INSERT INTO platform_store_metadata VALUES (1, '{SCOPE}', 'owner', 1, 1, 'now');"
@@ -543,6 +618,10 @@ class RegistryOwnerTests(unittest.TestCase):
                 ["projects", "add", "example", "--name", "Example", "--root", str(self.project)]
             )
             cli.main(["projects", "bind", "example", "--space", "ALPHA"])
+            bound = self._state()
+            with self.assertRaisesRegex(SystemExit, "Agents is ambiguous"):
+                cli.main(["projects", "bind", "example", "--space", "Agents"])
+            self.assertEqual(bound, self._state())
             with self.assertRaisesRegex(SystemExit, "no planning space named NONE"):
                 cli.main(["projects", "bind", "example", "--space", "NONE"])
         self.assertEqual({"example": ("ALPHA", True)}, self._bindings())

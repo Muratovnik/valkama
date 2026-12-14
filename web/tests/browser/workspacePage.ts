@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test'
+import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 // A tab keeps its surface mounted when another occupies its place. These
 // single-pane journeys follow the one workspace panel the reader can see.
@@ -6,3 +7,29 @@ export const visibleWorkspace = (page: Page) => page.locator('[role="tabpanel"][
 
 /** In a single pane, a hidden tab can still hold its own inspector and draft. */
 export const visibleCard = (page: Page) => page.locator('[data-workspace-card]:visible')
+
+/** Entering the card by keyboard focuses its number. The first Escape belongs to its hint. */
+export async function dismissNumberHint(page: Page, drawer: Locator) {
+  const number = drawer.locator('.head-reference')
+  await expect(number).toBeFocused()
+  const hint = page.getByRole('tooltip')
+  await expect(hint).toHaveText('Copy the number')
+  await page.keyboard.press('Escape')
+  await expect(hint).toBeHidden()
+  await expect(number).toBeFocused()
+}
+
+/** The board keeps both selectors in a dialog, even when it occupies one pane. */
+export const boardScope = (page: Page) =>
+  visibleWorkspace(page).locator('[data-scope-choice="board"]')
+
+export async function openBoardScope(page: Page) {
+  await boardScope(page).click()
+  return page.getByRole('dialog').filter({ has: page.locator('[data-scope-choice="space"]') })
+}
+
+/** In a workspace with one open card, its tab owns the way out. */
+export const cardTabClose = (page: Page) =>
+  page
+    .locator('[data-workspace-tabs]')
+    .getByRole('button', { name: /^(?:Close|Закрыть) MAIN-\d+/u })

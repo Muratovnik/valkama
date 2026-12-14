@@ -17,6 +17,32 @@ afterEach(() => {
 
 describe('the order of report requests', () => {
   it.each([
+    ['context_composition', 'work_item'],
+    ['environment', 'environment'],
+  ])('reads the current period once per group in %s, including its tile', async (by, compared) => {
+    const calls: URLSearchParams[] = []
+    stubAnalyticsReads((query) => {
+      calls.push(query)
+      return serveUsage([], query)
+    })
+    const page = await mountAnalytics({
+      routeState: { by, period: 'custom', from: '2026-10-01', to: '2026-11-09' },
+    })
+    const check = () => {
+      for (const key of [...USAGE_DIMENSIONS, 'context_source']) {
+        const group = calls.filter((query) => query.get('group_by') === key)
+        expect(group, key).toHaveLength(1)
+        expect(group[0]?.get('compare')).toBe(key === compared ? 'true' : null)
+      }
+      calls.length = 0
+    }
+    check()
+    await page.get('.analytics-refresh').trigger('click')
+    await flushPromises()
+    check()
+  })
+
+  it.each([
     ['context_composition', 'context_source'],
     ['environment', 'environment'],
     ['overview', 'work_item'],

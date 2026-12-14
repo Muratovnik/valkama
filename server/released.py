@@ -43,7 +43,7 @@ import subprocess
 from dataclasses import dataclass
 
 from . import git_worktrees, processes, store
-from .planning import item_tree, model, states
+from .planning import item_tree, model, read_model, states
 from .planning import service as planning_service
 from .projects import project_registry, scopes
 from .store_identity.metadata import read_store_metadata
@@ -476,8 +476,10 @@ def bound_bugs(
         raise ReleasedError(f"{version!r} is not a version; name one such as 1.2.0")
     project = None
     if space is None:
-        project, space = checkout_space(conn, repository)
-    planning_space = planning_service.get_planning_space(conn, space)
+        project, key = checkout_space(conn, repository)
+        planning_space = read_model.space_by_key(conn, key)
+    else:
+        planning_space = read_model.space_row(conn, space)
     key = str(planning_space["key"])
     label = f"{product}-{version}"
     space_id = str(planning_space["planning_space_id"])

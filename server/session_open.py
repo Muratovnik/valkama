@@ -25,7 +25,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 
-from . import documents, query_params, sessions, transcripts
+from . import documents, query_params, sessions, transcript_roots, transcripts
 from .hooks import place as places
 from .hooks.place import Place
 from .ops import url_schemes
@@ -188,7 +188,7 @@ def _originator(path: str) -> str:
     """Who created a Codex thread, from the first line of its rollout, plain or compressed."""
 
     found = rollouts.located(path)
-    if found is None:
+    if found is None or not transcript_roots.readable(found):
         return ""
     try:
         first = rollouts.first_line(found, _HEAD_BYTES)
@@ -206,7 +206,7 @@ def _originator(path: str) -> str:
 def _derived(family: str, transcript: str) -> Place:
     """Where a row older than the record was open, read at the moment of the click."""
 
-    if not transcript:
+    if not transcript or not transcript_roots.readable(transcript):
         return Place()
     if family == "claude":
         entrypoint = _last_entrypoint(transcript)

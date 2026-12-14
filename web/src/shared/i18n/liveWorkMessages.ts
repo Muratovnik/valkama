@@ -20,11 +20,11 @@ export const liveWorkMessages = {
     },
     liveWork: {
       spaces: 'Spaces',
-      now: 'Now',
+      conversations: 'Conversations in {name}',
       more: 'Show {count} more',
       less: 'Show less',
-      noSessions: 'No conversations',
       searchSessions: 'Find a conversation',
+      searchSessionsShort: 'Find chat',
       title: 'Work',
       stale: 'Activity unavailable',
       turn: {
@@ -44,6 +44,7 @@ export const liveWorkMessages = {
       searchShort: 'Filter queue',
       noMatches: 'No matches',
       empty: 'Nobody is working right now',
+      relatedMore: '{count} more task in these sessions | {count} more tasks in these sessions',
       heldMore: '{count} more held by a session | {count} more held by sessions',
       longMore: '4 h+ · {groups}',
       long: {
@@ -57,6 +58,7 @@ export const liveWorkMessages = {
       partOf: 'part of {title}',
       agents: '{count} agent | {count} agents',
       doing: {
+        quiet: 'silent',
         working: 'working',
         asks: 'needs input',
         waiting: 'no activity seen',
@@ -118,11 +120,11 @@ export const liveWorkMessages = {
     },
     liveWork: {
       spaces: 'Пространства',
-      now: 'Сейчас',
+      conversations: 'Беседы в {name}',
       more: 'Ещё {count}',
       less: 'Свернуть',
-      noSessions: 'Нет бесед',
       searchSessions: 'Найти беседу',
+      searchSessionsShort: 'Беседы',
       title: 'Работа',
       stale: 'Нет свежих данных',
       turn: {
@@ -142,6 +144,8 @@ export const liveWorkMessages = {
       searchShort: 'Фильтр очереди',
       noMatches: 'Совпадений нет',
       empty: 'Сейчас никто не работает',
+      relatedMore:
+        'ещё {count} задача в этих сессиях | ещё {count} задачи в этих сессиях | ещё {count} задач в этих сессиях',
       heldMore: 'ещё {count}\u{A0}у сессии | ещё {count}\u{A0}у сессий | ещё {count}\u{A0}у сессий',
       longMore: '4 ч+ · {groups}',
       long: {
@@ -156,6 +160,7 @@ export const liveWorkMessages = {
       partOf: 'часть «{title}»',
       agents: '{count}\u{A0}агент | {count}\u{A0}агента | {count}\u{A0}агентов',
       doing: {
+        quiet: 'молчит',
         working: 'работает',
         asks: 'нужно участие',
         waiting: 'нет признаков работы',

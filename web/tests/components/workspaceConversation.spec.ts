@@ -40,7 +40,6 @@ function workspace() {
     })
   })
   const link = vi.fn()
-  const close = vi.fn()
   const host = defineComponent({
     props: { active: Boolean },
     setup(props) {
@@ -61,12 +60,11 @@ function workspace() {
             }
           : null,
       )
-      return () =>
-        h(AppWorkspaceConversation, { target, active: props.active, onLink: link, onClose: close })
+      return () => h(AppWorkspaceConversation, { target, active: props.active, onLink: link })
     },
   })
   const wrapper = mount(host, { attachTo: document.body, props: { active: true }, global })
-  return { wrapper, reads, link, close }
+  return { wrapper, reads, link }
 }
 
 it('keeps the default reader in a dialog when opened from another dialog', async () => {
@@ -77,9 +75,13 @@ it('keeps the default reader in a dialog when opened from another dialog', async
   })
   try {
     await flushPromises()
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-      i18n.global.t('transcript.title'),
+    const dialog = document.querySelector('[role="dialog"]')
+    expect(dialog?.querySelector('h2')?.textContent).toContain(i18n.global.t('transcript.title'))
+    const close = dialog?.querySelector<HTMLButtonElement>(
+      `[aria-label="${i18n.global.t('drawer.close')}"]`,
     )
+    close?.click()
+    expect(wrapper.emitted('close')).toHaveLength(1)
   } finally {
     wrapper.unmount()
   }
@@ -87,12 +89,17 @@ it('keeps the default reader in a dialog when opened from another dialog', async
 
 it('keeps both reading positions, pauses the hidden tab and sends links to the workspace', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const { wrapper, reads, link, close } = workspace()
+  const { wrapper, reads, link } = workspace()
   const feed = () => wrapper.get<HTMLElement>('[data-transcript-active="true"] [role="region"]')
   try {
     await flushPromises()
     expect(document.querySelector('[role="dialog"]')).toBeNull()
-    expect(wrapper.get('h2').text()).toBe(i18n.global.t('transcript.title'))
+    const reader = wrapper.get(`section[aria-label="${i18n.global.t('transcript.title')}"]`)
+    expect(reader.find('h2').exists()).toBe(false)
+    expect(reader.get('.session-copy').attributes('aria-description')).toBe(
+      'claude · sample-session',
+    )
+    expect(reader.text()).not.toContain(target.session_id)
     const parent = feed().element
     parent.scrollTop = 73
     const trigger = wrapper.get(`[aria-label="${i18n.global.t('transcript.child')}"]`)
@@ -112,15 +119,11 @@ it('keeps both reading positions, pauses the hidden tab and sends links to the w
     expect(feed().element.scrollTop).toBe(41)
     await vi.advanceTimersByTimeAsync(3000)
     expect(reads).toEqual(['parent', child.agent_id, child.agent_id])
-    const back = wrapper
-      .findAll('button')
-      .find((button) => button.text() === i18n.global.t('transcript.parent'))
-    expect(back).toBeDefined()
-    await back?.trigger('click')
+    expect(reader.get('.session-copy').attributes('aria-description')).toContain(child.agent_id)
+    await reader.get(`[aria-label="${i18n.global.t('transcript.parent')}"]`).trigger('click')
     expect(feed().element.scrollTop).toBe(73)
     expect(document.activeElement).toBe(trigger.element)
-    await wrapper.get(`[aria-label="${i18n.global.t('drawer.close')}"]`).trigger('click')
-    expect(close).toHaveBeenCalledOnce()
+    expect(reader.find(`[aria-label="${i18n.global.t('drawer.close')}"]`).exists()).toBe(false)
   } finally {
     wrapper.unmount()
   }

@@ -12,6 +12,7 @@ import { expectNoSilentClipping } from './overflow.ts'
 import { answerMark, asked, crowdedField, mixedField, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 const SIZES = [
   [1680, 1050],
@@ -38,14 +39,9 @@ for (const [width, height] of SIZES) {
     await expect(rows).toHaveCount(12)
     // The labels are what is read; no paragraph of any description stands yet.
     await expect(card).not.toContainText('opening paragraph')
-    const last = rows.nth(11).getByText('Option 12', { exact: true })
-    await expect(last).toBeInViewport()
-    await expect
-      .poll(async () => {
-        const bounds = await last.boundingBox()
-        return (bounds?.y ?? height) + (bounds?.height ?? 0)
-      })
-      .toBeLessThanOrEqual(height)
+    const last = rows.last()
+    await expect(last.getByText('Option 12', { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(last).toBeInViewport({ ratio: 1 })
     await expectNoSilentClipping(page, `Long descriptions at ${width}px`)
   })
 }
@@ -291,8 +287,8 @@ test('the list of everything waiting shows it the same way, and again when reope
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const { drawer } = await openQuestion(page, [asked({ fields: [crowdedField] })])
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await openQuestion(page, [asked({ fields: [crowdedField] })])
+  await cardTabClose(page).click()
   const opener = page.getByRole('button', { name: /^Needs my answer/ })
   await opener.click()
   const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })

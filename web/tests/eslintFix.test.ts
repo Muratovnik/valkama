@@ -44,14 +44,18 @@ function fixed(plugin: ESLint.Plugin) {
   return new Linter().verifyAndFix(loop, [only], { filename: 'indexLoop.ts' })
 }
 
+// Run both scans at collection, like the other source guards. The first scan also
+// loads the TypeScript parser. Its cold start is not a bound on the behavior of a fix.
+const configured = config.find((entry) => entry.plugins?.unicorn)?.plugins?.unicorn
+const result = fixed(configured ?? unicorn)
+const published = fixed(unicorn)
+
 it('reports an index loop over a string and leaves it as written', () => {
-  const configured = config.find((entry) => entry.plugins?.unicorn)?.plugins?.unicorn
   expect(configured).toBeDefined()
-  const result = fixed(configured ?? unicorn)
   expect(result.output).toBe(loop)
   expect(result.messages.map((message) => message.ruleId)).toEqual(['unicorn/no-for-loop'])
 })
 
 it('is a loop the rule as published rewrites into .entries()', () => {
-  expect(fixed(unicorn).output).toContain('of words.entries()')
+  expect(published.output).toContain('of words.entries()')
 })

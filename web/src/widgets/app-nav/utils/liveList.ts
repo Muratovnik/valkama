@@ -1,6 +1,6 @@
 /**
  * A space's rows and sessions of the frame as the side panel lists them: the work to follow
- * now, three folds of the rest, and the pinned items apart.
+ * now, folds of the rest, and the pinned items apart.
  *
  * The list is there to follow running work at a glance, so only what a session is working on,
  * or waits at for less than four hours, stands in it (`onView`): items and the sessions that
@@ -9,7 +9,8 @@
  * by when it began what it does now. Two of one second stand items first, by number, and
  * sessions as the frame sent them.
  *
- * The rest folds under three rows, each named by what it holds and in the same order: the
+ * When several active items share a session, only its first stands on view. The others
+ * open together under the active rows. The rest folds under three rows, each named by what it holds and in the same order: the
  * items held by a session at work on others, what has waited for over four hours, items and
  * sessions, and the items silent for over a day, each freshest first; among the long waits,
  * as in the work on view, a row that asks a person stands first. A pinned item that is not
@@ -19,7 +20,7 @@
  * fades keeps the place its last state gave it.
  */
 import type { LiveSession } from '@/shared/api/liveFrameModel.ts'
-import { onView } from '@/shared/lib/liveWorkRows.ts'
+import { firstInSession, onView } from '@/shared/lib/liveWorkRows.ts'
 import type { ShownRow } from '@/shared/lib/liveWorkRows.ts'
 
 /** An item as the list draws it, with the title of the item it belongs to, if any. */
@@ -31,7 +32,7 @@ export interface ItemEntry {
 }
 
 /** A session on no item, as the list draws it. */
-export interface SessionEntry {
+interface SessionEntry {
   kind: 'session'
   session: LiveSession
   /** Distinguishes two names that would otherwise read alike. */
@@ -51,6 +52,7 @@ export interface LiveList {
   pinned: ItemEntry[]
   /** Silent for over a day, and not pinned. */
   quiet: ItemEntry[]
+  related: ItemEntry[]
 }
 
 /** A row's number as the list prints it under its space's name: the key is already said. */
@@ -124,7 +126,7 @@ export function liveList(
   sessions: readonly LiveSession[] = [],
 ): LiveList {
   const titles = new Map(rows.map((row) => [row.reference, row.title]))
-  const list: LiveList = { live: [], held: [], long: [], quiet: [], pinned: [] }
+  const list: LiveList = { live: [], related: [], held: [], long: [], quiet: [], pinned: [] }
   for (const row of rows) {
     const entry: ItemEntry = {
       kind: 'item',
@@ -134,7 +136,12 @@ export function liveList(
     placeOf(list, row)?.push(entry)
   }
   appendSessions(list, sessions)
-  list.live.sort(asking)
+  const seen = new Set<string>()
+  list.live = list.live.sort(asking).filter((entry) => {
+    if (entry.kind === 'session' || firstInSession(seen, entry.row)) return true
+    list.related.push(entry)
+    return false
+  })
   list.held.sort(byFreshness)
   list.long.sort(asking)
   list.quiet.sort(byFreshness)
@@ -166,6 +173,7 @@ export function matchingWork(list: LiveList, query: string, space = ''): LiveLis
   }
   return {
     live: list.live.filter((entry) => matches(entry)),
+    related: list.related.filter((entry) => matches(entry)),
     held: list.held.filter((entry) => matches(entry)),
     long: list.long.filter((entry) => matches(entry)),
     quiet: list.quiet.filter((entry) => matches(entry)),

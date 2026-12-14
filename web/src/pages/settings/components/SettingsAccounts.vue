@@ -19,7 +19,7 @@
  * in focus, as a colour's reset does.
  */
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, onMounted, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
@@ -28,6 +28,7 @@ import { useSeenAccounts } from '@/pages/settings/composables/useSeenAccounts.ts
 import { seenAccountRows } from '@/pages/settings/utils/seenAccountRows.ts'
 import type { AccountRow } from '@/pages/settings/utils/seenAccountRows.ts'
 
+import { weeklyId } from '@/shared/api/accountIds.ts'
 import { accountNamesFailure } from '@/shared/api/quotaApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
@@ -38,21 +39,16 @@ import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-type Outcome = 'cleared' | 'failed' | 'saved' | 'saving'
-
 const { t, locale } = useI18n()
 const namesStore = useAccountNamesStore()
 const { names, known, state: namesState } = storeToRefs(namesStore)
 const { organizations, read, state, failures: readFailures } = useSeenAccounts()
 const id = useId()
 
-/** What is being typed in a field, until its save holds. */
-const drafts = ref<Record<string, string>>({})
-/** What the latest write came to, for the group's status line. */
-const outcome = ref<{ key: string; kind: Outcome } | null>(null)
-const failures = ref(new Map<string, string>())
-const pending = new Map<string, { name: string; typed: string }>()
-/** The latest write, so an earlier one's answer does not speak over it. */
+/** Only unsent changes live in this tab. The store keeps writes and retries by account. */
+const drafts = reactive(new Map<string, string>())
+/** Capture the label too: a successful clear can remove the account from this list. */
+const outcome = ref<{ kind: 'saved' | 'cleared'; short: string; status: string } | null>(null)
 let latest = 0
 
 const fieldId = (key: string) => `${id}-${key}`
@@ -89,7 +85,14 @@ function wordsOf(row: AccountRow) {
       short: idStart(row.id),
       status: 'settings.accountAliases.organization.',
     }
-  const others = Object.fromEntries(Object.entries(names.value).filter(([key]) => key !== row.id))
+  // The only names an account can inherit are its organization's and its weekly reset's.
+  const organization = aliasOf(names.value, row.organization)
+  const others: Record<string, string> = organization ? { [row.organization]: organization } : {}
+  if (row.uuid && row.weeklyReset) {
+    const weekly = weeklyId(row.organization, row.weeklyReset)
+    const inherited = aliasOf(names.value, weekly)
+    if (inherited) others[weekly] = inherited
+  }
   const hint = shareWords(row.share)
   return {
     label:
@@ -109,75 +112,77 @@ function wordsOf(row: AccountRow) {
   }
 }
 
-const rows = computed(() => {
-  // Until Valkama's names are known a field could not say whether an account has one.
+// Keep unseen accounts in the list while a clear or a newer draft still owns the field.
+const fields = computed(() => {
   if (!known.value || state.value !== 'ready') return []
-  return seenAccountRows(organizations.value, Object.keys(names.value)).map((row) => {
+  const keys = new Set([...Object.keys(names.value), ...drafts.keys(), ...namesStore.edited])
+  return seenAccountRows(organizations.value, [...keys]).map((row) => {
     const words = wordsOf(row)
-    const alias = aliasOf(names.value, row.id)
-    const draft = drafts.value[row.id]
-    const reason = failures.value.get(row.id)
     return {
       ...row,
       ...words,
-      clearable: alias !== null || Boolean(draft),
-      text: draft ?? alias ?? '',
-      failure:
-        reason === undefined ? '' : t(`${words.status}saveFailed`, { short: words.short, reason }),
       fieldId: fieldId(row.id),
       placeholder: t('settings.accountAliases.placeholder', { short: words.shown }),
     }
   })
 })
 
+const rows = computed(() =>
+  fields.value.map((row) => {
+    const alias = aliasOf(names.value, row.id)
+    const attempt = namesStore.attempt(row.id)
+    const draft = drafts.get(row.id) ?? attempt?.text
+    const text = draft ?? alias ?? ''
+    const failure =
+      attempt?.kind === 'failed' && attempt.text === text
+        ? t(`${row.status}saveFailed`, {
+            short: row.short,
+            reason: accountNamesFailure(attempt.error, t),
+          })
+        : ''
+    return {
+      ...row,
+      attempt,
+      failure,
+      clearable: alias !== null || Boolean(draft),
+      text,
+    }
+  }),
+)
+
 function type(key: string, value: string) {
-  drafts.value = { ...drafts.value, [key]: value }
+  drafts.set(key, value)
 }
 
-/** The field shows the kept name again, unless more was typed meanwhile. */
-function forget(key: string, typed: string) {
-  if (drafts.value[key] !== typed) return
-  drafts.value = Object.fromEntries(Object.entries(drafts.value).filter(([named]) => named !== key))
-}
-
-/** Save what the field holds, where it differs from the name Valkama keeps. */
-async function commit(key: string) {
-  const typed = drafts.value[key]
+/** Move a submitted draft to the store. A later edit is independent of that write. */
+async function commit(key: string, retry = false) {
+  const attempt = namesStore.attempt(key)
+  const typed = drafts.get(key) ?? (retry && attempt?.kind === 'failed' ? attempt.text : undefined)
   if (typed === undefined) return
+  const row = rows.value.find((one) => one.id === key)
   const said = cleanAlias(typed)
-  const before = pending.get(key)
-  if (before?.name === said) {
-    before.typed = typed
-    return
-  }
-  if (before === undefined && said === (aliasOf(names.value, key) ?? '')) {
-    failures.value.delete(key)
-    forget(key, typed)
-    return
-  }
-  const attempt = { name: said, typed }
-  pending.set(key, attempt)
+  drafts.delete(key)
   const write = ++latest
-  failures.value.delete(key)
-  outcome.value = { key, kind: 'saving' }
+  outcome.value = null
+  if (namesStore.canCompare(key) && said === (aliasOf(names.value, key) ?? '')) {
+    namesStore.forgetFailure(key)
+    return
+  }
   try {
-    await namesStore.save(key, said)
-    if (pending.get(key) === attempt) forget(key, attempt.typed)
-    if (write === latest) outcome.value = { key, kind: said ? 'saved' : 'cleared' }
-  } catch (error) {
-    if (pending.get(key) === attempt) failures.value.set(key, accountNamesFailure(error, t))
-    if (write === latest) outcome.value = { key, kind: 'failed' }
-  } finally {
-    if (pending.get(key) === attempt) pending.delete(key)
+    await namesStore.save(key, said, typed)
+    if (write === latest && row)
+      outcome.value = { status: row.status, short: row.short, kind: said ? 'saved' : 'cleared' }
+  } catch {
+    // The failed edit and its reason belong to this account in the store.
   }
 }
 
 function press(key: string, event: KeyboardEvent) {
-  if (event.key === 'Enter') void commit(key)
+  if (event.key === 'Enter' && !event.isComposing) void commit(key)
 }
 
 function clear(key: string) {
-  drafts.value = { ...drafts.value, [key]: '' }
+  type(key, '')
   void commit(key)
   placeFocus(document.querySelector<HTMLElement>(`#${CSS.escape(fieldId(key))}`))
 }
@@ -202,10 +207,10 @@ const status = computed(() => {
   }
   if (namesState.value === 'failed') return t('settings.accountAliases.namesFailed')
   if (state.value === 'loading' || !known.value) return t('settings.accountAliases.loading')
+  const saving = rows.value.find((row) => row.attempt?.kind === 'saving')
+  if (saving) return t(`${saving.status}saving`, { short: saving.short })
   const said = outcome.value
-  const row = said && rows.value.find((one) => one.id === said.key)
-  if (said && row && said.kind !== 'failed')
-    return t(`${row.status}${said.kind}`, { short: row.short })
+  if (said) return t(`${said.status}${said.kind}`, { short: said.short })
   return rows.value.length ? '' : t('settings.accountAliases.none')
 })
 
@@ -256,7 +261,7 @@ onMounted(() => void namesStore.read())
         v-if="row.failure"
         size="compact"
         :aria-label="t('settings.accountAliases.retryName', { short: row.short })"
-        @click="commit(row.id)"
+        @click="commit(row.id, true)"
       >
         {{ t('platform.actions.retry') }}
       </VButton>

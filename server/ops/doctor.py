@@ -1669,6 +1669,9 @@ def _skill_checks() -> list[dict]:
         client = str(entry["client"])
         title = skills.CLIENT_TITLES[client]
         status, code, detail, fix = _SKILL_FINDINGS[str(entry["state"])]
+        if entry.get("fix"):
+            code = "skill-unsafe"
+            detail = "{title}'s Valkama skill needs manual inspection: {detail}"
         facts = {
             "client": client,
             "title": title,
@@ -1681,7 +1684,7 @@ def _skill_checks() -> list[dict]:
                 f"Valkama skill for {title}",
                 status,
                 detail.format(**facts) if detail else f"installed at {entry['path']}",
-                fix.format(**facts),
+                str(entry.get("fix") or fix.format(**facts)),
                 presentation_code=code,
                 parameters={"client": client, "title": title, "path": str(entry["path"])},
             )

@@ -73,12 +73,8 @@ export async function installLiveStreams(
      * without its first frame for as long as it needs.
      */
     sendOnOpen?: boolean
-    view?: 'spaces' | 'now'
   } = {},
 ): Promise<LiveStreams> {
-  if (options.view !== 'spaces') {
-    await page.addInitScript(() => localStorage.setItem('valkama-nav-view', 'now'))
-  }
   await page.addInitScript((sendOnOpen: boolean) => {
     type Listener = (event: Event) => void
     const open: CountedEventSource[] = []
@@ -221,4 +217,21 @@ export function nothingRinged(page: Page, within: string) {
       })
       .map((node) => node.getAttribute('class') ?? node.tagName)
   })
+}
+
+export function extraScrollers(page: Page) {
+  return page.locator('.app-nav-shell').evaluate((shell) =>
+    [shell, ...shell.querySelectorAll<HTMLElement>('*')]
+      .filter((node) => !node.matches('[data-nav-activity], [data-nav-spaces]'))
+      .filter(
+        (node) =>
+          node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1,
+      )
+      .filter(
+        (node) =>
+          ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) ||
+          ['auto', 'scroll'].includes(getComputedStyle(node).overflowX),
+      )
+      .map((node) => node.className.toString()),
+  )
 }

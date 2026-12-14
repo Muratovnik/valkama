@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
 import stylelint from 'stylelint'
-import { beforeAll, test } from 'vitest'
+import { test } from 'vitest'
 
 const configFile = fileURLToPath(new URL('../stylelint.config.ts', import.meta.url))
 
@@ -40,12 +40,9 @@ async function rejectedIndexes(declarations: string[]) {
 /** Every index, which is what a list of refused declarations must come back as. */
 const all = (declarations: string[]) => declarations.map((_, index) => index)
 
-// The linter loads its rules and compiles the config on its first call in a process. That
-// is this file's setup, and charged to the first test it took the whole of its budget on a
-// busy machine; each test's own lint is a fraction of it.
-beforeAll(async () => {
-  await stylelint.lint({ code: '', codeFilename: 'src/probe.css', configFile })
-})
+// Load the real rules and compile the config with the suite. Each timed assertion
+// still runs its own lint, regardless of which other test files the worker loaded.
+await stylelint.lint({ code: '', codeFilename: 'src/probe.css', configFile })
 
 /**
  * The type ramp, enforced.

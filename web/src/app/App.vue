@@ -79,6 +79,8 @@ const {
   goHome,
   moveRoute,
   inScope,
+  openLinkedCard,
+  stayOnRoute,
   operatingScope,
   pendingSession,
   questionsAsked,
@@ -198,6 +200,8 @@ const moduleName = (owner: ModuleManifest) =>
   te(owner.title_key) ? t(owner.title_key) : owner.module_id
 const {
   active,
+  activeSession,
+  selectedSpace,
   card,
   close,
   compact,
@@ -217,15 +221,15 @@ const {
   route,
   manifest: activeManifest,
   ready: workspaceReady,
+  onLocalSelection: stayOnRoute,
   write: writeRoute,
   translate: moduleName,
 })
 const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boardKey ?? key
 const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
+const inlineTarget = (key: string) => moduleViews.get(key)?.scopeTarget
 const boardFor = (key: string | undefined, reference: string) =>
   key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
-const inlineTarget = (key: string, visible: boolean) =>
-  visible && side.value && !compact.value ? moduleViews.get(key)?.scopeTarget : null
 function boardVisible(key: string) {
   return (
     workspaceReady.value &&
@@ -244,10 +248,6 @@ const planningConnection = computed(
     (!compact.value && side.value ? connections.get(ownerKey(side.value)) : null) ??
     null,
 )
-const activeSession = computed(() =>
-  current.value?.kind === 'conversation' ? current.value.target.session_id : null,
-)
-
 const selectedLivePlace = computed(() =>
   current.value?.kind === 'module' || current.value?.kind === 'card' ? liveShown.value : null,
 )
@@ -362,10 +362,7 @@ watch(
   },
   { immediate: true },
 )
-const hideProjects = computed(() => activeModule.value === 'settings')
-const hideScopes = computed(
-  () => hideProjects.value && route.value.state?.section !== 'participation',
-)
+
 const barScope = computed(() => (entryRestorePending.value ? null : operatingScope.value))
 /**
  * The spaces the bar names a scope by, or null until the context and the module list have
@@ -542,6 +539,7 @@ usePlatformEntryRestore({
       :refreshing="refreshing"
       :pending-request-count="pendingRequestCount"
       :active-session="activeSession"
+      :current-space="selectedSpace"
       :live-shown="selectedLivePlace"
       :live-target="liveTarget"
       @open-session="readSession"
@@ -562,8 +560,8 @@ usePlatformEntryRestore({
         :class="{ 'awaiting-workspace': workspacePending }"
         :title="contextTitle"
         :scope="barScope"
-        :hide-scopes="hideScopes"
-        :hide-projects="hideProjects"
+        :hide-scopes="hidesScopes(route)"
+        :hide-projects="hidesProjects(route)"
         :spaces="barSpaces"
         @scope="switchScope"
       />
@@ -581,7 +579,7 @@ usePlatformEntryRestore({
             v-if="workItemLink !== null"
             :text="workItemLink"
             @find="finderOpen = true"
-            @found="(next) => writeRoute(next, 'replace')"
+            @found="openLinkedCard"
             @go="writeRoute"
             @home="goHome"
           />
@@ -612,7 +610,8 @@ usePlatformEntryRestore({
               <AppContextBar
                 :title="moduleName(tab.manifest)"
                 :scope="tab.route.scope"
-                :inline-target="inlineTarget(tab.key, visible)"
+                :inline-target="inlineTarget(tab.key)"
+                :suspended="!visible"
                 :hide-scopes="hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
                 :spaces="barSpaces"
@@ -679,7 +678,6 @@ usePlatformEntryRestore({
                 :target="tab.target"
                 :openings="tab.openings"
                 @link="openLink"
-                @close="close(tab.key)"
               />
               <TranscriptLinkView
                 v-else

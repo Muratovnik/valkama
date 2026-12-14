@@ -9,22 +9,21 @@ from __future__ import annotations
 
 import contextlib
 import queue
-import sys
 import threading
 import time
 
 from .alerts import emit as alert_emit
 from .executions.lifecycle import reap_launches
+from .runner import warn_launch
 from .store import connect
 
 
 def reap_finished_launches(conn) -> list[dict]:
-    """Reap the launches that have finished, each in the transactions it opens itself.
+    """Reap without an outer transaction.
 
-    Recording one ending starts and commits several, and a session event starts its
-    own, so nothing may hold one open around this: that made every ending fail to
-    record. The launches are the answer, so the loop below knows to tell the event
-    streams and what to tell the owner.
+    Each launch commits its verdict with its session endings, then writes the
+    note separately. A busy store can defer a verdict to a later pass. Only
+    the endings handed back here are ready to notify streams and the owner.
     """
 
     try:
@@ -86,9 +85,16 @@ class Watchers:
         if text == self._reported_reap_failure:
             return
         self._reported_reap_failure = text
-        print(f"warning: reaping finished launches failed: {text}", file=sys.stderr)  # noqa: T201
+        warn_launch(f"reaping finished launches failed: {text}")
 
-    def run(self, interval: float = 0.4, cycles: int | None = None, *, alerts: bool = True) -> None:
+    def run(
+        self,
+        interval: float = 0.4,
+        cycles: int | None = None,
+        *,
+        alerts: bool = True,
+        store_path: str | None = None,
+    ) -> None:
         """Watch for change until the process ends.
 
         `cycles` bounds the loop so a test can run it to completion; the server
@@ -99,7 +105,9 @@ class Watchers:
 
         # The thread's own connection, for the life of the process when `cycles` is
         # None; closed when a bounded run returns.
-        with contextlib.closing(connect()) as conn:
+        with contextlib.closing(
+            connect(store_path) if store_path is not None else connect()
+        ) as conn:
             version = conn.execute("PRAGMA data_version").fetchone()[0]
             ticks = 0
             while cycles is None or ticks < cycles:

@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import http.client
 import json
+import sqlite3
 import threading
 from urllib.parse import urlencode
 
 from server import http_surface
+from server.planning import commits
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
 
@@ -326,6 +328,25 @@ class ScopeTests(ApiCase):
             "since must be an ISO timestamp",
             self.refused(f"{LIST}?{urlencode({'project': PROJECT, 'since': 'yesterday'})}"),
         )
+
+    def test_a_commit_removed_between_count_and_list_cannot_split_one_answer(self) -> None:
+        whole = self.stored(PROJECT, "a")
+        other = sqlite3.connect(self.place.store, isolation_level=None, timeout=2)
+        self.addCleanup(other.close)
+        changed: list[int] = []
+
+        def withdraw(statement: str) -> None:
+            if "FROM commits c" in statement and "ORDER BY" in statement and not changed:
+                changed.append(other.execute("DELETE FROM commits WHERE hash=?", (whole,)).rowcount)
+
+        self.conn.set_trace_callback(withdraw)
+        try:
+            listed = commits.unattached(self.conn, project=PROJECT)
+        finally:
+            self.conn.set_trace_callback(None)
+        self.assertEqual([1], changed)
+        self.assertEqual((1, [whole]), (listed["total"], [row["hash"] for row in listed["items"]]))
+        self.assertEqual(0, commits.unattached(self.conn, project=PROJECT)["total"])
 
     def test_limit_is_a_hundred_unasked_and_five_hundred_at_most_and_total_counts_all(
         self,

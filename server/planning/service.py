@@ -1548,9 +1548,9 @@ def _placed_space(
         parent_space=parent_space,
         session_id=calls.confirmed_session(),
     )
-    return (
-        named if named is not None and str(named["key"]) == key else read_model.space_row(conn, key)
-    )
+    if named is not None and str(named["key"]) == key:
+        return named
+    return read_model.space_by_key(conn, key)
 
 
 @_marked
@@ -4788,7 +4788,7 @@ def _queue_scope(
         within_id = str(row["work_item_id"])
     if named is None:
         found = item_projects.session_space(conn, calls.confirmed_session())
-        named = read_model.space_row(conn, found) if found is not None else None
+        named = read_model.space_by_key(conn, found) if found is not None else None
     if named is None:
         keys = [str(key) for (key,) in conn.execute("SELECT key FROM planning_spaces ORDER BY key")]
         raise model.PlanningError(

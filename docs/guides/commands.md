@@ -110,9 +110,13 @@ connection and changes nothing. `--json` prints the answer, with `bound` and
 Planning space, every one of its work items and their questions as one JSON
 export; `planning` is the only section. `--space` (repeatable) narrows it to
 those spaces and records them as `space_filter`; an unknown space exits
-non-zero. `--output` writes the file whole through a temporary file beside it
-and prints one summary line instead of the JSON. A space whose items do not add
-up to its count stops the export.
+non-zero. A space whose items do not add up to its count stops the export.
+
+For `--output`, choose a separate file in an existing directory. Valkama refuses
+the source database and its supporting files as destinations. Other files,
+including other databases, can be overwritten. Valkama writes the export to a
+temporary file beside the destination, renames it into place and prints one
+summary line instead of the JSON.
 
 ## `usage pauses`
 

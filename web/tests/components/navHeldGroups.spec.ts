@@ -17,6 +17,7 @@ import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
 import { busyFrame, liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { drawn, rail, unmountRails } from '../support/navRail.ts'
 
 const SCOPE = '123e4567-e89b-42d3-a456-426614174000'
 
@@ -60,10 +61,33 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  unmountRails()
   vi.unstubAllGlobals()
 })
 
 describe('spaces and conversations', () => {
+  it('shows a session once, prioritises its request and keeps the other tasks reachable', async () => {
+    const { executor } = liveSession('chat-2')
+    const { wrapper } = rail(
+      liveFrame([
+        liveSpace('MAIN', [
+          liveRow('MAIN-1', { executor, state: 'working' }),
+          liveRow('MAIN-2', { executor, state: 'waiting', asks: true }),
+          liveRow('MAIN-3', { state: 'working' }),
+        ]),
+      ]),
+    )
+    expect(drawn(wrapper).slice(0, 2)).toEqual(['MAIN-2', 'MAIN-3'])
+    expect(wrapper.get('.nav-entry-fold').attributes('aria-label')).toBe('Work going on now: 2')
+    const other = wrapper.get('[data-nav-node="related:MAIN"] button[aria-expanded]')
+    await other.trigger('click')
+    expect(drawn(wrapper, '[data-nav-node="related:MAIN"]')).toEqual(['MAIN-1'])
+    await other.trigger('click')
+    await wrapper.get('.nav-work-list input[type="search"]').setValue('MAIN-1')
+    expect(drawn(wrapper)).toEqual(['MAIN-1'])
+    expect(other.attributes('aria-expanded')).toBe('true')
+  })
+
   it('opens the board separately from its fold and finds a session by either task', async () => {
     const { executor } = liveSession('chat-1')
     useLiveWorkStore().accept(
@@ -92,7 +116,7 @@ describe('spaces and conversations', () => {
         },
       ],
     ])
-    const search = wrapper.get('input[type="search"]')
+    const search = wrapper.get('.nav-spaces input[type="search"]')
     await search.setValue('Release')
     expect(rows()[0].isVisible()).toBe(true)
     await rows()[0].trigger('click')
@@ -112,7 +136,11 @@ describe('spaces and conversations', () => {
     store.accept(frame)
     const wrapper = mountRail('live')
     const empty = wrapper.get('[data-nav-space="EMPTY"]')
-    expect(empty.text()).toContain('No conversations')
+    expect(empty.text()).toBe('EMPTY space')
+    expect(empty.find('button[aria-expanded]').exists()).toBe(false)
+    expect(wrapper.find('[data-nav-space=""] button[aria-expanded]').exists()).toBe(true)
+    await wrapper.setProps({ currentSpace: { data_scope_id: SCOPE, space_key: 'EMPTY' } })
+    expect(empty.get('header a').attributes('aria-current')).toBe('location')
     expect(empty.get('header a').text()).toBe('EMPTY space')
     const activity = () => wrapper.get('[data-nav-session="free"]').attributes('aria-description')
     expect(activity()).toBe('working')
@@ -125,7 +153,7 @@ describe('spaces and conversations', () => {
     wrapper.unmount()
   })
 
-  it('finds conversations beyond the preview and switches to the full work queue', async () => {
+  it('finds conversations beyond the preview independently of the visible queue', async () => {
     const sessions = Array.from({ length: 7 }, (_, i) =>
       liveSession(`chat-${i}`, { title: `Topic ${i}` }),
     )
@@ -137,28 +165,22 @@ describe('spaces and conversations', () => {
     await more.trigger('click')
     expect(rows()).toHaveLength(7)
     await more.trigger('click')
-    const search = wrapper.get('input[type="search"]')
+    const search = wrapper.get('.nav-spaces input[type="search"]')
     await search.setValue('topic 6')
     expect(rows().map((row) => row.text())).toEqual(['Topic 6'])
     await search.setValue('missing')
     expect(wrapper.text()).toContain('No matches')
     await search.setValue('')
     expect(rows()).toHaveLength(5)
-    const modes = wrapper.findAll('[role="radio"]')
-    expect(modes.map((mode) => mode.text())).toEqual(['Spaces', 'Now'])
-    await modes[1].trigger('click')
     expect(wrapper.get('.nav-work-list').text()).toContain('Topic 6')
-    await modes[0].trigger('click')
-    expect(rows()).toHaveLength(5)
+    await wrapper.get('.nav-entry-fold').trigger('click')
+    expect(wrapper.get('.nav-work-list').isVisible()).toBe(false)
+    expect(rows()[0].isVisible()).toBe(true)
     wrapper.unmount()
   })
 })
 
 describe('destinations and the separate live queue', () => {
-  beforeEach(() => {
-    localStorage.setItem('valkama-nav-view', 'now')
-  })
-
   it('keeps destinations above the queue before and after the first frame', async () => {
     const wrapper = mountRail('connecting')
     expect(modulesBeforeQueue(wrapper)).toBeTruthy()
@@ -198,13 +220,22 @@ describe('destinations and the separate live queue', () => {
       ),
     )
     await flushPromises()
-    const labels = wrapper.findAll('.nav-row-link').map((row) => row.attributes('aria-label'))
+    const links = wrapper.findAll('.nav-row-link')
+    const names = () => links.map((row) => row.attributes('aria-label'))
+    const labels = names()
     expect(labels).toHaveLength(2)
-    expect(labels[0]).toContain('00000846 · Atlas')
+    expect(links[0]?.text()).toContain('00000846 · Atlas')
+    expect(labels[0]).toContain('00000846, Atlas')
     expect(labels[0]).toContain('needs input')
     expect(labels[0]).toContain('a request interrupted the turn')
-    expect(labels[1]).toContain('00000845 · Atlas')
+    expect(labels[1]).toContain('00000845, Atlas')
     expect(labels[1]).not.toContain('needs input')
+    useLiveWorkStore().disconnect()
+    await flushPromises()
+    expect(names()).toEqual([
+      expect.stringContaining('Session “00000846, Atlas”: Activity unavailable'),
+      expect.stringContaining('Session “00000845, Atlas”: Activity unavailable'),
+    ])
     wrapper.unmount()
   })
 

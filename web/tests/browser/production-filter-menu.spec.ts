@@ -85,6 +85,8 @@ test('Tab reaches the field without opening the menu, and ↓ opens it', async (
   await board(page)
   await page.getByRole('button', { name: 'View', exact: true }).focus()
   await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Space and project' })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(field(page)).toBeFocused()
   await expanded(page, 'false')
   await page.keyboard.press('ArrowDown')

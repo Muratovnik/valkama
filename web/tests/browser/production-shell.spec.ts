@@ -21,7 +21,7 @@ import {
   workItemRef,
 } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { visibleCard } from './workspacePage.ts'
+import { boardScope, visibleCard } from './workspacePage.ts'
 
 /** The address of the fixture space's Planning, with nothing after it. */
 const SPACE_ADDRESS = new RegExp(`/modules/planning/space/${dataScopeId}/${spaceRef.space_key}$`)
@@ -56,9 +56,7 @@ test('«All spaces» opens a space using the current context wire contract', asy
   await expect(space).toBeVisible()
   await space.getByRole('button', { name: /Open space/i }).click()
   await expect(page).toHaveURL(SPACE_ADDRESS)
-  await expect(page.locator('.operating-scope:visible [role="combobox"]')).toContainText(
-    spaceRef.space_key,
-  )
+  await expect(boardScope(page)).toHaveAccessibleDescription(spaceRef.space_key)
   await expect(page.locator('.work-item-board')).toBeVisible()
   expect(platformReads.find((entry) => entry.startsWith('/api/planning?'))).toContain(
     `data_scope_id=${dataScopeId}`,
@@ -238,18 +236,20 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('tab', { name: blockedWorkItem.reference })).toBeVisible()
   })
 
-  test(`More and Close share a row and follow tab order at ${width}px`, async ({ page }) => {
+  test(`More leads to the reference and the tab closes by keyboard at ${width}px`, async ({
+    page,
+  }) => {
     const drawer = await openRelatedCard(page, width)
-    const close = drawer.locator('.drawer-frame-close')
+    const close = page.getByRole('button', { name: `Close ${blockedWorkItem.reference}` })
     const more = drawer.getByRole('button', { name: 'More', exact: true })
     const moreBox = await more.boundingBox()
-    const closeBox = await close.boundingBox()
-    expect(Math.abs(centreY(moreBox) - centreY(closeBox))).toBeLessThan(1)
+    const barBox = await drawer.locator('.drawer-frame-bar').boundingBox()
+    expect(Math.abs(centreY(moreBox) - centreY(barBox))).toBeLessThan(1)
     await expect(drawer.locator('.head-back')).toHaveCount(0)
     await more.focus()
     await page.keyboard.press('Tab')
-    await expect(close).toBeFocused()
-    await page.keyboard.press('Enter')
+    await expect(drawer.locator('.head-reference')).toBeFocused()
+    await close.press('Enter')
     await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   })
 }

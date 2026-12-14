@@ -23,6 +23,9 @@ WINDOW = 512 * 1024
 MAX_LINE = WINDOW // 2
 MAX_ROWS = 1024
 MAX_ANCESTORS = 8
+_IMAGE_URL = re.compile(
+    rb'("image_url"[ \t\r]*:[ \t\r]*")data:image/[a-zA-Z0-9.+-]{1,48};base64,[A-Za-z0-9+/]+={0,2}"'
+)
 _DIGEST_KEY = secrets.token_bytes(32)
 _TOKEN = re.compile(r"([0-9]{1,20})\.([0-9]{1,6})\.([0-9]{1,20})\.(-?[0-9]{1,21})\.([0-9a-f]{32})")
 
@@ -104,7 +107,7 @@ class Window:
         header = self._read(0, min(offset, 80))
         if part and kind == "after":
             self.handle.seek(offset)
-            extra = self.handle.readline(min(MAX_LINE + 1, self.size - offset))
+            extra = self.handle.readline(min(WINDOW, self.size - offset))
         data = (kind + prefix).encode() + header + sample + extra
         return prefix + hmac.digest(self.key, data, "sha256").hex()[:32]
 
@@ -128,6 +131,10 @@ class Window:
         return pos, part
 
     def _blocks(self, raw: bytes, *, tools_only: bool = False) -> list[dict] | None:
+        # Only strip opaque image values inside the bounded window. Keep all JSON
+        # delimiters for validation and sign the original bytes for later detail reads.
+        if len(raw) > MAX_LINE:
+            raw = _IMAGE_URL.sub(rb'\1"', raw)
         row = record(raw)
         if row is None:
             return None
@@ -170,7 +177,7 @@ class Window:
     def detail(self, token: str) -> dict:
         pos, part = self._unpack(token, "detail")
         self.handle.seek(pos)
-        raw = self.handle.readline(min(MAX_LINE + 1, self.size - pos))
+        raw = self.handle.readline(min(WINDOW, self.size - pos))
         stamp = ".".join(token.split(".")[2:4])
         if not hmac.compare_digest(token, self._token("detail", pos, part, raw, stamp=stamp)):
             raise StaleError
@@ -203,6 +210,8 @@ class Window:
                     item["child"]["via"] = ",".join(parents)
         text = block.get("text") or ""
         if kind in {"tool", "result"}:
+            if kind == "tool" and block.get("description"):
+                item["text"] = _short(block["description"], 240)[0]
             call = block.get("call_id")
             if call:
                 item["pair_id"] = hmac.digest(self.key, b"call:" + call.encode(), "sha256").hex()[
@@ -298,7 +307,7 @@ class Window:
                 break
             end = data.find(b"\n", low) + 1
             if not end:
-                if len(data) - low > MAX_LINE:
+                if len(data) - low == WINDOW and (self.source.live or high < self.size):
                     skipped += 1
                     low = len(data)
                     break

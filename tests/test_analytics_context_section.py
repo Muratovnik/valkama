@@ -325,14 +325,155 @@ class ListingTests(SectionStore):
         self.assertEqual(400, status, body)
 
 
+class WholeStretchTests(UsageStore):
+    """Whole stretches with the same destination can add up before reaching the reader."""
+
+    def report(self, **options: str) -> dict:
+        return self.read(**{"from": day(0), "to": day(1), "group_by": "context_source", **options})
+
+    def test_one_source_per_step_instead_of_one_addition_per_stretch(self) -> None:
+        self.session("simple")
+        for i in range(24):
+            segment = self.segment(
+                "simple", i * 300, (i + 1) * 300, tokens=(5, 0, 0, None, 2, 1), cost=0.000003
+            )
+            self.part(
+                segment,
+                "tool",
+                "Read",
+                "result",
+                tokens=(5, 0, 0, 0, 2, 1),
+                cost=0.000003,
+                calls=1,
+                appended=3,
+                estimated=4,
+            )
+        with mock.patch.object(
+            usage.Tally, "add_context", autospec=True, side_effect=usage.Tally.add_context
+        ) as added:
+            report = self.report(step="hour")
+        self.assertEqual(1, len(report["rows"]))
+        row = report["rows"][0]
+        self.assertEqual(
+            (120, 48, 24), tuple(row["tokens"][kind] for kind in ("input", "output", "reasoning"))
+        )
+        self.assertIsNone(row["tokens"]["cache_write_1h"])
+        self.assertEqual(
+            (24, 72, 96), (row["calls"], row["appended_tokens"], row["estimated_tokens"])
+        )
+        self.assertEqual(0.000072, row["estimated_api_cost_usd"])
+        self.assertEqual(2, added.call_count)
+        with mock.patch.object(usage, "_CONTEXT_BATCH", 1):
+            self.assertEqual(report, self.report(step="hour"))
+
+    def test_only_exact_whole_stretches_share_an_addition(self) -> None:
+        self.session("first")
+        self.session("second")
+        for name, weights in (("first", {"A": 1, "B": 1}), ("second", {"C": 1, "D": 1})):
+            self.listing_shares(name, 1, weights)
+            for i, start in enumerate((0, 30, 60, 90, 120, HOUR - 10, HOUR + 45, HOUR + 90)):
+                missing = i in (0, 1)
+                price = None if missing else 0.000003
+                segment = self.segment(
+                    name,
+                    start,
+                    start + 20,
+                    tokens=(6, 0, 0, None, 1, None if missing else 1),
+                    cost=price,
+                    model=name,
+                )
+                if i == 7:
+                    self.conn.execute(
+                        "UPDATE usage_segments SET provisional=1 WHERE id=?", (segment,)
+                    )
+                # The fourth stretch needs its own cost correction, the fifth its own token.
+                self.part(
+                    segment,
+                    "skill",
+                    "*",
+                    "listing",
+                    tokens=(1, 0, 0, 0, 1, 1),
+                    cost=0.000001,
+                    version=1,
+                )
+                self.part(
+                    segment,
+                    "tool",
+                    "Read",
+                    "result",
+                    tokens=(4 if i == 4 else 5, 0, 0, 0, 0, 0),
+                    cost=0.000001 if i == 3 else 0.000002,
+                    calls=2,
+                )
+        for options in [
+            {"listing": "true", "step": "hour"},
+            {"group_by": "context"},
+            {"group_by": "context_source,model"},
+            {"listing": "true", "model": "second"},
+            {"listing": "true", "step": "hour", "from": day(0) + "T00:00:10Z", "compare": "true"},
+        ]:
+            with self.subTest(options=options):
+                with mock.patch.object(usage, "_CONTEXT_BATCH", 1):
+                    separate = self.report(**options)
+                self.assertTrue(separate["rows"])
+                self.assertEqual(separate, self.report(**options))
+
+    def test_combining_stretches_never_overflows_a_sqlite_integer(self) -> None:
+        self.session("large")
+        for i in range(3):
+            segment = self.segment("large", i, i + 1, tokens=(1, 0, 0, 0, 0, 0), cost=None)
+            self.part(segment, "tool", "Read", "result", tokens=(1, 0, 0, 0, 0, 0), calls=2**62)
+        self.assertEqual(3 * 2**62, self.report()["rows"][0]["calls"])
+
+
 class PeriodReadTests(SectionStore):
+    def test_leaving_mid_read_skips_the_next_batch_and_releases_only_our_snapshot(self) -> None:
+        # A filtered row leaves the boundary of the next batch between two raw rows.
+        self.conn.execute(
+            "UPDATE usage_segments SET model = CASE WHEN id = (SELECT min(id) FROM usage_segments)"
+            " THEN 'skip' ELSE 'shown' END"
+        )
+        self.conn.commit()
+        query = usage.query(
+            start=day(0),
+            end=day(1),
+            group_by=["context_source"],
+            filters={"model": ["shown"]},
+            listing=True,
+        )
+        expected = self.section(model="shown")
+        for outer in (False, True):
+            with (
+                self.subTest(outer=outer),
+                mock.patch.object(usage, "_CONTEXT_BATCH", 2),
+                mock.patch.object(context_parts, "Stored", wraps=context_parts.Stored) as batches,
+            ):
+                if outer:
+                    self.conn.execute("BEGIN")
+
+                def check() -> None:
+                    if batches.called:
+                        raise InterruptedError("left")
+
+                with self.assertRaisesRegex(InterruptedError, "left"):
+                    usage.read(self.conn, query, checkpoint=check)
+                batches.assert_called_once()
+                self.assertEqual(2, len(batches.call_args.args[1]))
+                self.assertEqual(outer, self.conn.in_transaction)
+                self.conn.rollback()
+            self.assertEqual(expected, self.section(model="shown"))
+
     def test_a_write_between_batches_is_visible_only_to_the_next_read(self) -> None:
         original = context_parts.Stored
 
         def update_after_first(
-            connection: sqlite3.Connection, segments: Sequence[int], *, listing: bool
+            connection: sqlite3.Connection,
+            segments: Sequence[int],
+            *,
+            listing: bool,
+            whole: Mapping[int, context_parts.Whole] | None = None,
         ) -> context_parts.Stored:
-            batch = original(connection, segments, listing=listing)
+            batch = original(connection, segments, listing=listing, whole=whole)
             if not changed:
                 with contextlib.closing(sqlite3.connect(store.db_path())) as writer, writer:
                     writer.execute("UPDATE usage_context_parts SET calls = calls + 1")

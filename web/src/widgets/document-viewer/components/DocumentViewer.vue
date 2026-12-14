@@ -45,6 +45,8 @@ const props = defineProps<{
   view: DocumentView
   /** It stands in a pane, beside what a link here may open, and not over it. */
   beside?: boolean
+  /** A tab provides the way out. */
+  embedded?: boolean
   /** The document is the whole window, at an address of its own, with nothing to close. */
   page?: boolean
 }>()
@@ -89,7 +91,9 @@ provideDocumentOpener({
 if (props.page) useTitle(title)
 const path = computed(() => place.value?.path ?? '')
 const project = computed(() => place.value?.project ?? '')
-const closeLabel = computed(() => (props.page ? '' : t('documentLinks.viewer.close')))
+const closeLabel = computed(() =>
+  props.page || props.embedded ? '' : t('documentLinks.viewer.close'),
+)
 const headingLevel = computed(() => (props.page ? 'h1' : 'h2'))
 const refreshLabel = computed(() => t('documentLinks.viewer.refresh'))
 const refreshTitle = computed(() => t('documentLinks.viewer.refreshTitle'))
@@ -248,6 +252,7 @@ async function copyPath() {
     <OverlayHeader
       ref="header"
       class="document-head"
+      :class="{ 'in-tab': embedded }"
       :title="title"
       :close-label="closeLabel"
       :heading="headingLevel"
@@ -370,6 +375,11 @@ async function copyPath() {
 .document-head {
   flex: 0 0 auto;
   padding: var(--space-4) max(var(--space-5), var(--document-inset, 0px));
+
+  &.in-tab {
+    padding-block: var(--space-3);
+    border: 0;
+  }
 }
 
 /* The path's end tells two files apart, so a long one gives up its start, and the whole

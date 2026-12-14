@@ -25,6 +25,7 @@ import time
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 # Access denied and sharing violation: what Windows answers while something has
 # the file, or a file in the directory, open.
@@ -96,3 +97,54 @@ def write(
             os.remove(scratch)
         except FileNotFoundError:
             pass
+
+
+class ChangeConflictError(ValueError):
+    """A file is no longer ours to change, or an earlier write could not be undone."""
+
+
+def contents(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def replace_checked(path: Path, expected: bytes | None, replacement: bytes | None) -> bool:
+    """Check for an intervening edit. Callers still own serialization of writers."""
+
+    if contents(path) != expected:
+        raise ChangeConflictError(f"state changed during update: {path}")
+    if replacement == expected:
+        return False
+    if replacement is None:
+        path.unlink()
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write(path, replacement)
+    return True
+
+
+def write_group(
+    changes: list[tuple[Path, bytes | None, bytes | None]],
+    replace: Callable[[Path, bytes | None, bytes | None], bool] = replace_checked,
+) -> None:
+    """Compensate completed writes on failure. Readers can still see intermediate states."""
+
+    written: list[tuple[Path, bytes | None, bytes | None]] = []
+    try:
+        for path, before, after in changes:
+            if replace(path, before, after):
+                written.append((path, before, after))
+    except BaseException as error:
+        failures = []
+        for path, before, after in reversed(written):
+            try:
+                replace(path, after, before)
+            except (OSError, ChangeConflictError) as refused:
+                failures.append(f"{path}: {refused}")
+        if failures:
+            raise ChangeConflictError(
+                f"{error}. Could not restore " + ", ".join(failures)
+            ) from error
+        raise

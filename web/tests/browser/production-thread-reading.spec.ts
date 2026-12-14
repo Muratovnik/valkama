@@ -2,6 +2,7 @@ import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
 import { shot } from './boardPage.ts'
+import { expectExpandedMeasurement, measurement } from './conversationReading.ts'
 import { drawnBox } from './edges.ts'
 import { openCard } from './editorPage.ts'
 import { test } from './test.ts'
@@ -10,47 +11,81 @@ import { reply, root } from './threadFixtures.ts'
 const size = (part: Locator) =>
   part.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize))
 
-const firstLetterTop = (part: Locator) =>
-  part.evaluate((element) => {
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-    let letter = walker.nextNode()
-    while (letter && !letter.textContent) letter = walker.nextNode()
-    if (!letter) throw new Error('Expected command text')
-    const range = document.createRange()
-    range.setStart(letter, 0)
-    range.setEnd(letter, 1)
-    return range.getBoundingClientRect().top
-  })
+const reports = [
+  [
+    'Очередь задержала запуск',
+    'Первые пакеты дождались свободного слота. После освобождения очереди все три проверки закончились без ошибок.',
+  ],
+  [
+    'Повторная проверка прошла быстрее',
+    'Второй замер выполнялся на той же версии. На этот раз очередь была свободна, поэтому сравниваю только время самих тестов.',
+  ],
+  [
+    'Результат подтвердился',
+    'Контрольный запуск дал ту же картину. Время ожидания оставил в отдельной колонке, чтобы было видно, сколько заняла работа.',
+  ],
+] as const
 
-const selection = (part: Locator) =>
-  part.evaluate((element) => {
-    const selected = window.getSelection()
-    if (!selected) throw new Error('Selection unavailable')
-    selected.selectAllChildren(element)
-    const text = selected.toString()
-    selected.removeAllRanges()
-    return text
+for (const width of [390, 1280]) {
+  test(`repeated reports keep separate reading groups and consistent source labels at ${width}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 })
+    const { backend, drawer } = await openCard(page)
+    const source = 'https://example.test/measurements'
+    const command = 'check --all'
+    for (const [index, [summary, note]] of reports.entries()) {
+      backend.item.comments.push(
+        root(45 + index, `**${summary}**\n\n${note}\n\n\`${command}\` · [Журнал](${source})`),
+      )
+    }
+    await page.reload()
+    const series = await Promise.all(
+      reports.map(async ([summary, note]) => {
+        const thread = drawer
+          .getByRole('article', { name: /worker-a/u })
+          .filter({ hasText: summary })
+        await expect(thread).toHaveCount(1)
+        const link = thread.getByRole('link', { name: 'Журнал', exact: true })
+        await expect(link).toHaveAttribute('href', source)
+        const code = thread.getByRole('code').filter({ hasText: command })
+        await expect(code).toHaveText(command)
+        const author = thread.getByText('worker-a', { exact: false }).first()
+        const conclusion = thread.getByText(summary, { exact: true })
+        expect(await size(author)).toBeLessThan(await size(conclusion))
+        const prose = thread.getByText(note, { exact: true })
+        const leading = await prose.evaluate((el) =>
+          Number.parseFloat(getComputedStyle(el).lineHeight),
+        )
+        expect(leading).toBeGreaterThanOrEqual(1.4 * (await size(prose)))
+        const box = await thread.evaluate((el) => {
+          const { left, top, bottom } = el.getBoundingClientRect()
+          return { left, top, bottom }
+        })
+        const heading = await drawnBox(conclusion)
+        const inset = heading.left - box.left
+        expect(inset).toBeGreaterThanOrEqual(11)
+        expect(await thread.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+          1,
+        )
+        return { box, style: [await size(code), await size(link), leading], inset }
+      }),
+    )
+    series.sort((a, b) => a.box.top - b.box.top)
+    const [first, second, third] = series
+    for (const entry of [second, third]) {
+      expect(entry.style).toEqual(first.style)
+      expect(entry.inset).toBeCloseTo(first.inset, 0)
+    }
+    const gap = second.box.top - first.box.bottom
+    expect(gap).toBeGreaterThanOrEqual(12)
+    expect(third.box.top - second.box.bottom).toBeCloseTo(gap, 0)
+    await drawer
+      .getByText(reports[1][0], { exact: true })
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await page.screenshot(shot(info, `reports-${width}.png`))
   })
-
-const flag = '--include-test-output'
-const command = `run  ${flag}  "sample  data"`
-const sample = 'sample'.repeat(28)
-const label = 'comparison-without-background-processes'
-const lines = Array.from({ length: 14 }, (_, index) => `Measurement ${index + 1}: 12 ms.`)
-const body = [
-  'Measurements with the controls',
-  ...lines,
-  '',
-  `Pass ${flag}.`,
-  '',
-  `\`${command}\``,
-  '',
-  '| Check | Result |',
-  '| --- | --- |',
-  '| Baseline | 15 ms |',
-  '| `local-only-comparison-across-all-samples` | 18 ms |',
-  `| ${label} | ${sample} |`,
-].join('\n')
+}
 
 for (const setup of [
   { locale: 'en-US', expand: 'Show all', collapse: 'Show less' },
@@ -64,47 +99,21 @@ for (const setup of [
       }, info) => {
         await page.setViewportSize({ width, height: 900 })
         const { backend, drawer } = await openCard(page)
-        backend.item.comments.push(root(40, body), reply(41, 40, 'Confirmed the baseline.'))
+        backend.item.comments.push(root(40, measurement), reply(41, 40, 'Confirmed the baseline.'))
         await page.reload()
         const thread = drawer
-          .getByRole('article')
+          .getByRole('article', { name: /worker-a/u })
           .filter({ hasText: 'Measurements with the controls' })
+        await expect(thread).toHaveCount(1)
         const more = thread.getByRole('button', { name: setup.expand, exact: true })
         await expect(more).toHaveAttribute('aria-expanded', 'false')
         await more.click()
-        const frame = thread.getByRole('region', { name: /Check, Result/u })
-        await expect(frame).toHaveAttribute('tabindex', '0')
-        expect(
-          await frame.evaluate((element) => element.scrollWidth - element.clientWidth),
-        ).toBeGreaterThan(0)
-        expect(
-          await drawer.evaluate((element) => element.scrollWidth - element.clientWidth),
-        ).toBeLessThanOrEqual(1)
-        await expect(frame.getByRole('cell', { name: sample })).toHaveText(sample)
-        for (const name of ['Baseline', 'local-only-comparison-across-all-samples', label]) {
-          const cell = frame.getByRole('cell', { name, exact: true })
-          const box = await drawnBox(cell)
-          const line = await cell.evaluate((element) =>
-            Number.parseFloat(getComputedStyle(element).lineHeight),
-          )
-          expect(box.bottom - box.top).toBeLessThanOrEqual(line + 1)
-        }
-        const words = thread.getByText(`Pass ${flag}.`, { exact: true })
-        const code = thread.getByRole('code').filter({ hasText: flag })
-        await code.scrollIntoViewIfNeeded()
-        await page.screenshot(shot(info, `reading-${setup.locale}-${width}.png`))
-        expect(await selection(words)).toBe(`Pass ${flag}.`)
-        expect(await selection(code)).toBe(command)
-        for (const part of [words, code]) {
-          const option = part.getByText(flag, { exact: true })
-          const offset = (await firstLetterTop(option)) - (await firstLetterTop(part))
-          expect(Math.abs(offset)).toBeLessThanOrEqual(1)
-          const line = await option.evaluate((el) =>
-            Number.parseFloat(getComputedStyle(el).lineHeight),
-          )
-          const box = await drawnBox(option)
-          expect(box.bottom - box.top).toBeLessThanOrEqual(line + 1)
-        }
+        const frame = await expectExpandedMeasurement(
+          thread,
+          drawer,
+          info,
+          `reading-${setup.locale}-${width}.png`,
+        )
         const author = thread.getByText('worker-a', { exact: false }).first()
         const conclusion = thread
           .getByText('Measurements with the controls', { exact: false })

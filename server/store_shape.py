@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .store_identity import ownership
+
 # The hooks must check the store generation without importing the full service.
 # tests/test_hooks_statusline.py pins this against store.STORE_SCHEMA_VERSION.
 SCHEMA_VERSION = 34
@@ -9,6 +11,79 @@ SCHEMA_VERSION = 34
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     import sqlite3
+
+
+# The light hook cannot import the domain schemas. A contract test pins these
+# names to their union, except for the four version-sensitive checks below.
+HISTORY = frozenset(
+    {
+        "agent_decisions",
+        "analytics_surface_uses",
+        "analytics_tunnel_reads",
+        "commits",
+        "execution_events",
+        "execution_sessions",
+        "executions",
+        "label_settings",
+        "owner_alert_settings",
+        "participation_settings",
+        "pending_actions",
+        "pinned_work_items",
+        "planning_spaces",
+        "quota_account_names",
+        "quota_accounts",
+        "quota_alerts",
+        "quota_samples",
+        "quota_settings",
+        "session_events",
+        "sessions",
+        "triage_marks",
+        "usage_context_parts",
+        "usage_requests",
+        "usage_run_call_holds",
+        "usage_run_calls",
+        "usage_run_states",
+        "usage_runs",
+        "usage_segments",
+        "usage_skill_listing_shares",
+        "usage_skill_windows",
+        "usage_yields",
+        "work_item_baselines",
+        "work_item_check_receipts",
+        "work_item_comments",
+        "work_item_commits",
+        "work_item_confirmations",
+        "work_item_deferrals",
+        "work_item_description_versions",
+        "work_item_events",
+        "work_item_images",
+        "work_item_links",
+        "work_item_projects",
+        "work_item_refs",
+        "work_item_subscriptions",
+        "work_item_waiting_notices",
+        "work_item_watches",
+        "work_items",
+        "workflow_states",
+        "workflow_transitions",
+        "workflows",
+    }
+)
+
+
+def empty(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None
+
+
+def needs_subscriptions(conn: sqlite3.Connection) -> bool:
+    """Only a full open can add the table missed by an earlier build."""
+
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_item_subscriptions'"
+        ).fetchone()
+        is None
+    )
 
 
 def matches(conn: sqlite3.Connection, *, before_interactions: bool = False) -> bool:
@@ -20,32 +95,25 @@ def problem(conn: sqlite3.Connection, *, before_interactions: bool = False) -> s
 
     import _sqlite3
 
-    tables = {
-        row[0]
-        for row in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN"
-            " ('work_items', 'analytics_tunnel_reads', 'work_item_check_receipts', 'work_item_description_versions',"
-            " 'work_item_watches', 'work_item_requests', 'work_item_request_answers',"
-            " 'work_item_images')"
-        )
-    }
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not tables:
-        # Bootstrapping an empty file is distinct from adopting a populated
-        # database that happens to use the same SQLite user_version.
-        if conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
-            return None
-        return "missing planning tables"
-    if "work_item_images" not in tables:
-        return "missing work_item_images"
-    if before_interactions and "work_item_requests" not in tables:
-        # Only the snapshot-backed startup path can recreate this historical layout.
-        # Dropping a modern requests table alone is corruption, never that layout.
-        if len(tables) != 6 or not _before_interactions(conn):
+        return "empty database" if empty(conn) else "missing planning tables"
+    # These histories predate the interaction preview. Once the store is stamped,
+    # CREATE IF NOT EXISTS would hide a loss and a backup would preserve the loss.
+    missing = HISTORY - tables
+    if before_interactions:
+        # The hook may meet a 3.2 store before its first full open adds subscriptions.
+        # Hooks and read-only opens must still wait for that upgrade.
+        missing = missing - {"work_item_subscriptions"}
+    if "platform_ui_prefs" not in tables and not (before_interactions and "hub_ui_prefs" in tables):
+        missing = missing | {"platform_ui_prefs"}
+    if missing:
+        return "missing " + ", ".join(sorted(missing))
+    if "work_item_requests" not in tables:
+        if not before_interactions or not _before_interactions(conn):
             return "missing work_item_requests"
     elif "work_item_request_answers" not in tables:
         return "missing work_item_request_answers"
-    elif len(tables) != 8:
-        return "missing planning tables"
     try:
         # A SELECT succeeds even if the minute upsert would have no conflict target.
         columns = list(conn.execute("PRAGMA table_info(analytics_tunnel_reads)"))
@@ -69,7 +137,7 @@ def problem(conn: sqlite3.Connection, *, before_interactions: bool = False) -> s
         if "no such column" in str(error).lower():
             return "missing planning columns"
         raise
-    return None
+    return ownership.primary_problem(conn, allow_rename=before_interactions)
 
 
 def _before_interactions(conn: sqlite3.Connection) -> bool:

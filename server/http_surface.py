@@ -13,6 +13,7 @@ import json
 import os
 import queue
 import re
+import select
 import socket
 import sqlite3
 import sys
@@ -33,6 +34,7 @@ from . import (
     session_open,
     session_transcript,
     static_assets,
+    store_lock,
     ui_state,
     watchers,
 )
@@ -72,6 +74,7 @@ from .refs import resolve_ref, show_commit
 from .sessions import op_ingest_session_event, session_context
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import STORE_SCHEMA_VERSION, connect, connect_for_read, db_path, open_read_only
+from .store_identity import metadata as store_metadata
 from .store_identity.primitives import ContractError
 
 CLIENT_DISCONNECT_ERRORS = (
@@ -300,8 +303,8 @@ class _Commit(enum.Enum):
         neither commits nor rolls back.
     ``DOMAIN_ROLLED_BACK_HERE``
         The domain commits its own writes, but a failure the surface sees is
-        rolled back here too, because an Executions writer commits part way
-        through a multi-step write.
+        rolled back here too. Executions can commit part way through a write
+        and quota settings stage a change until their worker is ready.
 
     A new write boundary should choose ``DOMAIN``: the module that knows what a
     write means is the one that can say when it is complete.
@@ -327,6 +330,10 @@ class _Notify(NamedTuple):
     after_answer: bool = False
 
 
+class _ReadAbandonedError(Exception):
+    """A caller that opted out of an answer after closing has left the read."""
+
+
 class _Call(NamedTuple):
     """One request, as the boundary table sees it."""
 
@@ -335,6 +342,9 @@ class _Call(NamedTuple):
     query: str
     parameters: Mapping[str, list[str]]
     payload: dict
+    checkpoint: Callable[[], None] | None = None
+    owns_runner: bool = True
+    runner_identity: tuple[str, str] | None = None
 
     def store(self) -> sqlite3.Connection:
         """This request's connection, for a boundary whose policy declares one."""
@@ -355,6 +365,34 @@ class _Boundary(NamedTuple):
     notify: _Notify | None = None
     #: Runs once the write is committed, with the call still bound.
     after_commit: Callable[[_Call], None] | None = None
+
+    def run(self, call: _Call) -> _Answer | None:
+        """Finish the domain work before the transport writes any bytes."""
+
+        answer = self.handler(call)
+        if answer is None:
+            return None
+        if self.commit is _Commit.SURFACE:
+            conn = call.store()
+            conn.commit()
+            # A deleted item's pictures go only once the delete has committed.
+            planning_images.settle(conn)
+        if self.after_commit is not None:
+            self.after_commit(call)
+        return answer
+
+    def refusal(self, error: Exception) -> _Answer:
+        """Domains re-raise errors they do not own. HTTP still owes one safe answer."""
+
+        try:
+            return self.errors(error)
+        except Exception:
+            # SQLite extended result codes retain the primary code in the low byte.
+            if isinstance(error, sqlite3.Error):
+                code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+                if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    return _generic_failure(503)
+            return _generic_failure(500)
 
 
 #: Any extensionless path under one module receives `index.html`. Which paths
@@ -483,10 +521,6 @@ def _document_answer(path: str, parameters: Mapping[str, list[str]]) -> tuple[in
         return _DOCUMENT_REFUSALS[error.code], {"error": {"code": error.code, **error.details}}
 
 
-def _publishes(notify: _Notify | None, path: str) -> bool:
-    return notify is not None and (notify.paths is None or path in notify.paths)
-
-
 # The handlers. Each names the one call its boundary makes; everything around
 # it belongs to `_dispatch`.
 
@@ -571,7 +605,9 @@ def _execution_read(call: _Call) -> _Answer | None:
 
 
 def _analytics_read(call: _Call) -> _Answer | None:
-    return analytics_api.handle_get(call.store(), call.path, call.parameters)
+    return analytics_api.handle_get(
+        call.store(), call.path, call.parameters, checkpoint=call.checkpoint
+    )
 
 
 def _analytics_write(call: _Call) -> _Answer | None:
@@ -678,10 +714,30 @@ def _quota_settings_read(call: _Call) -> _Answer | None:
     return 200, dict(quota_settings.read(call.store()))
 
 
+# Two handlers must not apply their settings in the reverse of SQLite's commit order.
+_QUOTA_CHANGE = threading.Lock()
+
+
+def _stop_quota_poll(supervisor: quota_poll.Supervisor) -> None:
+    # A handler that already saw this supervisor must not start it after stop.
+    with _QUOTA_CHANGE:
+        if quota_poll.SUPERVISOR is supervisor:
+            quota_poll.SUPERVISOR = None
+    supervisor.stop()
+
+
 def _quota_settings_write(call: _Call) -> _Answer | None:
-    settings = quota_settings.write(call.store(), call.payload)
-    # The listener's own poll starts or stops at once; any other process has none.
-    quota_poll.apply_setting(settings["poll"])
+    with _QUOTA_CHANGE:
+        conn = call.store()
+        if call.runner_identity is not None and _runner_store(conn) != call.runner_identity:
+            return 409, {
+                "error": {
+                    "code": "store_changed",
+                    "message": "The store changed. Restart the listener before changing polling.",
+                }
+            }
+        settings = quota_settings.stage(conn, call.payload)
+        quota_poll.apply_setting(settings["poll"], commit=conn.commit)
     return 200, dict(settings)
 
 
@@ -711,8 +767,17 @@ def _alerts_error(error: Exception) -> _Answer:
     return _generic_failure(500)
 
 
+def _runner_store(conn: sqlite3.Connection) -> tuple[str, str]:
+    path = os.path.realpath(store_metadata.database_file(conn))
+    return path, store_metadata.read_store_metadata(conn)["data_scope_id"]
+
+
 def _execution_lifecycle_write(call: _Call) -> _Answer | None:
+    if not call.owns_runner:
+        raise runner.LaunchError("another listener owns this store's launches; use that listener")
     conn = call.store()
+    if call.runner_identity is not None and _runner_store(conn) != call.runner_identity:
+        raise runner.LaunchError("the store changed; restart the listener before managing launches")
     if call.path == "/api/execution/launch":
         result = execution_lifecycle.launch_work_item(conn, call.payload)
     else:
@@ -950,7 +1015,7 @@ _PUT_BOUNDARIES: tuple[_Boundary, ...] = (
         exact=frozenset({"/api/quota/settings"}),
         handler=_quota_settings_write,
         errors=_quota_settings_error,
-        commit=_Commit.DOMAIN,
+        commit=_Commit.DOMAIN_ROLLED_BACK_HERE,
     ),
     _Boundary(
         exact=frozenset({_ACCOUNT_NAMES}),
@@ -966,6 +1031,8 @@ class PlatformHTTPServer(ThreadingHTTPServer):
 
     runtime_snapshot: static_assets.RuntimeSnapshot
     security_context: http_security.SecurityContext
+    owns_runner = True
+    runner_identity: tuple[str, str] | None = None
 
     # `HTTPServer` sets SO_REUSEADDR, which on Windows does not mean "rebind
     # over TIME_WAIT" as it does elsewhere: it lets a second socket bind a port
@@ -990,6 +1057,7 @@ class PlatformHTTPServer(ThreadingHTTPServer):
         token_path: Path = http_security.INSTALLATION_TOKEN_PATH,
         development_origin: str | None = None,
         adopted: socket.socket | None = None,
+        defer_security: bool = False,
     ) -> None:
         """`adopted` is a socket already bound and listening, which stays its caller's
         until this returns: a failure here leaves it open for the caller to answer on."""
@@ -1003,16 +1071,18 @@ class PlatformHTTPServer(ThreadingHTTPServer):
             host, bound_port = adopted.getsockname()[:2]
             self.server_address = (host, bound_port)
             self.server_port = bound_port
-        try:
-            self.security_context = http_security.SecurityContext.create(
-                self.server_port,
-                token_path=token_path,
-                development_origin=development_origin,
-            )
-        except Exception:
-            if adopted is None:
-                self.server_close()
-            raise
+        if not defer_security:
+            try:
+                self.configure_security(token_path, development_origin)
+            except Exception:
+                if adopted is None:
+                    self.server_close()
+                raise
+
+    def configure_security(self, token_path: Path, development_origin: str | None) -> None:
+        self.security_context = http_security.SecurityContext.create(
+            self.server_port, token_path=token_path, development_origin=development_origin
+        )
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1058,12 +1128,11 @@ class Handler(BaseHTTPRequestHandler):
         *,
         headers: Mapping[str, str] | None = None,
     ) -> None:
-        self._send(
-            code,
-            json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
-            "application/json",
-            headers=headers,
-        )
+        # An escaped lone surrogate can appear in a field a refusal quotes.
+        # Preserve its JSON escape without expanding ordinary Unicode text.
+        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        body = text.encode("utf-8", errors="backslashreplace")
+        self._send(code, body, "application/json", headers=headers)
 
     def _refuse(self, error: http_security.RequestRefusedError) -> None:
         self._send_json(
@@ -1127,6 +1196,20 @@ class Handler(BaseHTTPRequestHandler):
     def _send_generic_failure(self, status: int = 400) -> None:
         self._answer(_generic_failure(status))
 
+    def _check_reader(self) -> None:
+        """Only for opted-in reads. Leave any bytes of the next request untouched."""
+
+        try:
+            ready, _, _ = select.select([self.connection], [], [], 0)
+            if not ready or self.connection.recv(1, socket.MSG_PEEK):
+                return
+        except ConnectionError as error:
+            raise _ReadAbandonedError from error
+        except OSError, ValueError:
+            # A socket that cannot be polled may still have a waiting reader.
+            return
+        raise _ReadAbandonedError
+
     def _dispatch(
         self,
         boundary: _Boundary,
@@ -1149,35 +1232,50 @@ class Handler(BaseHTTPRequestHandler):
             if conn is None:
                 return
         try:
+            # A half-close alone says nothing about whether the client still wants a reply.
+            cancellable = path == analytics_api.USAGE_PATH and self.headers.get_all(
+                "X-Valkama-Cancel-On-Close"
+            ) == ["1"]
             call = _Call(
-                conn, path, query, parameters or {}, payload if payload is not None else {}
+                conn,
+                path,
+                query,
+                parameters or {},
+                payload if payload is not None else {},
+                checkpoint=self._check_reader if cancellable else None,
+                owns_runner=self.server.owns_runner,
+                runner_identity=self.server.runner_identity,
             )
             try:
-                answer = boundary.handler(call)
-                if answer is None:
-                    self._answer(_NOT_FOUND)
-                    return
-                if boundary.commit is _Commit.SURFACE and conn is not None:
-                    conn.commit()
-                    # A deleted item's pictures go only now that its delete has committed.
-                    planning_images.settle(conn)
-                if boundary.after_commit is not None:
-                    boundary.after_commit(call)
-                publishes = _publishes(boundary.notify, path)
-                after_answer = boundary.notify is not None and boundary.notify.after_answer
-                if publishes and not after_answer:
-                    watchers.WATCHERS.publish("changed")
-                self._answer(answer)
-                if publishes and after_answer:
-                    watchers.WATCHERS.publish("changed")
-            except Exception as error:  # the boundary's own normalized contract
+                answer = boundary.run(call)
+            except _ReadAbandonedError:
+                self.close_connection = True
+                return
+            except Exception as error:
                 if boundary.commit in _ROLLED_BACK_AT_SURFACE and conn is not None:
                     conn.rollback()
                 if conn is not None:
-                    # Before the answer: a caller that has its refusal must find no note
-                    # of the write left, and the `finally` below runs after it has it.
+                    # The caller must find no pending image as soon as it sees the refusal.
                     planning_images.forget(conn)
-                self._answer(boundary.errors(error))
+                self._answer(boundary.refusal(error))
+                return
+
+            # A broken response is not a failed transaction. Never send a second
+            # answer, and still notify observers of a write that committed.
+            if answer is None:
+                self._answer(_NOT_FOUND)
+                return
+            notify = boundary.notify
+            if notify is None or (notify.paths is not None and path not in notify.paths):
+                self._answer(answer)
+            elif notify.after_answer:
+                try:
+                    self._answer(answer)
+                finally:
+                    watchers.WATCHERS.publish("changed")
+            else:
+                watchers.WATCHERS.publish("changed")
+                self._answer(answer)
         finally:
             if conn is not None:
                 # Whatever a write that never reached `settle` noted goes with it.
@@ -1923,10 +2021,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send(405, b"method not allowed", "text/plain", headers={"Allow": "GET, POST, PUT"})
 
 
-def _quota_poll_store() -> sqlite3.Connection:
+def _quota_poll_store(store_path: str) -> sqlite3.Connection:
     """The poll thread's own connection: one that commits nothing by itself."""
 
-    conn = hook_ingest.open_light(db_path(), STORE_SCHEMA_VERSION)
+    conn = hook_ingest.open_light(store_path, STORE_SCHEMA_VERSION)
     # Nobody waits for that thread, so it may wait for a writer.
     conn.execute("PRAGMA busy_timeout = 5000")
     return conn
@@ -1950,76 +2048,65 @@ def serve_main(
             f"warning: {DIST_DIR} has no build; run 'npm ci && npm run build' in web",
             file=sys.stderr,
         )
-    # A launch lives in the process that spawned it, so a previous listener's
-    # attempts are unreachable to this one: it cannot poll them, stop them, or
-    # ever reap them. Left open they would make the newest attempt on an item
-    # look live forever. This is the only process that owns a runner, which is
-    # why the sweep belongs here and not in `connect()`, where every MCP session
-    # would run it and cancel the live attempts of the listener that owns them.
-    startup = connect()
-    try:
-        closed = execution_service.close_open_executions(startup, "the platform restarted")
-        startup.commit()
-        maintenance = housekeeping.start_up(startup)
-        # Unbounded, so beside the listener rather than before it.
-        housekeeping.start_transcript_sweep(startup, lambda line: print(line, file=sys.stderr))  # noqa: T201
-        poll_on = quota_settings.read(startup)["poll"]
-    finally:
-        startup.close()
-    for line in maintenance:
-        print(line, file=sys.stderr)  # noqa: T201
-    if closed:
-        print(  # noqa: T201
-            f"closed {closed} execution(s) left open by a previous process", file=sys.stderr
+    # Only a listener which has acquired the endpoint may recover orphaned launches.
+    # A second start on a busy port must leave the running listener's launches alone.
+    with contextlib.ExitStack() as cleanup:
+        server = PlatformHTTPServer(
+            ("127.0.0.1", port), Handler, adopted=adopted, defer_security=True
         )
-    server = PlatformHTTPServer(
-        ("127.0.0.1", port), Handler, development_origin=development_origin, adopted=adopted
-    )
-    threading.Thread(
-        target=watchers.WATCHERS.run,
-        kwargs={"alerts": server.server_port == configuration.listener_port()},
-        daemon=True,
-    ).start()
-    pulse = housekeeping.start_pulse(lambda line: print(line, file=sys.stderr))  # noqa: T201
-    # The start-up pass ran above; this repeats it while the listener serves.
-    planning_sweep = housekeeping.start_planning_sweep(
-        lambda line: print(line, file=sys.stderr)  # noqa: T201
-    )
-    backups = None
-    if server.server_port == configuration.listener_port():
-        backups = housekeeping.start_backups(lambda line: print(line, file=sys.stderr))  # noqa: T201
-    usage = housekeeping.start_usage(
-        lambda line: print(line, file=sys.stderr),  # noqa: T201
-        alerts=server.server_port == configuration.listener_port(),
-    )
-    # The quota poll runs only where the owner switched it on, and from then on a
-    # write of the setting starts or stops it here without a restart.
-    poll = quota_poll.Supervisor(
-        db_path(),
-        lambda line: print(line, file=sys.stderr),  # noqa: T201
-        open_store=_quota_poll_store,
-    )
-    quota_poll.SUPERVISOR = poll
-    poll.apply(poll_on)
-    # Handler reads only this immutable startup capture. The mutable dist tree
-    # can be rebuilt for the next process without changing this listener.
-    server.runtime_snapshot = runtime_snapshot
-    print(  # noqa: T201
-        f"Valkama on http://127.0.0.1:{server.server_port}/", file=sys.stderr
-    )
-    if ready is not None:
-        ready()
-    try:
+        if adopted is None:
+            cleanup.callback(server.server_close)
+        server.runtime_snapshot = runtime_snapshot
+        with contextlib.closing(connect()) as startup:
+            # Creating the token directory before the legacy store is adopted makes
+            # a first launch look like a fresh installation with an empty board.
+            server.configure_security(http_security.INSTALLATION_TOKEN_PATH, development_origin)
+            server.runner_identity = _runner_store(startup)
+            runner_path, _ = server.runner_identity
+            server.owns_runner = cleanup.enter_context(store_lock.listener_lease(runner_path))
+            closed = 0
+            if server.owns_runner:
+                closed = execution_service.close_open_executions(startup, "the platform restarted")
+                startup.commit()
+            maintenance = housekeeping.start_up(startup)
+            housekeeping.start_transcript_sweep(startup, _report)
+            poll_on = quota_settings.read(startup)["poll"]
+        for line in maintenance:
+            _report(line)
+        if closed:
+            _report(f"closed {closed} execution(s) left open by a previous process")
+
+        primary = server.server_port == configuration.listener_port()
+        cleanup.callback(analytics_api.close)
+        cleanup.callback(housekeeping.start_pulse(_report).stop)
+        cleanup.callback(housekeeping.start_planning_sweep(_report).stop)
+        if primary:
+            backups = housekeeping.start_backups(_report)
+            if backups is not None:
+                cleanup.callback(backups.stop)
+        cleanup.callback(housekeeping.start_usage(_report, alerts=primary).set)
+        poll = quota_poll.Supervisor(
+            runner_path, _report, open_store=lambda: _quota_poll_store(runner_path)
+        )
+        cleanup.callback(_stop_quota_poll, poll)
+        quota_poll.SUPERVISOR = poll
+        poll.apply(poll_on)
+        threading.Thread(
+            target=watchers.WATCHERS.run,
+            kwargs={"alerts": primary, "store_path": runner_path},
+            daemon=True,
+        ).start()
+        _report(f"Valkama on http://127.0.0.1:{server.server_port}/")
+        if ready is not None:
+            ready()
+        # Until this point on-demand owns its original socket. It can still
+        # return 503 and retry if loading the store or a service failed.
+        if adopted is not None:
+            cleanup.callback(server.server_close)
         if waiting is not None:
             server.process_request(*waiting)
         server.serve_forever()
-    finally:
-        pulse.stop()
-        planning_sweep.stop()
-        if backups is not None:
-            backups.stop()
-        usage.set()
-        quota_poll.SUPERVISOR = None
-        poll.stop()
-        analytics_api.close()
-        server.server_close()
+
+
+def _report(line: str) -> None:
+    print(line, file=sys.stderr)  # noqa: T201

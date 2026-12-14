@@ -20,6 +20,7 @@ import {
 } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 const navCount = (page: Page) =>
   page.getByRole('button', { name: /^Needs my answer/ }).locator('.action-count')
@@ -264,7 +265,7 @@ for (const failure of [503, 'abort'] as const) {
 
 test('a held selection or note is a draft the guard asks about', async ({ page }) => {
   const { drawer, card } = await openQuestion(page, [asked()])
-  const close = drawer.getByRole('button', { name: 'Close', exact: true })
+  const close = cardTabClose(page)
   await card.getByRole('radio', { name: 'Move them', exact: true }).check()
   await close.click()
   const band = drawer.getByText(/answer/iu).first()
@@ -302,7 +303,7 @@ test('an answer from another window folds it and keeps the note without pretendi
   await expect(unsent).toContainText('What I was writing')
   expect(requests.writes).toEqual([])
   // It is still the only copy, so leaving still asks.
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await cardTabClose(page).click()
   await expect(drawer.getByRole('button', { name: /discard/iu })).toBeVisible()
 })
 
@@ -372,8 +373,8 @@ test('the history names a question by its title, with no read of its own', async
 })
 
 test('the hub shows the same widget, and an answer there reaches the card', async ({ page }) => {
-  const { drawer, card } = await openQuestion(page, [asked()])
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  const { card } = await openQuestion(page, [asked()])
+  await cardTabClose(page).click()
   await page.getByRole('button', { name: /^Needs my answer/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
   const hubCard = dialog.locator('.request-card')
@@ -414,10 +415,10 @@ test('a question long unanswered at phone width is not clipped, open or folded',
 
 test('a long unbroken task title does not push the hub’s card out of a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const { drawer } = await openQuestion(page, [
+  await openQuestion(page, [
     asked({ title: 'loading/empty/error/unavailable/permission-denied/and/on/and/on/again' }),
   ])
-  await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+  await cardTabClose(page).click()
   await page.getByRole('button', { name: /^Needs my answer/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
   await expect(send(dialog)).toBeInViewport({ ratio: 1 })
