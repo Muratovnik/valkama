@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
 import { useScrolledPast } from '@/shared/lib/useScrolledPast.ts'
+import { wholeLineOffset } from '@/shared/ui/textClip.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -37,11 +38,14 @@ const emit = defineEmits<{ close: [] }>()
  * one row of tabs pin less than it did.
  *
  * The bar's controls, including Close in standalone drawers, stand in `data-drawer-controls`: the first of
- * them is the first control a Tab into the drawer reaches.
+ * them is the first control a Tab into the drawer reaches. Within `data-overlay-scroller`,
+ * `data-drawer-tabs` marks the strip that can cover a focused control in the section below it.
+ * `data-drawer-head` holds the title and facts that may come back into view above a short section.
  */
 const frame = ref<HTMLElement | null>(null)
 const bar = ref<HTMLElement | null>(null)
 const body = ref<HTMLElement | null>(null)
+const lead = ref<HTMLElement | null>(null)
 const name = ref<HTMLElement | null>(null)
 const tabs = ref<HTMLElement | null>(null)
 const content = ref<HTMLElement | null>(null)
@@ -89,10 +93,6 @@ useResizeObserver(tabs, (entries) => {
 watch(tabs, (element) => (tabsHeight.value = element?.getBoundingClientRect().height ?? 0), {
   flush: 'post',
 })
-const scrollPadding = computed(() => ({
-  'scrollPaddingBlockStart': `${tabsHeight.value}px`,
-  '--size-stuck-top': `${tabsHeight.value}px`,
-}))
 
 /** Where the tabs stick: from here down they stand at the scroller's top. */
 function stuckFrom() {
@@ -107,12 +107,23 @@ function stuckFrom() {
  * Tuck that head under the bar. Once the reader has scrolled the head, preserve their
  * position, including when a short section has let the tabs come part of the way back.
  */
-function scrollToContent() {
+async function scrollToContent() {
   const scroller = body.value
   if (!scroller || !content.value) return
   const start = stuckFrom()
   const crowded = scroller.scrollTop === 0 && content.value.offsetTop > scroller.clientHeight / 2
-  scroller.scrollTo({ top: crowded ? start : Math.min(scroller.scrollTop, start) })
+  if (!crowded) {
+    scroller.scrollTo({ top: Math.min(scroller.scrollTop, start) })
+    return
+  }
+  // Read the old position before the swap, but the new extent only after
+  // v-show has hidden the previous section. Both can still be laid out in
+  // a post-flush watcher, so it sees room that goes away before the paint.
+  await nextTick()
+  if (scroller !== body.value) return
+  const end = scroller.scrollHeight - scroller.clientHeight
+  const top = lead.value && end > 0 && end < start ? wholeLineOffset(lead.value, end) : start
+  scroller.scrollTo({ top })
 }
 
 /**
@@ -239,12 +250,14 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
       class="drawer-frame-body"
       tabindex="-1"
       :class="{ 'is-holding': holding }"
-      :style="scrollPadding"
+      :style="{ '--size-stuck-top': `${tabsHeight}px` }"
       data-overlay-scroller
     >
       <div
         v-if="!headless"
+        ref="lead"
         class="drawer-frame-lead"
+        data-drawer-head
       >
         <h2
           ref="name"
@@ -266,6 +279,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
         v-if="$slots.tabs"
         ref="tabs"
         class="drawer-frame-tabs"
+        data-drawer-tabs
         @focusin="holdPlace"
       >
         <slot name="tabs" />
@@ -414,13 +428,14 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
    and the first `scrollIntoView` scrolled the drawer and left a blank band
    under the body. */
 .drawer-frame-body {
-  --size-stuck-top: 0;
-
   position: relative;
   min-height: 0;
   overflow-y: auto;
   outline: none;
   scrollbar-gutter: stable;
+
+  /* Clear the tabs with the whole ring, not only the button's own box. */
+  scroll-padding-block: calc(var(--size-stuck-top) + var(--size-ring-room)) var(--size-ring-room);
 
   &.is-holding {
     opacity: 0;

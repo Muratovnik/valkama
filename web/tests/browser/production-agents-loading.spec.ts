@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { usageAnswer } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
@@ -15,6 +15,39 @@ import { record } from './analyticsPage.ts'
 import { openCard } from './openSessionPage.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
+
+// On a short section the head cannot scroll all the way out. Read the actual ink:
+// a trimmed label can draw its letters past the edge of its own layout box.
+async function headAtEdge(page: Page) {
+  const body = page.locator('[data-overlay-scroller]:has([data-drawer-head])')
+  return body.evaluate((node) => {
+    const head = node.querySelector('[data-drawer-head]')
+    if (!head) throw new Error('Missing card head')
+    const y = node.getBoundingClientRect().top + node.clientTop
+    const text = document.createTreeWalker(head, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    const cut: string[] = []
+    let lines = 0
+    for (let word = text.nextNode(); word; word = text.nextNode()) {
+      const label = word.textContent?.trim()
+      if (!label) continue
+      range.selectNodeContents(word)
+      for (const rect of range.getClientRects()) {
+        if (!rect.width || !rect.height) continue
+        lines++
+        if (rect.top < y && rect.bottom > y) cut.push(label)
+      }
+    }
+    const tabs = node.querySelector('[data-drawer-tabs]')
+    if (!tabs) throw new Error('Missing card tabs')
+    return {
+      lines,
+      cut,
+      room: node.getBoundingClientRect().bottom - tabs.getBoundingClientRect().bottom,
+      height: node.clientHeight,
+    }
+  })
+}
 
 /** Scroll anchoring can keep a single name still by moving everything above it. Measure both. */
 function layout(section: Locator) {
@@ -132,6 +165,10 @@ for (const locale of ['en', 'ru'] as const) {
           expect(await narrowUsageRows(section)).toEqual([])
           await expect.poll(() => animations(progress)).toBeGreaterThan(0)
           waiting = await layout(section)
+          const head = await headAtEdge(page)
+          expect(head.lines).toBeGreaterThan(0)
+          expect(head.room).toBeGreaterThanOrEqual(head.height / 2)
+          expect(head.cut).toEqual([])
           await page.emulateMedia({ reducedMotion: 'reduce' })
           await expect.poll(() => animations(progress)).toBe(0)
           expect(await layout(section)).toEqual(waiting)
@@ -143,6 +180,9 @@ for (const locale of ['en', 'ru'] as const) {
         await expect(usage).not.toHaveAttribute('aria-busy', 'true')
         expect(await narrowUsageRows(section)).toEqual([])
         const answered = await layout(section)
+        const head = await headAtEdge(page)
+        expect(head.lines).toBeGreaterThan(0)
+        expect(head.cut).toEqual([])
         await record(info, `agents shift ${locale} ${width} ${name}`, { waiting, answered })
         expect(answered).toEqual(waiting)
       })

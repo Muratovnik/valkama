@@ -9,14 +9,39 @@ const LOOK_AT = 40
 const ACROSS_NOISE = 1 / 128
 
 /** The text a box shows or cuts, less the shared copy kept for assistive technology. */
-function shownText(box: HTMLElement): Text[] {
+function shownText(box: HTMLElement, limit = LOOK_AT): Text[] {
   const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
   const found: Text[] = []
-  for (let node = walker.nextNode(); node && found.length < LOOK_AT; node = walker.nextNode()) {
+  for (let node = walker.nextNode(); node && found.length < limit; node = walker.nextNode()) {
     const hidden = node.parentElement?.closest('.visually-hidden')
     if (node.textContent?.trim() && !(hidden && box.contains(hidden))) found.push(node as Text)
   }
   return found
+}
+
+/**
+ * Where to stop when only part of a head can scroll away. Keep a cut line, or a
+ * reading and its label, together. A line can run past a trimmed layout box, so
+ * measure the text too. Going up the head once also catches neighbouring cells
+ * whose taller letters cross the new edge.
+ */
+export function wholeLineOffset(head: HTMLElement, end: number) {
+  const top = head.getBoundingClientRect().top
+  const range = document.createRange()
+  const boxes = shownText(head, Infinity).flatMap((node) => {
+    range.selectNodeContents(node)
+    return [...range.getClientRects()]
+  })
+  for (const cell of head.querySelectorAll('.metric-group > .metric')) {
+    boxes.push(cell.getBoundingClientRect())
+  }
+  let edge = end
+  for (const box of boxes.sort((a, b) => b.top - a.top)) {
+    if (box.width && box.top < top + edge && box.bottom > top + edge) {
+      edge = Math.floor(box.top - top)
+    }
+  }
+  return Math.max(0, edge)
 }
 
 /**
