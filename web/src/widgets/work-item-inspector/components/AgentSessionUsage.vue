@@ -120,11 +120,12 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
         :key="line"
         aria-hidden="true"
         class="session-placeholder usage-row"
+        :class="{ 'reading-placeholder': shown }"
       >
         <span
           v-for="cell in cells"
           :key="cell"
-          class="session-cell"
+          class="session-cell reading-cell"
         />
       </span>
       <span class="session-reading">{{ t('workItem.usage.readingSession') }}</span>
@@ -165,6 +166,7 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
 </template>
 
 <style scoped src="@/widgets/work-item-inspector/components/usageRows.css"></style>
+<style scoped src="@/widgets/work-item-inspector/components/agentLoading.css"></style>
 
 <style scoped>
 /* The columns are the group's, so its figures stand over its agents' figures. */
@@ -187,39 +189,15 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
   &[aria-hidden] {
     visibility: hidden;
   }
-
-  @media (prefers-reduced-motion: no-preference) {
-    &:not([aria-hidden]) .session-placeholder {
-      animation: reading-session 1.4s ease-in-out infinite alternate;
-    }
-  }
 }
 
 .session-cell {
-  display: grid;
-  align-items: center;
-  block-size: 1lh;
-
-  &::before {
-    content: '';
-    inline-size: 72%;
-    block-size: 0.5lh;
-    background: var(--color-surface-active);
-    border-radius: var(--radius-control);
-  }
-
   &:first-child::before {
     inline-size: 46%;
   }
 
   &:nth-child(n + 3)::before {
     justify-self: end;
-  }
-}
-
-@keyframes reading-session {
-  from {
-    opacity: 0.4;
   }
 }
 

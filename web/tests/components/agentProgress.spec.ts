@@ -1,38 +1,126 @@
 import { createPinia } from 'pinia'
+import { ref } from 'vue'
+import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
 
-import { i18n } from '@/shared/i18n/index.ts'
+import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
+import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
+
+import { deferred } from '../fixtures/workItem.ts'
+
+const i18n = createI18n({ legacy: false, locale: 'en', messages, pluralRules })
+const visible = ref(true)
 
 vi.mock('@vueuse/core', async (original) => {
   const { ref } = await import('vue')
   return {
     ...(await original<typeof import('@vueuse/core')>()),
     useDocumentVisibility: () => ref('visible'),
-    useElementVisibility: () => ref(true),
+    useElementVisibility: () => visible,
   }
 })
 
 afterEach(() => {
+  visible.value = true
+  vi.useRealTimers()
   localStorage.clear()
   vi.unstubAllGlobals()
+})
+
+function preview(pinia = createPinia()) {
+  return mount(AgentProgress, {
+    props: { session: 'parent', agent: 'one' },
+    global: { plugins: [pinia, i18n] },
+  })
+}
+
+it('waits for visibility and keeps the first wait readable through a failure and retry', async () => {
+  vi.useFakeTimers()
+  visible.value = false
+  const first = deferred<Response>()
+  const refresh = deferred<Response>()
+  const fetch = vi
+    .fn()
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce(Response.json({ state: 'ready', tools: [{ name: 'Inspect' }] }))
+    .mockReturnValueOnce(refresh.promise)
+  vi.stubGlobal('fetch', fetch)
+  const wrapper = preview()
+  try {
+    await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(wrapper.attributes('aria-busy')).toBeUndefined()
+    expect(wrapper.text()).toBe('')
+    visible.value = true
+    await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS - 1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(wrapper.attributes('aria-busy')).toBe('true')
+    expect(wrapper.text()).toBe('')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(wrapper.text()).toContain('Loading')
+    first.reject(new Error('Offline'))
+    await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS - 1)
+    expect(wrapper.text()).toContain('Loading')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(wrapper.text()).toBe('Tool activity unavailable.')
+    expect(wrapper.attributes('aria-busy')).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(wrapper.text()).toContain('Inspect')
+    await vi.advanceTimersByTimeAsync(10_000 + LOADING_DELAY_MS)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(wrapper.text()).toContain('Inspect')
+    expect(wrapper.attributes('aria-busy')).toBeUndefined()
+    refresh.resolve(Response.json({ state: 'ready', tools: [] }))
+    await flushPromises()
+    expect(wrapper.text()).toBe('Tool activity unavailable.')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('clears the previous agent immediately and cancels the next read outside the viewport', async () => {
+  const pending = deferred<Response>()
+  const fetch = vi
+    .fn<(url: string, init?: RequestInit) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ state: 'ready', tools: [{ name: 'Search' }] }))
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(Response.json({ state: 'ready', tools: [{ name: 'Inspect' }] }))
+  vi.stubGlobal('fetch', fetch)
+  const wrapper = preview()
+  try {
+    await flushPromises()
+    expect(wrapper.text()).toContain('Search')
+    await wrapper.setProps({ agent: 'two' })
+    expect(wrapper.text()).toBe('')
+    expect(wrapper.attributes('aria-busy')).toBe('true')
+    visible.value = false
+    await flushPromises()
+    expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    expect(wrapper.attributes('aria-busy')).toBeUndefined()
+    pending.resolve(Response.json({ state: 'ready', tools: [{ name: 'Obsolete' }] }))
+    await flushPromises()
+    expect(wrapper.text()).toBe('')
+    visible.value = true
+    await flushPromises()
+    expect(wrapper.text()).toContain('Inspect')
+  } finally {
+    wrapper.unmount()
+  }
 })
 
 it('does not request a tool preview when disabled and discards late answers after a change', async () => {
   localStorage.setItem('valkama-settings', JSON.stringify({ agentProgress: false }))
   const pinia = createPinia()
   const settings = useSettingsStore(pinia)
-  let release = (_answer: Response) => {}
-  const pending = new Promise<Response>((resolve) => {
-    release = resolve
-  })
+  const pending = deferred<Response>()
   const fetch = vi
     .fn<(url: string, init?: RequestInit) => Promise<Response>>()
-    .mockReturnValueOnce(pending)
+    .mockReturnValueOnce(pending.promise)
     .mockResolvedValueOnce(
       Response.json({
         state: 'ready',
@@ -40,16 +128,16 @@ it('does not request a tool preview when disabled and discards late answers afte
       }),
     )
   vi.stubGlobal('fetch', fetch)
-  const wrapper = mount(AgentProgress, {
-    props: { session: 'parent', agent: 'one' },
-    global: { plugins: [pinia, i18n] },
-  })
+  const wrapper = preview(pinia)
   try {
     await flushPromises()
     expect(fetch).not.toHaveBeenCalled()
+    expect(wrapper.find('.agent-progress').exists()).toBe(false)
     settings.settings.agentProgress = true
     await flushPromises()
     expect(fetch).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('.agent-progress').attributes('aria-busy')).toBe('true')
+    expect(wrapper.text()).toBe('')
     await wrapper.setProps({ agent: 'two' })
     await flushPromises()
     expect(
@@ -62,11 +150,13 @@ it('does not request a tool preview when disabled and discards late answers afte
     ])
     expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
     expect(wrapper.text()).toContain('Search — Check the title')
-    release(Response.json({ state: 'ready', tools: [{ name: 'Obsolete' }] }))
+    expect(wrapper.attributes('aria-busy')).toBeUndefined()
+    pending.resolve(Response.json({ state: 'ready', tools: [{ name: 'Obsolete' }] }))
     await flushPromises()
     expect(wrapper.text()).toContain('Search — Check the title')
     settings.settings.agentProgress = false
     await flushPromises()
+    expect(wrapper.find('.agent-progress').exists()).toBe(false)
     expect(wrapper.text()).toBe('')
     await wrapper.setProps({ agent: 'three' })
     await flushPromises()

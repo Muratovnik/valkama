@@ -12,6 +12,8 @@ import {
   usageWithExcluded,
 } from './agentsUsagePage.ts'
 import { record } from './analyticsPage.ts'
+import { openCard } from './openSessionPage.ts'
+import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 
 /** Scroll anchoring can keep a single name still by moving everything above it. Measure both. */
@@ -41,7 +43,62 @@ function animations(progress: Locator) {
   )
 }
 
+function previewLayout(agent: Locator) {
+  return agent.evaluate(async (row) => {
+    await document.fonts.ready
+    const box = (selector: string) => {
+      const element = row.querySelector(selector)
+      if (!element) throw new Error(`Missing ${selector}`)
+      return element.getBoundingClientRect()
+    }
+    return {
+      name: box('.agent-name').top,
+      preview: box('.agent-progress').height,
+      time: box('.agent-times').top,
+    }
+  })
+}
+
 for (const locale of ['en', 'ru'] as const) {
+  for (const width of [320, 390, 682, 1280]) {
+    test(`at ${width}px the first tool keeps the agent name and time in place (${locale})`, async ({
+      page,
+    }) => {
+      await openCard(page, { locale, width })
+      await page.setViewportSize({ width, height: 390 })
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await transcriptFixture(page, true)
+      const held = deferred<void>()
+      await page.route(
+        (url) => url.pathname === '/api/session-transcript' && url.searchParams.has('progress'),
+        async (route) => {
+          await held.promise
+          await route.fallback()
+        },
+      )
+      const section = await openAgents(page)
+      const agent = section.getByRole('listitem').filter({ hasText: 'Agent number 1' })
+      const progress = agent.locator('.agent-progress')
+      let waiting
+      try {
+        await progress.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+        await expect(progress).toBeInViewport()
+        await expect(progress).toHaveAttribute('aria-busy', 'true')
+        await expect(progress).toHaveText(locale === 'ru' ? 'Загрузка' : 'Loading')
+        await expect.poll(() => animations(progress)).toBeGreaterThan(0)
+        waiting = await previewLayout(agent)
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await expect.poll(() => animations(progress)).toBe(0)
+        expect(await previewLayout(agent)).toEqual(waiting)
+      } finally {
+        held.resolve()
+      }
+      await expect(progress).toContainText('Inspect — Check the menu labels')
+      await expect(progress).not.toHaveAttribute('aria-busy', 'true')
+      expect(await previewLayout(agent)).toEqual(waiting)
+    })
+  }
+
   for (const width of [320, 390, 559, 560, 620, 760, 1024, 1280]) {
     for (const [name, left] of [
       ['with background', LEFT_OUT],

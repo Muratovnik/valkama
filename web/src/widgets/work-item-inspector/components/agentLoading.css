@@ -1,0 +1,25 @@
+.reading-cell {
+  display: grid;
+  align-items: center;
+  block-size: 1lh;
+
+  &::before {
+    content: '';
+    inline-size: 72%;
+    block-size: 0.5lh;
+    background: var(--color-surface-active);
+    border-radius: var(--radius-control);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reading-placeholder {
+    animation: reading-agent 1.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes reading-agent {
+  from {
+    opacity: 0.4;
+  }
+}
