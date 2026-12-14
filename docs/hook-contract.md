@@ -54,10 +54,10 @@ store, and an internal error:
 | `watch` | `UserPromptSubmit` and `Stop`, with `asyncRewake` in Claude Code | nothing: [the watcher](#the-watcher) | yes | launched internally by `stop` when opted in |
 
 `post-tool-use`, `user-prompt-submit` and `stop` may also answer with a notice.
-For Codex, `user-prompt-submit` does. `post-tool-use` would too, but Host Runtime
-does not register it: Codex runs a hook's command through the session's shell, so
-a handler there starts a shell on every tool call, and no Codex release documents
-`agent_id` on a subagent's `PostToolUse` yet. Codex `stop` is never answered, and
+For Codex, `user-prompt-submit` and `post-tool-use` can do so. The managed
+installation registers `PostToolUse` with the `Bash` matcher. A matching shell
+call can deliver news without recording a lifecycle event. Other tool calls
+leave the news for a later hook. Codex `stop` is never answered, and
 a Codex input with `agent_id` is a subagent's hook and gets no notice
 (see [when it is told](#when-it-is-told)). That is described in
 [Telling the agent what a person did](#telling-the-agent-what-a-person-did).
@@ -888,7 +888,7 @@ The orchestrator hears it, not a subagent: a subagent's hooks carry no tree.
 
 | Hook | Notice |
 | --- | --- |
-| `PostToolUse`, every tool | while the agent works: after any tool call, the orchestrator's and a subagent's alike |
+| `PostToolUse` | Claude Code after every tool call, including a subagent's. Codex after a matching shell call without `agent_id` |
 | `UserPromptSubmit` | when a prompt arrives, including Claude Code's notice that a background subagent finished |
 | `Stop` | once, when the turn would end: only while `stop_hook_active` is false, so a notice continues a turn at most once; never for Codex |
 | `watch` | while the orchestrator is idle: see [the watcher](#the-watcher) |
@@ -960,7 +960,7 @@ user-prompt-submit` answer too. Three things differ from Claude Code:
 Another agent session's news, a mention included, is told at `PostToolUse` and
 `UserPromptSubmit`. A `Stop` notice continues the turn and the watcher wakes the
 session, so either carries it only when some of it asks for the session, as below.
-Otherwise it waits for the recipient's next tool call or prompt, and it is not lost
+Otherwise it waits for the recipient's next matching tool call or prompt, and it is not lost
 meanwhile (see [where each agent's place is kept](#where-each-agents-place-is-kept)).
 
 ### When another session's news wakes
