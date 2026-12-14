@@ -336,6 +336,7 @@ class MemoryLinkTests(unittest.TestCase):
             "127.0.0.1:8642", frozenset({"http://127.0.0.1:8642"}), "token", "test"
         )
         query = urlencode({"work_item_id": self.item["work_item_id"], "id": identifier})
+        handler.command = "GET"
         handler.path = f"/api/memory/record?{query}"
         handler.headers = Message()
         handler.headers["Host"] = "127.0.0.1:8642"
@@ -441,11 +442,22 @@ class MemoryLinkTests(unittest.TestCase):
     def test_record_rejects_an_attachment_in_a_foreign_store(self) -> None:
         fetch = self.local_service()
         self.attach("mem_one", "Label")
+        query = {"work_item_id": [self.item["work_item_id"]], "id": ["mem_one"]}
         self.conn.execute("UPDATE platform_store_metadata SET is_primary=0")
-        self.assertEqual(404, self.open_record("mem_one")[0])
+        # A connection already open still hides an attachment that ceased to be primary.
+        missing = 404, {"error": {"code": "memory_missing"}}
+        self.assertEqual(missing, memory_api.read_record(self.conn, query))
+        # A new request must fail before reading any attachment from this store.
+        unavailable = 503, {"error": {"code": "memory_unavailable"}}
+        status, body, headers = self.open_record("mem_one")
+        self.assertEqual(unavailable, (status, body))
+        self.assertEqual("no-store", headers["Cache-Control"])
+        self.assertEqual("same-origin", headers["Cross-Origin-Resource-Policy"])
         self.conn.execute("DELETE FROM platform_store_metadata")
-        status, body, _ = self.open_record("mem_one")
-        self.assertEqual((503, {"error": {"code": "memory_unavailable"}}), (status, body))
+        self.assertEqual(unavailable, memory_api.read_record(self.conn, query))
+        status, body, headers = self.open_record("mem_one")
+        self.assertEqual(unavailable, (status, body))
+        self.assertEqual("no-store", headers["Cache-Control"])
         fetch.assert_not_called()
 
     def test_record_failures_never_serve_a_wrong_answer_or_expose_diagnostics(self) -> None:

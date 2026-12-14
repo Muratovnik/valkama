@@ -1158,7 +1158,9 @@ class Handler(BaseHTTPRequestHandler):
         # the same security seam while real HTTP requests validate only once.
         return bool(getattr(self, "_host_validated", False)) or self._require_host()
 
-    def _open_store(self, *, read: bool = False) -> sqlite3.Connection | None:
+    def _open_store(
+        self, *, read: bool = False, on_failure: Callable[[Exception], None] | None = None
+    ) -> sqlite3.Connection | None:
         """The store, or None once its failure has been answered.
 
         Every route that reads the store opens it here, so a store that cannot
@@ -1175,6 +1177,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             return connect_for_read() if read else connect()
         except Exception as error:  # rendered as the stable envelope below
+            if on_failure is not None:
+                on_failure(error)
+                return None
             status, body = ui_state.error_response(error)
             if self.command in {"POST", "PUT"} and status == 500:
                 self._send_generic_failure(500)
@@ -1472,7 +1477,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send_private_read(session_transcript.read, parameters)
             return
         if url.path == memory_api.RECORD_PATH:
-            self._send_private_read(memory_api.read_record, parameters)
+            self._send_private_read(
+                memory_api.read_record, parameters, unavailable=memory_api.record_unavailable
+            )
             return
         if url.path in (_DOCUMENT_RESOLVE, _DOCUMENT_READ, _DOCUMENT_SEARCH):
             self._answer_document(url.path, parameters)
@@ -1646,6 +1653,8 @@ class Handler(BaseHTTPRequestHandler):
         self,
         read: Callable[[sqlite3.Connection, Mapping[str, list[str]]], tuple[int, dict]],
         parameters: Mapping[str, list[str]],
+        *,
+        unavailable: Callable[[], tuple[int, dict]] | None = None,
     ) -> None:
         """Only same-origin browser requests may read this uncached private content."""
 
@@ -1660,7 +1669,12 @@ class Handler(BaseHTTPRequestHandler):
         except http_security.RequestRefusedError as error:
             self._send_json(error.status, {"error": {"code": error.code}}, headers=headers)
             return
-        conn = self._open_store(read=True)
+
+        def failed_to_open(error: Exception) -> None:
+            status, body = unavailable() if unavailable else ui_state.error_response(error)
+            self._send_json(status, body, headers=headers)
+
+        conn = self._open_store(read=True, on_failure=failed_to_open)
         if conn is None:
             return
         try:
