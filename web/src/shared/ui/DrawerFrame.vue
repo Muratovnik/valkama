@@ -428,14 +428,16 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
    and the first `scrollIntoView` scrolled the drawer and left a blank band
    under the body. */
 .drawer-frame-body {
+  /* Only the control with a visible ring needs room for it. Reserving that room
+     on the scroller also moved plain sections and rows pressed at the edge. */
+  --size-focus-margin: var(--size-ring-room);
+
   position: relative;
   min-height: 0;
   overflow-y: auto;
   outline: none;
   scrollbar-gutter: stable;
-
-  /* Clear the tabs with the whole ring, not only the button's own box. */
-  scroll-padding-block: calc(var(--size-stuck-top) + var(--size-ring-room)) var(--size-ring-room);
+  scroll-padding-block-start: var(--size-stuck-top);
 
   &.is-holding {
     opacity: 0;

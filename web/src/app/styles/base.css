@@ -178,6 +178,7 @@ input:is([type='checkbox'], [type='radio']) {
 :focus-visible {
   outline: var(--size-focus-ring) solid var(--color-focus-ring);
   outline-offset: 2px;
+  scroll-margin-block: var(--size-focus-margin, 0);
 }
 
 /* Words the app moves focus to and keeps it on, because taking it to the whole they stand in
