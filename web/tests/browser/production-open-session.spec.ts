@@ -133,7 +133,9 @@ for (const [always, editor, scheme] of [
       const row = page
         .getByRole('listitem')
         .filter({ has: page.getByRole('checkbox', { name: label, exact: true }) })
-      await row.locator(`button[aria-description*="${id}"]`).click()
+      const open = row.getByRole('button', { name: /^(?:(?:Open session|Session) )?claude,/u })
+      await expect(open).toHaveAttribute('aria-description', new RegExp(id, 'u'))
+      await open.click()
       const panel = page.getByRole('dialog', {
         name: /^(Open session|The session is running|Session status unknown)$/u,
       })
