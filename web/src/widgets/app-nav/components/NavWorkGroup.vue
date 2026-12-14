@@ -254,15 +254,6 @@ const countWords = computed(() =>
   }
 }
 
-/* The count rides the icon's top corner, as an entry's does on a narrow rail. */
-:is(.nav-work-rail-icon, .nav-work-rail-count) {
-  grid-area: 1/1;
-}
-
-.nav-work-rail-count {
-  place-self: start end;
-}
-
 @container nav (width < 150px) {
   .nav-work-list {
     display: none;
@@ -270,6 +261,15 @@ const countWords = computed(() =>
 
   .nav-work-rail {
     display: grid;
+  }
+
+  /* Only the narrow rail puts the count on the icon's top corner. */
+  :is(.nav-work-rail-icon, .nav-work-rail-count) {
+    grid-area: 1/1;
+  }
+
+  .nav-work-rail-count {
+    place-self: start end;
   }
 }
 
