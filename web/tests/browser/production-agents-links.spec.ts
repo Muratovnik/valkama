@@ -59,9 +59,45 @@ async function read(page: Page, opener: Locator, session: string, agent: string 
   await expect(opener).toBeFocused()
 }
 
+/** Use the painted text, not the box of the last fact: it may have a trailing margin. */
+async function wrapBoundary(page: Page, row: Locator, width: number) {
+  await page.setViewportSize({ width, height: 900 })
+  await expect(row).toBeVisible()
+  const { height, fit } = await row.evaluate(async (line) => {
+    await document.fonts.ready
+    const box = line.getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(line)
+    const text = range.getBoundingClientRect()
+    return { height: box.height, fit: Math.ceil(innerWidth - box.width + text.width) }
+  })
+  expect(fit).toBeGreaterThan(320)
+  expect(fit).toBeLessThan(width)
+  const heightAt = async (target: number) => {
+    await page.setViewportSize({ width: target, height: 900 })
+    return row.evaluate((line) => line.getBoundingClientRect().height)
+  }
+  expect(await heightAt(fit + 1)).toBe(height)
+  expect(await heightAt(fit - 2)).toBeGreaterThan(height)
+}
+
 for (const locale of ['ru', 'en'] as const) {
   const ru = locale === 'ru'
   const label = ru ? 'Учтено' : 'Time counted'
+
+  test(`only separators between facts count towards wrapping in ${locale}`, async ({ page }) => {
+    await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
+    const { item, sessions } = agentsUsageExample()
+    await serve(page, item, sessions)
+    await page.goto(CARD)
+    const section = await openAgents(page)
+    const named = section.locator('.agent').filter({ hasText: 'Build the export' })
+    await expect(named).toHaveCount(1)
+    await wrapBoundary(page, named.locator('.agent-spent'), 559)
+    await wrapBoundary(page, named.locator('.agent-source'), 559)
+    await wrapBoundary(page, named.locator('.agent-times'), 720)
+  })
+
   for (const width of [320, 390, 720, 1280]) {
     test(`one item and two session logs stay with their own rows in ${locale} at ${width}px`, async ({
       page,

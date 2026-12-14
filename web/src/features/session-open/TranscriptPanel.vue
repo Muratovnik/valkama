@@ -9,6 +9,7 @@ import TranscriptInlineFrame from '@/features/session-open/TranscriptInlineFrame
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
@@ -20,7 +21,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 const props = withDefaults(
   defineProps<{
-    target: TranscriptTarget
+    target: TranscriptSelection
     active?: boolean
     inline?: boolean
     pane?: OverlayPaneNames | null
@@ -38,7 +39,8 @@ const activePage = (index: number) => index === trail.value.length - 1
 const selected = computed(() => trail.value.at(-1) ?? props.target)
 const context = computed(() => {
   const { client, session_id, agent_id } = selected.value
-  return [client, props.inline ? session_id : sessionStart(session_id), agent_id]
+  const label = session_id === props.target.session_id ? props.target.sessionLabel : undefined
+  return [client, props.inline ? session_id : (label ?? sessionStart(session_id)), agent_id]
     .filter(Boolean)
     .join(' · ')
 })

@@ -26,6 +26,7 @@ import {
 
 import { timelineDays, timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
 import type { SessionUsage, UsageLine } from '@/shared/api/planningUsageApi.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 
 const props = defineProps<{
@@ -37,8 +38,16 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const { background, figures } = useUsageWords()
+const { shown, held } = useLoadingPresence(() => props.waiting && !props.session)
+// A label with time, tokens and cost. Background has only its label and time.
+const placeholders = { session: 4, background: 2, loose: 4 }
+// Omit the wait attributes once they no longer describe the row.
+const busyMark = computed(() => held.value || undefined)
+const hideProgress = computed(() => !shown.value || undefined)
+// The numbers, timeline and write count replace the first wait in the same frame.
+const visibleSession = computed(() => (held.value ? null : props.session))
 const timeline = computed(() => {
-  const session = props.session
+  const session = visibleSession.value
   return session
     ? timelinePageAddress(
         { scope: 'session', references: [session.session_id] },
@@ -51,7 +60,7 @@ const figuresOf = (line: UsageLine, estimated: boolean) =>
   figures({ ...line, seconds: line.elapsed_seconds }, estimated)
 
 const rows = computed(() => {
-  const session = props.session
+  const session = visibleSession.value
   if (!session) return []
   const estimated = isEstimated(session)
   const total = { ...session, seconds: session.elapsed_seconds }
@@ -90,9 +99,7 @@ const problem = computed(() =>
   t(rows.value.length ? 'workItem.usage.staleSession' : 'workItem.usage.failedSession'),
 )
 // Placeholders reserve the same columns as readings. A failed read alone has none.
-const hasRows = computed(() => props.waiting || rows.value.length > 0)
-// There is no live read for a finished row.
-const busyMark = computed(() => props.waiting || undefined)
+const hasRows = computed(() => held.value || rows.value.length > 0)
 </script>
 
 <template>
@@ -100,23 +107,30 @@ const busyMark = computed(() => props.waiting || undefined)
   <div
     v-if="hasRows || failed"
     class="session-usage usage-rows"
-    :class="{ 'is-waiting': waiting && !rows.length }"
+    :class="{ 'is-waiting': held }"
     :aria-busy="busyMark"
   >
     <div
-      v-if="waiting && !rows.length"
+      v-if="held"
       class="session-progress usage-rows"
+      :aria-hidden="hideProgress"
     >
-      <span>{{ t('workItem.usage.readingSession') }}</span>
       <span
-        v-for="line in 3"
+        v-for="(cells, line) in placeholders"
         :key="line"
         aria-hidden="true"
-        class="session-placeholder"
-      />
+        class="session-placeholder usage-row"
+      >
+        <span
+          v-for="cell in cells"
+          :key="cell"
+          class="session-cell"
+        />
+      </span>
+      <span class="session-reading">{{ t('workItem.usage.readingSession') }}</span>
     </div>
     <span
-      v-if="failed"
+      v-else-if="failed"
       class="session-problem"
     >
       {{ problem }}
@@ -128,10 +142,10 @@ const busyMark = computed(() => props.waiting || undefined)
     >
       <span class="session-usage-label">{{ row.label }}</span>
       <UsageFacts
-        class="session-usage-facts"
         :facts="row.facts"
         columns
         headings
+        paired
       />
     </p>
     <ScreenLink
@@ -142,11 +156,11 @@ const busyMark = computed(() => props.waiting || undefined)
     >
   </div>
   <McpUsageNote
-    v-if="session?.mcp?.writes"
+    v-if="visibleSession?.mcp?.writes"
     scope="session"
-    :counts="session.mcp"
-    :measured="saysAnything({ ...session, seconds: session.agent_seconds })"
-    :value="session.session_id"
+    :counts="visibleSession.mcp"
+    :measured="saysAnything({ ...visibleSession, seconds: visibleSession.agent_seconds })"
+    :value="visibleSession.session_id"
   />
 </template>
 
@@ -162,30 +176,44 @@ const busyMark = computed(() => props.waiting || undefined)
 }
 
 .session-progress,
+.session-reading,
 .session-problem {
   grid-column: 1 / -1;
 }
 
 .session-progress {
-  grid-template-rows: repeat(4, 1lh);
-  align-items: center;
-}
+  grid-template-columns: subgrid;
 
-.session-placeholder {
-  height: 0.5lh;
-  background: var(--color-surface-active);
-  border-radius: var(--radius-control);
-
-  &:nth-child(3) {
-    width: 72%;
-  }
-
-  &:last-child {
-    width: 38%;
+  &[aria-hidden] {
+    visibility: hidden;
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    animation: reading-session 1.4s ease-in-out infinite alternate;
+    &:not([aria-hidden]) .session-placeholder {
+      animation: reading-session 1.4s ease-in-out infinite alternate;
+    }
+  }
+}
+
+.session-cell {
+  display: grid;
+  align-items: center;
+  block-size: 1lh;
+
+  &::before {
+    content: '';
+    inline-size: 72%;
+    block-size: 0.5lh;
+    background: var(--color-surface-active);
+    border-radius: var(--radius-control);
+  }
+
+  &:first-child::before {
+    inline-size: 46%;
+  }
+
+  &:nth-child(n + 3)::before {
+    justify-self: end;
   }
 }
 
@@ -205,9 +233,13 @@ const busyMark = computed(() => props.waiting || undefined)
 }
 
 @container drawer (width < 560px) {
-  .session-usage-label,
-  .session-usage-facts {
-    grid-column: 1 / -1;
+  /* The label sits above its time. Tokens and cost share the opposite edge. */
+  .session-usage-row,
+  .session-placeholder {
+    grid-template-rows: auto auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    column-gap: var(--space-3);
   }
 }
 </style>
