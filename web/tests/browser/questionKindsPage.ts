@@ -170,6 +170,7 @@ export const everyKind = () => [
  * The list open over the board at a width, with the clock under the test's hand. `prepare` adds
  * routes of the test's own, over the backend's, before the page first asks; `press` is how the
  * rail's «Needs my answer» is pressed once the card has been left, a click by default.
+ * A timing check needs the browser's own animation frames.
  */
 export async function openKinds(
   page: Page,
@@ -177,14 +178,16 @@ export async function openKinds(
   width: number,
   {
     prepare,
+    nativeClock = false,
     press = (rail) => rail.click(),
   }: {
+    nativeClock?: boolean
     prepare?: () => Promise<unknown>
     press?: (rail: Locator) => Promise<unknown>
   } = {},
 ) {
   await page.setViewportSize({ width, height: 900 })
-  await page.clock.install()
+  if (!nativeClock) await page.clock.install()
   const opened = await openQuestion(page, entries, async () => {
     await page.route('**/api/modules/planning/search?**', (route) => {
       const query = new URL(route.request().url()).searchParams.get('q') ?? ''

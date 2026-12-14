@@ -46,82 +46,96 @@ const blocks = (count: number): InputRequestEntry[] =>
     }),
   )
 
-/**
- * Notes, with the page's own clock taken before the test's replaces it, when the press on the
- * rail's «Needs my answer» lands, when the first block of the list is in the document, and the
- * frame after that, which is when it is on screen and `firstScreen` settles.
- */
-function timeFirstScreen(page: Page) {
-  return page.addInitScript(() => {
-    const now = performance.now.bind(performance)
-    const frame = requestAnimationFrame.bind(window)
-    const marks: Record<string, number> = {}
-    const screen: { shown?: () => void } = {}
-    const firstScreen = new Promise<void>((resolve) => (screen.shown = resolve))
-    Object.assign(window, { firstScreenMarks: marks, firstScreen })
-    document.addEventListener(
-      'click',
-      (event) => {
-        const pressed = (event.target as Element | null)?.closest('button')
-        if (/^(?:Needs my answer|Ждут моего ответа)/u.test(pressed?.textContent?.trim() ?? ''))
-          marks.press = now()
-      },
-      { capture: true },
-    )
-    new MutationObserver(() => {
-      if (marks.press === undefined || marks.inDocument !== undefined) return
-      if (!document.querySelector('[role="dialog"] [data-request-waiting]')) return
-      marks.inDocument = now()
-      frame(() => {
-        marks.onScreen = now()
-        screen.shown?.()
-      })
-    }).observe(document, { childList: true, subtree: true })
-  })
+interface Reading {
+  thread: number
+  wall: number
+}
+
+function reading(metrics: { name: string; value: number }[]): Reading {
+  const ms = (name: string) =>
+    (metrics.find((metric) => metric.name === name)?.value ?? Number.NaN) * 1000
+  return { wall: ms('Timestamp'), thread: ms('ThreadTime') }
 }
 
 /**
- * Presses `rail` at its middle and answers with the processor time the page's main thread spent
- * from the press until the first screen is on (`firstScreen`), in milliseconds, as DevTools reads
- * it (`Performance.getMetrics`, `ThreadTime`): what the page's own work costs, which the time the
- * thread waits for the processor is not part of.
- *
- * Nothing of the test's own runs on that thread in between. The rail is found by its name before
- * the first reading, and the page has gone quiet after the card it left. The press, and the wait
- * for the screen, go to DevTools as Playwright's own would, but they are no calls of the test's,
- * so a recorded trace takes no snapshot of the page for them: one cost the thread about 100ms.
+ * The button's click and the first frame with a block in view are the boundaries.
+ * Chromium samples both clocks synchronously at console.timeStamp. Two getMetrics
+ * round trips outside the click and the frame also charged work before and after them.
  */
 async function pressForFirstScreen(page: Page, rail: Locator) {
   const box = await rail.boundingBox()
   if (!box) throw new Error('The rail has no «Needs my answer» on screen')
   const devtools = await page.context().newCDPSession(page)
-  await devtools.send('Performance.enable')
-  const threadTime = async () => {
-    const { metrics } = await devtools.send('Performance.getMetrics')
-    const seconds = metrics.find(({ name }) => name === 'ThreadTime')?.value
-    if (seconds === undefined) throw new Error('DevTools reported no ThreadTime')
-    return seconds * 1000
+  const samples: (Reading & { title: string })[] = []
+  devtools.on('Performance.metrics', ({ title, metrics }) => {
+    if (title.startsWith('questions-')) samples.push({ title, ...reading(metrics) })
+  })
+  try {
+    // Wait for the thread clock to be ready, including its calibration on Windows.
+    await devtools.send('Performance.enable', { timeDomain: 'threadTicks' })
+    await rail.evaluate((button) => {
+      button.addEventListener(
+        'click',
+        () => {
+          console.timeStamp('questions-press')
+          const observer = new MutationObserver(() => {
+            const block = document.querySelector('[role="dialog"] [data-request-waiting]')
+            if (!block) return
+            observer.disconnect()
+            console.timeStamp('questions-document')
+            requestAnimationFrame(() => {
+              const bounds = block.getBoundingClientRect()
+              const visible =
+                block.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+                bounds.width > 0 &&
+                bounds.height > 0 &&
+                bounds.top < innerHeight &&
+                bounds.bottom > 0 &&
+                bounds.left < innerWidth &&
+                bounds.right > 0
+              console.timeStamp(visible ? 'questions-frame' : 'questions-hidden')
+            })
+          })
+          observer.observe(document, { childList: true, subtree: true })
+        },
+        { capture: true, once: true },
+      )
+    })
+
+    // Start with the card at rest. The first poll can run immediately.
+    const now = async () => {
+      const { metrics } = await devtools.send('Performance.getMetrics')
+      return reading(metrics)
+    }
+    let before = await now()
+    await expect
+      .poll(
+        async () => {
+          const next = await now()
+          if (next.wall - before.wall < 100) return false
+          const quiet = next.thread - before.thread < 5
+          before = next
+          return quiet
+        },
+        { intervals: [100] },
+      )
+      .toBe(true)
+
+    // A Playwright click takes a trace snapshot during the measurement.
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await devtools.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
+    for (const type of ['mousePressed', 'mouseReleased'] as const)
+      await devtools.send('Input.dispatchMouseEvent', {
+        type,
+        ...at,
+        button: 'left',
+        clickCount: 1,
+      })
+    await expect.poll(() => samples.length).toBeGreaterThanOrEqual(3)
+    return samples
+  } finally {
+    await devtools.detach()
   }
-  let before = await threadTime()
-  // Quiet: under 5ms of the thread's time in a tenth of a second.
-  await expect
-    .poll(
-      async () => {
-        const last = before
-        before = await threadTime()
-        return before - last
-      },
-      { intervals: [100] },
-    )
-    .toBeLessThan(5)
-  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  await devtools.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
-  for (const type of ['mousePressed', 'mouseReleased'] as const)
-    await devtools.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 })
-  await devtools.send('Runtime.evaluate', { expression: 'window.firstScreen', awaitPromise: true })
-  const spent = (await threadTime()) - before
-  await devtools.detach()
-  return Math.round(spent)
 }
 
 async function openBlocks(
@@ -134,32 +148,55 @@ async function openBlocks(
   }: { locale: string; width: number; press?: (rail: Locator) => Promise<unknown> },
 ) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-  const opened = await openKinds(page, entries, width, { press })
+  const opened = await openKinds(page, entries, width, { press, nativeClock: Boolean(press) })
   const waiting = opened.dialog.locator('[data-request-waiting]')
   await expect(waiting).toHaveCount(entries.length)
   return { ...opened, waiting }
+}
+
+function firstScreen([start, inserted, frame]: Reading[]) {
+  if (!start || !inserted || !frame) throw new Error('Incomplete first-screen readings')
+  expect(start.thread).toBeGreaterThan(0)
+  expect(inserted.wall).toBeGreaterThan(start.wall)
+  expect(inserted.thread).toBeGreaterThan(start.thread)
+  expect(frame.wall).toBeGreaterThanOrEqual(inserted.wall)
+  expect(frame.thread).toBeGreaterThanOrEqual(inserted.thread)
+  return {
+    cost: Math.round(frame.thread - start.thread),
+    inDocument: Math.round(inserted.wall - start.wall),
+    wall: Math.round(frame.wall - start.wall),
+  }
 }
 
 test(
   'at 1280px the first screen of a hundred blocks comes before the wait would show',
   { tag: '@timed' },
   async ({ page }, testInfo) => {
-    await timeFirstScreen(page)
-    let cost = Number.NaN
+    let samples: Awaited<ReturnType<typeof pressForFirstScreen>> = []
     await openBlocks(page, blocks(100), {
       width: 1280,
       locale: 'en',
       press: async (rail) => {
-        cost = await pressForFirstScreen(page, rail)
+        samples = await pressForFirstScreen(page, rail)
       },
     })
-    const marks = await page.evaluate(
-      () => (window as unknown as { firstScreenMarks: Record<string, number> }).firstScreenMarks,
+    await testInfo.attach('first-screen', {
+      body: JSON.stringify(samples),
+      contentType: 'application/json',
+    })
+    expect(samples.map((sample) => sample.title)).toEqual([
+      'questions-press',
+      'questions-document',
+      'questions-frame',
+    ])
+    const { cost, wall, inDocument } = firstScreen(samples)
+    console.log(
+      `first screen of 100 blocks at 1280px: thread ${cost} ms, document ${inDocument} ms, frame ${wall} ms`,
     )
-    const ms = (at = 0) => Math.round(at - (marks.press ?? 0))
-    const body = `main thread's processor time, press to the frame after the first block: ${cost} ms; on the wall, press to the first block in the document: ${ms(marks.inDocument)} ms, to the frame after it: ${ms(marks.onScreen)} ms`
-    await testInfo.attach('first-screen', { body, contentType: 'text/plain' })
-    console.log(`first screen of 100 blocks at 1280px: ${body}`)
+    expect(
+      cost,
+      'The same main thread cannot spend longer than the measured interval',
+    ).toBeLessThanOrEqual(wall)
     expect(cost).toBeLessThan(500)
   },
 )
