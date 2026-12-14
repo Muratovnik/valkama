@@ -599,6 +599,12 @@ defineExpose({ focusField, scopeTarget })
     order: 3;
   }
 
+  /* The first chip would push the menu down under the next tap. The line
+     returns one step before the left arrow can take focus to a chip. */
+  .workspace-head:has(.workspace-filter[data-facet-values]) .workspace-chips {
+    display: none;
+  }
+
   .workspace-left-out,
   .workspace-note {
     flex: 1 1 100%;
