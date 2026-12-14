@@ -201,28 +201,27 @@ test('one change of the view asks a read a dimension, and none for a measure or 
   // overview's outline of the week before, and the rail's dimension and context composition reads.
   // A read two parts ask is asked once: the rail's tiles of tasks and accounts are the page's own
   // reads, and the overview's cards of models, roles and projects are the rail's tiles of them.
-  expect(opened.toSorted()).toEqual(
-    [
-      'work_item',
-      'work_item',
-      'seat',
-      '',
-      'account',
-      'project',
-      'executor',
-      'role',
-      'launch_class',
-      'model',
-      'effort',
-      'environment',
-      'context_source',
-    ].toSorted(),
-  )
+  const dimensions = [
+    'work_item',
+    'seat',
+    'account',
+    'project',
+    'executor',
+    'role',
+    'launch_class',
+    'model',
+    'effort',
+    'environment',
+    'context_source',
+  ]
+  expect(opened.toSorted()).toEqual([...dimensions, 'work_item', ''].toSorted())
   // Another section: the week before by model, and nothing for the rail; the week by model is the
   // rail's tile of models, and the accounts are the ones the view has.
   expect(section).toEqual(['model'])
-  // Another period refreshes the same rail reads, its read by account shared with the page.
-  expect(period).toHaveLength(12)
+  // The models tile shares the current part of the panel's comparison. No second model read.
+  expect(period.toSorted()).toEqual(dimensions.toSorted())
+  const comparisons = asked.slice(from).filter((query) => query.get('compare') === 'true')
+  expect(comparisons.map((query) => query.get('group_by'))).toEqual(['model'])
 })
 
 for (const [width, height] of [
