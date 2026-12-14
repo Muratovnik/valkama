@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
 
+import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
+
 import { deferred } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
 import {
@@ -219,12 +221,51 @@ describe('a session long silent', () => {
     'live',
   )
 
-  async function openPanel(executorState = executor(terminal, 'live')) {
-    const wrapper = mountAction({ executor: executorState })
+  async function openPanel(locale: 'en' | 'ru' = 'en') {
+    const wrapper = mountAction({ executor: executor(terminal, 'live') }, locale)
     await flushPromises()
     await wrapper.get('button.open-action').trigger('click')
     await flushPromises()
     return wrapper
+  }
+
+  const live = plan(
+    terminal,
+    lookElsewhere,
+    [{ kind: 'explain', reason: 'live-in-terminal' }, ...windowSteps],
+    'live',
+  )
+
+  for (const [locale, body, title, why, state] of [
+    ['en', live, 'The session is running', 'It runs in a terminal', 'open in a terminal'],
+    ['ru', live, 'Сессия идёт', 'Идёт в терминале', 'открыта в терминале'],
+    [
+      'en',
+      silentInBrowser,
+      'Session status unknown',
+      'The session may still be running in a terminal.',
+      'may still be running in a terminal',
+    ],
+    [
+      'ru',
+      silentInBrowser,
+      'Статус сессии неизвестен',
+      'Возможно, сессия всё ещё идёт в терминале.',
+      'возможно, ещё идёт в терминале',
+    ],
+  ] as const) {
+    it(`reports the terminal state in ${locale} — ${title}`, async () => {
+      answerPlans(body)
+      const wrapper = await openPanel(locale)
+      const button = wrapper.get('button.open-action')
+      const panel = document.querySelector('[role="dialog"]')
+      expect(panel?.querySelector('h2')?.textContent?.trim()).toBe(title)
+      expect(panel?.textContent).toContain(why)
+      expect(button.attributes('aria-description')).toContain(why)
+      expect(tooltipOf(button.element)?.note).toContain(state)
+      if (body === silentInBrowser) expect(button.attributes('aria-label')).toContain(state)
+      wrapper.unmount()
+    })
   }
 
   it('shows no current activity and warns before anything can be pressed', async () => {
@@ -232,7 +273,7 @@ describe('a session long silent', () => {
     const wrapper = await openPanel()
     expect(
       wrapper.findAll('button.open-action .open-action-mark').map((mark) => hintOf(mark)),
-    ).toEqual(['Claude Code', 'Session open · current activity unknown'])
+    ).toEqual(['Claude Code', 'Session status unknown'])
     const panel = document.querySelector('[role="dialog"]')?.textContent ?? ''
     expect(panel).toContain('Last sign of it:')
     // In the units every span of the app takes; the exact span is the browser spec's, on its clock.

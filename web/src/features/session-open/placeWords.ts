@@ -61,6 +61,7 @@ export function actionWords(t: Translate, action: OpenAction): string {
 }
 
 export function refusalWords(t: Translate, refusal: Refusal): string {
+  if (refusal.reason === 'live-in-terminal' && refusal.silent_since) return t('open.silentTerminal')
   if (refusal.reason === 'path-refused' && refusal.code)
     return t(`open.pathRefused.${refusal.code}`)
   if (refusal.reason === 'not-installed' && refusal.host) {
