@@ -110,17 +110,17 @@ function stuckFrom() {
 async function scrollToContent() {
   const scroller = body.value
   if (!scroller || !content.value) return
-  const start = stuckFrom()
-  const crowded = scroller.scrollTop === 0 && content.value.offsetTop > scroller.clientHeight / 2
-  if (!crowded) {
-    scroller.scrollTo({ top: Math.min(scroller.scrollTop, start) })
+  if (scroller.scrollTop > 0) {
+    scroller.scrollTo({ top: Math.min(scroller.scrollTop, stuckFrom()) })
     return
   }
-  // Read the old position before the swap, but the new extent only after
-  // v-show has hidden the previous section. Both can still be laid out in
-  // a post-flush watcher, so it sees room that goes away before the paint.
+  // A short section shrinks the scroller to its contents. Judge both how much
+  // of the reading area the head takes and how far it can move in the new
+  // section, once v-show has taken the old one out of the layout.
   await nextTick()
-  if (scroller !== body.value) return
+  if (scroller !== body.value || !content.value) return
+  if (content.value.offsetTop <= scroller.clientHeight / 2) return
+  const start = stuckFrom()
   const end = scroller.scrollHeight - scroller.clientHeight
   const top = lead.value && end > 0 && end < start ? wholeLineOffset(lead.value, end) : start
   scroller.scrollTo({ top })
