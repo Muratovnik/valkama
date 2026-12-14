@@ -82,6 +82,19 @@ class ResumedWorkTests(Case):
         self.read()
         self.check_work(True, at=1910)
 
+    def test_the_same_continued_turn_can_still_be_waiting_across_an_opening(self) -> None:
+        self.rollout.started(21, RESUME)
+        self.rollout.call(22, "q", "request_user_input")
+        self.read()
+        self.check_work(False, asked=22)
+        self.hook("session-start", 23, "resume")
+        self.check_work(False)
+        self.rollout.usage_record(24, input_tokens=8, cached=0, output=2)
+        self.read()
+        self.check_work(False, asked=22)
+        self.hook("user-prompt-submit", 25)
+        self.check_work(True)
+
     def test_a_prompt_stops_waiting_as_soon_as_the_answer_arrives(self) -> None:
         self.hook("user-prompt-submit", 25)
         self.rollout.started(26)

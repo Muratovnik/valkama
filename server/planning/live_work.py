@@ -510,9 +510,12 @@ def _lifecycle(conn: sqlite3.Connection, awake: list[str]) -> dict[str, _Lifecyc
                 # Compare milliseconds before rounding. A second opening or a
                 # new prompt may have arrived in the same second as the call.
                 continued, question = json.loads(row["progress"])
-                if continued and continued >= row["turn_at"]:
+                if read.turn_kind == "session_start" and continued and continued >= row["turn_at"]:
                     read.continued_at = continued[:_SECOND]
-                if question and question >= row["turn_at"]:
+                # A confirmed continuation keeps the same turn, including a
+                # question already open when the window was reopened. A new
+                # prompt starts another turn and cannot inherit the question.
+                if question and (read.continued_at or question >= row["turn_at"]):
                     read.question_since = question[:_SECOND]
             read.started = str(row["started"] or "")[:_SECOND]
             read.prompted = bool(row["prompted"])
