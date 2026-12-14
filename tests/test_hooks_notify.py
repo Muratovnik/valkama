@@ -1656,6 +1656,26 @@ class AgreementTests(unittest.TestCase):
             notify.settings({"VALKAMA_DB": path, "VALKAMA_PROTECTED_STORE": path}),
         )
 
+    def test_one_lookup_resolves_the_store_once_and_rechecks_both_guards_next_time(self) -> None:
+        with tempfile.TemporaryDirectory() as home:
+            candidate, real, profile = (Path(home) / name for name in ("test", "real", "profile"))
+            env = {
+                "VALKAMA_DB": str(candidate),
+                "VALKAMA_PROTECTED_STORE": str(real),
+                "VALKAMA_TEST_PROFILE_STORE": str(profile),
+                "VALKAMA_NOTIFY": "on",
+            }
+            for path in (real, profile):
+                path.touch()
+            candidate.touch()
+            with mock.patch.object(os.path, "realpath", wraps=os.path.realpath) as resolve:
+                self.assertEqual((str(candidate), True), notify.settings(env))
+            self.assertEqual(1, resolve.call_args_list.count(mock.call(str(candidate))))
+            for protected in (profile, real):
+                candidate.unlink()
+                candidate.hardlink_to(protected)
+                self.assertEqual((None, False), notify.settings(env))
+
     def test_the_light_reader_reads_what_json_reads(self) -> None:
         samples = [
             '{"session_id": "s", "n": [1, 2.5, -3e2, null, true, false], "t": "\\u00e9\\n"}',

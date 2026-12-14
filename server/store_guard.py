@@ -16,16 +16,21 @@ def is_protected(path: str, environ: Mapping[str, str] | None = None) -> bool:
 
     source = os.environ if environ is None else environ
     guards = (source.get(PROTECTED_PATH_ENV), source.get("VALKAMA_TEST_PROFILE_STORE"))
-    return any(_same(path, protected) for protected in guards if protected)
-
-
-def _same(path: str, protected: str) -> bool:
-    if os.path.realpath(path).lower() == os.path.realpath(protected).lower():
-        return True
-    try:
-        return os.path.samefile(path, protected)
-    except FileNotFoundError:
+    if not any(guards):
         return False
+    # Resolve each name once per decision. Keep file identity checks for hard links.
+    name = os.path.realpath(path).lower()
+    for protected in dict.fromkeys(guards):
+        if not protected:
+            continue
+        if name == os.path.realpath(protected).lower():
+            return True
+        try:
+            if os.path.samefile(path, protected):
+                return True
+        except FileNotFoundError:
+            continue
+    return False
 
 
 def check(path: str) -> None:
