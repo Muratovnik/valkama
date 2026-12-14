@@ -79,7 +79,7 @@ export const liveWorkMessages = {
       },
       noticeAt: '{state} · client notification at {time}',
       during: '{state} for {span}',
-      turnCompletedAgo: 'turn completed {span} ago',
+      turnCompletedAgo: 'turn completed {span}\u{A0}ago',
       means: {
         working: '{state}',
         asks: '{state} — a request interrupted the turn',
@@ -181,7 +181,7 @@ export const liveWorkMessages = {
       },
       noticeAt: '{state} · сигнал клиента {time}',
       during: '{state} уже {span}',
-      turnCompletedAgo: 'ход завершён {span} назад',
+      turnCompletedAgo: 'ход завершён {span}\u{A0}назад',
       means: {
         working: '{state}',
         asks: '{state} — запрос прервал ход',

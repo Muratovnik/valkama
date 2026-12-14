@@ -106,10 +106,10 @@ describe('a quota window’s state by the panel’s clock', () => {
     await wait(16 * MINUTE + 5 * SECOND)
     expect(says(page, 'quota_week')).toMatchObject({
       lead: 'Account Work',
-      count: 'reading 18\u{A0}min ago',
+      count: 'reading 18\u{A0}min\u{A0}ago',
     })
     expect(tile(page, 'quota_week').get('.window-track').attributes('aria-label')).toMatch(
-      /^Week: 41% used, steady use since the window started would be at \d+% now, reading 18\s+min ago\. /u,
+      /^Week: 41% used, steady use since the window started would be at \d+% now, reading 18\s+min\u{A0}ago\. /u,
     )
   })
 
@@ -152,7 +152,7 @@ describe('a quota window’s state by the panel’s clock', () => {
     expect(says(page, 'quota_five_hour')).toEqual({
       lead: 'Account Work',
       aside: '62% used',
-      count: 'reading 11\u{A0}min ago',
+      count: 'reading 11\u{A0}min\u{A0}ago',
     })
   })
 })

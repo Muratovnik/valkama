@@ -124,7 +124,7 @@ describe('waiting in a state', () => {
       await wrapper.setProps({ sort: { key: 'waiting', descending: true } })
       await open(wrapper, '7 min ago')
       expect(count()).toBe('1 of 1')
-      expect(current()).toEqual([{ row: row.reference, text: '7\u{A0}min ago' }])
+      expect(current()).toEqual([{ row: row.reference, text: '7\u{A0}min\u{A0}ago' }])
       await wrapper.setProps({ sort: { key: 'updated', descending: true } })
       expect(current()).toEqual([])
     } finally {

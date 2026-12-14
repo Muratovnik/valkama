@@ -162,17 +162,17 @@ describe('a window whose latest reading is past the freshness threshold', () => 
     const old = aged(18 * MINUTE)
     const en = wordsIn('en')
     const ru = wordsIn('ru')
-    expect(plain(en.stateWords(old, NOW, 900))).toBe('reading 18 min ago')
-    expect(plain(ru.stateWords(old, NOW, 900))).toBe('показание 18 мин назад')
+    expect(en.stateWords(old, NOW, 900)).toBe('reading 18\u{A0}min\u{A0}ago')
+    expect(ru.stateWords(old, NOW, 900)).toBe('показание 18\u{A0}мин\u{A0}назад')
     expect(plain(en.barLabel(old, NOW, TODAY, 900))).toMatch(
       /^Week: 41% used, reading 18 min ago\. /u,
     )
     // The step line's «now» says the same reading as its age, with its moment and source.
-    expect(plain(en.nowTarget(old, NOW, TODAY, 900).notes[0] ?? '')).toBe(
-      'Last reading 18 min ago, at 09:42, from the mod',
+    expect(en.nowTarget(old, NOW, TODAY, 900).notes[0]).toBe(
+      'Last reading 18\u{A0}min\u{A0}ago, at 09:42, from the mod',
     )
-    expect(plain(ru.nowTarget(old, NOW, TODAY, 900).notes[0] ?? '')).toBe(
-      'Последнее показание 18 мин назад, в 09:42, источник: мод',
+    expect(ru.nowTarget(old, NOW, TODAY, 900).notes[0]).toBe(
+      'Последнее показание 18\u{A0}мин\u{A0}назад, в 09:42, источник: мод',
     )
     for (const text of [en.stateWords(old, NOW, 900), ru.stateWords(old, NOW, 900)]) {
       expect(text).not.toMatch(/no data|нет данных/u)

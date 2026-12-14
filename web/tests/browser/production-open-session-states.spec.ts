@@ -225,12 +225,12 @@ for (const [locale, heading, silent] of [
   [
     'en',
     'Session status unknown',
-    ', 2\u{A0}d\u{A0}23\u{A0}h ago. The session may have ended unexpectedly',
+    ', 2\u{A0}d\u{A0}23\u{A0}h\u{A0}ago. The session may have ended unexpectedly',
   ],
   [
     'ru',
     'Статус сессии неизвестен',
-    ', 2\u{A0}дн.\u{A0}23\u{A0}ч назад. Сессия могла завершиться без уведомления',
+    ', 2\u{A0}дн.\u{A0}23\u{A0}ч\u{A0}назад. Сессия могла завершиться без уведомления',
   ],
 ] as const)
   test(`a silent session says how long ago in the units the agents use, in ${locale}`, async ({
@@ -264,22 +264,23 @@ const linesOf = (root: Locator, words: string) =>
 // At 07:30 on the 16th the agents last showed activity 2 days 23 hours ago, and the
 // silent session fell quiet 5 days 22 hours ago: two units each, on a phone's line.
 for (const [locale, agentSpan, silentSpan] of [
-  ['en', '2\u{A0}d\u{A0}23\u{A0}h', '5\u{A0}d\u{A0}22\u{A0}h'],
-  ['ru', '2\u{A0}дн.\u{A0}23\u{A0}ч', '5\u{A0}дн.\u{A0}22\u{A0}ч'],
+  ['en', '2\u{A0}d\u{A0}23\u{A0}h\u{A0}ago', '5\u{A0}d\u{A0}22\u{A0}h\u{A0}ago'],
+  ['ru', '2\u{A0}дн.\u{A0}23\u{A0}ч\u{A0}назад', '5\u{A0}дн.\u{A0}22\u{A0}ч\u{A0}назад'],
 ] as const)
-  test(`a span of two units stays on one line at 390px, in ${locale}`, async ({ page }) => {
-    await openCard(page, { clock: '2026-08-16T07:30:00Z', locale, width: 390 })
-    await showAgents(page)
-    const agent = page.locator('.drawer .agents .agent').first()
-    await expect(agent).toContainText(agentSpan)
-    expect(await linesOf(agent, agentSpan)).toBe(1)
+  for (const width of [320, 390])
+    test(`a two-unit age stays on one line at ${width}px, in ${locale}`, async ({ page }) => {
+      await openCard(page, { clock: '2026-08-16T07:30:00Z', locale, width })
+      await showAgents(page)
+      const agent = page.locator('.drawer .agents .agent').first()
+      await expect(agent).toContainText(agentSpan)
+      expect(await linesOf(agent, agentSpan)).toBe(1)
 
-    await page.locator('.drawer .inspector-tabs').getByRole('tab').first().click()
-    await page.locator(`.step-holder button.open-action[aria-description*="${CRASHED}"]`).click()
-    const panel = page.locator('.open-panel')
-    await expect(panel).toContainText(silentSpan)
-    expect(await linesOf(panel, silentSpan)).toBe(1)
-  })
+      await page.locator('.drawer .inspector-tabs').getByRole('tab').first().click()
+      await page.locator(`.step-holder button.open-action[aria-description*="${CRASHED}"]`).click()
+      const panel = page.locator('.open-panel')
+      await expect(panel).toContainText(silentSpan)
+      expect(await linesOf(panel, silentSpan)).toBe(1)
+    })
 
 for (const [locale, look, first, second] of [
   ['en', 'See it in VS Code:', 'Open the project window in VS Code', 'Open the session in VS Code'],
