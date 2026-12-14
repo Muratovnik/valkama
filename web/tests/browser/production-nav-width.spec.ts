@@ -223,7 +223,9 @@ for (const [locale, resize, work, stale] of [
               )
             }),
           )
-          expect(aligned, `centre the counts at ${width}px`).toEqual(new Array(badges).fill(true))
+          expect(aligned, `centre the counts at ${width}px`).toEqual(
+            Array.from({ length: badges }, () => true),
+          )
         }
       }
       await checkWidths(4, 2)
