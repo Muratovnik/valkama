@@ -13,10 +13,10 @@ import { richUsage } from './fixtures/usage.ts'
 import { workItemFixture } from './fixtures/workItem.ts'
 
 const SESSION = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
+const actor = (session: string) => `claude (session ${session})`
 
 test('one card distinguishes holders, subscribers and agents even on different tabs', () => {
   const ids = 'bcdef'.split('').map((end) => `${SESSION.slice(0, -1)}${end}`)
-  const actor = (session: string) => `claude (session ${session})`
   const record = workItemFixture('Review', 1)
   const item: WorkItem = {
     ...record,
@@ -57,7 +57,7 @@ test('one card distinguishes holders, subscribers and agents even on different t
   }
   const spent = [{ ...richUsage().agents[0], session_id: ids[4] }]
   const label = cardSessionLabels(item, spent)
-  expect(ids.map(label)).toEqual(ids.map((id) => `019a2b3c…${id.slice(-4)}`))
+  expect(ids.map((id) => label(id))).toEqual(ids.map((id) => `019a2b3c…${id.slice(-4)}`))
   expect(agentRowGroups(item.agents ?? [], [], label)[0]?.shortSession).toBe('019a2b3c…4a5e')
   expect(label('unrelated-session')).toBe('unrelated-ses')
   expect(

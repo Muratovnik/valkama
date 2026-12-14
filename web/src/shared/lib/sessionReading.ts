@@ -14,9 +14,9 @@ type Open = (target: TranscriptTarget) => void
 const AUTHOR: InjectionKey<{ open: Open; label: () => string }> = Symbol('open-session-author')
 type Turn = (session: string) => SessionTurn | undefined
 const OPEN: InjectionKey<{
-  open: (target: TranscriptSelection) => void
   target: Readonly<Ref<TranscriptSelection | null>>
   turn?: Turn
+  open: (target: TranscriptSelection) => void
 }> = Symbol('open-transcript')
 const LOCAL: InjectionKey<() => boolean> = Symbol('transcript-local-scope')
 

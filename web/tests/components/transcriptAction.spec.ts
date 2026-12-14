@@ -13,23 +13,30 @@ import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 const SESSION = '019a3c2e-0001-7c11-9e0f-2f4b6d8a1c3e'
 const openLabel = () => 'Open session'
 
-it('keeps the distinguishing session label when a child shortcut has no visible id', async () => {
-  const sibling = `${SESSION.slice(0, -1)}f`
-  const labels = sessionLabels([SESSION, sibling])
+const localCard = () => true
+function shortcut(locale: 'ru' | 'en', session: string, agent?: string) {
+  const shortId = ref(agent ? '' : session.slice(0, 13))
+  const labels = sessionLabels([SESSION, session])
   const wrapper = mount(
     defineComponent({
       setup() {
         const target = provideTranscriptOpening(vi.fn(), openLabel)
-        provideTranscriptScope(() => true, labels)
+        provideTranscriptScope(localCard, labels)
         return () =>
           h('div', [
-            h(TranscriptAction, { session: sibling, client: 'claude', agent: 'reader' }),
+            h(TranscriptAction, { session, client: 'claude', agent, shortId: shortId.value }),
             h('output', JSON.stringify(target.value)),
           ])
       },
     }),
-    { global: { plugins: [createAppI18n('en')] } },
+    { global: { plugins: [createAppI18n(locale)] } },
   )
+  return { wrapper, shortId }
+}
+
+it('keeps the distinguishing session label when a child shortcut has no visible id', async () => {
+  const sibling = `${SESSION.slice(0, -1)}f`
+  const { wrapper } = shortcut('en', sibling, 'reader')
   try {
     await wrapper.get('button').trigger('click')
     expect(JSON.parse(wrapper.get('output').text())).toEqual({
@@ -49,20 +56,7 @@ it.each([
 ] as const)(
   'adds the action and hidden id to a transcript shortcut in %s',
   async (locale, action) => {
-    const shortId = ref('019a3c2e-0001')
-    const wrapper = mount(
-      defineComponent({
-        setup() {
-          const target = provideTranscriptOpening(vi.fn(), openLabel)
-          return () =>
-            h('div', [
-              h(TranscriptAction, { session: SESSION, client: 'claude', shortId: shortId.value }),
-              h('output', target.value?.session_id ?? ''),
-            ])
-        },
-      }),
-      { global: { plugins: [createAppI18n(locale)] } },
-    )
+    const { shortId, wrapper } = shortcut(locale, SESSION)
     try {
       const link = () => wrapper.get('button')
       expect(link().text()).toBe('019a3c2e-0001')
@@ -74,7 +68,10 @@ it.each([
         words: '019a3c2e-0001',
       })
       await link().trigger('click')
-      expect(wrapper.get('output').text()).toBe(SESSION)
+      expect(JSON.parse(wrapper.get('output').text())).toEqual({
+        client: 'claude',
+        session_id: SESSION,
+      })
 
       shortId.value = SESSION
       await nextTick()

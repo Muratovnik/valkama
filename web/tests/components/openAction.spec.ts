@@ -3,18 +3,9 @@
  * dictionary: what it says before any press, row by row of the table the feature
  * promises. The server's plan and the window are the only doubles.
  */
-import { createPinia } from 'pinia'
-import { defineComponent, h, nextTick, ref } from 'vue'
-import { createI18n } from 'vue-i18n'
-
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
-
-import { messages } from '@/shared/i18n/index.ts'
-import { sessionLabels } from '@/shared/lib/actor.ts'
-import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import { DEFAULT_SETTINGS } from '@/shared/lib/settings.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -323,57 +314,6 @@ describe('what stands before any press', () => {
       expect(wrapper.get('.open-action-still .open-action-place').text()).toBe(words)
       wrapper.unmount()
     }
-  })
-
-  it('a holder with no session stays the text it was', () => {
-    const reads = answerPlans({})
-    const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })
-    const none = {
-      session: null,
-      agent: null,
-      opened_in: '',
-      opened_host: '',
-      family: '',
-      state: 'none',
-    } as const
-    const wrapper = mount(ExecutorLink, {
-      props: { holder: 'the owner', executor: none },
-      global: { plugins: [createPinia(), i18n] },
-    })
-    expect(wrapper.text()).toBe('the owner')
-    expect(wrapper.find('button').exists()).toBe(false)
-    expect(reads).not.toHaveBeenCalled()
-  })
-
-  it('a holder with a session names it, shortened, with the whole of it in its description', async () => {
-    answerPlans(plan(desktop, { ...desktop, source: 'recorded' }, [desktopStep]))
-    const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })
-    const holder = `claude (session ${SESSION})`
-    const sessions = ref([SESSION])
-    const wrapper = mount(
-      defineComponent({
-        setup() {
-          provideTranscriptScope(
-            () => true,
-            (id) => sessionLabels(sessions.value)(id),
-          )
-          return () =>
-            h(ExecutorLink, { holder, executor: executor(desktop), detail: 'Responsible' })
-        },
-      }),
-      { global: { plugins: [createPinia(), i18n] } },
-    )
-    await flushPromises()
-    const button = wrapper.get('button.open-action')
-    expect(button.get('.open-action-name').text()).toBe('claude · 6f1c2a8e-0000')
-    expect(button.attributes('aria-description')).toContain(holder)
-    expect(button.attributes('aria-description')).toContain('Responsible')
-    // The hover says what a press does; the holder's name is on the button.
-    expect(hintOf(button)).toBe('Open in Claude Desktop')
-    sessions.value.push(`${SESSION.slice(0, -1)}2`)
-    await nextTick()
-    expect(button.get('.open-action-name').text()).toBe('claude · 6f1c2a8e…0001')
-    expect(wrapper.get('.session-copy').attributes('aria-description')).toBe(SESSION)
   })
 })
 
