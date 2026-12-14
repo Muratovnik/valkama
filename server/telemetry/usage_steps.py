@@ -171,7 +171,8 @@ _ASKING_TOOLS = frozenset({"AskUserQuestion", "ExitPlanMode", "request_user_inpu
 _AGENT_TOOLS = AGENT_TOOLS | {"wait_agent"}
 _ENDS_TURN = frozenset({"end_turn", "stop_sequence", "max_tokens", "refusal"})
 #: A Codex turn started by a person, typed now or queued before.
-_PERSON_TRIGGERS = frozenset({None, "composer", "queue", "resume_interrupted_task"})
+_CONTINUE = "resume_interrupted_task"
+_PERSON_TRIGGERS = frozenset({None, "composer", "queue", _CONTINUE})
 #: A Codex reviewer thread's turn, which a turn of its parent started.
 _REVIEW_TRIGGER = "guardian_review"
 _TOOL_USE_ID = re.compile(r"<tool-use-id>([^<]{1,128})</tool-use-id>")
@@ -982,6 +983,8 @@ def _codex_part(usage: Mapping[str, object], memo: Mapping[str, object], at: flo
 
 def _codex_event(at: float, payload: Mapping[str, object], memo: dict) -> Step | None:
     kind = payload.get("type")
+    if kind in ("task_started", "task_complete", "turn_aborted"):
+        memo.pop("continued_at", None)
     if kind == "task_started":
         # A client that attributes turns names the agent that started one, whatever its
         # trigger says: a parent's turn in a child thread is triggered as a person's is.
@@ -994,6 +997,8 @@ def _codex_event(at: float, payload: Mapping[str, object], memo: dict) -> Step |
         by_agent = bool(
             attribution.get("initiating_agent_path") or attribution.get("parent_turn_id")
         )
+        if trigger == _CONTINUE and not by_agent:
+            memo["continued_at"] = at
         return Step(
             at,
             PROMPT if trigger in _PERSON_TRIGGERS else PEER,
@@ -1038,6 +1043,11 @@ def codex_step(
     if stamp is None:
         return None
     step = _codex_record(stamp.timestamp(), kind, payload, memo)
+    # The start of a continued turn can precede its SessionStart hook. Keep
+    # the time of its own work across chunks, never that of merely reopening
+    # the thread or applying settings. A new turn or its end clears the time.
+    if "continued_at" in memo and step and (step.calls or step.parts or step.closed):
+        memo["continued_at"] = step.at
     joins = SourceMemo() if sources is None else sources
     if kind == "session_meta":
         own = codex_meta(payload, joins)

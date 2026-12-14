@@ -1405,7 +1405,7 @@ class CostTests(LiveWorkCase):
         self.assertTrue(any("'session_start'" in text for text in statements), statements)
 
     def test_the_lifecycle_read_walks_indexes_and_scans_no_table(self) -> None:
-        """Each read of `execution_events` goes through its session index or its key."""
+        """Event reads use the session index or key. A continuation uses two exact keys."""
 
         parameters = (json.dumps(["S"]), calls.KIND, calls.CONFIRMED, "compact")
         plan = self.conn.execute("EXPLAIN QUERY PLAN " + live_work._LIFECYCLE, parameters)
@@ -1413,7 +1413,14 @@ class CostTests(LiveWorkCase):
         scans = [read for read in reads if read.startswith("SCAN")]
         self.assertEqual({"SCAN j VIRTUAL TABLE INDEX 1:", "SCAN newest", "SCAN l"}, set(scans))
         for read in reads:
-            if not read.startswith("SCAN"):
+            if read.startswith("SEARCH u "):
+                self.assertRegex(
+                    read,
+                    r"USING INDEX sqlite_autoindex_usage_runs_\d+ \(session_id=\? AND agent_id=\?\)$",
+                )
+            elif read.startswith("SEARCH opened "):
+                self.assertRegex(read, r"USING INDEX sqlite_autoindex_sessions_\d+ \(id=\?\)$")
+            elif not read.startswith("SCAN"):
                 self.assertRegex(
                     read, r"USING (INDEX execution_events_session|INTEGER PRIMARY KEY)"
                 )

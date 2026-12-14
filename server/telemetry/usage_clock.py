@@ -77,6 +77,7 @@ from .usage_ledger import Ledger
 from .usage_states import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, WORK
 from .usage_steps import (
     AGENT,
+    ASKING,
     FAILURE,
     NOTICE,
     NOTIFIED,
@@ -135,6 +136,9 @@ class Clock:
         self.phase: str = state.get("phase", _IDLE)
         self.asking: bool = state.get("asking", False)
         self.open: dict[str, str] = state.get("open", {})
+        #: When the only calls left open became questions to a person. A client
+        #: can make such a call without sending an attention hook.
+        self.question_since: float | None = state.get("question_since")
         self.background: dict[str, dict] = state.get("background", {})
         #: The moment of the latest service record after the ending's minute while the step
         #: after it has yet to decide the pause it falls in (see the module); a step that
@@ -169,6 +173,7 @@ class Clock:
             "phase": self.phase,
             "asking": self.asking,
             "open": self.open,
+            "question_since": self.question_since,
             "background": self.background,
             "served": self.served,
             "left_out": self.left_out,
@@ -190,6 +195,13 @@ class Clock:
         # the effort its model worked with since the last record.
         self.ledger.configure(step.settings)
         self._handlers[step.kind](step)
+        if not self.open:
+            self.question_since = None
+        elif step.calls or step.closed:
+            if set(self.open.values()) != {ASKING}:
+                self.question_since = None
+            elif self.question_since is None:
+                self.question_since = step.at
         # After the record's own handling: one that starts a turn opens its window there.
         self.ledger.see(step)
 
