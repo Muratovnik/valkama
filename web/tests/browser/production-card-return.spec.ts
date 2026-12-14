@@ -139,6 +139,7 @@ const watchPaint = (page: Page) =>
     .evaluateHandle((source) => {
       const tabId = source.closest('[data-workspace-panel]')?.getAttribute('aria-labelledby')
       if (!tabId) throw new Error('Expected the parent card to have a workspace tab')
+      const tab = `#${CSS.escape(tabId)}`
       const frames: {
         guessed: boolean
         shown: boolean
@@ -148,7 +149,7 @@ const watchPaint = (page: Page) =>
       const sample = () => {
         if (!running) return
         requestAnimationFrame(sample)
-        const selected = document.getElementById(tabId)?.getAttribute('aria-selected') === 'true'
+        const selected = document.querySelector(tab)?.getAttribute('aria-selected') === 'true'
         if (!selected && !frames.length) return
         const body = source.querySelector('.drawer-frame-body')
         const tabs = source.querySelector('.drawer-frame-tabs')
