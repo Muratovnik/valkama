@@ -21,7 +21,7 @@ const session = (end: number) => `6f1c2a8e-0000-4000-8000-${String(end).padStart
 
 export const IN_VSCODE = session(1)
 export const IN_DESKTOP = session(2)
-const IN_TERMINAL = session(3)
+export const IN_TERMINAL = session(3)
 const LOST = session(4)
 const NO_WINDOW = session(5)
 const FIRST_OPEN = session(6)
@@ -32,8 +32,7 @@ export const CRASHED = session(8)
 export const UNLINKED_SESSION = '99999999-8888-4777-8666-555555555555'
 
 export const FOLDER_LINK = 'vscode://file/C:/work/example-project'
-export const SESSION_LINK = `vscode://anthropic.claude-code/open?session=${IN_VSCODE}`
-export const DESKTOP_LINK = 'claude://code/continue?session=local_1'
+const desktopSession = (id: string) => (id === IN_DESKTOP ? 'local_1' : `local_${id}`)
 export const RESUME_COMMAND = `claude --resume ${CRASHED}`
 
 const vscode = { opened_in: 'ide', opened_host: 'vscode' }
@@ -43,9 +42,18 @@ const codex = { opened_in: 'app', opened_host: 'codex-app' }
 const nowhere = { opened_in: '', opened_host: '' }
 const noWindow = { opened_in: 'headless', opened_host: '' }
 
-const inWindow = [
-  { kind: 'focus-folder', ide: 'vscode', folder: 'C:\\work\\example-project', link: FOLDER_LINK },
-  { kind: 'open-link', scheme: 'vscode', link: SESSION_LINK },
+const inWindow = (id: string, editor = 'vscode') => [
+  {
+    kind: 'focus-folder',
+    ide: editor,
+    folder: 'C:\\work\\example-project',
+    link: `${editor}://file/C:/work/example-project`,
+  },
+  {
+    kind: 'open-link',
+    scheme: editor,
+    link: `${editor}://anthropic.claude-code/open?session=${id}`,
+  },
 ]
 
 function executorOf(id: string, place: object, state: string, family = 'claude') {
@@ -82,15 +90,25 @@ function plan(
   }
 }
 
-const desktopLink = [{ kind: 'open-link', scheme: 'claude', link: DESKTOP_LINK }]
+const desktopPlan = (id: string) =>
+  plan(id, 'ended', desktop, {
+    opens: desktop,
+    steps: [
+      {
+        kind: 'open-link',
+        scheme: 'claude',
+        link: `claude://code/continue?session=${desktopSession(id)}`,
+      },
+    ],
+  })
 const fallingBack = { ...vscode, source: 'fallback' }
 
 const PLANS: Record<string, object> = {
-  [IN_VSCODE]: plan(IN_VSCODE, 'live', vscode, { opens: vscode, steps: inWindow }),
-  [IN_DESKTOP]: plan(IN_DESKTOP, 'ended', desktop, { opens: desktop, steps: desktopLink }),
+  [IN_VSCODE]: plan(IN_VSCODE, 'live', vscode, { opens: vscode, steps: inWindow(IN_VSCODE) }),
+  [IN_DESKTOP]: desktopPlan(IN_DESKTOP),
   [IN_TERMINAL]: plan(IN_TERMINAL, 'live', terminal, {
     opens: fallingBack,
-    steps: [{ kind: 'explain', reason: 'live-in-terminal' }, ...inWindow],
+    steps: [{ kind: 'explain', reason: 'live-in-terminal' }, ...inWindow(IN_TERMINAL)],
   }),
   [LOST]: plan(LOST, 'gone', nowhere, {
     opens: null,
@@ -120,7 +138,7 @@ const PLANS: Record<string, object> = {
     opens: fallingBack,
     steps: [
       { kind: 'explain', reason: 'live-in-terminal', silent_since: '2026-08-10T09:15:00Z' },
-      ...inWindow,
+      ...inWindow(CRASHED),
       { kind: 'copy', text: RESUME_COMMAND },
     ],
   }),
@@ -133,12 +151,20 @@ export function openPlanFor(query: URLSearchParams): object {
   const id = query.get('session') ?? ''
   const always = query.get('always')
   // A session only an attempt or a link names, which the card's read says nothing of.
-  const answered = PLANS[id] ?? plan(id, 'ended', desktop, { opens: desktop, steps: desktopLink })
-  if (!always) return answered
+  const answered = PLANS[id] ?? desktopPlan(id)
+  if (!always || id === LOST || id === NO_WINDOW || id === FIRST_OPEN) return answered
+  if (always === 'claude-desktop')
+    return {
+      ...answered,
+      opens: { ...desktop, source: 'always', missed: '' },
+      one_action: true,
+      steps: [{ kind: 'copy', text: `claude --desktop --resume ${id}` }],
+    }
   return {
     ...answered,
     opens: { opened_in: 'ide', opened_host: always, source: 'always', missed: '' },
-    steps: inWindow,
+    one_action: false,
+    steps: inWindow(id, always),
   }
 }
 

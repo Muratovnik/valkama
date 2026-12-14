@@ -6,7 +6,7 @@
  */
 import { expect } from '@playwright/test'
 
-import { CRASHED, FOLDER_LINK, RESUME_COMMAND, SESSION_LINK } from './openSessionFixtures.ts'
+import { CRASHED, FOLDER_LINK, RESUME_COMMAND } from './openSessionFixtures.ts'
 import { openCard, openedLinks } from './openSessionPage.ts'
 import { test } from './test.ts'
 
@@ -33,7 +33,9 @@ test('a session long silent warns first, and resumes only on its own press', asy
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await expect(panel).toBeHidden()
-  await expect.poll(() => openedLinks(page)).toEqual([FOLDER_LINK, SESSION_LINK])
+  await expect
+    .poll(() => openedLinks(page))
+    .toEqual([FOLDER_LINK, `vscode://anthropic.claude-code/open?session=${CRASHED}`])
   expect(await page.evaluate(() => navigator.clipboard.readText())).not.toBe(RESUME_COMMAND)
 
   await fromStep.focus()

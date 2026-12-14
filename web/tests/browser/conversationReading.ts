@@ -2,7 +2,21 @@ import { expect } from '@playwright/test'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 
 import { shot } from './boardPage.ts'
+import { alignmentGaps, measure } from './cardHeadPage.ts'
 import { drawnBox } from './edges.ts'
+
+/** A tool's result sign stands beside the first line of its name, even when the name opens. */
+export async function expectCallHeading(page: Page, entry: string, name: string) {
+  const at = {
+    root: `[data-transcript-entry="${entry}"]`,
+    texts: { name: 'strong' },
+    marks: { sign: '[data-dimension="transcript-result"]' },
+  }
+  const measured = await measure(page, at)
+  expect(measured.texts.name?.text).toBe(name)
+  const [offset] = alignmentGaps(measured, [['sign', 'name']])
+  expect(offset.gap, offset.label).toBeLessThanOrEqual(offset.room)
+}
 
 export const conversations = [
   {
