@@ -1,5 +1,7 @@
 /* The copy of opening a session, a file or a folder, and of its settings, in both languages. */
 
+import { openPanelMessages } from '@/shared/i18n/openPanelMessages.ts'
+
 export const openMessages = {
   en: {
     open: {
@@ -52,23 +54,14 @@ export const openMessages = {
         plain: 'Open session {name}',
         running: 'Session {name} is running {where}: what can be done',
         runningAction: '{action} — it is running {where}: what can be done',
+        silent: '{subject} — {state} {where}. Show what can be done',
       },
       tip: {
         at: 'Open {where}',
         plain: 'Open the session',
         running: 'Show what can be done',
       },
-      panel: {
-        running: 'The session is running',
-        look: 'See it {where}:',
-        silent: 'Last sign of it: {when}, {ago}. It may have crashed without saying so.',
-        twoWriters:
-          'If its window is still open, a second process would write to the same transcript, and the two would spoil each other’s work.',
-        offer: {
-          'resume-in-terminal': 'Resume, if the window is closed',
-          'copy': 'Copy the command, if the window is closed',
-        },
-      },
+      ...openPanelMessages.en,
       cannot: {
         'no-session': 'session unknown',
         'invalid-session': 'cannot be opened',
@@ -76,7 +69,7 @@ export const openMessages = {
         'live-headless': 'running without a window',
         'live-in-terminal': 'running in a terminal',
         'live-elsewhere': 'running somewhere else',
-        'gone': 'session gone',
+        'gone': 'not in client',
         'no-folder': 'session folder unknown',
         'not-installed': '{place} is not installed',
         'path-refused': 'cannot be opened',
@@ -99,8 +92,9 @@ export const openMessages = {
         '{place} is not installed, so the sessions that open in it cannot be opened from here. Another place can be chosen in Settings.',
       state: {
         live: 'open',
+        silent: 'may still be running',
         ended: 'ended',
-        gone: 'session gone',
+        gone: 'not in client',
         headless: 'running without a window',
         none: 'no session',
       },
@@ -152,7 +146,7 @@ export const openMessages = {
         'invalid-step': 'That step is no longer in the plan; open it again.',
         'launch-failed': 'The program did not start.',
       },
-      archived: 'A copy is kept in Valkama.',
+      archived: 'Valkama keeps an archive copy. The viewer can only read the original.',
       pathRefused: {
         project_unknown: 'Valkama knows no such project.',
         invalid_path: 'This is not a local path Windows would take as written.',
@@ -250,23 +244,14 @@ export const openMessages = {
         plain: 'Открыть сессию {name}',
         running: 'Сессия {name} идёт {where}: что можно сделать',
         runningAction: '{action} — она идёт {where}: что можно сделать',
+        silent: '{subject} — {state} {where}. Показать, что можно сделать',
       },
       tip: {
         at: 'Открыть {where}',
         plain: 'Открыть сессию',
         running: 'Показать, что можно сделать',
       },
-      panel: {
-        running: 'Сессия идёт',
-        look: 'Посмотреть {where}:',
-        silent: 'Последний сигнал: {when}, {ago}. Возможно, она упала, не успев об этом сказать.',
-        twoWriters:
-          'Если её окно ещё открыто, второй процесс начнёт писать в тот же транскрипт, и они испортят работу друг другу.',
-        offer: {
-          'resume-in-terminal': 'Возобновить, если окно закрыто',
-          'copy': 'Скопировать команду, если окно закрыто',
-        },
-      },
+      ...openPanelMessages.ru,
       cannot: {
         'no-session': 'сессия неизвестна',
         'invalid-session': 'не открыть',
@@ -274,7 +259,7 @@ export const openMessages = {
         'live-headless': 'идёт без окна',
         'live-in-terminal': 'идёт в терминале',
         'live-elsewhere': 'идёт в другом месте',
-        'gone': 'сессии нет',
+        'gone': 'нет в клиенте',
         'no-folder': 'неизвестна папка сессии',
         'not-installed': '{place} не установлен',
         'path-refused': 'не открыть',
@@ -298,8 +283,9 @@ export const openMessages = {
         '{place} не установлен, поэтому сессии, которые открываются в нём, отсюда не открыть. Другое место можно выбрать в настройках.',
       state: {
         live: 'открыта',
+        silent: 'возможно, ещё идёт',
         ended: 'закончилась',
-        gone: 'сессии нет',
+        gone: 'нет в клиенте',
         headless: 'идёт без окна',
         none: 'нет сессии',
       },
@@ -352,7 +338,7 @@ export const openMessages = {
         'invalid-step': 'Этого шага в плане уже нет; откройте заново.',
         'launch-failed': 'Программа не запустилась.',
       },
-      archived: 'Копия хранится в Valkama.',
+      archived: 'Valkama хранит архивную копию. Просмотр доступен только для исходного файла.',
       pathRefused: {
         project_unknown: 'Valkama не знает такого проекта.',
         invalid_path: 'Это не локальный путь, который Windows примет как написано.',

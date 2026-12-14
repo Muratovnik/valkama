@@ -58,12 +58,15 @@ const running = ref(false)
 const note = ref('')
 const list = useTemplateRef<HTMLElement>('list')
 
-const isRunning = computed(() => props.notice?.reason === 'live-in-terminal')
-const title = computed(() => t(isRunning.value ? 'open.panel.running' : 'session.open'))
+const inTerminal = computed(() => props.notice?.reason === 'live-in-terminal')
+const title = computed(() => {
+  if (!inTerminal.value) return t('session.open')
+  return t(props.notice?.silent_since ? 'open.statusUnknown' : 'open.panel.running')
+})
 const explanation = computed(() => (props.notice ? refusalWords(t, props.notice) : ''))
 /** What the actions amount to where the session cannot simply be opened: a look at it. */
 const look = computed(() =>
-  isRunning.value && props.opens?.opened_in
+  inTerminal.value && props.opens?.opened_in
     ? t('open.panel.look', { where: whereWords(t, props.opens) })
     : '',
 )

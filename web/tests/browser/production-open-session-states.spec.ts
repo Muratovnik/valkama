@@ -125,11 +125,11 @@ test('every parent’s head is called by its action and its session’s state', 
       'Open the parent session in VS Code',
       'Open the parent session in Claude Desktop',
       'Open the parent session — it is running in a terminal: what can be done',
-      'session gone',
+      'not in client',
       'No window · open',
       'Open the parent session in Codex',
       'session folder unknown',
-      'Open the parent session — it is running in a terminal: what can be done',
+      'Open the parent session — may still be running in a terminal. Show what can be done',
     ])
 })
 
@@ -139,6 +139,11 @@ test('in Russian a parent’s head is called by its action too, running or set',
   await expect
     .poll(() => agentHeads(page))
     .toContain('Открыть родительскую сессию — она идёт в терминале: что можно сделать')
+  await expect
+    .poll(() => agentHeads(page))
+    .toContain(
+      'Открыть родительскую сессию — возможно, ещё идёт в терминале. Показать, что можно сделать',
+    )
   for (const name of await agentHeads(page)) expect(name).not.toMatch(/Сессия Открыть/u)
 })
 
@@ -172,8 +177,8 @@ test('a press that finds the session gone tells every button of it, and keeps fo
     page.getByRole('status').filter({ hasText: 'The client no longer has this session.' }),
   ).toHaveCount(1)
   // The holder and the agent whose parent is the same session say it at once.
-  await expect(head.locator('.open-action-still')).toContainText('session gone')
-  await expect(firstAgent.locator('.open-action-still')).toContainText('session gone')
+  await expect(head.locator('.open-action-still')).toContainText('not in client')
+  await expect(firstAgent.locator('.open-action-still')).toContainText('not in client')
   await expect(firstAgent.locator('button.open-action')).toHaveCount(0)
   // Another session's row is left as it was.
   await expect(
@@ -216,16 +221,24 @@ for (const locale of ['en', 'ru'] as const)
 
 // The session fell silent at 09:15 on the 10th: 2 days 23 hours before the clock's 08:30
 // on the 13th, which is 2.97 days and no «2 days».
-for (const [locale, silent] of [
-  ['en', ', 2\u{A0}d\u{A0}23\u{A0}h ago. It may have crashed'],
-  ['ru', ', 2\u{A0}дн.\u{A0}23\u{A0}ч назад. Возможно, она упала'],
+for (const [locale, heading, silent] of [
+  [
+    'en',
+    'Session status unknown',
+    ', 2\u{A0}d\u{A0}23\u{A0}h ago. The session may have ended unexpectedly',
+  ],
+  [
+    'ru',
+    'Статус сессии неизвестен',
+    ', 2\u{A0}дн.\u{A0}23\u{A0}ч назад. Сессия могла завершиться без уведомления',
+  ],
 ] as const)
   test(`a silent session says how long ago in the units the agents use, in ${locale}`, async ({
     page,
   }) => {
     await openCard(page, { clock: '2026-08-13T08:30:00Z', locale })
     await page.locator(`.step-holder button.open-action[aria-description*="${CRASHED}"]`).click()
-    await expect(page.locator('.open-panel')).toContainText(silent)
+    await expect(page.getByRole('dialog', { name: heading })).toContainText(silent)
   })
 
 /**
@@ -306,7 +319,7 @@ for (const [locale, said, parent] of [
       parent,
       parent,
       parent,
-      locale === 'en' ? 'session gone' : 'сессии нет',
+      locale === 'en' ? 'not in client' : 'нет в клиенте',
       locale === 'en' ? 'No window · open' : 'Без окна · открыта',
       parent,
       parent,
@@ -359,7 +372,7 @@ test('a holder’s name and what keeps it from opening are told apart', async ({
   await openCard(page)
   const lost = page
     .locator('.drawer .step-holder .open-action-still')
-    .filter({ hasText: 'session gone' })
+    .filter({ hasText: 'not in client' })
   const inks = await lost.evaluate((still) =>
     ['.open-action-name', '.open-action-place'].map(
       (part) => getComputedStyle(still.querySelector(part) ?? still).color,
