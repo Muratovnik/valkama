@@ -275,7 +275,7 @@ describe('a session long silent', () => {
       wrapper.findAll('button.open-action .open-action-mark').map((mark) => hintOf(mark)),
     ).toEqual(['Claude Code', 'Session status unknown'])
     const panel = document.querySelector('[role="dialog"]')?.textContent ?? ''
-    expect(panel).toContain('Last sign of it:')
+    expect(panel).toContain('Last signal')
     // In the units every span of the app takes; the exact span is the browser spec's, on its clock.
     expect(panel).toMatch(/\d+\u{A0}d(?:\u{A0}\d+\u{A0}h)? ago\./u)
     expect(panel).toContain('a second process would write to the same transcript')
