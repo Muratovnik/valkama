@@ -239,7 +239,14 @@ the person has been idle since the turn ended among them. Where no
 transcript can be read, the time the session was last heard from stands in for it, and
 a notice stops the turn until the next prompt or that tool call. See
 [A notification and the tool call after it](hook-contract.md#a-notification-and-the-tool-call-after-it).
-Then:
+
+Codex can continue an interrupted turn without sending a new prompt. After a
+session start with source `resume`, Valkama waits for the usage reader to see
+`resume_interrupted_task` initiated by the person. The start of that turn or a
+tool call or usage record from it must be at least as recent as the opening and
+within the last fifteen minutes. Opening the window or changing settings alone
+leaves the session waiting. A new turn, an abort or completion clears that sign.
+This changes only what is shown as active. It adds no prompt and renews no claim.
 
 - `working`: a session at work is seen working on this item, whether or not it holds it.
   A session whose own turn runs stands on one item: among the items it holds, the one its
@@ -253,7 +260,7 @@ Then:
   session holding several items moves only the one it stands on and those its subagents
   are on.
 - `waiting`: any other live session. Its turn ended, it waits for a person, it fell silent
-  in the middle of a turn, or it was opened or resumed with no prompt yet. It carries
+  in the middle of a turn, or it was opened without a prompt or a confirmed continuation. It carries
   `long`, true once the session has been silent for more than four hours, which a view
   may fold away, and `asks`, true while a notice stands in the session's open turn: it
   stopped in the middle of its work for a permission or an answer, which is not the wait

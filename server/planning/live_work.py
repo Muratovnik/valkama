@@ -28,7 +28,13 @@ A session is at work when a turn of its own runs or it has a live subagent.
 
 A turn of its own runs when the last of its own events that open or end a turn, a
 real start, a `prompt`, a `turn_end` or a `session_end`, is a `prompt`, and the client
-is seen alive in it. A notice (`attention`) reads by its type (`hooks.turns`): one that
+is seen alive in it. Codex can also continue an interrupted turn without a new
+prompt. A start with source `resume` then needs the usage reader to have seen the
+person's continuation or its own work since that start, within `TURN_SILENT`.
+Opening a window alone supplies none of these. Until the reader catches up, the
+session waits. The continuation changes neither the prompt history nor the lease.
+
+A notice (`attention`) reads by its type (`hooks.turns`): one that
 waits for a person, a permission, an elicitation or the Enter after a usage limit, comes
 in the middle of a turn as often as after one and opens or ends nothing; any other
 type, `idle_prompt` and `other` among them, is not read at all.
@@ -265,11 +271,18 @@ _LIFECYCLE = (
     " COALESCE(t.occurred_at, t.received_at) AS turn_at,"
     " (SELECT COALESCE(s.occurred_at, s.received_at) FROM execution_events s"
     "  WHERE s.id = l.last_start) AS started, l.last_prompt IS NOT NULL AS prompted,"
-    " NULL AS written, '' AS agent_id, 0 AS happened, a.reason AS notice_type"
+    " NULL AS written, '' AS agent_id, 0 AS happened, a.reason AS notice_type,"
+    " CASE WHEN t.kind = 'session_start' AND t.source = 'resume' AND t.client = 'codex'"
+    " THEN (SELECT CASE WHEN json_valid(u.state)"
+    "   THEN strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(u.state, '$.codex.continued_at'),"
+    "                 'unixepoch') END"
+    "  FROM usage_runs u JOIN sessions opened ON opened.id = u.session_id"
+    "  WHERE u.session_id = l.session_id AND u.agent_id = '' AND u.client = t.client"
+    "  AND u.status = 'reading' AND u.path = opened.transcript_path) END AS continued_at"
     " FROM last l LEFT JOIN execution_events a ON a.id = l.last_event"
     " LEFT JOIN execution_events t ON t.id = l.turn_event"
     " UNION ALL"
-    " SELECT l.session_id, NULL, NULL, NULL, NULL, NULL, 0, e.work_item_id, '', e.id, NULL"
+    " SELECT l.session_id, NULL, NULL, NULL, NULL, NULL, 0, e.work_item_id, '', e.id, NULL, NULL"
     " FROM last l CROSS JOIN execution_events e"
     " ON e.session_id = l.session_id AND l.last_prompt IS NOT NULL"
     f" AND {turns.happened_after('l.session_id', 'l.last_prompt')}"
@@ -278,7 +291,7 @@ _LIFECYCLE = (
     " UNION ALL"
     " SELECT l.session_id, NULL, NULL, NULL, NULL, NULL, 0, e.work_item_id, e.agent_id,"
     " CASE WHEN e.kind = 'subagent_start'"
-    f" THEN {turns.placed('e.session_id', 'e.id')} ELSE e.id END, NULL"
+    f" THEN {turns.placed('e.session_id', 'e.id')} ELSE e.id END, NULL, NULL"
     " FROM last l CROSS JOIN execution_events e ON e.session_id = l.session_id"
     f" AND {turns.happened_after('l.session_id', 'l.last_start')}"
     " WHERE COALESCE(e.agent_id, '') != '' AND (e.kind = 'subagent_start'"
@@ -333,6 +346,8 @@ class _Lifecycle:
     #: The last of its own events that open or end a turn, and when.
     turn_kind: str = ""
     turn_at: str = ""
+    #: The latest work of an explicitly continued turn, after this opening.
+    continued_at: str = ""
     started: str = ""
     prompted: bool = False
     #: The item its own latest write since its last prompt named.
@@ -484,6 +499,9 @@ def _lifecycle(conn: sqlite3.Connection, awake: list[str]) -> dict[str, _Lifecyc
             read.last_at = str(row["last_at"] or "")[:_SECOND]
             read.turn_kind = str(row["turn_kind"] or "")
             read.turn_at = str(row["turn_at"] or "")[:_SECOND]
+            continued = row["continued_at"]
+            if continued and row["turn_at"] and continued >= row["turn_at"]:
+                read.continued_at = continued[:_SECOND]
             read.started = str(row["started"] or "")[:_SECOND]
             read.prompted = bool(row["prompted"])
     return found
@@ -520,11 +538,14 @@ def _turn(read: _Lifecycle, transcript: str, heard: str, now: datetime) -> str:
     it, so a client that fell does not read as at work for the day a silent session gets.
     """
 
-    if read.turn_kind != "prompt":
-        return ""
     limit = (now - TURN_SILENT).strftime(_MOMENT)
     # The read counts only a notice that waits for the person.
     noticed = read.last_kind == turns.ATTENTION
+    if read.turn_kind != "prompt":
+        if not limit <= read.continued_at <= now.strftime(_MOMENT):
+            return ""
+        if not noticed:
+            return _RUNS
     if not noticed and read.last_at >= limit:
         return _RUNS
     written = agents.session_transcript_moment(transcript)
