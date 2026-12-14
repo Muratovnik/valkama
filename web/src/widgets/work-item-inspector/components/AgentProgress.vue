@@ -20,6 +20,7 @@ const progress = shallowRef<Awaited<ReturnType<typeof agentProgress>> | null>(nu
 const { shown, held } = useLoadingPresence(() => active.value && !progress.value)
 const busy = computed(() => (active.value && held.value) || undefined)
 const showWait = computed(() => active.value && shown.value)
+const waitWord = computed(() => (showWait.value ? t('platform.states.loading') : ''))
 const notice = computed(() =>
   t(progress.value?.state === 'unrecognized' ? 'transcript.unrecognized' : 'transcript.noProgress'),
 )
@@ -62,11 +63,11 @@ watch(
     :aria-busy="busy"
   >
     <template v-if="!progress || held">
-      <span class="agent-wait">{{ showWait ? t('platform.states.loading') : '' }}</span>
+      <span class="agent-wait">{{ waitWord }}</span>
       <span
         class="agent-wait"
-        :class="{ 'reading-cell reading-placeholder': showWait }"
         aria-hidden="true"
+        :class="{ 'reading-cell reading-placeholder': showWait }"
       />
     </template>
     <template v-else-if="progress.state === 'ready' && progress.tools.length">
