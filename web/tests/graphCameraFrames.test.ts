@@ -34,8 +34,20 @@ const engine = new ELK()
 const dimensions = { width: 1200, height: 680 }
 const { model, goals } = broadSpace()
 const source = { nodes: model.work_items, edges: model.links }
-const space = (choices: Record<string, boolean> = {}) =>
+const place = (choices: Record<string, boolean> = {}) =>
   layout(source, engine, false, { kind: 'all', scopeRootId: null, frames: { choices } })
+
+function layoutFixture(build: () => Promise<GraphLayout>) {
+  let placed: Promise<GraphLayout> | undefined
+  return async () => {
+    placed ??= build()
+    return structuredClone(await placed)
+  }
+}
+
+const space = layoutFixture(place)
+const loneLinkFolded = layoutFixture(() => place({ [goals[1].work_item_id]: true }))
+const largestOpen = layoutFixture(() => place({ [goals[0].work_item_id]: false }))
 
 /**
  * The same space packed without the priority that puts open work first: its
@@ -49,7 +61,9 @@ const unordered: GraphLayoutEngine = {
     return engine.layout(graph)
   },
 }
-const finishedFirst = () => layout(source, unordered, false, { kind: 'all', scopeRootId: null })
+const finishedFirst = layoutFixture(() =>
+  layout(source, unordered, false, { kind: 'all', scopeRootId: null }),
+)
 
 test('a field of frames too large to read opens on its first header at the top-left', async () => {
   const placed = await space()
@@ -185,7 +199,7 @@ for (const [what, fold] of [
     // The lone link's goal starts open, the largest one folded.
     const frameId = fold ? goals[1].work_item_id : goals[0].work_item_id
     const before = await space()
-    const after = await space({ [frameId]: fold })
+    const after = fold ? await loneLinkFolded() : await largestOpen()
     assert.equal(after.frames.find((frame) => frame.id === frameId)?.folded, fold)
     const camera = { x: -2400, y: -900, zoom: 0.6 }
     const screen = headerOnScreen(before, frameId, camera)
@@ -221,7 +235,7 @@ function drawnOnScreen(graph: GraphLayout, camera: { x: number; y: number; zoom:
 test('a fold that leaves the camera past the whole view comes up to it, the drawing whole in the field', async () => {
   const frameId = goals[1].work_item_id
   const before = await space()
-  const after = await space({ [frameId]: true })
+  const after = await loneLinkFolded()
   const whole = graphWholeView(after, dimensions)
   assert.ok(whole)
   const camera = { x: 300, y: 200, zoom: whole.zoom / 2 }
@@ -249,7 +263,7 @@ test('a fold that leaves the camera past the whole view comes up to it, the draw
 
 test('a fold past the whole view keeps its header where it stood when the drawing stands whole there', async () => {
   const frameId = goals[1].work_item_id
-  const after = await space({ [frameId]: true })
+  const after = await loneLinkFolded()
   const whole = graphWholeView(after, dimensions)
   assert.ok(whole)
   // The header was pressed where the whole view draws it: held there, nothing is cut.
@@ -272,7 +286,7 @@ test('a fold past the whole view keeps its header where it stood when the drawin
 async function raisedByFold() {
   const frameId = goals[1].work_item_id
   const open = await space()
-  const folded = await space({ [frameId]: true })
+  const folded = await loneLinkFolded()
   const [wholeOpen, wholeFolded] = [
     graphWholeView(open, dimensions),
     graphWholeView(folded, dimensions),
