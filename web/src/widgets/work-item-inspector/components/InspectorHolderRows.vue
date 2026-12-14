@@ -34,6 +34,7 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { actorName, actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
+import { useSessionLabel } from '@/shared/lib/sessionReading.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -79,7 +80,8 @@ const leaseText = computed(() => {
   return detail ? `${said} — ${detail}` : said
 })
 const holder = computed(() => holderRef(props.item))
-const visibleId = computed(() => sessionStart(actorSession(holder.value)))
+const sessionLabel = useSessionLabel() ?? sessionStart
+const visibleId = computed(() => sessionLabel(actorSession(holder.value)))
 /** What the row calls its holder: who is on it, or on finished work who was. */
 const holderLabel = computed(() => {
   if (!props.item.open) return t('workItem.previousOwner')
@@ -91,8 +93,9 @@ const holderLabel = computed(() => {
  */
 function nameHint(raw: string, ...more: string[]) {
   const session = actorSession(raw)
-  const whole = session === sessionStart(session) ? '' : session
-  return { text: [whole, ...more].filter(Boolean).join('\n'), words: holderName(raw) }
+  const label = sessionLabel(session)
+  const whole = session === label ? '' : session
+  return { text: [whole, ...more].filter(Boolean).join('\n'), words: holderName(raw, label) }
 }
 /** The holder's hint: its whole session and the lease behind the claim. */
 const holderHint = computed(() => nameHint(holder.value ?? '', leaseText.value))
@@ -198,7 +201,7 @@ defineExpose({ actionCell })
         v-else-if="holder"
         v-tooltip.detail="holderHint"
         class="card-holder-name"
-        >{{ holderName(holder) }}</span
+        >{{ holderHint.words }}</span
       >
       <FacetMarks
         v-else

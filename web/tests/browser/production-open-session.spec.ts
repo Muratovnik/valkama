@@ -19,7 +19,7 @@ import {
   CRASHED,
   DESKTOP_LINK,
   FOLDER_LINK,
-  IN_VSCODE,
+  IN_DESKTOP,
   markNames,
   openPlanFor,
   SESSION_LINK,
@@ -171,7 +171,7 @@ test('on finished work whoever last held it is the way back to the session', asy
   const past = page.locator('.drawer .card-holder')
   await expect(past).toContainText('Previously responsible')
   await expect(past.locator('button.open-action')).toHaveAccessibleName(
-    new RegExp(IN_VSCODE.slice(0, 8), 'u'),
+    new RegExp(`${IN_DESKTOP.slice(0, 8)}…${IN_DESKTOP.slice(-4)}`, 'u'),
   )
 })
 

@@ -52,7 +52,7 @@ import InspectorReferenceScope from '@/widgets/work-item-inspector/components/In
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
 import InspectorTriageDecision from '@/widgets/work-item-inspector/components/InspectorTriageDecision.vue'
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
-import { agentCount } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
+import { agentCount, cardSessionLabels } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 import { followGuard } from '@/widgets/work-item-inspector/utils/guardStep.ts'
 import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
 import { inspectorTarget } from '@/widgets/work-item-inspector/utils/inspectorTarget.ts'
@@ -156,8 +156,6 @@ const emit = defineEmits<{
   'triage-next': [reference: string | null]
 }>()
 
-provideTranscriptScope(() => props.writable)
-
 const { t } = useI18n()
 const showBrief = ref(false)
 watch(
@@ -205,6 +203,11 @@ const {
   spent,
   state,
 } = useInspectorRecord(props, (failure) => failureText(failure, 'workItem.loadFailed'))
+const sessionLabel = computed(() => cardSessionLabels(item.value, spent.value))
+provideTranscriptScope(
+  () => props.writable,
+  (id) => sessionLabel.value(id),
+)
 
 // A tab waiting for its record has no Close to focus. Hand the keys to
 // the first action when it arrives, only if focus still waits on the host.

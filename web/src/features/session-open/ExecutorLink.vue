@@ -10,6 +10,7 @@ import OpenAction from '@/features/session-open/OpenAction.vue'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
 import { actorName, actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
+import { useSessionLabel } from '@/shared/lib/sessionReading.ts'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -20,19 +21,19 @@ const props = withDefaults(
     activity?: boolean
     detail?: string
     executor?: Executor | null
-    sessionLabel?: string
     size?: 'compact' | 'inline'
     variant?: 'ghost' | 'text'
   }>(),
   { detail: '', executor: null, size: 'inline', variant: 'text' },
 )
 
-const name = computed(() => holderName(props.holder, actor.value ? props.sessionLabel : undefined))
+const label = useSessionLabel() ?? sessionStart
+const visible = computed(() => label(actorSession(props.holder)))
+const name = computed(() => holderName(props.holder, visible.value))
 const actor = computed(() =>
   actorSession(props.holder) === props.executor?.session ? actorName(props.holder) : undefined,
 )
 const activity = computed(() => props.activity && !props.executor?.agent)
-const visible = computed(() => sessionStart(actorSession(props.holder)))
 /** The holder as it was written, where the line shortens it; nothing where it says it all. */
 const whole = computed(() => (props.holder === name.value ? undefined : props.holder))
 /** The holder as it was written, which the line shortens, and what they are to the item. */
@@ -43,7 +44,7 @@ const lines = computed(() => [props.holder, props.detail].filter(Boolean).join('
   <OpenAction
     v-if="executor?.session"
     :session="executor.session"
-    :session-label="sessionLabel"
+    :session-label="visible"
     :executor="executor"
     :name="name"
     :actor="actor"

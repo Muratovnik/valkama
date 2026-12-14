@@ -6,11 +6,49 @@ import { expect, it, vi } from 'vitest'
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import { createAppI18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { sessionLabels } from '@/shared/lib/actor.ts'
+import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 const SESSION = '019a3c2e-0001-7c11-9e0f-2f4b6d8a1c3e'
 const openLabel = () => 'Open session'
+
+const localCard = () => true
+function shortcut(locale: 'ru' | 'en', session: string, agent?: string) {
+  const shortId = ref(agent ? '' : session.slice(0, 13))
+  const labels = sessionLabels([SESSION, session])
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        const target = provideTranscriptOpening(vi.fn(), openLabel)
+        provideTranscriptScope(localCard, labels)
+        return () =>
+          h('div', [
+            h(TranscriptAction, { session, client: 'claude', agent, shortId: shortId.value }),
+            h('output', JSON.stringify(target.value)),
+          ])
+      },
+    }),
+    { global: { plugins: [createAppI18n(locale)] } },
+  )
+  return { wrapper, shortId }
+}
+
+it('keeps the distinguishing session label when a child shortcut has no visible id', async () => {
+  const sibling = `${SESSION.slice(0, -1)}f`
+  const { wrapper } = shortcut('en', sibling, 'reader')
+  try {
+    await wrapper.get('button').trigger('click')
+    expect(JSON.parse(wrapper.get('output').text())).toEqual({
+      client: 'claude',
+      session_id: sibling,
+      sessionLabel: '019a3c2e…1c3f',
+      agent_id: 'reader',
+    })
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 it.each([
   ['en', 'Read transcript'],
@@ -18,20 +56,7 @@ it.each([
 ] as const)(
   'adds the action and hidden id to a transcript shortcut in %s',
   async (locale, action) => {
-    const shortId = ref('019a3c2e-0001')
-    const wrapper = mount(
-      defineComponent({
-        setup() {
-          const target = provideTranscriptOpening(vi.fn(), openLabel)
-          return () =>
-            h('div', [
-              h(TranscriptAction, { session: SESSION, client: 'claude', shortId: shortId.value }),
-              h('output', target.value?.session_id ?? ''),
-            ])
-        },
-      }),
-      { global: { plugins: [createAppI18n(locale)] } },
-    )
+    const { shortId, wrapper } = shortcut(locale, SESSION)
     try {
       const link = () => wrapper.get('button')
       expect(link().text()).toBe('019a3c2e-0001')
@@ -43,7 +68,10 @@ it.each([
         words: '019a3c2e-0001',
       })
       await link().trigger('click')
-      expect(wrapper.get('output').text()).toBe(SESSION)
+      expect(JSON.parse(wrapper.get('output').text())).toEqual({
+        client: 'claude',
+        session_id: SESSION,
+      })
 
       shortId.value = SESSION
       await nextTick()

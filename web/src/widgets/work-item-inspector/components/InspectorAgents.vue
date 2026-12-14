@@ -43,7 +43,7 @@ import OpenAction from '@/features/session-open/OpenAction.vue'
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
-import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { useSessionLabel, useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
@@ -125,8 +125,9 @@ const spent = computed(() => inspector?.rows.value ?? null)
 const estimated = computed(() => Boolean(spent.value && isEstimated(spent.value)))
 const timeLabel = (elapsed?: string) => (elapsed ? t('workItem.usage.measuredTime') : undefined)
 
+const sessionLabel = useSessionLabel()
 const groups = computed(() =>
-  agentRowGroups(props.agents, spent.value?.agents ?? []).map((group) => ({
+  agentRowGroups(props.agents, spent.value?.agents ?? [], sessionLabel).map((group) => ({
     ...group,
     ambiguity: groupAmbiguity(group.agents),
     spends: group.rows.some((row) => row.spent),
