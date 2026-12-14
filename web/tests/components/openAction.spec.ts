@@ -279,11 +279,11 @@ describe('what stands before any press', () => {
     const wrapper = mountAction({ executor: executor(nowhere, 'gone') })
     await flushPromises()
     expect(wrapper.find('button.open-action').exists()).toBe(false)
-    expect(wrapper.get('.open-action-still .open-action-place').text()).toBe('session gone')
+    expect(wrapper.get('.open-action-still .open-action-place').text()).toBe('not in client')
     expect(stillHints(wrapper)).toEqual([])
     const why = wrapper.get('.open-action-why').attributes('aria-label')
     expect(why).toContain('The client no longer has this session.')
-    expect(why).toContain('A copy is kept in Valkama.')
+    expect(why).toContain('Valkama keeps an archive copy. The viewer can only read the original.')
     wrapper.unmount()
   })
 
@@ -291,7 +291,7 @@ describe('what stands before any press', () => {
     answerPlans(new Promise(() => {}))
     const wrapper = mountAction({ executor: executor(nowhere, 'gone') })
     expect(wrapper.find('button.open-action').exists()).toBe(false)
-    expect(wrapper.get('.open-action-still .open-action-place').text()).toBe('session gone')
+    expect(wrapper.get('.open-action-still .open-action-place').text()).toBe('not in client')
     wrapper.unmount()
   })
 

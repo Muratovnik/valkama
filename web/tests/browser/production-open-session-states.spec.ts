@@ -125,7 +125,7 @@ test('every parent’s head is called by its action and its session’s state', 
       'Open the parent session in VS Code',
       'Open the parent session in Claude Desktop',
       'Open the parent session — it is running in a terminal: what can be done',
-      'session gone',
+      'not in client',
       'No window · open',
       'Open the parent session in Codex',
       'session folder unknown',
@@ -172,8 +172,8 @@ test('a press that finds the session gone tells every button of it, and keeps fo
     page.getByRole('status').filter({ hasText: 'The client no longer has this session.' }),
   ).toHaveCount(1)
   // The holder and the agent whose parent is the same session say it at once.
-  await expect(head.locator('.open-action-still')).toContainText('session gone')
-  await expect(firstAgent.locator('.open-action-still')).toContainText('session gone')
+  await expect(head.locator('.open-action-still')).toContainText('not in client')
+  await expect(firstAgent.locator('.open-action-still')).toContainText('not in client')
   await expect(firstAgent.locator('button.open-action')).toHaveCount(0)
   // Another session's row is left as it was.
   await expect(
@@ -306,7 +306,7 @@ for (const [locale, said, parent] of [
       parent,
       parent,
       parent,
-      locale === 'en' ? 'session gone' : 'сессии нет',
+      locale === 'en' ? 'not in client' : 'нет в клиенте',
       locale === 'en' ? 'No window · open' : 'Без окна · открыта',
       parent,
       parent,
@@ -359,7 +359,7 @@ test('a holder’s name and what keeps it from opening are told apart', async ({
   await openCard(page)
   const lost = page
     .locator('.drawer .step-holder .open-action-still')
-    .filter({ hasText: 'session gone' })
+    .filter({ hasText: 'not in client' })
   const inks = await lost.evaluate((still) =>
     ['.open-action-name', '.open-action-place'].map(
       (part) => getComputedStyle(still.querySelector(part) ?? still).color,
