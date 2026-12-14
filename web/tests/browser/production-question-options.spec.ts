@@ -39,14 +39,9 @@ for (const [width, height] of SIZES) {
     await expect(rows).toHaveCount(12)
     // The labels are what is read; no paragraph of any description stands yet.
     await expect(card).not.toContainText('opening paragraph')
-    const last = rows.nth(11).getByText('Option 12', { exact: true })
-    await expect(last).toBeInViewport()
-    await expect
-      .poll(async () => {
-        const bounds = await last.boundingBox()
-        return (bounds?.y ?? height) + (bounds?.height ?? 0)
-      })
-      .toBeLessThanOrEqual(height)
+    const last = rows.last()
+    await expect(last.getByText('Option 12', { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(last).toBeInViewport({ ratio: 1 })
     await expectNoSilentClipping(page, `Long descriptions at ${width}px`)
   })
 }

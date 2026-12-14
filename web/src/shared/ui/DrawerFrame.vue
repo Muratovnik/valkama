@@ -179,6 +179,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   <div
     ref="frame"
     class="drawer-frame"
+    :class="{ embedded }"
   >
     <header
       ref="bar"
@@ -462,5 +463,15 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 
 .drawer-frame-content {
   padding-block: var(--space-6);
+}
+
+@container drawer (width < 520px) {
+  .embedded > .drawer-frame-bar {
+    height: var(--size-control-target);
+  }
+
+  .embedded > .drawer-frame-body > .drawer-frame-tabs {
+    padding-block-end: var(--space-1);
+  }
 }
 </style>
