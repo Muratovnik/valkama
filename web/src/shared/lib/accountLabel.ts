@@ -36,6 +36,8 @@ export interface AccountWords {
 export interface AnsweredNames {
   name: string | null
   organization: string | null
+  /** The login address still identifies a named account after its alias is cleared. */
+  email?: string | null
 }
 
 /** The local weekday and time a weekly reset falls on, `5T09:00Z` as «Fri 12:00» at +03:00. */
@@ -80,7 +82,7 @@ export function accountLabel(
   const named = aliasOf(names, read.organization) ?? answered?.organization ?? null
   const organization = named ?? idStart(read.organization)
   if (read.kind === 'unplaced') return words.unplaced(organization)
-  const own = ownAccountName(names, id, weeklyReset) ?? answered?.name ?? null
+  const own = ownAccountName(names, id, weeklyReset) ?? answered?.name ?? answered?.email ?? null
   if (own) return own
   if (read.kind === 'weekly')
     return words.weekly(organization, resetWords(read.weeklyReset, words.locale))

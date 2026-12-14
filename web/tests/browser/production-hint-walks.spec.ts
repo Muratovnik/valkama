@@ -19,7 +19,7 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { quotaOfEdges } from '../fixtures/quota.ts'
-import { NOW, openPanel, openReport, pageAt, serve, serveQuota } from './analyticsPage.ts'
+import { NOW, openPanel, openReport, pageAt, serve, serveWithQuota } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { openCard } from './editorPage.ts'
 import { openPlanFor } from './openSessionFixtures.ts'
@@ -274,8 +274,7 @@ test('a long discussion is one stop for its sessions, walked with the arrows, an
 test("the bars of the quota's windows are one stop, walked with the arrows, and Tab stops at every account's menu", async ({
   page,
 }) => {
-  await serve(page)
-  await serveQuota(page, quotaOfEdges(NOW))
+  await serveWithQuota(page, quotaOfEdges(NOW))
   await page.setViewportSize({ width: 1440, height: 1000 })
   await openPanel(page, pageAt({ by: 'quota_week' }))
   const accounts = page.locator('[data-account]')

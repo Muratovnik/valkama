@@ -18,7 +18,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { noTask, task } from '../fixtures/analytics.ts'
 import { quotaOfEdges } from '../fixtures/quota.ts'
-import { NOW, openPanel, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
+import { NOW, openPanel, pageAt, record, serve, serveWithQuota } from './analyticsPage.ts'
 import { drawLined } from './drawnViews.ts'
 import { worked } from './served/overviewPage.ts'
 import { test } from './test.ts'
@@ -207,8 +207,7 @@ async function lineLayers(lines: Locator) {
 test('a quota step line’s forecast and pace turn off on every line from one key, and stay off after a reload', async ({
   page,
 }, info) => {
-  await serve(page)
-  await serveQuota(page, quotaOfEdges(NOW))
+  await serveWithQuota(page, quotaOfEdges(NOW))
   const lines = await openLines(page, 1440)
   const before = await lineLayers(lines)
   const forecasting = before.filter((line) => line.aheadKey !== null)
@@ -280,14 +279,13 @@ for (const width of [1440, 1024, 390])
   test(`at ${width}px a layer turned off keeps its key where it stood, whole and drawn as off`, async ({
     page,
   }, info) => {
-    await serve(page, LOWER)
+    await serveWithQuota(page, quotaOfEdges(NOW), LOWER)
     const days = await openDays(page, width)
     const dayKeys = days.locator(`${LEGEND} :is([data-series], [data-mark])`)
     const dayOn = await keyBoxes(dayKeys)
     await days.locator(OUTLINE_KEY).click()
     const dayOff = await keyBoxes(dayKeys)
 
-    await serveQuota(page, quotaOfEdges(NOW))
     const lines = await openLines(page, width)
     const head = lines.filter({ has: page.locator('[data-key="ahead"]') }).first()
     const stepKeys = head.locator('[data-region="head"] [data-key]')

@@ -128,7 +128,9 @@ export function useSpendingWords() {
         unplaced: (organization) => t('analytics.values.seat.unplaced', { organization }),
         weekly: (organization, reset) => t('analytics.values.seat.weekly', { organization, reset }),
       },
-      known.value ? null : answered,
+      known.value && answered
+        ? { name: null, organization: null, email: answered.email ?? null }
+        : answered,
     )
 
   const compact = (value: number) =>

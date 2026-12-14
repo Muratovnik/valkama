@@ -67,11 +67,18 @@ export async function serve(
   page: Page,
   answer: Answer = WORLD,
   failWeekBefore = false,
-  backend: BackendOptions = {},
+  { quota = quotaAt(NOW), ...backend }: BackendOptions & { quota?: Quota } = {},
 ) {
   await page.clock.setSystemTime(NOW)
-  const installed = await installBackend(page, backend)
-  await serveQuota(page, quotaAt(NOW))
+  // The quota snapshot and the names directory describe one store. An explicit directory
+  // can still model a later rename or clear, even when it is empty.
+  const accountNames: Record<string, string> = {}
+  for (const account of quota.accounts) {
+    if (account.name) accountNames[account.account] = account.name
+    if (account.organization_name) accountNames[account.organization] = account.organization_name
+  }
+  const installed = await installBackend(page, { accountNames, ...backend })
+  await serveQuota(page, quota)
   await page.route('**/api/analytics/usage?*', async (route) => {
     if (answer === 'hold') return
     const query = new URL(route.request().url()).searchParams
@@ -85,6 +92,10 @@ export async function serve(
     })
   })
   return installed
+}
+
+export function serveWithQuota(page: Page, quota: Quota, answer: Answer = WORLD) {
+  return serve(page, answer, false, { quota })
 }
 
 /** The app's search finds the task by its reference; each count of a use is kept. */
