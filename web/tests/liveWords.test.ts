@@ -186,12 +186,12 @@ it.each([
   {
     locale: 'en',
     fold: '4 h+ · 1 needs input · 1 with a completed turn · 1 without detected activity',
-    completed: /turn completed 5\s*h ago/u,
+    completed: /turn completed 5\s*h\u{A0}ago/u,
   },
   {
     locale: 'ru',
     fold: '4 ч+ · 1 нужно участие · 1 завершил ход · 1 без признаков работы',
-    completed: /ход завершён 5\s*ч назад/u,
+    completed: /ход завершён 5\s*ч\u{A0}назад/u,
   },
 ] as const)(
   'separates input, recorded completion and missing evidence in $locale',

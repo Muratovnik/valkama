@@ -113,7 +113,7 @@ describe('the quota tiles', () => {
     expect(says(page, 'quota_week')).toEqual({
       lead: `Account ${NIGHT_NAME}`,
       aside: '88% used',
-      count: 'reading 3\u{A0}h ago',
+      count: 'reading 3\u{A0}h\u{A0}ago',
     })
     // At thumbnail size only use is drawn. Pace and forecast remain in the accessible name.
     expect(tile(page, 'quota_week').get('.window-fill').classes()).toEqual(['window-fill'])

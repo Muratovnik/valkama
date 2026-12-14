@@ -54,11 +54,10 @@ const freshDrawn = (page: Page) =>
     const walker = document.createTreeWalker(fresh ?? document.body, NodeFilter.SHOW_ALL)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.parentElement?.closest('.visually-hidden')) continue
-      if (node instanceof Element && node.matches('.analytics-bar-fresh-mark')) drawn.push('●')
-      if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
-        drawn.push(node.textContent.trim())
+      if (node instanceof Element && node.matches('.analytics-bar-fresh-mark')) drawn.push('● ')
+      if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) drawn.push(node.textContent)
     }
-    return drawn.join(' ')
+    return drawn.join('')
   })
 
 test('the age of the newest record counting up moves nothing in the bar, one row at 1440px', async ({
@@ -78,12 +77,12 @@ test('the age of the newest record counting up moves nothing in the bar, one row
   const start = await barParts(page)
   // 5 s → 10 s, then 1 min → 2 min → 12 min → 59 min.
   for (const [step, words] of [
-    [0, '● 5\u{A0}s ago'],
-    [5000, '● 10\u{A0}s ago'],
-    [50_000, '● 1\u{A0}min ago'],
-    [60_000, '● 2\u{A0}min ago'],
-    [600_000, '● 12\u{A0}min ago'],
-    [2_820_000, '● 59\u{A0}min ago'],
+    [0, '● 5\u{A0}s\u{A0}ago'],
+    [5000, '● 10\u{A0}s\u{A0}ago'],
+    [50_000, '● 1\u{A0}min\u{A0}ago'],
+    [60_000, '● 2\u{A0}min\u{A0}ago'],
+    [600_000, '● 12\u{A0}min\u{A0}ago'],
+    [2_820_000, '● 59\u{A0}min\u{A0}ago'],
   ] as const) {
     // The page's time jumps on, as a lid closed and opened again does, each due timer fired once:
     // run through, every live read of 47 minutes took the test past its time beside other specs.

@@ -248,10 +248,10 @@ test('the bar counts the age of the newest record in seconds, without a read', a
   const analytics = await openReport(page, 1440, nowAddress)
   await settled(count, double)
   const fresh = analytics.locator('.analytics-bar-fresh')
-  await expect(fresh).toHaveText('Newest record 14:29 · 30\u{A0}s ago')
+  await expect(fresh).toHaveText('Newest record 14:29 · 30\u{A0}s\u{A0}ago')
   const asked = await count()
   // Five seconds on, inside the interval: the age moved on its own, and nothing was read.
   await page.clock.runFor(5000)
-  await expect(fresh).toHaveText('Newest record 14:29 · 35\u{A0}s ago')
+  await expect(fresh).toHaveText('Newest record 14:29 · 35\u{A0}s\u{A0}ago')
   expect(await count()).toBe(asked)
 })

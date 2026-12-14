@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { agoWords, spanWords } from '@/shared/lib/timeSpan.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
+import { agoWords, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import type { SpanWords } from '@/shared/lib/timeSpan.ts'
 
 const words: SpanWords = {
@@ -59,15 +60,19 @@ describe('a compact span in its largest whole unit', () => {
 })
 
 describe('a span holds together on a narrow line', () => {
-  // The catalog's own unit words keep a number with its unit; the space the rule puts
-  // between two units has to hold as well, or «2 дн.» ends one line and «23 ч» starts
-  // the next.
-  const glued: SpanWords = {
-    ...words,
-    days: (count) => `${count}\u{A0}d`,
-    hours: (count) => `${count}\u{A0}h`,
-    minutes: (count) => `${count}\u{A0}min`,
-  }
+  const glued = spanWordsOf(createAppI18n('en').global.t)
+
+  it.each([
+    ['en', 'just now', '9\u{A0}s\u{A0}ago', '2\u{A0}d\u{A0}23\u{A0}h\u{A0}ago'],
+    ['ru', 'только что', '9\u{A0}с\u{A0}назад', '2\u{A0}дн.\u{A0}23\u{A0}ч\u{A0}назад'],
+  ] as const)('keeps the age and its ending together in %s', (locale, recent, short, long) => {
+    const { t } = createAppI18n(locale).global
+    const age = spanWordsOf(t)
+    const seconds = (count: number) => t('analytics.time.seconds', { count })
+    expect(agoWords(0, 9 * SECOND, age)).toBe(recent)
+    expect(agoWords(0, 9 * SECOND, { ...age, seconds })).toBe(short)
+    expect(agoWords(0, 2 * DAY + 23 * HOUR, age)).toBe(long)
+  })
 
   it.each([
     [2 * DAY + 23 * HOUR, '2\u{A0}d\u{A0}23\u{A0}h'],

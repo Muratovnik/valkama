@@ -92,7 +92,7 @@ describe('a row', () => {
     const text = row(mountAgents([agent()]))
     expect(text).toContain('Check the export')
     expect(text).toContain('Started 11:00')
-    expect(text).toContain('last activity 11:29, 31\u{A0}min ago')
+    expect(text).toContain('last activity 11:29, 31\u{A0}min\u{A0}ago')
     expect(text).toContain('29\u{A0}min from the start')
     expect(text).toContain('Explore')
     expect(text).toContain('a4d2c8f1')
@@ -138,7 +138,7 @@ describe('a row', () => {
 
   it('an agent silent since its start says so rather than a span of nothing', () => {
     const text = row(mountAgents([agent({ last_activity_at: '2026-11-02T11:00:00Z' })]))
-    expect(text).toContain('Started 11:00, 1\u{A0}h ago')
+    expect(text).toContain('Started 11:00, 1\u{A0}h\u{A0}ago')
     expect(text).toContain('no sign of it since')
     expect(text).not.toContain('from the start')
   })
@@ -196,17 +196,17 @@ describe('a row', () => {
       started_at: '2026-10-31T12:00:00Z',
       last_activity_at: '2026-11-01T12:00:00Z',
     })
-    expect(row(mountAgents([shape], 'ru'))).toContain('1\u{A0}дн. назад')
-    expect(row(mountAgents([shape], 'en'))).toContain('1\u{A0}d ago')
+    expect(row(mountAgents([shape], 'ru'))).toContain('1\u{A0}дн.\u{A0}назад')
+    expect(row(mountAgents([shape], 'en'))).toContain('1\u{A0}d\u{A0}ago')
   })
 
   it('its age moves with the clock while the row has no end, and fetches nothing', async () => {
     const fetching = vi.spyOn(globalThis, 'fetch')
     const wrapper = mountAgents([agent()])
-    expect(row(wrapper)).toContain('31\u{A0}min ago')
+    expect(row(wrapper)).toContain('31\u{A0}min\u{A0}ago')
     vi.advanceTimersByTime(10 * 60_000)
     await nextTick()
-    expect(row(wrapper)).toContain('41\u{A0}min ago')
+    expect(row(wrapper)).toContain('41\u{A0}min\u{A0}ago')
     expect(fetching).not.toHaveBeenCalled()
     wrapper.unmount()
     expect(vi.getTimerCount()).toBe(0)
