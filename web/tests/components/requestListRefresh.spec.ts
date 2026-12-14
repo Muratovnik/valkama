@@ -15,6 +15,7 @@ import {
   answerInputRequest,
   fetchInputRequest,
   fetchInputRequests,
+  InputRequestError,
 } from '@/shared/api/inputRequestApi.ts'
 import type {
   InputRequestEntry,
@@ -132,6 +133,55 @@ afterEach(async () => {
 })
 
 describe('answering while the list is read again', () => {
+  it('keeps a refused choice blocked across views and steps until its status is checked', async () => {
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([first, second]))
+    vi.mocked(answerInputRequest).mockRejectedValueOnce(new InputRequestError('changed', 409))
+    const wrapper = hub()
+    await flushPromises()
+    const current = () => cardOf(wrapper, 'First question')
+    await current().get('input[value="merge"]').setValue(true)
+    await press(wrapper, 'Send')
+    expect(current().get('[role="alert"]').text()).toContain('draft is kept')
+    await press(wrapper, 'One at a time')
+    await press(wrapper, 'Next question')
+    await cardOf(wrapper, 'Second question').get('input[value="keep"]').setValue(true)
+    await press(wrapper, 'List')
+    expect(current().get('[role="alert"]').text()).toContain('draft is kept')
+    expect(checkedLabels(current())).toEqual(['Merge'])
+    await press(wrapper, 'Send')
+    expect(answerInputRequest).toHaveBeenCalledTimes(1)
+    await press(wrapper, 'Check status')
+    expect(checkedLabels(current())).toEqual(['Merge'])
+    expect(checkedLabels(cardOf(wrapper, 'Second question'))).toEqual(['Keep'])
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))
+    vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(first))
+    await press(wrapper, 'Send')
+    expect(answerInputRequest).toHaveBeenCalledTimes(2)
+    expect(current().get('.request-state').text()).toContain('You answered')
+  })
+
+  it('settles an answer even when another question is on screen when it lands', async () => {
+    vi.mocked(fetchInputRequests).mockResolvedValueOnce(requestList([first, second]))
+    const write = held<InputRequestEntry>()
+    vi.mocked(answerInputRequest).mockReturnValueOnce(write.promise)
+    const wrapper = hub()
+    await flushPromises()
+    await cardOf(wrapper, 'First question').get('input[value="merge"]').setValue(true)
+    await press(wrapper, 'Send')
+    expect(answerInputRequest).toHaveBeenCalledTimes(1)
+    await press(wrapper, 'One at a time')
+    expect(cardOf(wrapper, 'First question').attributes('aria-busy')).toBe('true')
+    await press(wrapper, 'Next question')
+    expect(titles(wrapper)).toEqual(['Second question'])
+    await cardOf(wrapper, 'Second question').get('input[value="keep"]').setValue(true)
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))
+    write.settle(answered(first))
+    await flushPromises()
+    expect(cardOf(wrapper, 'First question').get('.request-state').text()).toContain('You answered')
+    expect(checkedLabels(cardOf(wrapper, 'Second question'))).toEqual(['Keep'])
+    expect(answerInputRequest).toHaveBeenCalledTimes(1)
+  })
+
   it('takes a read that lands while the answers are out, and loses neither', async () => {
     vi.mocked(fetchInputRequests).mockResolvedValueOnce(requestList([first, second]))
     const writes = [held<InputRequestEntry>(), held<InputRequestEntry>()]

@@ -1,4 +1,4 @@
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
@@ -86,7 +86,12 @@ export function useKindAnswers(host: {
     return typeof day === 'string' ? day : ''
   }
   const laterDay = computed(() => dayIn(host.draft()))
-  const laterOpen = ref(!host.explicitChoice?.() && dayIn(host.draft()) !== '')
+  const showDay = () => !host.explicitChoice?.() && dayIn(host.draft()) !== ''
+  const laterOpen = ref(showDay())
+  if (host.explicitChoice)
+    watch(host.explicitChoice, () => {
+      laterOpen.value = showDay()
+    })
   /** The choice of a day: its id, whether it stands open, and the day it holds. */
   const laterControl = computed(() =>
     byAnswers.value && laterAnswer.value >= 0
