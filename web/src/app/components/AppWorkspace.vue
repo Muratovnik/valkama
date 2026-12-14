@@ -499,9 +499,11 @@ function drag(event: PointerEvent) {
   overflow: auto;
   container: main workspace / inline-size;
 
-  /* A retained scroll container must keep its size. Collapsing it while a
-     tab is hidden also resets measured positions and virtual lists. */
+  /* Keep the scroll container and its measured rows at their real size. A child
+     can set visibility back to visible (Vue Flow does this for measured nodes).
+     Suppress the whole panel's paint as well, including such descendants. */
   &[inert] {
+    opacity: 0;
     pointer-events: none;
     visibility: hidden;
   }

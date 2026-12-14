@@ -12,8 +12,9 @@ export interface Box {
 }
 
 /** A picture of `area`, as the page draws it now. */
-export async function picture(page: Page, area: Box) {
+export async function picture(page: Page, area: Box, style?: string) {
   const shot = await page.screenshot({
+    style,
     clip: {
       x: area.left,
       y: area.top,
@@ -29,8 +30,16 @@ export async function picture(page: Page, area: Box) {
  * shimmer, a step of a few levels on an edge's softened pixels. With `ring`, only those that
  * took the focus ring's colour: read against the same control under the pointer, the ring as
  * drawn, and nothing the header draws blue either way, its edge, its state or its live work.
+ * With `surface`, only the interior of a flat patch in the reference. Clipping a layer
+ * can switch the text above it between grey and subpixel smoothing, even when the
+ * layer is fully transparent. That changes the edges of letters, never the clear field.
  */
-export function movedSince(page: Page, area: Box, pictures: [string, string], ring: boolean) {
+export function movedSince(
+  page: Page,
+  area: Box,
+  pictures: [string, string],
+  mode: 'all' | 'ring' | 'surface',
+) {
   return page.evaluate(
     async ({ pair, box, only }) => {
       const pixels = await Promise.all(
@@ -51,6 +60,16 @@ export function movedSince(page: Page, area: Box, pictures: [string, string], ri
         }),
       )
       const [after, before] = pixels
+      const field = new Uint32Array(before.data.buffer)
+      const flat = (x: number, y: number) => {
+        const { width, height } = before
+        if (x < 2 || y < 2 || x + 2 >= width || y + 2 >= height) return false
+        const centre = y * width + x
+        for (let row = -2; row <= 2; row++)
+          for (let col = -2; col <= 2; col++)
+            if (field[centre + row * width + col] !== field[centre]) return false
+        return true
+      }
       const probe = document.createElement('span')
       probe.style.color = 'var(--color-focus-ring)'
       document.body.append(probe)
@@ -69,11 +88,11 @@ export function movedSince(page: Page, area: Box, pictures: [string, string], ri
             Math.abs(after.data[at] - before.data[at]) +
             Math.abs(after.data[at + 1] - before.data[at + 1]) +
             Math.abs(after.data[at + 2] - before.data[at + 2])
-          if ((!only || hue < 90) && moved > 30)
+          if (moved > 30 && (only !== 'ring' || hue < 90) && (only !== 'surface' || flat(x, y)))
             points.push([box.left + (x + 0.5) / scale, box.top + (y + 0.5) / scale])
         }
       return points
     },
-    { pair: pictures, box: area, only: ring },
+    { pair: pictures, box: area, only: mode },
   )
 }
