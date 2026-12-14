@@ -15,6 +15,7 @@ import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import { writtenText } from '@/shared/ui/textRuns.ts'
 
+import { seatValue } from '../fixtures/analytics.ts'
 import { analyticsI18n } from '../support/analyticsReads.ts'
 
 const NBSP = '\u{A0}'
@@ -216,14 +217,10 @@ const session = (title: string | null) => ({
 })
 const account = { id: 'f0f0f0f0-1111-4222-8333-444455556666', unknown: false }
 /** An account of that organization, by its id and the time of week its week resets. */
-const seat = (tail: string, weekly_reset: string | null, shared = false) => ({
-  id: `${account.id}/${tail}`,
-  unknown: false,
-  organization: account.id,
-  account_uuid: tail.startsWith('weekly:') || tail === '' ? null : tail,
-  weekly_reset,
-  shared,
-})
+const seat = (tail: string, weeklyReset: string | null, shared = false) => {
+  const id = `${account.id}/${tail}`
+  return { ...seatValue(id, { weeklyReset, shared }), id }
+}
 const UUID = 'a1a1a1a1-2222-4333-8444-555566667777'
 
 it.each([
@@ -242,9 +239,8 @@ it('explains the unassigned total separately from unknown, deleted and specific 
   expect(words.valueDetail('work_item', empty)).toBe('Combined total')
   expect(words.valueDetail('work_item', { ...empty, unknown: true })).toBeUndefined()
   expect(words.valueDetail('work_item', { ...empty, id: 'deleted' })).toBeUndefined()
-  expect(
-    words.valueDetail('work_item', { ...empty, id: 'id', reference: 'MAIN-8' }),
-  ).toBeUndefined()
+  const task = { ...empty, id: 'id', reference: 'MAIN-8' }
+  expect(words.valueDetail('work_item', task)).toBeUndefined()
   expect(words.valueDetail('work_item', null)).toBeUndefined()
   expect(words.valueDetail('project', empty)).toBeUndefined()
   expect(wordsIn('ru').valueDetail('work_item', empty)).toBe('Сумма по выборке')
@@ -292,7 +288,10 @@ describe('efforts and environments in charts, table labels and filters', () => {
 })
 
 describe('the name of an executor and an account', () => {
-  afterEach(() => localStorage.clear())
+  afterEach(() => {
+    localStorage.clear()
+    vi.unstubAllEnvs()
+  })
 
   it('names a session by its title and says its client and id start in the hint', () => {
     const words = wordsIn('en')
@@ -348,41 +347,33 @@ describe('the name of an executor and an account', () => {
 
   it('tells an account with no name of its own apart by when its week resets, after its UUID’s start', () => {
     vi.stubEnv('TZ', 'Europe/Berlin')
-    try {
-      // Thursday 09:00 UTC is 10:00 in Berlin in winter.
-      const known = seat(UUID, '4T09:00Z')
-      expect(wordsIn('en').valueLabel('seat', known)).toBe('a1a1a1a1 · resets Thu 10:00')
-      expect(wordsIn('ru').valueLabel('seat', known)).toBe('a1a1a1a1 · сброс чт 10:00')
-      useAccountNamesStore().names = { [account.id]: 'Lab' }
-      expect(wordsIn('en').valueLabel('seat', known)).toBe('Lab · a1a1a1a1 · resets Thu 10:00')
-      // A name of its own is the whole label: the reset tells apart only what has none.
-      useAccountNamesStore().names = { [known.id]: 'Own' }
-      expect(wordsIn('en').valueLabel('seat', known)).toBe('Own')
-      useAccountNamesStore().names = {}
-      expect(
-        wordsIn('en').seatLabel(known.id, '4T09:00Z', { name: 'Answered', organization: null }),
-      ).toBe('Answered')
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    // Thursday 09:00 UTC is 10:00 in Berlin in winter.
+    const known = seat(UUID, '4T09:00Z')
+    expect(wordsIn('en').valueLabel('seat', known)).toBe('a1a1a1a1 · resets Thu 10:00')
+    expect(wordsIn('ru').valueLabel('seat', known)).toBe('a1a1a1a1 · сброс чт 10:00')
+    useAccountNamesStore().names = { [account.id]: 'Lab' }
+    expect(wordsIn('en').valueLabel('seat', known)).toBe('Lab · a1a1a1a1 · resets Thu 10:00')
+    // A name of its own is the whole label: the reset tells apart only what has none.
+    useAccountNamesStore().names = { [known.id]: 'Own' }
+    expect(wordsIn('en').valueLabel('seat', known)).toBe('Own')
+    useAccountNamesStore().names = {}
+    expect(
+      wordsIn('en').seatLabel(known.id, '4T09:00Z', { name: 'Answered', organization: null }),
+    ).toBe('Answered')
   })
 
   it('names an account known by its weekly reset by its organization and when its week resets, in local time', () => {
     vi.stubEnv('TZ', 'Europe/Berlin')
-    try {
-      useAccountNamesStore().names = { [account.id]: 'Lab' }
-      const weekly = seat('weekly:4T09:00Z', '4T09:00Z')
-      expect(wordsIn('en').valueLabel('seat', weekly)).toBe('Lab · resets Thu 10:00')
-      expect(wordsIn('ru').valueLabel('seat', weekly)).toBe('Lab · сброс чт 10:00')
-      // Past midnight local time its week resets on the next day.
-      expect(wordsIn('en').valueLabel('seat', seat('weekly:7T23:30Z', '7T23:30Z'))).toBe(
-        'Lab · resets Mon 00:30',
-      )
-      useAccountNamesStore().names = { [weekly.id]: 'Desk' }
-      expect(wordsIn('en').valueLabel('seat', weekly)).toBe('Desk')
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    useAccountNamesStore().names = { [account.id]: 'Lab' }
+    const weekly = seat('weekly:4T09:00Z', '4T09:00Z')
+    expect(wordsIn('en').valueLabel('seat', weekly)).toBe('Lab · resets Thu 10:00')
+    expect(wordsIn('ru').valueLabel('seat', weekly)).toBe('Lab · сброс чт 10:00')
+    // Past midnight local time its week resets on the next day.
+    expect(wordsIn('en').valueLabel('seat', seat('weekly:7T23:30Z', '7T23:30Z'))).toBe(
+      'Lab · resets Mon 00:30',
+    )
+    useAccountNamesStore().names = { [weekly.id]: 'Desk' }
+    expect(wordsIn('en').valueLabel('seat', weekly)).toBe('Desk')
   })
 
   it('names work on no known account by its organization, and says an account may be two', () => {
