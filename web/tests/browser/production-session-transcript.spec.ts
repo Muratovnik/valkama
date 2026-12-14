@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { shot } from './boardPage.ts'
 import {
   conversations,
+  expectCallHeading,
   expectExpandedMeasurement,
   openFirstConversation,
 } from './conversationReading.ts'
@@ -70,6 +71,15 @@ for (const setup of conversations.flatMap((labels) =>
     const chosen = list.getByRole('button', { name: /Review labels/u })
     await expect(chosen).toContainText(setup.ended)
     await expect(chosen).toBeInViewport()
+    // The repeated pair ID leaves these as separate rows. A name with its
+    // own toggle and a result opened by its whole row start on the same edge.
+    const sign = (id: string) =>
+      settledBox(
+        panel.locator(`[data-transcript-entry="${id}"] [data-dimension="transcript-result"]`),
+      )
+    const call = await sign(transcriptCall.id)
+    const result = await sign(transcriptResult.id)
+    expect(Math.abs(call.x - result.x)).toBeLessThanOrEqual(1)
     const line = panel.getByText('Fictional message 12', { exact: true })
     await line.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     const before = await settledBox(line)
@@ -264,10 +274,12 @@ for (const setup of conversations.flatMap((labels) =>
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     const reveal = paired.getByRole('button').filter({ hasNotText: setup.output })
     await expect(reveal).toHaveAttribute('aria-expanded', 'false')
+    await expectCallHeading(page, transcriptCall.id, toolName)
     const closedHeight = await paired.evaluate((item) => item.clientHeight)
     await reveal.press('Enter')
     await expect(reveal).toHaveAttribute('aria-expanded', 'true')
     await expect(paired.getByText(toolName, { exact: true })).toBeVisible()
+    await expectCallHeading(page, transcriptCall.id, toolName)
     expect(await paired.evaluate((item) => item.clientHeight)).toBeGreaterThan(closedHeight)
     await reveal.press('Space')
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
