@@ -6,11 +6,42 @@ import { expect, it, vi } from 'vitest'
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import { createAppI18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { sessionLabels } from '@/shared/lib/actor.ts'
+import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 const SESSION = '019a3c2e-0001-7c11-9e0f-2f4b6d8a1c3e'
 const openLabel = () => 'Open session'
+
+it('keeps the distinguishing session label when a child shortcut has no visible id', async () => {
+  const sibling = `${SESSION.slice(0, -1)}f`
+  const labels = sessionLabels([SESSION, sibling])
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        const target = provideTranscriptOpening(vi.fn(), openLabel)
+        provideTranscriptScope(() => true, labels)
+        return () =>
+          h('div', [
+            h(TranscriptAction, { session: sibling, client: 'claude', agent: 'reader' }),
+            h('output', JSON.stringify(target.value)),
+          ])
+      },
+    }),
+    { global: { plugins: [createAppI18n('en')] } },
+  )
+  try {
+    await wrapper.get('button').trigger('click')
+    expect(JSON.parse(wrapper.get('output').text())).toEqual({
+      client: 'claude',
+      session_id: sibling,
+      sessionLabel: '019a3c2e…1c3f',
+      agent_id: 'reader',
+    })
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 it.each([
   ['en', 'Read transcript'],

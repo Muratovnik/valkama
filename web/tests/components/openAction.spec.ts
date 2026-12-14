@@ -4,6 +4,7 @@
  * promises. The server's plan and the window are the only doubles.
  */
 import { createPinia } from 'pinia'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -12,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 
 import { messages } from '@/shared/i18n/index.ts'
+import { sessionLabels } from '@/shared/lib/actor.ts'
+import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import { DEFAULT_SETTINGS } from '@/shared/lib/settings.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -346,10 +349,20 @@ describe('what stands before any press', () => {
     answerPlans(plan(desktop, { ...desktop, source: 'recorded' }, [desktopStep]))
     const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })
     const holder = `claude (session ${SESSION})`
-    const wrapper = mount(ExecutorLink, {
-      props: { holder, executor: executor(desktop), detail: 'Responsible' },
-      global: { plugins: [createPinia(), i18n] },
-    })
+    const sessions = ref([SESSION])
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          provideTranscriptScope(
+            () => true,
+            (id) => sessionLabels(sessions.value)(id),
+          )
+          return () =>
+            h(ExecutorLink, { holder, executor: executor(desktop), detail: 'Responsible' })
+        },
+      }),
+      { global: { plugins: [createPinia(), i18n] } },
+    )
     await flushPromises()
     const button = wrapper.get('button.open-action')
     expect(button.get('.open-action-name').text()).toBe('claude · 6f1c2a8e-0000')
@@ -357,7 +370,8 @@ describe('what stands before any press', () => {
     expect(button.attributes('aria-description')).toContain('Responsible')
     // The hover says what a press does; the holder's name is on the button.
     expect(hintOf(button)).toBe('Open in Claude Desktop')
-    await wrapper.setProps({ sessionLabel: '6f1c2a8e…0001' })
+    sessions.value.push(`${SESSION.slice(0, -1)}2`)
+    await nextTick()
     expect(button.get('.open-action-name').text()).toBe('claude · 6f1c2a8e…0001')
     expect(wrapper.get('.session-copy').attributes('aria-description')).toBe(SESSION)
   })

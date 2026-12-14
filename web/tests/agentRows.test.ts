@@ -1,12 +1,35 @@
 import { expect, test } from 'vitest'
 
 import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
-import { agentRowGroups } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
+import {
+  agentRowGroups,
+  cardSessionLabels,
+} from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 
-import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
+import type { WorkItem, WorkItemAgent } from '@/shared/api/planningModel.ts'
 import type { UsageAgent } from '@/shared/api/planningUsageApi.ts'
 
 const SESSION = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
+
+test('one card distinguishes holders, subscribers and agents even on different tabs', () => {
+  const ids = 'bcdef'.split('').map((end) => `${SESSION.slice(0, -1)}${end}`)
+  const actor = (session: string) => `claude (session ${session})`
+  const item = {
+    claim_ref: actor(SESSION),
+    checklist: [{ claimed_by: actor(SESSION) }, { done: true, done_by: actor(ids[1]) }],
+    refs: [],
+    subscribers: [{ label: actor(ids[2]), session: ids[2] }],
+    agents: [{ session_id: ids[3], agent_id: 'backfill' }],
+  } as WorkItem
+  const spent = [{ session_id: ids[4], agent_id: null }] as UsageAgent[]
+  const label = cardSessionLabels(item, spent)
+  expect(ids.map(label)).toEqual(ids.map((id) => `019a2b3c…${id.slice(-4)}`))
+  expect(agentRowGroups(item.agents ?? [], [], label)[0]?.shortSession).toBe('019a2b3c…4a5e')
+  expect(label('unrelated-session')).toBe('unrelated-ses')
+  expect(
+    cardSessionLabels({ ...item, checklist: [], subscribers: [], agents: [] }, [])(SESSION),
+  ).toBe('019a2b3c-4d5e')
+})
 
 // Printed to 8 characters, two sessions started within a minute read as one: every surface
 // prints a session's first two groups.

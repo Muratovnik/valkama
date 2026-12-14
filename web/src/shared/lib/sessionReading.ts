@@ -3,20 +3,26 @@ import type { InjectionKey, Ref } from 'vue'
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { sessionStart } from '@/shared/lib/actor.ts'
 
+/** Only the reader needs the card's disambiguation. Requests still use the full target. */
+export type TranscriptSelection = TranscriptTarget & { sessionLabel?: string }
+type SessionLabel = (session: string) => string
+const LABEL: InjectionKey<SessionLabel> = Symbol('session-label')
+export const useSessionLabel = () => inject(LABEL, null)
 type Open = (target: TranscriptTarget) => void
 const AUTHOR: InjectionKey<{ open: Open; label: () => string }> = Symbol('open-session-author')
 type Turn = (session: string) => SessionTurn | undefined
 const OPEN: InjectionKey<{
-  open: Open
-  target: Readonly<Ref<TranscriptTarget | null>>
+  open: (target: TranscriptSelection) => void
+  target: Readonly<Ref<TranscriptSelection | null>>
   turn?: Turn
 }> = Symbol('open-transcript')
 const LOCAL: InjectionKey<() => boolean> = Symbol('transcript-local-scope')
 
 export function provideTranscriptOpening(author: Open, label: () => string, turn?: Turn) {
   provide(AUTHOR, { open: author, label })
-  const target = shallowRef<TranscriptTarget | null>(null)
+  const target = shallowRef<TranscriptSelection | null>(null)
   provide(OPEN, {
     target,
     turn,
@@ -27,16 +33,26 @@ export function provideTranscriptOpening(author: Open, label: () => string, turn
   return target
 }
 
-export function provideTranscriptScope(local: () => boolean) {
+export function provideTranscriptScope(local: () => boolean, label?: SessionLabel) {
   provide(LOCAL, local)
+  if (label) provide(LABEL, label)
 }
 
 export function useTranscriptOpening() {
   const reader = inject(OPEN, null)
   const local = inject(LOCAL, () => true)
+  const label = useSessionLabel()
+  function open(next: TranscriptTarget) {
+    const sessionLabel = label?.(next.session_id)
+    reader?.open(
+      sessionLabel && sessionLabel !== sessionStart(next.session_id)
+        ? { ...next, sessionLabel }
+        : next,
+    )
+  }
   return {
     author: inject(AUTHOR, null),
-    open: reader?.open,
+    open: reader ? open : undefined,
     target: reader?.target,
     local,
     available: (session: string, client?: string | null) =>
