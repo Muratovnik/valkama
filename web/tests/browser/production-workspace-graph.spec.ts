@@ -10,7 +10,7 @@ import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { graphRoute, serve, smallChain } from './chainFixtures.ts'
 import { frames, motionsEnded } from './frames.ts'
-import { settledCamera } from './graphFieldCamera.ts'
+import { settledCamera, zoomNow, zoomOutButton } from './graphFieldCamera.ts'
 import { movedSince, picture } from './graphPixels.ts'
 import type { Box } from './graphPixels.ts'
 import { identity, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
@@ -112,6 +112,42 @@ for (const width of [1919, 390]) {
   })
 }
 
+test('scrolling a task hides the field throughout and returns to the chosen zoom', async ({
+  page,
+}, info) => {
+  const graph = await openGraph(page, 390)
+  const initial = await settledCamera(page)
+  await zoomOutButton(page).click()
+  await expect.poll(() => zoomNow(page)).toBeLessThan(initial.zoom)
+  const node = graph.locator(key)
+  await node.focus()
+  await expect(node).toBeInViewport()
+  const chosen = await settledCamera(page)
+  expect(chosen.zoom).toBeLessThan(initial.zoom)
+  const area = await middle(page)
+  expect(await contribution(page, area)).toBeGreaterThan(0)
+  await page.keyboard.press('Enter')
+  const card = visibleCard(page)
+  await expect(card.getByText(description, { exact: true })).toBeVisible()
+  await motionsEnded(card)
+  const body = card.locator('[data-overlay-scroller]')
+  const at = () => body.evaluate((element) => element.scrollTop)
+  const top = await at()
+  expect(await contribution(page, area)).toBe(0)
+  await page.screenshot(shot(info, 'card-start.png'))
+  await body.evaluate((element) => element.scrollTo({ top: element.scrollHeight }))
+  await expect.poll(at).toBeGreaterThan(top)
+  await frames(card)
+  await motionsEnded(card)
+  expect(await contribution(page, area)).toBe(0)
+  await page.screenshot(shot(info, 'card-end.png'))
+  await page.keyboard.press('Escape')
+  await expect(node).toBeFocused()
+  await expect(node).toBeInViewport()
+  expect(await settledCamera(page)).toEqual(chosen)
+  expect(await contribution(page, area)).toBeGreaterThan(0)
+})
+
 test('a graph beside its task still paints in its own pane', async ({ page }, info) => {
   const graph = await openGraph(page, 1919)
   await graph.locator(key).press('Enter')
@@ -142,5 +178,7 @@ test('a graph beside its task still paints in its own pane', async ({ page }, in
   await expect(page.getByRole('separator', { name: /Left pane width/u })).toBeVisible()
   await expect(graph).not.toHaveAttribute('inert')
   await settledCamera(page)
+  await expect(graph.locator(key)).toBeInViewport({ ratio: 1 })
+  await graph.locator(key).click({ trial: true })
   expect(await contribution(page, await middle(page))).toBeGreaterThan(0)
 })
