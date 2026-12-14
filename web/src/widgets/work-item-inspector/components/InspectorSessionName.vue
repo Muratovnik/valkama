@@ -3,13 +3,15 @@
 import { computed } from 'vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { holderName, splitActor } from '@/shared/lib/actor.ts'
+import { actorSession, holderName, splitActor } from '@/shared/lib/actor.ts'
+import { useSessionLabel } from '@/shared/lib/sessionReading.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import SessionStart from '@/shared/ui/SessionStart.vue'
 
 type Person = NonNullable<WorkItem['participants'] | WorkItem['subscribers']>[number]
 const props = defineProps<{ comma: boolean; person: Person }>()
+const sessionLabel = useSessionLabel()
 
 const identity = computed(() => {
   const { person } = props
@@ -25,7 +27,7 @@ const identity = computed(() => {
 })
 // Keep the dot with the preceding word and the comma with the final one.
 const words = computed(() =>
-  holderName(props.person.label)
+  holderName(props.person.label, sessionLabel?.(actorSession(props.person.label)))
     .split(/ (?!·)/)
     .map((text, at, all) => ({
       before: at ? ' ' : '',

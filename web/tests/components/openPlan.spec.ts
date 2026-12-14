@@ -178,7 +178,7 @@ describe('opening in a browser', () => {
     expect(opened).not.toHaveBeenCalled()
     expect(outcome).toEqual({ status: 'refused', refusal: { reason: 'gone', archived: true } })
     expect(outcomeWords(i18n.global.t, outcome, aPath)).toBe(
-      'The client no longer has this session. A copy is kept in Valkama.',
+      'The client no longer has this session. Valkama keeps an archive copy. The viewer can only read the original.',
     )
   })
 

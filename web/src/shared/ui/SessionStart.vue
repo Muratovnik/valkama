@@ -19,7 +19,7 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
-import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { useSessionLabel, useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -37,7 +37,8 @@ const props = withDefaults(
 )
 const { author, local } = useTranscriptOpening()
 
-const start = computed(() => sessionStart(props.session))
+const labelSession = useSessionLabel() ?? sessionStart
+const start = computed(() => labelSession(props.session))
 const hiddenId = computed(() => (start.value === props.session ? undefined : props.session))
 /** The start as a reference of its own, which the layers above answer for as the whole id. */
 const words = computed(() => (props.label ? `${props.label}\u{A0}${start.value}` : start.value))

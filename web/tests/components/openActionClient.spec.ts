@@ -5,20 +5,28 @@
  * two signs for one executor. The button now draws the client's sign as the tile does, and the
  * place stays in what a press does: the hint, «Open in VS Code», and the button's name.
  */
+import { createPinia } from 'pinia'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
+
 import { holderGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
 
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n, messages } from '@/shared/i18n/index.ts'
+import { sessionLabels } from '@/shared/lib/actor.ts'
+import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 import { hintOf } from '../support/hint.ts'
 import {
   answerPlans,
+  desktop,
+  desktopStep,
   executor,
   mountAction,
   NAME,
@@ -33,6 +41,60 @@ import {
 
 beforeEach(resetOutsideWorld)
 afterEach(restoreOutsideWorld)
+
+const localCard = () => true
+
+describe('the link from a holder to the session its client knows', () => {
+  it('a holder with no session stays the text it was', () => {
+    const reads = answerPlans({})
+    const i18n = createAppI18n('en')
+    const none = {
+      session: null,
+      agent: null,
+      opened_in: '',
+      opened_host: '',
+      family: '',
+      state: 'none',
+    } as const
+    const wrapper = mount(ExecutorLink, {
+      props: { holder: 'the owner', executor: none },
+      global: { plugins: [createPinia(), i18n] },
+    })
+    expect(wrapper.text()).toBe('the owner')
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(reads).not.toHaveBeenCalled()
+  })
+
+  it('a holder with a session names it, shortened, with the whole of it in its description', async () => {
+    answerPlans(plan(desktop, { ...desktop, source: 'recorded' }, [desktopStep]))
+    const i18n = createAppI18n('en')
+    const holder = `claude (session ${SESSION})`
+    const sessions = ref([SESSION])
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          provideTranscriptScope(localCard, (id) => sessionLabels(sessions.value)(id))
+        },
+        render() {
+          return h(ExecutorLink, { holder, executor: executor(desktop), detail: 'Responsible' })
+        },
+      }),
+      { global: { plugins: [createPinia(), i18n] } },
+    )
+    await flushPromises()
+    const button = wrapper.get('button.open-action')
+    expect(button.get('.open-action-name').text()).toBe('claude · 6f1c2a8e-0000')
+    expect(button.attributes('aria-description')).toContain(holder)
+    expect(button.attributes('aria-description')).toContain('Responsible')
+    // The hover says what a press does; the holder's name is on the button.
+    expect(hintOf(button)).toBe('Open in Claude Desktop')
+    sessions.value.push(`${SESSION.slice(0, -1)}2`)
+    await nextTick()
+    expect(button.get('.open-action-name').text()).toBe('claude · 6f1c2a8e…0001')
+    expect(wrapper.get('.session-copy').attributes('aria-description')).toBe(SESSION)
+    wrapper.unmount()
+  })
+})
 
 /** The drawing of the glyph a tile gives an executor of this client. */
 function tileDrawing(client: 'claude' | 'codex' | 'other') {

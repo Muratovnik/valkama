@@ -65,6 +65,7 @@ export interface OpenView {
   text: string
   /** The phrase for being there, for a sentence; empty until a place is known. */
   where: string
+  silent?: boolean
 }
 
 const NO_VIEW = {
@@ -127,8 +128,15 @@ function fromPlan(t: Translate, plan: OpenPlan, live: boolean): OpenView {
   const explained = plan.steps.some((step) => step.kind === 'explain') ? planRefusal(plan) : null
   const { opens, place } = plan
   // What a press can only explain, whether or not there is somewhere to look at it.
-  if (explained?.reason === 'live-in-terminal')
-    return atPlace(t, place, live, { hint: refusalWords(t, explained), running: true })
+  if (explained?.reason === 'live-in-terminal') {
+    const silent = Boolean(explained.silent_since)
+    return atPlace(t, place, live, {
+      hint: refusalWords(t, explained),
+      running: true,
+      silent,
+      ...(silent && { state: t('open.state.silent') }),
+    })
+  }
   if (!opens) {
     const refusal = explained ?? { reason: 'no-session' as const }
     const missing = refusal.reason === 'not-installed' ? (refusal.host ?? '') : ''
@@ -213,7 +221,11 @@ export function openMarks(t: Translate, view: OpenView, client?: SessionFamily):
     })
   // A registered session can be idle. Only activity data warrants the turning work sign.
   if (view.state)
-    marks.push({ key: 'live', label: t('open.mark.registered'), glyph: 'session-registered' })
+    marks.push({
+      key: 'live',
+      label: t(view.silent ? 'open.statusUnknown' : 'open.mark.registered'),
+      glyph: 'session-registered',
+    })
   if (view.setting) marks.push({ key: 'setting', label: t('open.mark.setting'), glyph: 'settings' })
   return marks
 }
@@ -274,6 +286,12 @@ export function openName(
   who: { action?: string; name?: string },
 ): string {
   const { action, name } = who
+  if (view.silent)
+    return t('open.name.silent', {
+      subject: action ?? name ?? '',
+      state: view.state,
+      where: view.where,
+    })
   if (view.running)
     return action
       ? t('open.name.runningAction', { action, where: view.where })
