@@ -286,7 +286,6 @@ watch(
       <span
         v-if="!destination"
         class="open-action-words"
-        :class="{ 'with-id': shortId }"
       >
         <span
           class="open-action-name one-line"
@@ -414,20 +413,14 @@ watch(
   text-align: start;
 }
 
-/* Unavailable sessions and actions with no name can explain themselves over several lines. */
+/* An action can take several lines. Its signs stay beside the first, even when the words
+   alone would fit across the whole button. */
 .open-action-words {
   display: flex;
-  flex-wrap: wrap;
   gap: 0 var(--space-2);
   align-items: baseline;
   min-width: 0;
   padding-block: var(--space-1);
-
-  /* When the id has its own link, the client can stay with even a clipped name.
-     Otherwise a long name leaves a lone glyph between the name and the id. */
-  &.with-id {
-    flex-wrap: nowrap;
-  }
 }
 
 /* A host whose label stands beside the name can lift it off the button's quiet ink. */
@@ -436,6 +429,7 @@ watch(
   color: var(--color-open-action-name, inherit);
 
   &.whole {
+    overflow-wrap: anywhere;
     white-space: normal;
   }
 }
@@ -449,7 +443,6 @@ watch(
   font-weight: inherit;
 
   .open-action-words {
-    flex-wrap: nowrap;
     column-gap: var(--space-1);
   }
 }
@@ -504,8 +497,9 @@ watch(
     color: var(--color-text-muted);
   }
 
-  /* The why's target is taller than a line of these words: the name stands level with it. */
+  /* The reason can take a line of its own. Its target is taller than a line of words. */
   .open-action-words {
+    flex-wrap: wrap;
     align-items: center;
   }
 }
