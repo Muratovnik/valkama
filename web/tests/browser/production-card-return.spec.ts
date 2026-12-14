@@ -131,36 +131,40 @@ async function afterPaint(drawer: Locator) {
   )
 }
 
-/** What was painted of the scroller on each frame the parent card stood, from here on. */
+/** Start at the parent's selection, independently of whether its contents are painted yet. */
 const watchPaint = (page: Page) =>
   page
     .locator('[data-workspace-card]')
     .filter({ has: page.locator('section.chain') })
     .evaluateHandle((source) => {
+      const tabId = source.closest('[data-workspace-panel]')?.getAttribute('aria-labelledby')
+      if (!tabId) throw new Error('Expected the parent card to have a workspace tab')
       const frames: {
         guessed: boolean
-        left: boolean
         shown: boolean
         top: number
       }[] = []
       let running = true
       const sample = () => {
         if (!running) return
+        requestAnimationFrame(sample)
+        const selected = document.getElementById(tabId)?.getAttribute('aria-selected') === 'true'
+        if (!selected && !frames.length) return
         const body = source.querySelector('.drawer-frame-body')
         const tabs = source.querySelector('.drawer-frame-tabs')
         frames.push({
           guessed: source.querySelector('.branch-map-canvas.guessed') !== null,
-          left: !source.checkVisibility(),
-          shown: tabs?.checkVisibility({ opacityProperty: true }) === true,
+          shown:
+            selected &&
+            tabs?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) === true,
           top: body?.scrollTop ?? 0,
         })
-        requestAnimationFrame(sample)
       }
       requestAnimationFrame(sample)
       return {
         stop: () => {
           running = false
-          return frames.filter(({ left }) => !left)
+          return frames
         },
       }
     })
