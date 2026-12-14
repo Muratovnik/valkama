@@ -17,12 +17,12 @@ import { shot } from './boardPage.ts'
 import { frames, motionsEnded } from './frames.ts'
 import {
   CRASHED,
-  DESKTOP_LINK,
   FOLDER_LINK,
   IN_DESKTOP,
+  IN_TERMINAL,
+  IN_VSCODE,
   markNames,
   openPlanFor,
-  SESSION_LINK,
   UNLINKED_SESSION,
 } from './openSessionFixtures.ts'
 import { openCard, openedLinks } from './openSessionPage.ts'
@@ -30,6 +30,8 @@ import { expectNoSilentClipping } from './overflow.ts'
 import { globalScope } from './planningFixtures.ts'
 import { separatorRoom } from './separators.ts'
 import { test } from './test.ts'
+
+const DESKTOP_LINK = 'claude://code/continue?session=local_1'
 
 /** Tab until the control has focus, as a reader does, failing if the pass runs out. */
 async function tabTo(page: Page, control: Locator, limit = 60) {
@@ -110,10 +112,46 @@ test('two steps stand in order, the second after the first, and focus goes with 
 
   await page.keyboard.press('Enter')
   await expect(panel).toBeHidden()
-  await expect.poll(() => openedLinks(page)).toEqual([FOLDER_LINK, SESSION_LINK])
+  await expect
+    .poll(() => openedLinks(page))
+    .toEqual([FOLDER_LINK, `vscode://anthropic.claude-code/open?session=${IN_VSCODE}`])
   await expect(page.getByRole('status').filter({ hasText: /opened in VS Code$/ })).toHaveCount(1)
   await expect(page.locator('.drawer .card-holder button.open-action')).toBeFocused()
 })
+
+for (const [always, editor, scheme] of [
+  ['', 'VS Code', 'vscode'],
+  ['cursor', 'Cursor', 'cursor'],
+] as const) {
+  test(`each terminal holder opens its own session in ${editor}`, async ({ page }) => {
+    await openCard(page, { always })
+    const links: string[] = []
+    for (const [label, id] of [
+      ['Running in a terminal', IN_TERMINAL],
+      ['Held by a session silent for days', CRASHED],
+    ] as const) {
+      const row = page
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('checkbox', { name: label, exact: true }) })
+      await row.locator(`button[aria-description*="${id}"]`).click()
+      const panel = page.getByRole('dialog', {
+        name: /^(Open session|The session is running|Session status unknown)$/u,
+      })
+      await panel
+        .getByRole('button', { name: `Open the project window in ${editor}`, exact: true })
+        .click()
+      await panel
+        .getByRole('button', { name: `Open the session in ${editor}`, exact: true })
+        .click()
+      await expect(panel).toBeHidden()
+      links.push(
+        `${scheme}://file/C:/work/example-project`,
+        `${scheme}://anthropic.claude-code/open?session=${id}`,
+      )
+      await expect.poll(() => openedLinks(page)).toEqual(links)
+    }
+  })
+}
 
 test('Escape closes the panel of a running session and gives focus back to its button', async ({
   page,
