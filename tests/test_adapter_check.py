@@ -14,6 +14,7 @@ import contextlib
 import http.server
 import io
 import json
+import sys
 import tempfile
 import threading
 import unittest
@@ -49,6 +50,7 @@ class _Adapter(http.server.BaseHTTPRequestHandler):
     """Serves either the conforming behaviour or the lax one, by port."""
 
     behaviour = CONFORMING
+    invoke_status: int | None = None
     adapter_id = "example-adapter"
     base_url = ""
 
@@ -71,6 +73,9 @@ class _Adapter(http.server.BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
         request = json.loads(self.rfile.read(length).decode("utf-8"))
+        if self.invoke_status is not None:
+            self._send(self.invoke_status, {})
+            return
         if self.behaviour == LAX:
             # Answers anything. This is the adapter the tool must catch.
             self._send(200, {"result_type": "memory-resource", "target": {}})
@@ -87,8 +92,18 @@ class _Adapter(http.server.BaseHTTPRequestHandler):
 
 
 class ConformanceTests(unittest.TestCase):
-    def serve(self, behaviour: str, adapter_id: str = "example-adapter") -> str:
-        handler = type("Handler", (_Adapter,), {"behaviour": behaviour, "adapter_id": adapter_id})
+    def serve(
+        self,
+        behaviour: str,
+        adapter_id: str = "example-adapter",
+        *,
+        invoke_status: int | None = None,
+    ) -> str:
+        handler = type(
+            "Handler",
+            (_Adapter,),
+            {"behaviour": behaviour, "adapter_id": adapter_id, "invoke_status": invoke_status},
+        )
         server = http.server.HTTPServer(("127.0.0.1", 0), handler)
         handler.base_url = f"http://127.0.0.1:{server.server_address[1]}"
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -180,6 +195,42 @@ class ConformanceTests(unittest.TestCase):
         report = adapter_check.check_file(self.write(record_for("example-adapter", base)))
         self.assertEqual("ok", report["status"], report["findings"])
         self.assertEqual("ok", self.statuses(report)["refusals"])
+
+    def test_only_http_rejections_of_the_request_count_as_refusals(self) -> None:
+        for status, expected in ((422, "ok"), (404, "fail"), (429, "fail"), (503, "fail")):
+            with self.subTest(status=status):
+                base = self.serve(CONFORMING, invoke_status=status)
+                report = adapter_check.check(record_for("example-adapter", base))
+                self.assertEqual("ok", self.statuses(report)["health"])
+                self.assertEqual(expected, self.statuses(report)["refusals"])
+                self.assertEqual(expected, report["status"])
+                if status == 503:
+                    with mock.patch.object(cli.installed, "install") as install:
+                        with self.assertRaisesRegex(SystemExit, "refusing to install"):
+                            self.command("install", "--at", base)
+                        install.assert_not_called()
+
+    def test_a_cli_refusal_cannot_cover_for_the_other_probe_going_unanswered(self) -> None:
+        manifest = manifest_for("example-adapter")
+        record = {"manifest": manifest, "transport": {"kind": "cli", "command": ["example"]}}
+        refusal = b'{"error":"unsupported"}'
+        for first, second, expected in (
+            (refusal, refusal, "ok"),
+            (b"", refusal, "fail"),
+            (refusal, b"not-json", "fail"),
+        ):
+            answers = [b'{"status":"ready"}', json.dumps(manifest).encode(), first, second]
+            with (
+                self.subTest(first=first, second=second),
+                mock.patch.object(transports.CliTransport, "exchange_bytes", side_effect=answers),
+            ):
+                report = adapter_check.check(record)
+                self.assertEqual(expected, report["status"])
+                self.assertEqual(expected, self.statuses(report)["refusals"])
+                if expected == "fail":
+                    detail = next(i for i in report["findings"] if i["id"] == "refusals")["detail"]
+                    self.assertIn("transport_body_unreadable", detail)
+                    self.assertNotIn("accepted", detail)
 
     def test_an_adapter_asked_for_its_own_manifest_is_checked_against_it(self) -> None:
         # §18.4's discovery half: the owner supplies the destination, because
@@ -288,6 +339,54 @@ class _McpAdapter:
 
 
 class McpRefusalTests(unittest.TestCase):
+    def test_tool_text_needs_an_explicit_error_to_confirm_a_refusal(self) -> None:
+        program = """
+import json, sys
+for line in sys.stdin:
+    request = json.loads(line)
+    if "id" not in request:
+        continue
+    if request["method"] == "initialize":
+        result = {"protocolVersion": "2025-06-18", "capabilities": {}, "serverInfo": {}}
+    else:
+        result = {"content": [{"type": "text", "text": "ready"}]}
+        if sys.argv[1] == "refused":
+            result["isError"] = True
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+"""
+        for mode, expected in (("plain", "fail"), ("refused", "ok")):
+            with self.subTest(mode=mode):
+                transport = transports.McpTransport(command=(sys.executable, "-c", program, mode))
+                finding = adapter_check._refusal_finding(
+                    external.McpChannel(transport), manifest_for("example-adapter")
+                )
+                self.assertEqual(expected, finding["status"])
+
+    def test_rpc_errors_count_only_for_invalid_arguments_to_the_requested_tool(self) -> None:
+        for code, expected in ((-32602, "ok"), (-32601, "fail"), (-32603, "fail"), (None, "fail")):
+            error = transports.TransportError("mcp_error", "unknown tool", rpc_code=code)
+            server = _McpAdapter()
+            with (
+                self.subTest(code=code),
+                mock.patch.object(server, "call_tool", side_effect=error),
+            ):
+                finding = adapter_check._refusal_finding(
+                    external.McpChannel(server), manifest_for("example-adapter")
+                )
+                self.assertEqual(expected, finding["status"])
+
+    def test_declaring_all_the_usual_probe_names_still_requires_a_refusal(self) -> None:
+        manifest = manifest_for("example-adapter")
+        manifest["capabilities"] = ["execution.launch", "memory.open", "telemetry.query"]
+        server = _McpAdapter()
+        with mock.patch.object(server, "call_tool", return_value={"opened": True}) as call:
+            finding = adapter_check._refusal_finding(external.McpChannel(server), manifest)
+            self.assertEqual("fail", finding["status"])
+            call.assert_called_once()
+            name, arguments = call.call_args.args
+            self.assertNotIn(name, manifest["capabilities"])
+            self.assertEqual({}, arguments)
+
     def test_over_mcp_only_what_the_protocol_can_carry_is_probed(self) -> None:
         # MCP tool arguments are always an object, so the non-object probe
         # would reach this adapter as a valid empty call to a tool it declared.

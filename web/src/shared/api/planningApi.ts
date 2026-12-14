@@ -24,6 +24,7 @@ import { readPending, readRefusal } from '@/shared/api/planningRefusal.ts'
 import { fetchPlanningWorkItem } from '@/shared/api/platformPlanningApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
+import type { JsonRequestInit } from '@/shared/api/readJsonResponse.ts'
 import { WEB_AUTHOR } from '@/shared/api/webAuthor.ts'
 
 /** Planning is unavailable until the store is carried forward: the notice names the command. */
@@ -104,7 +105,7 @@ const isErrorEnvelope = (payload: unknown) =>
   typeof payload === 'object' && payload !== null && 'error' in payload
 
 /** A call of the planning boundary, refused as `write` is; for a write that sends no author. */
-export async function request(input: string, init?: RequestInit): Promise<unknown> {
+export async function request(input: string, init?: JsonRequestInit): Promise<unknown> {
   const { response, payload } = await readJsonResponse(input, init)
   if (response.ok) return payload
   const pending = readPending(payload)

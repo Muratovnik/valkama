@@ -67,17 +67,26 @@ class SourceArchiveRecordTests(unittest.TestCase):
                 ):
                     source_archive.read(self.root)
 
+    def test_decoder_limits_are_reported_as_an_invalid_archive(self) -> None:
+        for raw in (b"9" * 5000, b"[" * 150_000 + b"]" * 150_000):
+            with self.subTest(prefix=raw[:1]):
+                (self.root / source_archive.RECORD).write_bytes(raw)
+                with self.assertRaisesRegex(source_archive.SourceArchiveError, "Unpack"):
+                    source_archive.verify(self.root)
+
     def test_a_record_that_is_not_one_is_refused_saying_why(self) -> None:
         good = {"schema_version": 1, "commit": COMMIT, "version": "9.9.9", "files": {"a": DIGEST}}
         for document, reason in (
             ([], "not an object"),
             ({**good, "schema_version": 2}, "not schema 1"),
+            ({**good, "schema_version": True}, "not schema 1"),
+            ({**good, "schema_version": 1.0}, "not schema 1"),
             ({**good, "commit": "../../elsewhere"}, "not a full commit id"),
             ({**good, "version": ""}, "no version"),
             ({**good, "files": {}}, "lists no files"),
             ({**good, "files": {"a": "md5"}}, "not a SHA-256"),
         ):
-            with self.subTest(reason=reason):
+            with self.subTest(reason=reason, document=document):
                 self.write(document)
                 with self.assertRaisesRegex(source_archive.SourceArchiveError, reason):
                     source_archive.read(self.root)

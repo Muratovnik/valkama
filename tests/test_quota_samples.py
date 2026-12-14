@@ -364,6 +364,20 @@ class SeatRuleTests(unittest.TestCase):
             "2030-03-04T06:00:00.123Z", samples.instant("2030-03-04T09:00:00.123456+03:00")
         )
 
+    def test_a_seat_names_only_a_representable_ten_minute_step(self) -> None:
+        self.assertEqual(
+            "week:0001-01-01T00:00Z", samples.seat_for_week("0001-01-01T12:00:00+12:00")
+        )
+        self.assertEqual("week:9999-12-31T23:50Z", samples.seat_for_week("9999-12-31T23:54:59Z"))
+        with self.assertRaises(samples.SampleError):
+            samples.seat_for_week("9999-12-31T23:55:00Z")
+        week = samples.Window("week", 1, "9999-12-31T23:59:59Z")
+        self.assertIsNone(samples.seat_of([week]))
+        self.assertEqual(
+            "9999-12-31T23:59:59.000Z",
+            samples.validated(poll(NOW.isoformat(), week, seat=None), NOW).windows[0].resets_at,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

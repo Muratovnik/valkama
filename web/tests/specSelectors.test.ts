@@ -174,14 +174,17 @@ function registerGaps(
 const without = <T>(map: ReadonlyMap<string, T>, key: string) =>
   new Map([...map].filter(([entry]) => entry !== key))
 
-// Reads every test source and the whole corpus: 2 s alone, past the 5 s default
-// on a busy machine.
+// Read the checkout once per suite, outside timed test bodies. The negative
+// controls below use new maps and never mutate this observation.
+const application = corpusText()
+const selectedClasses = deadUses(testSources(), application)
+
 test('every class the tests select is written, or is one a library writes', () => {
-  assert.deepEqual(registerGaps(deadUses(testSources(), corpusText())), {
+  assert.deepEqual(registerGaps(selectedClasses), {
     stale: [],
     unregistered: [],
   })
-}, 20_000)
+})
 
 test('the allowance holds library classes only', () => {
   for (const name of LIBRARY_CLASSES.keys())
@@ -200,7 +203,7 @@ test('a class nothing writes is reported, and one the app writes is not', () => 
     ].join('\n'),
   }
   assert.deepEqual(
-    deadUses([spec], corpusText()),
+    deadUses([spec], application),
     new Map([['browser/synthetic.spec.ts .no-such-class-x', [1]]]),
   )
 })
@@ -251,12 +254,12 @@ test('a template covers only the names it can write, and a called name is no cla
 
 test('the scan refuses an empty domain', () => {
   const spec = { file: 'browser/a.spec.ts', text: "page.locator('.a')" }
-  assert.throws(() => deadUses([], corpusText()), /read no test files/u)
+  assert.throws(() => deadUses([], application), /read no test files/u)
   assert.throws(() => deadUses([spec], ' \n'), /read an empty corpus/u)
 })
 
 test('a dead use is refused, and the library list fails both ways', () => {
-  const uses = deadUses(testSources(), corpusText())
+  const uses = selectedClasses
   const dead = new Map([...uses, ['browser/gone.spec.ts .gone-class', [3]]])
   assert.deepEqual(registerGaps(dead).unregistered, [
     'browser/gone.spec.ts .gone-class (line 3): selects a class nothing writes; select by a contract hook',

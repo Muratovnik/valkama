@@ -35,6 +35,8 @@ from collections.abc import Iterable
 from compression import zstd
 from typing import BinaryIO, TextIO, cast
 
+from .cache import FileIdentity, file_identity
+
 PLAIN = ".jsonl"
 COMPRESSED = ".jsonl.zst"
 ZST = ".zst"
@@ -46,7 +48,7 @@ _DAY = re.compile(r"^rollout-(\d{4}-\d{2}-\d{2})T")
 DAMAGED = (EOFError, zstd.ZstdError)
 _MOST_COUNTED = 4096
 #: Decompressed sizes counted by reading, by path, with the file's size and time.
-_COUNTED: dict[str, tuple[int, int, int]] = {}
+_COUNTED: dict[str, tuple[FileIdentity, int]] = {}
 
 
 def is_compressed(path: str) -> bool:
@@ -97,17 +99,17 @@ def size(path: str) -> int:
         declared = None
     if declared is not None:
         return declared
-    stat = os.stat(path)
+    identity = file_identity(os.stat(path))
     known = _COUNTED.get(path)
-    if known is not None and known[:2] == (stat.st_size, stat.st_mtime_ns):
-        return known[2]
+    if known is not None and known[0] == identity:
+        return known[1]
     total = 0
     with open_bytes(path) as reader:
         while block := reader.read(1 << 20):
             total += len(block)
     if len(_COUNTED) >= _MOST_COUNTED:
         _COUNTED.clear()
-    _COUNTED[path] = (stat.st_size, stat.st_mtime_ns, total)
+    _COUNTED[path] = (identity, total)
     return total
 
 

@@ -14,6 +14,7 @@ import sqlite3
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from .ownership import FORMER_OWNER_IDS, PLATFORM_OWNER_ID, valid_flag
 from .primitives import ContractError
 from .refs import validate_data_scope_id
 
@@ -28,14 +29,6 @@ class ScopeConflictError(ScopeError):
 
 class UnknownStoreError(ScopeError):
     pass
-
-
-# The owning-store identity this product writes, and the names it wrote before
-# it was renamed. `owner_id` is immutable so that a second product cannot claim
-# someone else's store; a rename is the one case where the same product turns up
-# under a new name, so it is spent from this list and nowhere else.
-PLATFORM_OWNER_ID = "valkama"
-FORMER_OWNER_IDS = ("hub", "kanban")
 
 
 STORE_METADATA_SCHEMA = """
@@ -123,6 +116,8 @@ def read_store_metadata(conn):
 
 def _metadata_dict(row):
     values = tuple(row)
+    if not valid_flag(values[2]) or not valid_flag(values[3]):
+        raise ScopeError("store metadata primary/writable flags must be 0 or 1")
     return {
         "data_scope_id": values[0],
         "owner_id": values[1],

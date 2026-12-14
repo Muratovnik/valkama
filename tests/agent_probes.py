@@ -2074,15 +2074,29 @@ class LiveFiles:
 # --- the run ----------------------------------------------------------------------------
 
 
-def checkout_changes() -> list[str]:
+def _checkout_output(*args: str) -> str | None:
+    """Return only Git's stdout, keeping unavailable history distinct from a clean tree."""
+
+    try:
+        done = processes.run_text(
+            ["git", "-C", str(ROOT), "--git-dir=.git", *args], timeout=COMMAND_SECONDS
+        )
+    except OSError, subprocess.TimeoutExpired, UnicodeError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def checkout_changes() -> list[str] | None:
     """This checkout's uncommitted changes, as `git status --porcelain` lists them.
 
     With the head they name the skill, tool descriptions and hooks the run gave
     the clients: a change left in the tree is part of what a session read.
     """
 
-    done = _run_command(["git", "-C", str(ROOT), "status", "--porcelain"], os.environ)
-    return [line for line in done[1].splitlines() if line.strip()]
+    output = _checkout_output("status", "--porcelain")
+    if output is None:
+        return None
+    return [line for line in output.splitlines() if line.strip()]
 
 
 def text_digests(sections: Path, cases: Path) -> dict[str, Any]:
@@ -2341,10 +2355,10 @@ def _run_locked(
         client: _run_command([*programs[client], "--version"], first.environment)[1].strip()
         for client in chosen
     }
-    head = _run_command(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], os.environ)
+    head = _checkout_output("rev-parse", "--short", "HEAD")
     sessions: list[dict[str, Any]] = []
     record: dict[str, Any] = {
-        "head": head[1].strip(),
+        "head": head.strip() if head is not None else None,
         "changed": checkout_changes(),
         "cases": str(options.cases.resolve()),
         "sections": str(inputs.sections),

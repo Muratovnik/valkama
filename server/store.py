@@ -35,7 +35,15 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
-from . import store_adoption, store_backups, store_lock, store_rename, store_shape, store_steps
+from . import (
+    store_adoption,
+    store_backups,
+    store_guard,
+    store_lock,
+    store_rename,
+    store_shape,
+    store_steps,
+)
 from .analytics import store as analytics_store
 from .executions import store as execution_store
 from .ops import configuration
@@ -48,6 +56,7 @@ from .platform import migrations as platform_migrations
 from .quota import store as quota_store
 from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
+from .store_identity import ownership
 from .telemetry import liveness, usage_store
 
 MCP_WRITE_INDEXES = """
@@ -566,8 +575,8 @@ def data_root() -> str:
     return os.path.join(os.path.expanduser("~"), DATA_ROOT)
 
 
-#: One exact path a suite run must never resolve to, written by
-#: `tests/__init__.py` and by nothing else.
+#: One exact path a suite run must never resolve to, recorded by the suite
+#: or by its isolated runner before redirecting the home directory.
 #:
 #: It holds a path rather than a flag because the adoption tests legitimately go
 #: through the default: they point the home directory at a temporary one and then
@@ -576,7 +585,11 @@ def data_root() -> str:
 #:
 #: Why at all: thirty tests clear `VALKAMA_DB` in their cleanup, and each clear
 #: handed whatever ran next the real database. One of them converted it.
-PROTECTED_PATH_ENV = "VALKAMA_PROTECTED_STORE"
+PROTECTED_PATH_ENV = store_guard.PROTECTED_PATH_ENV
+
+
+def _default_db_path() -> str:
+    return os.path.join(data_root(), f"{DATA_PREFIX}.sqlite3")
 
 
 def db_path() -> str:
@@ -584,16 +597,11 @@ def db_path() -> str:
     # as in the environment. The default below is unchanged and stays here: it
     # is this module's to know, and moving it would put the store's own path in
     # a module the store imports.
-    configured = configuration.configured("store")
-    if configured:
-        return configured
-    resolved = os.path.join(data_root(), f"{DATA_PREFIX}.sqlite3")
-    protected = os.environ.get(PROTECTED_PATH_ENV, "")
-    if protected and os.path.abspath(protected).lower() == os.path.abspath(resolved).lower():
-        raise RuntimeError(
-            "this process may not open the canonical store; point VALKAMA_DB at a"
-            f" temporary file. Refused {resolved}."
-        )
+    if not os.environ.get("VALKAMA_DB"):
+        # The same profile may redirect the database through its configuration.
+        store_guard.check(_default_db_path())
+    resolved = configuration.configured("store") or _default_db_path()
+    store_guard.check(resolved)
     return resolved
 
 
@@ -620,10 +628,13 @@ def adopt_legacy_store() -> str | None:
     which are refused before anything is moved.
     """
 
+    # Resolve before any rename, including the last step of an interrupted move.
+    if os.environ.get("VALKAMA_DB") or db_path() != _default_db_path():
+        return None
     return store_adoption.adopt(
         current_root=data_root(),
         current_prefix=DATA_PREFIX,
-        refuse_another_generation=_probe_generation,
+        refuse_another_generation=lambda path: _probe_generation(path, before_interactions=True),
     )
 
 
@@ -763,8 +774,14 @@ def _require_review_schema(conn: sqlite3.Connection, *, before_interactions: boo
         )
 
 
+def _require_primary(conn: sqlite3.Connection) -> None:
+    issue = ownership.primary_problem(conn)
+    if issue:
+        raise sqlite3.OperationalError(issue)
+
+
 def refuse_another_generation(
-    conn: sqlite3.Connection, *, first_store: bool = False, before_interactions: bool = False
+    conn: sqlite3.Connection, *, before_interactions: bool = False
 ) -> None:
     """Refuse a store of any schema but this build's, naming what brings it here.
 
@@ -780,14 +797,15 @@ def refuse_another_generation(
     stored_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if stored_version > STORE_SCHEMA_VERSION:
         raise StoreTooNewError(stored_version, STORE_SCHEMA_VERSION)
-    if first_store:
-        return
+    if before_interactions and store_shape.empty(conn):
+        return  # Only full startup may initialize a store, even with a current stamp.
     if stored_version == STORE_SCHEMA_VERSION:
         _require_review_schema(conn, before_interactions=before_interactions)
         return
-    if conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
-        return
+    if store_shape.empty(conn):
+        raise StoreTooOldError(stored_version)
     if stored_version == RELEASE_3_0_SCHEMA_VERSION:
+        _require_primary(conn)
         raise ReleaseMigrationRequiredError(stored_version)
     if stored_version == PREVIEW_3_2_SCHEMA_VERSION and (
         planning_store.watches_missing(conn)
@@ -796,6 +814,7 @@ def refuse_another_generation(
     ):
         raise sqlite3.OperationalError("this store does not have the schema-33 preview declaration")
     if stored_version in (RELEASE_3_1_SCHEMA_VERSION, PREVIEW_3_2_SCHEMA_VERSION):
+        _require_primary(conn)
         raise Release32MigrationRequiredError(stored_version)
     indexed = (
         conn.execute(
@@ -805,6 +824,7 @@ def refuse_another_generation(
         is not None
     )
     if stored_version in SCHEMAS_2_9 and indexed:
+        _require_primary(conn)
         raise WorkModelMigrationRequiredError(stored_version)
     raise StoreTooOldError(stored_version)
 
@@ -849,6 +869,7 @@ def read_only(path: str, *, immutable: bool = False) -> Iterator[sqlite3.Connect
     answers for that being so.
     """
 
+    store_guard.check(path)
     conn = sqlite3.connect(file_uri(path, "ro", immutable=immutable), uri=True)
     try:
         yield conn
@@ -879,7 +900,7 @@ def connect_for_read() -> sqlite3.Connection:
         return connect()
     try:
         current = int(conn.execute("PRAGMA user_version").fetchone()[0]) == STORE_SCHEMA_VERSION
-        if current:
+        if current and not store_shape.empty(conn):
             _require_review_schema(conn)
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys=ON")
@@ -901,6 +922,8 @@ def connect(path: str | None = None) -> sqlite3.Connection:
     if path is None:
         adopt_legacy_store()
         path = db_path()
+    else:
+        store_guard.check(path)
     located = path
 
     def locate() -> store_backups.BackupLocation:
@@ -911,10 +934,10 @@ def connect(path: str | None = None) -> sqlite3.Connection:
     # this check against a concurrent replacement of the file.
     if os.path.exists(path):
         _probe_generation(path, before_interactions=True)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if parent := os.path.dirname(path):
+        os.makedirs(parent, exist_ok=True)
     with store_lock.migration_lock(path) as migration_handle:
-        first_store = not os.path.exists(path)
-        if not first_store:
+        if os.path.exists(path):
             # A read-only probe is deliberately first. A stale binary therefore
             # refuses without creating or changing the database file. Beside a
             # store in WAL mode SQLite may still leave empty `-wal` and `-shm`
@@ -923,7 +946,9 @@ def connect(path: str | None = None) -> sqlite3.Connection:
         conn = sqlite3.connect(path, timeout=5)
         conn.row_factory = sqlite3.Row
         try:
-            refuse_another_generation(conn, first_store=first_store, before_interactions=True)
+            # A different process may have created the file after the path check.
+            refuse_another_generation(conn, before_interactions=True)
+            first_store = store_shape.empty(conn)
             stored_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
 
             # Classify and snapshot before the first persistent pragma or schema
@@ -947,7 +972,6 @@ def connect(path: str | None = None) -> sqlite3.Connection:
             before_schema9 = upgrade and stored_version < 9
             source_identity = None
             source_generation = None
-            pretable_backup = None
             recovery_point = None
             if historical:
                 source_generation = platform_migrations.classify_product_model_source(
@@ -969,8 +993,12 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 # and what a reading makes of time depends on the liveness file, which
                 # no snapshot of the store holds: its verified copy goes beside it.
                 liveness.copy_beside(path, recovery_point, DATA_PREFIX)
-            elif store_rename.predates_rename(conn):
-                pretable_backup = store_backups.snapshot(conn, locate(), "prerename")
+            elif store_rename.predates_rename(conn) or store_metadata.store_owner_migration_needed(
+                conn
+            ):
+                _, source_identity = store_backups.verified_snapshot(
+                    conn, "prerename", locate=locate
+                )
 
             if planning_store.interactions_migration_needed(conn) and source_identity is None:
                 _, source_identity = store_backups.verified_snapshot(
@@ -981,37 +1009,44 @@ def connect(path: str | None = None) -> sqlite3.Connection:
             # at this schema takes its own. The step raises no schema: a build before
             # it reads the one record as it read any link, and the index turns its
             # `INSERT OR IGNORE` of a mirror into nothing.
-            if (
-                planning_store.symmetric_mirrors_present(conn)
-                and source_identity is None
-                and pretable_backup is None
-            ):
+            if planning_store.symmetric_mirrors_present(conn) and source_identity is None:
                 _, source_identity = store_backups.verified_snapshot(
                     conn, "prerelatesonce", locate=locate
                 )
             # Session identity is additive, so it takes its own recovery point
             # only when nothing above took one already for this same open.
-            if (
-                source_identity is None
-                and pretable_backup is None
-                and _identity_migration_needed(conn)
-            ):
+            if source_identity is None and _identity_migration_needed(conn):
                 _, source_identity = store_backups.verified_snapshot(
                     conn, "preidentity", locate=locate
                 )
             # The word index adds tables and triggers and changes no row, so it takes
             # its own recovery point only when nothing above took one for this open.
-            if (
-                source_identity is None
-                and pretable_backup is None
-                and planning_words.migration_needed(conn)
-            ):
+            if source_identity is None and planning_words.migration_needed(conn):
                 _, source_identity = store_backups.verified_snapshot(
                     conn, "prewords", locate=locate
                 )
 
+            if (
+                source_identity is None
+                and not first_store
+                and store_shape.needs_subscriptions(conn)
+            ):
+                _, source_identity = store_backups.verified_snapshot(
+                    conn, "presubscriptions", locate=locate
+                )
+
             conn.execute("PRAGMA journal_mode=WAL")
             with schema_change(conn):
+                # Recheck under the write lock before creating tables or seeding an identity.
+                if first_store != store_shape.empty(conn):
+                    raise sqlite3.OperationalError("store changed during startup")
+                refuse_another_generation(conn, before_interactions=True)
+                if (
+                    not first_store
+                    and source_identity is None
+                    and store_shape.needs_subscriptions(conn)
+                ):
+                    raise RuntimeError("adding subscriptions requires a pre-mutation snapshot")
                 if source_identity is not None:
                     store_backups.integrity_check(conn, source="source store")
                     if store_backups.logical_identity(conn) != source_identity:
@@ -1038,14 +1073,9 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 # Schema 10: columns cannot come from the script, which leaves an
                 # existing table alone, so they are appended here.
                 planning_store.migrate_threads(conn)
-                _require_review_schema(conn)
                 # A mirror written between the read above and this transaction would be
                 # deleted with no recovery point holding it: refused, the next open takes one.
-                if (
-                    planning_store.symmetric_mirrors_present(conn)
-                    and source_identity is None
-                    and pretable_backup is None
-                ):
+                if planning_store.symmetric_mirrors_present(conn) and source_identity is None:
                     raise RuntimeError("merging mirrored links requires a pre-mutation snapshot")
                 planning_store.migrate_symmetric_links(conn)
                 _migrate_session_place(conn)
@@ -1064,15 +1094,11 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 )
                 owner_migration = store_metadata.store_owner_migration_needed(conn)
                 if (
-                    (
-                        audit_migration
-                        or audit_order_migration
-                        or authorization_migration
-                        or owner_migration
-                    )
-                    and pretable_backup is None
-                    and source_identity is None
-                ):
+                    audit_migration
+                    or audit_order_migration
+                    or authorization_migration
+                    or owner_migration
+                ) and source_identity is None:
                     # This branch is retained for additive pre-ratchet stores. The
                     # schema-4 cutover always used the verified snapshot above.
                     raise RuntimeError("platform migration requires a pre-mutation snapshot")
@@ -1100,20 +1126,17 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                     # the registry replaced them. The recovery point holds them.
                     platform_migrations.drop_retired_tables(conn)
                     conn.execute("DROP TABLE IF EXISTS integration_settings")
-                # No "is this a new store" flag: bring-up writes the store's
-                # identity only when it is missing, which is the same answer for a
-                # store being created and one being upgraded.
+                # Only a genuinely new store may acquire an identity here.
+                if not first_store:
+                    _require_primary(conn)
                 platform_core.initialize(conn, path, caller_owns_transaction=True)
+                _require_review_schema(conn)
                 platform_migrations.assert_product_model_postconditions(conn)
                 _assert_current_catalog(conn)
                 # The full check reads every page, so it runs where something was
                 # migrated -- a recovery point was taken or the stamp moves -- and
                 # not on every open of a store that is already current.
-                if (
-                    stored_version != STORE_SCHEMA_VERSION
-                    or source_identity is not None
-                    or pretable_backup is not None
-                ):
+                if stored_version != STORE_SCHEMA_VERSION or source_identity is not None:
                     store_backups.integrity_check(conn, source="post-migration store")
                 # Under this open's write lock, so no upload stands between its file and
                 # its row: a picture file no row names is nobody's and goes.
@@ -1202,8 +1225,10 @@ def copy_store(source: str, directory: str) -> str:
     refused copy leaves nothing in `directory`.
     """
 
-    os.makedirs(directory, exist_ok=True)
     destination = os.path.join(directory, f"{DATA_PREFIX}.sqlite3")
+    store_guard.check(source)
+    store_guard.check(destination)
+    os.makedirs(directory, exist_ok=True)
     # A journal left behind without the database may still hold its last
     # commits. SQLite must not open or replace it while creating a trial copy.
     for suffix in ("", "-wal", "-shm", "-journal"):
@@ -1859,6 +1884,7 @@ class _Migration:
 
 def _migrate(path: str | None, migration: _Migration) -> dict[str, Any]:
     path = os.path.abspath(path or db_path())
+    store_guard.check(path)
     report = store_steps.new_report(migration.name)
     report.update(store=path, schema={"from": STORE_SCHEMA_VERSION, "to": STORE_SCHEMA_VERSION})
     with store_steps.phase(report, "total"):
@@ -1948,6 +1974,7 @@ def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> 
         conn = sqlite3.connect(path, timeout=5)
         conn.row_factory = sqlite3.Row
         try:
+            _require_primary(conn)
             memo = migration.preconditions(conn, report)
             timings: dict[str, float] = {}
             with store_steps.phase(report, "recovery_point"):
@@ -1966,6 +1993,7 @@ def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> 
             report["recovery_point"] = recovery_point
             with schema_change(conn, committing=lambda: store_steps.phase(report, "commit")):
                 with store_steps.phase(report, "identity_in_transaction"):
+                    _require_primary(conn)
                     before = store_backups.logical_identity(conn)
                 context = store_steps.Context(
                     now=datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),

@@ -13,6 +13,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -121,6 +122,113 @@ class InstallTests(SkillTestCase):
         self.assertFalse((self.home / ".claude.json").exists())
         self.assertEqual({"skills"}, {p.name for p in (self.home / ".claude").iterdir()})
 
+    def test_a_manifest_cannot_claim_a_file_outside_the_copy_even_with_force(self) -> None:
+        skills.install(["claude"])
+        root = skills.target("claude")
+        other = root.parent / "elsewhere"
+        other.write_bytes(b"unrelated")
+        path = root / skills.MANIFEST_NAME
+        raw = json.loads(path.read_bytes())
+        raw["files"]["../elsewhere"] = skills._digest(b"unrelated")
+        path.write_text(json.dumps(raw), encoding="utf-8")
+        for operation in (skills.uninstall, skills.install):
+            with self.subTest(operation=operation):
+                [entry] = operation(["claude"], force=True)["clients"]
+                self.assertEqual("refused", entry["action"])
+                self.assertEqual(b"unrelated", other.read_bytes())
+                self.assertTrue(path.is_file())
+
+    def test_install_never_writes_through_a_linked_subdirectory(self) -> None:
+        root = skills.target("claude")
+        root.mkdir(parents=True)
+        try:
+            (root / "references").symlink_to(self.root, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
+        [entry] = skills.install(["claude"], force=True)["clients"]
+        self.assertEqual("refused", entry["action"])
+        self.assertFalse((self.root / "tools.md").exists())
+        self.assertFalse((root / "SKILL.md").exists())
+
+    def test_a_failed_first_install_can_be_retried_without_force(self) -> None:
+        write = skills.atomic_files.write
+
+        def fail_manifest(path: Path, data: bytes) -> None:
+            if path.name == skills.MANIFEST_NAME:
+                raise OSError("full")
+            write(path, data)
+
+        with (
+            mock.patch.object(skills.atomic_files, "write", fail_manifest),
+            self.assertRaises(OSError),
+        ):
+            skills.install(["claude"])
+        self.assertEqual("missing", self.state("claude"))
+        [entry] = skills.install(["claude"])["clients"]
+        self.assertEqual("installed", entry["action"])
+
+    def test_an_unrelated_empty_directory_survives_an_update_and_uninstall(self) -> None:
+        skills.install(["claude"])
+        kept = skills.target("claude") / "other"
+        kept.mkdir()
+        self.pin("rev-two", {"SKILL.md": b"changed"})
+        skills.install(["claude"])
+        self.assertTrue(kept.is_dir())
+        skills.uninstall(["claude"])
+        self.assertTrue(kept.is_dir())
+
+    def test_a_failed_manifest_update_restores_the_previous_copy(self) -> None:
+        skills.install(["claude"])
+        root = skills.target("claude")
+        self.pin("rev-two", {"SKILL.md": b"changed", "new.md": b"new"})
+        write = skills.atomic_files.write
+
+        def fail_manifest(path: Path, data: bytes) -> None:
+            if path.name == skills.MANIFEST_NAME:
+                raise OSError("full")
+            write(path, data)
+
+        with (
+            mock.patch.object(skills.atomic_files, "write", fail_manifest),
+            self.assertRaises(OSError),
+        ):
+            skills.install(["claude"])
+        self.assertEqual(SKILL, (root / "SKILL.md").read_bytes())
+        self.assertEqual(REFERENCE, (root / "references/tools.md").read_bytes())
+        self.assertFalse((root / "new.md").exists())
+        self.assertEqual("outdated", self.state("claude"))
+
+    def test_no_manifest_path_may_change_drives_or_name_an_alternate_stream(self) -> None:
+        skills.install(["claude"])
+        path = skills.target("claude") / skills.MANIFEST_NAME
+        original = path.read_bytes()
+        for name in ("D:old", "D:/old", "folder/D:old", "SKILL.md:extra"):
+            document = json.loads(original)
+            document["files"][name] = skills._digest(b"old")
+            path.write_text(json.dumps(document), encoding="utf-8")
+            for operation in (skills.uninstall, skills.install):
+                for force in (False, True):
+                    with self.subTest(name=name, operation=operation, force=force):
+                        [entry] = operation(["claude"], force=force)["clients"]
+                        self.assertEqual("refused", entry["action"])
+
+    def test_an_edit_after_inspection_survives_an_update_or_removal(self) -> None:
+        skills.install(["claude"])
+        root = skills.target("claude")
+        self.pin("rev-two", {"SKILL.md": b"changed"})
+        publish = skills._publish
+
+        def edit(*args, **kwargs):
+            (root / "SKILL.md").write_bytes(b"manual")
+            return publish(*args, **kwargs)
+
+        for operation in (skills.install, skills.uninstall):
+            (root / "SKILL.md").write_bytes(SKILL)
+            with self.subTest(operation=operation), mock.patch.object(skills, "_publish", edit):
+                [entry] = operation(["claude"])["clients"]
+                self.assertEqual("refused", entry["action"])
+                self.assertEqual(b"manual", (root / "SKILL.md").read_bytes())
+
     def test_install_is_idempotent(self) -> None:
         skills.install(["codex"])
         target = skills.target("codex")
@@ -197,6 +305,52 @@ class UninstallTests(SkillTestCase):
 
 
 class RefreshTests(SkillTestCase):
+    def test_invalid_manifests_never_authorize_replacement_or_removal(self) -> None:
+        skills.install(["claude"])
+        template = skills.target("claude")
+        original = json.loads((template / skills.MANIFEST_NAME).read_bytes())
+        self.pin("rev-two", {"SKILL.md": b"changed"})
+        for case, change in (
+            ("boolean schema", {"schema_version": True}),
+            ("floating schema", {"schema_version": 1.0}),
+            (
+                "missing entry",
+                {"files": {"references/tools.md": original["files"]["references/tools.md"]}},
+            ),
+            ("invalid digest", {"files": {**original["files"], "SKILL.md": "x" * 64}}),
+        ):
+            with (
+                self.subTest(case=case),
+                mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.home / case)}),
+            ):
+                target = shutil.copytree(template, skills.target("claude"))
+                (target / skills.MANIFEST_NAME).write_text(
+                    json.dumps({**original, **change}), encoding="utf-8"
+                )
+                before = {name: (target / name).read_bytes() for name in self.files_under(target)}
+                self.assertEqual([], skills.refresh())
+                for operation in (skills.install, skills.uninstall):
+                    [entry] = operation(["claude"], force=True)["clients"]
+                    self.assertEqual("refused", entry["action"])
+                    self.assertEqual(
+                        before,
+                        {name: (target / name).read_bytes() for name in self.files_under(target)},
+                    )
+
+    def test_unreadable_manifest_does_not_interrupt_another_clients_refresh(self) -> None:
+        skills.install(["claude", "codex"])
+        target = skills.target("claude")
+        self.pin("rev-two", {"SKILL.md": b"changed"})
+        for raw in (b"9" * 5000, b"[" * 150_000 + b"]" * 150_000):
+            with self.subTest(prefix=raw[:1]):
+                (target / skills.MANIFEST_NAME).write_bytes(raw)
+                [entry] = skills.refresh()
+                self.assertEqual("codex", entry["client"])
+                self.assertEqual("installed", self.state("codex"))
+                self.assertEqual("drifted", self.state("claude"))
+                self.assertEqual(raw, (target / skills.MANIFEST_NAME).read_bytes())
+                self.assertEqual(SKILL, (target / "SKILL.md").read_bytes())
+
     def test_a_launcher_install_moves_only_the_copies_valkama_manages(self) -> None:
         self.client("claude")
         self.client("codex")
@@ -278,6 +432,19 @@ class DoctorSkillTests(SkillTestCase):
         [drifted] = self.checks()
         self.assertEqual("skill-drifted", drifted["presentation"]["code"])
         self.assertIn("--force", drifted["fix"])
+
+    def test_an_untrusted_manifest_never_recommends_force(self) -> None:
+        self.client("claude")
+        skills.install(["claude"])
+        (skills.target("claude") / skills.MANIFEST_NAME).write_bytes(b"broken")
+        [refused] = skills.install(["claude"])["clients"]
+        [check] = self.checks()
+        self.assertEqual("skill-unsafe", check["presentation"]["code"])
+        for result in (refused, check):
+            with self.subTest(result=result):
+                self.assertNotIn("--force", result["fix"])
+                self.assertIn("move", result["fix"].lower())
+                self.assertIn("valkama skill install --client claude", result["fix"])
 
     def test_the_check_sits_in_the_installation_level(self) -> None:
         report = doctor.diagnose(probe=False)

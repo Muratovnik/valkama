@@ -20,6 +20,7 @@ and the runtime was not" is how this product has broken three times.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -102,6 +103,7 @@ class DecisionTableTests(unittest.TestCase):
         *,
         listener_owner: str | None = None,
         listener_detail: str | None = None,
+        environment: dict[str, str] | None = None,
     ) -> dict:
         argv = [
             self.pwsh,
@@ -122,12 +124,18 @@ class DecisionTableTests(unittest.TestCase):
             argv += ["-ListenerDetail", listener_detail]
         if app_exists:
             argv.append("-AppExists")
-        done = subprocess.run(argv, capture_output=True, check=False)
+        done = subprocess.run(argv, capture_output=True, env=environment, timeout=30, check=False)
         self.assertEqual(0, done.returncode, done.stderr)
         # Captured as bytes and decoded deliberately: PowerShell writes stdout in
         # the console code page, and every string this script produces is ASCII,
         # so a reason that is not must fail here rather than arrive as mojibake.
         return json.loads(done.stdout.decode("utf-8"))
+
+    def test_a_missing_temp_variable_does_not_prevent_a_decision(self) -> None:
+        environment = os.environ.copy()
+        environment.pop("TEMP", None)
+        plan = self.plan(None, app_exists=True, environment=environment)
+        self.assertEqual("open-app", plan["action"])
 
     def test_with_the_app_installed_every_reading_opens_the_app(self) -> None:
         # One owner for the startup decision: the app reads the port itself, at
@@ -251,6 +259,8 @@ $Port = 8642
 $LogPath = Join-Path ([IO.Path]::GetTempPath()) "valkama-tray-test-$PID.log"
 $ClickQuietMilliseconds = 1500
 $ConnectTimeoutMilliseconds = 300
+$LauncherTimeoutMilliseconds = 10000
+$LauncherOutputLimit = 1MB
 $script:Busy = $false
 $script:LastClickAt = [DateTime]::MinValue
 $script:Log = [System.Collections.Generic.List[string]]::new()
@@ -285,6 +295,336 @@ class OpenPathTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
+
+    def test_the_explicit_port_wins_over_the_same_decimal_setting_the_app_reads(self) -> None:
+        script = TRAY.replace("'", "''")
+        observed = run_tray_functions(
+            f"""
+$env:TEMP = [IO.Path]::GetTempPath()
+$ports = foreach ($raw in '09123', '65535', '0', '65536', '1e4', ' 9012', '000001') {{
+    $env:VALKAMA_PORT = $raw
+    . '{script}' -PrintPlan | Out-Null
+    $Port
+}}
+$env:VALKAMA_PORT = '9123'
+. '{script}' -PrintPlan -Port 9124 | Out-Null
+@{{ ports = $ports; chosen = $Port }} | ConvertTo-Json -Compress
+""",
+            app_path=str(self.app),
+            launcher_directory=self.no_launcher,
+        )
+        self.assertEqual([9123, 65535, 8642, 8642, 8642, 8642, 8642], observed["ports"])
+        self.assertEqual(9124, observed["chosen"])
+
+    def restart(self, scenario: str, *, desktop: bool = True) -> dict:
+        # Drive the actual restart and its verified launcher commands. All
+        # effects, including a rival taking the port, stay inside the runspace.
+        return run_tray_functions(
+            f"$mode = '{scenario}'\n"
+            + r"""
+$Port = 9011
+$env:VALKAMA_PORT = '8080'
+$script:phase = 'old'
+$script:events = [System.Collections.Generic.List[string]]::new()
+$script:verified = $false
+$current = [pscustomobject]@{ interface_version = 'runtime'; identity = ('a' * 64) }
+function Get-ManagedLauncher { [pscustomobject]@{ Python = 'python'; Shim = 'my shim' } }
+function Invoke-ManagedLauncherJson($Launcher, [string[]]$Arguments) {
+    if ($Arguments[0] -eq 'runtime') { return $current }
+    if ($Arguments[1] -ne 'listener' -or
+        $Arguments[[array]::IndexOf($Arguments,'--port') + 1] -ne '9011' -or
+        $Arguments[[array]::IndexOf($Arguments,'--directory') + 1] -ne $LauncherDirectory) {
+        throw 'wrong launcher query'
+    }
+    if ($Arguments[2] -eq 'stop') {
+        $check = [array]::IndexOf($Arguments,'--expected-owner')
+        if ($check -lt 0) { throw 'unconditional stop' }
+        $proof = $Arguments[$check + 1] | ConvertFrom-Json
+        if ($proof.pid -ne 77 -or $proof.process_identity -ne 'created-77' -or
+            $proof.executable_path -ne 'python' -or $proof.port -ne $Port) { throw 'wrong owner' }
+        $script:events.Add('stop')
+        $script:phase = 'vacant'
+        if ($mode -eq 'refused') { return @{ state = 'refused'; port = $Port; detail = 'owner changed' } }
+        if ($mode -eq 'missing-port') { return [pscustomobject]@{ state = 'stopped'; pid = 77 } }
+        return [pscustomobject]@{ state = 'stopped'; port = $Port; pid = 77 }
+    }
+    if (($mode -eq 'foreign' -and $phase -eq 'old') -or
+        ($mode -eq 'taken' -and $phase -eq 'vacant')) {
+        return [pscustomobject]@{ state = 'foreign'; port = $Port; detail = 'other.exe' }
+    }
+    if ($mode -eq 'unreadable') { return $null }
+    if ($phase -eq 'vacant' -and $mode -notin @('stuck', 'concurrent')) {
+        return [pscustomobject]@{ state = 'free'; port = $Port }
+    }
+    if ($mode -eq 'concurrent' -and $phase -eq 'vacant') { $script:phase = 'new' }
+    $actual = if ($mode -eq 'other-port') { 9012 } else { $Port }
+    $owner = if ($phase -eq 'new') { 78 } else { 77 }
+    if ($owner -eq 78) { $script:verified = $true }
+    return [pscustomobject]@{
+        state = 'managed'; port = $actual; pid = $owner
+        executable_path = 'python'; process_identity = "created-$owner"
+    }
+}
+function Get-ListenerRuntime {
+    if ($phase -eq 'vacant' -and $mode -ne 'stuck') { return $null }
+    if ($mode -eq 'stale') { return @{ interface_version = 'runtime'; identity = ('b' * 64) } }
+    $current
+}
+function Start-Process($FilePath, $ArgumentList, $WindowStyle, $Environment) {
+    if ($FilePath -eq 'python') {
+        $script:events.Add("serve $($ArgumentList -join ' ') port=$($Environment.VALKAMA_PORT)")
+        $script:phase = 'new'
+    } elseif ($FilePath -eq $AppPath) {
+        $script:events.Add("app port=$($Environment.VALKAMA_PORT) verified=$verified")
+    } else {
+        $script:events.Add("browser $FilePath verified=$verified")
+    }
+}
+$result = Invoke-RestartWork
+@{ outcome = $result.outcome; message = $result.message; events = @($events) } | ConvertTo-Json -Compress
+""",
+            app_path=str(self.app) if desktop else self.missing_app,
+            launcher_directory=self.no_launcher,
+        )
+
+    def test_restart_brings_the_server_back_before_focusing_an_existing_app(self) -> None:
+        answer = self.restart("normal")
+        self.assertEqual("opened", answer["outcome"], answer)
+        self.assertEqual(
+            ["stop", 'serve "my shim" serve --port 9011 port=9011', "app port=9011 verified=True"],
+            answer["events"],
+        )
+
+    def test_restart_without_an_app_checks_the_same_listener_before_opening_a_browser(self) -> None:
+        answer = self.restart("normal", desktop=False)
+        self.assertEqual("opened", answer["outcome"], answer)
+        self.assertEqual(
+            [
+                "stop",
+                'serve "my shim" serve --port 9011 port=9011',
+                "browser http://127.0.0.1:9011/ verified=True",
+            ],
+            answer["events"],
+        )
+
+    def test_a_concurrent_managed_start_is_reused_and_never_stopped(self) -> None:
+        answer = self.restart("concurrent")
+        self.assertEqual("opened", answer["outcome"], answer)
+        self.assertEqual(["stop", "app port=9011 verified=True"], answer["events"])
+
+    def test_restart_rejects_an_unproved_listener_or_port(self) -> None:
+        for scenario in ("foreign", "unreadable", "other-port"):
+            with self.subTest(scenario=scenario):
+                answer = self.restart(scenario)
+                self.assertEqual("failed", answer["outcome"], answer)
+                self.assertEqual([], answer["events"])
+
+    def test_a_restart_does_not_repeat_the_stop_or_ignore_failure(self) -> None:
+        for scenario in ("refused", "missing-port", "taken", "stuck", "stale"):
+            with self.subTest(scenario=scenario):
+                answer = self.restart(scenario)
+                self.assertEqual("failed", answer["outcome"], answer)
+                self.assertEqual(1, answer["events"].count("stop"))
+                self.assertEqual(2 if scenario == "stale" else 1, len(answer["events"]))
+
+    def test_the_owner_in_the_confirmation_is_passed_to_the_restart_worker(self) -> None:
+        result = run_tray_functions(
+            r"""
+function Get-ManagedLauncher { @{ Python = 'python'; Shim = 'shim' } }
+function Get-ExpectedRuntime { @{ interface_version = 'runtime'; identity = ('a' * 64) } }
+function Get-ListenerRuntime { @{ interface_version = 'runtime'; identity = ('b' * 64) } }
+function Get-ListenerOwnership { @{ state = 'managed'; pid = 77; process_identity = 'A' } }
+function Confirm-Restart { return $true }
+function Start-TrayWork($Name, $Then, $Context, $Owner) {
+    $script:confirmation = @{ name = $Name; pid = $Owner.pid; identity = $Owner.process_identity }
+}
+Complete-Open (Open-ValkamaWithoutApp) ([Diagnostics.Stopwatch]::StartNew())
+$script:confirmation | ConvertTo-Json -Compress
+""",
+            app_path=self.missing_app,
+            launcher_directory=self.no_launcher,
+        )
+        self.assertEqual({"name": "Invoke-RestartWork", "pid": 77, "identity": "A"}, result)
+
+    def test_the_utc_creation_time_keeps_seven_digits_through_powershell_and_python(self) -> None:
+        created = "2026-03-19T13:40:09.1234500Z"
+        shim = Path(self.temporary.name) / "probe.py"
+        shim.write_text(
+            "import json, sys\n"
+            "if 'status' in sys.argv:\n"
+            f"    print(json.dumps(dict(state='managed', pid=77, process_identity='{created}', "
+            "executable_path='C:/A B/python.exe', port=8642)))\n"
+            "else:\n"
+            "    owner = json.loads(sys.argv[sys.argv.index('--expected-owner') + 1])\n"
+            "    print(json.dumps({'same': owner['process_identity'] == "
+            f"'{created}', 'path': owner['executable_path']}}))\n",
+            encoding="utf-8",
+        )
+        answer = run_tray_functions(
+            f"""
+$launcher = @{{ Python = '{sys.executable.replace("'", "''")}'; Shim = '{str(shim).replace("'", "''")}' }}
+$owner = Get-ListenerOwnership $launcher
+Stop-ManagedListener $launcher $owner | ConvertTo-Json -Compress
+""",
+            app_path=str(self.app),
+            launcher_directory=self.no_launcher,
+        )
+        self.assertEqual({"same": True, "path": "C:/A B/python.exe"}, answer)
+
+    def test_the_manifest_and_launcher_reply_do_not_coerce_types(self) -> None:
+        answer = run_tray_functions(
+            r"""
+$null = New-Item -ItemType Directory -Path $LauncherDirectory
+$command = Join-Path $LauncherDirectory 'valkama.cmd'
+$shim = Join-Path $LauncherDirectory 'valkama-launcher.py'
+$path = Join-Path $LauncherDirectory 'valkama-launcher.json'
+$null = New-Item -ItemType File -Path $command, $shim
+$hash = (Get-FileHash $shim).Hash.ToLowerInvariant()
+$record = @{
+    platform = 'nt'; python = $shim; source_script = $shim
+    files = @{ 'valkama.cmd' = $hash; 'valkama-launcher.py' = $hash }
+}
+$script:queries = 0
+function Invoke-ManagedLauncherJson {
+    $script:queries++
+    return $script:reply
+}
+$script:reply = [pscustomobject]@{
+    directory = $LauncherDirectory; command = $command; shim = $shim; manifest = $path
+    python = $shim; source_script = $shim; state = 'installed'; source_available = $true
+    schema_version = 1
+}
+function Test-LauncherAccepted {
+    try { $null = Get-ManagedLauncher; return $true } catch { return $false }
+}
+$accepted = foreach ($version in $true, '1', 1.0, 1) {
+    $record.schema_version = $version
+    $record | ConvertTo-Json | Set-Content -LiteralPath $path
+    Test-LauncherAccepted
+}
+$arrayFields = foreach ($key in 'python', 'source_script') {
+    $record[$key] = @($shim)
+    $record | ConvertTo-Json | Set-Content -LiteralPath $path
+    Test-LauncherAccepted
+    $record[$key] = $shim
+}
+($record | ConvertTo-Json).Replace('"schema_version"', '"SCHEMA_VERSION"') |
+    Set-Content -LiteralPath $path
+$wrongKey = Test-LauncherAccepted
+$record | ConvertTo-Json | Set-Content -LiteralPath $path
+$initialQueries = $script:queries
+$script:reply.directory = @($LauncherDirectory)
+$badDirectory = Test-LauncherAccepted
+$script:reply.directory = $LauncherDirectory
+$script:reply.schema_version = $true
+$wrongVersion = Test-LauncherAccepted
+$script:reply.schema_version = 1
+$script:reply.source_available = 'false'
+@{ accepted = $accepted; queries = $initialQueries; version = $wrongVersion
+   key = $wrongKey; paths = $arrayFields; directory = $badDirectory; available = (Test-LauncherAccepted) } | ConvertTo-Json -Compress
+""",
+            app_path=self.missing_app,
+            launcher_directory=self.no_launcher,
+        )
+        self.assertEqual([False, False, False, True], answer["accepted"])
+        self.assertEqual([False, False], answer["paths"])
+        self.assertFalse(answer["key"])
+        self.assertFalse(answer["directory"])
+        self.assertEqual(1, answer["queries"])
+        self.assertFalse(answer["version"])
+        self.assertFalse(answer["available"])
+
+    def test_a_hung_bootstrap_check_releases_the_click_and_reports_the_timeout(self) -> None:
+        directory = Path(self.temporary.name) / "managed launcher"
+        directory.mkdir()
+        command = directory / "valkama.cmd"
+        shim = directory / "valkama-launcher.py"
+        command.touch()
+        shim.write_text('import time\nprint("{}", flush=True)\ntime.sleep(1.5)\n')
+        (directory / "valkama-launcher.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "platform": "nt",
+                    "python": sys.executable,
+                    "source_script": str(shim),
+                    "files": {
+                        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                        for path in (command, shim)
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        answer = run_tray_functions(
+            r"""
+$LauncherTimeoutMilliseconds = 300
+$script:Busy = $true
+function Show-TrayProblem($message) { $script:problem = $message }
+Complete-Open (Open-ValkamaWithoutApp) ([Diagnostics.Stopwatch]::StartNew())
+@{ problem = $script:problem; busy = $script:Busy; starts = @($Started) } | ConvertTo-Json -Compress
+""",
+            app_path=self.missing_app,
+            launcher_directory=str(directory),
+        )
+        self.assertIn("timed out", answer["problem"])
+        self.assertFalse(answer["busy"])
+        self.assertEqual([], answer["starts"])
+
+    def test_stalled_or_oversized_launcher_replies_never_authorize_an_action(self) -> None:
+        shim = Path(self.temporary.name) / "fake launcher.py"
+        shim.write_text(
+            "import json, sys, time\n"
+            "reply = json.dumps(dict(state='stopped', port=8642, pid=77))\n"
+            "print(reply, flush=True)\n"
+            "if 'stop' in sys.argv:\n"
+            "    time.sleep(1.5)\n"
+            "else:\n"
+            "    stream = sys.stderr if 'runtime' in sys.argv else sys.stdout\n"
+            "    stream.write('я' * 100)\n",
+            encoding="utf-8",
+        )
+        answer = run_tray_functions(
+            f"$launcher = @{{ Python = '{sys.executable.replace("'", "''")}'; "
+            f"Shim = '{str(shim).replace("'", "''")}' }}\n"
+            + r"""
+$LauncherOutputLimit = 128
+$standard = try { Get-ListenerOwnership $launcher } catch { $_.Exception.Message }
+$errorPipe = try { Get-ExpectedRuntime $launcher } catch { $_.Exception.Message }
+$LauncherTimeoutMilliseconds = 300
+$stop = try { Stop-ManagedListener $launcher @{ pid = 77 } } catch { $_.Exception.Message }
+@{ stdout = $standard; stderr = $errorPipe; stop = $stop } | ConvertTo-Json -Compress
+""",
+            app_path=self.missing_app,
+            launcher_directory=self.no_launcher,
+        )
+        for pipe in ("stdout", "stderr"):
+            self.assertIn("exceeded 128 bytes", answer[pipe])
+        self.assertIn("timed out", answer["stop"])
+        self.assertIn("stop outcome is unknown", answer["stop"])
+        self.assertNotIn("No process was stopped", answer["stop"])
+
+    def test_dot_sourcing_the_script_in_the_real_worker_keeps_the_approved_owner(self) -> None:
+        answer = run_tray_functions(
+            f"$TrayScriptPath = '{TRAY.replace("'", "''")}'\n"
+            + r"""
+$env:TEMP = [IO.Path]::GetTempPath()
+$script:WorkTimer = [pscustomobject]@{}
+$script:WorkTimer | Add-Member ScriptMethod Start {}
+$approved = [pscustomobject]@{ process_identity = 'A'; pid = 77; port = 8642 }
+Start-TrayWork 'Write-Output' 'unused' $null $approved
+try {
+    if (-not $Work.Pending.AsyncWaitHandle.WaitOne(5000)) { throw 'worker stalled' }
+    $result = @($Work.Worker.EndInvoke($Work.Pending))[-1]
+    @{ identity = $result.process_identity; pid = $result.pid } | ConvertTo-Json -Compress
+} finally {
+    $Work.Worker.Dispose()
+}
+""",
+            app_path=str(self.app),
+            launcher_directory=self.no_launcher,
+        )
+        self.assertEqual({"identity": "A", "pid": 77}, answer)
 
     def test_with_the_app_installed_a_click_starts_it_and_consults_nothing(self) -> None:
         # The launcher directory does not even exist: had any check run, the
@@ -443,10 +783,11 @@ function Get-ManagedLauncher {{ [pscustomobject]@{{ Python = 'python'; Shim = 's
 function Get-ExpectedRuntime {{ $expected }}
 function Stop-ManagedListener {{
     $script:State = 'free'
-    [pscustomobject]@{{ state = 'stopped' }}
+    [pscustomobject]@{{ state = 'stopped'; port = $Port }}
 }}
 function Get-ListenerOwnership {{ [pscustomobject]@{{ state = $script:State }} }}
 function Get-ListenerRuntime {{
+    if ($script:State -eq 'free') {{ return $null }}
     $script:Probes++
     if ($script:Probes -gt 1 -and ${str(answers).lower()}) {{ $expected }} else {{ $stale }}
 }}
@@ -583,9 +924,13 @@ class ManagedLauncherTests(unittest.TestCase):
 
     def test_launcher_failure_preserves_stderr_and_names_a_safe_next_action(self) -> None:
         body = function_body(tray_source(), "Invoke-ManagedLauncherJson")
-        self.assertIn("2>&1", body)
+        self.assertIn("Read-LauncherReply", body)
+        reader = function_body(tray_source(), "Read-LauncherReply")
+        self.assertIn("StandardError.BaseStream", reader)
+        self.assertIn("StandardOutput.BaseStream", reader)
         self.assertIn("$detail", body)
         self.assertIn("No process was stopped", body)
+        self.assertIn("stop outcome is unknown", body)
         self.assertIn("choose another port", body)
 
     def test_launcher_failure_surfaces_the_specific_native_stderr(self) -> None:

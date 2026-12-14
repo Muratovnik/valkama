@@ -35,7 +35,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
-from . import atomic_files, listener_owners, processes, source_archive
+from . import atomic_files, listener_owners, processes, source_archive, store_lock
 from .ops import configuration, desktop_app
 
 SCHEMA_VERSION = 1
@@ -72,12 +72,27 @@ def default_checkout() -> Path:
 
     A pinned release has no `.git`, so a release that runs `launcher install`
     -- which is what the stable command does -- pins from the checkout it was
-    itself copied from.
+    itself copied from. Moving a checkout and repinning the same commit
+    reuses its immutable release. Only this release's verified launcher knows
+    the new location in that case.
     """
 
-    root = source_script().parent
+    script = source_script()
+    root = script.parent
     record = _read_release_record(root)
     if record is not None and isinstance(record.get("checkout"), str):
+        directory = os.environ.get(LAUNCHER_ENV)
+        if directory:
+            current = status(directory)
+            checkout = current.get("checkout")
+            if (
+                current["state"] == "installed"
+                and current["source_script"] == str(script)
+                and current["revision"] == record.get("revision") == root.name
+                and isinstance(checkout, str)
+                and Path(checkout).is_absolute()
+            ):
+                return Path(checkout)
         return Path(record["checkout"])
     return root
 
@@ -250,9 +265,12 @@ def _pinned_source(
 def _read_release_record(root: Path) -> dict | None:
     try:
         document = json.loads((root / RELEASE_RECORD).read_text(encoding="utf-8"))
-    except OSError, UnicodeDecodeError, json.JSONDecodeError:
+    except OSError, ValueError, RecursionError:
         return None
-    return document if isinstance(document, dict) else None
+    if not isinstance(document, dict):
+        return None
+    version = document.get("schema_version")
+    return document if type(version) is int and version == RELEASE_SCHEMA_VERSION else None
 
 
 def _tree_hashes(root: Path) -> dict[str, str]:
@@ -270,7 +288,7 @@ def _release_problem(root: Path, revision: str) -> str | None:
     record = _read_release_record(root)
     if record is None:
         return "it has no readable release record"
-    if record.get("schema_version") != RELEASE_SCHEMA_VERSION or record.get("revision") != revision:
+    if record.get("revision") != revision:
         return "its release record names another revision"
     if _tree_hashes(root) != record.get("files"):
         return "its files differ from the ones it was written with"
@@ -411,24 +429,32 @@ def _read_manifest(path: Path) -> tuple[dict[str, object] | None, str | None]:
         return None, None
     try:
         document = json.loads(path.read_text(encoding="utf-8", errors="strict"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         return None, str(error)
     if not isinstance(document, dict):
         return None, "manifest must be a JSON object"
+    version = document.get("schema_version")
+    if type(version) is not int or version != SCHEMA_VERSION:
+        return None, "unsupported launcher manifest schema"
+    source = document.get("source_script")
+    if not isinstance(source, str) or not source or "\0" in source:
+        return None, "manifest has no valid source_script"
     return document, None
 
 
-def _file_problem(path: Path, expected: object) -> str | None:
+def _file_problem(path: Path, expected: object, targets: tuple[bytes, ...]) -> str | None:
     if not isinstance(expected, str):
         return f"manifest does not own {path.name}"
     if not path.is_file():
         return f"managed file is missing: {path.name}"
     try:
-        digest = _sha256(path.read_bytes())
+        data = path.read_bytes()
     except OSError as error:
         return f"managed file is unreadable: {path.name}: {error}"
-    if digest != expected:
+    if _sha256(data) != expected:
         return f"managed file was modified: {path.name}"
+    if not any(line in targets for line in data.splitlines()):
+        return f"manifest and {path.name} name different paths"
     return None
 
 
@@ -456,38 +482,44 @@ def status(
     if manifest is None:
         state = "unmanaged" if error is None else "drifted"
         return {**base, "state": state, "detail": error or "managed manifest is missing"}
-    if manifest.get("schema_version") != SCHEMA_VERSION:
-        return {**base, "state": "drifted", "detail": "unsupported launcher manifest schema"}
     if manifest.get("platform") != platform:
         return {**base, "state": "drifted", "detail": "launcher platform does not match"}
     files = manifest.get("files")
     if not isinstance(files, dict):
         return {**base, "state": "drifted", "detail": "launcher manifest has no file hashes"}
 
+    source = Path(str(manifest["source_script"]))
+    python = manifest.get("python")
+    if not isinstance(python, str) or not python or "\0" in python:
+        return {**base, "state": "drifted", "detail": "launcher manifest has no valid Python path"}
+    # Hashes prove what was written. Also check that the paths the manifest
+    # now names are the ones those files run. Earlier shims assigned SOURCE
+    # directly, before hooks needed the path without importing pathlib.
+    try:
+        command, _ = _command_bytes(platform, Path(python))
+        encoded = json.dumps(str(source), ensure_ascii=False).encode()
+    except UnicodeEncodeError:
+        return {**base, "state": "drifted", "detail": "launcher paths must be valid UTF-8"}
+    targets = {
+        "command": (command.splitlines()[-1],),
+        "shim": (b"SOURCE_TEXT = " + encoded, b"SOURCE = Path(" + encoded + b")"),
+    }
     problems = [
         problem
-        for name in ("command", "shim")
-        if (problem := _file_problem(paths[name], files.get(paths[name].name))) is not None
+        for name, lines in targets.items()
+        if (problem := _file_problem(paths[name], files.get(paths[name].name), lines)) is not None
     ]
-    source_value = manifest.get("source_script")
-    source = Path(source_value) if isinstance(source_value, str) else None
-    source_available = source is not None and source.is_file()
-    if source is None:
-        problems.append("manifest has no source_script")
-        source_detail = None
-    elif not source_available:
-        source_detail = f"source entry point is missing: {source}"
-    else:
-        source_detail = None
+    source_available = source.is_file()
+    source_detail = None if source_available else f"source entry point is missing: {source}"
 
     return {
         **base,
         "state": "installed" if not problems else "drifted",
-        "source_script": str(source) if source is not None else None,
+        "source_script": str(source),
         "source_available": source_available,
         "revision": manifest.get("revision"),
         "checkout": manifest.get("checkout"),
-        "python": manifest.get("python"),
+        "python": python,
         "detail": "; ".join([*problems, *([source_detail] if source_detail else [])]) or None,
     }
 
@@ -790,6 +822,7 @@ def _same_listener_process(first: dict[str, object], second: dict[str, object]) 
         and _same_windows_path(first_executable, second_executable)
         and isinstance(first.get("process_identity"), str)
         and first["process_identity"] == second.get("process_identity")
+        and first.get("on_demand") == second.get("on_demand")
     )
 
 
@@ -813,6 +846,7 @@ def stop_listener(
     process_reader=None,
     process_guard=None,
     stopper=None,
+    expected: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Stop one listener only while holding and re-verifying its process object."""
 
@@ -831,6 +865,8 @@ def stop_listener(
         return {**current, "detail": f"port {port} is already free"}
     if current["state"] != "managed":
         return {**current, "state": "refused"}
+    if expected is not None and not _same_listener_process(expected, current):
+        return _refused_stop(port, "listener process or mode changed before stop")
     pid = current["pid"]
     if not isinstance(pid, int):
         return _refused_stop(port, "managed listener status had no process id")
@@ -978,7 +1014,13 @@ def _value_port(command: str) -> int | None:
     except ValueError:
         return None
     for name, value in itertools.pairwise(arguments):
-        if name == "--port" and value.isdecimal():
+        if (
+            name == "--port"
+            and value.isascii()
+            and value.isdecimal()
+            and len(value) <= 5
+            and 1 <= int(value) <= 65535
+        ):
             return int(value)
     return None
 
@@ -1040,22 +1082,22 @@ def enable_autostart(
     chosen = configuration.listener_port() if port is None else port
     if not 1 <= chosen <= 65535:
         raise LauncherError(f"invalid listener port {chosen}")
-    current = _managed_status(directory, platform)
-    _refuse_foreign_autostart(autostart_status(directory, platform_name=platform), force)
-    AUTOSTART_STORE.write(subprocess.list2cmdline(_on_demand_arguments(current, chosen)))
-    used = effects or ListenerEffects()
-    reading = listener_status(
-        directory, port=chosen, platform_name=platform, process_reader=used.process_reader
-    )
-    listener: dict[str, object] = {"state": str(reading["state"]), "pid": reading.get("pid")}
-    if reading["state"] == "free":
-        listener = {
-            "state": "started",
-            "pid": start_on_demand_listener(
-                directory, chosen, platform_name=platform, effects=used
-            ),
-        }
-    return {**autostart_status(directory, platform_name=platform), "listener": listener}
+    root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
+    with _changing_launcher(root, platform):
+        current = _managed_status(root, platform)
+        _refuse_foreign_autostart(autostart_status(root, platform_name=platform), force)
+        AUTOSTART_STORE.write(subprocess.list2cmdline(_on_demand_arguments(current, chosen)))
+        used = effects or ListenerEffects()
+        reading = listener_status(
+            root, port=chosen, platform_name=platform, process_reader=used.process_reader
+        )
+        listener: dict[str, object] = {"state": str(reading["state"]), "pid": reading.get("pid")}
+        if reading["state"] == "free":
+            listener = {
+                "state": "started",
+                "pid": start_on_demand_listener(root, chosen, platform_name=platform, effects=used),
+            }
+        return {**autostart_status(root, platform_name=platform), "listener": listener}
 
 
 def disable_autostart(
@@ -1069,52 +1111,150 @@ def disable_autostart(
     platform = platform_name or os.name
     if platform != "nt":
         raise LauncherError("autostart is currently available only on Windows")
-    found = autostart_status(directory, platform_name=platform)
-    _refuse_foreign_autostart(found, force)
-    if found["state"] != "disabled":
-        AUTOSTART_STORE.delete()
-    return autostart_status(directory, platform_name=platform)
+    root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
+    with _changing_launcher(root, platform):
+        found = autostart_status(root, platform_name=platform)
+        _refuse_foreign_autostart(found, force)
+        if found["state"] != "disabled":
+            AUTOSTART_STORE.delete()
+        return autostart_status(root, platform_name=platform)
 
 
-def _on_demand_reading(
-    root: Path, platform: str, port: int, used: ListenerEffects
-) -> dict[str, object] | None:
-    """The listener on `port` when this launcher can prove it is an on-demand one."""
-
-    if used.process_reader is None and (platform != "nt" or os.name != "nt"):
-        return None
-    try:
-        reading = listener_status(
-            root, port=port, platform_name=platform, process_reader=used.process_reader
-        )
-    except LauncherError:
-        return None
-    return reading if reading["state"] == "managed" and reading.get("on_demand") else None
+def _autostart_port(autostart: dict[str, object]) -> int:
+    port = autostart["port"]
+    if autostart["state"] in {"enabled", "stale"} and isinstance(port, int):
+        return port
+    return configuration.listener_port()
 
 
 def _stop_on_demand(
     root: Path, platform: str, port: int, used: ListenerEffects
-) -> dict[str, object]:
-    """Stop it through `stop_listener`'s proof of ownership, and wait for the port."""
+) -> dict[str, object] | None:
+    """Stop only a proven holder. An uncertain inventory is a refusal, never a free port."""
 
-    stopped = stop_listener(
-        root,
-        port=port,
-        platform_name=platform,
-        process_reader=used.process_reader,
-        process_guard=used.process_guard,
-        stopper=used.stopper,
-    )
-    if stopped["state"] != "stopped":
-        return stopped
-    for _check in range(used.release_checks):
-        reading = listener_status(
+    if platform != "nt" or (used.process_reader is None and os.name != "nt"):
+        return None
+
+    def inspect() -> dict[str, object]:
+        return listener_status(
             root, port=port, platform_name=platform, process_reader=used.process_reader
         )
-        if reading["state"] == "free":
-            break
-        time.sleep(0.2)
-    return stopped
+
+    try:
+        holding = inspect()
+        if holding["state"] == "foreign" and holding["pid"] is None:
+            return _refused_stop(port, str(holding["detail"]))
+        if holding["state"] != "managed" or not holding.get("on_demand"):
+            return None
+
+        stopped = stop_listener(
+            root,
+            port=port,
+            platform_name=platform,
+            process_reader=used.process_reader,
+            process_guard=used.process_guard,
+            stopper=used.stopper,
+            expected=holding,
+        )
+        if stopped["state"] == "refused":
+            return stopped
+        # A PID that disappeared before termination does not prove a free port.
+        for check in range(used.release_checks):
+            if check:
+                time.sleep(0.2)
+            reading = inspect()
+            if reading["state"] == "free":
+                return stopped
+            if reading["state"] != "managed" or not _same_listener_process(holding, reading):
+                return _refused_stop(port, "listener changed while waiting for the port")
+        return {"state": "refused", "port": port, "detail": "timed out waiting for a free port"}
+    except (OSError, LauncherError) as error:
+        return {"state": "failed", "port": port, "detail": str(error)}
+
+
+@contextlib.contextmanager
+def _changing_launcher(root: Path, platform: str) -> Iterator[None]:
+    """Keep the locks outside the install directory, even while removing it."""
+
+    identities = [root.parent / f".{root.name}.valkama-launcher"]
+    if platform == "nt":
+        # All --directory choices share one HKCU Run value. Hold it from the
+        # first read through the last listener action, including callbacks.
+        identities.insert(0, default_directory(platform).parent / ".valkama-autostart")
+    try:
+        with contextlib.ExitStack() as locks:
+            for identity in identities:
+                identity.parent.mkdir(parents=True, exist_ok=True)
+                locks.enter_context(store_lock.migration_lock(str(identity), timeout=0))
+            yield
+    except store_lock.LockTimeoutError as error:
+        raise LauncherError(f"another writer is changing the launcher at {root}") from error
+
+
+class _LauncherFile(NamedTuple):
+    data: bytes
+    mode: int
+
+
+def _snapshot(path: Path) -> _LauncherFile | None:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise LauncherError(f"not a regular launcher file: {path}")
+    mode = stat.S_IMODE(info.st_mode)
+    if os.name == "nt":
+        # Windows chmod can change only the read-only attribute.
+        mode &= stat.S_IREAD | stat.S_IWRITE
+    return _LauncherFile(path.read_bytes(), mode)
+
+
+def _put(path: Path, value: _LauncherFile | None) -> None:
+    if value is None:
+        path.unlink(missing_ok=True)
+    else:
+        atomic_files.write(path, value.data, mode=value.mode)
+
+
+@contextlib.contextmanager
+def _change_files(
+    before: dict[Path, _LauncherFile | None], after: dict[Path, _LauncherFile | None]
+) -> Iterator[None]:
+    """Roll back our own replacements on a failed write or failed verification.
+
+    Each rename is atomic. The set as a whole is recoverable on an exception,
+    without claiming crash atomicity or overwriting another writer's changes.
+    """
+
+    attempted: list[Path] = []
+    try:
+        for path, replacement in after.items():
+            if _snapshot(path) != before[path]:
+                raise LauncherError(f"launcher file changed before replacement: {path}")
+            attempted.append(path)
+            _put(path, replacement)
+        yield
+        for path, replacement in after.items():
+            if _snapshot(path) != replacement:
+                raise LauncherError(f"launcher file changed during verification: {path}")
+    except BaseException as error:
+        failures: list[str] = []
+        for path in reversed(attempted):
+            try:
+                now = _snapshot(path)
+                if now == before[path]:
+                    continue
+                if now != after[path]:
+                    raise LauncherError("changed by another writer")
+                _put(path, before[path])
+                if _snapshot(path) != before[path]:
+                    raise LauncherError("restore failed verification")
+            except (OSError, LauncherError) as failure:
+                failures.append(f"{path}: {failure}")
+        if failures:
+            raise LauncherError(f"{error}. Could not restore {', '.join(failures)}") from error
+        raise
 
 
 def install(
@@ -1142,19 +1282,47 @@ def install(
 
     platform = platform_name or os.name
     root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
-    paths = _paths(root, platform)
-    current = status(root, platform_name=platform)
-    used = effects or ListenerEffects()
-    autostart = autostart_status(root, platform_name=platform)
-    autostart_on = autostart["state"] in {"enabled", "stale"}
-    port = autostart["port"] if autostart_on and isinstance(autostart["port"], int) else None
-    port = configuration.listener_port() if port is None else port
-    holding = _on_demand_reading(root, platform, port, used)
-    if current["state"] in {"unmanaged", "drifted"} and not force:
-        raise LauncherError(
-            f"refusing to replace {current['state']} launcher at {root}: {current.get('detail')}"
-        )
+    with _changing_launcher(root, platform):
+        paths = _paths(root, platform)
+        before = {path: _snapshot(path) for path in paths.values()}
+        current = status(root, platform_name=platform)
+        if current["state"] in {"unmanaged", "drifted"} and not force:
+            raise LauncherError(
+                f"refusing to replace {current['state']} launcher at {root}: {current.get('detail')}"
+            )
+        used = effects or ListenerEffects()
+        autostart = autostart_status(root, platform_name=platform)
+        port = _autostart_port(autostart)
+        files = _prepare_pin(paths, platform, python, checkout, revision, releases)
+        root.mkdir(parents=True, exist_ok=True)
+        if any(_snapshot(path) != original for path, original in before.items()):
+            raise LauncherError("launcher changed while preparing the release")
 
+        # The old manifest is the only authority for stopping its listener.
+        stopped = (
+            _stop_on_demand(root, platform, port, used) if current["state"] == "installed" else None
+        )
+        with _restore_listener_on_failure(root, platform, port, stopped, used, before):
+            with _change_files(before, files):
+                result = status(root, platform_name=platform)
+                if result["state"] != "installed" or not result.get("source_available"):
+                    raise LauncherError(
+                        f"installed launcher failed verification: {result.get('detail')}"
+                    )
+        return {
+            **result,
+            "on_demand_listener": _settle_on_demand(root, platform, port, stopped, autostart, used),
+        }
+
+
+def _prepare_pin(
+    paths: dict[str, Path],
+    platform: str,
+    python: str | os.PathLike[str] | None,
+    checkout: str | os.PathLike[str] | None,
+    revision: str,
+    releases: str | os.PathLike[str] | None,
+) -> dict[Path, _LauncherFile | None]:
     origin = Path(checkout).expanduser().resolve() if checkout else default_checkout()
     commit, archive = _pinned_source(origin, revision)
     chosen = Path(python).expanduser().resolve() if python else Path(sys.executable).resolve()
@@ -1189,27 +1357,35 @@ def install(
         json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     ).encode("utf-8")
 
-    # Before the pin moves: a new interpreter in the manifest would make the running
-    # listener unprovable, and an unprovable listener is one nobody may stop.
-    stopped = _stop_on_demand(root, platform, port, used) if holding else None
-
-    try:
-        paths["shim"].parent.mkdir(parents=True, exist_ok=True)
-        atomic_files.write(paths["shim"], shim, mode=stat.S_IREAD | stat.S_IWRITE)
-        atomic_files.write(paths["command"], command, mode=command_mode)
-        atomic_files.write(paths["manifest"], manifest_bytes, mode=stat.S_IREAD | stat.S_IWRITE)
-    except OSError:
-        # The install failed, and that is what the caller hears, but the address of a
-        # work item has to go on working from whatever the pin still says.
-        _settle_on_demand(root, platform, port, stopped, autostart_on, used)
-        raise
-    result = status(root, platform_name=platform)
-    if result["state"] != "installed":
-        raise LauncherError(f"installed launcher failed verification: {result.get('detail')}")
+    private = stat.S_IREAD | stat.S_IWRITE
     return {
-        **result,
-        "on_demand_listener": _settle_on_demand(root, platform, port, stopped, autostart_on, used),
+        paths["shim"]: _LauncherFile(shim, private),
+        paths["command"]: _LauncherFile(command, private if os.name == "nt" else command_mode),
+        paths["manifest"]: _LauncherFile(manifest_bytes, private),
     }
+
+
+@contextlib.contextmanager
+def _restore_listener_on_failure(
+    root: Path,
+    platform: str,
+    port: int,
+    stopped: dict[str, object] | None,
+    used: ListenerEffects,
+    before: dict[Path, _LauncherFile | None],
+) -> Iterator[None]:
+    try:
+        yield
+    except BaseException as error:
+        if stopped and stopped["state"] == "stopped":
+            if any(_snapshot(path) != original for path, original in before.items()):
+                raise LauncherError(f"{error}. Cannot restart a changed launcher") from error
+            recovery = _settle_on_demand(root, platform, port, stopped, None, used)
+            if recovery["state"] != "restarted":
+                raise LauncherError(
+                    f"{error}. Could not restart the prior listener: {recovery.get('detail')}"
+                ) from error
+        raise
 
 
 def _settle_on_demand(
@@ -1217,30 +1393,32 @@ def _settle_on_demand(
     platform: str,
     port: int,
     stopped: dict[str, object] | None,
-    autostart_on: bool,
+    autostart: dict[str, object] | None,
     used: ListenerEffects,
 ) -> dict[str, object]:
     """What the new pin means for the listener: never a reason to fail the install."""
 
+    was_running = stopped is not None
+    enabled = autostart is not None and autostart["state"] in {"enabled", "stale"}
     try:
-        if autostart_on:
-            # The interpreter may have moved, and login runs what this value says.
-            AUTOSTART_STORE.write(
-                subprocess.list2cmdline(
-                    _on_demand_arguments(status(root, platform_name=platform), port)
-                )
+        if enabled and autostart is not None:
+            # Nothing about replacing this launcher grants ownership of a new Run command.
+            command = subprocess.list2cmdline(
+                _on_demand_arguments(status(root, platform_name=platform), port)
             )
-        if stopped is not None and stopped["state"] == "refused":
-            return {"state": "refused", "port": port, "detail": stopped.get("detail")}
-        was_running = stopped is not None
-        if not was_running:
-            if not autostart_on:
-                return {"state": "none", "port": port}
-            reading = listener_status(
-                root, port=port, platform_name=platform, process_reader=used.process_reader
-            )
-            if reading["state"] != "free":
-                return {"state": "none", "port": port, "detail": reading.get("detail")}
+            if AUTOSTART_STORE.read() == autostart["command"]:
+                AUTOSTART_STORE.write(command)
+            else:
+                enabled = False
+        if stopped is not None and stopped["state"] in {"refused", "failed"}:
+            return stopped
+        if not was_running and not enabled:
+            return {"state": "none", "port": port}
+        reading = listener_status(
+            root, port=port, platform_name=platform, process_reader=used.process_reader
+        )
+        if reading["state"] != "free":
+            return {"state": "none", "port": port, "detail": reading.get("detail")}
         pid = start_on_demand_listener(root, port, platform_name=platform, effects=used)
     except (OSError, LauncherError) as error:
         return {"state": "failed", "port": port, "detail": str(error)}
@@ -1277,38 +1455,53 @@ def uninstall(
     Every step that can refuse comes first: the launcher's own check, made once, and
     the stop of a listener it holds on demand. `before_removal` runs after them and
     before anything is removed: what the caller takes out first, such as the Git hook
-    that runs the shim. So a refused command has removed nothing, and once the caller's
-    part is gone the launcher goes too.
+    that runs the shim. If another writer changes the launcher during the callback,
+    preserve the new files and report the conflict. The callback may already have run.
     """
 
     platform = platform_name or os.name
     root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
-    paths = _paths(root, platform)
-    current = check_uninstall(root, force=force, platform_name=platform)
-    if current["state"] == "missing":
-        if before_removal is not None:
-            before_removal()
-        return current
-    # Only a value naming this launcher's shim is this launcher's to remove, and a
-    # listener holding the port on demand cannot be proved once the manifest is gone.
-    used = effects or ListenerEffects()
-    autostart = autostart_status(root, platform_name=platform)
-    port = autostart["port"] if isinstance(autostart["port"], int) else None
-    port = configuration.listener_port() if port is None else port
-    if current["state"] == "installed" and _on_demand_reading(root, platform, port, used):
-        stopped = _stop_on_demand(root, platform, port, used)
-        if stopped["state"] == "refused":
+    with _changing_launcher(root, platform):
+        paths = _paths(root, platform).values()
+        original = {path: _snapshot(path) for path in paths}
+
+        def verify_unchanged() -> None:
+            if any(_snapshot(path) != saved for path, saved in original.items()):
+                raise LauncherError("launcher changed before removal")
+
+        current = check_uninstall(root, force=force, platform_name=platform)
+        if current["state"] == "missing":
+            verify_unchanged()
+            if before_removal is not None:
+                before_removal()
+                verify_unchanged()
+            return current
+        used = effects or ListenerEffects()
+        autostart = autostart_status(root, platform_name=platform)
+        port = _autostart_port(autostart)
+        verify_unchanged()
+        stopped = (
+            _stop_on_demand(root, platform, port, used) if current["state"] == "installed" else None
+        )
+        if stopped is not None and stopped["state"] in {"refused", "failed"}:
             raise LauncherError(
                 f"refusing to remove the launcher: the listener on port {port} could not be"
                 f" stopped: {stopped.get('detail')}"
             )
-    if before_removal is not None:
-        before_removal()
-    if autostart["state"] in {"enabled", "stale"}:
-        AUTOSTART_STORE.delete()
-    for name in ("command", "shim", "manifest"):
-        with contextlib.suppress(FileNotFoundError):
-            paths[name].unlink()
-    with contextlib.suppress(OSError):
-        root.rmdir()
-    return status(root, platform_name=platform)
+        with _restore_listener_on_failure(root, platform, port, stopped, used, original):
+            verify_unchanged()
+            if before_removal is not None:
+                before_removal()
+                verify_unchanged()
+            with _change_files(original, dict.fromkeys(paths)):
+                result = status(root, platform_name=platform)
+                if result["state"] != "missing":
+                    raise LauncherError("launcher removal failed verification")
+                if (
+                    autostart["state"] in {"enabled", "stale"}
+                    and AUTOSTART_STORE.read() == autostart["command"]
+                ):
+                    AUTOSTART_STORE.delete()
+        with contextlib.suppress(OSError):
+            root.rmdir()
+        return result

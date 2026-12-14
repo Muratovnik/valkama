@@ -138,9 +138,17 @@ ignored `tmp/` (it refuses any other place, since it records what the store
 shows):
 
 ```powershell
-python tests/isolated.py serve --out tmp/<name>/stand --store-copy
-node tests/sweep/analyticsSweep.ts --stand ../tmp/<name>/stand --out ../tmp/<name>/sweep --forbid "меньше минуты"
-python tests/isolated.py stop --out tmp/<name>/stand
+$run = "../tmp/analytics-$([guid]::NewGuid())"
+python ../tests/isolated.py serve --out "$run/stand" --store-copy
+if ($LASTEXITCODE -ne 0) { throw "Could not start the analytics stand" }
+try {
+    node tests/sweep/analyticsSweep.ts --stand "$run/stand" --out "$run/sweep" --forbid "меньше минуты"
+    $result = $LASTEXITCODE
+} finally {
+    python ../tests/isolated.py stop --out "$run/stand"
+    if ($LASTEXITCODE -ne 0) { throw "Check the stand and its store copy in $run" }
+}
+if ($result -ne 0) { throw "Analytics sweep exited with code $result" }
 ```
 
 The sweep asks the heavy-process gate for its `--workers` count and uses the granted count.

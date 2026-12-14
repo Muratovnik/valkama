@@ -121,6 +121,7 @@ export function useSpaceWindowForm(
     [() => draft.value.name.trim(), () => draft.value.keyTyped, origin, phase, target],
     ([name, typed, edited, state, open], _previous, onCleanup) => {
       if (!open || edited !== null || typed || state !== 'ready') return
+      // The previous name's key must not be submitted while this lookup is pending.
       draft.value.key = ''
       keyRefusal.value = null
       if (!name) return

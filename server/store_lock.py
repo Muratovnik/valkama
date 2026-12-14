@@ -24,7 +24,7 @@ import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
-from typing import BinaryIO
+from typing import BinaryIO, Literal
 
 
 def try_lock(handle: BinaryIO) -> bool:
@@ -98,7 +98,10 @@ def _regular_lock(info: os.stat_result) -> bool:
 def _migration_file(path: str, *, writable: bool) -> BinaryIO:
     """Open one ordinary lock file, never create through a link or follow a reparse point."""
 
-    name = path + ".migration.lock"
+    return _lock_file(path + ".migration.lock", writable=writable)
+
+
+def _lock_file(name: str, *, writable: bool) -> BinaryIO:
     flags = (os.O_RDWR if writable else os.O_RDONLY) | getattr(os, "O_BINARY", 0)
     flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
@@ -108,17 +111,32 @@ def _migration_file(path: str, *, writable: bool) -> BinaryIO:
         fd = None
     if fd is None:
         if not _regular_lock(os.lstat(name)):
-            raise OSError("the migration lock must be a regular file with one link")
+            raise OSError("the store lock must be a regular file with one link")
         fd = os.open(name, flags)
     try:
         held = os.fstat(fd)
         named = os.lstat(name)
         if not (_regular_lock(held) and _regular_lock(named) and os.path.samestat(held, named)):
-            raise OSError("the migration lock changed or is linked")
+            raise OSError("the store lock changed or is linked")
         return os.fdopen(fd, "r+b" if writable else "rb", buffering=0)
     except BaseException:
         os.close(fd)
         raise
+
+
+@contextmanager
+def listener_lease(
+    path: str, *, role: Literal["runner", "quota-poll"] = "runner"
+) -> Iterator[bool]:
+    """A listener can supervise a resource only while it owns that store's lease."""
+
+    with _lock_file(os.path.realpath(path) + f".{role}.lock", writable=True) as handle:
+        acquired = try_lock(handle)
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                unlock(handle)
 
 
 def _origin(handle: BinaryIO, scope: str) -> tuple[str, int] | None:

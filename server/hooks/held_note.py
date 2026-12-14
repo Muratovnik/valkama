@@ -329,11 +329,11 @@ def _open(path: str) -> sqlite3.Connection | None:
     import os
     import sqlite3
 
-    from .. import store, store_shape
+    from .. import store, store_guard, store_shape
     from ..sqlite_uri import file_uri
     from . import light
 
-    if not os.path.isfile(path):
+    if store_guard.is_protected(path) or not os.path.isfile(path):
         return None
     try:
         conn = sqlite3.connect(file_uri(path, "ro"), uri=True, timeout=light.BUSY_TIMEOUT_SECONDS)

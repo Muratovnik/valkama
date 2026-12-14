@@ -23,7 +23,7 @@ import unittest
 from unittest import mock
 
 from server import cli, processes, released, store
-from server.planning import commits, service
+from server.planning import commits, model, service
 from server.projects import project_registry
 from server.store_identity.refs import planning_space_entity
 from tests.registry_fixtures import project_entry, registry_bytes, space_entry
@@ -464,6 +464,21 @@ class RefusalTests(ReleasedTestCase):
 PRODUCT = "widget"
 RELEASE = "1.2.0"
 LABEL = f"{PRODUCT}-{RELEASE}"
+
+
+class BoundSpaceTests(unittest.TestCase):
+    def test_a_missing_checkout_key_never_selects_another_spaces_name(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as root,
+            contextlib.closing(store.connect(os.path.join(root, "store.sqlite3"))) as conn,
+            mock.patch.object(released, "checkout_space", return_value=(PROJECT, "GONE")),
+        ):
+            service.create_planning_space(conn, name="GONE", key="HERE")
+            options = {"repository": root, "product": PRODUCT, "version": RELEASE}
+            explicit = released.bound_bugs(conn, space="GONE", **options)
+            self.assertEqual("HERE", explicit["space"])
+            with self.assertRaisesRegex(model.PlanningError, "key GONE"):
+                released.bound_bugs(conn, **options)
 
 
 class BeforePrepareTestCase(ReleasedTestCase):

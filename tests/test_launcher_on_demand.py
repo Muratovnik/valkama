@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import ntpath
 import os
+import stat
 import subprocess
 import tempfile
 import types
@@ -89,6 +91,13 @@ class OnDemandCase(unittest.TestCase):
             releases=self.releases,
             effects=self.effects(),
         )
+
+    def files(self) -> dict[Path, tuple[bytes, int]]:
+        return {
+            path: (path.read_bytes(), stat.S_IMODE(path.stat().st_mode))
+            for name in (launcher.command_name("nt"), launcher.SHIM_NAME, launcher.MANIFEST_NAME)
+            if (path := self.directory / name).is_file()
+        }
 
     def uninstall(self) -> dict[str, object]:
         return launcher.uninstall(self.directory, platform_name="nt", effects=self.effects())
@@ -324,9 +333,439 @@ class AutostartTests(OnDemandCase):
         self.assertEqual([4321], self.stopped)
 
 
+def _invalid_records(path: Path) -> dict[str, bytes]:
+    original = json.loads(path.read_bytes())
+    return {
+        "boolean schema": json.dumps({**original, "schema_version": True}).encode(),
+        "floating schema": json.dumps({**original, "schema_version": 1.0}).encode(),
+        "unknown schema": json.dumps({**original, "schema_version": 2}).encode(),
+        "long number": b"9" * 5000,
+        "deep array": b"[" * 150_000 + b"]" * 150_000,
+    }
+
+
 class InstallTests(OnDemandCase):
     def new_release(self) -> None:
         commit(self.checkout, "print('newer')\n", "newer")
+
+    def test_a_manifest_cannot_assign_the_command_to_another_interpreter(self) -> None:
+        installed = self.install()
+        self.enable()
+        different = self.make_interpreter(self.root / "different python")
+        manifest = self.directory / launcher.MANIFEST_NAME
+        document = json.loads(manifest.read_bytes())
+        document["python"] = str(different)
+        manifest.write_text(json.dumps(document), encoding="utf-8")
+        self.listener({**installed, "python": str(different)}, "--on-demand", "--port", str(PORT))
+        before = self.files()
+        with self.assertRaisesRegex(launcher.LauncherError, "drifted"):
+            self.install()
+        self.assertEqual([], self.stopped)
+        self.assertEqual(before, self.files())
+
+    def test_install_can_upgrade_a_shim_from_before_the_early_hook_entry(self) -> None:
+        installed = self.install()
+        manifest = self.directory / launcher.MANIFEST_NAME
+        document = json.loads(manifest.read_bytes())
+        source = json.dumps(installed["source_script"], ensure_ascii=False)
+        shim = self.directory / launcher.SHIM_NAME
+        previous = f"from pathlib import Path\nSOURCE = Path({source})\n".encode()
+        shim.write_bytes(previous)
+        document["files"][shim.name] = hashlib.sha256(previous).hexdigest()
+        manifest.write_text(json.dumps(document), encoding="utf-8")
+        self.new_release()
+        self.assertNotEqual(installed["revision"], self.install()["revision"])
+        self.assertIn(b"SOURCE_TEXT = ", shim.read_bytes())
+
+    def test_invalid_launcher_manifest_never_authorizes_a_listener_stop(self) -> None:
+        installed = self.install()
+        self.enable()
+        self.listener(installed, "--on-demand", "--port", str(PORT))
+        manifest = self.directory / launcher.MANIFEST_NAME
+        with (
+            mock.patch.dict(os.environ, {launcher.LAUNCHER_ENV: str(self.directory)}),
+            mock.patch.object(
+                launcher, "source_script", return_value=Path(str(installed["source_script"]))
+            ),
+        ):
+            self.assertIsNotNone(launcher.pinned_source_reader())
+            invalid = _invalid_records(manifest)
+            original = json.loads(manifest.read_bytes())
+            invalid["impossible path"] = json.dumps(
+                {**original, "source_script": "bad\0path"}
+            ).encode()
+            for case, raw in invalid.items():
+                with self.subTest(case=case):
+                    manifest.write_bytes(raw)
+                    before = self.files()
+                    self.assertEqual(
+                        "drifted", launcher.status(self.directory, platform_name="nt")["state"]
+                    )
+                    self.assertIsNone(launcher.pinned_source_reader())
+                    with self.assertRaisesRegex(launcher.LauncherError, "drifted"):
+                        self.install()
+                    self.assertEqual(before, self.files())
+                    self.assertEqual([], self.stopped)
+
+    def test_invalid_release_record_cannot_redirect_or_be_reused(self) -> None:
+        installed = self.install()
+        script = Path(str(installed["source_script"]))
+        record = script.parent / launcher.RELEASE_RECORD
+        with mock.patch.object(launcher, "source_script", return_value=script):
+            self.assertEqual(self.checkout, launcher.default_checkout())
+            for case, raw in _invalid_records(record).items():
+                with self.subTest(case=case):
+                    record.write_bytes(raw)
+                    self.assertEqual(script.parent, launcher.default_checkout())
+                    with self.assertRaisesRegex(launcher.LauncherError, "refusing to reuse"):
+                        self.install()
+                    self.assertEqual(raw, record.read_bytes())
+
+    def test_failed_command_write_restores_the_old_pin_and_listener(self) -> None:
+        self.check_rollback("command")
+
+    def test_failed_manifest_write_restores_the_old_pin_and_listener(self) -> None:
+        self.check_rollback("manifest")
+
+    def test_failed_verification_restores_the_old_pin_and_listener(self) -> None:
+        self.check_rollback("verify")
+
+    def check_rollback(self, failure: str) -> None:
+        installed = self.install()
+        self.enable()
+        original_run = self.run_key.command
+        if os.name != "nt":
+            Path(str(installed["shim"])).chmod(0o640)
+            Path(str(installed["command"])).chmod(0o700)
+        before = self.files()
+        self.new_release()
+        moved = self.make_interpreter(self.root / "other")
+        write = atomic_files.write
+        self.spawned.clear()
+        self.stopped.clear()
+        self.listener(installed, "--on-demand", "--port", str(PORT))
+        failed = False
+
+        def fault(path, data, *, mode):
+            nonlocal failed
+            if not failed and failure != "verify" and path == Path(str(installed[failure])):
+                failed = True
+                raise PermissionError("held")
+            write(path, data, mode=mode)
+            if not failed and failure == "verify" and path.name == launcher.MANIFEST_NAME:
+                failed = True
+                (self.releases / json.loads(data)["revision"] / "valkama.py").unlink()
+
+        error = launcher.LauncherError if failure == "verify" else PermissionError
+        with mock.patch.object(atomic_files, "write", side_effect=fault):
+            with self.assertRaises(error):
+                self.install(python=moved)
+        self.assertTrue(failed)
+        self.assertEqual(before, self.files())
+        self.assertEqual(original_run, self.run_key.command)
+        self.assertEqual([4321], self.stopped)
+        self.assertEqual([original_run], [subprocess.list2cmdline(v) for v in self.spawned])
+        state = launcher.status(self.directory, platform_name="nt")
+        self.assertEqual(("installed", installed["revision"]), (state["state"], state["revision"]))
+
+    def test_a_failed_first_install_removes_only_its_own_writes(self) -> None:
+        write = atomic_files.write
+        shim = self.directory / launcher.SHIM_NAME
+
+        def replace(path, data, *, mode):
+            if path.name == launcher.MANIFEST_NAME:
+                shim.write_bytes(b"another writer")
+                raise PermissionError("held")
+            write(path, data, mode=mode)
+
+        with (
+            mock.patch.object(atomic_files, "write", side_effect=replace),
+            self.assertRaisesRegex(launcher.LauncherError, "held.*shim|held.*launcher.py"),
+        ):
+            self.install()
+        self.assertEqual(b"another writer", shim.read_bytes())
+        self.assertEqual([shim], list(self.files()))
+
+    def test_unavailable_inventory_never_authorizes_uninstall_or_a_second_listener(self) -> None:
+        self.install()
+        self.enable()
+        self.spawned.clear()
+        self.new_release()
+        before_removal = mock.Mock()
+        for problem in (launcher.LauncherError("inventory failed"), [{"pid": 42}]):
+            with self.subTest(problem=problem):
+                self.install()
+                self.enable()
+                self.spawned.clear()
+                before_removal.reset_mock()
+                read = mock.Mock(side_effect=[problem] * 4)
+                with mock.patch.object(
+                    self, "effects", return_value=self.effects()._replace(process_reader=read)
+                ):
+                    result = self.install()
+                    self.assertEqual("installed", result["state"])
+                    self.assertIn(result["on_demand_listener"]["state"], ("failed", "refused"))
+                    before = self.files()
+                    previous = self.run_key.command
+                    with self.assertRaisesRegex(launcher.LauncherError, "could not be stopped"):
+                        launcher.uninstall(
+                            self.directory,
+                            platform_name="nt",
+                            effects=self.effects(),
+                            before_removal=before_removal,
+                        )
+                    self.assertEqual(before, self.files())
+                    self.assertEqual(previous, self.run_key.command)
+                    before_removal.assert_not_called()
+                    self.assertEqual([], self.stopped)
+                    self.assertEqual([], self.spawned)
+
+    def test_stop_requires_the_original_listener_and_mode_through_the_handle_check(self) -> None:
+        installed = self.install()
+        self.enable()
+        self.spawned.clear()
+        self.listener(installed, "--on-demand", "--port", str(PORT))
+        owner = self.owners[0]
+        plain = str(owner["command_line"]).replace(" --on-demand", "")
+        for replacement in ({"identity_token": "creation-b"}, {"command_line": plain}):
+            for stable_reads in (1, 2):
+                with self.subTest(replacement=replacement, stable_reads=stable_reads):
+                    self.owners.clear()
+                    self.install()
+                    self.enable()
+                    self.spawned.clear()
+                    self.stopped.clear()
+                    replies = [[owner]] * stable_reads + [[{**owner, **replacement}]] * 4
+                    effects = self.effects()._replace(process_reader=mock.Mock(side_effect=replies))
+                    before_removal = mock.Mock()
+                    with self.assertRaisesRegex(launcher.LauncherError, "could not be stopped"):
+                        launcher.uninstall(
+                            self.directory,
+                            platform_name="nt",
+                            effects=effects,
+                            before_removal=before_removal,
+                        )
+                    before_removal.assert_not_called()
+                    self.assertEqual([], self.stopped)
+                    self.assertEqual([], self.spawned)
+                    self.assertEqual("enabled", self.status()["state"])
+
+    def test_a_stop_without_a_free_port_is_not_a_restart_or_permission_to_remove(self) -> None:
+        installed = self.install()
+        self.enable()
+        self.spawned.clear()
+        self.listener(installed, "--on-demand", "--port", str(PORT))
+        for replacement in (False, True):
+            with self.subTest(replacement=replacement):
+
+                def stop(pid, changed=replacement):
+                    self.stopped.append(pid)
+                    if changed:
+                        self.owners[0]["identity_token"] = "new-" + str(len(self.stopped))
+
+                effects = self.effects()._replace(stopper=stop)
+                with mock.patch.object(self, "effects", return_value=effects):
+                    result = self.install()
+                self.assertEqual("installed", result["state"])
+                self.assertEqual("refused", result["on_demand_listener"]["state"])
+                self.assertEqual([], self.spawned)
+                before_removal = mock.Mock()
+                with self.assertRaisesRegex(launcher.LauncherError, "could not be stopped"):
+                    launcher.uninstall(
+                        self.directory,
+                        platform_name="nt",
+                        effects=effects,
+                        before_removal=before_removal,
+                    )
+                before_removal.assert_not_called()
+                self.assertEqual("enabled", self.status()["state"])
+
+    def test_foreign_run_cannot_select_the_uninstall_port_or_be_erased_during_removal(self) -> None:
+        installed = self.install()
+        self.listener(installed, "--on-demand", "--port", str(PORT))
+        self.run_key.command = _FOREIGN_COMMAND + " --port 9999"
+        read = mock.Mock(side_effect=lambda port: list(self.owners) if port == PORT else [])
+        effects = self.effects()._replace(process_reader=read)
+        with mock.patch.dict(os.environ, {"VALKAMA_PORT": str(PORT)}):
+            launcher.uninstall(self.directory, platform_name="nt", effects=effects)
+        self.assertEqual([4321], self.stopped)
+        self.assertEqual(_FOREIGN_COMMAND + " --port 9999", self.run_key.command)
+
+    def test_an_edit_while_reading_autostart_is_not_an_authorized_snapshot(self) -> None:
+        self.install()
+        target = self.directory / launcher.SHIM_NAME
+        before_removal = mock.Mock()
+
+        def edit(_autostart: dict[str, object]) -> int:
+            target.write_bytes(b"manual edit")
+            return PORT
+
+        with (
+            mock.patch.object(launcher, "_autostart_port", side_effect=edit),
+            self.assertRaisesRegex(launcher.LauncherError, "changed before removal"),
+        ):
+            launcher.uninstall(
+                self.directory,
+                platform_name="nt",
+                effects=self.effects(),
+                before_removal=before_removal,
+            )
+        before_removal.assert_not_called()
+        self.assertEqual(b"manual edit", target.read_bytes())
+
+    def test_an_edit_during_stop_prevents_removing_hooks_and_launcher(self) -> None:
+        self.install()
+        target = self.directory / launcher.SHIM_NAME
+        before_removal = mock.Mock()
+
+        def edit(*_args: object) -> None:
+            target.write_bytes(b"manual edit")
+
+        with (
+            mock.patch.object(launcher, "_stop_on_demand", side_effect=edit),
+            self.assertRaisesRegex(launcher.LauncherError, "changed before removal"),
+        ):
+            launcher.uninstall(
+                self.directory,
+                platform_name="nt",
+                effects=self.effects(),
+                before_removal=before_removal,
+            )
+        before_removal.assert_not_called()
+        self.assertEqual(b"manual edit", target.read_bytes())
+
+    def test_edits_during_hook_removal_survive_uninstall(self) -> None:
+        self.install()
+        files = self.files()
+        target = self.directory / launcher.SHIM_NAME
+        with self.assertRaisesRegex(launcher.LauncherError, "changed"):
+            launcher.uninstall(
+                self.directory,
+                platform_name="nt",
+                effects=self.effects(),
+                before_removal=lambda: target.write_bytes(b"someone else's edit"),
+            )
+        self.assertEqual(b"someone else's edit", target.read_bytes())
+        for path, (data, _) in files.items():
+            if path != target:
+                self.assertEqual(data, path.read_bytes())
+
+    def test_a_launcher_appearing_during_cleanup_is_not_reported_as_missing(self) -> None:
+        target = self.directory / launcher.SHIM_NAME
+
+        def appear() -> None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"new")
+
+        with self.assertRaisesRegex(launcher.LauncherError, "changed"):
+            launcher.uninstall(
+                self.directory, platform_name="nt", effects=self.effects(), before_removal=appear
+            )
+        self.assertEqual(b"new", target.read_bytes())
+
+    def test_a_removal_cannot_enable_autostart_after_checking_the_port(self) -> None:
+        self.install()
+        original = self.files()
+        with (
+            mock.patch.object(self.run_key, "write", wraps=self.run_key.write) as write,
+            self.assertRaisesRegex(launcher.LauncherError, "another"),
+        ):
+            launcher.uninstall(
+                self.directory,
+                platform_name="nt",
+                effects=self.effects(),
+                before_removal=self.enable,
+            )
+        write.assert_not_called()
+        self.assertEqual([], self.spawned)
+        self.assertEqual(original, self.files())
+        self.assertEqual("disabled", self.status()["state"])
+        self.assertEqual("enabled", self.enable()["state"])
+
+    def test_another_launcher_directory_cannot_change_the_shared_run_value(self) -> None:
+        self.install()
+        other = self.root / "other" / "bin"
+        with mock.patch.object(self, "directory", other):
+            self.install()
+        self.enable()
+        self.spawned.clear()
+        command = self.run_key.command
+
+        def contend() -> None:
+            with mock.patch.object(self, "directory", other):
+                with self.assertRaisesRegex(launcher.LauncherError, "another"):
+                    self.enable(force=True)
+                with self.assertRaisesRegex(launcher.LauncherError, "another"):
+                    launcher.disable_autostart(other, force=True, platform_name="nt")
+            self.assertEqual(command, self.run_key.command)
+            self.assertEqual([], self.spawned)
+
+        launcher.uninstall(
+            self.directory, platform_name="nt", effects=self.effects(), before_removal=contend
+        )
+        self.assertIsNone(self.run_key.command)
+
+    def test_a_run_command_replaced_during_uninstall_survives_removal(self) -> None:
+        self.install()
+        self.enable()
+        launcher.uninstall(
+            self.directory,
+            platform_name="nt",
+            effects=self.effects(),
+            before_removal=lambda: self.run_key.write(_FOREIGN_COMMAND),
+        )
+        self.assertEqual(_FOREIGN_COMMAND, self.run_key.command)
+
+    def test_a_failed_removal_restores_the_launcher_and_its_listener(self) -> None:
+        installed = self.install()
+        self.enable()
+        before = self.files()
+        command = self.run_key.command
+        self.spawned.clear()
+        self.listener(installed, "--on-demand", "--port", str(PORT))
+        unlink = Path.unlink
+
+        def held(path: Path, **options) -> None:
+            if path.name == launcher.MANIFEST_NAME:
+                raise PermissionError("held")
+            unlink(path, **options)
+
+        with mock.patch.object(Path, "unlink", held), self.assertRaises(PermissionError):
+            self.uninstall()
+        self.assertEqual(before, self.files())
+        self.assertEqual(command, self.run_key.command)
+        self.assertEqual([4321], self.stopped)
+        self.assertEqual([command], [subprocess.list2cmdline(v) for v in self.spawned])
+
+    def test_a_second_writer_cannot_remove_the_old_pin_while_it_is_being_replaced(self) -> None:
+        self.install()
+        self.new_release()
+        original = launcher.pin_release
+
+        def contend(*args):
+            with self.assertRaisesRegex(launcher.LauncherError, "another"):
+                self.uninstall()
+            return original(*args)
+
+        with mock.patch.object(launcher, "pin_release", side_effect=contend):
+            self.assertEqual("installed", self.install()["state"])
+        self.assertEqual("missing", self.uninstall()["state"])
+
+    def test_a_run_command_replaced_during_install_survives_the_repin(self) -> None:
+        self.install()
+        self.enable()
+        self.spawned.clear()
+        original = launcher.pin_release
+
+        def replace_run(*args):
+            self.run_key.write(_FOREIGN_COMMAND)
+            return original(*args)
+
+        with mock.patch.object(launcher, "pin_release", side_effect=replace_run):
+            result = self.install()
+        self.assertEqual("installed", result["state"])
+        self.assertEqual(_FOREIGN_COMMAND, self.run_key.command)
+        self.assertEqual([], self.spawned)
 
     def test_a_listener_held_on_demand_restarts_from_the_new_release(self) -> None:
         installed = self.install()

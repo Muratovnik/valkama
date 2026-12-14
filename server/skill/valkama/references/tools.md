@@ -68,7 +68,10 @@ precedent. Only the owner can extend a decision to a new action or scope.
   step takes its start wherever it is named: `item_id` of a claim or a tick, a
   comment's `checklist_item_id`, `checklist_add.after`, a `checklist` step sent
   by its `id`, `convert.leftover.steps` and the `steps` of a split.
-- **A space** is named by its key (`MAIN`), its name or its id.
+- **A space** passed as `space` is matched first by `planning_space_id`, then by
+  key (`MAIN`), then by unique name. If one space's name matches another's key
+  or id, use the key or id of the space you want. A stored project binding
+  requires the exact space key.
 - **A state** is named by its key, its id, or a category that exactly one state
   of the workflow has: `triage`, `deferred`, `ready`, `active`, `review`,
   `completed`, `blocked`, `cancelled`. A key wins over a category. A name the

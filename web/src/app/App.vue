@@ -79,6 +79,8 @@ const {
   goHome,
   moveRoute,
   inScope,
+  openLinkedCard,
+  stayOnRoute,
   operatingScope,
   pendingSession,
   questionsAsked,
@@ -217,6 +219,7 @@ const {
   route,
   manifest: activeManifest,
   ready: workspaceReady,
+  onLocalSelection: stayOnRoute,
   write: writeRoute,
   translate: moduleName,
 })
@@ -362,10 +365,7 @@ watch(
   },
   { immediate: true },
 )
-const hideProjects = computed(() => activeModule.value === 'settings')
-const hideScopes = computed(
-  () => hideProjects.value && route.value.state?.section !== 'participation',
-)
+
 const barScope = computed(() => (entryRestorePending.value ? null : operatingScope.value))
 /**
  * The spaces the bar names a scope by, or null until the context and the module list have
@@ -562,8 +562,8 @@ usePlatformEntryRestore({
         :class="{ 'awaiting-workspace': workspacePending }"
         :title="contextTitle"
         :scope="barScope"
-        :hide-scopes="hideScopes"
-        :hide-projects="hideProjects"
+        :hide-scopes="hidesScopes(route)"
+        :hide-projects="hidesProjects(route)"
         :spaces="barSpaces"
         @scope="switchScope"
       />
@@ -581,7 +581,7 @@ usePlatformEntryRestore({
             v-if="workItemLink !== null"
             :text="workItemLink"
             @find="finderOpen = true"
-            @found="(next) => writeRoute(next, 'replace')"
+            @found="openLinkedCard"
             @go="writeRoute"
             @home="goHome"
           />

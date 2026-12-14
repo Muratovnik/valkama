@@ -48,6 +48,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .. import sessions, transcript_roots
+from ..telemetry.cache import FileIdentity, file_identity
 from . import live_work
 
 _TAIL_BYTES = 1024 * 1024
@@ -83,8 +84,7 @@ class Listed:
 class _Read:
     """What one transcript said when it was last read, and what the file looked like then."""
 
-    size: int
-    written: int
+    identity: FileIdentity
     read_at: float
     title: str | None
 
@@ -137,8 +137,7 @@ def _title(path: str) -> str | None:
         return None if known is None else known.title
     now = _clock()
     if known is not None and (
-        (known.size, known.written) == (status.st_size, status.st_mtime_ns)
-        or now - known.read_at < _REREAD_SECONDS
+        known.identity == file_identity(status) or now - known.read_at < _REREAD_SECONDS
     ):
         return known.title
     try:
@@ -150,7 +149,7 @@ def _title(path: str) -> str | None:
     title = _title_in(tail) or (None if known is None else known.title)
     if len(_titles) >= _REMEMBERED and path not in _titles:
         _titles.clear()
-    _titles[path] = _Read(status.st_size, status.st_mtime_ns, now, title)
+    _titles[path] = _Read(file_identity(status), now, title)
     return title
 
 

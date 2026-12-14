@@ -9,7 +9,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from . import atomic_files, store, store_backups, store_lock
+from . import atomic_files, store, store_backups, store_guard, store_lock
 from .hooks.light import UnwritableError, open_light
 from .ops import configuration
 
@@ -23,6 +23,7 @@ def enabled() -> bool:
 
 
 def _folder(path: str) -> Path:
+    store_guard.check(path)
     # Two database files in the same directory must never retire one another's copies.
     return Path(store.backup_location(path).directory) / "daily" / Path(path).name
 
@@ -54,6 +55,7 @@ def _report(path: str, folder: Path, now: dt.datetime) -> dict[str, Any]:
                 # The same path can now hold a different store. A previous owner's
                 # timestamp must never postpone the replacement's first backup.
                 with store.read_only(path, immutable=not Path(path + "-wal").exists()) as live:
+                    store.refuse_another_generation(live)
                     owner = store_backups.owner_identity(live)
                     version = live.execute("PRAGMA user_version").fetchone()[0]
                 with store.read_only(snapshot, immutable=True) as conn:

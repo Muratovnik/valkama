@@ -40,6 +40,7 @@ import VolumesGoals from '@/pages/volumes/components/VolumesGoals.vue'
 import VolumesNumbers from '@/pages/volumes/components/VolumesNumbers.vue'
 import VolumesOutside from '@/pages/volumes/components/VolumesOutside.vue'
 import VolumesOwnStore from '@/pages/volumes/components/VolumesOwnStore.vue'
+import { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCommits.ts'
 import { useVolumesFilter } from '@/pages/volumes/composables/useVolumesFilter.ts'
 import { useVolumesRead } from '@/pages/volumes/composables/useVolumesRead.ts'
 import type { VolumesTarget } from '@/pages/volumes/utils/volumesTargets.ts'
@@ -164,23 +165,16 @@ const filtered = computed(() => chips.value.length > 0)
 const focusChips = () => row.value?.focusLast()
 const focusField = () => field.value?.takeFocus()
 
-/** Whether the commits on no card are shown, and whether their list could not be read. */
-const commitsOpen = ref(false)
-const commitsUnread = ref(false)
-/** The list is read again for another scope. */
+const commits = useVolumesCommits(
+  () => ({ project: project.value, space: space.value }),
+  read.restart,
+)
+const { open: commitsOpen, unread: commitsUnread, said: attachNotice } = commits
 const commitsScope = computed(() => JSON.stringify([space.value, project.value]))
 watch(commitsScope, () => {
-  commitsOpen.value = false
-  commitsUnread.value = false
+  commits.reset()
   pickedSection.value = null
 })
-function hearUnread(unread: boolean) {
-  commitsUnread.value = unread
-}
-
-function closeCommits() {
-  commitsOpen.value = false
-}
 
 function open(target: VolumesTarget) {
   if (read.pending.value) return
@@ -200,8 +194,7 @@ function open(target: VolumesTarget) {
       break
     }
     case 'commits': {
-      commitsOpen.value = true
-      commitsUnread.value = false
+      commits.show()
       break
     }
     case 'none': {
@@ -284,6 +277,13 @@ defineExpose({ refresh: read.refresh })
       :aria-busy="read.reading.value"
       :class="{ 'volumes-pending': read.pending.value }"
     >
+      <p
+        v-if="!commitsOpen && attachNotice"
+        class="volumes-attach-result"
+        role="status"
+      >
+        {{ attachNotice }}
+      </p>
       <PlatformStatePanel
         :state="read.state.value"
         :empty-description="t('volumes.emptyDescription')"
@@ -348,15 +348,11 @@ defineExpose({ refresh: read.refresh })
       :open="commitsOpen"
       :title="t('volumes.commits.label')"
       reader
-      @close="closeCommits"
+      @close="commits.close"
     >
       <VolumesCommits
         :key="commitsScope"
-        :project="project"
-        :space="space"
-        hide-heading
-        @attached="read.restart"
-        @unread="hearUnread"
+        :commits="commits"
       />
     </DialogFrame>
   </section>
@@ -409,6 +405,12 @@ defineExpose({ refresh: read.refresh })
     margin-block-start: var(--space-6);
     scroll-margin-block-start: var(--space-2);
   }
+}
+
+.volumes-attach-result {
+  margin: 0;
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 
 .volumes-sections {

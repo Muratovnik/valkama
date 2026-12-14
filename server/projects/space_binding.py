@@ -13,6 +13,7 @@ import os
 import sqlite3
 
 from ..store_identity import metadata as store_metadata
+from ..store_identity import spaces
 from ..store_identity.refs import planning_space_entity
 from . import scopes
 from .registry_owner import RegistryOwnerError
@@ -27,15 +28,12 @@ def for_key(data_scope_id: str, space_key: str) -> dict[str, str]:
 def of_space(conn: sqlite3.Connection, space: str) -> dict[str, str]:
     """The binding to the space `conn`'s store holds under that id, key or name."""
 
-    row = conn.execute(
-        "SELECT planning_space_id, key, name FROM planning_spaces"
-        " WHERE planning_space_id = ? OR key = ? OR name = ?",
-        (space, space, space),
-    ).fetchone()
-    if row is None:
-        raise RegistryOwnerError(f"no planning space named {space}")
+    try:
+        row = spaces.resolve(conn, space, identity_only=True)
+    except store_metadata.ScopeError as error:
+        raise RegistryOwnerError(str(error)) from error
     metadata = store_metadata.read_store_metadata(conn)
-    return for_key(str(metadata["data_scope_id"]), str(row[1]))
+    return for_key(str(metadata["data_scope_id"]), str(row["key"]))
 
 
 def store_path(primary_db: str, scope: str) -> str:

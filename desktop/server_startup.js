@@ -10,9 +10,12 @@
 // questions are asked in parallel, when a process may be stopped (only a
 // managed listener, only when the owner asked), and what counts as ready.
 
+const { execFile } = require('node:child_process')
+const { promisify } = require('node:util')
 const {
   launcherStatusMatches,
   listenerLifecycleAction,
+  parseJsonObject,
   runtimeMatches,
   staleReasons,
 } = require('./runtime_contract')
@@ -24,6 +27,34 @@ const READY_TIMEOUT_MS = 60000
 const RELEASE_WAIT_ATTEMPTS = 25
 const RELEASE_WAIT_MS = 200
 const TRANSITION_WAIT_MS = 400
+const execute = promisify(execFile)
+
+/** One non-interactive launcher query. The long-lived server uses its own pipe. */
+async function runJsonProcess(command, args, { timeout = 10000, maxBuffer = 1024 * 1024 } = {}) {
+  try {
+    // Collect bytes, so a multibyte character counts against the bound on
+    // either pipe. execFile closes both pipes and stops the child on overflow.
+    const { stdout, stderr } = await execute(command, args, {
+      windowsHide: true,
+      encoding: 'buffer',
+      timeout,
+      maxBuffer,
+      killSignal: 'SIGKILL',
+    })
+    const payload = parseJsonObject(stdout)
+    if (payload) return { payload, detail: '' }
+    const detail = (stderr.toString() || stdout.toString()).trim().slice(-4000)
+    return { payload: null, detail: detail || 'the launcher returned no JSON object' }
+  } catch (error) {
+    let detail = String(error.stderr || '').trim() || error.message
+    if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+      detail = 'launcher output exceeded ' + maxBuffer + ' bytes'
+    } else if (error.killed) {
+      detail = 'launcher query timed out after ' + timeout + ' ms'
+    }
+    return { payload: null, detail: detail.slice(-4000) }
+  }
+}
 
 function failed(kind, detail) {
   return { ok: false, phase: 'failed', kind, detail: String(detail || '').trim() }
@@ -77,7 +108,7 @@ async function awaitChild(deps, child, expected, timeoutMs) {
   )
 }
 
-async function waitForRelease(deps) {
+async function waitForRelease(deps, stoppedOwner) {
   for (let attempt = 0; attempt < RELEASE_WAIT_ATTEMPTS; attempt += 1) {
     await deps.sleep(RELEASE_WAIT_MS)
     const reading = await deps.readOwnership()
@@ -90,6 +121,15 @@ async function waitForRelease(deps) {
       }
     }
     if (reading.payload.state === 'free') return { owner: reading }
+    // Another client can bind between polls. A reused PID alone cannot show
+    // that the process we stopped is still holding the port.
+    const { state, pid, process_identity } = reading.payload
+    if (
+      state === 'managed' &&
+      (pid !== stoppedOwner.pid || process_identity !== stoppedOwner.process_identity)
+    ) {
+      return { owner: reading }
+    }
     if (reading.payload.state === 'foreign')
       return { failure: failed('foreign', reading.payload.detail) }
   }
@@ -105,7 +145,7 @@ async function waitForRelease(deps) {
  */
 async function establishServer(
   deps,
-  { allowRestart = false, readyTimeoutMs = READY_TIMEOUT_MS } = {},
+  { allowRestart = false, expectedOwner = null, readyTimeoutMs = READY_TIMEOUT_MS } = {},
 ) {
   if (!deps.launcher) return failed('launcher', `${deps.bootstrapDetail}. ${LAUNCHER_REMEDY}`)
   const started = deps.now()
@@ -118,7 +158,9 @@ async function establishServer(
   // Independent questions, asked at once. The HTTP answer is awaited only if
   // something holds the port: on Windows a refused loopback connect costs
   // its whole timeout, and a free port needs no answer from anyone.
-  let observed = timed('http', deps.probe(HTTP_PROBE_MS))
+  const observe = (timeout) =>
+    deps.probe(timeout).catch((error) => ({ failure: failed('unverified', error.message) }))
+  let observed = timed('http', observe(HTTP_PROBE_MS))
   const [status, runtime, ownership] = await Promise.all([
     timed('status', deps.readStatus()),
     timed('runtime', deps.readRuntime()),
@@ -159,11 +201,12 @@ async function establishServer(
       respawned = true
       deps.log('in-transition', { reason: 'spawned server exited' })
       owner = await deps.readOwnership()
-      observed = deps.probe(HTTP_PROBE_MS)
+      observed = observe(HTTP_PROBE_MS)
       if (owner.payload?.state === 'free') return outcome
       continue
     }
     const listener = await observed
+    if (listener.failure) return listener.failure
     const incomplete = !listener.reachable || listener.incomplete
     if (owner.payload.state === 'managed' && incomplete && !rechecked) {
       // A managed listener that does not answer yet is most likely one that
@@ -171,7 +214,7 @@ async function establishServer(
       rechecked = true
       deps.log('in-transition', { reason: 'managed listener did not answer' })
       await deps.sleep(TRANSITION_WAIT_MS)
-      observed = deps.probe(HTTP_PROBE_MS * 2)
+      observed = observe(HTTP_PROBE_MS * 2)
       owner = await deps.readOwnership()
       continue
     }
@@ -186,6 +229,7 @@ async function establishServer(
       return {
         ok: false,
         phase: 'stale',
+        owner: owner.payload,
         reasons: staleReasons(expected, listener.reachable ? listener.payload : null),
         detail: plan.reason,
       }
@@ -194,7 +238,8 @@ async function establishServer(
     // under a held handle before it stops anything; an HTTP answer is never
     // stop authority.
     restarted = true
-    const stopped = await deps.stopListener()
+    const stoppedOwner = expectedOwner ?? owner.payload
+    const stopped = await deps.stopListener(stoppedOwner)
     deps.log('stopped', { state: stopped.payload?.state, pid: stopped.payload?.pid })
     if (!stopped.payload || !['stopped', 'free'].includes(stopped.payload.state)) {
       return failed(
@@ -204,9 +249,13 @@ async function establishServer(
           'the managed listener could not be stopped safely',
       )
     }
-    const released = await waitForRelease(deps)
+    const released = await waitForRelease(deps, stoppedOwner)
     if (released.failure) return released.failure
     owner = released.owner
+    if (owner.payload.state === 'managed') {
+      rechecked = false
+      observed = observe(HTTP_PROBE_MS)
+    }
   }
 }
 
@@ -222,4 +271,4 @@ async function verifyStartedOwnership(deps, pid) {
   }
 }
 
-module.exports = { HTTP_PROBE_MS, establishServer, verifyStartedOwnership }
+module.exports = { HTTP_PROBE_MS, establishServer, runJsonProcess, verifyStartedOwnership }

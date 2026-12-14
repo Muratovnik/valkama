@@ -11,6 +11,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MINUTE_MS } from '@/shared/lib/useMinuteClock.ts'
+import { FADING_MS } from '@/shared/stores/liveWorkStore.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
@@ -77,6 +78,23 @@ const states = () =>
       }),
     ],
   )
+
+it('offers a new pin while a formerly pinned item fades under the pointer', async () => {
+  const { store, wrapper } = rail(space([liveRow('MAIN-1', { pinned: true, is_terminal: true })]))
+  const pin = vi.spyOn(store, 'pin').mockResolvedValue(undefined)
+  const button = () => wrapper.get('.nav-row-pin')
+  expect(button().attributes('aria-label')).toBe('Pinned to Work: press to remove the pin')
+  row(wrapper, 'MAIN-1').dispatchEvent(new Event('pointerenter'))
+  store.accept(liveFrame([]))
+  vi.advanceTimersByTime(FADING_MS)
+  await flushPromises()
+  expect(button().attributes('aria-label')).toBe('Pin to Work')
+  await button().trigger('click')
+  expect(pin).toHaveBeenCalledExactlyOnceWith('MAIN-1', true)
+  row(wrapper, 'MAIN-1').dispatchEvent(new Event('pointerleave'))
+  await flushPromises()
+  expect(drawn(wrapper)).toEqual([])
+})
 
 describe('the second line', () => {
   it('says each state in Russian, how long, and the goal or the folder after a dot', () => {

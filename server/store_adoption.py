@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 
+from . import store_guard
 from .atomic_files import rename_when_free
 
 # Every store layout this product has written, newest first. Two renames have
@@ -91,6 +92,7 @@ def _finish_a_cut_short_move(current_root: str, current_prefix: str) -> str | No
     for root_name, legacy_prefix in LEGACY_LAYOUTS:
         moved = os.path.join(current_root, f"{legacy_prefix}.sqlite3")
         if os.path.isfile(moved):
+            store_guard.check(moved)
             _finish_move(current_root, os.path.join(home, root_name), legacy_prefix, current_prefix)
             return current_root
     return None
@@ -121,8 +123,6 @@ def adopt(
     this build understands, and the refusals it raises, belong to the store
     module the rest of the product reads them from.
     """
-    if os.environ.get("VALKAMA_DB"):
-        return None  # an explicit path is the caller's business, not ours
     if os.path.exists(current_root):
         return _finish_a_cut_short_move(current_root, current_prefix)
     home = os.path.expanduser("~")
@@ -132,6 +132,7 @@ def adopt(
             continue
         legacy_db = os.path.join(legacy, f"{legacy_prefix}.sqlite3")
         if os.path.isfile(legacy_db):
+            store_guard.check(legacy_db)
             refuse_another_generation(legacy_db)
         try:
             rename_when_free(legacy, current_root)

@@ -98,6 +98,35 @@ for (const size of SIZES) {
   test.describe(`the space window, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
+    test('a new name cannot be saved with the previous automatic key', async ({ page }) => {
+      const state = world()
+      await installSpaceWindowBackend(page, state)
+      await openPortfolio(page, size)
+      await page.locator('[data-part="new-space"]').click()
+      const dialog = page.getByRole('dialog', { name: words.newSpace })
+      const name = dialog.getByLabel(words.name, { exact: true })
+      const key = dialog.getByLabel(words.key, { exact: true })
+      const create = dialog.getByRole('button', { name: words.create })
+      await name.fill('Orion')
+      await expect(key).toHaveValue('ORI')
+      await expect(create).toBeEnabled()
+
+      await page.route('**/api/planning/space/key?*', (route) => route.abort())
+      const failed = page.waitForEvent('requestfailed', (request) =>
+        request.url().includes('/api/planning/space/key?'),
+      )
+      await name.fill('Бета')
+      await failed
+      await expect(key).toHaveValue('')
+      await expect(create).toBeDisabled()
+      await name.press('Enter')
+      expect(state.saves).toEqual([])
+      await key.fill('BTA')
+      await name.fill('Beta')
+      await expect(key).toHaveValue('BTA')
+      await expect(create).toBeEnabled()
+    })
+
     test('creates a space: a Cyrillic name gives no key, a typed one does, a project joins as the default', async ({
       page,
     }, info) => {

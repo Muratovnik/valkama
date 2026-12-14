@@ -57,11 +57,18 @@ param(
     [Parameter(ParameterSetName = "Plan")][switch]$AppExists,
     [string]$AppPath = "$env:LOCALAPPDATA\Programs\valkama-desktop\Valkama.exe",
     [string]$LauncherDirectory = "$env:LOCALAPPDATA\Valkama\bin",
-    [int]$Port = 8642
+    [ValidateRange(1, 65535)][int]$Port = 8642
 )
 
 $ErrorActionPreference = "Stop"
-$LogPath = Join-Path $env:TEMP "valkama-tray.log"
+# A session passes its port explicitly. A direct run follows the same decimal
+# setting as configuration.listener_port and the desktop app.
+if (-not $PSBoundParameters.ContainsKey('Port') -and
+    $env:VALKAMA_PORT -cmatch '\A[0-9]{1,5}\z' -and [int]$env:VALKAMA_PORT -ge 1 -and [int]$env:VALKAMA_PORT -le 65535) {
+    $Port = [int]$env:VALKAMA_PORT
+}
+$logDirectory = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
+$LogPath = Join-Path $logDirectory "valkama-tray.log"
 $script:Busy = $false
 $script:LastClickAt = [DateTime]::MinValue
 $script:Notify = $null
@@ -72,6 +79,9 @@ $ClickQuietMilliseconds = 1500
 # A refused loopback connect costs Windows its whole SYN retry, about two
 # seconds; a live listener accepts in well under one millisecond.
 $ConnectTimeoutMilliseconds = 300
+# One launcher query has the same bounds as the desktop's runJsonProcess.
+$LauncherTimeoutMilliseconds = 10000
+$LauncherOutputLimit = 1MB
 # What the off-thread worker dot-sources to get these same functions.
 $TrayScriptPath = $PSCommandPath
 
@@ -98,18 +108,34 @@ function Write-TrayLog([string]$Message) {
     }
 }
 
-function New-TrayResult([string]$Outcome, [string]$Message, [string]$Steps = "") {
+function New-TrayResult([string]$Outcome, [string]$Message, [string]$Steps = "", $Owner = $null) {
     # `opened` is the only silent outcome. `stale` is a refusal a restart can
     # lift; `starting` means the port is changing hands and a moment will
     # settle it; `failed` is everything else, and all three are spoken.
-    return [pscustomobject]@{ outcome = $Outcome; message = $Message; steps = $Steps }
+    $result = [pscustomobject]@{ outcome = $Outcome; message = $Message; steps = $Steps }
+    if ($Owner) { $result | Add-Member NoteProperty owner $Owner }
+    return $result
 }
 
-function Test-SamePath([string]$Left, [string]$Right) {
-    if (-not $Left -or -not $Right) { return $false }
+function Test-SamePath($Left, $Right) {
+    if ($Left -isnot [string] -or $Right -isnot [string] -or -not $Left -or -not $Right) {
+        return $false
+    }
     return [IO.Path]::GetFullPath($Left).Equals(
         [IO.Path]::GetFullPath($Right),
         [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Test-LauncherSchema($Record, [string[]]$Fields) {
+    # JSON names are case-sensitive. PowerShell property access by itself is not.
+    if ($Record -isnot [pscustomobject]) { return $false }
+    foreach ($field in @('schema_version', 'python', 'source_script') + $Fields) {
+        if ($Record.PSObject.Properties.Name -cnotcontains $field) { return $false }
+    }
+    # ConvertFrom-Json returns Int64 for an integer. A loose comparison also
+    # accepts true, "1" and 1.0 as permission to run the launcher.
+    $version = $Record.schema_version
+    return (($version -is [long] -or $version -is [int]) -and $version -eq 1)
 }
 
 function Get-ManagedLauncher {
@@ -123,38 +149,38 @@ function Get-ManagedLauncher {
         throw "the managed launcher is missing at $LauncherDirectory; run 'python valkama.py launcher install' from the current checkout"
     }
     try {
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json -NoEnumerate
     }
     catch {
         throw "the managed launcher manifest is malformed at $manifestPath"
     }
-    if ($manifest.schema_version -ne 1 -or $manifest.platform -ne "nt") {
+    if (-not (Test-LauncherSchema $manifest @('platform', 'files')) -or
+        $manifest.platform -isnot [string] -or $manifest.platform -cne "nt") {
         throw "the managed launcher manifest has an unsupported schema or platform"
     }
     foreach ($path in @($commandPath, $shimPath)) {
         $name = Split-Path $path -Leaf
         $owned = $manifest.files.PSObject.Properties[$name]
-        if ($null -eq $owned -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        if ($null -eq $owned -or $owned.Name -cne $name -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
             throw "managed launcher file is missing: $name"
         }
         $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actual -ne ([string]$owned.Value).ToLowerInvariant()) {
+        if ($owned.Value -isnot [string] -or $actual -ne $owned.Value.ToLowerInvariant()) {
             throw "managed launcher file was modified: $name"
         }
     }
-    if (-not [IO.Path]::IsPathFullyQualified([string]$manifest.python) -or
+    if ($manifest.python -isnot [string] -or
+        -not [IO.Path]::IsPathFullyQualified($manifest.python) -or
         -not (Test-Path -LiteralPath $manifest.python -PathType Leaf)) {
         throw "the Python interpreter recorded by the managed launcher is missing"
     }
-    if (-not [IO.Path]::IsPathFullyQualified([string]$manifest.source_script) -or
+    if ($manifest.source_script -isnot [string] -or
+        -not [IO.Path]::IsPathFullyQualified($manifest.source_script) -or
         -not (Test-Path -LiteralPath $manifest.source_script -PathType Leaf)) {
         throw "the source recorded by the managed launcher is missing; reinstall the launcher from the current checkout"
     }
-    $raw = & $manifest.python $shimPath "launcher" "status" "--directory" $LauncherDirectory 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        throw "the managed launcher could not verify its status"
-    }
-    $status = ($raw -join "`n") | ConvertFrom-Json
+    $bootstrap = @{ Python = $manifest.python; Shim = $shimPath }
+    $status = Invoke-ManagedLauncherJson $bootstrap @("launcher", "status", "--directory", $LauncherDirectory)
     $pathsMatch =
         (Test-SamePath $status.directory $LauncherDirectory) -and
         (Test-SamePath $status.command $commandPath) -and
@@ -162,7 +188,10 @@ function Get-ManagedLauncher {
         (Test-SamePath $status.manifest $manifestPath) -and
         (Test-SamePath $status.python $manifest.python) -and
         (Test-SamePath $status.source_script $manifest.source_script)
-    if ($status.state -ne "installed" -or -not $status.source_available -or -not $pathsMatch) {
+    $fields = @('directory', 'command', 'shim', 'manifest', 'state', 'source_available')
+    if (-not (Test-LauncherSchema $status $fields) -or
+        $status.state -isnot [string] -or $status.state -cne "installed" -or
+        $status.source_available -isnot [bool] -or -not $status.source_available -or -not $pathsMatch) {
         throw "managed launcher status does not match its verified manifest; reinstall it from the current checkout"
     }
     return [pscustomobject]@{
@@ -172,16 +201,68 @@ function Get-ManagedLauncher {
     }
 }
 
-function Invoke-ManagedLauncherJson($Launcher, [string[]]$Arguments) {
-    $raw = @(& $Launcher.Python $Launcher.Shim @Arguments 2>&1)
-    if ($LASTEXITCODE -ne 0) {
-        $detail = (($raw | ForEach-Object { [string]$_ }) -join "`n").Trim()
-        if (-not $detail) {
-            $detail = "the managed launcher command failed: $($Arguments -join ' ')"
+function Read-LauncherReply($Launcher, [string[]]$Arguments) {
+    $start = [Diagnostics.ProcessStartInfo]::new($Launcher.Python)
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.Environment['PYTHONIOENCODING'] = 'utf-8'
+    $start.ArgumentList.Add($Launcher.Shim)
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        # Drain both pipes concurrently. A byte beyond the limit is a failure
+        # even if a complete JSON object preceded it or the child never exits.
+        $stdout = [byte[]]::new($LauncherOutputLimit + 1)
+        $stderr = [byte[]]::new($LauncherOutputLimit + 1)
+        $out = $process.StandardOutput.BaseStream.ReadAtLeastAsync([Memory[byte]]::new($stdout), $stdout.Length, $false).AsTask()
+        $err = $process.StandardError.BaseStream.ReadAtLeastAsync([Memory[byte]]::new($stderr), $stderr.Length, $false).AsTask()
+        $pending = @($out, $err)
+        while ($pending.Count) {
+            $remaining = $LauncherTimeoutMilliseconds - $watch.ElapsedMilliseconds
+            if ($remaining -le 0) { throw "The launcher timed out after $LauncherTimeoutMilliseconds ms." }
+            $index = [Threading.Tasks.Task]::WaitAny($pending, [int]$remaining)
+            if ($index -lt 0) { throw "The launcher timed out after $LauncherTimeoutMilliseconds ms." }
+            $done = $pending[$index]
+            if ($done.GetAwaiter().GetResult() -gt $LauncherOutputLimit) {
+                throw "Launcher output exceeded $LauncherOutputLimit bytes."
+            }
+            $pending = @($pending | Where-Object { $_ -ne $done })
         }
-        throw "$detail`nNo process was stopped. Inspect the reported port owner yourself or choose another port, then try again."
+        $remaining = $LauncherTimeoutMilliseconds - $watch.ElapsedMilliseconds
+        if ($remaining -le 0 -or -not $process.WaitForExit([int]$remaining)) {
+            throw "The launcher timed out after $LauncherTimeoutMilliseconds ms."
+        }
+        if ($process.ExitCode -ne 0) {
+            # Only a human reads diagnostics. The JSON below must be valid UTF-8.
+            $detail = [Text.Encoding]::UTF8.GetString($stderr, 0, $err.Result).Trim()
+            if (-not $detail) { $detail = [Text.Encoding]::UTF8.GetString($stdout, 0, $out.Result).Trim() }
+            if (-not $detail) { $detail = "Launcher exited with code $($process.ExitCode)." }
+            throw $detail
+        }
+        $raw = [Text.UTF8Encoding]::new($false, $true).GetString($stdout, 0, $out.Result)
+        $reply = ConvertFrom-Json -InputObject $raw -NoEnumerate
+        if ($reply -isnot [pscustomobject]) { throw "The launcher returned no JSON object." }
+        return $reply
     }
-    return (($raw | ForEach-Object { [string]$_ }) -join "`n") | ConvertFrom-Json
+    finally {
+        try { if (-not $process.HasExited) { $process.Kill() } }
+        finally { $process.Dispose() }
+    }
+}
+
+function Invoke-ManagedLauncherJson($Launcher, [string[]]$Arguments) {
+    try { return Read-LauncherReply $Launcher $Arguments }
+    catch {
+        $detail = $_.Exception.Message
+        if ($detail.Length -gt 4000) { $detail = $detail.Substring($detail.Length - 4000) }
+        if ($Arguments[2] -eq 'stop') {
+            throw "$detail`nThe stop outcome is unknown. Check the owner of port $Port before trying again."
+        }
+        throw "$detail`nNo process was stopped by this check. Inspect the reported port owner or choose another port, then try again."
+    }
 }
 
 function Get-ExpectedRuntime($Launcher) {
@@ -193,13 +274,25 @@ function Get-ExpectedRuntime($Launcher) {
 }
 
 function Get-ListenerOwnership($Launcher) {
-    return Invoke-ManagedLauncherJson $Launcher @(
+    $reading = Invoke-ManagedLauncherJson $Launcher @(
         "launcher", "listener", "status", "--directory", $LauncherDirectory, "--port", [string]$Port)
+    if ($reading.port -ne $Port -or $reading.state -notin @("free", "managed", "foreign") -or
+        ($reading.state -eq "managed" -and
+            (-not $reading.pid -or -not $reading.process_identity -or -not $reading.executable_path))) {
+        throw "The managed launcher could not verify ownership of port $Port."
+    }
+    # PowerShell 7.4 turns process_reads' seven-digit UTC token into a
+    # DateTime. Normal JSON formatting would drop its trailing zeros.
+    if ($reading.process_identity -is [DateTime]) {
+        $reading.process_identity = $reading.process_identity.ToUniversalTime().ToString('o', [cultureinfo]::InvariantCulture)
+    }
+    return $reading
 }
 
-function Stop-ManagedListener($Launcher) {
+function Stop-ManagedListener($Launcher, $Owner) {
     return Invoke-ManagedLauncherJson $Launcher @(
-        "launcher", "listener", "stop", "--directory", $LauncherDirectory, "--port", [string]$Port)
+        "launcher", "listener", "stop", "--directory", $LauncherDirectory, "--port", [string]$Port,
+        "--expected-owner", ($Owner | ConvertTo-Json -Compress))
 }
 
 function Get-ListenerRuntime {
@@ -365,29 +458,36 @@ function Resolve-OpenPlan($Expected, $Listener, [string]$Ownership, [bool]$AppIs
     }
 }
 
-function Restart-Server($Launcher) {
+function Restart-Server($Launcher, $Owner) {
     # Only the HTTP listener goes down. Agent sessions are their own
     # managed-shim MCP processes reading the store directly, so none of them is
     # interrupted. The launcher re-reads the listener command line immediately
     # before stop; an HTTP runtime payload is never stop authority.
-    $stopped = Stop-ManagedListener $Launcher
+    $before = if ($Owner) { $Owner } else { Get-ListenerOwnership $Launcher }
+    if ($before.state -eq "free") { return }
+    if ($before.state -ne "managed") { throw $before.detail }
+    $stopped = Stop-ManagedListener $Launcher $before
+    if ($stopped.port -ne $Port) { throw "The stop outcome is unknown. Check the owner of port $Port." }
     if ($stopped.state -eq "refused") {
         throw $stopped.detail
     }
     if ($stopped.state -notin @("stopped", "free")) {
-        throw "the managed listener could not be stopped safely"
+        throw "The stop outcome is unknown. Check the owner of port $Port."
     }
     for ($attempt = 0; $attempt -lt 25; $attempt++) {
         Start-Sleep -Milliseconds 200
         $ownership = Get-ListenerOwnership $Launcher
         if ($ownership.state -eq "free") { return }
         if ($ownership.state -eq "foreign") { throw $ownership.detail }
+        # A concurrent start won the port. Verify its runtime below, never
+        # stop it a second time or launch a competing server.
+        if ($ownership.pid -ne $before.pid -or $ownership.process_identity -cne $before.process_identity) { return }
     }
     throw "the old server on port $Port did not stop"
 }
 
 function Start-ManagedServer($Launcher, $Expected) {
-    Start-Process -FilePath $Launcher.Python -ArgumentList "`"$($Launcher.Shim)`"", "serve", "--port", $Port -WindowStyle Hidden
+    Start-Process -FilePath $Launcher.Python -ArgumentList "`"$($Launcher.Shim)`"", "serve", "--port", $Port -WindowStyle Hidden -Environment @{ VALKAMA_PORT = [string]$Port }
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         Start-Sleep -Milliseconds 300
         $listener = Get-ListenerRuntime
@@ -409,7 +509,9 @@ function Measure-Step([System.Collections.Generic.List[string]]$Steps, [string]$
 function Open-App {
     $steps = [System.Collections.Generic.List[string]]::new()
     try {
-        Measure-Step $steps "start-app" { Start-Process -FilePath $AppPath } | Out-Null
+        Measure-Step $steps "start-app" {
+            Start-Process -FilePath $AppPath -Environment @{ VALKAMA_PORT = [string]$Port }
+        } | Out-Null
         return New-TrayResult "opened" "opened $AppPath" ($steps -join " ")
     }
     catch {
@@ -417,13 +519,24 @@ function Open-App {
     }
 }
 
-function Open-ValkamaWithoutApp {
-    # The browser path: with no app to decide, this script decides, and it may
-    # start the server itself. Runs off the icon's thread.
+function Open-ReadyWindow([bool]$Desktop, [string]$Message, [string]$Steps) {
+    if ($Desktop) {
+        $app = Open-App
+        return New-TrayResult $app.outcome $app.message "$Steps $($app.steps)"
+    }
+    Start-Process "http://127.0.0.1:$Port/"
+    return New-TrayResult "opened" $Message $Steps
+}
+
+function Open-ManagedValkama([switch]$Restart, $Owner) {
+    # A second launch of an already running app just focuses it. On Restart
+    # we must have a verified listener first, without reloading any window.
     $steps = [System.Collections.Generic.List[string]]::new()
     try {
         $launcher = Measure-Step $steps "launcher" { Get-ManagedLauncher }
         $expected = Measure-Step $steps "runtime" { Get-ExpectedRuntime $launcher }
+        if ($Restart) { Measure-Step $steps "restart" { Restart-Server $launcher $Owner } }
+        $desktop = $Restart -and (Test-Path -LiteralPath $AppPath -PathType Leaf)
         $listener = Measure-Step $steps "http" { Get-ListenerRuntime }
         $ownership = Measure-Step $steps "owner" { Get-ListenerOwnership $launcher }
         $words = Get-TrayWords
@@ -439,18 +552,16 @@ function Open-ValkamaWithoutApp {
         $trace = { "$($steps -join ' ') plan=$($plan.action)" }
         switch ($plan.action) {
             "open-browser" {
-                Start-Process "http://127.0.0.1:$Port/"
-                return New-TrayResult "opened" "opened Valkama in a browser; no app at $AppPath" (& $trace)
+                return Open-ReadyWindow $desktop "opened Valkama in a browser; no app at $AppPath" (& $trace)
             }
             "start-server" {
                 Measure-Step $steps "start-server" { Start-ManagedServer $launcher $expected }
-                Start-Process "http://127.0.0.1:$Port/"
-                return New-TrayResult "opened" "started the server and opened Valkama in a browser" (& $trace)
+                return Open-ReadyWindow $desktop "started the server and opened Valkama in a browser" (& $trace)
             }
             "in-transition" {
                 return New-TrayResult "starting" $words.Transition (& $trace)
             }
-            "restart-required" { return New-TrayResult "stale" "$($plan.reason)`n`n$($words.ConfirmRestart)" (& $trace) }
+            "restart-required" { return New-TrayResult "stale" "$($plan.reason)`n`n$($words.ConfirmRestart)" (& $trace) $ownership }
             default { return New-TrayResult "failed" $plan.reason (& $trace) }
         }
     }
@@ -461,34 +572,21 @@ function Open-ValkamaWithoutApp {
     }
 }
 
+function Open-ValkamaWithoutApp {
+    return Open-ManagedValkama
+}
+
 function Open-Valkama {
     if (Test-Path -LiteralPath $AppPath) { return Open-App }
     return Open-ValkamaWithoutApp
 }
 
-function Invoke-RestartWork {
-    $steps = [System.Collections.Generic.List[string]]::new()
-    try {
-        $launcher = Measure-Step $steps "launcher" { Get-ManagedLauncher }
-        $expected = Measure-Step $steps "runtime" { Get-ExpectedRuntime $launcher }
-        Measure-Step $steps "stop" { Restart-Server $launcher }
-        Measure-Step $steps "start-server" { Start-ManagedServer $launcher $expected }
+function Invoke-RestartWork($Owner) {
+    $result = Open-ManagedValkama -Restart -Owner $Owner
+    if ($result.outcome -ne 'opened') {
+        return New-TrayResult "failed" "Could not restart the Valkama server. $($result.message)" $result.steps
     }
-    catch {
-        return New-TrayResult "failed" "Could not restart the Valkama server.`n`n$($_.Exception.Message)" ($steps -join " ")
-    }
-    if (Test-Path -LiteralPath $AppPath) {
-        $result = Open-App
-        $steps.Add($result.steps)
-        return New-TrayResult $result.outcome $result.message ($steps -join " ")
-    }
-    try {
-        Start-Process "http://127.0.0.1:$Port/"
-        return New-TrayResult "opened" "restarted the server and opened Valkama in a browser" ($steps -join " ")
-    }
-    catch {
-        return New-TrayResult "failed" "The Valkama server restarted, but the browser could not be opened.`n`n$($_.Exception.Message)" ($steps -join " ")
-    }
+    return $result
 }
 
 if ($PrintLauncher) {
@@ -551,7 +649,7 @@ $script:WorkTimer = New-Object System.Windows.Forms.Timer
 $script:WorkTimer.Interval = 50
 $script:WorkTimer.add_Tick({ Complete-TrayWork })
 
-function Start-TrayWork([string]$Name, [string]$Then, $Context) {
+function Start-TrayWork([string]$Name, [string]$Then, $Context, $Owner = $null) {
     <#
     Run one of this script's functions on a thread of its own and hand its
     result to the function named $Then back on the icon's thread, where dialogs
@@ -560,10 +658,10 @@ function Start-TrayWork([string]$Name, [string]$Then, $Context) {
     #>
     $worker = [powershell]::Create()
     $null = $worker.AddScript({
-            param($Script, $Directory, $ListenPort, $App, $Function)
+            param($Script, $Directory, $ListenPort, $App, $Function, $ApprovedOwner)
             . $Script -PrintPlan -LauncherDirectory $Directory -Port $ListenPort -AppPath $App | Out-Null
-            & $Function
-        }).AddArgument($TrayScriptPath).AddArgument($LauncherDirectory).AddArgument($Port).AddArgument($AppPath).AddArgument($Name)
+            & $Function $ApprovedOwner
+        }).AddArgument($TrayScriptPath).AddArgument($LauncherDirectory).AddArgument($Port).AddArgument($AppPath).AddArgument($Name).AddArgument($Owner)
     $script:Work = [pscustomobject]@{
         Worker = $worker
         Pending = $worker.BeginInvoke()
@@ -605,7 +703,7 @@ function Complete-Open($Result, [Diagnostics.Stopwatch]$Watch) {
         if ($Result.outcome -eq "stale" -and (Confirm-Restart $Result.message)) {
             Write-TrayLog "restart confirmed"
             $restarting = $true
-            Start-TrayWork "Invoke-RestartWork" "Complete-Restart" $null
+            Start-TrayWork "Invoke-RestartWork" "Complete-Restart" $null $Result.owner
             return
         }
         if ($Result.outcome -eq "starting") {

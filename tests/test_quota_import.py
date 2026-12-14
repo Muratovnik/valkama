@@ -121,6 +121,8 @@ class ImportTests(unittest.TestCase):
     def test_one_line_the_store_cannot_keep_refuses_the_whole_file(self) -> None:
         refused = {
             "not JSON": "{",
+            "nesting limit": "[" * 150_000 + "]" * 150_000,
+            "integer limit": "9" * 5000,
             "not an object": "[1]",
             "unknown field": line("org-1", "2030-03-04T09:00:00Z", percent=1, email="a@b"),
             "missing kind": json.dumps({"organization": "org-1", "at": "2030-03-04T09:00:00Z"}),
@@ -128,7 +130,13 @@ class ImportTests(unittest.TestCase):
             "seat not text": line("org-1", "2030-03-04T09:00:00Z", percent=1, seat=7),
             "account not text": line("org-1", "2030-03-04T09:00:00Z", percent=1, account_uuid=7),
             "time": line("org-1", "2030-03-04 09:00", percent=1),
+            "before the UTC range": line("org-1", "0001-01-01T00:00:00+12:00", percent=1),
+            "reset after the UTC range": line(
+                "org-1", "2030-03-04T10:00:00Z", percent=1, resets_at="9999-12-31T23:59:59-12:00"
+            ),
             "percent": line("org-1", "2030-03-04T09:00:00Z", percent="41"),
+            "large percent": line("org-1", "2030-03-04T10:00:00Z", percent=10**400),
+            "large amount": line("org-1", "2030-03-04T10:00:00Z", "extra_usage", amount=10**400),
         }
         for name, bad in refused.items():
             with self.subTest(name):

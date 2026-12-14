@@ -22,8 +22,9 @@ export interface ShownSpace extends Omit<LiveSpace, 'rows'> {
 
 /** A row the frame dropped, with what it needs to stand where it stood. */
 export interface DepartedRow {
-  /** The rows that stood before it in its space, nearest first. */
-  before: readonly string[]
+  index: number
+  /** The order is shared by all departures from this space in one frame. */
+  order: readonly string[]
   row: LiveRow
   space: Pick<LiveSpace, 'key' | 'name' | 'projects' | 'default_project'>
 }
@@ -37,33 +38,50 @@ export function departures(
   const left: { departed: DepartedRow; reference: string }[] = []
   for (const space of shown) {
     const order = space.rows.map((row) => row.reference)
-    for (const [index, { fading, ...row }] of space.rows.entries()) {
-      if (kept.has(row.reference) || fading) continue
+    const { key, name, projects, default_project } = space
+    const origin = { key, name, projects, default_project }
+    for (const [index, row] of space.rows.entries()) {
+      if (kept.has(row.reference) || row.fading) continue
       left.push({
         reference: row.reference,
-        departed: {
-          space: {
-            key: space.key,
-            name: space.name,
-            projects: space.projects,
-            default_project: space.default_project,
-          },
-          row,
-          before: order.slice(0, index).reverse(),
-        },
+        departed: { space: origin, row, order, index },
       })
     }
   }
   return left
 }
 
-function spaceAt(spaces: ShownSpace[], departed: DepartedRow): ShownSpace {
-  const found = spaces.find((space) => space.key === departed.space.key)
-  if (found) return found
-  const space: ShownSpace = { ...departed.space, sessions: [], rows: [] }
-  const after = spaces.findIndex((other) => other.key > space.key)
-  spaces.splice(after === -1 ? spaces.length : after, 0, space)
-  return space
+interface Link {
+  row: ShownRow
+  next?: Link
+}
+
+/**
+ * Insert in departure order so that a restored predecessor can anchor the next row.
+ * Index the links, not array positions: an insertion moves no other row or index.
+ */
+function restore(rows: ShownRow[], left: readonly DepartedRow[]): void {
+  const links = new Map<string, Link>()
+  const head: Pick<Link, 'next'> = {}
+  let last = head
+  for (const row of rows) {
+    const link: Link = { row }
+    last.next = link
+    last = link
+    links.set(row.reference, link)
+  }
+  for (const entry of left) {
+    if (links.has(entry.row.reference)) continue
+    let predecessor: Link | undefined
+    for (let i = entry.index - 1; i >= 0 && !predecessor; i -= 1)
+      predecessor = links.get(entry.order[i])
+    const anchor = predecessor ?? head
+    const link: Link = { row: { ...entry.row, fading: true }, next: anchor.next }
+    anchor.next = link
+    links.set(entry.row.reference, link)
+  }
+  rows.length = 0
+  for (let link = head.next; link; link = link.next) rows.push(link.row)
 }
 
 /**
@@ -91,15 +109,36 @@ export function shownSpaces(
     sessions: shownSessions(frame, space.sessions),
     rows: space.rows.map((row) => ({ ...row, fading: false })),
   }))
+  if (!departed.length) return spaces
+  const byKey = new Map(spaces.map((space) => [space.key, space]))
+  const groups = new Map<string, DepartedRow[]>()
   for (const entry of departed) {
-    const space = spaceAt(spaces, entry)
-    if (space.rows.some((row) => row.reference === entry.row.reference)) continue
-    const anchor = entry.before
-      .map((reference) => space.rows.findIndex((row) => row.reference === reference))
-      .find((index) => index !== -1)
-    space.rows.splice(anchor === undefined ? 0 : anchor + 1, 0, { ...entry.row, fading: true })
+    const group = groups.get(entry.space.key)
+    if (group) group.push(entry)
+    else groups.set(entry.space.key, [entry])
   }
-  return spaces
+  const missing: ShownSpace[] = []
+  for (const [key, entries] of groups) {
+    let space = byKey.get(key)
+    if (!space) {
+      space = { ...entries[0].space, sessions: [], rows: [] }
+      missing.push(space)
+    }
+    restore(space.rows, entries)
+  }
+  if (!missing.length) return spaces
+  // Only the spaces no longer in the frame need ordering. Merge them at their keys.
+  missing.sort((a, b) => (a.key < b.key ? -1 : 1))
+  let cursor = 0
+  const result: ShownSpace[] = []
+  for (const space of spaces) {
+    while (cursor < missing.length && missing[cursor].key < space.key) {
+      result.push(missing[cursor])
+      cursor += 1
+    }
+    result.push(space)
+  }
+  return result.concat(missing.slice(cursor))
 }
 
 /**

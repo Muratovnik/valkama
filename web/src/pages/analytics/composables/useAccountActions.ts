@@ -55,77 +55,89 @@ export function useAccountActions(options: {
   function kept() {
     const account = options.account()
     const held = account.no_source
-      ? (aliasOf(names.value, organization()) ?? account.organization_name)
-      : (ownAccountName(names.value, account.account, account.weekly_reset) ?? account.name)
-    return held ?? ''
+      ? aliasOf(names.value, organization())
+      : ownAccountName(names.value, account.account, account.weekly_reset)
+    const previous = account.no_source ? account.organization_name : account.name
+    return held ?? (namesStore.known ? '' : (previous ?? ''))
   }
 
   /** What the name's field holds while it is open; null while the name stands. */
   const draft = ref<string | null>(null)
   /** Why the last save failed, in words; empty otherwise. */
-  const failure = ref('')
-  let sending: string | null = null
-  let saveAgain = false
+  const failure = computed(() => {
+    const active = namesStore.attempt(key())
+    if (active?.kind === 'failed' && draft.value === active.text)
+      return t('analytics.quota.actions.renameFailed', {
+        reason: accountNamesFailure(active.error, t),
+      })
+    return ''
+  })
+  // Enter and focusout can name the same edit, and typing can continue while it saves.
+  let edit = 0
+  let openedAt = 0
+  let saving: number | null = null
 
   function type(value: string | number) {
+    edit += 1
     draft.value = String(value)
   }
 
   async function rename() {
-    draft.value = kept()
-    failure.value = ''
+    const attempt = namesStore.attempt(key())
+    type(attempt?.text ?? kept())
+    // An untouched field must never write an older name back on blur after
+    // a lost reply. A restored draft, however, can still be retried as is.
+    if (!attempt) openedAt = edit
     await nextTick()
     placeFocus(document.querySelector<HTMLElement>(`#${CSS.escape(options.fieldId)}`))
   }
 
   function close() {
+    edit += 1
     draft.value = null
-    failure.value = ''
-    saveAgain = false
     options.focusMenu()
   }
 
   /** Saves what the field holds where it differs from the name kept; Enter and leaving it. */
   async function save() {
     const typed = draft.value
-    if (typed === null) return
-    if (sending !== null) {
-      saveAgain = typed !== sending
-      return
-    }
-    const said = cleanAlias(typed)
-    if (said === kept()) {
+    if (typed === null || saving === edit) return
+    if (edit === openedAt) {
       close()
       return
     }
-    sending = typed
-    failure.value = ''
-    try {
-      await namesStore.save(key(), said)
-      if (draft.value === typed) close()
-      options.renamed()
-    } catch (error) {
-      if (draft.value === typed)
-        failure.value = t('analytics.quota.actions.renameFailed', {
-          reason: accountNamesFailure(error, t),
-        })
-    } finally {
-      sending = null
-      if (saveAgain) {
-        saveAgain = false
-        void save()
-      }
+    const owner = key()
+    const said = cleanAlias(typed)
+    if (namesStore.canCompare(owner) && said === kept()) {
+      namesStore.forgetFailure(owner)
+      close()
+      return
     }
+    const current = edit
+    saving = current
+    try {
+      await namesStore.save(owner, said, typed)
+    } catch {
+      // The store keeps the failed edit until a retry, an explicit Escape
+      // or a later read confirming it. The field follows that one result.
+      return
+    } finally {
+      if (saving === current) saving = null
+    }
+    if (current === edit && owner === key()) close()
+    options.renamed()
   }
 
   /** Enter saves, Escape leaves the name as it was. */
   function press(event: KeyboardEvent) {
+    if (event.isComposing) return
     if (event.key === 'Enter') {
       event.preventDefault()
       void save()
     } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
+      namesStore.forgetFailure(key())
       close()
     }
   }

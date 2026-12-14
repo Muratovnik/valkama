@@ -233,14 +233,21 @@ test('the installer registers the scheme for this user and an uninstall removes 
       `WriteRegStr ${root}\\shell\\open\\command" "" '"$INSTDIR\\\${APP_EXECUTABLE_FILENAME}" "%1"'`,
     ),
   )
-  assert.match(script, /!macro customUnInstall[\s\S]*DeleteRegKey HKCU "Software\\Classes\\valkama"/)
+  const remove = script.slice(script.indexOf('!macro customUnInstall'))
+  const command = String.raw`HKCU "Software\Classes\valkama\shell\open\command" ""`
+  const read = remove.indexOf('ReadRegStr $R0 ' + command)
+  const guard = remove.indexOf(`$R0 == '"$INSTDIR\\\${APP_EXECUTABLE_FILENAME}" "%1"'`)
+  assert.ok(read >= 0 && read < guard && guard < remove.indexOf('DeleteRegValue ' + command))
+  // Older NSIS treats keys with values but no subkeys as empty.
+  assert.doesNotMatch(remove, /^\s*DeleteRegKey\b/m)
+  assert.ok(remove.includes('DeleteRegValue ' + root + '" "URL Protocol"'))
 })
 
 test('a refused launch stops before it can reach a running window', () => {
   const main = readFileSync(path.join(__dirname, 'main.js'), 'utf8')
   const refused = main.indexOf('refusesLaunch(process.argv)')
   assert.notEqual(refused, -1)
-  assert.ok(refused < main.indexOf('app.requestSingleInstanceLock()'))
+  assert.ok(refused < main.indexOf('app.requestSingleInstanceLock({ port: PORT })'))
 })
 
 test('a route stays on the origin the window already serves', () => {
@@ -309,6 +316,6 @@ test('the window reads the address at first start and on a second launch', () =>
   // stopped reading one of the two would still open.
   const main = readFileSync(path.join(__dirname, 'main.js'), 'utf8')
   assert.match(main, /openPathFromArgv\(process\.argv\)/)
-  assert.match(main, /app\.on\('second-instance', \(_event, argv\) =>/)
+  assert.match(main, /app\.on\('second-instance', \(_event, argv, _cwd, additionalData\) =>/)
   assert.match(main, /openPathFromArgv\(argv\)/)
 })

@@ -81,6 +81,8 @@ def _reading(line: str) -> samples.Reading:
         parsed = json.loads(line)
     except json.JSONDecodeError as error:
         raise samples.SampleError(f"not JSON: {error.msg}") from error
+    except (ValueError, RecursionError) as error:
+        raise samples.SampleError("JSON exceeds the decoder's limits") from error
     if not isinstance(parsed, dict):
         raise samples.SampleError("not a JSON object")
     unknown = sorted(set(parsed) - set(_REQUIRED) - set(_OPTIONAL))

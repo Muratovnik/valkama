@@ -44,12 +44,14 @@ export function useWorkspaceTabs({
   route,
   manifest,
   ready,
+  onLocalSelection,
   write,
   translate,
 }: {
   manifest: Readonly<Ref<ModuleManifest | undefined>>
   ready: Readonly<Ref<boolean>>
   route: Ref<PlatformRoute>
+  onLocalSelection?: () => void
   translate: (manifest: ModuleManifest) => string
   write: (route: PlatformRoute, mode?: 'push' | 'replace') => void
 }) {
@@ -160,10 +162,16 @@ export function useWorkspaceTabs({
     { immediate: true },
   )
 
+  function selectLocal(key: string) {
+    onLocalSelection?.()
+    show(key)
+  }
+
   function select(key: string) {
     const row = find(key)
     if (!row || active.value === key) return
-    if (row.kind === 'conversation' || row.kind === 'link' || row.route === route.value) show(key)
+    if (row.kind === 'conversation' || row.kind === 'link' || row.route === route.value)
+      selectLocal(key)
     else write(row.route)
   }
 
@@ -185,7 +193,7 @@ export function useWorkspaceTabs({
       row.title = title
       row.space = space
     }
-    show(row.key)
+    selectLocal(row.key)
   }
 
   function navigateLink(key: string, link: TranscriptLink) {
@@ -210,7 +218,7 @@ export function useWorkspaceTabs({
       split(row.key)
       if (!compact.value) return
     }
-    show(row.key)
+    selectLocal(row.key)
   }
 
   /** The rail returns to a place as it was left. A new address with explicit

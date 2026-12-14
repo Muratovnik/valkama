@@ -5,7 +5,8 @@
  * terms do not explicitly permit this use. The server starts or stops the poll when the
  * switch is written, so the screen only reads and writes the setting.
  */
-import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { computed, onBeforeMount, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
@@ -13,75 +14,45 @@ import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
 
 import { uiError, uiLoading } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
-import { fetchQuotaSettings, saveQuotaSettings } from '@/shared/api/quotaApi.ts'
-import type { QuotaSettings } from '@/shared/api/quotaApi.ts'
-import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useQuotaSettingsStore } from '@/shared/stores/quotaSettingsStore.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ focused?: boolean }>()
-const emit = defineEmits<{ diagnostics: []; writing: [write: Promise<void>] }>()
+const emit = defineEmits<{ diagnostics: [] }>()
 const { t } = useI18n()
 const control = useTemplateRef<InstanceType<typeof ToggleSwitch>>('control')
 const group = useTemplateRef<InstanceType<typeof SettingsGroup>>('group')
 const enteredFrom = typeof document === 'undefined' ? null : document.activeElement
-/** What is shown is what was asked for last; `saved` is what the server last confirmed. */
-const shown = shallowRef<QuotaSettings | null>(null)
-let saved: QuotaSettings | null = null
-const loadFailed = ref(false)
-const failure = ref('')
-/** Writes go one after another, so an older one cannot land last. */
-let writes: Promise<void> = Promise.resolve()
-let latestWrite = 0
-
+const pollStore = useQuotaSettingsStore()
+const { shown, loadFailed } = storeToRefs(pollStore)
+// Keep the panel until its visible wait has finished. Both the switch and Retry
+// must exist before a deep link can give them focus.
+const { held } = useLoadingPresence(() => shown.value === null && !loadFailed.value)
 const panelState = computed<PlatformUiState<true>>(() =>
-  loadFailed.value ? uiError(t('settings.quotaPoll.loadFailed')) : uiLoading(),
+  loadFailed.value && !held.value ? uiError(t('settings.quotaPoll.loadFailed')) : uiLoading(),
 )
-
-async function load() {
-  loadFailed.value = false
-  try {
-    saved = await fetchQuotaSettings()
-    shown.value = saved
-  } catch {
-    loadFailed.value = true
-  }
-}
-
-function setPoll(poll: boolean) {
-  if (shown.value === null) return
-  const write = ++latestWrite
-  shown.value = { poll }
-  failure.value = ''
-  writes = writes.then(async () => {
-    try {
-      saved = await saveQuotaSettings({ poll })
-      if (write === latestWrite) shown.value = saved
-    } catch (error) {
-      // A later press carries its own write and answers for itself.
-      if (write !== latestWrite) return
-      shown.value = saved
-      const message = failureMessage(typedFailure(error))
-      failure.value = t('settings.quotaPoll.saveFailed', {
+const failure = computed(() => {
+  const message = pollStore.failure
+  return message
+    ? t('settings.quotaPoll.saveFailed', {
         reason: t(message.key, message.params ?? {}),
       })
-    }
-  })
-  emit('writing', writes)
-}
+    : ''
+})
 
 // A deep link focuses the control after its value arrives. A reader who moved
 // somewhere else while it loaded keeps that focus. A failed read offers its Retry.
 watch(
-  [() => props.focused, () => shown.value !== null, loadFailed],
+  [() => props.focused, () => shown.value !== null, loadFailed, held],
   () => {
-    if (!props.focused) return
+    if (!props.focused || held.value) return
     const root = group.value?.$el as HTMLElement | undefined
     const active = document.activeElement
-    if (active && active !== document.body && active !== enteredFrom && !root?.contains(active))
-      return
+    if (active && active !== document.body && active !== enteredFrom) return
     const next =
       control.value?.$el ??
       (loadFailed.value ? root?.querySelector('.settings-quota-panel button') : null)
@@ -90,7 +61,7 @@ watch(
   { flush: 'post' },
 )
 
-onMounted(load)
+onBeforeMount(pollStore.load)
 </script>
 
 <template>
@@ -110,13 +81,14 @@ onMounted(load)
       >
     </template>
     <div
-      v-if="!shown"
+      v-if="!shown || held"
       class="settings-quota-panel"
     >
       <PlatformStatePanel
+        :key="panelState.status"
         :state="panelState"
         compact
-        @retry="load"
+        @retry="pollStore.load"
       />
     </div>
     <SettingsRow
@@ -132,7 +104,7 @@ onMounted(load)
         :label="t('settings.quotaPoll.label')"
         :on-label="t('settings.quotaPoll.on')"
         :off-label="t('settings.quotaPoll.off')"
-        @update:model-value="setPoll"
+        @update:model-value="pollStore.setPoll"
       />
     </SettingsRow>
   </SettingsGroup>

@@ -7,130 +7,35 @@
  * the server refuses keeps the row and says the server's reason; a list that cannot be read says
  * so, and its number says «—». The oracle is DESIGN.md («Volumes»).
  */
+import { reactive } from 'vue'
+
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
-
-import { VOLUMES_STORE, volumesAnswer, volumesDouble } from '../support/volumesDouble.ts'
-import { GLOBAL, json, mountPage, SPACE } from './volumesPageHost.ts'
-import type { Page, Route } from './volumesPageHost.ts'
+import {
+  attachStatus,
+  cardChoices,
+  chooseCard,
+  closeList,
+  commitsNumber,
+  commitsServer,
+  expectRetry,
+  holdAttach,
+  openList,
+  pageOf,
+  pendingAttach,
+  retryRead,
+  switchPeriod,
+} from './volumesCommitsHost.ts'
+import { GLOBAL, PROJECT, SPACE } from './volumesPageHost.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
-const commit = (hash: string, subject: string, repository: string | null = 'alpha') => ({
-  repository,
-  display_name: repository === null ? null : 'Alpha',
-  hash,
-  subject,
-  committed_at: '2026-03-02T10:00:00Z',
-  session: 'c0ffee00-1111-4222-8333-444455556666',
-  agent: null,
-  client: 'claude',
-  reported_at: '2026-03-02T10:00:05Z',
-})
-
-const OTHER = { data_scope_id: VOLUMES_STORE, space_key: 'ALPHA' }
-
-/** A search row of `space`, open or closed, as the global search answers it. */
-const found = (reference: string, space: typeof OTHER, open: boolean) => ({
-  target: { space_ref: space, reference, writable: true },
-  item: {
-    work_item_id: `00000000-0000-4000-8000-0000000000${reference.slice(-2)}`,
-    planning_space_id: '00000000-0000-4000-8000-000000000001',
-    reference,
-    title: `Card ${reference}`,
-    state: { name: open ? 'Dev' : 'Done' },
-    open,
-    container_state: null,
-    claim_ref: '',
-  },
-})
-
-/** The server of the commits: their list, the search and the attach, each call kept. */
-function commitsServer(
-  options: { listFails?: boolean; refuse?: string; waitForAttach?: Promise<void> } = {},
-) {
-  const items = [commit('abcdef0123', 'Fix the parser'), commit('1234567890', '', null)]
-  const lists: URLSearchParams[] = []
-  const attaches: unknown[] = []
-  const route: Route = (url, init) => {
-    if (url.pathname === '/api/planning/commits/unattached') {
-      lists.push(url.searchParams)
-      return options.listFails
-        ? json({ error: { code: 'unavailable', message: 'busy' } }, 503)
-        : json({ total: items.length, items })
-    }
-    if (url.pathname === '/api/modules/planning/search')
-      return json({
-        interface_version: 'valkama-planning-search',
-        query: url.searchParams.get('q'),
-        limit: 50,
-        has_more: false,
-        items: [
-          found('MAIN-41', { ...OTHER, space_key: 'MAIN' }, false),
-          found('ALPHA-42', OTHER, true),
-        ],
-        coverage: [],
-      })
-    if (url.pathname === '/api/planning/work-item/commit') {
-      const body = JSON.parse(init?.body as string) as { hash: string; reference: string }
-      attaches.push(body)
-      const respond = () => {
-        if (options.refuse)
-          return json({ error: { code: 'invalid_request', message: options.refuse } }, 400)
-        const index = items.findIndex((one) => one.hash === body.hash)
-        items.splice(index, 1)
-        return json({ reference: body.reference, revision: 4, commit: null, changed: true })
-      }
-      return options.waitForAttach ? options.waitForAttach.then(respond) : respond()
-    }
-    return null
-  }
-  return { attaches, lists, route, items }
-}
-
-/** The page's read: its number of commits on no card is the list's length as it stands. */
-function pageOf(server: ReturnType<typeof commitsServer>, scope = SPACE) {
-  const double = volumesDouble(() =>
-    volumesAnswer({
-      categories: { ready: 1 },
-      space: scope.kind === 'space' ? 'MAIN' : null,
-      unattached: server.items.length,
-    }),
-  )
-  return { double, page: mountPage(double, scope, { other: server.route }) }
-}
-
-const commitsNumber = (page: Page) => page.get('[data-number="commits"]')
-const attachStatus = (page: Page) => page.get('[role="dialog"] .volumes-commits [role="status"]')
-
-async function openList(page: Page) {
-  await flushPromises()
-  await commitsNumber(page).trigger('click')
-  await flushPromises()
-}
-
-/** Find the card by `words` on the row's line and choose `reference` among what is found. */
-async function chooseCard(page: Page, hash: string, words: string, reference: string) {
-  vi.useFakeTimers()
-  await page.get(`[data-commit="${hash}"] .volumes-commit-attach`).trigger('click')
-  const field = page.findComponent(SearchCombobox)
-  field.vm.$emit('search', words)
-  await vi.advanceTimersByTimeAsync(250)
-  vi.useRealTimers()
-  await flushPromises()
-  const offered = (field.props() as { options: { value: string }[] }).options
-  field.vm.$emit('update:modelValue', reference)
-  await flushPromises()
-  return offered.map((option) => option.value)
-}
-
 describe('commits on no card on the Volumes page', () => {
-  it('shows their list under the number, a row for each commit', async () => {
+  it('shows their list in a dialog, a row for each commit', async () => {
     const server = commitsServer()
     const { page } = pageOf(server)
     await flushPromises()
@@ -162,7 +67,7 @@ describe('commits on no card on the Volumes page', () => {
 
     expect(page.get('[role="dialog"]').attributes('aria-modal')).toBe('true')
     expect(page.get('[aria-label="Show sections"]').isVisible()).toBe(true)
-    await page.get('button[aria-label="Hide the commits on no card"]').trigger('click')
+    await closeList(page)
     expect(page.find('.volumes-commits').exists()).toBe(false)
     expect(commitsNumber(page).attributes('aria-expanded')).toBe('false')
   })
@@ -175,7 +80,7 @@ describe('commits on no card on the Volumes page', () => {
 
     // In a space the space's cards are offered, a closed one too; another space's are not.
     const offered = await chooseCard(page, 'abcdef0123', 'parser', 'MAIN-41')
-    expect(offered).toEqual(['MAIN-41'])
+    expect(offered).toEqual([{ value: 'MAIN-41', label: 'MAIN-41 Card MAIN-41' }])
     expect(page.get('[role="dialog"]').findAll('form')).toHaveLength(1)
     const readsBefore = double.asked.length
     await page.get('[data-commit="abcdef0123"] form').trigger('submit')
@@ -191,53 +96,25 @@ describe('commits on no card on the Volumes page', () => {
     expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
   })
 
-  it('offers every space’s cards at the top', async () => {
-    const server = commitsServer()
-    const { page } = pageOf(server, GLOBAL)
-    await openList(page)
-    expect(server.lists.map(String)).toEqual(['limit=500'])
-    expect(await chooseCard(page, 'abcdef0123', 'card', 'ALPHA-42')).toEqual([
-      'MAIN-41',
-      'ALPHA-42',
-    ])
-  })
-
-  it('keeps the row and says the server’s reason when an attach is refused', async () => {
-    const server = commitsServer({ refuse: 'The commit is not in the repository.' })
-    const { page } = pageOf(server)
-    await openList(page)
-    await chooseCard(page, 'abcdef0123', 'parser', 'MAIN-41')
-    await page.get('[data-commit="abcdef0123"] form').trigger('submit')
-    await flushPromises()
-
-    expect(page.find('[data-commit="abcdef0123"] form').exists()).toBe(true)
-    expect(page.get('[data-commit="abcdef0123"]').text()).toContain(
-      'Not attached: The commit is not in the repository.',
-    )
-    expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('2')
-  })
-
   it.each(['success', 'refusal'] as const)(
     'keeps the delayed attach %s on its original row when another row is opened',
     async (outcome) => {
       const reason = 'The commit is not in the repository.'
-      let finishAttach!: () => void
-      const pending = new Promise<void>((resolve) => {
-        finishAttach = resolve
-      })
       const server = commitsServer({
-        waitForAttach: pending,
         refuse: outcome === 'refusal' ? reason : undefined,
       })
       const { page } = pageOf(server, GLOBAL)
       await openList(page)
       await chooseCard(page, 'abcdef0123', 'parser', 'MAIN-41')
+      const finishAttach = holdAttach()
       const first = page.get('[data-commit="abcdef0123"]')
       const second = page.get('[data-commit="1234567890"]')
       expect(first.get<HTMLInputElement>('input[role="combobox"]').element.value).toContain(
         'MAIN-41',
       )
       await first.get('form').trigger('submit')
+      await flushPromises()
+      expect(first.get('button[type="submit"]').attributes('disabled')).toBeDefined()
       expect(server.attaches).toEqual([
         { reference: 'MAIN-41', hash: 'abcdef0123', repository: 'alpha' },
       ])
@@ -272,19 +149,289 @@ describe('commits on no card on the Volumes page', () => {
     },
   )
 
-  it('says a list that cannot be read, its number «—», and reads it again on retry', async () => {
-    const server = commitsServer({ listFails: true })
+  it('preserves a lost receipt alongside a later reply for another row', async () => {
+    const server = commitsServer()
+    const { page } = pageOf(server, GLOBAL)
+    const request = globalThis.fetch
+    const first = await pendingAttach(page, 'offline')
+    vi.stubGlobal('fetch', request)
+    await chooseCard(page, '1234567890', 'card', 'ALPHA-42')
+    const second = holdAttach()
+    await page.get('[data-commit="1234567890"] form').trigger('submit')
+    first()
+    await flushPromises()
+    expect(attachStatus(page).text()).toContain('Could not confirm')
+    second()
+    await flushPromises()
+    expect(attachStatus(page).text()).toContain(
+      'Could not confirm whether abcdef01 was attached to MAIN-41',
+    )
+    expect(attachStatus(page).text()).toContain('12345678 attached to ALPHA-42')
+    expect(server.attaches).toHaveLength(2)
+    expect(server.lists).toHaveLength(2)
+    expect(page.text()).toContain('All commits are attached')
+  })
+
+  it('keeps a refused attach and its selection across a collapse until retried', async () => {
+    const options = { refuse: 'Busy' }
+    const server = commitsServer(options)
+    const { page } = pageOf(server)
+    const finish = await pendingAttach(page)
+    await closeList(page)
+    finish()
+    await flushPromises()
+    const notice = page.get('.volumes-attach-result[role="status"]')
+    expect(notice.isVisible()).toBe(true)
+    expect(notice.text()).toContain('abcdef01 not attached to MAIN-41: Busy')
+    await openList(page)
+    const form = expectRetry(page)
+    expect(server.lists).toHaveLength(1)
+    options.refuse = ''
+    await form.trigger('submit')
+    await flushPromises()
+    expect(server.attaches).toHaveLength(2)
+    expect(server.attaches[1]).toEqual(server.attaches[0])
+    expect(page.text()).not.toContain('Not attached: Busy')
+    expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
+  })
+
+  it('keeps the unavailable count until a successful read in this scope', async () => {
+    const options = { listFails: true }
+    const server = commitsServer(options)
     const { page } = pageOf(server)
     await openList(page)
-    expect(page.get('.volumes-commits').text()).toContain('Could not read the commits on no card.')
+    await closeList(page)
     expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('—')
-
-    const retry = page
-      .get('.volumes-commits')
-      .findAll('button')
-      .find((button) => button.text() === 'Retry')
-    await retry?.trigger('click')
-    await flushPromises()
+    expect(server.lists).toHaveLength(1)
+    options.listFails = false
+    await openList(page)
     expect(server.lists).toHaveLength(2)
+    expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('2')
   })
+
+  it.each(['offline', 'invalid', 'server', 'mismatch', 'hash', 'repository'] as const)(
+    'checks the list and count without repeating an uncertain attach (%s)',
+    async (mode) => {
+      const server = commitsServer()
+      const { page, double } = pageOf(server)
+      await flushPromises()
+      const previous = double.asked.length
+      const finish = await pendingAttach(page, mode)
+      expect(server.items).toHaveLength(1)
+      finish()
+      await flushPromises()
+      const status = attachStatus(page)
+      expect(status.isVisible()).toBe(true)
+      expect(status.text()).toContain('Could not confirm whether abcdef01 was attached to MAIN-41')
+      expect(page.text()).not.toContain('Not attached:')
+      expect(server.attaches).toHaveLength(1)
+      expect(server.lists).toHaveLength(2)
+      expect(double.asked).toHaveLength(previous + 1)
+      expect(page.find('[data-commit="abcdef0123"]').exists()).toBe(false)
+      expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
+    },
+  )
+
+  it.each([
+    { failedRead: false, refused: false },
+    { failedRead: false, refused: true },
+    { failedRead: true, refused: false },
+    { failedRead: true, refused: true },
+  ])(
+    'settles an attach when a period hides the report (read failed: $failedRead, refused: $refused)',
+    async ({ failedRead, refused }) => {
+      const options = { refuse: refused ? 'Busy' : '', failPeriod: false }
+      const server = commitsServer(options)
+      const { page } = pageOf(server)
+      const finish = await pendingAttach(page)
+      expect(server.attaches).toHaveLength(1)
+      options.failPeriod = failedRead
+      await switchPeriod(page, 'custom', !failedRead)
+      expect(page.text()).toContain(
+        failedRead ? 'Could not read the volumes.' : 'Choose the first and the last day',
+      )
+      expect(page.find('[data-number="commits"]').exists()).toBe(false)
+      finish()
+      await flushPromises()
+      options.failPeriod = false
+      await switchPeriod(page, 'week')
+      expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe(refused ? '2' : '1')
+      if (refused) {
+        expectRetry(page)
+      } else {
+        expect(page.find('[data-commit="abcdef0123"]').exists()).toBe(false)
+        expect(attachStatus(page).text()).toBe('abcdef01 attached to MAIN-41')
+        await closeList(page)
+        expect(page.find('.volumes-commits').exists()).toBe(false)
+      }
+      expect(server.attaches).toHaveLength(1)
+    },
+  )
+
+  it('keeps the card available for a deliberate retry after a lost refusal', async () => {
+    const options = { refuse: 'Busy' }
+    const server = commitsServer(options)
+    const { page } = pageOf(server)
+    const previousFetch = globalThis.fetch
+    const finish = await pendingAttach(page, 'offline')
+    finish()
+    await flushPromises()
+    expect(server.attaches).toHaveLength(1)
+    expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('2')
+    const form = page.get('[data-commit="abcdef0123"] form')
+    expect(form.get('[data-chosen-words]').text()).toBe('MAIN-41 Card MAIN-41')
+    expect(attachStatus(page).text()).toContain('Could not confirm')
+    options.refuse = ''
+    vi.stubGlobal('fetch', previousFetch)
+    await form.trigger('submit')
+    await flushPromises()
+    expect(server.attaches).toHaveLength(2)
+    expect(server.attaches[1]).toEqual(server.attaches[0])
+    expect(attachStatus(page).text()).toBe('abcdef01 attached to MAIN-41')
+  })
+
+  it('ignores a delayed reply and clears the old selection after changing the project', async () => {
+    const scope = reactive({ ...SPACE })
+    const server = commitsServer({ refuse: 'Busy in the previous scope' })
+    const { page } = pageOf(server, scope)
+    const finish = await pendingAttach(page)
+    expect(server.attaches).toHaveLength(1)
+    Object.assign(scope, PROJECT)
+    await flushPromises()
+    expect(commitsNumber(page).attributes('aria-expanded')).toBe('false')
+    await openList(page)
+    expect(server.lists.at(-1)?.get('project')).toBe('alpha')
+    expect(page.find('[data-commit] form').exists()).toBe(false)
+    await chooseCard(page, '1234567890', 'parser', 'MAIN-41')
+    finish()
+    await flushPromises()
+    expect(page.text()).not.toContain('Busy in the previous scope')
+    expect(page.get('[data-commit="1234567890"] form [data-chosen-words]').text()).toBe(
+      'MAIN-41 Card MAIN-41',
+    )
+    expect(server.attaches).toHaveLength(1)
+  })
+
+  it.each([false, true])(
+    'reads new commits after the last reply was lost (read failed: %s)',
+    async (failed) => {
+      const server = commitsServer({ failNextRead: failed })
+      const later = server.items.splice(1)
+      const { page } = pageOf(server)
+      const finish = await pendingAttach(page, 'offline')
+      finish()
+      await flushPromises()
+      expect(attachStatus(page).text()).toContain('Could not confirm')
+      expect(page.text()).toContain(
+        failed ? 'Could not read the commits on no card.' : 'All commits are attached',
+      )
+      server.items.push(...later)
+      await page.get('button[aria-label="Refresh"]').trigger('click')
+      await flushPromises()
+      expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe(failed ? '—' : '1')
+      await closeList(page)
+      await openList(page)
+      expect(server.lists).toHaveLength(3)
+      expect(page.get('[data-commit="1234567890"]').isVisible()).toBe(true)
+      expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
+      expect(server.attaches).toHaveLength(1)
+    },
+  )
+
+  it('updates the count after closing the list even when the commit was rewritten', async () => {
+    const server = commitsServer({ rewritten: true })
+    const { page } = pageOf(server)
+    const finish = await pendingAttach(page)
+    expect(server.attaches).toHaveLength(1)
+    await closeList(page)
+    expect(commitsNumber(page).attributes('aria-expanded')).toBe('false')
+    finish()
+    await flushPromises()
+    expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
+    expect(page.get('.volumes-attach-result[role="status"]').text()).toBe(
+      'abcdef01 attached to MAIN-41',
+    )
+    await openList(page)
+    expect(page.get('[data-commit="1234567890"]').text()).toContain('no subject')
+    expect(page.find('[data-commit="abcdef0123"]').exists()).toBe(false)
+  })
+
+  it.each([false, true])(
+    'reads the remainder after attaching the last visible commit (read failed: %s)',
+    async (failed) => {
+      const server = commitsServer({ shown: 1, failNextRead: failed })
+      const { page } = pageOf(server)
+      await openList(page)
+      expect(page.findAll('[data-commit]')).toHaveLength(1)
+      await chooseCard(page, 'abcdef0123', 'parser', 'MAIN-41')
+      await page.get('[data-commit="abcdef0123"] form').trigger('submit')
+      await flushPromises()
+      expect(server.lists).toHaveLength(2)
+      const list = page.get('.volumes-commits')
+      expect(list.get('[role="status"]').text()).toBe('abcdef01 attached to MAIN-41')
+      expect(list.text()).not.toContain('Not attached:')
+      if (failed) {
+        expect(list.text()).toContain('Could not read the commits on no card.')
+        expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('—')
+        await retryRead(page)
+      }
+      expect(server.attaches).toHaveLength(1)
+      expect(page.findAll('[data-commit]')).toHaveLength(1)
+      expect(page.get('[data-commit="1234567890"]').text()).toContain('no subject')
+      expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
+    },
+  )
+
+  it('offers every space’s cards at the top', async () => {
+    const server = commitsServer()
+    const { page } = pageOf(server, GLOBAL)
+    await openList(page)
+    expect(server.lists.map(String)).toEqual(['limit=500'])
+    expect(await chooseCard(page, 'abcdef0123', 'card', 'ALPHA-42')).toEqual([
+      { value: 'MAIN-41', label: 'MAIN-41 Card MAIN-41' },
+      { value: 'ALPHA-42', label: 'ALPHA-42 Card ALPHA-42' },
+    ])
+  })
+
+  it('never sends the primary card number for a match in the attached store alone', async () => {
+    const server = commitsServer()
+    const { page } = pageOf(server, GLOBAL)
+    await openList(page)
+    expect(await cardChoices(page, 'abcdef0123', 'mirror')).toEqual([])
+    const form = page.get('[data-commit="abcdef0123"] form')
+    expect(form.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await form.trigger('submit')
+    await flushPromises()
+    expect(server.attaches).toHaveLength(0)
+  })
+
+  it('keeps the row and says the server’s reason when an attach is refused', async () => {
+    const server = commitsServer({ refuse: 'The commit is not in the repository.' })
+    const { page } = pageOf(server)
+    await openList(page)
+    await chooseCard(page, 'abcdef0123', 'parser', 'MAIN-41')
+    await page.get('[data-commit="abcdef0123"] form').trigger('submit')
+    await flushPromises()
+
+    expect(page.find('[data-commit="abcdef0123"] form').exists()).toBe(true)
+    expect(page.get('[data-commit="abcdef0123"]').text()).toContain(
+      'Not attached: The commit is not in the repository.',
+    )
+    expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('2')
+  })
+
+  it.each([{ shown: 0 }, { listFails: true }])(
+    'reports an unread list and offers a retry (%o)',
+    async (options) => {
+      const server = commitsServer(options)
+      const { page } = pageOf(server)
+      await openList(page)
+      expect(page.get('.volumes-commits').text()).toContain(
+        'Could not read the commits on no card.',
+      )
+      expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('—')
+      await retryRead(page)
+      expect(server.lists).toHaveLength(2)
+    },
+  )
 })

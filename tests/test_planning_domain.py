@@ -49,6 +49,24 @@ class PlanningDomainTests(unittest.TestCase):
         keys = sorted(row[0] for row in self.conn.execute("SELECT key FROM planning_spaces"))
         self.assertEqual(["QA", "QA2"], keys)
 
+    def test_a_space_id_or_key_wins_over_another_spaces_name(self) -> None:
+        service.create_planning_space(self.conn, name="BB", key="AA")
+        target = service.create_planning_space(self.conn, name="Named", key="BB")
+        identity = target["planning_space_id"]
+        planning_store.rename_space(self.conn, self.space["planning_space_id"], identity)
+        self.conn.commit()
+        # With statistics SQLite can scan these rows in insertion order.
+        self.conn.execute("ANALYZE planning_spaces")
+        for reference in ("BB", identity, "Named"):
+            with self.subTest(reference=reference):
+                created = service.create_work_item(self.conn, space=reference, title="Placed")
+                self.conn.commit()
+                saved = service.get_work_item(self.conn, created["work_item_id"])
+                self.assertEqual(identity, saved["planning_space_id"])
+                self.assertEqual(
+                    identity, service.get_planning_space(self.conn, reference)["planning_space_id"]
+                )
+
     def test_a_one_letter_name_derives_a_key_its_references_can_name(self) -> None:
         # A key has two to eight characters, so a reference built from one letter
         # could never be read back.

@@ -10,7 +10,8 @@ rejection reason from being spelled two ways.
 from __future__ import annotations
 
 import re
-from uuid import UUID
+
+from .ownership import canonical_uuid
 
 ENTITY_KINDS = frozenset(
     {
@@ -29,7 +30,6 @@ ENTITY_KINDS = frozenset(
 SCOPE_KINDS = frozenset({"global", "space"})
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _SAFE_TEXT = re.compile(r"^[^\x00\r\n]{0,512}$")
-_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 _PROJECT_ID_RE = re.compile(r"^[a-z][a-z0-9-]{0,159}$")
 # A planning space key and the work-item reference built from it. Both belong to
 # the Planning domain's grammar, restated here because an identity contract may
@@ -88,14 +88,8 @@ def _text(value, where, *, max_length=512):
 
 
 def _uuid(value, where):
-    if not isinstance(value, str) or not _UUID_RE.fullmatch(value):
+    if not canonical_uuid(value):
         raise ContractError(f"{where} must be a canonical lowercase UUID")
-    try:
-        parsed = UUID(value)
-    except ValueError, AttributeError:
-        raise ContractError(f"{where} must be a canonical UUID") from None
-    if str(parsed) != value:
-        raise ContractError(f"{where} must use lowercase canonical UUID form")
     return value
 
 

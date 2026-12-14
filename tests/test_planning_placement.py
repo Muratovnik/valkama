@@ -208,3 +208,6 @@ class SessionSpaceTests(PlacementCase):
         meta = self.stand(self.dirs["loose"])
         self.assertIsNone(self.spaces(meta))
         self.refused(item_projects.PLACEMENT_UNNAMED, meta=meta)
+        self.tool("create_planning_space", name="GONE", key="OTHER")
+        self.assertEqual("OTHER", self.space_of(self.created(space="GONE")))
+        self.refused("no planning space with key GONE", projects=["orphan"])
