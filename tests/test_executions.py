@@ -910,6 +910,9 @@ class ExecutionRecordTests(LaunchHarness):
                     process.stdout = stream
                     return process
 
+                # Windows also starts threads to collect Git's output before the reader starts.
+                reader = mock.Mock(spec=threading.Thread)
+                reader.start.side_effect = RuntimeError("cannot start new thread")
                 failure = (
                     mock.patch.object(
                         executions,
@@ -918,9 +921,10 @@ class ExecutionRecordTests(LaunchHarness):
                     )
                     if step == "correlation"
                     else mock.patch.object(
-                        threading.Thread,
-                        "start",
-                        side_effect=RuntimeError("cannot start new thread"),
+                        runner,
+                        "threading",
+                        wraps=threading,
+                        Thread=mock.Mock(return_value=reader),
                     )
                 )
                 with (
@@ -932,6 +936,8 @@ class ExecutionRecordTests(LaunchHarness):
                     ),
                 ):
                     executions.launch_work_item(self.conn, self.packet(reference))
+                if step == "output reader":
+                    reader.start.assert_called_once_with()
                 self.assertFalse(self.spawned)
                 self.assertEqual([], runner.RUNNER.running())
                 self.assertFalse(self.conn.in_transaction)

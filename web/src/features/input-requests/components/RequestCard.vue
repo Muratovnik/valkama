@@ -47,7 +47,7 @@
  * A write started elsewhere for several questions at once goes through `send`, with the draft
  * it fills and a right to move focus of its own, and is told how it ended.
  */
-import { computed, nextTick, onMounted, provide, ref, useId, watch } from 'vue'
+import { computed, nextTick, provide, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useEventListener } from '@vueuse/core'
@@ -97,6 +97,7 @@ const props = withDefaults(
     kind?: QuestionRecord['kind']
     project?: QuestionRecord['project']
     sequence?: boolean
+    shown?: boolean
     space?: QuestionRecord['space']
     standalone?: boolean
     suggest?: InstanceType<typeof MarkdownEditor>['$props']['suggest']
@@ -108,6 +109,7 @@ const props = withDefaults(
     project: null,
     space: null,
     sequence: false,
+    shown: true,
     standalone: false,
     suggest: undefined,
   },
@@ -135,7 +137,7 @@ provideDocumentLinks(() => ({
   space: planningSpaceEntity(props.entry.target.space_ref).resource_id,
 }))
 const card = ref<HTMLElement | null>(null)
-onMounted(() => stopStrayPresses(card.value))
+watch(card, stopStrayPresses, { flush: 'post' })
 useUncoveredFocus(card)
 const { focus, focusOn, focusOutcome, holdsFocus, reveal } = useRequestFocus(card)
 const deadlineLine = ref<HTMLElement | null>(null)
@@ -345,11 +347,13 @@ function writeNote(note: string) {
 }
 const visibleRequest = computed(() => (waiting.value ? request.value.request_id : undefined))
 const sequenceEntry = computed(() => (props.sequence ? props.entry : undefined))
-defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, reveal, send })
+const holdsAnswer = computed(() => busy.value || requiresRefresh.value || listed.value !== null)
+defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, send })
 </script>
 
 <template>
   <article
+    v-if="shown"
     ref="card"
     class="request-card"
     tabindex="-1"

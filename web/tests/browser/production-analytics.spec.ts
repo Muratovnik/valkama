@@ -163,7 +163,7 @@ test.describe('in Russian', () => {
   // Named by its weekday, a day would read «Показать задачи за среда»: it is named by its date,
   // and then by the change of accounts at its start.
   test('a day of the chart is named by its date, so «за» takes no weekday', async ({ page }) => {
-    await serve(page)
+    await serve(page, undefined, false, { accountNames: {} })
     const analytics = await openReport(page, 1440)
     const days = analytics.locator('.spending-days button.period-column')
     await expect(days.last()).toHaveAccessibleName(
@@ -227,7 +227,7 @@ for (const ru of [false, true])
     for (const width of [1440, 1024, 390])
       for (const { name, answer, failWeekBefore, says } of READ_STATES)
         test(`${name} stands whole at ${width}px`, async ({ page }, info) => {
-          await serve(page, answer, failWeekBefore)
+          await serve(page, answer, failWeekBefore, { accountNames: {} })
           const analytics = await openReport(page, width)
           await says(analytics, ru)
           const measured = await measure(page)

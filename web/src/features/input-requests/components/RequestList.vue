@@ -165,6 +165,11 @@ const inTab = (entry: InputRequestEntry) => kinds.shows(recordOf(entry).kind)
 const shown = computed(() => props.entries.filter((entry) => inTab(entry)))
 const shownAnswered = computed(() => props.answered.filter((entry) => inTab(entry)))
 const shownAll = computed(() => [...shown.value, ...shownAnswered.value])
+const cards: Record<string, CardHandle | null> = {}
+// Stepping normally clears a choice. A pending or refused write still owns the filled form.
+function resetChoice(id: string, value: RequestDraft) {
+  if (!cards[id]?.holdsAnswer) emit('draft', id, value)
+}
 const {
   pinned,
   queue,
@@ -173,7 +178,10 @@ const {
   waiting: shownWaiting,
   multiple,
   sequenceActive,
-} = useQuestionSequence(shown, props, (id, value) => emit('draft', id, value), pinnedRequest)
+} = useQuestionSequence(shown, props, resetChoice, pinnedRequest)
+// Hide the form, but keep the owner of the write mounted until the question leaves the list.
+const visibleEntries = computed(() => new Set(visible.value))
+const isVisible = (entry: InputRequestEntry) => visibleEntries.value.has(entry)
 async function step(by: number) {
   const next = queue.value[index.value + by]
   if (!next) return
@@ -186,12 +194,12 @@ const answeredLabel = computed(() =>
 )
 type CardHandle = {
   $el: Element | null
+  holdsAnswer: boolean
   focusOutcome: () => void
   holdsFocus: () => boolean
   send: (draft: RequestDraft, right: FocusRight) => Promise<Outcome>
   takeFocus: () => void
 }
-const cards: Record<string, CardHandle | null> = {}
 const otherPending = (current: InputRequestEntry) =>
   props.entries.filter(
     (entry) =>
@@ -244,7 +252,8 @@ const root = ref<HTMLElement | null>(null)
 const movesUnderReader = useUnderReader(root)
 /** Whether putting this question aside now would move something from under the reader. */
 function holdsReader(entry: InputRequestEntry) {
-  return movesUnderReader(cards[requestIdentity(entry)]?.$el)
+  const block = cards[requestIdentity(entry)]?.$el
+  return block instanceof Element && movesUnderReader(block)
 }
 /** Folded until opened, and then open as the person left it while more is put aside. */
 const answeredOpen = ref(false)
@@ -441,10 +450,11 @@ defineExpose({ holdsFocus, holdsReader })
           :send="sendFilled"
         />
         <RequestCard
-          v-for="entry in visible"
-          :key="`${sequence}:${requestIdentity(entry)}`"
+          v-for="entry in entries"
+          :key="requestIdentity(entry)"
           :ref="(card) => (cards[requestIdentity(entry)] = card as CardHandle | null)"
-          :sequence="sequenceActive"
+          :shown="isVisible(entry)"
+          :sequence="sequenceActive && isVisible(entry)"
           :entry="entry"
           :draft="draftFor(entry)"
           :kind="recordOf(entry).kind"
@@ -471,15 +481,17 @@ defineExpose({ holdsFocus, holdsReader })
           </template>
         </RequestCard>
         <VDisclosure
-          v-if="!sequenceActive && shownAnswered.length"
+          v-if="answered.length"
+          v-show="!sequenceActive && shownAnswered.length"
           v-model:open="answeredOpen"
         >
           <template #summary>{{ answeredLabel }}</template>
           <div class="request-answered">
             <RequestCard
-              v-for="entry in shownAnswered"
+              v-for="entry in answered"
               :key="requestIdentity(entry)"
               :ref="(card) => (cards[requestIdentity(entry)] = card as CardHandle | null)"
+              :shown="!sequenceActive && inTab(entry)"
               :entry="entry"
               :draft="draftFor(entry)"
               standalone

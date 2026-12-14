@@ -15,7 +15,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { quotaTable } from '../fixtures/quotaTable.ts'
-import { NOW, openPanel, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
+import { NOW, openPanel, pageAt, record, serveWithQuota } from './analyticsPage.ts'
 import { drawLined } from './drawnViews.ts'
 import { test } from './test.ts'
 
@@ -28,8 +28,7 @@ const lineOf = (page: Page, name: string, kind: string) =>
 
 /** Opens the week's section of the page over «4 weeks», drawn as charts. */
 async function openWeeks(page: Page, width: number) {
-  await serve(page)
-  await serveQuota(page, quotaTable(NOW))
+  await serveWithQuota(page, quotaTable(NOW))
   await page.setViewportSize({ width, height: 1000 })
   await openPanel(page, pageAt({ by: 'quota_week', period: 'weeks4' }))
   await expect(page.locator('[data-account]')).not.toHaveCount(0)

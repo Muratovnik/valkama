@@ -42,6 +42,7 @@ const WORDS = {
     conflict: 'This request changed or closed. Check its status; your draft is kept.',
     answered: 'You answered',
     send: 'Send',
+    check: 'Check status',
     count: (n: number) => `Waiting for an answer: ${n}`,
   },
   ru: {
@@ -62,6 +63,7 @@ const WORDS = {
     conflict: 'Запрос изменён или закрыт. Проверьте его статус; черновик сохранён.',
     answered: 'Вы ответили',
     send: 'Отправить',
+    check: 'Проверить статус',
     count: (n: number) => `Ждут ответа: ${n}`,
   },
 } as const
@@ -225,7 +227,18 @@ for (const { width, locale } of CASES) {
     const failed = record('The second block')
     await expect(chosenIn(failed)).toBeChecked()
     await expect(failed.locator('.request-foot').getByRole('alert')).toHaveText(words.conflict)
-    await expect(failed.getByRole('button', { name: words.send, exact: true })).toBeVisible()
+    const send = failed.getByRole('button', { name: words.send, exact: true })
+    await expect(send).toBeVisible()
+    await expect(send).toBeDisabled()
+    await single.click()
+    await all.click()
+    await expect(failed.getByRole('alert')).toHaveText(words.conflict)
+    await expect(chosenIn(failed)).toBeChecked()
+    await expect(send).toBeDisabled()
+    await failed.getByRole('button', { name: words.check, exact: true }).click()
+    await expect(send).toBeEnabled()
+    await expect(chosenIn(failed)).toBeChecked()
+    expect(refused).toHaveLength(1)
     // What no recommendation answers was left as it was.
     await expect(
       record('The block with no advice').getByRole('radio', { checked: true }),
@@ -251,6 +264,11 @@ for (const { width, locale } of CASES) {
     await readAgain(page)
     await expect(record('A block asked meanwhile')).toHaveCount(1)
     // The answer still out is still what the person chose.
+    await expect(chosenIn(first)).toBeChecked()
+    const mode = dialog.getByRole('radiogroup', { name: words.view })
+    await mode.getByRole('radio', { name: words.single, exact: true }).click()
+    await mode.getByRole('radio', { name: words.list, exact: true }).click()
+    await expect(first).toHaveAttribute('aria-busy', 'true')
     await expect(chosenIn(first)).toBeChecked()
     write.settle()
     await expect(first.locator('.request-state')).toContainText(words.answered)

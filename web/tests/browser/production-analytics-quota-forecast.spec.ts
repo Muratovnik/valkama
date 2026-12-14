@@ -37,7 +37,15 @@ import {
   SEATED_NAME,
   seatedName,
 } from '../fixtures/quota.ts'
-import { NOW, openPanel, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
+import {
+  NOW,
+  openPanel,
+  pageAt,
+  record,
+  serve,
+  serveQuota,
+  serveWithQuota,
+} from './analyticsPage.ts'
 import { drawLined } from './drawnViews.ts'
 import { pointAtLatest } from './latestReading.ts'
 import { forecastLines } from './quotaForecastLine.ts'
@@ -292,8 +300,7 @@ for (const lang of ['en', 'ru'] as const)
       const words = messages[lang].analytics.quota
       const states = stateWords(lang)
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), lang)
-      await serve(page)
-      await serveQuota(page, quotaOfEdges(NOW))
+      await serveWithQuota(page, quotaOfEdges(NOW))
       await page.setViewportSize({ width, height: 1000 })
       const measured: Record<string, unknown> = {}
       for (const [section, cases] of [
@@ -416,8 +423,7 @@ for (const { forcedColors, name, ink } of PALETTES)
     page,
   }, info) => {
     await page.emulateMedia({ forcedColors })
-    await serve(page)
-    await serveQuota(page, quotaOfEdges(NOW))
+    await serveWithQuota(page, quotaOfEdges(NOW))
     await page.setViewportSize({ width: 1440, height: 1000 })
     await openDrawn(page, 'quota_five_hour')
     // «Work»'s five hours: a fill, a tail to the track's end and its forecast's line named.

@@ -23,6 +23,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LIVE_INTERVAL } from '@/pages/analytics/composables/useLiveRefresh.ts'
 
+import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
+
 import { serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import {
@@ -235,6 +237,12 @@ describe('the quota panel', () => {
     const work = accountNamed(page, 'Work').get('[data-account-head="facts"]')
     expect(work.text()).toContain('desk@example.invalid')
     expect(work.text()).toContain('Pro')
+    expect(accountNamed(page, 'night@example.invalid').text()).toContain('Pro')
+
+    // A fresh directory replaces old aliases, while a login address still identifies the account.
+    useAccountNamesStore().known = true
+    await page.vm.$nextTick()
+    expect(accountNamed(page, 'desk@example.invalid').text()).toContain('Pro')
     expect(accountNamed(page, 'night@example.invalid').text()).toContain('Pro')
   })
 

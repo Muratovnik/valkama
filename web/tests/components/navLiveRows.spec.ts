@@ -327,16 +327,15 @@ describe('a session’s row', () => {
   })
 })
 
-describe('«Open session» on an item’s row', () => {
-  const executor = {
-    session: SESSION,
-    agent: null,
-    opened_in: 'ide',
-    opened_host: 'vscode',
-    family: 'claude',
-    state: 'live',
-  } as const
+const executor = {
+  ...vscode,
+  session: SESSION,
+  agent: null,
+  family: 'claude',
+  state: 'live',
+} as const
 
+describe('«Open session» on an item’s row', () => {
   it('stands only where a session is behind the item, named by the item', () => {
     const { wrapper } = rail(
       space([
@@ -370,13 +369,6 @@ const workFold = () => document.querySelector<HTMLElement>('.nav-entry-fold')
 
 describe('the panel a press on a session goes on in', () => {
   const NAMED = { title: 'Compare two exports', state: 'working' } as const
-  const holder = {
-    ...vscode,
-    session: SESSION,
-    agent: null,
-    family: 'claude',
-    state: 'live',
-  } as const
   const fromSession = {
     frame: () => space([], [liveSession(SESSION, NAMED)]),
     press: (wrapper: Rail) =>
@@ -384,7 +376,7 @@ describe('the panel a press on a session goes on in', () => {
     name: 'Compare two exports',
   }
   const fromItem = {
-    frame: () => space([liveRow('MAIN-1', { state: 'working', executor: holder })]),
+    frame: () => space([liveRow('MAIN-1', { state: 'working', executor })]),
     press: (wrapper: Rail) => row(wrapper, 'MAIN-1').querySelector<HTMLElement>('.nav-row-open'),
     name: 'MAIN-1 Work MAIN-1',
   }

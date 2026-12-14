@@ -20,7 +20,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { quotaOfSix } from '../fixtures/quota.ts'
-import { NOW, openReport, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
+import { NOW, openReport, pageAt, record, serve, serveWithQuota } from './analyticsPage.ts'
 import { test } from './test.ts'
 
 /**
@@ -55,8 +55,7 @@ const size = (page: Page, selector: string) =>
 
 /** Opens a section of the quota from the rail. */
 async function openQuota(page: Page, width: number, height: number, section: string) {
-  await serve(page)
-  await serveQuota(page, quotaOfSix(NOW))
+  await serveWithQuota(page, quotaOfSix(NOW))
   await page.setViewportSize({ width, height })
   await page.goto(pageAt())
   await page.locator(`.analytics-rail-entry[data-section="${section}"]`).click()

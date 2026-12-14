@@ -12,7 +12,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { quotaOfEdges } from '../fixtures/quota.ts'
-import { NOW, openPanel, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
+import { NOW, openPanel, pageAt, record, serveWithQuota } from './analyticsPage.ts'
 import { drawLined } from './drawnViews.ts'
 import { forecastLines } from './quotaForecastLine.ts'
 import { test } from './test.ts'
@@ -81,8 +81,7 @@ for (const width of [1280, 1440])
   test(`at ${width}px neighbouring windows stand ${APART}px apart with a hairline between, and the forecast line stays in its column`, async ({
     page,
   }, info) => {
-    await serve(page)
-    await serveQuota(page, quotaOfEdges(NOW))
+    await serveWithQuota(page, quotaOfEdges(NOW))
     await page.setViewportSize({ width, height: 1000 })
     await openPanel(page, pageAt({ by: 'quota_week' }))
     await expect(page.locator('[data-account]')).toHaveCount(5)

@@ -12,7 +12,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { quotaTable } from '../fixtures/quotaTable.ts'
-import { NOW, openPanel, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
+import { NOW, openPanel, pageAt, record, serveWithQuota } from './analyticsPage.ts'
 import { drawLined } from './drawnViews.ts'
 import { test } from './test.ts'
 
@@ -39,8 +39,7 @@ for (const forcedColors of ['none', 'active'] as const)
     page,
   }, info) => {
     await page.emulateMedia({ forcedColors })
-    await serve(page)
-    await serveQuota(page, quotaTable(NOW))
+    await serveWithQuota(page, quotaTable(NOW))
     await page.setViewportSize({ width: 1440, height: 1000 })
     await openPanel(page, pageAt({ by: 'quota_week', period: 'week' }))
     await drawLined(page.locator('.chart-section').first())
