@@ -169,7 +169,7 @@ for (const { least, touch, width } of [
 }
 
 const ringSince = (page: Page, area: Box, now: string, rest: string) =>
-  movedSince(page, area, [now, rest], true)
+  movedSince(page, area, [now, rest], 'ring')
 
 /** Two coordinates on one ray, within the half pixel a picture at two pixels a unit holds. */
 const near = (a: number, b: number) => Math.abs(a - b) <= 0.75
@@ -278,7 +278,7 @@ async function expectRings(page: Page, head: Locator, state: string) {
   expect(await ringStyle(open), `${state}: the goal hovered`).toEqual([])
   expect
     .soft(
-      await movedSince(page, drawn.fold, [await picture(page, drawn.fold), chevronAtRest], false),
+      await movedSince(page, drawn.fold, [await picture(page, drawn.fold), chevronAtRest], 'all'),
       `${state}: the chevron under the goal's face`,
     )
     .toEqual([])

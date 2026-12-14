@@ -73,7 +73,7 @@ async function expectFaceOff(page: Page, head: Locator, state: string, enter: ()
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await painted(page)
   const rest = await picture(page, drawn.area)
-  const face = await movedSince(page, drawn.area, [now, rest], false)
+  const face = await movedSince(page, drawn.area, [now, rest], 'all')
   expect(face.length, `${state}: the fold draws a face`).toBeGreaterThan(0)
   expect(
     face.some((point) => inside(point, drawn.chevron as Box)),
