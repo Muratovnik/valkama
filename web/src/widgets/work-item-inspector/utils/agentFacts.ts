@@ -96,7 +96,7 @@ export function agentFacts(agent: WorkItemAgent, now: number, words: TimeWords):
   const elapsed = startAt !== null && until ? Date.parse(until.at) - startAt : null
   return {
     started,
-    quiet: startAt !== null && !until ? agoWords(startAt, now, words) : '',
+    quiet: startAt === null || until ? '' : agoWords(startAt, now, words),
     ended,
     activity,
     ago: activity ? agoWords(Date.parse(activity.at), now, words) : '',

@@ -11,7 +11,6 @@ import { createI18n } from 'vue-i18n'
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InspectorAgents from '@/widgets/work-item-inspector/components/InspectorAgents.vue'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 import { agentsByParent } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 
@@ -23,6 +22,7 @@ import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
 import { stateOf, workItemFixture } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
+import { agent, mountAgents, row } from '../support/inspectorAgents.ts'
 
 /** The card read again after a write. */
 const reread = () => Promise.resolve()
@@ -40,44 +40,6 @@ vi.mock('@/shared/api/openPlanModel.ts', async (load) => {
 })
 
 const NOW = '2026-11-02T12:00:00Z'
-
-function agent(overrides: Partial<WorkItemAgent> = {}): WorkItemAgent {
-  return {
-    agent_id: 'a4d2c8f1e0b3a297',
-    session_id: 'parent',
-    agent_type: 'Explore',
-    label: 'Check the export',
-    started_at: '2026-11-02T11:00:00Z',
-    last_activity_at: '2026-11-02T11:29:00Z',
-    ended_at: null,
-    steps: [],
-    link: 'exact',
-    coordinator_items: null,
-    ...overrides,
-  }
-}
-
-const utcFormats = {
-  clock: { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' },
-  day: { month: 'short', day: '2-digit', timeZone: 'UTC' },
-  activity: { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' },
-} as const
-const datetimeFormats = { en: utcFormats, ru: utcFormats }
-
-function mountAgents(agents: WorkItemAgent[], locale: 'en' | 'ru' = 'en') {
-  const i18n = createI18n({ legacy: false, locale, messages, pluralRules, datetimeFormats })
-  return mount(InspectorAgents, {
-    attachTo: document.body,
-    global: { plugins: [i18n] },
-    props: { agents },
-  })
-}
-
-const row = (wrapper: ReturnType<typeof mountAgents>, index = 0) =>
-  wrapper
-    .findAll('.agent')
-    [index].text()
-    .replaceAll(/[ \t\n]+/gu, ' ')
 
 describe('a row', () => {
   beforeEach(() => {
