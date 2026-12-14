@@ -1046,7 +1046,7 @@ def codex_step(
     # The start of a continued turn can precede its SessionStart hook. Keep
     # the time of its own work across chunks, never that of merely reopening
     # the thread or applying settings. A new turn or its end clears the time.
-    if "continued_at" in memo and step and step.kind == REPLY and (step.calls or step.parts):
+    if "continued_at" in memo and step and (step.calls or step.parts or step.closed):
         memo["continued_at"] = step.at
     joins = SourceMemo() if sources is None else sources
     if kind == "session_meta":

@@ -1334,7 +1334,7 @@ there are no notices, no watcher and no resume note, whatever `notify` says.
 
 ### What it costs
 
-`PostToolUse` runs on every tool call. The notice path imports nothing beyond
+Claude Code runs `PostToolUse` on every tool call. The notice path imports nothing beyond
 the standard library's C parts, reads the input with the C scanner `json` is
 built on, opens the store read-only, and answers after two indexed queries when
 nothing changed. Measured on Windows against a store of 1500 items and 200 000

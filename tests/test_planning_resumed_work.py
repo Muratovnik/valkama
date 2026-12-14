@@ -28,10 +28,10 @@ class ResumedWorkTests(Case):
         for title in ("Earlier", "Current"):
             reference, identity = self.item(title)
             self.claim(self.thread, reference, 2)
-            self.claimed.append({"work_item_id": identity, "checklist": []})
+            self.claimed.append({"reference": reference, "work_item_id": identity, "checklist": []})
         self.hook("session-start", 20, "resume")
 
-    def hook(self, event: str, at: float, source: str = "") -> None:
+    def hook(self, event: str, at: float, source: str = "", *, agent: str = "") -> None:
         record = normalize.lifecycle_event(
             "codex",
             event,
@@ -39,6 +39,7 @@ class ResumedWorkTests(Case):
                 "session_id": self.thread,
                 "transcript_path": str(self.rollout.path),
                 "source": source,
+                "agent_id": agent,
             },
             event_uid=str(uuid.uuid4()),
             occurred_at=stamp(at),
@@ -47,14 +48,95 @@ class ResumedWorkTests(Case):
         ingest.record(self.conn, record, delivery="direct")
         self.conn.commit()
 
-    def check_work(self, working: bool, at: float = 60) -> None:
+    def placement(self, at: float) -> live_work.Placement:
         with mock.patch.object(leases, "utc_now", return_value=START + timedelta(seconds=at)):
-            view = live_work.placed(self.conn, self.claimed, settings=participation.load(self.conn))
+            return live_work.placed(self.conn, self.claimed, settings=participation.load(self.conn))
+
+    def check_work(self, working: bool, at: float = 60, *, asked: int | None = None) -> None:
+        view = self.placement(at)
         session = view.sessions[self.thread]
         expected = ["held", "working"] if working else ["waiting", "waiting"]
         self.assertEqual(expected, [row["state"] for row in view.live.values()])
         self.assertEqual(expected[-1], session.state)
         self.assertEqual(working, bool(session.turn and session.turn["state"] == "working"))
+        self.assertEqual(asked is not None, session.asks)
+        if asked is not None:
+            since = stamp(asked).replace(".000Z", "Z")
+            self.assertEqual(
+                {"state": "waiting", "wait_reason": "question", "since": since}, session.turn
+            )
+            for row in view.live.values():
+                self.assertTrue(row["asks"])
+                self.assertEqual("question", row["wait_reason"])
+                self.assertEqual(since, row["asked_at"])
+
+    def test_a_continued_turn_pauses_for_an_answer_even_with_later_usage(self) -> None:
+        self.rollout.started(16, RESUME)
+        self.rollout.call(21, "q", "request_user_input")
+        self.read()
+        self.check_work(False, asked=21)
+        self.rollout.usage_record(27, input_tokens=8, cached=0, output=2)
+        self.read()
+        self.check_work(False, at=1800, asked=21)
+        self.rollout.output(1900, "q")
+        self.read()
+        self.check_work(True, at=1910)
+
+    def test_a_prompt_stops_waiting_as_soon_as_the_answer_arrives(self) -> None:
+        self.hook("user-prompt-submit", 25)
+        self.rollout.started(26)
+        self.rollout.call(27, "q", "request_user_input")
+        self.read()
+        self.check_work(False, asked=27)
+        self.rollout.output(30, "q")
+        self.read()
+        self.check_work(True)
+
+    def test_a_later_prompt_or_an_end_wins_before_the_next_read(self) -> None:
+        self.rollout.started(21, RESUME)
+        self.rollout.call(23, "q", "request_user_input")
+        self.read()
+        self.check_work(False, asked=23)
+        self.hook("user-prompt-submit", 24)
+        self.check_work(True)
+        self.hook("stop", 25)
+        self.check_work(False)
+
+    def test_work_beside_a_question_keeps_the_session_busy_until_it_finishes(self) -> None:
+        self.rollout.started(21, RESUME)
+        self.rollout.call(22, "a", "request_user_input_async")
+        self.read()
+        self.check_work(True)
+        self.rollout.call(23, "q", "request_user_input")
+        self.read()
+        self.check_work(True)
+        self.rollout.output(26, "a")
+        self.read()
+        self.check_work(False, asked=26)
+        self.rollout.complete(27)
+        self.read()
+        self.check_work(False)
+
+    def test_a_waiting_parent_does_not_hide_work_done_by_a_child(self) -> None:
+        self.rollout.started(21, RESUME)
+        self.rollout.call(22, "q", "request_user_input")
+        self.read()
+        self.hook("subagent-start", 25, agent="child")
+        self.write(self.thread, str(self.claimed[0]["reference"]), 27, "child")
+        view = self.placement(30)
+        self.assertEqual(["working", "held"], [row["state"] for row in view.live.values()])
+        session = view.sessions[self.thread]
+        self.assertEqual((session.state, session.subagents), ("working", 1))
+        self.assertEqual(
+            session.turn,
+            {
+                "state": "waiting",
+                "wait_reason": "question",
+                "since": stamp(22).replace(".000Z", "Z"),
+            },
+        )
+        self.hook("subagent-stop", 32, agent="child")
+        self.check_work(False, asked=22)
 
     def test_only_the_item_in_use_moves_on_a_continued_turn(self) -> None:
         # The rollout can precede the hook. A later call across a read boundary

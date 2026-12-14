@@ -243,10 +243,17 @@ a notice stops the turn until the next prompt or that tool call. See
 Codex can continue an interrupted turn without sending a new prompt. After a
 session start with source `resume`, Valkama waits for the usage reader to see
 `resume_interrupted_task` initiated by the person. The start of that turn or a
-tool call or usage record from it must be at least as recent as the opening and
+tool call, result or usage record from it must be at least as recent as the opening and
 within the last fifteen minutes. Opening the window or changing settings alone
 leaves the session waiting. A new turn, an abort or completion clears that sign.
 This changes only what is shown as active. It adds no prompt and renews no claim.
+
+Codex reports a blocking question through the call to `request_user_input`.
+When only questions remain open, the session waits for an answer. The wait
+starts when the last other call finishes, or at the question if it was alone.
+A background question (`request_user_input_async`) lets the turn continue.
+The usage reader sees the question and its answer on its next pass over the
+session log. A later prompt or stop takes effect even before that pass.
 
 - `working`: a session at work is seen working on this item, whether or not it holds it.
   A session whose own turn runs stands on one item: among the items it holds, the one its

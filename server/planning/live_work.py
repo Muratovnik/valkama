@@ -33,6 +33,9 @@ prompt. A start with source `resume` then needs the usage reader to have seen th
 person's continuation or its own work since that start, within `TURN_SILENT`.
 Opening a window alone supplies none of these. Until the reader catches up, the
 session waits. The continuation changes neither the prompt history nor the lease.
+Codex sends no attention hook. The same reader can see that the only calls left
+open in its turn are questions to the person. The wait begins when the last
+other call ends, or at the question itself if there was no other call.
 
 A notice (`attention`) reads by its type (`hooks.turns`): one that
 waits for a person, a permission, an elicitation or the Enter after a usage limit, comes
@@ -272,13 +275,16 @@ _LIFECYCLE = (
     " (SELECT COALESCE(s.occurred_at, s.received_at) FROM execution_events s"
     "  WHERE s.id = l.last_start) AS started, l.last_prompt IS NOT NULL AS prompted,"
     " NULL AS written, '' AS agent_id, 0 AS happened, a.reason AS notice_type,"
-    " CASE WHEN t.kind = 'session_start' AND t.source = 'resume' AND t.client = 'codex'"
+    " CASE WHEN t.client = 'codex' AND (t.kind = 'prompt'"
+    "   OR (t.kind = 'session_start' AND t.source = 'resume'))"
     " THEN (SELECT CASE WHEN json_valid(u.state)"
-    "   THEN strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(u.state, '$.codex.continued_at'),"
-    "                 'unixepoch') END"
+    "   THEN json_array("
+    "    strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(u.state, '$.codex.continued_at'), 'unixepoch'),"
+    "    strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(u.state, '$.clock.question_since'), 'unixepoch')"
+    "   ) END"
     "  FROM usage_runs u JOIN sessions opened ON opened.id = u.session_id"
     "  WHERE u.session_id = l.session_id AND u.agent_id = '' AND u.client = t.client"
-    "  AND u.status = 'reading' AND u.path = opened.transcript_path) END AS continued_at"
+    "  AND u.status = 'reading' AND u.path = opened.transcript_path) END AS progress"
     " FROM last l LEFT JOIN execution_events a ON a.id = l.last_event"
     " LEFT JOIN execution_events t ON t.id = l.turn_event"
     " UNION ALL"
@@ -348,6 +354,7 @@ class _Lifecycle:
     turn_at: str = ""
     #: The latest work of an explicitly continued turn, after this opening.
     continued_at: str = ""
+    question_since: str = ""
     started: str = ""
     prompted: bool = False
     #: The item its own latest write since its last prompt named.
@@ -398,7 +405,7 @@ class SessionWork:
     long: bool
     #: Whether a notice stands in its open turn: it waits for a person in the middle of it.
     asks: bool
-    #: When what it is doing now began. Only its own lifecycle events move it.
+    #: When its current activity began, including a wait seen in its own log.
     since: str
     #: Whether it was ever given a prompt: one opened and left alone waits for nobody.
     prompted: bool
@@ -499,9 +506,14 @@ def _lifecycle(conn: sqlite3.Connection, awake: list[str]) -> dict[str, _Lifecyc
             read.last_at = str(row["last_at"] or "")[:_SECOND]
             read.turn_kind = str(row["turn_kind"] or "")
             read.turn_at = str(row["turn_at"] or "")[:_SECOND]
-            continued = row["continued_at"]
-            if continued and row["turn_at"] and continued >= row["turn_at"]:
-                read.continued_at = continued[:_SECOND]
+            if row["progress"] and row["turn_at"]:
+                # Compare milliseconds before rounding. A second opening or a
+                # new prompt may have arrived in the same second as the call.
+                continued, question = json.loads(row["progress"])
+                if continued and continued >= row["turn_at"]:
+                    read.continued_at = continued[:_SECOND]
+                if question and question >= row["turn_at"]:
+                    read.question_since = question[:_SECOND]
             read.started = str(row["started"] or "")[:_SECOND]
             read.prompted = bool(row["prompted"])
     return found
@@ -539,6 +551,10 @@ def _turn(read: _Lifecycle, transcript: str, heard: str, now: datetime) -> str:
     """
 
     limit = (now - TURN_SILENT).strftime(_MOMENT)
+    if read.turn_kind != "prompt" and not read.continued_at:
+        return ""
+    if read.question_since and read.question_since <= now.strftime(_MOMENT):
+        return _ASKS
     # The read counts only a notice that waits for the person.
     noticed = read.last_kind == turns.ATTENTION
     if read.turn_kind != "prompt":
@@ -625,6 +641,8 @@ def _states(
                     )
         turn = _turn(read, transcripts[session], heard[session][:_SECOND], now)
         since = read.last_at if read.turn_kind == "prompt" else read.turn_at
+        if turn == _ASKS and read.question_since:
+            since = read.question_since
         stamp = f"{since}Z" if since else heard[session]
         own = None
         if turn == _RUNS:
@@ -633,7 +651,9 @@ def _states(
             own = {
                 "state": WAITING,
                 "since": stamp,
-                "wait_reason": _WAIT_REASONS.get(read.notice_type, "unknown"),
+                "wait_reason": "question"
+                if read.question_since
+                else _WAIT_REASONS.get(read.notice_type, "unknown"),
             }
         elif read.turn_kind == "turn_end":
             own = {"state": WAITING, "since": stamp}
