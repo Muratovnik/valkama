@@ -9,6 +9,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
+import { focusStop } from './dialogFocus.ts'
 import { frames, motionsEnded } from './frames.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import {
@@ -57,7 +58,55 @@ const languages = [
   },
 ] as const
 
+async function wholeRing(drawer: Locator, target: Locator) {
+  await expect(target).toBeFocused()
+  await expect(target).toHaveCSS('outline-style', 'solid')
+  await expect.poll(() => focusStop(drawer)).toMatchObject({ cut: 0 })
+}
+
+async function tabTo(page: Page, target: Locator) {
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press('Tab')
+    if (await target.evaluate((node) => node === document.activeElement)) return
+  }
+  throw new Error('Second session not reached from the first')
+}
+
 for (const words of languages) {
+  test(`the session focus ring clears the tabs and foot in ${words.locale}`, async ({ page }) => {
+    await openCard(page, { locale: words.locale, width: 682 })
+    await page.setViewportSize({ width: 682, height: 390 })
+    await transcriptFixture(page, true)
+    const drawer = page.locator('.drawer')
+    const tab = drawer.getByRole('tab', { name: words.agents })
+    await tab.click()
+    const panel = drawer.getByRole('tabpanel', { name: words.agents })
+    const link = (id: string) => panel.getByRole('button', { name: words.read + id, exact: true })
+    const first = link(IN_VSCODE)
+    await expect(first).toBeVisible()
+    await expect(drawer.locator('[data-drawer-tabs]')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    // Read to the foot. The strip stays in sight, the first link is now above it.
+    const body = drawer.locator('[data-overlay-scroller]')
+    await body.evaluate((node) => node.scrollTo({ top: node.scrollHeight }))
+    await expect(first).not.toBeInViewport()
+    await expect(tab).toBeFocused()
+    await page.keyboard.press('Tab')
+    await wholeRing(drawer, first)
+    await page.keyboard.press('Tab')
+    await wholeRing(drawer, panel.getByRole('button', { name: words.copy }).first())
+    await page.keyboard.press('Shift+Tab')
+    await wholeRing(drawer, first)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog', { name: words.panel })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await wholeRing(drawer, first)
+    const second = link(IN_DESKTOP)
+    await expect(second).not.toBeInViewport()
+    await tabTo(page, second)
+    await wholeRing(drawer, second)
+  })
+
   for (const width of [320, 390, 720, 1280]) {
     test(`identical starts still identify each parent and child in ${words.locale} at ${width}`, async ({
       page,

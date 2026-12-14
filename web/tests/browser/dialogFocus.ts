@@ -1,11 +1,12 @@
 /**
- * Where the keyboard's focus stands in a `DialogFrame` window against what the window says over
+ * Where the keyboard's focus stands in a frame against what the window says over
  * its foot and against the body's own edges, by the rule in DESIGN.md («Dialogs and drawers»):
  * no control focused in the window's body stands under what the form says of a change or why a
  * save was refused, not even in part and not its focus ring (WCAG 2.4.11, Focus Not Obscured,
  * asks only that it not be hidden whole), and the body's top and lower edges cut off no side of
  * that ring. Read by the frame's hooks: its body `data-part="dialog-body"`, the box of those
- * words `data-part="said"`.
+ * words `data-part="said"`. In a drawer the strip `data-drawer-tabs` covers the upper
+ * edge of `data-overlay-scroller` when reading the section below it.
  */
 import type { Locator, Page } from '@playwright/test'
 
@@ -33,7 +34,8 @@ export interface FocusStop {
 function readStop(node: Element): FocusStop | null {
   const focused = document.activeElement
   const said = node.querySelector('[data-part="said"]')
-  const body = node.querySelector('[data-part="dialog-body"]')
+  const body =
+    node.querySelector('[data-part="dialog-body"]') ?? node.querySelector('[data-overlay-scroller]')
   if (!(focused instanceof HTMLElement) || !body?.contains(focused)) return null
   if (said?.contains(focused)) return null
   const box = focused.getBoundingClientRect()
@@ -44,8 +46,14 @@ function readStop(node: Element): FocusStop | null {
       : Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset)
   const top = box.top - ring
   const bottom = box.bottom + ring
-  const shownTop = body.getBoundingClientRect().top + body.clientTop
-  const shownBottom = shownTop + body.clientHeight
+  const edge = body.getBoundingClientRect().top + body.clientTop
+  const tabs = body.querySelector('[data-drawer-tabs]')
+  const belowTabs =
+    tabs &&
+    !tabs.contains(focused) &&
+    tabs.compareDocumentPosition(focused) & Node.DOCUMENT_POSITION_FOLLOWING
+  const shownTop = belowTabs ? Math.max(edge, tabs.getBoundingClientRect().bottom) : edge
+  const shownBottom = edge + body.clientHeight
   const words = said?.getBoundingClientRect()
   return {
     covered: words ? Math.max(0, bottom - Math.max(top, words.top)) : 0,
@@ -57,7 +65,7 @@ function readStop(node: Element): FocusStop | null {
   }
 }
 
-/** The control focused in the dialog's body as it stands now, or `null` outside the body. */
+/** The control focused in the frame's body as it stands now, or `null` outside the body. */
 export const focusStop = (dialog: Locator) => dialog.evaluate(readStop)
 
 /**

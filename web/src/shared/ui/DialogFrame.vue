@@ -335,7 +335,6 @@ function keepClear() {
   --size-stuck-top: calc(-1 * var(--space-dialog-inset));
   --size-stuck-bottom: calc(-1 * var(--space-dialog-inset));
   --size-said-room: 0px;
-  --size-ring-room: calc(var(--space-half) + var(--size-focus-ring) + var(--space-hair));
 
   display: grid;
   gap: var(--space-6);
