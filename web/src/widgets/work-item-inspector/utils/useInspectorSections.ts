@@ -17,6 +17,7 @@ interface SectionSources {
   agents: () => number | null
   /** The item has a chain — children, or work discovered from it; null until that is known. */
   chained: () => boolean | null
+  hasUsage: () => boolean
   projectId: () => string
   scrollToStart: () => void
   writable: () => boolean
@@ -42,6 +43,11 @@ export function useInspectorSections(sources: SectionSources) {
   const { settings } = storeToRefs(useSettingsStore())
   const offersExecution = computed(() => sources.writable() && settings.value.executionTab)
   const agentCount = computed(sources.agents)
+  const hasUsage = computed(sources.hasUsage)
+  const agentTab = computed(() => {
+    if (agentCount.value) return t('workItem.agents.tab', { count: agentCount.value })
+    return hasUsage.value ? t('workItem.agents.usageTab') : ''
+  })
   const chained = computed(sources.chained)
   const section = ref<InspectorSection>('overview')
   provideMemorySource(sources.projectId)
@@ -52,11 +58,11 @@ export function useInspectorSections(sources: SectionSources) {
 
   const sections = computed<ChoiceOption[]>(() => [
     { value: 'overview' as const, label: t('workItem.overview') },
-    ...(agentCount.value
+    ...(agentTab.value
       ? [
           {
             value: 'agents' as const,
-            label: t('workItem.agents.tab', { count: agentCount.value }),
+            label: agentTab.value,
           },
         ]
       : []),
@@ -76,11 +82,11 @@ export function useInspectorSections(sources: SectionSources) {
   /** Off a section once the card no longer offers it. */
   function leaveUnoffered() {
     const executionGone = section.value === 'execution' && !offersExecution.value
-    const agentsGone = section.value === 'agents' && agentCount.value === 0
+    const agentsGone = section.value === 'agents' && agentCount.value === 0 && !hasUsage.value
     const chainGone = section.value === 'chain' && chained.value === false
     if (executionGone || agentsGone || chainGone) section.value = 'overview'
   }
-  watch([offersExecution, agentCount, chained], leaveUnoffered)
+  watch([offersExecution, agentCount, hasUsage, chained], leaveUnoffered)
 
   /**
    * The strip's model: any section name it offers, read back as one. A card coming back

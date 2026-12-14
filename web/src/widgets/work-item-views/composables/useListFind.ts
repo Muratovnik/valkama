@@ -43,6 +43,7 @@ import {
 import type { ListMatch } from '@/widgets/work-item-views/utils/listFind.ts'
 import { rangesIn } from '@/widgets/work-item-views/utils/listFindRanges.ts'
 
+import { ownsWorkspaceKeys } from '@/shared/lib/workspaceKeys.ts'
 import { overlayTop, popupOpen } from '@/shared/ui/overlayStack.ts'
 
 /** The names `base.css` styles the matches by: every match, and the current one. */
@@ -282,17 +283,8 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
   /** Whether the list is what the page shows: drawn, with nothing lying over it. */
   function inCharge(): boolean {
     const element = root.value
-    if (!element || element.closest('[inert]') || overlayTop() !== null || popupOpen()) return false
-    // A visible list beside another pane owns Find only when focus is on its side.
-    // Outside both panes, the selected tab decides.
-    const panel = element.closest('[data-workspace-panel]')
-    if (panel) {
-      const focused = document.activeElement?.closest('[data-workspace-panel]')
-      if (focused && !panel.contains(focused)) return false
-      const tab = panel.getAttribute('aria-labelledby')
-      if (!focused && tab && document.querySelector(`#${CSS.escape(tab)}[aria-selected="false"]`))
-        return false
-    }
+    if (!element || !ownsWorkspaceKeys(element) || overlayTop() !== null || popupOpen())
+      return false
     return typeof element.checkVisibility === 'function'
       ? element.checkVisibility({ visibilityProperty: true })
       : element.getClientRects().length > 0

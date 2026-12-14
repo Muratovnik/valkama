@@ -4,7 +4,7 @@ import { CancelListError, CutoverPendingError, planningRefusal } from '@/shared/
 
 const ANSWER_TIMEOUT_MS = 30_000
 
-function explicitlyRefused(error: unknown): boolean {
+export function explicitlyRefused(error: unknown): boolean {
   if (error instanceof CancelListError || error instanceof CutoverPendingError) return true
   const refusal = planningRefusal(error)
   return refusal !== null && refusal.status >= 400 && refusal.status < 500 && refusal.status !== 408

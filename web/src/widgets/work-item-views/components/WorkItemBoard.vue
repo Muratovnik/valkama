@@ -80,6 +80,7 @@ const props = withDefaults(
     /** The planning space, which names goals outside the scope and owns the folded lanes. */
     spaceId?: string
     spaceItems?: WorkItemBrief[]
+    selectedId?: string | null
     visible?: boolean
     writable?: boolean
   }>(),
@@ -93,6 +94,7 @@ const props = withDefaults(
     sort: () => QUEUE_ORDER,
     spaceId: '',
     spaceItems: undefined,
+    selectedId: null,
     visible: true,
     writable: true,
   },
@@ -362,6 +364,7 @@ defineExpose({ columnChoices, showColumn })
     <WorkItemLanes
       v-if="grouped"
       :lanes="lanes"
+      :selected-id="props.selectedId"
       :states="states"
       :foldable="foldable"
       :folded="folded"
@@ -396,6 +399,7 @@ defineExpose({ columnChoices, showColumn })
           v-else
           :state="column.state"
           :items="column.items"
+          :selected-id="props.selectedId"
           :waiting="waiting"
           :live="props.live"
           :filter="props.filter"

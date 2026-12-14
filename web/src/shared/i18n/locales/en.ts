@@ -282,7 +282,7 @@ export const en = {
   },
   launch: {
     title: 'Start an attempt',
-    subtitle: 'The client decides what it accepts; this form offers only that.',
+    subtitle: 'This starts a new session. To continue an earlier session, open it in the client.',
     client: 'Client',
     clientUnavailable: '{client} — not installed',
     clientDefault: "the client's default",
@@ -298,6 +298,9 @@ export const en = {
       wsl: 'WSL',
     },
     model: 'Model',
+    invalidModel: 'Remove the leading dash or spaces around the model name.',
+    tooLong: 'Shorten the text to {limit} characters.',
+    unsupportedCharacter: 'Replace the unsupported character at position {position}.',
     effort: 'Effort',
     effectLabel: 'Expected effect',
     effect: {
@@ -680,6 +683,17 @@ export const en = {
     saveDescription: 'Save description',
     noDescription: 'No description yet.',
     editFailed: 'Changes could not be saved. Your draft is kept.',
+    intent: {
+      check:
+        'No response received. Check whether the server saved your draft before sending it again.',
+      missing: 'The server found no record of this submission. Retry with the same draft.',
+      unavailable: 'Could not check the submission. Check again before sending a new copy.',
+      changed:
+        'Saved earlier, but the result has changed or moved. Review the card before sending a new copy.',
+      lookup: 'Check submission',
+      retry: 'Retry submission',
+      edit: 'Edit as new',
+    },
     editConflict:
       'The task changed. Refresh the task, review the latest version, then retry. Your draft is kept.',
     refreshDraft: 'Refresh task',
@@ -725,8 +739,11 @@ export const en = {
       title: 'Task title',
       createLink: 'Create and link',
       retryLink: 'Retry link',
+      found: 'Task {reference} already exists. Add the link to this task.',
       linking: 'Created {reference}. Linking it to this task…',
-      partial: 'Created {reference}; linking failed. Retry to link this task.',
+      partial: 'Created {reference}. The server refused the link. Retry to link this task.',
+      uncertain:
+        'Created {reference}. The link is unconfirmed. Retrying only adds the link if it is missing.',
       openCreated: 'Open {reference}',
       selected: 'Selected: {reference}',
       remove: 'Remove link to {reference}',
@@ -736,6 +753,7 @@ export const en = {
     },
     chain: workItemChainMessages.en.chain,
     inspector: 'Work item',
+    openedBeside: 'Open in next pane',
     resize: 'Resize the work item',
     sections: 'Work item sections',
     overview: 'Overview',
@@ -750,7 +768,8 @@ export const en = {
     },
     viewLabel: 'View',
     countsExclude: {
-      laneHeads: '{goals} parent as a row | {goals} parents as rows',
+      containers: 'Goals and stages outside columns: {count} ({open} open)',
+      fromSpace: 'From {space} · {state}',
     },
     ...boardMessages.en,
     listEmpty: 'This space has no work items yet.',
@@ -803,6 +822,8 @@ export const en = {
       resolution: 'decision',
     },
     stateMove: {
+      complete: 'Close {reference} as “{state}”?',
+      close: 'Close task',
       question: 'Move to “{state}”?',
       submit: 'Move',
       to_check: {

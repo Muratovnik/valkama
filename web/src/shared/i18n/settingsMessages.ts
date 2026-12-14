@@ -21,7 +21,8 @@ export const settingsMessages = {
         installation: 'This Valkama installation',
       },
       system: 'System',
-      languageHint: 'Applies throughout Valkama in this browser or app.',
+      languageHint:
+        'Changes the interface in this browser or app and the language of future Windows notifications for all Valkama windows.',
       executionTab: {
         label: 'Execution tab on a card',
         hint: 'Start agents from this tab. Hiding it leaves running agents active.',
@@ -30,7 +31,7 @@ export const settingsMessages = {
       },
       agentProgress: {
         label: 'Subagent tool activity',
-        hint: 'Show recent tool names and descriptions from local journals on the Agents tab. Descriptions can contain private information.',
+        hint: 'Show recent tool names and descriptions from local journals on the Agents tab and in expanded conversation branches. Descriptions can contain private information.',
         on: 'On',
         off: 'Off',
       },
@@ -78,7 +79,8 @@ export const settingsMessages = {
         installation: 'Эта установка Valkama',
       },
       system: 'Система',
-      languageHint: 'Применяется ко всему интерфейсу Valkama в этом браузере или приложении.',
+      languageHint:
+        'Меняет язык интерфейса в этом браузере или приложении. Для новых оповещений Windows язык общий у всех окон Valkama.',
       executionTab: {
         label: 'Вкладка «Исполнение» в карточке',
         hint: 'Позволяет запускать агента из задачи. Если скрыть вкладку, запущенные агенты продолжат работу.',
@@ -87,7 +89,7 @@ export const settingsMessages = {
       },
       agentProgress: {
         label: 'Действия субагентов',
-        hint: 'Показывать на вкладке «Агенты» названия и описания последних вызовов инструментов из локальных журналов. Описания могут содержать личные данные.',
+        hint: 'Показывать на вкладке «Агенты» и в раскрытом списке веток переписки названия и описания последних вызовов из локальных журналов. Описания могут содержать личные данные.',
         on: 'Включены',
         off: 'Выключены',
       },

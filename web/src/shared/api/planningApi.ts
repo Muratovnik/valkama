@@ -8,18 +8,24 @@
  */
 
 import { validateCommentResolved, validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
-import type { CommentResolved, CommentWritten } from '@/shared/api/commentWriteModel.ts'
+import type {
+  CommentResolved,
+  CommentWritten,
+  NewComment,
+  NewReply,
+} from '@/shared/api/commentWriteModel.ts'
 import { z } from '@/shared/api/contract.ts'
 import { readCancelList } from '@/shared/api/inputRequestAction.ts'
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { validateLiveFrame } from '@/shared/api/liveFrameModel.ts'
 import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
 import {
+  validateLinkReceipt,
   validateMovedItem,
   validateReadModel,
   validateWorkItemRecord,
 } from '@/shared/api/planningModel.ts'
-import type { MovedItem, PlanningReadModel, WorkItem } from '@/shared/api/planningModel.ts'
+import type { MovedItem, PlanningReadModel, SetLink, WorkItem } from '@/shared/api/planningModel.ts'
 import { readPending, readRefusal } from '@/shared/api/planningRefusal.ts'
 import { fetchPlanningWorkItem } from '@/shared/api/platformPlanningApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
@@ -147,7 +153,17 @@ export async function write(path: string, body: Record<string, unknown>): Promis
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ author: WEB_AUTHOR, ...body }),
+    boundedWrite:
+      path === '/api/planning/work-item/link' || 'intent_id' in body || 'check_intent' in body
+        ? true
+        : undefined,
   })
+}
+
+/** A receipt check has no top-level title, comment text or target, so even a
+ * server predating the check cannot mistake the request for a new write. */
+function submitIntent(path: string, body: Record<string, unknown>, check?: 'check') {
+  return write(path, check ? { check_intent: { author: WEB_AUTHOR, ...body } } : body)
 }
 
 // -- reads -------------------------------------------------------------------
@@ -327,6 +343,7 @@ export type CreateWorkItem = {
   title: string
   author?: string
   description?: string
+  intent_id?: string
   kind?: string
   labels?: string[]
   parent?: string
@@ -337,8 +354,8 @@ export type CreateWorkItem = {
   state?: string
 }
 
-export async function createWorkItem(input: CreateWorkItem): Promise<WorkItem> {
-  return validateWorkItemRecord(await write('/api/planning/work-items', { ...input }))
+export async function createWorkItem(input: CreateWorkItem, check?: 'check'): Promise<WorkItem> {
+  return validateWorkItemRecord(await submitIntent('/api/planning/work-items', { ...input }, check))
 }
 
 /** Move an item to a state; where it stands there the server's order of work says. */
@@ -346,6 +363,7 @@ export async function transitionWorkItem(input: {
   id: string
   state: string
   author?: string
+  expected_refusal?: string
   expected_revision?: number
   force?: boolean
   reason?: string
@@ -388,14 +406,8 @@ export async function setWorkItemChecklist(input: {
   return validateWorkItemRecord(await write('/api/planning/work-item/checklist', { ...input }))
 }
 
-export async function linkWorkItems(input: {
-  id: string
-  kind: string
-  other: string
-  author?: string
-  remove?: boolean
-}): Promise<void> {
-  await write('/api/planning/work-item/link', { ...input })
+export async function linkWorkItems(input: SetLink): Promise<void> {
+  validateLinkReceipt(await write('/api/planning/work-item/link', { ...input }), input)
 }
 
 /**
@@ -414,28 +426,18 @@ export async function attachWorkItemRef(input: {
   await write('/api/planning/work-item/ref', { ...input })
 }
 
-export async function commentWorkItem(input: {
-  body: string
-  id: string
-  author?: string
-  checklist_item_id?: string
-  /** The other items the comment tells, by reference; a number in `body` tells nobody. */
-  mentions?: string[]
-}): Promise<void> {
-  await write('/api/planning/work-item/comment', { ...input })
+export async function commentWorkItem(input: NewComment, check?: 'check'): Promise<void> {
+  validateCommentWritten(await submitIntent('/api/planning/work-item/comment', { ...input }, check))
 }
-
-/** Where a reply hangs: under a comment root or under a question, never both. */
-type ReplyParent = { reply_to: number } | { reply_to_request: string }
 
 /**
  * Reply in a thread. A reply to a reply lands under that reply's root, and the
  * answer names the root it landed under.
  */
-export async function replyInThread(
-  input: { body: string; id: string; author?: string; mentions?: string[] } & ReplyParent,
-): Promise<CommentWritten> {
-  return validateCommentWritten(await write('/api/planning/work-item/comment', { ...input }))
+export async function replyInThread(input: NewReply, check?: 'check'): Promise<CommentWritten> {
+  return validateCommentWritten(
+    await submitIntent('/api/planning/work-item/comment', { ...input }, check),
+  )
 }
 
 /**

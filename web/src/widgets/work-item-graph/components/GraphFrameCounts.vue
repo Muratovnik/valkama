@@ -14,7 +14,15 @@ import type { FrameProgress } from '@/widgets/work-item-graph/utils/graphGeometr
 
 import CountBadge from '@/shared/ui/CountBadge.vue'
 
-const { progress } = defineProps<{ progress: FrameProgress }>()
+const {
+  progress,
+  matches,
+  includesContainers = false,
+} = defineProps<{
+  progress: FrameProgress
+  matches?: number
+  includesContainers?: boolean
+}>()
 const { t } = useI18n()
 
 /** A frame's counts are its goal's whole size, which no badge's «99+» may round off. */
@@ -35,6 +43,11 @@ function word(group: (typeof groups.value)[number]['group'], count: number): str
 <template>
   <span class="graph-frame-counts">
     <span
+      v-if="matches !== undefined"
+      class="graph-frame-count graph-frame-matches"
+      >{{ t('graph.frame.matches', { count: matches }) }}</span
+    >
+    <span
       v-if="progress.total === 0"
       class="graph-frame-count"
       >{{ t('graph.frame.noTasks') }}</span
@@ -42,7 +55,7 @@ function word(group: (typeof groups.value)[number]['group'], count: number): str
     <Translation
       v-else
       class="graph-frame-count"
-      keypath="graph.frame.doneOf"
+      :keypath="includesContainers ? 'graph.frame.cardsDoneOf' : 'graph.frame.doneOf'"
       scope="global"
       tag="span"
     >

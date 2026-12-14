@@ -47,6 +47,7 @@ import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { ownsWorkspaceKeys } from '@/shared/lib/workspaceKeys.ts'
 import { optionGroupItemId } from '@/shared/ui/choiceControls.ts'
 import type { OptionRow } from '@/shared/ui/choiceControls.ts'
 import { facetMenu } from '@/shared/ui/facetMenu.ts'
@@ -396,7 +397,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   // A dialog over the page owns the keyboard; the bar behind it does not.
   if (document.querySelector('[aria-modal="true"]')) return
   const field = input.value
-  if (!field || field.offsetParent === null) return
+  if (!field || !ownsWorkspaceKeys(field) || field.offsetParent === null) return
   event.preventDefault()
   placeFocus(field)
   field.select()

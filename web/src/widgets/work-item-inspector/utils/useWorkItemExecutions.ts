@@ -14,7 +14,9 @@ import type { LaunchPacket } from '@/shared/types/launch.ts'
 
 /** How a stop that did not end the launch is worded; the catalog is the caller's. */
 export interface StopWords {
+  pending: string
   unconfirmed: string
+  unknown: string
   refused: (message: string) => string
 }
 
@@ -71,7 +73,34 @@ export function useWorkItemExecutions(
    * needs no notice once its own attempt has ended.
    */
   const stopNotice = ref('')
+  const stopUnknown = ref(false)
+  const checking = ref(false)
+  const stopping = useDialogWrite(reference)
+  let stoppingFor: symbol | undefined
   let unconfirmedAttempt = ''
+  let canRetryAfterRead = ''
+
+  function clearStop() {
+    stopNotice.value = ''
+    stopUnknown.value = false
+    unconfirmedAttempt = ''
+    canRetryAfterRead = ''
+    stopping.acknowledge()
+  }
+
+  function reconcileStop() {
+    if (!unconfirmedAttempt) return
+    const observed = executions.value.find((row) => row.execution_id === unconfirmedAttempt)
+    if (!observed || !isLiveAttempt(observed)) {
+      clearStop()
+      return
+    }
+    if (stopUnknown.value && canRetryAfterRead && observed.presence === 'live') {
+      stopNotice.value = canRetryAfterRead
+      stopUnknown.value = false
+      stopping.acknowledge()
+    }
+  }
 
   // A serial rather than a cancellation: a slow answer for the item that was
   // open a moment ago must not overwrite the one that is open now.
@@ -97,8 +126,7 @@ export function useWorkItemExecutions(
       loading.value = true
       historyStale.value = false
       error.value = ''
-      stopNotice.value = ''
-      unconfirmedAttempt = ''
+      clearStop()
     }
     try {
       const payload = await fetchExecutionHistory(asked)
@@ -107,15 +135,7 @@ export function useWorkItemExecutions(
       error.value = ''
       historyStale.value = false
       shown = asked
-      if (
-        unconfirmedAttempt &&
-        !payload.executions.some(
-          (attempt) => attempt.execution_id === unconfirmedAttempt && isLiveAttempt(attempt),
-        )
-      ) {
-        stopNotice.value = ''
-        unconfirmedAttempt = ''
-      }
+      reconcileStop()
     } catch (error_) {
       if (mine !== serial || asked !== reference()) return
       if (first) error.value = error_ instanceof Error ? error_.message : String(error_)
@@ -125,12 +145,30 @@ export function useWorkItemExecutions(
     }
   }
 
+  async function checkHistory() {
+    if (busy.value || checking.value || !readFor()) return
+    checking.value = true
+    try {
+      await load()
+    } finally {
+      checking.value = false
+    }
+  }
+
   let launchRead = 0
 
-  watch(reference, () => {
-    launchOpen.value = false
-    launchRead += 1
-  })
+  watch(
+    reference,
+    () => {
+      launchOpen.value = false
+      launchRead += 1
+      if (stoppingFor) {
+        stoppingFor = undefined
+        busy.value = false
+      }
+    },
+    { flush: 'sync' },
+  )
 
   /** Each dialog uses the capabilities read for its own opening and work item. */
   async function openLaunch() {
@@ -176,25 +214,51 @@ export function useWorkItemExecutions(
    * lands after the card moved to another item says nothing there.
    */
   async function stop(executionId: string, words: StopWords) {
-    if (busy.value) return
+    if (busy.value || checking.value || stopUnknown.value) return
+    if (!executions.value.some((row) => row.execution_id === executionId && isLiveAttempt(row)))
+      return
     const asked = reference()
+    const operation = Symbol()
+    stoppingFor = operation
     busy.value = true
-    stopNotice.value = ''
-    unconfirmedAttempt = ''
+    clearStop()
     try {
-      const answer = await stopLaunch(asked, executionId)
-      if (asked !== reference()) return
-      if ('error' in answer) stopNotice.value = words.refused(answer.message)
-      else if (!answer.stopped && answer.exit_code == null) {
-        stopNotice.value = words.unconfirmed
+      await stopping.run(
+        () => stopLaunch(asked, executionId),
+        (answer) => {
+          if ('error' in answer) stopNotice.value = words.refused(answer.message)
+          else if (answer.pending && (answer.stopped || answer.exit_code != null)) {
+            stopNotice.value = words.pending
+            stopUnknown.value = true
+            unconfirmedAttempt = executionId
+          } else if (!answer.stopped && answer.exit_code == null) {
+            stopNotice.value = words.unconfirmed
+            unconfirmedAttempt = executionId
+          }
+        },
+        (error) => {
+          stopNotice.value = words.refused(String(error))
+        },
+      )
+      if (stoppingFor !== operation) return
+      if (stopping.unconfirmed.value) {
+        // An older history read cannot establish what this stop did.
+        serial++
+        stopNotice.value = words.unknown
+        stopUnknown.value = true
         unconfirmedAttempt = executionId
+        canRetryAfterRead = words.unconfirmed
+        return
       }
-      await Promise.all([load(), onChanged()])
-    } catch (error_) {
-      if (asked === reference())
-        stopNotice.value = error_ instanceof Error ? error_.message : String(error_)
+      // The old record still offers Stop. Hold its lock until the execution
+      // history has answered, separately from refreshing the planning card.
+      await load()
+      if (stoppingFor === operation) void Promise.allSettled([onChanged()])
     } finally {
-      busy.value = false
+      if (stoppingFor === operation) {
+        stoppingFor = undefined
+        busy.value = false
+      }
     }
   }
 
@@ -209,6 +273,8 @@ export function useWorkItemExecutions(
   return {
     acknowledgeLaunchUnknown,
     capabilities,
+    checkHistory,
+    checking,
     error,
     executions,
     historyStale,
@@ -221,5 +287,6 @@ export function useWorkItemExecutions(
     start,
     stop,
     stopNotice,
+    stopUnknown,
   }
 }

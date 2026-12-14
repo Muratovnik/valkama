@@ -74,6 +74,8 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 const props = withDefaults(
   defineProps<{
     item: WorkItemBrief
+    /** This card is visible in the adjoining workspace pane. */
+    opened?: boolean
     /** The filter in force, so a chip already in it offers to come out. */
     filter?: WorkFilter
     /** The element that says how focus moves between tiles from the keyboard. */
@@ -89,6 +91,7 @@ const props = withDefaults(
   }>(),
   {
     filter: () => EMPTY_WORK_FILTER,
+    opened: false,
     hintId: undefined,
     live: null,
     stage: null,
@@ -185,7 +188,7 @@ const describedBy = computed(() => {
 <template>
   <div
     class="work-item-tile"
-    :class="{ finished: !props.item.open, withheld: heldBack(props.item) }"
+    :class="{ finished: !props.item.open, withheld: heldBack(props.item), opened: props.opened }"
   >
     <span class="tile-line">
       <component
@@ -217,6 +220,7 @@ const describedBy = computed(() => {
       type="button"
       :tabindex="props.tabStop"
       :aria-describedby="describedBy"
+      :aria-current="props.opened ? 'true' : undefined"
       @click="open"
       @keydown="emit('keydown', $event)"
     >
@@ -227,6 +231,11 @@ const describedBy = computed(() => {
         class="tile-title"
       />
     </button>
+    <span
+      v-if="props.opened"
+      class="tile-opened"
+      >{{ t('workItem.openedBeside') }}</span
+    >
     <component
       :is="
         drawMarks(labelRun, {
@@ -279,6 +288,10 @@ const describedBy = computed(() => {
   background: var(--color-surface-sheet);
   border-radius: var(--radius-card);
 
+  &.opened {
+    box-shadow: inset var(--size-focus-ring) 0 0 var(--color-focus-ring);
+  }
+
   &:hover,
   &:has(.tile-open:focus-visible) {
     background: var(--color-surface-hover);
@@ -309,6 +322,11 @@ const describedBy = computed(() => {
   &:is(.finished, .withheld) .tile-open {
     color: var(--color-text-muted);
   }
+}
+
+.tile-opened {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 /* Identity and exceptions on one line that never wraps: the reference keeps

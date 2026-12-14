@@ -34,6 +34,7 @@ interface FindList {
     'goalCellOf' | 'goalOf' | 'projectCellOf' | 'projectOf' | 'updatedFactOf' | 'updatedOf'
   >
   showsTiming: () => boolean
+  opened: (item: WorkItemBrief) => string
 }
 
 /** Says a row's words for the find of a list drawn as these say. */
@@ -44,6 +45,7 @@ export function listFindWords({
   runs,
   spend,
   showsTiming,
+  opened,
   tree,
   words,
 }: FindList) {
@@ -58,9 +60,9 @@ export function listFindWords({
       project: drawsProject
         ? { cell: words.projectCellOf(item), named: words.projectOf(item) }
         : undefined,
-      timing: timing ? [timing.state, timing.age].filter(Boolean) : undefined,
+      timing: timing ? [timing.state || timing.age] : undefined,
       spend: spend.wordsOf(item),
-      tree: [tree.matchingOf(item), tree.underOf(item)].filter(Boolean),
+      tree: [opened(item), tree.matchingOf(item), tree.underOf(item)].filter(Boolean),
       updated: words.updatedOf(item),
       updatedFact: words.updatedFactOf(item),
       words: runs.words,

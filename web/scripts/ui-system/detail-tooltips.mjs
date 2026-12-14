@@ -231,8 +231,8 @@ export const DETAIL_TOOLTIPS = new Map([
     'the full subagent identifier behind its short form in the parent conversation',
   ],
   [
-    'entities/work-item/components/WorkItemTiming.vue <time> v-tooltip.detail="lastActivity"',
-    'the date and clock time of the last event behind its relative age',
+    'entities/work-item/components/WorkItemTiming.vue <time> v-tooltip.detail="detail"',
+    'the exact date and clock time of the last event, with time in the current state when known',
   ],
   [
     'widgets/work-item-views/components/ColumnActivity.vue <span> v-tooltip.detail="hint"',

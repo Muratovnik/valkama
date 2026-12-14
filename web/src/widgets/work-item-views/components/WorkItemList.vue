@@ -85,6 +85,7 @@ import type { ListEntry } from '@/shared/ui/useWindowRows.ts'
 const props = withDefaults(
   defineProps<{
     items: WorkItemBrief[]
+    selectedId?: string | null
     links: PlanningEdge[]
     /** The filter in force, so a mark already in it offers to come out. */
     filter?: WorkFilter
@@ -231,6 +232,7 @@ function memo(entry: ListEntry<WorkItemBrief>): unknown[] {
     readWidth.value,
     props.filter,
     props.sort.key,
+    props.selectedId === item.work_item_id,
     locale.value,
     entry.index,
   ]
@@ -272,7 +274,17 @@ const underTitle = listUnderTitle({
 })
 
 /** A row's words for the list's find, as the template below draws them. */
-const said = listFindWords({ drawsGoal, drawsProject, fit, runs, spend, showsTiming, tree, words })
+const said = listFindWords({
+  drawsGoal,
+  drawsProject,
+  fit,
+  runs,
+  spend,
+  showsTiming,
+  tree,
+  words,
+  opened: (item) => (item.work_item_id === props.selectedId ? t('workItem.openedBeside') : ''),
+})
 defineExpose({ captureVisit, restoreVisit, visitReferences })
 </script>
 
@@ -315,6 +327,11 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
             v-memo="[...memo(entry), finding]"
             v-bind="rowAttrs(entry)"
             :data-index="entry.index"
+            :aria-current="
+              entry.kind !== 'gap' && entry.row.work_item_id === props.selectedId
+                ? 'true'
+                : undefined
+            "
             :class="rowClass(entry)"
           >
             <td
@@ -342,6 +359,11 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                   class="list-name"
                   :class="{ 'list-name-path': isPath(entry.row), 'two-lines': narrow && !finding }"
                 />
+                <span
+                  v-if="entry.row.work_item_id === props.selectedId"
+                  class="list-opened"
+                  >{{ t('workItem.openedBeside') }}</span
+                >
                 <WorkItemListTreeWords
                   v-if="tree.isTree"
                   :matching="matchingOf(entry.row)"
@@ -352,6 +374,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                   v-if="entry.row.timing && showsTiming()"
                   :id="timingId(entry.row)"
                   :timing="entry.row.timing"
+                  state-first
                 />
                 <component :is="spendLine(entry.row)" />
               </td>
@@ -479,6 +502,12 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   &:focus-within {
     background: var(--color-surface-hover);
   }
+}
+
+.list-opened {
+  display: block;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 /* A tree's row takes focus itself, and its ring stands inside it: outside, the

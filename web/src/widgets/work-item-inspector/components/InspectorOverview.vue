@@ -107,7 +107,10 @@ provideCardSteps({
 })
 // A picture pasted into any text of this card — its description, a comment, a reply, an
 // answer — is kept for this item, and goes when the item does.
-provideEditorImages((file, signal) => uploadImage(props.item.work_item_id, file, signal))
+provideEditorImages(
+  (file, signal) => uploadImage(props.item.work_item_id, file, signal),
+  () => props.item.work_item_id,
+)
 
 // A closed item is not waiting on a next step: it reads as a live instruction, and on a
 // Done card it was a stale one.

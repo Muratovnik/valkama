@@ -5,11 +5,12 @@
  * data-nav-spaces is the scrollable list, separate from the live queue.
  * Searching temporarily reveals matches beyond both folds and the preview limit.
  */
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
+import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { conversations } from '@/widgets/app-nav/utils/conversations.ts'
 
 import { spaceActions, useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
@@ -20,6 +21,7 @@ import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { distinguishedSpaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
@@ -44,6 +46,7 @@ const emit = defineEmits<{
 
 const PREVIEW = 5
 const { t } = useI18n()
+const { arrange, announcement } = useNavOrder()
 const store = useLiveWorkStore()
 const opener = useSpaceWindow()
 const createSpace = computed(() => (opener?.creatable() ? opener.create : null))
@@ -52,7 +55,30 @@ const spaces = useSpaceNames()
 const prefix = useId()
 const expanded = computed(() => props.touch || props.open.isOpen('spaces'))
 const toggleSpaces = () => props.open.set('spaces', !expanded.value)
+const heading = useTemplateRef<HTMLElement>('heading')
 const words = ref('')
+const searching = ref(false)
+const search = useTemplateRef<InstanceType<typeof VTextInput>>('search')
+const searchOpen = computed(() => searching.value && expanded.value)
+async function toggleSearch() {
+  const open = !searchOpen.value
+  searching.value = open
+  if (open) props.open.set('spaces', true)
+  else words.value = ''
+  await nextTick()
+  placeFocus(
+    open
+      ? search.value?.control()
+      : heading.value?.querySelector<HTMLElement>('[data-chat-search]'),
+  )
+}
+function escapeSearch(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.isComposing) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (words.value) words.value = ''
+  else if (!props.touch) void toggleSearch()
+}
 const query = computed(() => words.value.trim().toLowerCase())
 const folded = ref(new Set<string>())
 watch(query, () => folded.value.clear())
@@ -118,12 +144,15 @@ const groups = computed(() => {
       rows: conversations([], store.elsewhere, turns, unnamed),
     })
   }
-  return [...bySpace.values()].sort((a, b) => Number(b.current) - Number(a.current))
+  return arrange('spaces', [...bySpace.values()], (group) => group.id)
 })
 
 const visible = computed(() =>
-  groups.value.flatMap((group) => {
-    const { key, label, rows, id } = group
+  groups.value.rows.flatMap((group, index) => {
+    const { key, label, id } = group
+    const order = query.value ? undefined : groups.value.controls(index, label)
+    const chats = arrange(`chats:${id}`, group.rows, (row) => row.target.session_id)
+    const rows = chats.rows
     const scope = group.route?.scope
     const match = `${key} ${label}`.toLowerCase().includes(query.value)
     const found = match
@@ -131,20 +160,36 @@ const visible = computed(() =>
       : rows.filter((row) => row.keywords.some((word) => word.toLowerCase().includes(query.value)))
     if (!match && !found.length) return []
     const all = props.open.isOpen(`more:${id}`)
-    const preview = found.filter(
-      (row, i) => i < PREVIEW || row.pinned || row.target.session_id === props.activeSession,
-    )
+    const preview = found.map((row, i) => ({
+      row,
+      i,
+      shown: i < PREVIEW || row.pinned || row.target.session_id === props.activeSession,
+    }))
     return [
       {
         ...group,
-        actions: scope?.kind === 'space' ? spaceActions(opener, scope.space_ref, t) : [],
-        rows: (all || query.value ? found : preview).map((row) => ({
-          ...row,
-          sign: row.status === 'turnComplete' ? ('waiting' as const) : row.status,
-          complete: row.status === 'turnComplete',
-        })),
+        order,
+        menuLabel: group.route
+          ? t('spaceWindow.menuNamed', { key: group.key })
+          : t('liveWork.move', { name: group.label }),
+        actions: [
+          ...(scope?.kind === 'space' ? spaceActions(opener, scope.space_ref, t) : []),
+          ...(order?.actions ?? []),
+        ],
+        rows: preview
+          .filter(({ shown }) => all || query.value || shown)
+          .map(({ row, i }) => ({
+            ...row,
+            order: query.value
+              ? undefined
+              : chats.controls(i, row.label, () => {
+                  if (rows.length > PREVIEW) props.open.set(`more:${id}`, true)
+                }),
+            sign: row.status === 'turnComplete' ? ('waiting' as const) : row.status,
+            complete: row.status === 'turnComplete',
+          })),
         expanded: query.value ? !folded.value.has(id) : props.open.isOpen(`chats:${id}`),
-        more: query.value ? 0 : found.length - preview.length,
+        more: query.value ? 0 : preview.filter(({ shown }) => !shown).length,
         all,
       },
     ]
@@ -163,7 +208,7 @@ const markedSpace = (group: Group) =>
   group.current && !props.activeSession ? 'location' : undefined
 const currentSession = (id: string) => (props.activeSession === id ? 'page' : undefined)
 const moreLabel = (all: boolean, count: number) =>
-  all ? t('liveWork.less') : t('liveWork.more', { count })
+  t(all ? 'liveWork.less' : 'liveWork.more', { count }, count)
 const toggleAll = (id: string, all: boolean) => props.open.set(`more:${id}`, !all)
 
 function describe(row: Group['rows'][number]) {
@@ -172,6 +217,11 @@ function describe(row: Group['rows'][number]) {
     .filter(Boolean)
     .join(' · ')
 }
+function shortcut(event: KeyboardEvent, order?: { shortcut: (event: KeyboardEvent) => void }) {
+  order?.shortcut(event)
+}
+
+defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('button')) })
 </script>
 
 <template>
@@ -180,7 +230,10 @@ function describe(row: Group['rows'][number]) {
     :class="{ 'spaces-panel-touch': touch, 'spaces-folded': !expanded }"
     :aria-label="t('liveWork.spaces')"
   >
-    <div class="spaces-heading">
+    <div
+      ref="heading"
+      class="spaces-heading"
+    >
       <span v-if="touch">{{ t('liveWork.spaces') }}</span>
       <VButton
         v-else
@@ -194,6 +247,23 @@ function describe(row: Group['rows'][number]) {
         {{ t('liveWork.spaces') }}
         <VIcon
           :name="arrow(expanded)"
+          :size="16"
+        />
+      </VButton>
+      <VButton
+        v-if="!touch"
+        v-tooltip.name="t('liveWork.searchSessions')"
+        variant="ghost"
+        size="inline"
+        :aria-label="t('liveWork.searchSessions')"
+        :aria-expanded="searchOpen"
+        :aria-controls="prefix"
+        data-chat-search
+        icon
+        @click="toggleSearch"
+      >
+        <VIcon
+          name="search"
           :size="16"
         />
       </VButton>
@@ -220,6 +290,8 @@ function describe(row: Group['rows'][number]) {
       data-nav-spaces
     >
       <VTextInput
+        v-show="touch || searchOpen"
+        ref="search"
         v-model="words"
         class="nav-search"
         type="search"
@@ -230,6 +302,7 @@ function describe(row: Group['rows'][number]) {
         :size="searchSize"
         :spellcheck="false"
         hide-label
+        @keydown="escapeSearch"
       />
       <p
         v-if="!visible.length && query"
@@ -264,6 +337,7 @@ function describe(row: Group['rows'][number]) {
             class="space-name one-line"
             :href="serializePlatformRoute(group.route)"
             :aria-current="markedSpace(group)"
+            @keydown="shortcut($event, group.order)"
             @click.exact.prevent="emit('go', group.route)"
             >{{ group.label }}</a
           >
@@ -278,7 +352,7 @@ function describe(row: Group['rows'][number]) {
             :class="{ reveal: !touch }"
           >
             <VMenu
-              :label="t('spaceWindow.menuNamed', { key: group.key })"
+              :label="group.menuLabel"
               :entries="group.actions"
               :size="actionSize"
             />
@@ -290,32 +364,47 @@ function describe(row: Group['rows'][number]) {
           :id="`${prefix}-${group.id}`"
           class="conversations"
         >
-          <button
+          <div
             v-for="row in group.rows"
             :key="row.target.session_id"
-            type="button"
-            class="conversation"
-            :data-nav-session="row.target.session_id"
-            :aria-current="currentSession(row.target.session_id)"
-            :aria-description="describe(row)"
-            @click="emit('open-session', row.target, row.label, group.key)"
+            class="conversation-row reveal-row"
           >
-            <SessionSign
-              v-if="row.sign && !store.stale"
-              :sign="row.sign"
-              :turn-complete="row.complete"
-            />
-            <span
-              v-tooltip.clipped="row.label"
-              class="conversation-label one-line"
-              >{{ row.label }}</span
+            <button
+              type="button"
+              class="conversation"
+              :data-nav-session="row.target.session_id"
+              :aria-current="currentSession(row.target.session_id)"
+              :aria-description="describe(row)"
+              @keydown="shortcut($event, row.order)"
+              @click="emit('open-session', row.target, row.label, group.key)"
             >
-            <VIcon
-              v-if="row.pinned"
-              name="pin"
-              :size="14"
-            />
-          </button>
+              <SessionSign
+                v-if="row.sign && !store.stale"
+                :sign="row.sign"
+                :turn-complete="row.complete"
+              />
+              <span
+                v-tooltip.clipped="row.label"
+                class="conversation-label two-lines"
+                >{{ row.label }}</span
+              >
+              <VIcon
+                v-if="row.pinned"
+                name="pin"
+                :size="14"
+              />
+            </button>
+            <span
+              v-if="row.order?.actions.length"
+              :class="{ reveal: !touch }"
+            >
+              <VMenu
+                :label="t('liveWork.move', { name: row.label })"
+                :entries="row.order.actions"
+                :size="actionSize"
+              />
+            </span>
+          </div>
           <button
             v-if="group.more"
             class="conversation-more"
@@ -328,6 +417,11 @@ function describe(row: Group['rows'][number]) {
         </div>
       </div>
     </div>
+    <span
+      role="status"
+      class="visually-hidden"
+      >{{ announcement }}</span
+    >
   </section>
 </template>
 
@@ -380,6 +474,7 @@ function describe(row: Group['rows'][number]) {
 }
 
 .space-head,
+.conversation-row,
 .conversation {
   display: flex;
   align-items: center;
@@ -452,15 +547,17 @@ function describe(row: Group['rows'][number]) {
 }
 
 .conversation {
+  flex: 1;
   gap: var(--space-2);
-  width: 100%;
-  padding-inline: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1);
   color: var(--color-text-on-dark);
   font: var(--font-control);
 }
 
 .conversation-label {
   flex: 1;
+  min-width: 0;
 }
 
 .nav-caption,

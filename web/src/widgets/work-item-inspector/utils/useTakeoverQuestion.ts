@@ -16,12 +16,12 @@ export function useTakeoverQuestion(
   item: Readonly<Ref<WorkItem | null>>,
   busy: Readonly<Ref<boolean>>,
   claim: () => void,
-  takeOver: () => void,
+  takeOver: (revision: number) => void,
 ) {
   const { t } = useI18n()
-  const asked = ref(false)
+  const asked = ref<number | null>(null)
   const keep = () => {
-    asked.value = false
+    asked.value = null
   }
   const holder = computed(() => {
     const current = item.value
@@ -37,17 +37,19 @@ export function useTakeoverQuestion(
     if (!other) return null
     const abandoned = stale.value
     const id = item.value?.work_item_id
+    const revision = item.value?.revision
     return {
       kind: 'action',
       key: 'takeover',
       label: t(abandoned ? 'workItem.lease.takeOver' : 'workItem.takeOver'),
-      disabled: busy.value || asked.value,
+      disabled: busy.value || asked.value !== null,
       opens: true,
       select() {
-        if (busy.value || asked.value || id !== item.value?.work_item_id) return
+        if (busy.value || asked.value !== null || id !== item.value?.work_item_id) return
+        if (revision === undefined || revision !== item.value?.revision) return
         if (other !== holder.value || abandoned !== stale.value) return
         if (abandoned) claim()
-        else asked.value = true
+        else asked.value = revision
       },
     }
   })
@@ -55,13 +57,14 @@ export function useTakeoverQuestion(
   return {
     entry,
     confirm: () => {
-      if (!asked.value || !holder.value || stale.value || busy.value) return
+      const revision = asked.value
+      if (revision === null || !holder.value || stale.value || busy.value) return
       keep()
-      takeOver()
+      takeOver(revision)
     },
     keep,
     question: computed(() =>
-      asked.value && holder.value
+      asked.value !== null && holder.value
         ? t('workItem.takeOverQuestion', { holder: holderName(holder.value) })
         : '',
     ),

@@ -71,6 +71,10 @@ export interface PlacedFrame {
   /** The frame a nested one stands in. */
   parentId: string | null
   progress: FrameProgress
+  /** Cards the current view can draw when unfolded; absent on a standalone header. */
+  visible?: Pick<FrameProgress, 'total' | 'done'>
+  /** Matching cards and containers, including the frame itself; absent without a filter. */
+  matches?: number
   width: number
   x: number
   y: number
@@ -81,7 +85,7 @@ export interface PlacedFrame {
 /** What a frame's header shows, wherever the frame stands. */
 export type FrameHead = Pick<
   PlacedFrame,
-  'goal' | 'foldable' | 'folded' | 'id' | 'progress' | 'space'
+  'goal' | 'foldable' | 'folded' | 'id' | 'progress' | 'space' | 'visible' | 'matches'
 >
 
 export const NODE_WIDTH = 264

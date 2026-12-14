@@ -66,7 +66,20 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   const writes = useThreadWrites(identity, submit)
   const open = ref<{ form: ThreadForm; key: string } | null>(null)
   const saved = useTabDraft(identity, 'reply')
-  const replies = ref<Record<string, string>>(saved.read())
+  const { replyIntent } = writes
+  function readReplies() {
+    const fields = saved.read()
+    replyIntent.clear()
+    for (const key of Object.keys(fields)) {
+      if (!key.startsWith('intent:')) continue
+      const thread = key.slice('intent:'.length)
+      if (Object.hasOwn(fields, thread) && fields[thread].trim())
+        replyIntent.restore(thread, fields[key])
+      delete fields[key]
+    }
+    return fields
+  }
+  const replies = ref(readReplies())
   const decisions = ref<Record<string, string>>({})
   const marks = ref<Record<string, boolean>>({})
   const chosen = new Map<string, ReturnType<typeof chosenTasks>>()
@@ -84,15 +97,29 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   let owedReply: { id: number; right: FocusRight } | null = null
   let opener: HTMLElement | null = null
 
-  // Only text survives. Never replay a resolve choice or notify a previously selected agent.
-  const saveReplies = () =>
-    saved.write(Object.fromEntries(Object.entries(replies.value).filter(([, text]) => text.trim())))
+  // A pending ID is for a check only. Never restore a resolve choice or an addressee.
+  function saveReplies() {
+    const fields = Object.fromEntries(
+      Object.entries(replies.value).filter(([, text]) => text.trim()),
+    )
+    for (const key of Object.keys(fields)) {
+      const token = replyIntent.token(key)
+      if (token) fields[`intent:${key}`] = token
+    }
+    return saved.write(fields)
+  }
+  function editReply(key: string) {
+    replyIntent.edit(key)
+    failedAt.value = null
+  }
   function setReply(key: string, text: string) {
     replies.value[key] = text
     if (text.trim()) return
+    replyIntent.edit(key)
     const stored = saved.read()
     if (Object.hasOwn(stored, key)) {
       delete stored[key]
+      delete stored[`intent:${key}`]
       saved.write(stored)
     }
   }
@@ -113,7 +140,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
 
   watch([identity, saved.key], () => {
     open.value = null
-    replies.value = saved.read()
+    replies.value = readReplies()
     chosen.clear()
     decisions.value = {}
     marks.value = {}
@@ -208,11 +235,11 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     if (marking) held.value.add(key)
     const right = grantFocus()
     const body = replies.value[key] ?? ''
-    const words = { body, ...chosen.get(key)?.told(body) }
+    const words = { body, ...parent, ...chosen.get(key)?.told(body) }
     let written = 0
     let closed: string | undefined
     void writes
-      .reply(parent, words, marking ? root : null, (id) => {
+      .reply(key, words, marking ? root : null, (id) => {
         written = id
         setReply(key, '')
         marks.value[key] = false
@@ -283,6 +310,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     cancel,
     chose,
     decisions,
+    editReply,
     errorAt,
     expanded,
     hasDraft,
@@ -293,6 +321,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     pending,
     reachedAgain,
     replies,
+    replyIntent,
     sendReopen,
     sendReply,
     sendResolve,

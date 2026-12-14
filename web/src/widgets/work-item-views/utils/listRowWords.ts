@@ -57,7 +57,7 @@ export interface RowReading {
   project?: { cell: string; named: string }
   /** What a goal's or a stage's row spent, under the lines under its title (`useListGoalSpend`). */
   spend?: readonly string[]
-  /** Visible time in state and time since activity, where the waiting order draws them. */
+  /** The visible state duration, or activity age when no state entry is known. */
   timing?: readonly string[]
   /**
    * What a tree prints after the title (`WorkItemListTreeWords.vue`): how much

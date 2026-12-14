@@ -52,6 +52,7 @@ const props = defineProps<{
   writable: boolean
   hintId?: string
   moving?: boolean
+  selectedId?: string | null
   /** The stage each tile stands under, by its id, which its second line names. */
   stages?: ReadonlyMap<string, WorkItemBrief>
 }>()
@@ -132,6 +133,7 @@ function walk(event: KeyboardEvent) {
       :group="props.group"
       :state="props.state"
       :items="props.items"
+      :selected-id="props.selectedId"
       :stages="props.stages"
       :limit="limit"
       :waiting="props.waiting"

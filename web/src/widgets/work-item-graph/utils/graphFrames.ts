@@ -86,6 +86,8 @@ interface ProjectedFrame {
   open: number
   parentId: string | null
   progress: FrameProgress
+  visible: Pick<FrameProgress, 'total' | 'done'>
+  matches?: number
   /** The other space whose work it holds; null for a frame of this space. */
   space: FrameSpace | null
 }
@@ -234,6 +236,14 @@ function frameCandidates(
     ...tree.spaces.keys(),
   ]
   const { kept, ancestors } = matchedFramePaths(Boolean(input.shown), tree, drawable)
+  const matchingContainers = new Map<string, number>()
+  if (input.shown) {
+    for (const id of tree.frames.keys()) {
+      if (!input.shown.has(id)) continue
+      for (const parent of tree.lineage(id))
+        matchingContainers.set(parent, (matchingContainers.get(parent) ?? 0) + 1)
+    }
+  }
   const candidates = new Map<string, ProjectedFrame>()
   for (const id of ids) {
     const goal = tree.frames.get(id) ?? null
@@ -270,6 +280,14 @@ function frameCandidates(
       foldable: true,
       open: openWork,
       progress: progressOf(members),
+      visible: { total: visible.length, done: visible.length - openWork },
+      ...(input.shown
+        ? {
+            matches:
+              members.filter((item) => input.shown?.has(item.work_item_id)).length +
+              (matchingContainers.get(id) ?? 0),
+          }
+        : {}),
       members: members.map((item) => item.work_item_id),
       cards: visible.filter((item) => tree.home(item) === id).sort(byNumber),
     })

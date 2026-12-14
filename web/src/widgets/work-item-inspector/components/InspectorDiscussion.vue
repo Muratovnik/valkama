@@ -50,6 +50,8 @@ import {
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
+import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
@@ -112,8 +114,10 @@ const headingCount = computed(() => counts.value.threads || '')
 
 /** The `@` list of every field here, and the tasks the comment tells when it is sent. */
 const mentions = useCommentMentions(props, note)
+const comment = usePlanningIntent(() => props.item.work_item_id, commentWorkItem)
 
-useDraftSource('comment', () => Boolean(note.value.trim()))
+const uploading = provideEditorUploads()
+useDraftSource('comment', () => uploading.value || Boolean(note.value.trim()))
 
 async function revealComposer(identity: string) {
   await nextTick()
@@ -121,7 +125,7 @@ async function revealComposer(identity: string) {
   walkFocus(composer.value)
 }
 async function discussStep(stepId: string) {
-  if (!props.writable || pending.value) return
+  if (!props.writable || pending.value || uploading.value || recovering.value) return
   const step = props.item.checklist.find((entry) => entry.id === stepId)
   if (!step) return
   anchor.value = { id: step.id, text: step.text }
@@ -172,18 +176,28 @@ watch(
     outcome.clear()
   },
 )
-const { pending, error, submit } = useInspectorMutation(
+const { pending, error, submit, clearError } = useInspectorMutation(
   () => props.item.work_item_id,
   () => props.reread(),
 )
-const canSend = computed(() => Boolean(note.value.trim()))
+const recovering = computed(() => Boolean(comment.status()))
+const commentError = computed(() => comment.message() || error.value)
+const submitLabel = computed(() => comment.label() || t('workItem.noteSend'))
+const canSend = computed(
+  () => !uploading.value && Boolean(note.value.trim()) && comment.status() !== 'changed',
+)
+function editComment() {
+  comment.edit()
+  clearError()
+  void revealComposer(props.item.work_item_id)
+}
 function publish() {
   if (!props.writable || !canSend.value) return
   const id = props.item.work_item_id
   const target = anchor.value?.id
   void submit(
     () =>
-      commentWorkItem({
+      comment.submit({
         id,
         body: note.value,
         ...(target ? { checklist_item_id: target } : {}),
@@ -239,7 +253,7 @@ function publishOutcome() {
         make_current: true,
         expected_revision: props.item.revision,
       }),
-    () => outcomeSent(move),
+    ({ revision }) => outcomeSent(move && { ...move, expected_revision: revision }),
   )
 }
 function select(commentId: number) {
@@ -252,7 +266,7 @@ function select(commentId: number) {
         comment_id: commentId,
         expected_revision: props.item.revision,
       }),
-    () => reportSelected(move),
+    ({ revision }) => reportSelected(move && { ...move, expected_revision: revision }),
   )
 }
 function revealQuestion() {
@@ -318,7 +332,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
             variant="ghost"
             size="inline"
             :aria-label="t('checklistComment.remove')"
-            :disabled="pending"
+            :disabled="pending || recovering"
             icon
             reach
             @click="anchor = null"
@@ -344,15 +358,21 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
         :suggest="mentions.suggest"
         :rows="5"
         :maxlength="8000"
-        :disabled="pending"
-        :error="error"
+        :disabled="pending || recovering"
+        :error="commentError"
         hide-label
         @chose="mentions.chose"
         @submit="publish"
       >
         <template #actions>
           <VButton
-            v-if="error"
+            v-if="recovering"
+            :disabled="pending"
+            @click="editComment"
+            >{{ t('workItem.intent.edit') }}</VButton
+          >
+          <VButton
+            v-else-if="error"
             :disabled="pending"
             @click="emit('refresh')"
             >{{ t('workItem.refreshDraft') }}</VButton
@@ -361,7 +381,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
             type="submit"
             variant="primary"
             :disabled="pending || !canSend"
-            >{{ t('workItem.noteSend') }}</VButton
+            >{{ submitLabel }}</VButton
           >
         </template>
       </MarkdownEditor>

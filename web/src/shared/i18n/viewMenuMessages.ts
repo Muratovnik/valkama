@@ -38,8 +38,8 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'View',
-      commands: 'Work commands',
-      columns: 'Columns',
+      commands: 'Task actions',
+      columns: 'Go to column',
       grouping: 'Grouping',
       groupNone: 'No grouping',
       groupGoal: 'By goal',
@@ -128,8 +128,8 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'Вид',
-      commands: 'Команды',
-      columns: 'Колонки',
+      commands: 'Действия с задачами',
+      columns: 'К колонке',
       grouping: 'Группировка',
       groupNone: 'Без группировки',
       groupGoal: 'По цели',

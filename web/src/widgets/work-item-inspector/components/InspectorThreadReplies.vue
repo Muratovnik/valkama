@@ -60,6 +60,7 @@ const { t } = useI18n()
 const {
   cancel,
   chose,
+  editReply,
   errorAt,
   isOpen,
   markAgain,
@@ -67,6 +68,7 @@ const {
   pending,
   reachedAgain,
   replies: drafts,
+  replyIntent,
   sendReply,
   setReply,
   show,
@@ -88,12 +90,25 @@ const toggleLabel = computed(() =>
     ? t('threads.hideEarlier')
     : t('threads.showMore', props.replies.length - SHOWN_WHEN_HELD),
 )
-const failedMark = computed(() => props.root !== null && unmarked.value.has(props.root))
+const markStatus = computed(() =>
+  props.root === null || props.resolved ? undefined : unmarked.value.get(props.root),
+)
+const markOffered = computed(() => markStatus.value === 'offered')
+const markMessage = computed(() =>
+  markOffered.value ? t('threads.markOffered') : t('threads.markFailed'),
+)
+const markAction = computed(() =>
+  markOffered.value ? t('threads.markResolved') : t('threads.markAgain'),
+)
 const writing = computed(() => isOpen(props.threadKey, 'reply'))
 const canReply = computed(() => props.writable && props.parent !== null)
 const inComment = computed(() => props.root !== null)
 watch(reachedAgain, () => composer.value?.takeFocus())
-const replyError = computed(() => errorAt(props.threadKey, 'reply'))
+const replyError = computed(
+  () => replyIntent.message(props.threadKey) || errorAt(props.threadKey, 'reply'),
+)
+const recovery = computed(() => replyIntent.label(props.threadKey))
+const changed = computed(() => replyIntent.status(props.threadKey) === 'changed')
 const text = computed({
   get: () => drafts.value[props.threadKey] ?? '',
   set: (value) => setReply(props.threadKey, value),
@@ -131,7 +146,7 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
 
 <template>
   <div
-    v-if="replies.length || writing || failedMark"
+    v-if="replies.length || writing || markStatus"
     class="thread-replies"
   >
     <VButton
@@ -203,16 +218,16 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
       </li>
     </ol>
     <p
-      v-if="failedMark"
+      v-if="markStatus"
       class="reply-mark-failed"
       role="alert"
     >
-      {{ t('threads.markFailed') }}
+      {{ markMessage }}
       <VButton
         variant="ghost"
         size="inline"
         @click="retryMark"
-        >{{ t('threads.markAgain') }}</VButton
+        >{{ markAction }}</VButton
       >
     </p>
     <ReplyComposer
@@ -221,10 +236,13 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
       v-model:text="text"
       v-model:mark="mark"
       :can-mark="canMark"
+      :changed="changed"
+      :recovery="recovery"
       :error="replyError"
       :pending="pending"
       :suggest="suggest"
       @cancel="cancel"
+      @edit="editReply(threadKey)"
       @chose="chose(threadKey, $event)"
       @refresh="emit('refresh')"
       @submit="send"

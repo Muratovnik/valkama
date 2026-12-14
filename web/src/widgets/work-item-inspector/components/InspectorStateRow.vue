@@ -36,6 +36,7 @@ import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -51,6 +52,7 @@ const props = defineProps<{
   spaceReading: boolean
   workflow: PlanningWorkflow | null
   writable: boolean
+  pairState?: boolean
 }>()
 
 const emit = defineEmits<{ fact: [change: FactChange]; question: [] }>()
@@ -147,8 +149,10 @@ const movable = computed(
       (moves.value.length > 0 || (props.spaceReading && !props.workflow))),
 )
 
-type MoveField = 'to_check' | 'reason'
-const prompt = shallowRef<{ field: MoveField; key: string; name: string } | null>(null)
+type MoveField = 'complete' | 'to_check' | 'reason'
+const prompt = shallowRef<{ field: MoveField; key: string; name: string; revision: number } | null>(
+  null,
+)
 const choice = useTemplateRef<{ focusTrigger: () => void }>('choice')
 
 function dismissPrompt() {
@@ -166,10 +170,14 @@ watch(
   dismissPrompt,
 )
 
-function submitPrompt(text: string) {
+function submitPrompt(text = '') {
   const target = prompt.value
   if (!target || props.busy || !props.writable) return
-  emit('fact', { state: target.key, [target.field]: text })
+  const move = { state: target.key, expected_revision: target.revision }
+  if (target.field === 'complete') {
+    cancelPrompt()
+    emit('fact', move)
+  } else emit('fact', { ...move, [target.field]: text })
 }
 
 function confirmClose() {
@@ -187,7 +195,12 @@ function askMove(value: string) {
     closing.start(field, value)
   } else {
     closing?.dismiss()
-    prompt.value = { key: target.key, name: stateName(target), field }
+    prompt.value = {
+      key: target.key,
+      name: stateName(target),
+      field,
+      revision: props.item.revision,
+    }
   }
   return true
 }
@@ -222,6 +235,7 @@ defineExpose({ requestMove })
   <div
     class="card-row card-facts"
     data-fact="state"
+    :class="{ 'pair-state': pairState }"
   >
     <span class="card-row-label beside-chip trimmed-word">{{ t('workItem.state') }}</span>
     <div class="card-row-value">
@@ -328,8 +342,17 @@ defineExpose({ requestMove })
         }}</span>
       </VButton>
     </div>
+    <ConfirmStrip
+      v-if="prompt?.field === 'complete'"
+      class="state-move-prompt"
+      :message="t('workItem.stateMove.complete', { reference: item.reference, state: prompt.name })"
+      :confirm-label="t('workItem.stateMove.close')"
+      :cancel-label="t('workItem.cancel')"
+      @confirm="submitPrompt()"
+      @cancel="cancelPrompt"
+    />
     <ReasonStrip
-      v-if="prompt"
+      v-else-if="prompt"
       :key="prompt.key"
       class="state-move-prompt"
       :label="t(`workItem.stateMove.${prompt.field}.label`)"
@@ -371,5 +394,15 @@ defineExpose({ requestMove })
 
 .card-state-action {
   font: var(--font-field-label);
+}
+
+@container paired (width >= 560px) {
+  .pair-state .card-row-label {
+    grid-column: 3;
+  }
+
+  .pair-state .card-row-value {
+    grid-column: 4;
+  }
 }
 </style>

@@ -49,8 +49,9 @@ const props = withDefaults(
      * the first row is not what was asked for and Enter must not take it.
      */
     highlightFirst?: boolean
+    invalid?: boolean
   }>(),
-  { highlightFirst: true },
+  { highlightFirst: true, invalid: false },
 )
 const emit = defineEmits<{
   'aim': [key: string]
@@ -59,7 +60,9 @@ const emit = defineEmits<{
   'update:query': [value: string]
 }>()
 const resultsId = useId()
+const feedbackId = useId()
 const busyMark = computed(() => props.loading || undefined)
+const invalidMark = computed(() => props.invalid || undefined)
 const root = useTemplateRef<{ highlightFirstItem: () => void }>('root')
 const field = useTemplateRef<{ $el: unknown }>('field')
 let highlightedKey = ''
@@ -72,6 +75,7 @@ function focusInput() {
 // field. Selected, the next keystroke replaces it; left at the caret it was
 // extended, so "MAIN-12" plus "MAIN-7" became one string that matched nothing.
 onMounted(() => {
+  emit('aim', '')
   const input = field.value?.$el
   if (input instanceof HTMLInputElement) input.select()
 })
@@ -84,6 +88,7 @@ watch(
   (keys, previous) => {
     if (keys.startsWith(`${previous}\n`)) return
     highlightedKey = ''
+    emit('aim', '')
     if (keys && props.highlightFirst) root.value?.highlightFirstItem()
   },
   { flush: 'post' },
@@ -103,6 +108,11 @@ function aimWithKey(event: KeyboardEvent) {
 
 function rememberHighlight(row?: { value: unknown }) {
   highlightedKey = typeof row?.value === 'string' ? row.value : ''
+}
+
+function leave() {
+  highlightedKey = ''
+  emit('aim', '')
 }
 
 /**
@@ -130,6 +140,7 @@ defineExpose({ focusInput })
     class="command-list"
     :highlight-on-hover="true"
     @highlight="rememberHighlight"
+    @leave="leave"
     @keydown.enter="submit"
   >
     <ListboxFilter
@@ -143,13 +154,17 @@ defineExpose({ focusInput })
       :aria-label="label"
       :placeholder="placeholder"
       :aria-controls="resultsId"
+      :aria-describedby="feedbackId"
+      :aria-invalid="invalidMark"
       :auto-focus="true"
-      :maxlength="200"
       @keydown.up.down.home.end="aimWithKey"
       @update:model-value="emit('update:query', $event)"
     />
     <slot name="mode" />
-    <slot name="feedback" />
+    <slot
+      :id="feedbackId"
+      name="feedback"
+    />
     <ListboxContent
       :id="resultsId"
       class="command-results"
@@ -228,6 +243,16 @@ defineExpose({ focusInput })
   &:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: 2px;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--color-text-muted);
+    outline: 1px solid var(--color-text-muted);
+    outline-offset: -2px;
+
+    &:focus-visible {
+      border-color: var(--color-focus-ring);
+    }
   }
 }
 

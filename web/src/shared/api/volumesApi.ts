@@ -326,6 +326,8 @@ const volumesSchema = strictObject({
   counts: strictObject({
     /** The eight categories, always all, in the model's order. */
     categories: z.array(categorySchema).length(STATE_CATEGORIES.length),
+    /** Labels of the tasks counted above, including tasks inside goals and stages. */
+    task_labels: z.array(label()),
     waiting_owner: waitingOwnerSchema,
     /**
      * The commits on no card of the scope's projects, or of the whole store: their list's total.

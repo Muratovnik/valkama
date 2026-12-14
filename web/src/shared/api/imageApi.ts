@@ -41,6 +41,8 @@ export async function uploadImage(
     `/api/images?item=${encodeURIComponent(workItemId)}`,
     {
       method: 'POST',
+      // The server identifies bytes by their hash and keeps each item/hash pair once.
+      boundedWrite: true,
       headers: { 'Content-Type': 'application/octet-stream' },
       body: file,
       signal,

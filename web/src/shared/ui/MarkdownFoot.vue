@@ -15,6 +15,7 @@ defineProps<{
   error: string
   errorId: string
   errorRole?: 'alert'
+  progress?: string
 }>()
 const { t } = useI18n()
 </script>
@@ -31,7 +32,7 @@ const { t } = useI18n()
     <small
       v-else
       class="markdown-hint"
-      >{{ t('editor.hint') }}</small
+      >{{ progress || t('editor.hint') }}</small
     >
     <div
       v-if="$slots.actions"

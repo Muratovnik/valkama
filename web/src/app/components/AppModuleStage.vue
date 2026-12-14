@@ -2,7 +2,13 @@
 import { computed, ref } from 'vue'
 
 import type { SurfaceRefresh } from '@/app/composables/usePlatformLiveFeed.ts'
-import { analyticsView, decisionsView, settingsView, volumesView } from '@/app/moduleViews.ts'
+import {
+  analyticsView,
+  decisionsView,
+  reportModule,
+  settingsView,
+  volumesView,
+} from '@/app/moduleViews.ts'
 
 import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
 import PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
@@ -16,11 +22,13 @@ import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
-import { inPrimaryStore } from '@/shared/api/platformPlanningRefs.ts'
+import { inPrimaryStore, sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { uiLoading, uiUnavailable } from '@/shared/api/platformUiState.ts'
 import { historyEventRoute } from '@/shared/api/turnResultApi.ts'
 import { referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import { projectName, spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
+import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
 const props = defineProps<{
   activeModule: ModuleId
@@ -34,6 +42,9 @@ const props = defineProps<{
   scope: OperatingScope
   /** The active manifest's bound on the route state a module writes. */
   stateBytes: number
+  contextLoading?: boolean
+  /** Only the card visible beside this particular board, including its project scope. */
+  openCard?: string
   suspended?: boolean
 }>()
 const emit = defineEmits<{
@@ -89,6 +100,23 @@ const scopeProject = computed(() =>
 const scopeSpace = computed(() => (props.scope.kind === 'space' ? props.scope.space_ref : null))
 /** The key of that space, which Agent decisions and Analytics read by; null at the top. */
 const scopeSpaceKey = computed(() => scopeSpace.value?.space_key ?? null)
+const report = computed(() => reportModule(props.activeModule))
+/**
+ * Both reports take only a key and read the primary store. Check the full address
+ * before mounting either page, even if an attached space has that very same key.
+ */
+const reportRestriction = computed(() => {
+  const { context } = props
+  if (!context?.primary.data_scope_id)
+    return props.contextLoading ? uiLoading() : uiUnavailable('platform.scope.reportSourceMissing')
+  const space = scopeSpace.value
+  if (!space) return null
+  if (!context.spaces.some((entry) => sameSpace(entry, space)))
+    return uiUnavailable('platform.scope.reportSpaceMissing')
+  return space.data_scope_id === context.primary.data_scope_id
+    ? null
+    : uiUnavailable('platform.scope.primaryReport')
+})
 const spaceNames = useSpaceNames()
 /** That project's name as the context bar names it, or its id where the space does not offer it. */
 const scopeProjectTitle = computed(() =>
@@ -111,7 +139,8 @@ const cardOver = computed(() => props.suspended || props.route.entity?.kind === 
 function decisionEventRoute(decision: Decision): PlatformRoute | null {
   const data_scope_id = props.context?.primary.data_scope_id
   const { item } = decision
-  if (!data_scope_id || item.space !== referenceSpaceKey(item.reference)) return null
+  if (reportRestriction.value || !data_scope_id || item.space !== referenceSpaceKey(item.reference))
+    return null
   const event = historyEventRoute(
     {
       reference: item.reference,
@@ -128,11 +157,6 @@ const createPlace = computed(() =>
     : '',
 )
 const openComposer = () => planningSurface.value?.openComposer() ?? false
-const mcpReadable = computed(
-  () =>
-    Boolean(props.context?.primary.data_scope_id) &&
-    (!scopeSpace.value || scopeSpace.value.data_scope_id === props.context?.primary.data_scope_id),
-)
 function forCard(reference: string, show: () => void) {
   const board = planningSurface.value?.forCard(reference)
   return board ? { ...board, show } : null
@@ -144,6 +168,7 @@ defineExpose({ scopeTarget, forCard, createPlace, openCardId, openComposer, refr
   <PlanningModuleSurface
     v-if="activeModule === 'planning'"
     ref="planningSurface"
+    :open-card="openCard"
     :suspended="suspended"
     :scope="scope"
     :route="route"
@@ -162,30 +187,36 @@ defineExpose({ scopeTarget, forCard, createPlace, openCardId, openComposer, refr
   />
 
   <ModuleFrame
-    v-else-if="activeModule === 'analytics'"
-    module="analytics"
+    v-else-if="report"
+    :key="context?.primary.data_scope_id"
+    :module="report"
     :label="moduleTitle"
   >
+    <div
+      v-if="reportRestriction"
+      class="report-restriction"
+    >
+      <PlatformStatePanel
+        :state="reportRestriction"
+        :retryable="false"
+      />
+    </div>
     <AnalyticsView
+      v-else-if="activeModule === 'analytics'"
       ref="analyticsSurface"
       :route-scope="scope"
-      :mcp-readable="mcpReadable"
       :route-state="route.state"
       :space="scopeSpaceKey"
       :project-id="scopeProject"
       :project-title="scopeProjectTitle"
+      :state-bytes="stateBytes"
+      :suspended="suspended"
       :space-title="scopeSpaceTitle"
       :covered="cardOver"
       @state="(state, mode) => emit('state', state, mode)"
     />
-  </ModuleFrame>
-
-  <ModuleFrame
-    v-else-if="activeModule === 'decisions'"
-    module="decisions"
-    :label="moduleTitle"
-  >
     <DecisionsView
+      v-else
       ref="decisionsSurface"
       :event-route="decisionEventRoute"
       :route-state="route.state"
@@ -243,3 +274,9 @@ defineExpose({ scopeTarget, forCard, createPlace, openCardId, openComposer, refr
     @question-taken="emit('question-taken')"
   />
 </template>
+
+<style scoped>
+.report-restriction {
+  padding: var(--space-4);
+}
+</style>

@@ -186,60 +186,62 @@ defineExpose({ actionCell })
     </p>
     <div
       v-else
-      class="card-row-value card-holder-value"
+      class="card-owner-tools"
     >
-      <!-- A session's link says the holder in its own hint; a bare name carries it here. -->
-      <ExecutorLink
-        v-if="holderExecutor?.session"
-        class="card-holder-link"
-        :holder="holderCaption"
-        :executor="holderExecutor"
-        :activity="showActivity"
-        :detail="executorDetail"
-      />
-      <span
-        v-else-if="holder"
-        v-tooltip.detail="holderHint"
-        class="card-holder-name"
-        >{{ holderHint.words }}</span
+      <div class="card-row-value card-holder-value">
+        <!-- A session's link says the holder in its own hint; a bare name carries it here. -->
+        <ExecutorLink
+          v-if="holderExecutor?.session"
+          class="card-holder-link"
+          :holder="holderCaption"
+          :executor="holderExecutor"
+          :activity="showActivity"
+          :detail="executorDetail"
+        />
+        <span
+          v-else-if="holder"
+          v-tooltip.detail="holderHint"
+          class="card-holder-name"
+          >{{ holderHint.words }}</span
+        >
+        <FacetMarks
+          v-else
+          surface="card"
+          :item="item"
+          :facets="['holder']"
+        />
+        <SessionCopy
+          v-if="!holderExecutor?.session && visibleId"
+          :session="visibleId"
+          visible-only
+        />
+        <SemanticState
+          v-if="lease?.state === 'stale'"
+          class="card-holder-stale"
+          dimension="claim-lease"
+          state="stale"
+          variant="dot"
+          :label="t('workItem.lease.mark')"
+        />
+        <span
+          v-if="leaseText"
+          class="visually-hidden"
+          >{{ leaseText }}</span
+        >
+      </div>
+      <div
+        v-if="writable"
+        ref="actionCell"
+        class="card-action"
       >
-      <FacetMarks
-        v-else
-        surface="card"
-        :item="item"
-        :facets="['holder']"
-      />
-      <SessionCopy
-        v-if="!holderExecutor?.session && visibleId"
-        :session="visibleId"
-        visible-only
-      />
-      <SemanticState
-        v-if="lease?.state === 'stale'"
-        class="card-holder-stale"
-        dimension="claim-lease"
-        state="stale"
-        variant="dot"
-        :label="t('workItem.lease.mark')"
-      />
-      <span
-        v-if="leaseText"
-        class="visually-hidden"
-        >{{ leaseText }}</span
-      >
-    </div>
-    <div
-      v-if="writable && !container"
-      ref="actionCell"
-      class="card-action"
-    >
-      <InspectorWriteActions
-        :inactive="actionPinned"
-        :item="item"
-        :busy="busy"
-        @claim="emit('claim')"
-        @release="emit('release')"
-      />
+        <InspectorWriteActions
+          :inactive="actionPinned"
+          :item="item"
+          :busy="busy"
+          @claim="emit('claim')"
+          @release="emit('release')"
+        />
+      </div>
     </div>
   </div>
   <div

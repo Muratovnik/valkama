@@ -15,12 +15,14 @@ import { writeAcknowledged } from '@/shared/api/planningWriteAcknowledged.ts'
  * is, titled `title`, taking the conditions `steps` names by id with their ticks.
  */
 export async function splitWorkItem(input: {
+  expected_revision: number
   from: string
   steps: readonly string[]
   title: string
 }): Promise<void> {
   await writeAcknowledged('/api/planning/work-items', {
     split_from: input.from,
+    expected_revision: input.expected_revision,
     title: input.title,
     steps: [...input.steps],
   })

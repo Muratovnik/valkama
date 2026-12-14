@@ -26,13 +26,16 @@ export function useInspectorMutation(identity: () => string, reread: () => Promi
   const error = computed(() =>
     errorKey.value ? [t(errorKey.value), errorReason.value].filter(Boolean).join(' ') : '',
   )
+  function clearError() {
+    errorKey.value = ''
+    errorReason.value = ''
+  }
   let generation = 0
   watch(
     identity,
     () => {
       generation += 1
-      errorKey.value = ''
-      errorReason.value = ''
+      clearError()
     },
     { flush: 'sync' },
   )
@@ -43,19 +46,18 @@ export function useInspectorMutation(identity: () => string, reread: () => Promi
    * Answers once the wait has ended, whether the write went through: what it disabled can take
    * focus again from then on.
    */
-  async function submit(
-    operation: () => Promise<unknown>,
-    accepted: () => void = () => {},
+  async function submit<T>(
+    operation: () => Promise<T>,
+    accepted: (result: T) => void = () => {},
   ): Promise<boolean> {
     if (pending.value) return false
     const target = generation
     pending.value = true
-    errorKey.value = ''
-    errorReason.value = ''
+    clearError()
     try {
-      await operation()
+      const result = await operation()
       if (target !== generation) return false
-      accepted()
+      accepted(result)
       await reread()
       return true
     } catch (error) {
@@ -71,5 +73,5 @@ export function useInspectorMutation(identity: () => string, reread: () => Promi
       pending.value = false
     }
   }
-  return { pending, error, submit }
+  return { pending, error, submit, clearError }
 }

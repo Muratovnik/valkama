@@ -27,6 +27,7 @@ import {
   SelectValue,
   SelectViewport,
 } from 'reka-ui'
+import type { SelectItemSelectEvent } from 'reka-ui'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import {
@@ -116,8 +117,12 @@ function updateValue(value: unknown) {
 }
 
 /** A press or a key on an option that cannot be chosen now leaves the list as it is. */
-function refuse(option: Option, event: Event) {
+function selectOption(option: Option, event: SelectItemSelectEvent<unknown>) {
   if (option.disabled) event.preventDefault()
+  // The host may focus a new button as the menu closes. Enter chose this option
+  // and must not also press the button that now has focus.
+  const key = event.detail.originalEvent
+  if (key instanceof KeyboardEvent && key.key === 'Enter') key.preventDefault()
 }
 
 function optionToken(value: string): string {
@@ -247,7 +252,7 @@ defineExpose({
               :value="optionToken(option.value)"
               :text-value="`${option.label} ${option.description ?? ''}`"
               as-child
-              @select="refuse(option, $event)"
+              @select="selectOption(option, $event)"
             >
               <div
                 v-tooltip.detail="{ text: option.title, words: option.label }"

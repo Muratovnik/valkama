@@ -6,6 +6,9 @@ export const alertMessages = {
       title: 'Windows notifications',
       loadFailed: 'Could not read the notification settings.',
       saveFailed: 'Not saved: {reason}',
+      unconfirmed: 'Could not verify the change. {reason} Reopen settings to check.',
+      confirmedLanguage: 'Last confirmed notification language was {language}.',
+      retryLanguage: 'Retry notification language change',
       enabled: 'Show Valkama notifications',
       enabledHint: 'Turns all selected notifications on or off. Your event choices are kept.',
       // What the switch does not show: where a notification reaches, and what a click on it does.
@@ -86,6 +89,9 @@ export const alertMessages = {
       title: 'Оповещения Windows',
       loadFailed: 'Не удалось прочитать настройки оповещений.',
       saveFailed: 'Не сохранено: {reason}',
+      unconfirmed: 'Не удалось проверить результат. {reason} Откройте настройки заново.',
+      confirmedLanguage: 'Последний подтверждённый язык оповещений — {language}.',
+      retryLanguage: 'Ещё раз сменить язык оповещений',
       enabled: 'Показывать оповещения Valkama',
       enabledHint: 'Переключатель действует на все выбранные события и сохраняет их список.',
       enabledDetail:

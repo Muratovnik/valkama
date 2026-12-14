@@ -64,6 +64,7 @@ const props = defineProps<{
   hintId?: string
   /** Draw only this many tiles; every item is still read. */
   limit?: number
+  selectedId?: string | null
   /** The stage each tile stands under, by its id, which its second line names. */
   stages?: ReadonlyMap<string, WorkItemBrief>
 }>()
@@ -287,6 +288,7 @@ defineExpose({ focusAt, walkFrom })
     >
       <WorkItemTile
         :item="item"
+        :opened="item.work_item_id === props.selectedId"
         :stage="stageOf(item)"
         :waiting-on="waitingOn(item)"
         :live="props.live[item.work_item_id] ?? null"

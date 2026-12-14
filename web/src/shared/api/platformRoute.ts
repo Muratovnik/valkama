@@ -198,7 +198,7 @@ export function validateManifestRouteState(
   for (const key of Object.keys(object)) {
     if (!allowed.has(key)) invalid(`${path}.${key}`, 'unknown module-local state key')
   }
-  validateUnknownModuleState(object, path)
+  validateUnknownModuleState(manifest.module_id, object, path)
   if (new TextEncoder().encode(JSON.stringify(object)).byteLength > manifest.state_schema.max_bytes)
     invalid(path, 'state exceeds module schema bound')
   return { ...object } as ModuleRouteState
@@ -225,12 +225,19 @@ export function resolveManifestRouteAuthority(
     : { status: 'unavailable', reason: 'incompatible-entity' }
 }
 
-function validateUnknownModuleState(value: unknown, path = 'state'): ModuleRouteState {
+function validateUnknownModuleState(
+  moduleId: ModuleId,
+  value: unknown,
+  path: string,
+): ModuleRouteState {
   const object = plainObject(value, path)
   for (const [key, entry] of Object.entries(object)) {
     if (POLLUTION_KEYS.has(key)) invalid(`${path}.${key}`, 'prototype-pollution key is not allowed')
     if (typeof entry === 'string') {
-      if (entry.length > 240) invalid(`${path}.${key}`, 'string value is too long')
+      // The timeline carries an entire list of card references in one JSON string.
+      // Its bounds are the route payload and the module's byte budget for the whole view.
+      const timeline = moduleId === 'analytics' && key === 'timeline'
+      if (!timeline && entry.length > 240) invalid(`${path}.${key}`, 'string value is too long')
     } else if (typeof entry === 'number') {
       if (!Number.isSafeInteger(entry)) invalid(`${path}.${key}`, 'expected finite safe integer')
     } else if (typeof entry !== 'boolean') {
@@ -334,7 +341,9 @@ export function parsePlatformRoute(input: string | URL): PlatformRoute {
       ? undefined
       : decodeCanonicalJson<unknown>(encodedState, 'url.search.state', MAX_STATE_BYTES)
   const state =
-    decodedState === undefined ? undefined : validateUnknownModuleState(decodedState, 'state')
+    decodedState === undefined
+      ? undefined
+      : validateUnknownModuleState(resolvedModuleId, decodedState, 'state')
   return {
     module_id: resolvedModuleId,
     scope,
@@ -438,7 +447,9 @@ function validateRoute(value: unknown): PlatformRoute {
   const entity =
     object.entity === undefined ? undefined : validateEntityRef(object.entity, 'route.entity')
   const state =
-    object.state === undefined ? undefined : validateUnknownModuleState(object.state, 'route.state')
+    object.state === undefined
+      ? undefined
+      : validateUnknownModuleState(resolvedModuleId, object.state, 'route.state')
   return {
     module_id: resolvedModuleId,
     scope,

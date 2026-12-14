@@ -14,6 +14,7 @@ export const INSPECTOR_KEYBOARD_STEP = 16
  * the whole width to the workspace.
  */
 export const NAV_WIDTH_STORAGE_KEY = 'valkama-navigation-width'
+export const NAV_ICON_WIDTH = 64
 export const NAV_DEFAULT_WIDTH = 260
 export const NAV_MIN_WIDTH = 200
 export const NAV_MAX_WIDTH = 480

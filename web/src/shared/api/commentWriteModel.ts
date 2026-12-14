@@ -14,6 +14,20 @@ import type { z } from '@/shared/api/contract.ts'
 import { resolutionSchema, toldSchema, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { invalid, UUID } from '@/shared/api/platformApiGuards.ts'
 
+interface CommentText {
+  body: string
+  id: string
+  author?: string
+  intent_id?: string
+  /** The other items the comment tells, by reference; a number in `body` tells nobody. */
+  mentions?: string[]
+}
+
+export type NewComment = CommentText & { checklist_item_id?: string }
+
+/** Where a reply hangs: under a comment root or under a question, never both. */
+export type NewReply = CommentText & ({ reply_to: number } | { reply_to_request: string })
+
 /**
  * A comment write's answer: a reply names the root it landed under, a root names none,
  * and a write that told other items says who will hear each.

@@ -40,6 +40,7 @@
  */
 import { isUsageDimension, USAGE_DIMENSIONS } from '@/shared/api/analyticsApi.ts'
 import type { UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import { DEFAULT_MODULE_STATE_BYTES } from '@/shared/api/platformModuleContract.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 
@@ -365,18 +366,36 @@ export function writeAddress(view: AnalyticsView): Record<string, string> {
   return state
 }
 
+export const MAX_TIMELINE_REFERENCES = 100
+export const MAX_TIMELINE_ID = 64
+
+type TimelineInput =
+  | { selection: TimelineSelection }
+  | { error: 'empty' | 'many' | 'single' }
+  | { error: 'long'; index: number }
+
+/** Validate both restored selections and drafts without discarding the reason a draft failed. */
+export function checkTimelineSelection(
+  scope: TimelineScope,
+  values: readonly string[],
+): TimelineInput {
+  const entries = values.map((value) => value.trim()).filter(Boolean)
+  if (!entries.length) return { error: 'empty' }
+  if (scope !== 'items' && entries.length !== 1) return { error: 'single' }
+  const index = entries.findIndex((entry) => Array.from(entry).length > MAX_TIMELINE_ID)
+  if (index >= 0) return { error: 'long', index: index + 1 }
+  const references = [...new Set(entries)]
+  return references.length > MAX_TIMELINE_REFERENCES
+    ? { error: 'many' }
+    : { selection: { scope, references } }
+}
+
 export function timelineSelection(
   scope: TimelineScope,
   values: readonly string[],
 ): TimelineSelection | null {
-  const references = [...new Set(values.map((value) => value.trim()).filter(Boolean))]
-  if (
-    !references.length ||
-    references.length > 100 ||
-    references.some((entry) => entry.length > 64)
-  )
-    return null
-  return scope === 'items' || references.length === 1 ? { scope, references } : null
+  const checked = checkTimelineSelection(scope, values)
+  return 'selection' in checked ? checked.selection : null
 }
 
 function readTimeline(text: unknown): TimelineSelection | null {
@@ -484,9 +503,11 @@ export function timelineDays(
  * route's own check decides. A filter of many values is one string, and past that check a
  * navigation to it would fail.
  */
-export function addressFits(view: AnalyticsView): boolean {
+export function addressFits(view: AnalyticsView, maxBytes = DEFAULT_MODULE_STATE_BYTES): boolean {
   try {
-    analyticsPageAddress(view)
+    const state = writeAddress(view)
+    if (new TextEncoder().encode(JSON.stringify(state)).byteLength > maxBytes) return false
+    serializePlatformRoute({ module_id: 'analytics', scope: { kind: 'global' }, state })
     return true
   } catch {
     return false

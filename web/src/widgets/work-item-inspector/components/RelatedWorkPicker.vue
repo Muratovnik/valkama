@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -12,6 +12,8 @@ import { searchPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
 import type { PlanningSearchResult } from '@/shared/api/planningSearchApi.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
+import { explicitlyRefused } from '@/shared/lib/useDialogWrite.ts'
+import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -42,6 +44,27 @@ const busy = ref(false)
 const error = ref('')
 const searchError = ref('')
 const created = ref<WorkItem | null>(null)
+const found = ref(false)
+const linkUnknown = ref(false)
+const creation = usePlanningIntent(() => props.item.work_item_id, createWorkItem)
+let generation = 0
+watch(
+  () => props.item.work_item_id,
+  () => {
+    generation++
+    created.value = null
+    title.value = ''
+    query.value = ''
+    error.value = ''
+    busy.value = false
+    found.value = false
+    linkUnknown.value = false
+  },
+  { flush: 'sync' },
+)
+onScopeDispose(() => {
+  generation++
+})
 const kindOptions = computed(() =>
   LINK_KINDS.map((value) => ({ value, label: t(`workItem.link.${value}`) })),
 )
@@ -71,20 +94,29 @@ const ready = computed(
   () =>
     props.writable &&
     !busy.value &&
+    creation.status() !== 'changed' &&
     Boolean(created.value || (mode.value === 'new' ? title.value.trim() : selected.value)),
 )
 const hasQuery = computed(() => Boolean(query.value.trim()))
 const submitLabel = computed(() => {
+  if (creation.status()) return creation.label()
+  if (found.value) return t('workItem.linkAdd')
   if (created.value && !busy.value) return t('workItem.related.retryLink')
   if (mode.value === 'new') return t('workItem.related.createLink')
   return t('workItem.linkAdd')
 })
-const createdNote = computed(() =>
-  t(busy.value ? 'workItem.related.linking' : 'workItem.related.partial', {
+const recovering = computed(() => Boolean(creation.status()))
+const creationError = computed(() => creation.message() || error.value)
+const createdNote = computed(() => {
+  const outcome = linkUnknown.value ? 'workItem.related.uncertain' : 'workItem.related.partial'
+  const linking = busy.value ? 'workItem.related.linking' : outcome
+  return t(found.value ? 'workItem.related.found' : linking, {
     reference: created.value?.reference,
-  }),
+  })
+})
+const frozen = computed(
+  () => busy.value || Boolean(created.value || creation.status()) || !props.writable,
 )
-const frozen = computed(() => busy.value || Boolean(created.value) || !props.writable)
 /**
  * The search said as every wait is (`loadingPresence`): nothing for one that answers
  * quickly, the pause before the request included, and once said, long enough to be read,
@@ -97,7 +129,7 @@ const searchWord = computed(() => (searchShown.value ? t('platform.states.loadin
 watch(
   () => props.open,
   (open) => {
-    if (!open || created.value) return
+    if (!open || created.value || creation.status()) return
     kind.value = props.initialKind
     direction.value = props.initialDirection
   },
@@ -137,28 +169,45 @@ watch(
   },
 )
 
+/** Finding a saved task is a read. Adding its link takes a separate confirmation. */
+async function createForLink(here: number) {
+  const checking = creation.checking()
+  const item = await creation.submit({
+    space: props.item.planning_space_id,
+    title: title.value.trim(),
+  })
+  if (here !== generation) return false
+  created.value = item
+  found.value = checking
+  emit('changed')
+  return !checking
+}
+
+function explainFailure(reason: unknown) {
+  linkUnknown.value = Boolean(created.value) && !explicitlyRefused(reason)
+  if (!linkUnknown.value) error.value = reason instanceof Error ? reason.message : String(reason)
+}
+
 async function submit() {
   if (!ready.value) return
+  const here = generation
   const sourceId = props.item.work_item_id
   const relationKind = kind.value
   const incoming = !isSymmetricLink(relationKind) && direction.value === 'incoming'
   busy.value = true
   error.value = ''
   try {
-    if (mode.value === 'new' && !created.value) {
-      created.value = await createWorkItem({
-        space: props.item.planning_space_id,
-        title: title.value.trim(),
-      })
-      emit('changed')
-    }
+    if (mode.value === 'new' && !created.value && !(await createForLink(here))) return
     const otherId = created.value?.work_item_id ?? selected.value?.work_item_id
-    if (!otherId || !props.writable) return
+    if (!otherId || !props.writable || !props.open) return
+    found.value = false
+    linkUnknown.value = false
     await linkWorkItems({
       id: incoming ? otherId : sourceId,
       other: incoming ? sourceId : otherId,
       kind: relationKind,
     })
+    if (here !== generation) return
     created.value = null
     title.value = ''
     query.value = ''
@@ -166,10 +215,15 @@ async function submit() {
     emit('changed')
     emit('close')
   } catch (error_) {
-    error.value = error_ instanceof Error ? error_.message : String(error_)
+    if (here === generation) explainFailure(error_)
   } finally {
-    busy.value = false
+    if (here === generation) busy.value = false
   }
+}
+
+function editTask() {
+  creation.edit()
+  error.value = ''
 }
 
 function close() {
@@ -184,7 +238,7 @@ function close() {
     :context="referencedTitleRuns(item.reference, item.title)"
     :close-label="t('drawer.close')"
     :busy="busy"
-    :error="error"
+    :error="creationError"
     @close="close"
     @submit="submit"
   >
@@ -227,7 +281,7 @@ function close() {
       v-model="title"
       :label="t('workItem.related.title')"
       :maxlength="200"
-      :disabled="busy || !writable"
+      :disabled="frozen"
     />
     <template v-else>
       <VTextInput
@@ -290,6 +344,13 @@ function close() {
       </ul>
     </template>
     <template #footer>
+      <VButton
+        v-if="recovering"
+        :disabled="busy"
+        @click="editTask"
+      >
+        {{ t('workItem.intent.edit') }}
+      </VButton>
       <VButton
         :disabled="busy"
         @click="close"

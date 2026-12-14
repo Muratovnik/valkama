@@ -51,6 +51,7 @@ const props = defineProps<{
   foldable?: boolean
   hintId?: string
   moving?: boolean
+  selectedId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -135,6 +136,7 @@ useIntersectionObserver(
         group="work-items"
         :state="props.state"
         :items="props.items"
+        :selected-id="props.selectedId"
         :limit="drawn"
         :waiting="props.waiting"
         :live="props.live"

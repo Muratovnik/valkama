@@ -55,6 +55,8 @@ const props = defineProps<{
   hideProjects?: boolean
   hideScopes?: boolean
   inlineTarget?: HTMLElement | null
+  /** The report reads only the main store while the picker also offers attached spaces. */
+  primaryOnly?: boolean
   suspended?: boolean
 }>()
 
@@ -123,7 +125,11 @@ const missingSpace = computed<ChoiceOption[]>(() => {
 })
 
 const spaceOptions = computed<ChoiceOption[]>(() => [
-  { value: GLOBAL, label: t('platform.scope.global'), icon: 'client' },
+  {
+    value: GLOBAL,
+    label: props.primaryOnly ? t('platform.scope.mainStore') : t('platform.scope.global'),
+    icon: 'client',
+  },
   ...(props.spaces ?? []).map((space) => ({
     value: spaceValue(space.data_scope_id, space.space_key),
     label: spaceKeyLabel(props.spaces ?? [], space),

@@ -71,6 +71,7 @@ export async function cancelWorkItem(input: {
  * the person's, write the summary when it has none, and complete it, in one write.
  */
 export async function confirmWorkItemClose(input: {
+  expectedRevision: number
   id: string
   /** The workflow's key of the completed state it closes into. */
   state: string
@@ -80,6 +81,7 @@ export async function confirmWorkItemClose(input: {
 }): Promise<void> {
   await writeAcknowledged('/api/planning/work-item/apply', {
     id: input.id,
+    expected_revision: input.expectedRevision,
     ...(input.ticks.length
       ? { checklist_ticks: input.ticks.map((item_id) => ({ item_id, done: true })) }
       : {}),

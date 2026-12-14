@@ -43,13 +43,17 @@ const props = defineProps<{
   executions: readonly Execution[]
   loading: boolean
   writable: boolean
+  checking?: boolean
+  historyOnly?: boolean
   historyStale?: boolean
   identity?: string
   /** What the last stop said when it did not end the launch, under the button pressed. */
   stopNotice?: string
+  stopUnknown?: boolean
 }>()
 
 const emit = defineEmits<{
+  check: []
   launch: []
   stop: [executionId: string]
 }>()
@@ -121,7 +125,16 @@ function commits(attempt: Execution) {
 
 const live = computed(() => props.executions.find((attempt) => isLiveAttempt(attempt)))
 
-const canLaunch = computed(() => props.writable && !props.busy && live.value === undefined)
+const canLaunch = computed(
+  () =>
+    props.writable &&
+    !props.busy &&
+    !props.loading &&
+    !props.historyStale &&
+    !props.error &&
+    !props.historyOnly &&
+    live.value === undefined,
+)
 
 function when(value: string | null): string {
   if (!value) return ''
@@ -166,10 +179,11 @@ function evidence(attempt: Execution): string {
     >
 
     <div
-      v-if="writable"
+      v-if="writable && (!historyOnly || live)"
       class="execution-actions"
     >
       <VButton
+        v-if="!historyOnly"
         variant="primary"
         :disabled="!canLaunch"
         @click="emit('launch')"
@@ -178,12 +192,20 @@ function evidence(attempt: Execution): string {
       </VButton>
       <VButton
         v-if="live"
-        :disabled="busy"
+        :disabled="busy || stopUnknown || checking"
         @click="emit('stop', live.execution_id)"
       >
         {{ t('execution.stop') }}
       </VButton>
     </div>
+    <VButton
+      v-if="stopUnknown || historyStale || error"
+      variant="secondary"
+      :disabled="busy || checking"
+      @click="emit('check')"
+    >
+      {{ t('workItem.agents.checkStatus') }}
+    </VButton>
     <p
       v-if="stopNotice"
       class="stop-notice"

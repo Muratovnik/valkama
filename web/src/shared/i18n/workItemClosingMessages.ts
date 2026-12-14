@@ -64,6 +64,7 @@ export const workItemClosingMessages = {
         movedOut: 'Moved out',
         reason: '{how} · Reason: {reason}',
         unticked: 'Tick every condition to confirm.',
+        changed: 'The card changed. Review the updated card before confirming its close.',
         submit: 'Confirm',
         keep: 'Cancel',
         reopened: {
@@ -148,6 +149,7 @@ export const workItemClosingMessages = {
         movedOut: 'Вынесено',
         reason: '{how} · Причина: {reason}',
         unticked: 'Отметьте все условия, чтобы подтвердить.',
+        changed: 'Карточка изменилась. Проверьте её заново перед подтверждением закрытия.',
         submit: 'Подтвердить',
         keep: 'Отмена',
         reopened: {

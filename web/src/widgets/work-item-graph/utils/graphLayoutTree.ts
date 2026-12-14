@@ -334,6 +334,8 @@ export async function layoutFrames(
     folded: frame.folded,
     foldable: frame.foldable,
     progress: frame.progress,
+    visible: frame.visible,
+    matches: frame.matches,
     members: frame.members,
     header: headerOf(headers, frame.id),
     ...box(placed.get(frame.id), frame.id),

@@ -13,21 +13,29 @@ export const useSessionLabel = () => inject(LABEL, null)
 type Open = (target: TranscriptTarget) => void
 const AUTHOR: InjectionKey<{ open: Open; label: () => string }> = Symbol('open-session-author')
 type Turn = (session: string) => SessionTurn | undefined
+type Follow = (selection: TranscriptSelection, source?: string) => boolean
+const SOURCE: InjectionKey<string> = Symbol('transcript-source')
+export const provideTranscriptSource = (key: string) => provide(SOURCE, key)
 const OPEN: InjectionKey<{
   target: Readonly<Ref<TranscriptSelection | null>>
   turn?: Turn
-  open: (target: TranscriptSelection) => void
+  open: (target: TranscriptSelection, source?: string) => void
 }> = Symbol('open-transcript')
 const LOCAL: InjectionKey<() => boolean> = Symbol('transcript-local-scope')
 
-export function provideTranscriptOpening(author: Open, label: () => string, turn?: Turn) {
+export function provideTranscriptOpening(
+  author: Open,
+  label: () => string,
+  turn?: Turn,
+  follow?: Follow,
+) {
   provide(AUTHOR, { open: author, label })
   const target = shallowRef<TranscriptSelection | null>(null)
   provide(OPEN, {
     target,
     turn,
-    open(next) {
-      target.value = next
+    open(next, source) {
+      if (!follow?.(next, source)) target.value = next
     },
   })
   return target
@@ -40,6 +48,7 @@ export function provideTranscriptScope(local: () => boolean, label?: SessionLabe
 
 export function useTranscriptOpening() {
   const reader = inject(OPEN, null)
+  const source = inject(SOURCE, undefined)
   const local = inject(LOCAL, () => true)
   const label = useSessionLabel()
   function open(next: TranscriptTarget) {
@@ -48,6 +57,7 @@ export function useTranscriptOpening() {
       sessionLabel && sessionLabel !== sessionStart(next.session_id)
         ? { ...next, sessionLabel }
         : next,
+      source,
     )
   }
   return {
