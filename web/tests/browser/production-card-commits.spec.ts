@@ -319,7 +319,7 @@ test.describe('reading the patch beside its file list', () => {
         await expect(added.last()).toBeInViewport()
         const position = await patch.evaluate((node) => node.scrollHeight - node.clientHeight)
         expect(position).toBeGreaterThan(0)
-        await expect.poll(async () => (await metrics(patch)).scrolled).toBe(position)
+        await expect.poll(() => patch.evaluate((node) => node.scrollTop)).toBe(position)
         await expect(original).toBeInViewport()
         await page.screenshot({ path: info.outputPath(`patch-${locale}-${width}.png`) })
         await page.keyboard.press('Shift+Tab')
