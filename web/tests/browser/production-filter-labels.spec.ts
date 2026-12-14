@@ -9,11 +9,13 @@ import type { Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { centre } from './boardPage.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
 import {
   addressState,
   allOf,
   anyOf,
+  boxOf,
   chips,
   field,
   menu,
@@ -57,11 +59,15 @@ async function walkToChoice(page: Page) {
   throw new Error('the arrows never reach the choice')
 }
 
-/** The board with `ui` and `board` picked from the menu, which stays open. */
-async function bothPicked(page: Page, width = 1440) {
-  await openSpace(page, { width })
+async function openLabels(page: Page, width: number, height = 900) {
+  await openSpace(page, { width, height })
   await expect(page.locator('.work-item-tile').first()).toBeVisible()
   await openFacet(page, 'Label')
+}
+
+/** The board with `ui` and `board` picked from the menu, which stays open. */
+async function bothPicked(page: Page, width = 1440) {
+  await openLabels(page, width)
   await pick(page, 'ui')
   await pick(page, 'board')
   await expect(chips(page)).toHaveText(['Label: ui', 'Label: board'])
@@ -69,6 +75,7 @@ async function bothPicked(page: Page, width = 1440) {
 
 test('all by default: each label narrows, and the chips say so', async ({ page }) => {
   await bothPicked(page)
+  await expect(page.locator('[data-filter-chip]').last()).toBeVisible()
   await expect(allOf(page)).toHaveAttribute('aria-selected', 'true')
   await expect(anyOf(page)).toHaveAttribute('aria-selected', 'false')
   await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402'])
@@ -257,6 +264,51 @@ test('the menu with the choice passes the accessibility checks', async ({ page }
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze()
   expect(results.violations.map((violation) => violation.id)).toEqual([])
+})
+
+test.describe('picking more than one label on a phone', () => {
+  test.use({ hasTouch: true })
+
+  test('the second tap still takes the label that stood there before the first', async ({
+    page,
+  }) => {
+    await openLabels(page, 390)
+    const api = menu(page).getByRole('option', { name: 'api', exact: true })
+    const next = await centre(api)
+    await menu(page).getByRole('option', { name: 'ui', exact: true }).tap()
+    await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402', 'MAIN-403'])
+
+    // A locator would follow the label if the first chip pushed the menu down.
+    await page.touchscreen.tap(next.x, next.y)
+    expect(await menuLabels(page)).toEqual(['board', '+ui', '+api'])
+    expect(await centre(api)).toEqual(next)
+    await expect.poll(() => addressState(page)).toMatchObject({ labels: 'ui,api' })
+    await expect.poll(() => shownTiles(page)).toEqual([])
+    await page.keyboard.press('Escape')
+    const picked = page.locator('[data-filter-chip]')
+    await expect(picked).toHaveCount(2)
+    await expect(picked.last()).toBeVisible()
+  })
+
+  test('the chips return one step before the left arrow reaches them', async ({ page }) => {
+    await openLabels(page, 390, 400)
+    await menu(page).getByRole('option', { name: 'ui', exact: true }).tap()
+    const chip = page.locator('[data-filter-chip]')
+    await expect(chip).toHaveCount(1)
+    await expect(chip).toBeHidden()
+    await page.keyboard.press('ArrowLeft')
+    await expect(menu(page).getByRole('option', { name: 'Label', exact: true })).toBeVisible()
+    await expect(chip).toBeVisible()
+    // The line is back above the menu. The list must fit the room left under it.
+    await expect
+      .poll(async () => {
+        const box = await boxOf(menu(page))
+        return box.y + box.height
+      })
+      .toBeLessThanOrEqual(392)
+    await page.keyboard.press('ArrowLeft')
+    await expect(chip.getByRole('button', { name: /Remove from filter/ })).toBeFocused()
+  })
 })
 
 test('on a phone the choice and the chips hold inside the screen', async ({ page }) => {

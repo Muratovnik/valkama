@@ -39,6 +39,8 @@
  * `--size-facet-filter-menu-width` on this root, and never past the window's
  * end. While it shows it is the page's open popup (`data-popup-surface`): the
  * hints of what lies under it keep quiet, and its own rows' hints speak.
+ * The root carries `data-facet-values` only while the values step is visible,
+ * so a bar can keep the chips from moving the menu between picks.
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
@@ -155,12 +157,13 @@ const entries = computed(() => groups.value.entries)
 const entryOf = computed(() => new Map(entries.value.map((entry) => [entry.key, entry])))
 /** With nothing to offer or say, the menu is no empty frame over the page. */
 const shown = computed(() => open.value && groups.value.groups.length > 0)
+const valuesMark = computed(() => (shown.value && step.value !== null ? '' : undefined))
 /** Whether a row is a value of the host's, which its slot draws, rather than the menu's own. */
 const isValue = (key: string) => entryOf.value.get(key)?.do === 'pick'
 const menuRoom = useMenuRoom(
   () => root.value?.querySelector<HTMLElement>(`[id="${menuId}"]`),
   () => shown.value,
-  () => props.chips,
+  () => [props.chips, valuesMark.value],
 )
 /**
  * The menu marks itself the page's open popup only while it shows: drawn and hidden, the mark
@@ -417,6 +420,7 @@ defineExpose({ takeFocus: focusText })
   <div
     ref="root"
     class="facet-filter"
+    :data-facet-values="valuesMark"
     @focusout="focusout"
   >
     <div class="filter-box">
