@@ -43,7 +43,7 @@ import OpenAction from '@/features/session-open/OpenAction.vue'
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
-import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { useSessionLabel, useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
@@ -125,8 +125,9 @@ const spent = computed(() => inspector?.rows.value ?? null)
 const estimated = computed(() => Boolean(spent.value && isEstimated(spent.value)))
 const timeLabel = (elapsed?: string) => (elapsed ? t('workItem.usage.measuredTime') : undefined)
 
+const sessionLabel = useSessionLabel()
 const groups = computed(() =>
-  agentRowGroups(props.agents, spent.value?.agents ?? []).map((group) => ({
+  agentRowGroups(props.agents, spent.value?.agents ?? [], sessionLabel).map((group) => ({
     ...group,
     ambiguity: groupAmbiguity(group.agents),
     spends: group.rows.some((row) => row.spent),
@@ -297,7 +298,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
               :agent="agent.agent_id"
               :client="agent.executor?.family"
             />
-            <p class="agent-times">
+            <p class="agent-times inline-facts">
               <span class="agent-fact">
                 {{ t('workItem.agents.started') }}
                 <time
@@ -339,7 +340,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
                 >{{ t('workItem.agents.fromStart', { time: facts.elapsed }) }}</span
               >
             </p>
-            <p class="agent-source">
+            <p class="agent-source inline-facts">
               <span
                 v-if="name && type"
                 class="agent-fact"
@@ -366,6 +367,8 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
     </div>
   </div>
 </template>
+
+<style scoped src="@/widgets/work-item-inspector/components/inlineFacts.css"></style>
 
 <style scoped>
 .agents {
@@ -515,37 +518,13 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 
 .agent-times,
 .agent-source {
-  display: flex;
-  flex-wrap: wrap;
-  row-gap: var(--space-1);
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
-  overflow: clip;
 }
 
 .agent-source {
   color: var(--color-text-tertiary);
-}
-
-/* The dot stands in each fact's own padding, in the room its negative margin takes
-   from the line. A fact that starts a line has that room outside the box, where
-   `overflow: clip` on the line takes the dot away, so a wrapped line never starts
-   with one and an absent fact leaves none behind. */
-.agent-fact {
-  position: relative;
-  min-width: 0;
-  padding-inline-start: var(--space-4);
-  margin-inline: calc(-1 * var(--space-4)) var(--space-4);
-  overflow-wrap: anywhere;
-
-  &::before {
-    content: '·' / '';
-    position: absolute;
-    inset-inline-start: 0;
-    width: var(--space-4);
-    text-align: center;
-  }
 }
 
 .agent-id {

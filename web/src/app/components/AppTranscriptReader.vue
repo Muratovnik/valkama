@@ -8,7 +8,7 @@ import { useTranscriptPanes } from '@/app/composables/useTranscriptPanes.ts'
 
 import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
 
-import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
@@ -18,7 +18,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
+const props = defineProps<{ active: boolean; target: TranscriptSelection }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const {

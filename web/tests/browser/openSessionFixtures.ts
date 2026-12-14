@@ -20,7 +20,7 @@ export const markNames = (button: Locator) =>
 const session = (end: number) => `6f1c2a8e-0000-4000-8000-${String(end).padStart(12, '0')}`
 
 export const IN_VSCODE = session(1)
-const IN_DESKTOP = session(2)
+export const IN_DESKTOP = session(2)
 const IN_TERMINAL = session(3)
 const LOST = session(4)
 const NO_WINDOW = session(5)
@@ -226,13 +226,13 @@ export const finishedCard = (read: Record<string, unknown>) => ({
   claim_state: null,
   claim: null,
   closed_at: '2026-08-13T09:00:00Z',
-  last_claim_ref: `claude (session ${IN_VSCODE})`,
+  last_claim_ref: `claude (session ${IN_DESKTOP})`,
   last_claim_executor: executors.desktop,
 })
 
-const agent = (index: number, executor: object) => ({
+const agent = (index: number, executor: { session: string }) => ({
   agent_id: `agent${String(index).padStart(11, '0')}`,
-  session_id: IN_VSCODE,
+  session_id: executor.session,
   agent_type: 'general-purpose',
   label: `Agent number ${index}`,
   started_at: '2026-08-13T08:00:00Z',
@@ -253,7 +253,7 @@ export const threeAgents = () => [
 /** One agent row for each state its parent session can be in, the order `executors` names them. */
 export const agentsInEveryState = () =>
   Object.values(executors)
-    .filter((executor) => executor.session !== null)
+    .filter((executor): executor is ReturnType<typeof executorOf> => executor.session !== null)
     .map((executor, index) => agent(index + 1, executor))
 
 /** A holder as a client proves it, short enough to read whole beside its place. */
