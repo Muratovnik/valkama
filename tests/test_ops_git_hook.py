@@ -707,30 +707,35 @@ class LauncherUninstallTests(GitHookCase):
 
         self.assert_refused_keeps_hooks(directory, "drifted", expected)
 
-    def test_a_launcher_changed_while_its_hooks_go_out_is_not_refused_after_them(self) -> None:
-        """The launcher is checked once, before the hooks go: a change to it after that
-        check, while the hooks are taken out, cannot turn the command into a refusal that
-        has already removed them. Here a person edits the shim at that moment."""
-
+    def test_a_manual_edit_during_hook_removal_survives_and_the_cli_reports_both_outcomes(
+        self,
+    ) -> None:
         directory = self.own_launcher()
         git_hook.install(str(directory))
         real = git_hook.uninstall
+        shim = directory / launcher.SHIM_NAME
+        edited = shim.read_bytes() + b"# changed by hand\n"
 
         def removed_while_the_shim_changes(*arguments, **keywords):
             answer = real(*arguments, **keywords)
-            with (directory / launcher.SHIM_NAME).open("ab") as shim:
-                shim.write(b"# changed by hand\n")
+            shim.write_bytes(edited)
             return answer
 
-        with mock.patch.object(git_hook, "uninstall", side_effect=removed_while_the_shim_changes):
-            code, answer = self.launcher_uninstall(directory=directory)
+        with (
+            mock.patch.object(git_hook, "uninstall", side_effect=removed_while_the_shim_changes),
+            mock.patch.object(launcher, "ListenerEffects", return_value=NO_PORT),
+        ):
+            code, out, errors = self.cli("launcher", "uninstall", "--directory", str(directory))
 
-        self.assertEqual(0, code, "the hooks are gone, so the launcher goes with them")
-        self.assertEqual("missing", answer["state"])
-        self.assertTrue(answer["git_hook"]["changed"])
+        self.assertEqual((2, ""), (code, out))
+        self.assertIn("launcher changed before removal", errors)
+        self.assertIn("Git hooks already removed", errors)
         for name in hook.NAMES.values():
+            self.assertIn(name, errors)
             self.assertEqual([], self.values(f"hook.{name}.command"))
-        self.assertEqual("missing", launcher.status(directory)["state"])
+        self.assertEqual(FOREIGN, self.global_file.read_bytes())
+        self.assertEqual(edited, shim.read_bytes())
+        self.assertEqual("drifted", launcher.status(directory)["state"])
 
     def test_a_listener_that_refuses_to_stop_keeps_the_hooks_and_the_autostart_value(
         self,

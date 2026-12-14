@@ -474,10 +474,9 @@ def _uninstalled_git_hook() -> dict[str, object]:
 
 
 def _launcher_main(parser: argparse.ArgumentParser, options: argparse.Namespace) -> None:
-    # The hooks run the launcher's shim, so they are taken out before it, but only once
-    # the launcher's own refusal has passed, inside `launcher.uninstall`: a refused
-    # uninstall changes nothing. A failure of the hook removal is said in the answer and
-    # does not keep the launcher from going.
+    # Initial ownership and listener checks precede hook removal. If the shim changes
+    # during removal, preserve the edit and report what happened to the hooks too.
+    # Never point Git back at a file whose contents are no longer ours.
     uninstalled_hook: dict[str, object] = {}
 
     def take_out_the_hook() -> None:
@@ -513,7 +512,13 @@ def _launcher_main(parser: argparse.ArgumentParser, options: argparse.Namespace)
         else:
             result = launcher.report(options.directory)
     except launcher.LauncherError as error:
-        parser.error(str(error))
+        detail = str(error)
+        hooks = uninstalled_hook.get("git_hook")
+        if isinstance(hooks, dict) and hooks.get("removed"):
+            detail += ". Git hooks already removed: " + ", ".join(hooks["removed"])
+        if "git_hook_error" in uninstalled_hook:
+            detail += f". Git hook removal failed: {uninstalled_hook['git_hook_error']}"
+        parser.error(detail)
     if options.launcher_action == "install":
         # The skill follows the pin: every copy Valkama manages moves to the
         # release just pinned. A failure here leaves the launcher installed and

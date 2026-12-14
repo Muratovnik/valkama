@@ -1452,8 +1452,8 @@ def uninstall(
 ) -> dict[str, object]:
     """Remove the launcher, refusing an unmanaged or drifted one unless `force`.
 
-    Every step that can refuse comes first: the launcher's own check, made once, and
-    the stop of a listener it holds on demand. `before_removal` runs after them and
+    Check ownership first and stop any listener the launcher holds on demand.
+    `before_removal` runs after these checks and
     before anything is removed: what the caller takes out first, such as the Git hook
     that runs the shim. If another writer changes the launcher during the callback,
     preserve the new files and report the conflict. The callback may already have run.
