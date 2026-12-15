@@ -383,6 +383,23 @@ test('the panel’s heading starts where its spaces’ names do, and every fold 
   )
   expect(folds.length).toBeGreaterThan(1)
   for (const fold of folds) expect(fold, fold.label).toMatchObject({ width: 44, height: 44 })
+  for (const name of ['MAIN · MAIN space', 'NEXT · NEXT space']) {
+    const link = panel.getByRole('link', { name, exact: true })
+    // The test opens the whole tree, so the second space can start below the fold.
+    await link.scrollIntoViewIfNeeded()
+    const hitArea = await link.evaluate((node) => {
+      const { bottom, height, left, top, width } = node.getBoundingClientRect()
+      const x = left + width / 2
+      return {
+        width,
+        height,
+        hitsTop: node.contains(document.elementFromPoint(x, top + 1)),
+        hitsBottom: node.contains(document.elementFromPoint(x, bottom - 1)),
+      }
+    })
+    expect(hitArea.width, name).toBeGreaterThanOrEqual(44)
+    expect(hitArea, name).toMatchObject({ height: 44, hitsTop: true, hitsBottom: true })
+  }
   // Each fold of the rest of the work is a row, a finger's height across the panel.
   const rest = await panel
     .locator('.nav-fold-toggle')
