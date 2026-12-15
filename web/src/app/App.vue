@@ -234,6 +234,7 @@ const {
   write: writeRoute,
   translate: moduleName,
 })
+const pairedWorkspace = computed(() => workspaceReady.value && side.value !== null)
 const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boardKey ?? key
 const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
 const inlineTarget = (key: string) => moduleViews.get(key)?.scopeTarget
@@ -538,6 +539,7 @@ usePlatformEntryRestore({
     <AppNav
       :modules="modules"
       :active="currentModule"
+      :paired="pairedWorkspace"
       :connection="displayedConnection"
       :refreshing="refreshing"
       :pending-request-count="pendingRequestCount"

@@ -25,14 +25,19 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useElementSize, useEventListener } from '@vueuse/core'
+import { useElementSize, useEventListener, useWindowSize } from '@vueuse/core'
 
 import AppWorkspacePanel from '@/app/components/AppWorkspacePanel.vue'
 import WorkspaceTabLabel from '@/app/components/WorkspaceTabLabel.vue'
 import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
 import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
 
-import { INSPECTOR_KEYBOARD_STEP, INSPECTOR_MIN_WIDTH } from '@/shared/lib/shellLayout.ts'
+import {
+  INSPECTOR_KEYBOARD_STEP,
+  INSPECTOR_MIN_WIDTH,
+  WORKSPACE_GRIP,
+  WORKSPACE_PAIR_WIDTH,
+} from '@/shared/lib/shellLayout.ts'
 import ChoiceStrip from '@/shared/ui/ChoiceStrip.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
@@ -111,9 +116,13 @@ const columnsForTabs = computed(() =>
 const workspace = useTemplateRef('workspace')
 const header = useTemplateRef('header')
 const { width } = useElementSize(workspace)
-const GRIP = 12
-const available = computed(() => Math.floor(width.value) - GRIP)
-const compact = computed(() => available.value < 2 * INSPECTOR_MIN_WIDTH)
+// A single pane can borrow the rail's space when it splits. The element's
+// new size arrives after the rail moves, so keep both minimums until then.
+const { width: windowWidth } = useWindowSize()
+const compact = computed(() => windowWidth.value < WORKSPACE_PAIR_WIDTH)
+const available = computed(
+  () => Math.max(WORKSPACE_PAIR_WIDTH, Math.floor(width.value)) - WORKSPACE_GRIP,
+)
 const neighbor = computed(() => (compact.value ? null : props.side))
 const right = computed(() =>
   neighbor.value && props.activeOnRight ? props.active : neighbor.value,
@@ -269,7 +278,7 @@ const widthLabel = computed(() =>
   t('workspace.width', { percent: Math.round((left.value * 100) / available.value) }),
 )
 const columns = computed(() =>
-  right.value ? `${left.value}px ${GRIP}px minmax(0, 1fr)` : 'minmax(0, 1fr)',
+  right.value ? `${left.value}px ${WORKSPACE_GRIP}px minmax(0, 1fr)` : 'minmax(0, 1fr)',
 )
 
 function resize(event: KeyboardEvent) {

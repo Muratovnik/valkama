@@ -11,6 +11,7 @@ const width = ref(0)
 vi.mock('@vueuse/core', async (original) => ({
   ...(await original<typeof import('@vueuse/core')>()),
   useElementSize: () => ({ width }),
+  useWindowSize: () => ({ width }),
 }))
 
 const tabs = [

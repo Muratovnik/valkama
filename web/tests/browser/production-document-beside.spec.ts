@@ -226,6 +226,13 @@ test('narrowing keeps the card selected and retains both draft and reading place
   const before = await leading(body)
 
   await page.setViewportSize({ width: 950, height: 900 })
+  await expect(page.locator('[data-navigation="top"]')).toBeVisible()
+  await expect(edge).toBeVisible()
+  await expect(pane).toBeVisible()
+  await expect(comment).toHaveValue('Half a thought')
+  await samePlace(body, before)
+
+  await page.setViewportSize({ width: 731, height: 900 })
   await expect(edge).toHaveCount(0)
   await expect(card).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('[data-workspace-link]')).toBeAttached()
@@ -243,7 +250,7 @@ test('narrowing keeps the card selected and retains both draft and reading place
   await page.keyboard.press('F6')
   await expect(body).toBeFocused()
   await samePlace(body, before)
-  await shot(page, 'document-tab-950')
+  await shot(page, 'document-tab-731')
 
   await card.click()
   await page.setViewportSize(WINDOW)
@@ -271,7 +278,7 @@ test('after moving to a single pane Escape still finds the opening link', async 
   await expect(link).toBeFocused()
 })
 
-test.describe('at the split threshold with a 260px rail', () => {
+test.describe('when navigation and a document compete for space', () => {
   test('two 360px panes and their divider fit at 992px', async ({ page }) => {
     await page.setViewportSize({ width: 992, height: 900 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
@@ -279,13 +286,31 @@ test.describe('at the split threshold with a 260px rail', () => {
     const { pane, edge, target } = paneOf(page)
     await expect(target).toBeFocused()
     await expect(edge).toBeVisible()
+    await expect(page.locator('[data-navigation="side"]')).toBeVisible()
     await expectWidth(page, drawer, 360)
     await expectWidth(page, pane, 360)
     await shot(page, 'beside-card-threshold')
   })
 
-  test('the document takes the selected tab at 991px', async ({ page }) => {
+  test('the navigation moves out of the way at 991px and comes back on Escape', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 991, height: 900 })
+    const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
+    const link = linkIn(drawer, LINK)
+    await link.click()
+    await expect(paneOf(page).target).toBeFocused()
+    await expect(page.locator('[data-navigation="top"]')).toBeVisible()
+    await expect(paneOf(page).edge).toBeVisible()
+    await expect(readingTabs(page).card).toHaveAttribute('aria-selected', 'true')
+    await expect(drawer).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(link).toBeFocused()
+    await expect(page.locator('[data-navigation="side"]')).toBeVisible()
+  })
+
+  test('the document takes the selected tab at 731px', async ({ page }) => {
+    await page.setViewportSize({ width: 731, height: 900 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
     await linkIn(drawer, LINK).click()
     await expect(paneOf(page).target).toBeFocused()

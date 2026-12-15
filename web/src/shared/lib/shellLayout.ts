@@ -7,11 +7,14 @@ export const INSPECTOR_MIN_WIDTH = 360
 export const INSPECTOR_MAX_WIDTH = 720
 export const INSPECTOR_KEYBOARD_STEP = 16
 
+export const WORKSPACE_GRIP = 12
+export const WORKSPACE_PAIR_WIDTH = 2 * INSPECTOR_MIN_WIDTH + WORKSPACE_GRIP
+
 /**
  * The rail, dragged or stepped by its right edge: the width it starts at, the narrowest and
  * the widest a reader can make it, and the room it always leaves the workspace beside it, so
- * that at 761px the default still fits. At 760px and narrower a top bar leaves
- * the whole width to the workspace.
+ * that at 761px the default still fits beside a single pane. A pair needs both
+ * minimum widths and its grip before the rail can take its place beside them.
  */
 export const NAV_WIDTH_STORAGE_KEY = 'valkama-navigation-width'
 export const NAV_ICON_WIDTH = 64
