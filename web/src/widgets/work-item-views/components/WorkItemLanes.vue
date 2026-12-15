@@ -376,10 +376,10 @@ function laneGroup(lane: BoardLane): string {
   scroll-padding-inline: var(--space-1);
   scroll-snap-type: x proximity;
   container: board-lanes / inline-size;
-}
 
-.work-item-lanes.with-activity {
-  --lanes-head-block: calc(var(--size-control-height-compact) + var(--font-size-dense));
+  &.with-activity {
+    --lanes-head-block: calc(var(--size-control-height-compact) + var(--font-size-dense));
+  }
 }
 
 /* Every row of the board lays itself on the same tracks, so a state stands at
