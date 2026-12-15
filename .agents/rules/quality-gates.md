@@ -527,3 +527,41 @@ machine where `requirements-dev.txt` was never installed.
 Discovery starts at the repository root because that is the import root: it is
 not itself a package, so unittest puts it on `sys.path`, which is what makes
 `server` and `tests` importable. Every test lives under `tests/`.
+
+## Between commits in a parallel worktree
+
+A worker in a parallel worktree runs only the targeted checks `AGENTS.md` names
+for `handoff`. Each line below is a case where a targeted run passed and the next
+worker, or a step the record chain sent to `integration`, found the failure.
+
+- `python tests/affected.py BASE..HEAD` selects and runs the targeted tests;
+  `--staged --list --why` before a commit shows the selection and why each
+  module is in it. Do not trim the selection by hand: hand-picked runs left a
+  module that imports the change red for the next worker. For `web/` it prints
+  the `npx vitest related` command; it selects no browser spec.
+- A change that refuses a call it used to let through — a new guard, a new
+  refusal, a narrower claim — breaks the tests whose setup makes that call,
+  whatever they test. Find them with `git grep -l <tool or route> -- tests` and
+  run them with the selection.
+- A field the server adds to a record the web reads goes into the web's strict
+  schema under `web/src/shared/api/` and into the web's test records in the same
+  commit; otherwise `npm test` fails with `unknown field` for whoever runs it next.
+- Format only the files the commit changed (`ruff format <path> …`,
+  `npx prettier --write <path> …`), never a directory or a glob: other branches
+  of the same tree are being edited in other worktrees.
+- Size ratchets fail only when their check runs, so check the room before
+  editing: the body of `server/skill/valkama/SKILL.md` under 500 lines as
+  `tests.test_skill_content` counts them, and a web file within the limits of
+  `web/eslint-line-limits.js` — the `max-lines` ceiling, a file's entry in
+  `LINE_DEBT`, and `vue/max-lines-per-block` for a component's script and
+  template. Count web lines after `npx prettier --write`, which can add them.
+  Make room by moving a coherent piece out, not by squeezing lines.
+- Type-check the web with `npm run typecheck -- --force` before `npm test`:
+  Vitest does not type-check, and the incremental `npm run typecheck` passed
+  while an untouched test file lacked a newly required field.
+- Run `mypy` before handing off: targeted tests do not type-check, so a type error
+  otherwise surfaces in the next worker's run.
+- A probe or script outside the suite that runs a hook command or opens a store
+  sets `VALKAMA_DB` to a scratch store and `VALKAMA_PROTECTED_STORE` to the real
+  one, as `tests/__init__.py` does for the suite: where a store would fall back
+  to that path, `store.db_path` refuses it and the hooks skip it.

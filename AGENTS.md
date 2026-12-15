@@ -336,7 +336,10 @@ explicitly authorizes that hook mutation and its rollback:
   declares with the reason for each, to `integration` unless the range edits
   one; the run names each it left out, and `--with-slow` runs them too. A
   record without them stands for none of them, so at `integration` the chain
-  names the whole-suite step they touch and that step runs them.
+  names the whole-suite step they touch and that step runs them. How a worker
+  picks the targeted tests, and what a targeted run misses, is in
+  `.agents/rules/quality-gates.md` under "Between commits in a parallel
+  worktree": read it before the first commit in a worktree.
 - At `integration`, the integrator accepts a worker's branch only on the
   records its report cites, checked in that worktree with that worktree's `python tests/run_record.py
   check DIR [DIR ...] --tree <the worktree> --require typos`, which refuses a record
