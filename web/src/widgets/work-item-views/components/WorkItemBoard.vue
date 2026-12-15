@@ -208,17 +208,37 @@ watch(
 const reduced = usePreferredReducedMotion()
 let motion: Animation | undefined
 let revealFrame = 0
+let sourceFrame = 0
 
 function stopColumnMotion() {
   motion?.cancel()
   motion = undefined
   movingColumn.value = undefined
   cancelAnimationFrame(revealFrame)
+  cancelAnimationFrame(sourceFrame)
 }
 
 watch([dragging, reduced], stopColumnMotion, { flush: 'sync' })
 watch([grouped, () => props.spaceId], stopColumnMotion, { flush: 'sync' })
 onBeforeUnmount(stopColumnMotion)
+
+// Opening a card can turn a board showing several columns into one showing
+// just one. Let the flat or grouped track apply its measured column width
+// before showing the source. Never follow it on later resizes or live reads.
+watch(
+  () => props.selectedId,
+  (id) => {
+    cancelAnimationFrame(sourceFrame)
+    if (!id || !props.visible) return
+    sourceFrame = requestAnimationFrame(() => {
+      sourceFrame = requestAnimationFrame(() => {
+        const tile = root.value?.querySelector('[data-board-tile]:has([aria-current="true"])')
+        if (tile) showAcross(tile)
+      })
+    })
+  },
+  { flush: 'post' },
+)
 
 const columnTrack = (id: string) => root.value?.querySelector(`[data-column-track="${id}"]`)
 

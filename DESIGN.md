@@ -1016,6 +1016,8 @@ without moving the reader. Refresh the destination board when it returns.
 
 Opening a Kanban card pairs it with its source board. Give that card the
 selected surface tone and keep the text identifying it as open beside the board.
+When the board narrows to make room, keep the chosen tile in sight. Once
+open, leave horizontal scrolling to the reader, even after a refresh or resize.
 Use the surface and type for the current tab too. Keep outlines for keyboard
 focus and the forced palette. When that board already
 has one of its cards beside it, show the new card there and keep both tabs.
@@ -1049,8 +1051,8 @@ rail's edge from where it stands (Hints). At 760px and narrower the top bar
 leaves the workspace its full width. Its two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
-On the narrow Work bar the column picker and the command menu keep their
-icons, names and hints so Reset fits beside the count. If the context and
+On the narrow Work bar the current view keeps its name. The task actions
+button keeps its icon and hint so Reset fits beside the count. If the context and
 the tools would crowd out the view in a short window, the main column
 scrolls and the view keeps room for its heading and a card.
 

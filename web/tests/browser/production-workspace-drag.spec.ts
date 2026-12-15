@@ -55,6 +55,40 @@ async function openBeside(page: Page) {
   return { card, left, right, filter, tile, original }
 }
 
+for (const { group, width, enter } of [
+  { group: 'none', width: 760, enter: (button: Locator) => button.click() },
+  { group: 'goal', width: 1024, enter: (button: Locator) => button.press('Enter') },
+]) {
+  test(`opening a card keeps its tile in sight once as the board narrows at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 895 })
+    await installBackend(page)
+    await page.goto(boardRoute({ group }))
+    const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
+    const button = tile.locator('.tile-open')
+    await expect(tile).toBeInViewport({ ratio: 0.99 })
+    await enter(button)
+    const card = visibleCard(page)
+    await expect(card).toBeVisible()
+    await expect(button).toHaveAttribute('aria-current', 'true')
+    await expect(tile.getByText('Open in next pane')).toBeInViewport({ ratio: 1 })
+    await expect(tile).toBeInViewport({ ratio: 0.99 })
+    // A deliberate scroll to an empty drop target after the split is the reader's.
+    const board = page.locator('[data-board-columns]')
+    await board.hover()
+    await page.mouse.wheel(-width, 0)
+    await expect(tile).not.toBeInViewport()
+    const before = await bounds(board)
+    // Stay on the same side of the navigation rail's breakpoint.
+    await page.setViewportSize({ width: width - 16, height: 895 })
+    await expect(board).toBeVisible()
+    await expect.poll(() => bounds(board).then((box) => box.width)).toBeLessThan(before.width)
+    await expect(tile).not.toBeInViewport()
+    await expect(button).toHaveAttribute('aria-current', 'true')
+  })
+}
+
 test('the card keeps the board in reach and places Claim next to the unassigned holder', async ({
   page,
 }, info) => {
