@@ -290,6 +290,8 @@ test('the whole graph fits across rows of finished frames at 1440px', async ({ p
   expect(Math.max(...rows)).toBeLessThan(56)
   const field = await fieldBox(page)
   const drawn = await nodeBoxes(page)
+  // 111 folded finished frames and the open goal's frame at least.
+  expect(drawn.length).toBeGreaterThanOrEqual(112)
   expect(
     drawn.every(
       ({ left, top, right, bottom }) =>
