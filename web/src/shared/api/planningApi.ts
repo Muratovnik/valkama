@@ -373,13 +373,10 @@ export async function transitionWorkItem(input: {
   return validateMovedItem(await write('/api/planning/work-item/transition', { ...input }))
 }
 
-export async function claimWorkItem(input: {
-  id: string
-  author?: string
-  expected_revision?: number
-  force?: boolean
-  release?: boolean
-}): Promise<WorkItem> {
+/** What a write to one item names: the item, who writes, and the revision it was read at. */
+type ItemWrite = { id: string; author?: string; expected_revision?: number; force?: boolean }
+
+export async function claimWorkItem(input: ItemWrite & { release?: boolean }): Promise<WorkItem> {
   return validateWorkItemRecord(await write('/api/planning/work-item/claim', { ...input }))
 }
 
