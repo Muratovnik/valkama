@@ -279,6 +279,7 @@ describe('accepting what is recommended in all the blocks', () => {
       second.request.request_id,
     )
     expect(uncertain.get('.request-state').text()).toContain('You answered')
+    expect(uncertain.find('.request-unsent').exists()).toBe(false)
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
   })
 

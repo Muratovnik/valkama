@@ -144,6 +144,19 @@ describe('changing an answer', () => {
     expect(offered(card(declined))).toBe(false)
   })
 
+  it('keeps only words absent from the confirmed answer when reopening a draft', async () => {
+    const saved = entry()
+    const wrapper = card(saved, {
+      draft: { ...draftFromAnswer(saved.request), changing: null },
+    })
+    await flushPromises()
+    expect(wrapper.find('.request-unsent').exists()).toBe(false)
+    await press(wrapper, 'Change answer')
+    const note = textareaNamed(wrapper, 'Comment on the block of questions')
+    expect((note.element as HTMLTextAreaElement).value).toBe('Whole')
+    expect(buttonNamed(wrapper, 'Save change').attributes('disabled')).toBeDefined()
+  })
+
   it('opens the same form on the answer in force, with Save off until it differs', async () => {
     const wrapper = card(entry())
     await press(wrapper, 'Change answer')

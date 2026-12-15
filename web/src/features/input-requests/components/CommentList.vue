@@ -30,6 +30,7 @@ import RequestNote from '@/features/input-requests/components/RequestNote.vue'
 import RequestOption from '@/features/input-requests/components/RequestOption.vue'
 import { useAnswerChange } from '@/features/input-requests/composables/useAnswerChange.ts'
 import { useFolds } from '@/features/input-requests/composables/useFolds.ts'
+import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useRequestFocus } from '@/features/input-requests/composables/useRequestFocus.ts'
 import { useRequestNote } from '@/features/input-requests/composables/useRequestNote.ts'
 import { useRequestWrites } from '@/features/input-requests/composables/useRequestWrites.ts'
@@ -54,6 +55,7 @@ const props = withDefaults(
   defineProps<{
     draft: RequestDraft
     entry: InputRequestEntry
+    answerRead?: AnswerRead
     /** The list's task is closed, so nothing ticked here would reach anyone. */
     itemClosed?: boolean
     suggest?: InstanceType<typeof MarkdownEditor>['$props']['suggest']
@@ -88,6 +90,7 @@ const {
   sendDisabled,
   unchanged,
 } = useRequestWrites({
+  answerBlocked: () => Boolean(props.answerRead),
   draft: () => props.draft,
   entry: () => props.entry,
   itemClosed: () => props.itemClosed,
@@ -321,7 +324,7 @@ defineExpose({ uploading })
     </template>
     <CommentListRecord
       v-else
-      :busy="busy"
+      :busy="busy || Boolean(answerRead)"
       :frozen="frozen"
       :label-id="labelId"
       :offered="offered"

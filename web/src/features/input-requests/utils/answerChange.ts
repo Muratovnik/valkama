@@ -14,13 +14,18 @@ export const ANSWER_VERSION_LIMIT = 50
  * a text field's answer as well as the comments.
  */
 export function unsentWords(request: Request, draft: RequestDraft): string {
+  const saved = request.status === 'answered'
+  const comments = saved ? commentsOf(request) : {}
   const answers = request.fields
     .filter((field) => field.type === 'text')
+    .filter((field) => !saved || !sameValue(request.answers?.[field.id], draft.answers[field.id]))
     .map((field) => draft.answers[field.id])
   return [
     ...answers.filter((value): value is string => typeof value === 'string'),
-    draft.note,
-    ...Object.values(draft.comments),
+    saved && request.note?.trim() === draft.note.trim() ? '' : draft.note,
+    ...Object.entries(draft.comments).flatMap(([id, text]) =>
+      comments[id]?.trim() === text.trim() ? [] : [text],
+    ),
   ]
     .map((text) => text.trim())
     .filter(Boolean)
@@ -58,7 +63,7 @@ export function draftFromAnswer(request: Request, unsent = ''): RequestDraft {
 }
 
 /** Ticks are a set, as the server compares them, and no ticks or no text are no value. */
-function sameValue(left: Value, right: Value) {
+export function sameValue(left: Value, right: Value) {
   const read = (value: Value) =>
     Array.isArray(value) ? [...value].sort() : [value ?? ''].filter((part) => part !== '')
   return JSON.stringify(read(left)) === JSON.stringify(read(right))

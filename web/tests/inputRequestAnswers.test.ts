@@ -268,6 +268,20 @@ test('opening a change keeps words a closing left behind', () => {
   expect(differsFromAnswer(request, seeded)).toBe(true)
 })
 
+test('a later read keeps only new words in their original draft fields', () => {
+  const saved = answeredRequest()
+  const local = { ...draftFromAnswer(saved), changing: null }
+  expect(unsentWords(saved, local)).toBe('')
+  expect(holdsDraft(saved, local)).toBe(false)
+  expect(
+    unsentWords(saved, {
+      ...local,
+      answers: { ...local.answers, note: 'Changed since sending' },
+      comments: { ...local.comments, branch: 'Keep my other option' },
+    }),
+  ).toBe('Changed since sending\n\nKeep my other option')
+})
+
 test('what a leaving asks about follows how the question stands', () => {
   const waiting = requestEntry().request
   const closed = answeredRequest()

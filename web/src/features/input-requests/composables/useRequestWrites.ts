@@ -3,13 +3,18 @@ import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import {
   ANSWER_VERSION_LIMIT,
   differsFromAnswer,
+  unsentWords,
 } from '@/features/input-requests/utils/answerChange.ts'
 import {
   currentEnough,
   isCommentList,
   requestIdentity,
 } from '@/features/input-requests/utils/requestIdentity.ts'
-import { checkAnswers, EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
+import {
+  checkAnswers,
+  EMPTY_DRAFT,
+  hasDraft,
+} from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import {
@@ -156,6 +161,19 @@ export function useRequestWrites(host: {
     }
     if (entry.request.status !== 'pending' && !changing.value) forget()
     local.value = entry
+  })
+  // A poll or Check status may be the first receipt for a lost response. Preserve
+  // later edits and even words in fields the submitted choices had hidden.
+  watch(request, (next) => {
+    const draft = host.draft()
+    if (
+      next.status === 'answered' &&
+      draft.changing === null &&
+      hasDraft(draft) &&
+      !differsFromAnswer(next, draft) &&
+      !unsentWords(next, draft)
+    )
+      host.write(EMPTY_DRAFT)
   })
   const pastDue = computed(() => {
     const expires = request.value.expires_at

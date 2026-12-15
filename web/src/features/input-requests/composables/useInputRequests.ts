@@ -67,6 +67,7 @@ export function useInputRequests(
   const loading = ref(false)
   const failed = ref(false)
   const resolved = ref<Record<string, InputRequestEntry>>({})
+  const announced = ref(false)
   const answerReads = ref<Record<string, AnswerRead>>({})
   const settled = ref<Record<string, true>>({})
   /** Written here, with no read finished since: not to be put aside by the read the write began. */
@@ -131,8 +132,19 @@ export function useInputRequests(
     }
   }
 
+  // The signal names no question. It can affect a listed question as well as a
+  // retained answer. A failed read or a hidden tab must not release either.
+  const checks = computed(() => {
+    if (!announced.value) return answerReads.value
+    const shown = { ...answerReads.value }
+    for (const entry of entries.value) {
+      if (entry.request.status === 'pending' || entry.request.status === 'answered')
+        shown[requestIdentity(entry)] = loading.value ? 'checking' : 'failed'
+    }
+    return shown
+  })
+
   function checkRetained(confirmed?: string) {
-    // Cover the interval between another window announcing a change and the list arriving.
     for (const entry of Object.values(resolved.value)) {
       const key = requestIdentity(entry)
       if (key !== confirmed && needsDetail(entry)) answerReads.value[key] = 'checking'
@@ -204,6 +216,7 @@ export function useInputRequests(
       !response.triage_due.length &&
       response.coverage.length > 0 &&
       response.coverage.every((line) => line.status === 'unavailable')
+    if (!failed.value) announced.value = false
     settle()
     return retained
   }
@@ -287,6 +300,7 @@ export function useInputRequests(
   function readAgain(confirmed?: string) {
     generation++
     controller?.abort()
+    if (confirmed === undefined) announced.value = true
     answerReads.value = {}
     loading.value = false
     void load(confirmed)
@@ -330,6 +344,7 @@ export function useInputRequests(
       loading.value = false
       result.value = null
       resolved.value = {}
+      announced.value = false
       answerReads.value = {}
       settled.value = {}
       fresh.clear()
@@ -358,7 +373,7 @@ export function useInputRequests(
   })
   return {
     result,
-    answerReads,
+    answerReads: checks,
     loading,
     failed,
     partial,

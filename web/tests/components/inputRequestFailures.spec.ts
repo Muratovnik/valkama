@@ -162,6 +162,27 @@ describe('a question that could not be read or sent', () => {
     expect(changeInputRequestAnswer).not.toHaveBeenCalled()
   })
 
+  it('holds a listed question from the other window’s signal through a failed list read', async () => {
+    const wrapper = hub()
+    await flushPromises()
+    await answer(wrapper, 'No')
+    const read = deferred<ReturnType<typeof requestList>>()
+    vi.mocked(fetchInputRequests).mockReturnValueOnce(read.promise)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'valkama:question-write' }))
+    await flushPromises()
+    const blocked = button(wrapper, 'Send').attributes('disabled') !== undefined
+    read.reject(new Error('offline'))
+    await flushPromises()
+    expect(blocked).toBe(true)
+    expect(button(wrapper, 'Send').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, "Don't answer").attributes('disabled')).toBeDefined()
+    await button(wrapper, 'Refresh').trigger('click')
+    await flushPromises()
+    expect(checkedLabels(wrapper)).toEqual(['No'])
+    expect(button(wrapper, 'Send').attributes('disabled')).toBeUndefined()
+    expect(answerInputRequest).not.toHaveBeenCalled()
+  })
+
   it('recovers a held draft after a transient failure while reading the answer from another window', async () => {
     const wrapper = hub()
     await flushPromises()

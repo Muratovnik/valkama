@@ -11,8 +11,8 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { frames } from './frames.ts'
-import { inSightClear } from './heldWrite.ts'
-import { asked, routeField } from './questionBackend.ts'
+import { holdBack, inSightClear } from './heldWrite.ts'
+import { asked, QUESTION_ID, routeField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
 
@@ -85,3 +85,33 @@ for (const locale of ['en', 'ru'] as const)
         expect(await change.evaluate((node) => node.matches(':focus-visible'))).toBe(keyed)
         expect(await inSightClear(change)).toBe(true)
       })
+
+test('a card holds a change while reading the answer announced by another window', async ({
+  page,
+}) => {
+  const { requests, card: question } = await openQuestion(page, [asked(single)])
+  await question.getByRole('button', { name: 'Change answer' }).click()
+  await question.getByRole('radio', { name: 'Drop them' }).check()
+  const save = question.getByRole('button', { name: 'Save change' })
+  await expect(save).toBeEnabled()
+  const delayed = holdBack()
+  await page.route('**/api/modules/planning/requests**', async (route) => {
+    if (new URL(route.request().url()).searchParams.has('reference')) await delayed.held
+    await route.fallback()
+  })
+  requests.changeAnswer(QUESTION_ID, { route: 'keep' }, 'From the other window')
+  await page.evaluate(() =>
+    window.dispatchEvent(new StorageEvent('storage', { key: 'valkama:question-write' })),
+  )
+  try {
+    await expect(save).toBeDisabled()
+  } finally {
+    delayed.release()
+  }
+  await expect(question.locator('[data-current-answer]')).toContainText('From the other window')
+  await expect(question.getByRole('radio', { name: 'Drop them' })).toBeChecked()
+  await expect(save).toBeDisabled()
+  await question.getByRole('button', { name: 'Check status' }).click()
+  await expect(save).toBeEnabled()
+  expect(requests.writes).toHaveLength(0)
+})

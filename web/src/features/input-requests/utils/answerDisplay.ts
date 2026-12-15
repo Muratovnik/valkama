@@ -1,3 +1,4 @@
+import { sameValue } from '@/features/input-requests/utils/answerChange.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
 import { isShown } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -80,6 +81,12 @@ export function unsentChoices(
   t: Translate,
   te: Knows,
 ): string[] {
+  // Keep the whole set of choices together when the two answers differ.
+  if (
+    request.status === 'answered' &&
+    request.fields.every(({ id }) => sameValue(request.answers?.[id], draft.answers[id]))
+  )
+    return []
   return answeredFields(request, t, te).flatMap((field) => {
     if (field.type === 'text' || !isShown(field, draft.answers)) return []
     const chosen = displayAnswer(field, draft.answers[field.id], t)
