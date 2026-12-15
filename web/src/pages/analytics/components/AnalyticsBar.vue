@@ -135,8 +135,8 @@ const spanName = computed(() =>
 )
 
 /**
- * What the line gives up while it has no room for all it holds: its buttons' words, the room
- * between its parts, the word around the age, a failure's retry's own word, and a span's name.
+ * What the line gives up while it has no room for all it holds: the filter's long placeholder,
+ * the room between its parts, the word around the age, a failure's retry's own word, and a span's name.
  */
 const ORDER = ['words', 'gaps', 'ago', 'retry', 'span'] as const
 /**
