@@ -2916,7 +2916,10 @@ away. Zoom out, the wheel and pinch stop at the limit. The framing action stays
 available and is named for where it goes: «Go to graph start» («К началу графа»), which
 brings the camera back to that beginning, at that zoom, after any pan. Where the drawing
 fits, it stays «Fit whole graph» («Весь граф»): on a phone that name promised a whole graph
-the press never showed, so the press seemed to do nothing. A drawing that fits at that zoom is fitted whole, as anywhere, and a
+the press never showed, so the press seemed to do nothing. The status beside it, shown only
+there, says why the whole graph is not on screen, «The whole graph is too large to show with
+readable cards» («Целиком граф не помещается на экране при читаемых карточках»), then that
+dragging shows the rest; it names no fitting, an action the control there does not offer. A drawing that fits at that zoom is fitted whole, as anywhere, and a
 wider workspace keeps the rule above unchanged. The
 2.1.0 rule that framed the field afresh on every new queue or search was
 withdrawn by the owner after use: each narrowing cost the operator their place
