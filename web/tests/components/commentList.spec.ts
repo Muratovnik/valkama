@@ -187,7 +187,11 @@ describe('a list under a comment', () => {
     expect(answerInputRequest).not.toHaveBeenCalled()
     await wrapper.setProps({ answerReads: {} })
     expect(listIn(wrapper).find('[role="alert"]').exists()).toBe(false)
-    expect((boxes(wrapper)[1]?.element as HTMLInputElement).checked).toBe(true)
+    expect(boxes(wrapper).map((box) => (box.element as HTMLInputElement).checked)).toEqual([
+      false,
+      true,
+      false,
+    ])
     expect(named(wrapper, 'Send marks')[0]?.attributes('disabled')).toBeUndefined()
   })
 
