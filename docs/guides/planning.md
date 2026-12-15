@@ -10,8 +10,15 @@ The exact shapes of every call are in
 [the connection contract](../connection-contract.md). Launching an agent from a
 card is in [Launching agents from a card](launching-agents.md).
 
-In a work view, choose **View → Keyboard shortcuts** or focus a task and
-press **?**. The guide lists the current view's keys and lets you search
+The button above the board, list or graph shows the current view's name.
+Open that menu to switch between **Kanban**, **List** and **Graph**, change
+the layout or open a saved view. Scroll the board horizontally to reach
+columns outside the pane.
+
+Choose **Task actions → Keyboard shortcuts** or focus a task and press **?**.
+When bulk editing is unavailable, **Keyboard shortcuts** appears directly
+on the toolbar. On a narrow screen, look for **…** for task actions or **?**
+for shortcuts. The guide lists the current view's keys and lets you search
 for an action. Arrow keys move focus, and **Enter** opens the focused task.
 In a writable space, **N** on a task opens the create dialog. On the Russian
 keyboard layout the same physical key is **Т**. Text fields keep those keys.
@@ -36,7 +43,8 @@ goal or stage stands in no state of its own: it shows what it derives from the w
 under it, Not started, In progress or Awaiting confirmation. The exact rules are in
 [the connection contract](../connection-contract.md#the-work-model).
 
-**The board reads by goal.** With View → Grouping → By goal, each goal is a lane
+**The board reads by goal.** On the board, open **Kanban** and choose
+**By goal** under **Grouping**. Each goal is a lane
 headed by its reference, title, open and closed counts and a fold, and holds all the
 work under it, through its stages at any depth. A goal is its lane's heading, not a card
 in it. A stage heads no lane: it is work of its goal's lane, a card there while it stands
@@ -106,7 +114,7 @@ else's intervening change keeps its revision and the card shows the conflict.
 A label change that accepted a task, or whose reversal could accept a task in
 triage, has no restore action. The editor keeps its own text undo.
 
-From a writable board or list, choose **View → Edit selected tasks**. Check
+From a writable board or list, choose **Task actions → Bulk edit tasks…**. Check
 individual tasks or Shift-click two rows to select a range. Preview the old and
 new values, then apply the label or priority. Each row has its own revision and
 result. If it changed meanwhile, read the current version and decide whether

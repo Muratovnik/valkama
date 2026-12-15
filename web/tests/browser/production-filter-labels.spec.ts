@@ -106,6 +106,9 @@ test('any: one of them will do, the chips say so, and the counts follow', async 
 test('one label needs no word, and taking a chip out keeps the reading', async ({ page }) => {
   await bothPicked(page)
   await anyOf(page).click()
+  // The facet stays open and can cover the chip below the field.
+  await page.keyboard.press('Escape')
+  await expect(menu(page)).toBeHidden()
   await chips(page).last().click()
   await expect(chips(page)).toHaveText(['Label: ui'])
   await expect(words(page)).toHaveCount(0)

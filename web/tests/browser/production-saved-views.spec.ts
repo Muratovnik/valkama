@@ -2,11 +2,9 @@
  * The Work header after its presets and its grouping button left it, in the built
  * application, in English and in Russian, at a desk's width and a phone's.
  *
- * The presets were filters standing beside the filter, the grouping a third button
- * among them that filtered nothing. Now their conditions are rows of the filter's
- * menu, which filter as the presets did; the grouping is a choice in the view's
- * menu beside «Kanban / List / Graph»; and that menu saves the address state under
- * a name for the space, applies it back, and deletes it. A view saved in one space
+ * The filter menu offers the conditions that used to be presets. The current view
+ * opens the menu for switching and grouping views. That menu also saves the address
+ * state under a name for the space, restores it, and deletes it. A view saved in one space
  * is not offered in another, and a reload keeps the list, because it is the
  * owner's setting on this machine.
  *

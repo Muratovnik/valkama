@@ -1,10 +1,7 @@
 /**
- * The Work views' menu beside «Kanban / List / Graph»: how the view is grouped and
- * ordered, the names of the groups that makes, the views saved in the space, the note on views this version could not read, and
- * the small dialog that names a new one.
- *
- * The menu's word is short on purpose: it stands on a phone's one row with the
- * view, the filter and the primary action.
+ * The current view names the menu for switching, grouping, sorting and saving views.
+ * The short name fits beside the scope, filter and primary action on a phone.
+ * Task actions groups bulk editing with keyboard help when both are available.
  */
 export const viewMenuMessages = {
   en: {

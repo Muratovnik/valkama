@@ -32,7 +32,7 @@ async function open(page: Page, width = 1440, height = 900) {
 }
 
 const field = (page: Page) => page.getByRole('combobox', { name: 'Filter work' })
-/** The board's grouping, chosen in the view's menu beside the view switch. */
+/** The board's grouping, chosen in the Kanban menu. */
 async function group(page: Page, choice: 'By goal' | 'No grouping') {
   await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
   await page.getByRole('menuitemradio', { name: choice }).click()

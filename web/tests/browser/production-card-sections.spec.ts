@@ -165,9 +165,20 @@ test('a refused move answered from another section brings the checklist into vie
   await expect(drawer.getByRole('heading', { name: /^Conditions/u }).first()).toBeInViewport()
 })
 
+/** Size the window to the head. Its fact rows can wrap or change spacing. */
+async function sizeToHead(page: Page, width: number, body: Locator, height: 'half' | 'over') {
+  const head = await body
+    .locator('.drawer-frame-content')
+    .evaluate((node) => (node as HTMLElement).offsetTop)
+  const fixed = await body.evaluate((node) => window.innerHeight - node.clientHeight)
+  const readingArea = 2 * head - (height === 'over' ? 1 : 0)
+  await page.setViewportSize({ width, height: fixed + readingArea })
+  expect(await body.evaluate((node) => node.clientHeight)).toBe(readingArea)
+}
+
 /** The card from its tile, read down with the wheel until the sections stick. */
-async function cardReadDown(page: Page, width: number, height: number) {
-  await page.setViewportSize({ width, height })
+async function cardReadDown(page: Page, width: number, height: number | 'half' | 'over') {
+  await page.setViewportSize({ width, height: typeof height === 'number' ? height : 700 })
   await installBackend(page, { longRead: true })
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
@@ -176,6 +187,7 @@ async function cardReadDown(page: Page, width: number, height: number) {
   await expect(drawer).toHaveCSS('transform', 'none')
   const body = drawer.locator('.drawer-frame-body')
   const tabs = drawer.locator('.drawer-frame-tabs')
+  if (typeof height !== 'number') await sizeToHead(page, width, body, height)
   const edge = Math.round(await topOf(body))
   const atRest = Math.round(await topOf(tabs))
   const box = await body.boundingBox()
@@ -195,10 +207,12 @@ for (const [width, height] of [
   [1680, 700],
   // The head and tabs fill exactly half of the new section's reading area.
   // A shorter section just before it must not make the head look taller.
-  [1680, 660],
+  [1680, 'half'],
   [390, 700],
-]) {
-  test(`walking the sections from the keyboard holds the strip, and Tab passes it once, at ${width}×${height}px`, async ({
+] as const) {
+  const size = height === 'half' ? 'the half-height boundary' : `${width}×${height}px`
+
+  test(`walking the sections from the keyboard holds the strip, and Tab passes it once, at ${size}`, async ({
     page,
   }) => {
     const { atRest, body, drawer, edge, place, sections, tabs } = await cardReadDown(
@@ -272,6 +286,20 @@ for (const [width, height] of [
     await expect(first).toBeInViewport()
   })
 }
+
+test('a head taller than half the reading area makes room after a short section', async ({
+  page,
+}) => {
+  const { body, sections, tabs, atRest } = await cardReadDown(page, 1680, 'over')
+  await pressWhereItStands(page, sections.nth(2))
+  await expect(sections.nth(2)).toBeFocused()
+  expect(await placeOf(body)).toBe(0)
+  await page.keyboard.press('ArrowRight')
+  await expect(sections.nth(3)).toBeFocused()
+  await expect(sections.nth(3)).toHaveAttribute('aria-selected', 'true')
+  await expect.poll(() => placeOf(body)).toBeGreaterThan(0)
+  expect(Math.round(await topOf(tabs))).toBeLessThan(atRest)
+})
 
 async function focusEndOfHead(drawer: Locator) {
   // Start keyboard navigation in the fixed bar. The holder's hint becomes a stop on the
