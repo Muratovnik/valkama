@@ -55,6 +55,9 @@ for (const locale of ['en', 'ru'] as const) {
           failed: 'Результаты · Ошибка',
           results: 'Результаты',
           retry: 'Повторить',
+          refresh: 'Обновить',
+          lists: 'Обновить вопросы и находки',
+          turns: 'Обновить результаты',
           empty: 'Нет непросмотренных результатов.',
         }
       : {
@@ -63,6 +66,9 @@ for (const locale of ['en', 'ru'] as const) {
           failed: 'Results · Error',
           results: 'Results',
           retry: 'Retry',
+          refresh: 'Refresh',
+          lists: 'Refresh questions and findings',
+          turns: 'Refresh results',
           empty: 'No unopened turn results.',
         }
 
@@ -85,13 +91,22 @@ for (const locale of ['en', 'ru'] as const) {
     const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
     const questions = dialog.getByRole('tab', { name: words.questions, exact: true })
     await expect(dialog.getByRole('tab', { name: words.failed })).toBeVisible()
+    await expect(dialog).toHaveCSS('transform', 'none')
+    const refresh = dialog.getByRole('button', { name: words.refresh, exact: true })
+    await expect(refresh).toHaveAccessibleDescription(words.lists)
+    const position = await refresh.boundingBox()
     await questions.focus()
     await questions.press('ArrowRight')
     const findings = dialog.getByRole('tab', { name: words.findings, exact: true })
     await expect(findings).toBeFocused()
+    await expect(refresh).toHaveAccessibleDescription(words.lists)
+    expect(await refresh.boundingBox()).toEqual(position)
     await findings.press('ArrowRight')
     await expect(dialog.getByRole('tab', { name: words.failed })).toBeFocused()
-    await dialog.getByRole('button', { name: words.retry, exact: true }).click()
+    await expect(refresh).toHaveAccessibleDescription(words.turns)
+    expect(await refresh.boundingBox()).toEqual(position)
+    await expect(dialog.getByRole('button', { name: words.retry, exact: true })).toBeVisible()
+    await refresh.press('Enter')
     await expect(dialog.getByText(words.empty, { exact: true })).toBeVisible()
     await expect(dialog.getByRole('tab', { name: words.results, exact: true })).toHaveAttribute(
       'aria-selected',
@@ -316,7 +331,7 @@ test('a refresh that fails rings its sentence clear of the words, as the list ri
     route.fulfill({ status: 500, json: {} }),
   )
   // From the keyboard, which rings it: the owner chose no ring after a pointer action.
-  await dialog.locator('.request-toolbar').getByRole('button', { name: 'Refresh' }).press('Enter')
+  await dialog.getByRole('button', { name: 'Refresh', exact: true }).press('Enter')
   const failure = dialog.locator('.request-toolbar .request-error')
   await expect(failure).toBeFocused()
   await expect(failure).toHaveCSS('outline-style', 'solid')

@@ -114,7 +114,6 @@ defineExpose({ height })
       :id="titleId"
       class="request-title"
       as="h3"
-      level="panel"
       ><span v-slash-breaks="request.title"
     /></SectionHeading>
   </header>
@@ -150,8 +149,8 @@ defineExpose({ height })
   gap: var(--space-1);
   min-width: 0;
   padding: calc(var(--request-sheet-inset));
-  padding-block-end: var(--space-2);
-  margin-block: calc(-1 * var(--request-sheet-inset)) calc(-1 * var(--space-2));
+  padding-block-end: var(--space-1);
+  margin-block: calc(-1 * var(--request-sheet-inset)) calc(-1 * var(--space-3));
   margin-inline: calc(-1 * var(--request-sheet-inset));
   background: var(--color-surface-sheet);
   border-start-start-radius: var(--radius-card);

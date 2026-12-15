@@ -147,7 +147,7 @@ describe('answering while the list is read again', () => {
     expect(current().text()).not.toContain('Answer status')
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
     expect(current().text()).toContain('Answer status · Loading')
-    expect(current().text()).not.toContain('Waiting for confirmation')
+    expect(current().text()).not.toContain('Waiting for the server')
     await press(wrapper, 'Send')
     expect(answerInputRequest).toHaveBeenCalledTimes(1)
     read.reject(new Error('Offline'))
@@ -184,7 +184,7 @@ describe('answering while the list is read again', () => {
       cardOf(wrapper, 'Second question').get('input[value="keep"]').attributes('disabled'),
     ).toBeUndefined()
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
-    const waiting = 'Waiting for confirmation…'
+    const waiting = 'Waiting for the server…'
     expect(cardOf(wrapper, 'First question').text()).toContain(waiting)
     expect(cardOf(wrapper, 'Second question').text()).not.toContain(waiting)
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))

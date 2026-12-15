@@ -71,6 +71,8 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
+import type { AnswerProgress } from '@/features/input-requests/composables/useRequestWrites.ts'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 
 import VButton from '@/shared/ui/VButton.vue'
@@ -85,6 +87,7 @@ const props = withDefaults(
     disabled: boolean
     /** It stopped waiting, in a list it can be taken out of. */
     dismissable: boolean
+    progress: AnswerProgress | undefined
     refreshable: boolean
     waiting: boolean
     /** A kind's own answers, in place of the two; none for a choice. */
@@ -158,6 +161,10 @@ const stepWords = computed(() => {
 })
 /** Something stands before the two answers, or their asking needs the place. */
 const leads = computed(() => Boolean(stepWords.value) || props.refreshable)
+/** A pending answer can use the same line as the refusal. Its arrival moves no button. */
+const inPlace = computed(
+  () => Boolean(stepWords.value) && !props.refreshable && props.progress !== 'failed',
+)
 /**
  * What a kind's answer says now and in which ink, every other word its box may come to say, and,
  * for the answer that puts off, the choice of a day it opens.
@@ -255,12 +262,16 @@ defineExpose({ focusWayOut })
         >
       </div>
       <p
-        v-if="declining"
+        v-if="declining && !progress"
         class="request-asked"
         role="alert"
       >
         {{ stepWords }}
       </p>
+      <RequestProgress
+        v-if="inPlace"
+        :progress="progress"
+      />
     </div>
     <div
       v-if="byAnswers"
@@ -334,6 +345,10 @@ defineExpose({ focusWayOut })
       @click="emit('dismiss')"
       >{{ t('requests.dismiss') }}</VButton
     >
+    <RequestProgress
+      v-if="!inPlace"
+      :progress="progress"
+    />
   </div>
 </template>
 
@@ -412,6 +427,13 @@ defineExpose({ focusWayOut })
   .request-lead {
     flex-basis: 100%;
     order: -1;
+  }
+
+  /* When the line holds words alone, share the space between the choices
+     and the buttons equally above and below it. A retry keeps its full gap. */
+  .request-actions:has(.request-lead.is-room .request-lead-controls:empty) {
+    row-gap: var(--space-1);
+    margin-block-start: calc(-1 * var(--space-2));
   }
 }
 

@@ -128,7 +128,7 @@ describe('the triage reminder', () => {
       ...requestList([]),
       triage_due: [MAIN, ALPHA],
     })
-    await panel.get('button').trigger('click')
+    await wrapper.get('button[aria-label="Refresh"]').trigger('click')
     await flushPromises()
     expect(section(wrapper, 'Findings').text()).toBe('Findings (121)')
     expect(panel.text()).not.toContain('BROKEN')
@@ -161,7 +161,7 @@ describe('the triage reminder', () => {
     expect(panel.text()).toContain('Could not refresh findings.')
     expect(panel.text()).not.toContain('No findings')
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([]))
-    await panel.get('button').trigger('click')
+    await wrapper.get('button[aria-label="Refresh"]').trigger('click')
     await flushPromises()
     expect(panel.text()).toContain('No findings are due for review.')
     expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 0, incomplete: false }])

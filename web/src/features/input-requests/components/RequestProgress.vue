@@ -18,7 +18,7 @@ const role = computed(() => {
     class="request-progress"
     :role="role"
   >
-    <template v-if="progress === 'writing'">{{ t('dialogWrite.waiting') }}</template>
+    <template v-if="progress === 'writing'">{{ t('requests.answerSending') }}</template>
     <template v-else-if="progress === 'checking'">
       {{ t('requests.answerStatus') }} · {{ t('platform.states.loading') }}
     </template>

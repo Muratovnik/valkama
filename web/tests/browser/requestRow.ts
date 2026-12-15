@@ -119,8 +119,8 @@ function expectNoEmptyBand({ line, members, room, row }: Row, what: string, decl
   if (room && !shared && top > 1) {
     expect(near(room.top, row.top), `${what}: the band is the place kept for the asking`).toBe(true)
     expect(
-      Math.abs(top - (line + GAP)),
-      `${what}: the band is one line of the asking and the gap, ${top.toFixed(1)}px`,
+      Math.abs(top - (line + GAP / 2)),
+      `${what}: the band is one line of the asking and half a button gap, ${top.toFixed(1)}px`,
     ).toBeLessThanOrEqual(1)
   } else expect(top, `${what}: the row starts with a control`).toBeLessThanOrEqual(1)
   let reached = spans[0]?.[1] ?? row.top

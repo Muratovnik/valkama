@@ -38,6 +38,12 @@ const outside = computed(() =>
   Boolean(props.scope?.space && props.scope.space.data_scope_id !== props.primaryScopeId),
 )
 const resultLabel = ref('')
+const results = ref<InstanceType<typeof TurnResults> | null>(null)
+const changes = ref<InstanceType<typeof SpaceChanges> | null>(null)
+function refreshResults() {
+  results.value?.refresh()
+  changes.value?.refresh()
+}
 const summary = computed(() =>
   outside.value ? t('requests.hub.resultsUnavailable') : resultLabel.value,
 )
@@ -57,6 +63,7 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
     @select="(target) => emit('select', target)"
     @open="(route) => emit('open', route)"
     @count="(count) => emit('count', count)"
+    @refresh-results="refreshResults"
     @pane-close="documentBeside.close"
     @pane-fit="documentBeside.stand"
   >
@@ -69,11 +76,13 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
       </p>
       <SpaceChanges
         v-if="open && !outside && scope?.space"
+        ref="changes"
         :scope="scope"
         @open="(route) => emit('open', route)"
       />
       <TurnResults
         v-if="open && !outside"
+        ref="results"
         :scope="scope ?? null"
         @summary="resultLabel = $event"
       />

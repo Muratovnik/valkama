@@ -3634,10 +3634,19 @@ task it is and the way there. There each request is a block of questions under a
 project, the task's number, which is the way to the task, and the title, that stays at the top of
 the list while any of the block is in view, over the block's own ground to its edges, and leaves
 with the block's end; what else sticks there, a review's count, stands under it, and focus never
-stays under either. When several blocks wait, the way from block to block stands in the
-dialog's head, on the title's line
-where the head is wide and on a row of its own under the way out where it is not: «Question N of
-M», where M counts the blocks still waiting and N is the one whose head stands at the top of the
+stays under either. The title occupies a line of text. The comment control beside a field label
+reaches into the surrounding gap for a finger without pushing the label away from the prompt.
+
+Refresh stays beside Close above all three sections. Its hint names the data it reads.
+Questions and Findings share a read. Results reads the primary store and includes the space's
+changes only while their list is expanded. In an attached store Results explains the restriction
+and offers no refresh. A retry in one of the result lists reads that list alone.
+
+When several blocks wait, the way from block to block stands in the dialog's head. It shares
+the title's line where the head is wide. A narrow head gives it a row with the count at the
+start and both arrows together at the end. The selected tab's total reserves that row on
+the first frame with questions, before the last block is drawn and the steps can be used.
+The count reads «Question N of M», where M counts the blocks still waiting and N is the one whose head stands at the top of the
 list, at the list's end the last, and two steps, to the block before and the block after. A step
 brings that block's head up to the top of the list, where it sticks, and leaves focus on itself,
 so that pressing it again goes on; the one it brought up stays N until the reader scrolls. The
@@ -3863,9 +3872,11 @@ other. What is asked lies on nothing, so that a
 person refuses seeing the end of what will not go, and moves nothing: it takes the place of
 Check status, since a press on it would end the step anyway, and that
 place is kept as wide as the asking needs on two lines beside the answers. On a row as narrow as
-a phone's it is the line above them, which Check status holds where it is offered; where it
-is not, that line stands for the asking alone, as tall as one line of its words and the row's gap,
-so that the asking moves nothing when it comes. The way to the task is the number in the head of
+a phone's it is the line above them. Check status holds it where offered. Otherwise the line
+keeps room for the warning, with half the normal button gap on each side. Once sent, the
+answer uses that same line to say the server has yet to reply, including on reopening. Checking
+a previous answer and failure to check it are distinct from a write in progress.
+The way to the task is the number in the head of
 the block, not a button here. In the row under a list an agent put under its comment, the
 comment's press stands on the buttons' line
 where it fits beside the two answers, and only in a row narrower than the press, the gap and the

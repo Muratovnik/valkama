@@ -33,6 +33,8 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   /** The panel that scrolls the list. */
   scroller: HTMLElement | null
+  /** All waiting blocks in the selected tab, including those still being drawn. */
+  total: number
 }>()
 const { t } = useI18n()
 
@@ -55,7 +57,9 @@ let pinned: HTMLElement | null = null
 /** A step's own scroll is under way, which is not the reader scrolling. */
 let settling = false
 
-const place = computed(() => t('requests.hub.place', { n: at.value + 1, m: blocks.value.length }))
+const place = computed(() =>
+  t('requests.hub.place', { n: Math.min(at.value + 1, props.total), m: props.total }),
+)
 const widest = computed(() => t('requests.hub.place', { n: WIDEST, m: WIDEST }))
 
 function read() {
@@ -97,6 +101,9 @@ function track() {
 
 function collect() {
   const next = read()
+  // The list paints the first screen before the rest. No step should land
+  // at the end of that screen when the reader asked for the last question.
+  if (!blocks.value.length && next.length < props.total) return
   const now = blocks.value
   if (next.length !== now.length || next.some((block, index) => block !== now[index]))
     blocks.value = next
@@ -195,15 +202,16 @@ function walk(event: KeyboardEvent) {
 
 <template>
   <div
-    v-if="blocks.length > 1"
     class="request-navigator"
     role="group"
+    :class="{ 'is-measuring': !blocks.length }"
     :aria-label="t('requests.hub.nav')"
   >
     <VButton
       v-tooltip.detail="t('requests.hub.toAnswer')"
       class="request-navigator-place"
       variant="text"
+      flush
       reach
       @click="answer"
       @keydown="walk"
@@ -246,6 +254,11 @@ function walk(event: KeyboardEvent) {
   display: flex;
   gap: var(--space-1);
   align-items: center;
+
+  /* The first frame with questions and the next one share the same header. */
+  &.is-measuring {
+    visibility: hidden;
+  }
 }
 
 /* Its words and the room of its widest number in one cell, the words at the steps' side: a
@@ -263,5 +276,20 @@ function walk(event: KeyboardEvent) {
 
 .request-navigator-widest {
   visibility: hidden;
+}
+
+@container (width <= 560px) {
+  .request-navigator {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .request-navigator-place {
+    margin-inline-end: auto;
+  }
+
+  .request-navigator-count {
+    justify-items: start;
+  }
 }
 </style>

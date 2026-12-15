@@ -2,11 +2,6 @@
 /**
  * The questions of one scope, with the state of reading them.
  *
- * Refresh stands on the same line as the sentence that says what it would
- * refresh — the count, the failure, or that there is nothing — or inside the
- * empty state when there is nothing at all. It used to stand alone on a row of
- * its own above that sentence, a button with nothing beside it to act on.
- *
  * Answering or declining a question removes the buttons that were focused, and
  * focus used to fall to the page under the dialog. The list moves it on: to the
  * next open question, or, with none left, to how the one just answered ended.
@@ -74,11 +69,9 @@ import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
 import TabStrip from '@/shared/ui/TabStrip.vue'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useStagedRows } from '@/shared/ui/useStagedRows.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = withDefaults(
@@ -104,6 +97,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   dismiss: [entry: InputRequestEntry]
   draft: [key: string, value: RequestDraft]
+  empty: []
   refresh: []
   select: [target: PlanningTarget & { step?: string }]
   updated: [entry: InputRequestEntry]
@@ -207,14 +201,12 @@ async function showRelated(entry: InputRequestEntry) {
   cards[requestIdentity(entry)]?.takeFocus()
 }
 const errorLine = ref<HTMLElement | null>(null)
-const emptyRefresh = ref<InstanceType<typeof VButton> | null>(null)
 /** A refresh the reader pressed is still running; its failure is theirs to hear about. */
 const asked = ref(false)
 let refreshRight = NO_FOCUS_RIGHT
-function askRefresh() {
+function expectRefresh() {
   asked.value = true
   refreshRight = grantFocus()
-  emit('refresh')
 }
 watch(
   () => props.loading,
@@ -234,7 +226,7 @@ async function dismiss(entry: InputRequestEntry) {
   emit('dismiss', entry)
   await nextTick()
   if (neighbour) cards[requestIdentity(neighbour)]?.takeFocus()
-  else moveFocus(emptyRefresh.value?.$el as HTMLElement | undefined)
+  else emit('empty')
 }
 /** Whether the keyboard is inside this question, which the list must not take away. */
 function holdsFocus(entry: InputRequestEntry) {
@@ -269,7 +261,7 @@ function draftFor(entry: InputRequestEntry) {
 const waitingRecords = computed(() => shownWaiting.value.map((entry) => recordOf(entry)))
 const recordDraft = (record: QuestionRecord) => draftFor(record.entry)
 // In a tab with one waiting question there are no navigation controls. Keep the
-// total across tabs by Refresh, distinct from the number on the selected tab.
+// total across tabs distinct from the number on the selected tab.
 const announcedOnly = computed(
   () => multiple.value && !incomplete.value && !props.failed && !firstHeld.value,
 )
@@ -333,7 +325,11 @@ async function updated(entry: InputRequestEntry, right: FocusRight) {
 }
 const firstQuestion = computed(() => index.value === 0)
 const lastQuestion = computed(() => index.value + 1 >= queue.value.length)
-defineExpose({ holdsFocus, holdsReader, seesAnswer, staging })
+/** Reserve the row with the first screen, even for a list drawn in batches. */
+const navigationCount = computed(() =>
+  firstHeld.value || sequenceActive.value ? 0 : shownWaiting.value.length,
+)
+defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnswer })
 </script>
 
 <template>
@@ -389,20 +385,11 @@ defineExpose({ holdsFocus, holdsReader, seesAnswer, staging })
           >{{ t('requests.hub.next') }}</VButton
         >
       </div>
-      <!-- Not disabled while a read runs: the focused button would drop focus to
-           the page, and a second press while one is running starts nothing. -->
-      <div class="request-actions">
-        <VButton
-          v-tooltip.name="t('requests.refresh')"
-          variant="ghost"
-          :aria-label="t('requests.refresh')"
-          icon
-          @click="askRefresh"
-        >
-          <VIcon name="refresh" />
-        </VButton>
+      <div
+        v-if="review?.entries.length"
+        class="request-actions"
+      >
         <VMenu
-          v-if="review?.entries.length"
           :label="t('requests.record.menu')"
           :entries="review.entries"
         />
@@ -415,15 +402,7 @@ defineExpose({ holdsFocus, holdsReader, seesAnswer, staging })
         v-if="empty"
         :title="emptyLabel"
         compact
-      >
-        <template #action>
-          <VButton
-            ref="emptyRefresh"
-            @click="askRefresh"
-            >{{ t('requests.refresh') }}</VButton
-          >
-        </template>
-      </DataEmptyState>
+      />
       <TabStrip
         v-if="kinds.offered.value"
         :model-value="kinds.tab.value"
@@ -531,8 +510,7 @@ defineExpose({ holdsFocus, holdsReader, seesAnswer, staging })
   gap: var(--space-3);
 }
 
-/* The sentence and the refresh it describes share one line; the button keeps
-   its size and the sentence takes the rest. */
+/* Controls specific to questions sit with their count or failure. */
 .request-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -556,8 +534,6 @@ defineExpose({ holdsFocus, holdsReader, seesAnswer, staging })
   font: var(--font-note);
 }
 
-/* Across the line up to the refresh, so that the ring focus brings stands round the line as it
-   does round a failed send, and not round the words alone like a chip. */
 .request-error {
   color: var(--color-danger);
 }

@@ -198,9 +198,19 @@ for (const locale of ['en', 'ru'] as const) {
   test(`under a phone's width each of the three answers across 44px, ${locale}`, async ({
     page,
   }) => {
-    const { count, up, down } = await openList(page, blocks(3, 1), 390, locale)
+    const { dialog, count, place, up, down } = await openList(page, blocks(3, 1), 390, locale)
     await page.mouse.move(0, 0)
     for (const control of [count, up, down]) expect(await missesAcross44(control)).toEqual([])
+    const title = await box(dialog.locator('.overlay-header-name'))
+    const close = await box(dialog.locator('.overlay-header-close'))
+    const last = await box(down)
+    const number = await box(place)
+    const first = await box(count)
+    expect(Math.abs(number.x - title.x)).toBeLessThan(1)
+    expect(Math.abs(last.x - close.x)).toBeLessThan(1)
+    const betweenTargets = first.y - close.y - close.height
+    expect(betweenTargets).toBeGreaterThanOrEqual(0)
+    expect(betweenTargets).toBeLessThanOrEqual(4)
   })
 }
 

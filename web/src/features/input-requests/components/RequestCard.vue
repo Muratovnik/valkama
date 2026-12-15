@@ -572,6 +572,12 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
   scroll-margin-top: var(--space-4);
 }
 
+/* Keep the prompt close to the choices. A text editor and a review keep the
+   full field gap, as does a comment before the buttons. */
+.request-card:not(.is-crowded) .request-prompt:has(+ .request-fields > .request-field:first-child) {
+  margin-block: calc(-1 * var(--space-1));
+}
+
 /* Leave room for the last folded labels below the workspace and card tabs.
    Tighten the space above the choices while keeping each disclosure's full target. */
 .request-card.is-crowded {

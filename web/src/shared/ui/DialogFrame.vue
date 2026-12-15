@@ -223,6 +223,12 @@ function keepClear() {
         @close="requestClose"
       >
         <template
+          v-if="$slots.tools"
+          #tools
+        >
+          <slot name="tools" />
+        </template>
+        <template
           v-if="$slots.actions"
           #actions
         >

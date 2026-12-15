@@ -103,6 +103,10 @@ const { t } = useI18n()
 const laterBlocked = computed(() => props.answers.find((answer) => answer.later)?.blocked)
 /** Where that reason stands, under the answers or under the open choice, which they name. */
 const blockedId = useId()
+const sequenceDecision = computed(() =>
+  Boolean(props.sequenceEntry && props.waiting && props.answers.length),
+)
+const actionProgress = computed(() => (props.askingCancel ? undefined : props.progress))
 /** Which edge of the scrolling panel it keeps to, for what moves focus clear of it. */
 const edge = computed(() => (props.stuck ? 'end' : undefined))
 const actions = ref<InstanceType<typeof RequestActions> | null>(null)
@@ -159,7 +163,7 @@ defineExpose({
       :list="listed"
     />
     <SequenceDecision
-      v-if="sequenceEntry && waiting && answers.length"
+      v-if="sequenceDecision && sequenceEntry"
       v-model="sequenceChoice"
       :entry="sequenceEntry"
       :answers="answers"
@@ -177,7 +181,7 @@ defineExpose({
       {{ t('requests.kinds.effects.record') }}
     </p>
     <RequestActions
-      v-if="!(sequenceEntry && waiting && answers.length)"
+      v-if="!sequenceDecision"
       v-show="!askingCancel"
       ref="actions"
       :answers="answers"
@@ -190,6 +194,7 @@ defineExpose({
       :disabled="disabled"
       :dismissable="dismissable"
       :later="later"
+      :progress="actionProgress"
       :refreshable="refreshable"
       :send-word="sendWord"
       :waiting="waiting"
@@ -209,7 +214,10 @@ defineExpose({
         @press="emit('note')"
       />
     </RequestActions>
-    <RequestProgress :progress="progress" />
+    <RequestProgress
+      v-if="sequenceDecision || askingCancel"
+      :progress="progress"
+    />
     <p
       v-if="error"
       ref="errorLine"

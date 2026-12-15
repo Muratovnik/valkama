@@ -135,6 +135,7 @@ onUnmounted(() => {
   window.removeEventListener('focus', update)
   document.removeEventListener('visibilitychange', update)
 })
+defineExpose({ refresh: () => void refresh(true) })
 </script>
 
 <template>
