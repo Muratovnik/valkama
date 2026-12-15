@@ -463,6 +463,10 @@ and only fades the end of a strip that scrolls on past it.
   240px and stand one under the other on a phone, where a chip and the input took two lines
   in half the dialog; the project is named above its input as the labels are, so the two
   inputs stand level. It used to ask for the description between the two pairs.
+- **Keep the whole label.** In the new item, on the card, in a bulk change and in
+  participation settings, a label can have 64 Unicode code points after trimming.
+  Leave longer text available to edit and explain the limit before a change.
+  An unbroken label wraps in the settings row.
 - **«Новая работа» says what the new work is and where it starts.** A stage is a goal
   under a parent, so the kind offers no stage of its own: «Цель» chosen with a parent reads
   «Этап», with a stage's mark, and is sent as a goal, which the server makes a stage

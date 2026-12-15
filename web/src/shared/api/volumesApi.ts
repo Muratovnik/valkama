@@ -28,6 +28,7 @@ import {
   WORK_ITEM_REFERENCE,
 } from '@/shared/api/planningModel.ts'
 import { planningCoverageSchema } from '@/shared/api/planningTarget.ts'
+import { workLabel } from '@/shared/api/planningText.ts'
 import { tokensSchema } from '@/shared/api/planningUsageApi.ts'
 import { enumField, invalid, ISO, PROJECT_ID, UUID } from '@/shared/api/platformApiGuards.ts'
 import { validatePlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
@@ -38,12 +39,11 @@ const MOMENT = /^\d{4}-\d{2}-\d{2}T[^\s]{1,80}$/u
 const count = () => positiveInt(true)
 const reference = () => boundedText(WORK_ITEM_REFERENCE, 20)
 const title = () => boundedText(TITLE, 200)
-const label = () => boundedText(/^[^\u{0}]{1,64}$/u, 64)
 
 /** The tasks a filtered read keeps: of any of `kinds` (any kind with none named), with every label. */
 const filterSchema = strictObject({
   kinds: z.array(enumField(['task', 'bug', 'improvement'] as const)).max(3),
-  labels: z.array(label()),
+  labels: z.array(workLabel),
 })
 
 const scopeSchema = z.union([
@@ -119,7 +119,7 @@ const projectGroupSchema = strictObject({
 const outsideSchema = strictObject({
   tasks: count(),
   by_project: z.array(strictObject({ project: projectGroupSchema, categories: rowCategories() })),
-  by_label: z.array(strictObject({ label: label().nullable(), categories: rowCategories() })),
+  by_label: z.array(strictObject({ label: workLabel.nullable(), categories: rowCategories() })),
 }).refine(
   (outside) =>
     outside.by_project.reduce(
@@ -286,7 +286,7 @@ const estimateRowSchema = strictObject({
   project: projectGroupSchema,
   space: strictObject({ key: boundedText(SPACE_KEY, 8), name: title() }).nullable(),
   kind: enumField(['task', 'bug', 'improvement'] as const),
-  label: label().nullable(),
+  label: workLabel.nullable(),
   tasks: positiveInt(),
   agent_seconds: describedSchema,
   tokens_anew: describedSchema,
@@ -327,7 +327,7 @@ const volumesSchema = strictObject({
     /** The eight categories, always all, in the model's order. */
     categories: z.array(categorySchema).length(STATE_CATEGORIES.length),
     /** Labels of the tasks counted above, including tasks inside goals and stages. */
-    task_labels: z.array(label()),
+    task_labels: z.array(workLabel),
     waiting_owner: waitingOwnerSchema,
     /**
      * The commits on no card of the scope's projects, or of the whole store: their list's total.

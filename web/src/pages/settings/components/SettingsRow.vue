@@ -89,6 +89,7 @@ defineProps<{
   display: grid;
   gap: var(--space-label-value);
   min-width: 0;
+  overflow-wrap: anywhere;
 
   .settings-row-label {
     font: var(--font-label);

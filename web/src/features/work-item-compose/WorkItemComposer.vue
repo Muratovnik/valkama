@@ -41,6 +41,7 @@ import type { ComposerField } from '@/features/work-item-compose/composerChoices
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
+import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
 import { PRIORITY_CHOICES } from '@/entities/work-item/utils/facetChoices.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
@@ -93,6 +94,7 @@ const emit = defineEmits<{ 'close': []; 'created': [reference: string]; 'retry-c
 // The finder can open just this form over a card while the board stays hidden.
 provideOverlayScope(() => Boolean(props.suspended))
 const { t } = useI18n()
+const labelError = useLabelError()
 
 const title = ref('')
 const description = ref('')
@@ -375,7 +377,7 @@ async function submit() {
             :create-label="addLabel"
             :remove-label="removeLabel"
             :max="32"
-            :maxlength="64"
+            :create-error="labelError"
             :disabled="busy"
           />
           <!-- Named above, as the labels beside it are, so the two inputs stand level. -->

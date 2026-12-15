@@ -22,6 +22,8 @@ import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
 import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
 import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue'
 
+import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
+
 import type { ParticipationEdit, ParticipationLabel } from '@/shared/api/participationApi.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
@@ -43,6 +45,7 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: [edit: LabelEdit, descriptionDraft?: string] }>()
 
 const { t } = useI18n()
+const labelError = useLabelError()
 
 /** What is typed into a description until it is left, by label. */
 const drafts = ref(new Map<string, string>())
@@ -262,7 +265,7 @@ function retryAdd(edit: LabelEdit) {
         :empty-label="t('settings.participation.labels.none')"
         :create-label="(label) => t('settings.participation.labels.create', { label })"
         :max="1"
-        :maxlength="64"
+        :create-error="labelError"
         hide-label
         @update:model-value="add"
       />

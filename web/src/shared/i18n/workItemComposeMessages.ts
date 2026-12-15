@@ -9,6 +9,7 @@ export const workItemComposeMessages = {
       labelsHint: 'pick one, or type a new one',
       labelsEmpty: 'No labels yet: type one',
       addLabel: 'Add “{label}”',
+      labelLimit: 'Shorten the label to 64 characters or fewer.',
       removeLabel: 'Remove label {label}',
       insertBugExample: 'Insert bug report outline',
       bugExample:
@@ -36,6 +37,7 @@ export const workItemComposeMessages = {
       labelsHint: 'выберите или введите новую',
       labelsEmpty: 'Меток пока нет: введите новую',
       addLabel: 'Добавить «{label}»',
+      labelLimit: 'Сократите метку до 64 символов.',
       removeLabel: 'Убрать метку {label}',
       insertBugExample: 'Вставить заготовку для ошибки',
       bugExample:

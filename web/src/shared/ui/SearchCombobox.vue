@@ -33,7 +33,7 @@
  * a path of words such as `area/web`, so every option breaks the way a title does. An option
  * the host gave runs (`ChoiceOption.runs`) is drawn in them, a goal's code as code.
  */
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 
 import {
   ComboboxAnchor,
@@ -69,19 +69,22 @@ const props = withDefaults(
     hint?: string
     /** How many values it may hold; nothing more is offered once it holds them. */
     max?: number
-    /** How long one typed value may be. */
+    /** How long a search may be when the host does not validate new values. */
     maxlength?: number
     /**
      * What the empty field says to do, in the field rather than a hint under it: a hint
      * under one field of a pair stood that field taller than the other.
      */
     placeholder?: string
+    /** Explain a refused new value in the list and keep the full text available to edit. */
+    createError?: (text: string) => string
     /** The row that adds the typed words as a new value; several values only. */
     createLabel?: (text: string) => string
     /** The name of a chip's remove button. */
     removeLabel?: (label: string) => string
   }>(),
   {
+    createError: undefined,
     createLabel: undefined,
     disabled: false,
     error: '',
@@ -124,10 +127,15 @@ const known = computed(() => new Map(props.options.map((option) => [option.value
 const labelOf = (value: string) => known.value.get(value)?.label ?? value
 const runsOf = (value: string) => known.value.get(value)?.runs
 const full = computed(() => several.value && chosen.value.length >= props.max)
+const issueId = useId()
+const issue = computed(() => props.createError?.(search.value))
+const nativeLimit = computed(() => (props.createError ? undefined : props.maxlength))
+const description = (other?: string) =>
+  issue.value ? [issueId, other].filter(Boolean).join(' ') : other
 const searched = computed(() =>
   searchChoices({
     chosen: chosen.value,
-    creatable: several.value && Boolean(props.createLabel) && !full.value,
+    creatable: several.value && Boolean(props.createLabel) && !full.value && !issue.value,
     options: props.options,
     query: search.value,
     several: several.value,
@@ -154,7 +162,7 @@ const chips = computed(() =>
     : [],
 )
 /** Absent rather than false, because `aria-invalid="false"` is a claim and not a default. */
-const invalidMark = computed(() => (props.error ? 'true' : undefined))
+const invalidMark = computed(() => (props.error || issue.value ? 'true' : undefined))
 /**
  * The chosen words, standing in an emptied field while the list is open; else what the field
  * says to do while it holds nothing.
@@ -289,7 +297,7 @@ defineExpose({ show })
       <ComboboxAnchor
         v-tooltip.clipped="coveredWords"
         class="combo-box"
-        :class="{ disabled, invalid: error, single: !several }"
+        :class="{ disabled, invalid: error || issue, single: !several }"
         @click="pressBox"
       >
         <SearchComboboxChips
@@ -306,8 +314,8 @@ defineExpose({ show })
           class="combo-input"
           :class="{ 'is-covered': covered }"
           :display-value="display"
-          :maxlength="maxlength"
-          :aria-describedby="describedBy"
+          :maxlength="nativeLimit"
+          :aria-describedby="description(describedBy)"
           :aria-activedescendant="activeRow"
           :aria-invalid="invalidMark"
           :placeholder="standIn"
@@ -390,7 +398,15 @@ defineExpose({ show })
               </div>
             </ComboboxItem>
             <p
-              v-if="!searched.found.length && !searched.fresh"
+              v-if="issue"
+              :id="issueId"
+              class="combo-empty"
+              role="status"
+            >
+              {{ issue }}
+            </p>
+            <p
+              v-else-if="!searched.found.length && !searched.fresh"
               class="combo-empty"
             >
               {{ emptyLabel }}
