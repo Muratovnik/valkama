@@ -357,6 +357,17 @@ test('a dropped answer keeps the draft and asks for a check before another write
   await create.click()
   await expect(dialog.getByRole('alert')).toHaveText(`The work was not created: ${REASON}`)
   expect(retry.sent).toHaveLength(1)
+  expect(write.sent[0]).toMatchObject({ intent_id: expect.any(String) })
+  expect(retry.sent).toEqual(write.sent)
   await expect(create).toBeEnabled()
   await expect(title).toHaveValue('Check whether this was filed')
+
+  const changed = await heldWrites(page, '/api/planning/work-items', (route) =>
+    route.fulfill({ status: 409, json: { error: { code: 'intent_changed', message: 'Moved' } } }),
+  )
+  changed.release()
+  await create.click()
+  await expect(dialog.getByRole('alert')).toContainText('Saved earlier')
+  expect(changed.sent).toEqual(write.sent)
+  await expect(description).toHaveValue('Keep this draft.')
 })

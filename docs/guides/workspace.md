@@ -108,6 +108,11 @@ commands use the highlighted result, or the open card if the search is blank.
 **New work item** opens the current writable board's form and names its destination
 before you choose it. Switching back to **Tasks** restores the search.
 
+If the form loses the response, check the destination for the new item.
+Retrying the same draft in the same form retrieves an earlier success or
+creates the item once. Opening a new form starts a separate submission, even
+when the words match.
+
 ## Colours for task types
 
 Goals and stages share one colour, purple by default, as they share one icon;

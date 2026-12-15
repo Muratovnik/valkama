@@ -44,7 +44,7 @@ import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoice
 import { PRIORITY_CHOICES } from '@/entities/work-item/utils/facetChoices.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
-import { createWorkItem } from '@/shared/api/planningApi.ts'
+import { createWorkItem, planningRefusal } from '@/shared/api/planningApi.ts'
 import type { PlanningWorkflow, WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { mentionSuggest } from '@/shared/lib/mentionSuggest.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
@@ -103,6 +103,7 @@ const parent = ref('')
 const project = ref('')
 const triaged = ref(false)
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.open && props.space)
+let intent = ''
 const error = ref('')
 const previewing = ref(false)
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
@@ -126,6 +127,8 @@ watch(
   [() => props.open, () => props.space],
   ([open]) => {
     if (!open) return
+    // A retry belongs to this draft even if the first response never arrived.
+    intent = crypto.randomUUID()
     title.value = ''
     description.value = ''
     kind.value = 'task'
@@ -273,6 +276,7 @@ async function submit() {
   await run(
     () =>
       createWorkItem({
+        intent_id: intent,
         space: externalHome.value ?? props.space,
         title: title.value.trim(),
         kind: kind.value,
@@ -285,7 +289,10 @@ async function submit() {
       }),
     (created) => emit('created', created.reference),
     (failure) => {
-      error.value = t('compose.refused', { reason: writeFailure(failure, t) })
+      error.value =
+        planningRefusal(failure)?.code === 'intent_changed'
+          ? t('workItem.intent.changed')
+          : t('compose.refused', { reason: writeFailure(failure, t) })
     },
   )
 }

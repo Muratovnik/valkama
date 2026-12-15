@@ -3977,8 +3977,10 @@ Two HTTP writes from the authorized browser take an optional `intent_id`, a
 fresh lowercase UUIDv4 for each deliberate submission. Keep the same ID and
 the same request fields if a response is lost.
 
-- `POST /api/planning/work-items` takes it for a task created with `space` and
-  `title`. Linking the new task is a separate write.
+- `POST /api/planning/work-items` takes it with `space` and `title`. Keep the
+  original `kind`, `priority`, `description`, `labels`, `parent`, `projects` and
+  `state` when present. Claims, checklist entries and links need separate writes
+  when using a submission ID.
 - `POST /api/planning/work-item/comment` takes it with `id` and `body`. Keep
   the original `checklist_item_id`, `reply_to` or `reply_to_request` and
   `mentions` when present. Both writes also accept `author`.

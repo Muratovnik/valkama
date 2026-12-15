@@ -256,6 +256,19 @@ class BrowserWriteTests(unittest.TestCase):
                     "comment_id",
                 ),
                 ("/api/planning/work-items", {"space": "OWN", "title": "Related"}, "work_item_id"),
+                (
+                    "/api/planning/work-items",
+                    {
+                        "space": "OWN",
+                        "title": "From the form",
+                        "kind": "bug",
+                        "priority": "high",
+                        "description": "Reproduce once",
+                        "labels": ["import"],
+                        "projects": [],
+                    },
+                    "work_item_id",
+                ),
             ):
                 with self.subTest(stop=stop, path=path):
                     payload = {**data, "intent_id": str(uuid4())}
@@ -274,6 +287,12 @@ class BrowserWriteTests(unittest.TestCase):
         # Another press with the same words, after success, is a new intent.
         item = service.get_work_item(self.conn, self.reference)
         self.assertEqual(["Hello", "Hello"], [entry["body"] for entry in item["comments"]])
+        self.assertEqual(
+            2,
+            self.conn.execute(
+                "SELECT count(*) FROM work_items WHERE title = 'From the form'"
+            ).fetchone()[0],
+        )
         self.assertEqual(
             2,
             self.conn.execute("SELECT count(*) FROM work_items WHERE title = 'Related'").fetchone()[
