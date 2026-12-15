@@ -20,7 +20,7 @@ import { CARD_CHUNK } from './cardCode.ts'
 import { globalScope, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
-import { cardTabClose } from './workspacePage.ts'
+import { cardTabClose, windowNaming } from './workspacePage.ts'
 
 const path = (page: Page) => page.url().slice(new URL(page.url()).origin.length)
 
@@ -90,6 +90,8 @@ test('a task link pressed in a question over Settings opens its card over Settin
   expect(opened.state).toEqual({ section: 'general' })
   // With its space read, the state is the menu of where the item can go.
   await expect(drawer.locator('.card-state .choice-trigger')).toHaveCount(1)
+  // The card over a page names the window as a card on the board does.
+  await expect(page).toHaveTitle(windowNaming(workItemRef.reference, workItem.title))
   await expect(page.locator('.settings-page')).toBeAttached()
   await expect(page.locator('.settings-page')).toBeHidden()
   const under = await page.locator('.module-frame').evaluate((frame) => frame.scrollTop)
@@ -97,6 +99,7 @@ test('a task link pressed in a question over Settings opens its card over Settin
   await page.goBack()
   await expect(drawer).toBeHidden()
   await expect.poll(() => path(page)).toBe(SETTINGS)
+  await expect(page).not.toHaveTitle(new RegExp(workItemRef.reference, 'u'))
   const after = await settingsShown(page)
   await record(info, 'card over settings', { before, under, after })
   expect(under).toBe(before.scrollTop)

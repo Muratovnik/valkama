@@ -85,6 +85,7 @@ import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts
 import type { PlanningWorkflow, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
 import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
+import { useShownCardTitle } from '@/shared/lib/shownCardTitle.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -352,6 +353,11 @@ function openFrom(to: string, before?: () => void) {
 
 const title = computed(() => item.value?.title || props.reference)
 const target = computed(() => inspectorTarget(props))
+// The window says which card is open, by the title the card read.
+useShownCardTitle(() => {
+  const here = target.value
+  return here && item.value ? { ...here, title: item.value.title } : null
+})
 watch(
   () => {
     const request = reviewStep.value

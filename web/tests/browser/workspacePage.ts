@@ -28,6 +28,13 @@ export async function openBoardScope(page: Page) {
   return page.getByRole('dialog').filter({ has: page.locator('[data-scope-choice="space"]') })
 }
 
+const literal = (text: string) => text.replace(/[$()*+.?[\\\]^{|}]/gu, '\\$&')
+
+/** The window's title for an open card, after any count of questions the owner has open. */
+export function windowNaming(reference: string, title: string): RegExp {
+  return new RegExp(`^(?:\\(\\S+\\) )?${literal(reference)} · ${literal(title)} · Valkama$`, 'u')
+}
+
 /** In a workspace with one open card, its tab owns the way out. */
 export const cardTabClose = (page: Page) =>
   page

@@ -154,6 +154,7 @@ export function usePlatformEntryRestore(inputs: EntryInputs) {
       inputs.modulesSettled,
       inputs.blocked,
       inputs.entryRestorePending,
+      inputs.contextReady,
       () => inputs.route.value.module_id,
       () => JSON.stringify(inputs.route.value.scope),
       () => JSON.stringify(inputs.route.value.entity),
@@ -167,9 +168,14 @@ export function usePlatformEntryRestore(inputs: EntryInputs) {
       const moduleId = inputs.route.value.module_id
       const manifest = inputs.modules.value.find((module) => module.module_id === moduleId)
       if (!manifest) return
+      // A scope the context no longer lists stays on screen so the page can say what is
+      // missing, but it is no place to come back to. Until the context is read, only the
+      // global scope is known to stand.
+      const { scope } = inputs.route.value
       const context = inputs.contextReady.value
-      if (context && restoredScope(context, inputs.route.value.scope) === inputs.route.value.scope)
-        rememberWorkFilter(inputs.route.value, manifest)
+      const standing = context !== null && restoredScope(context, scope) === scope
+      if (!standing && scope.kind !== 'global') return
+      if (standing) rememberWorkFilter(inputs.route.value, manifest)
       const prefs: PlatformUiPrefs = {
         module_id: inputs.route.value.module_id,
         scope: inputs.route.value.scope,
