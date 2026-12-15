@@ -13,7 +13,7 @@ import AppTranscriptReader from '@/app/components/AppTranscriptReader.vue'
 import AppWorkspace from '@/app/components/AppWorkspace.vue'
 import AppWorkspaceConversation from '@/app/components/AppWorkspaceConversation.vue'
 import TranscriptLinkView from '@/app/components/TranscriptLinkView.vue'
-import { requestWindowTitle } from '@/app/composables/requestWindowTitle.ts'
+import { requestWindowTitle, useWindowTitle } from '@/app/composables/requestWindowTitle.ts'
 import { useAlertPresence } from '@/app/composables/useAlertPresence.ts'
 import { useAppDocuments } from '@/app/composables/useAppDocuments.ts'
 import { useAppReferenceLinks } from '@/app/composables/useAppReferenceLinks.ts'
@@ -339,17 +339,11 @@ const selectedItem = computed(() => {
   )
   return selection.status === 'ready' ? selection.work_item_ref : null
 })
-watch(
-  () => {
-    if (documentPage.value !== null) return null
-    const title = current.value?.kind === 'conversation' ? current.value.title : contextTitle.value
-    return requestWindowTitle(pendingRequestCount.value, cardNaming(selectedItem.value) ?? title)
-  },
-  (title) => {
-    if (title !== null) document.title = title
-  },
-  { immediate: true },
-)
+useWindowTitle(() => {
+  if (documentPage.value !== null) return null
+  const title = current.value?.kind === 'conversation' ? current.value.title : contextTitle.value
+  return requestWindowTitle(pendingRequestCount.value, cardNaming(selectedItem.value) ?? title)
+})
 
 const barScope = computed(() => (entryRestorePending.value ? null : operatingScope.value))
 /**
