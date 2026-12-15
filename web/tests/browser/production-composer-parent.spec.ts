@@ -398,5 +398,7 @@ test('a saved first submission and an edited retry keep their own outcomes', asy
   await expect(dialog.getByRole('alert')).toContainText('An earlier version was saved')
   await expect(description).toHaveValue('Additional steps')
   await expect(title).toHaveValue('Initial request')
-  expect(retry.sent).toEqual([{ ...first.sent[0], description: 'Additional steps' }])
+  const [submitted] = first.sent
+  if (!submitted || typeof submitted !== 'object') throw new Error('Missing first submission')
+  expect(retry.sent).toEqual([{ ...submitted, description: 'Additional steps' }])
 })
