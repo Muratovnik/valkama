@@ -168,6 +168,10 @@ overflow remark is closed by its group's number falling on a store copy, not
 by a test on the spot the remark named: such a test passes while the same
 defect stands at the next mark, period or width.
 
+For a browser check that needs reproducible data, use `serve --seed` in place
+of `serve --store-copy`. The disposable store contains a `DEMO` Planning space,
+threaded comments, questions in each status and a named quota account.
+
 semgrep is the only dataflow analysis here: ruff matches patterns, semgrep
 follows a tainted value through a function. It reads the Python server alone,
 because it does not parse `.vue`; the web side is covered by
