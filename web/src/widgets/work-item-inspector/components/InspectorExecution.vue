@@ -171,6 +171,7 @@ function evidence(attempt: Execution): string {
   <section
     class="executions"
     :aria-busy="busyMark"
+    data-focus-return-section
   >
     <SectionHeading
       as="h3"

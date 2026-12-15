@@ -1,10 +1,11 @@
 <script setup lang="ts" generic="T">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { uiLoading } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
+import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -64,6 +65,11 @@ const shownState = computed<PlatformUiState<T>>(() =>
   presence.held.value && props.state.status !== 'loading' ? LOADING : props.state,
 )
 const pictureWaits = computed(() => shownState.value.status === 'loading' && !presence.shown.value)
+const stateBox = ref<HTMLElement | null>(null)
+useFocusThroughWait(
+  () => stateBox.value,
+  () => shownState.value.status === 'loading',
+)
 /** The wait is on screen, so its status region says it. */
 const waitShown = computed(() => shownState.value.status === 'loading' && presence.shown.value)
 
@@ -174,6 +180,7 @@ defineExpose({ waitHeld: presence.held })
   </DataEmptyState>
   <section
     v-else
+    ref="stateBox"
     class="platform-state-panel"
     :class="{ compact, waiting: pictureWaits }"
     :data-tone="statePresentation('platform-ui-state', shownState.status).tone"

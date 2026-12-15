@@ -21,6 +21,7 @@ import { deferred } from '../fixtures/workItem.ts'
 import { goalRow, spentOf, volumesAnswer } from '../support/volumesDouble.ts'
 import { record, shortfalls } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
+import { focusedByKey, inSightClear } from './heldWrite.ts'
 import { spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -322,13 +323,18 @@ for (const size of SIZES) {
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await shoot(page, info, `commits-open-${tag}`)
 
-      await row.getByRole('button', { name: words.send, exact: true }).click()
+      await row.getByRole('button', { name: words.send, exact: true }).focus()
+      await page.keyboard.press('Enter')
       await expect(row).toHaveCount(0)
       await expect(page.getByRole('status').filter({ hasText: words.attached })).toHaveCount(1)
       expect(server.attaches).toEqual([
         { reference: 'MAIN-41', hash: 'abcdef0123', repository: 'alpha' },
       ])
       await expect(number.locator('[data-part="figure"]')).toHaveText('0')
+      const landing = page.locator('.volumes-commits:focus, .volumes-commits :is(h2,h3):focus')
+      await expect(landing).toHaveCount(1)
+      await focusedByKey(landing)
+      expect(await inSightClear(landing)).toBe(true)
       await shoot(page, info, `commits-attached-${tag}`)
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toHaveCount(0)

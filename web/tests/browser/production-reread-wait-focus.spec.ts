@@ -94,7 +94,7 @@ for (const width of [1440, 1024] as const)
         await page.emulateMedia({ reducedMotion: 'reduce' })
       })
 
-      test('a link’s remove that went through stays disabled until the card is read again', async ({
+      test('a removed link stays disabled until the read, then focus lands in its section', async ({
         page,
       }) => {
         const { backend, drawer } = await openCard(page)
@@ -123,6 +123,14 @@ for (const width of [1440, 1024] as const)
         )
         release()
         await expect(remove).toHaveCount(0)
+        const relations = drawer.locator('.relations')
+        await frames(relations)
+        const landing = drawer.locator('.relations:focus, .relations :is(h2,h3):focus')
+        await expect(landing).toHaveCount(1)
+        await focusedByKey(landing)
+        expect(await inSightClear(landing)).toBe(true)
+        await page.keyboard.press('Tab')
+        await expect(relations.locator('.section-header-actions > button')).toBeFocused()
         expect(sent).toHaveLength(1)
       })
 
