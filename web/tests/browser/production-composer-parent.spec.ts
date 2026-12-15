@@ -17,6 +17,8 @@
  *
  * Served `served/graphSpaceFrames.ts`, with a second project bound to the space.
  */
+import assert from 'node:assert/strict'
+
 import { expect } from '@playwright/test'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 
@@ -399,6 +401,6 @@ test('a saved first submission and an edited retry keep their own outcomes', asy
   await expect(description).toHaveValue('Additional steps')
   await expect(title).toHaveValue('Initial request')
   const [submitted] = first.sent
-  if (!submitted || typeof submitted !== 'object') throw new Error('Missing first submission')
+  assert.ok(submitted && typeof submitted === 'object', 'Missing first submission')
   expect(retry.sent).toEqual([{ ...submitted, description: 'Additional steps' }])
 })
