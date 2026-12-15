@@ -308,7 +308,7 @@ async function raisedByFold() {
   return { frameId, open, before, after, screen }
 }
 
-test('a frame whose fold raised the zoom gives it back as it opens again, its header held', async () => {
+test('reopening gives back the zoom and moves the header only enough to keep the drawing whole', async () => {
   const { frameId, open, before, after, screen } = await raisedByFold()
   const taken = zoomTaken(frameId, before, after)
   const zoom = zoomGivenBack(taken, frameId, after)
@@ -322,10 +322,11 @@ test('a frame whose fold raised the zoom gives it back as it opens again, its he
   assert.equal(reopened.zoom, before.zoom)
   const now = headerOnScreen(open, frameId, reopened)
   assert.ok(now)
-  assert.ok(
-    Math.abs(now.x - screen.x) <= 1 && Math.abs(now.y - screen.y) <= 1,
-    JSON.stringify([screen, now]),
-  )
+  const shown = drawnOnScreen(open, reopened)
+  assert.ok(Math.abs(now.x - screen.x) <= 1, JSON.stringify([screen, now]))
+  assert.ok(shown.bottom + screen.y - now.y > dimensions.height)
+  assert.ok(Math.abs(shown.bottom - dimensions.height) <= 1, JSON.stringify(shown))
+  assert.ok(shown.left >= -1 && shown.top >= -1 && shown.right <= dimensions.width + 1)
 })
 
 test('nothing is given back once the camera moved from where the fold left it, or for another frame', async () => {
