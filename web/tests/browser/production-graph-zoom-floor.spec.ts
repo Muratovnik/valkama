@@ -406,11 +406,11 @@ test('the whole view is centred again when the field returns at the same zoom', 
   await openBroadField(page, 1024)
   await fitWhole(page)
   const before = await settledCamera(page)
-  await page.getByRole('radio', { name: 'Kanban', exact: true }).click()
+  await selectView(page, 'Kanban')
   await expect(page.locator('.graph-canvas')).toHaveCount(0)
 
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+  await selectView(page, 'Graph')
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
   const returned = await settledCamera(page)
   await fitWhole(page)
