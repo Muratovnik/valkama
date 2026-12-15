@@ -200,7 +200,8 @@ export function useGraphCamera(input: CameraInput) {
     // The filter's new legend can resize the field before its new drawing arrives.
     if (filterSight && placed !== filterSight.graph) {
       const kept = placeFilter(placed, size)
-      if (kept) return kept
+      // A target the new drawing left where it stood needs no move at all.
+      if (kept) return sameCamera(kept, viewport.value, CAMERA_ZOOM_TOLERANCE) ? null : kept
     }
     if (!opening && atWhole(previousWhole)) return graphFit(placed, size)?.viewport ?? null
     return graphCameraMove(
