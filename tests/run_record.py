@@ -616,6 +616,26 @@ def write_specs(path: Path, *, whole: bool, specs: Collection[str]) -> None:
     path.write_bytes("".join(f"{line}\n" for line in lines).encode("utf-8"))
 
 
+def failed_specs(path: Path, name: str, tree: Path, out: Path | None = None) -> int:
+    """Print a list that the browser runner can read with `--specs` for one failed step."""
+
+    from tests import record_chain
+
+    if path.is_dir():
+        path /= NAME
+    record, why = _describing(path, tree)
+    if record is not None:
+        specs, why = record_chain.failed_browser_specs(path, record, name)
+        if specs:
+            if out is None:
+                _say("\n".join(sorted(specs)))
+            else:
+                write_specs(out, whole=False, specs=specs)
+            return PASSED
+    sys.stderr.write(f"refused: {why}\n")
+    return REFUSED
+
+
 def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, str]:
     """Whether the record at `path` was made in `tree` as it is now and passed, and what to say.
 
@@ -934,6 +954,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="run in a tree with uncommitted changes, whose record holds only for those changes",
     )
     running.add_argument("argv", nargs=argparse.REMAINDER, metavar="-- COMMAND ...")
+    retrying = commands.add_parser(
+        "failed-specs",
+        help="print the known failed browser specs of a recorded step, one per line",
+        epilog=(
+            "With --out FILE, write a list for test:browser:allowed --specs=FILE. "
+            "Keep the original selection flags and use --workers=1 for a single-worker repeat."
+        ),
+    )
+    retrying.add_argument("record", type=Path, help=f"{NAME} or its result directory")
+    retrying.add_argument("step", help="the exact recorded step name")
+    retrying.add_argument(
+        "--tree", type=Path, default=ROOT, help="the worktree the record describes"
+    )
+    retrying.add_argument(
+        "--out", type=Path, help="write the list to a UTF-8 file instead of stdout"
+    )
     waiting = commands.add_parser(
         "wait",
         help="wait for a run started with --watch and find its record",
@@ -975,6 +1011,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="also write what of the browser suite the records need run again; see below",
     )
     options = parser.parse_args(argv)
+    if options.command == "failed-specs":
+        return failed_specs(options.record, options.step, options.tree, options.out)
     if options.command == "run":
         command = options.argv[1:] if options.argv[:1] == ["--"] else options.argv
         if not command:

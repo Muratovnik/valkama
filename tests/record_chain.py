@@ -1294,6 +1294,13 @@ class _Browsed:
             and spec not in self.touched
         )
 
+    def named_failures(self) -> frozenset[str] | None:
+        if self.failed and all(
+            self.ran(spec) and (self.specs is None or spec in self.specs) for spec in self.failed
+        ):
+            return self.failed
+        return None
+
     def covers(self, other: _Browsed) -> bool:
         """Whether this run is a newer run of all the specs of `other`, each as it is now, which
         replaces it."""
@@ -1539,9 +1546,8 @@ def _browser_repeats(runs: Sequence[_Browsed]) -> dict[int, str]:
     keys = [(run, *_single_worker_key(run)) for run in runs]
     caught: dict[int, str] = {}
     for failed, failed_key, _ in keys:
-        if not failed.failed or failed.whole is not None:
-            continue
-        if failed.specs is not None and not failed.failed <= failed.specs:
+        names = failed.named_failures()
+        if names is None or failed.whole is not None:
             continue
         attempts = [
             (repeat, single)
@@ -1549,9 +1555,9 @@ def _browser_repeats(runs: Sequence[_Browsed]) -> dict[int, str]:
             if (repeat.key == failed.key or (single and key == failed_key))
             and _same_browser_snapshot(failed, repeat)
             and _after(repeat, failed)
-            and all(failed.ran(spec) and repeat.speaks_for(spec) for spec in failed.failed)
+            and all(repeat.speaks_for(spec) for spec in names)
         ]
-        count = len(failed.failed)
+        count = len(names)
         unverified = [attempt for attempt, _ in attempts if attempt.verified_specs < count]
         for repeat, single in attempts:
             if repeat.verified_specs < count or any(
@@ -1579,6 +1585,26 @@ def single_record_browser_repeats(path: Path, record: dict) -> dict[int, str]:
             and (run := _browser_step(link, entry, 0, position)) is not None
         ]
     )
+
+
+def failed_browser_specs(path: Path, record: dict, name: str) -> tuple[frozenset[str], str]:
+    """The known failing spec names of one browser step in an exact record."""
+
+    link = Link(path, record, newest=True)
+    worktree = str(link.tree.get("worktree", ""))
+    for position, entry in enumerate(record["steps"]):
+        if entry["name"] != name:
+            continue
+        if place(entry, worktree, link.logs()).kind != BROWSER:
+            return frozenset(), f"step {name} is not a recorded browser run"
+        if (run := _browser_step(link, entry, 0, position)) and (specs := run.named_failures()):
+            if all(
+                PurePosixPath(spec).name == spec and spec.endswith(SPEC) and "\\" not in spec
+                for spec in specs
+            ):
+                return specs, ""
+        return frozenset(), f"step {name} does not name which browser specs failed"
+    return frozenset(), f"the record has no step {name}"
 
 
 def _judge_browser(
