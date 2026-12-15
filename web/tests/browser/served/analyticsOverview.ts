@@ -9,7 +9,7 @@ import { TASKS, worked } from './overviewPage.ts'
 /**
  * Three models this week, named as clients name them: two of whole hours and one of an hour and
  * fifty-nine minutes, whose figure is the longest words of the card. A model of seconds would read
- * «under a minute», which a card does not draw.
+ * «<1 min», which a card does not draw.
  */
 export const MODELS: TimedStretch[] = [
   worked(9, TASKS[0], ['claude-sonnet-5-5', 'main', 'alpha'], 3),
