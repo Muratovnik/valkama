@@ -943,6 +943,9 @@ Omitting the map skips this comparison. If the inventory and the published
 list disagree, the read reports `unavailable`. A save involving bindings is
 refused with `registry` and reason `registry_incomplete`. A rename can still
 go through. Reopen the space and check its projects before trying again.
+Creating a space, including through `create_planning_space`, or changing its
+key also requires a complete reading. A new key cannot inherit project bindings
+left by an earlier failure. Check both registry files with `valkama projects check`.
 
 The window and `valkama projects bind`, `unbind` and `remove` reserve the bindings
 before looking up the space or its projects. They keep that reservation until
@@ -963,7 +966,16 @@ or after that write keeps its change. When that write changed the same project, 
 registry is left as it stands rather than overwritten: the store keeps its former
 state, and the answer's `code` is `registry_diverged`, its message naming the project
 and `valkama projects check`. Run that check and review the bindings before saving
-again. If the response itself was lost, refresh the list of spaces and check the
+again.
+
+If publication failed and the registry could not restore all its files, the
+reason is `registry_restore_failed`. In a successful space response this appears
+in `registry.reason`. The space was saved. In a `409 registry` refusal, the
+space kept its previous settings. In either case the bindings are uncertain.
+Run `valkama projects check`, review the bindings and reopen the space before
+making another change.
+
+If the response itself was lost, refresh the list of spaces and check the
 key, name and projects before retrying. Before either commits, the registry's changes are
 tried, so a missing folder refuses the whole save. The answer is `operation`
 (`created`, `edited` or `removed`), the space's record as `GET /api/planning/spaces`

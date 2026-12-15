@@ -5,16 +5,18 @@ both, so each operation orders its two steps itself:
 
 - Creating and renaming commit the store first, then write the registry once with
   the space's whole composition. A space with no project is lawful, so when the
-  registry refuses, both sides stand lawful: the answer says the space was written
-  and the projects were not, and the window offers to write them again.
+  registry refuses cleanly the window can retry just the project bindings.
 - Changing the key, or removing an empty space, writes the registry first: a binding
   must never name a key or a space the store no longer has. The store's change is
   made and held uncommitted while the registry is written, so a refused registry
-  leaves nothing changed; a commit that fails after it puts back the projects that
+  rolls the space back. A commit that fails after it puts back the projects that
   write changed, and only those: the `registry_owner.Restore` that undoes it is taken
   under the registry's lock by the write itself, so another command's write before
   or after it stays, and one that changed a project of this write since is refused
   by name (`registry_diverged`) rather than overwritten.
+
+For either order, `registry_restore_failed` means the registry itself could not
+restore all its files. The space outcome is known but the projects need checking.
 
 Before a creation or an edit commits, the registry's changes are tried without
 writing (`registry_owner.preview`), so a folder that does not exist or a project
@@ -199,6 +201,14 @@ def _bound_to(projects: Sequence[Mapping[str, Any]], resource_id: str) -> list[M
     ]
 
 
+def _check_new_key(projects: Sequence[Mapping[str, Any]], resource_id: str) -> None:
+    if _bound_to(projects, resource_id):
+        raise registry_owner.RegistryOwnerError(
+            "new space key has existing bindings. Run valkama projects check",
+            code="registry_incomplete",
+        )
+
+
 def _composition(
     projects: Sequence[Mapping[str, Any]],
     reference: Mapping[str, str],
@@ -258,6 +268,27 @@ def _listing() -> project_registry.RegistryResult:
     return listing
 
 
+def _complete_listing() -> project_registry.RegistryResult:
+    listing = _listing()
+    if listing["status"] not in {"available", "absent"}:
+        raise registry_owner.RegistryOwnerError(listing["reason"], code="registry_incomplete")
+    return listing
+
+
+def empty_space(conn: sqlite3.Connection, created: Mapping[str, Any]) -> dict:
+    """Verify a plain creation against both registry files before its caller commits."""
+
+    scope = str(read_store_metadata(conn)["data_scope_id"])
+    reference = space_binding.for_key(scope, str(created["key"]))
+    try:
+        listing = _complete_listing()
+        _check_new_key(listing["projects"], reference["resource_id"])
+    except registry_owner.RegistryOwnerError as error:
+        raise model.PlanningError(str(error)) from error
+    (shown,) = item_projects.with_projects([created], listing, scope)
+    return shown
+
+
 def _registry_projects(
     payload: Mapping[str, object], resource_id: str | None, members: Sequence[str] = ()
 ) -> list[dict[str, Any]]:
@@ -267,10 +298,7 @@ def _registry_projects(
     the person made. An edit elsewhere in the registry does not.
     """
 
-    listing = _listing()
-    if listing["status"] not in {"available", "absent"}:
-        raise registry_owner.RegistryOwnerError(listing["reason"], code="registry_incomplete")
-    projects = listing["projects"]
+    projects = _complete_listing()["projects"]
     if "expected_registry" in payload:
         expected = payload["expected_registry"]
         if not isinstance(expected, Mapping) or any(
@@ -361,11 +389,8 @@ def _create_or_rename(
     changes: list[registry_owner.Change] = []
     if projects is not None:
         reference = space_binding.for_key(scope, space_key)
-        if edited is None and _bound_to(projects, reference["resource_id"]):
-            raise registry_owner.RegistryOwnerError(
-                "new space key has existing bindings; run valkama projects check",
-                code="registry_incomplete",
-            )
+        if edited is None:
+            _check_new_key(projects, reference["resource_id"])
         changes.extend(registry_owner.Add(entry) for entry in new_projects)
         changes.extend(_composition(projects, reference, members, default))
     _preview(changes)
@@ -499,7 +524,8 @@ def _save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     reference = space_binding.for_key(scope, model.space_key(key))
 
     def stage(space_id: str) -> None:
-        store.rekey_space(conn, space_id, key)
+        if store.rekey_space(conn, space_id, key):
+            _check_new_key(projects, reference["resource_id"])
         store.rename_space(conn, space_id, name)
 
     changes: list[registry_owner.Change] = [

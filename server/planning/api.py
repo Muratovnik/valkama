@@ -1538,8 +1538,7 @@ def _space(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     created = service.create_planning_space(
         conn, name=_text(payload, "name"), key=_optional_text(payload, "key")
     )
-    (shown,) = item_projects.spaces_shown(conn, [created])
-    return shown
+    return space_window.empty_space(conn, created)
 
 
 def _settings_space(conn: sqlite3.Connection, space: object) -> str:

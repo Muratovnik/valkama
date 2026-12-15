@@ -9,7 +9,7 @@
  * A save that the server refuses leaves the draft as typed and says why in the reader's
  * language. A save whose store part stood and whose registry part was refused (a creation,
  * a rename) leaves the window open on the space as it now is, saying so, and the next save
- * is that space's edit: «Retry binding» never creates a second space.
+ * is that space's edit. If the registry could not restore its files, check them before retrying.
  */
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
@@ -223,13 +223,19 @@ export function useSpaceWindowForm(
           error.value = t('spaceWindow.unconfirmed')
           return
         }
-        notice.value = t(
-          before === null ? 'spaceWindow.bindRefused' : 'spaceWindow.editBindRefused',
-          {
-            key: saved.space_ref.space_key,
-            reason: registryReason(saved),
-          },
-        )
+        if (saved.registry.reason === 'registry_restore_failed') {
+          needsReview.value = true
+          notice.value = ''
+          error.value = t('spaceWindow.savedCheckBindings', { key: saved.space_ref.space_key })
+        } else {
+          notice.value = t(
+            before === null ? 'spaceWindow.bindRefused' : 'spaceWindow.editBindRefused',
+            {
+              key: saved.space_ref.space_key,
+              reason: registryReason(saved),
+            },
+          )
+        }
         origin.value = {
           ref: saved.space_ref,
           id: saved.space.planning_space_id,
@@ -252,7 +258,10 @@ export function useSpaceWindowForm(
 
   function refuseSave(error_: unknown, save: Parameters<typeof saveSpace>[0]) {
     const refusal = spaceWindowRefusal(error_)
-    if (refusal?.code === 'registry_diverged') {
+    if (refusal?.reason === 'registry_restore_failed') {
+      needsReview.value = true
+      error.value = t('spaceWindow.unchangedCheckBindings')
+    } else if (refusal?.code === 'registry_diverged') {
       needsReview.value = true
       error.value = t('spaceWindow.reasons.registry_diverged')
     } else if (

@@ -70,6 +70,10 @@ export const spaceWindowMessages = {
       bindRefused: 'Space {key} was created; its projects were not bound: {reason}.',
       editBindRefused: 'Space {key} was saved; its projects were not changed: {reason}.',
       refused: 'Nothing was changed: {reason}.',
+      savedCheckBindings:
+        'Space {key} was saved. Check the project bindings with valkama projects check before reopening this window. The registry could not restore all its files.',
+      unchangedCheckBindings:
+        'The space kept its previous settings. Check the project bindings with valkama projects check before reopening this window. The registry could not restore all its files.',
       unconfirmed:
         'Could not confirm the save. Close this window and refresh the space list. Check the name, key and projects before trying again.',
       unplaced: 'In no space:',
@@ -176,6 +180,10 @@ export const spaceWindowMessages = {
       bindRefused: 'Пространство {key} создано, проекты не привязаны: {reason}.',
       editBindRefused: 'Пространство {key} сохранено, проекты не изменены: {reason}.',
       refused: 'Ничего не изменено: {reason}.',
+      savedCheckBindings:
+        'Пространство {key} сохранено. Часть файлов реестра не удалось восстановить. Выполните valkama projects check, сверьте привязки и откройте окно заново.',
+      unchangedCheckBindings:
+        'Настройки пространства остались прежними. Часть файлов реестра не удалось восстановить. Выполните valkama projects check, сверьте привязки и откройте окно заново.',
       unconfirmed:
         'Не удалось подтвердить сохранение. Закройте окно и обновите список пространств. Перед повтором сверьте название, ключ и проекты.',
       unplaced: 'Без пространства:',

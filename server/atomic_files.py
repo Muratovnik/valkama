@@ -103,6 +103,10 @@ class ChangeConflictError(ValueError):
     """A file is no longer ours to change, or an earlier write could not be undone."""
 
 
+class RestoreError(ChangeConflictError):
+    """At least one completed write in a group could not be undone."""
+
+
 def contents(path: Path) -> bytes | None:
     try:
         return path.read_bytes()
@@ -144,7 +148,5 @@ def write_group(
             except (OSError, ChangeConflictError) as refused:
                 failures.append(f"{path}: {refused}")
         if failures:
-            raise ChangeConflictError(
-                f"{error}. Could not restore " + ", ".join(failures)
-            ) from error
+            raise RestoreError(f"{error}. Could not restore " + ", ".join(failures)) from error
         raise
