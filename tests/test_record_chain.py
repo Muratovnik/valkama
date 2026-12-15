@@ -2198,6 +2198,17 @@ class LinkedEnvironmentTests(ChainCase):
         entry = {"argv": argv, **original}
         self.assertIsNotNone(record_chain.place(entry, str(self.root), self.root).program)
         config = prefix / "pyvenv.cfg"
+        # uv writes `version_info`, and a patch upgrade of the base Python in place
+        # leaves the one the environment was built on.
+        major, minor, micro = sys.version_info[:3]
+        lines = config.read_text(encoding="utf-8").splitlines()
+        kept = [line for line in lines if line.partition("=")[0].strip() != "version"]
+        built = f"version_info = {major}.{minor}.{micro + 1}"
+        config.write_text("\n".join([*kept, built, ""]), encoding="utf-8")
+        with unit_environment.observe(argv, self.root, {}) as patched:
+            self.assertTrue(python.is_file())
+        entry = {"argv": argv, **patched}
+        self.assertIsNotNone(record_chain.place(entry, str(self.root), self.root).program)
         config.write_bytes(config.read_bytes() + b"\nversion = 0.0.0\n")
         with unit_environment.observe(argv, self.root, {}) as changed:
             self.assertTrue(python.is_file())

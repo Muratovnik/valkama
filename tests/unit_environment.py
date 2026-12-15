@@ -51,11 +51,11 @@ def _runtime_files(program: Path) -> list[Path]:
         for key, sep, value in [line.partition("=")]
         if sep
     }
+    # The file keeps the version the environment was built on, and a patch
+    # upgrade of `home` in place leaves it behind. The runtime digest hashes the
+    # interpreter that runs now, so only the minor version must agree here.
     version = settings.get("version", settings.get("version_info", ""))
-    if version not in {
-        f"{sys.version_info.major}.{sys.version_info.minor}",
-        sys.version.split()[0],
-    }:
+    if version.split(".")[:2] != [str(sys.version_info.major), str(sys.version_info.minor)]:
         raise ValueError(version)
     if settings.get("include-system-site-packages", "").lower() != "false":
         raise ValueError(config)
