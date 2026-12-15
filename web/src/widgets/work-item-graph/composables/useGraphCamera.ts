@@ -5,8 +5,9 @@
  * and `graphCameraMove` decides where. The camera is the operator's: it is
  * placed when a scope opens, and after that a refresh never moves it, while a
  * new queue, search or switch, or a field that changed size, moves it only
- * when nothing drawn is left in sight — across, at the operator's zoom. The
- * nodes stay hidden until the first placement, so the field settles into a
+ * when nothing drawn is left in sight — across, at the operator's zoom. A
+ * camera already at the whole view follows the field's size, including a return to the same scope.
+ * The nodes stay hidden until the first placement, so the field settles into a
  * graph rather than flashing oversized cards.
  *
  * Leaving the graph for the board and coming back keeps the camera: the field
@@ -37,6 +38,7 @@ import {
   graphFit,
   graphReadableView,
   headerOnScreen,
+  sameCamera,
   zoomGivenBack,
   zoomTaken,
 } from '@/widgets/work-item-graph/utils/graphCamera.ts'
@@ -62,10 +64,15 @@ import { fieldZoomFloor } from '@/widgets/work-item-graph/utils/graphZoomFloor.t
 const OVERVIEW_ZOOM = 0.5
 /** Below this the overview's grown words are under 10px on a screen, so a header says less, larger. */
 const FAR_ZOOM = 0.25
+/** Distinguish a zoom chosen by the operator from rounding at the whole view. */
+const WHOLE_ZOOM_TOLERANCE = 1e-6
 
-/** A workspace keeps its own framing while the board or list replaces its graph. */
+/**
+ * A workspace keeps its own framing while the board or list replaces its graph, and whether
+ * that framing was the whole view, which a return to a field of another size fits again.
+ */
 export interface GraphCameraMemory {
-  held?: { scope: string; taken: TakenZoom | null; viewport: ViewportTransform }
+  held?: { scope: string; taken: TakenZoom | null; viewport: ViewportTransform; whole: boolean }
 }
 
 interface CameraInput {
@@ -125,7 +132,12 @@ export function useGraphCamera(input: CameraInput) {
   onBeforeUnmount(() => {
     cameraRequest += 1
     if (fitted.value)
-      input.memory.held = { scope: scopeKey(), viewport: { ...viewport.value }, taken }
+      input.memory.held = {
+        scope: scopeKey(),
+        viewport: { ...viewport.value },
+        taken,
+        whole: atWhole(wholeForField.value),
+      }
   })
 
   /**
@@ -134,30 +146,43 @@ export function useGraphCamera(input: CameraInput) {
    * opening it returns to — moved across only if nothing is left in its sight —
    * with the zoom a fold had taken there.
    */
-  function destination(cause: GraphCameraCause, placed: GraphLayout, frame: HeldFrame | null) {
+  function destination(
+    cause: GraphCameraCause,
+    placed: GraphLayout,
+    frame: HeldFrame | null,
+    previousWhole: ViewportTransform | null,
+  ) {
     const opening = !fitted.value
     const back = opening && input.memory.held?.scope === scopeKey() ? input.memory.held : null
+    const size = fieldNow()
     if (back) {
       taken = back.taken
       const held = back.viewport
-      return graphCameraMove('resized', placed, { camera: held, dimensions: fieldNow() }) ?? held
+      return back.whole
+        ? (graphFit(placed, size)?.viewport ?? held)
+        : (graphCameraMove('resized', placed, { camera: held, dimensions: size }) ?? held)
     }
+    if (!opening && atWhole(previousWhole)) return graphFit(placed, size)?.viewport ?? null
     return graphCameraMove(
       opening ? 'open' : cause,
       placed,
-      { camera: viewport.value, dimensions: fieldNow(), held: frame },
+      { camera: viewport.value, dimensions: size, held: frame },
       { branch: input.branch(), selectedId: input.selectedId(), rootId: input.rootId() },
     )
   }
 
   /** Put the camera where `cause` sends it, once the DOM has the projection. */
-  function place(cause: GraphCameraCause, frame: HeldFrame | null = null) {
+  function place(
+    cause: GraphCameraCause,
+    frame: HeldFrame | null = null,
+    previousWhole: ViewportTransform | null = null,
+  ) {
     if (!flowReady.value) return
     const request = ++cameraRequest
     void nextTick(async () => {
       const placed = input.placed.value
       if (!flowReady.value || request !== cameraRequest || !placed) return
-      const target = destination(cause, placed, frame)
+      const target = destination(cause, placed, frame, previousWhole)
       if (!target) return
       const before = { ...viewport.value }
       const positioned = await setViewport(target, { duration: 0 })
@@ -221,18 +246,30 @@ export function useGraphCamera(input: CameraInput) {
     held = null
     narrowed = false
   })
-  watch([() => dimensions.value.width, () => dimensions.value.height], () => place('resized'))
-  watch(input.scopes, open)
 
   /**
-   * The whole view's zoom. It keeps its last value while the projection is absent during
-   * a layout, or the field has no size, so the limit does not drop and come back.
+   * The whole view. It keeps its last value while the projection is absent during a layout,
+   * or the field has no size, so the limit does not drop and come back. Besides its zoom
+   * limit, a resize needs the old size's whole view to tell a fit from a pan.
    */
   const fit = computed((last: ReturnType<typeof graphFit> = null) => {
     const placed = input.placed.value
     return (placed && graphFit(placed, field())) ?? last
   })
-  const minZoom = computed(() => fit.value?.viewport.zoom ?? GRAPH_ZOOM_MIN)
+  const wholeForField = computed(() => fit.value?.viewport ?? null)
+  const minZoom = computed(() => wholeForField.value?.zoom ?? GRAPH_ZOOM_MIN)
+
+  function atWhole(whole: ViewportTransform | null) {
+    return whole !== null && sameCamera(viewport.value, whole, WHOLE_ZOOM_TOLERANCE)
+  }
+
+  watch(
+    [() => dimensions.value.width, () => dimensions.value.height, wholeForField],
+    ([width, height], [oldWidth, oldHeight, previousWhole]) => {
+      if (width !== oldWidth || height !== oldHeight) place('resized', null, previousWhole)
+    },
+  )
+  watch(input.scopes, open)
 
   const anchorOptions = () => ({
     branch: input.branch(),

@@ -455,12 +455,20 @@ export function zoomGivenBack(
   camera: ViewportTransform,
 ): number | undefined {
   if (taken?.frameId !== frameId) return undefined
-  const left = taken.camera
-  const still =
-    Math.abs(camera.x - left.x) < 0.5 &&
-    Math.abs(camera.y - left.y) < 0.5 &&
-    Math.abs(camera.zoom - left.zoom) < 1e-3
-  return still ? taken.zoom : undefined
+  return sameCamera(camera, taken.camera, 1e-3) ? taken.zoom : undefined
+}
+
+/** Whether two cameras stand in the same place, to half a screen pixel and the caller's zoom tolerance. */
+export function sameCamera(
+  camera: ViewportTransform,
+  reference: ViewportTransform,
+  zoomTolerance: number,
+): boolean {
+  return (
+    Math.abs(camera.x - reference.x) < 0.5 &&
+    Math.abs(camera.y - reference.y) < 0.5 &&
+    Math.abs(camera.zoom - reference.zoom) < zoomTolerance
+  )
 }
 
 /** Where on the screen a frame's header stands at a camera; null when it is not drawn. */
