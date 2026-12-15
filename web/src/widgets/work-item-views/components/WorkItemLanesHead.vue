@@ -55,24 +55,25 @@ const foldLabel = (state: WorkflowState) =>
         compact
         @unfold="emit('fold', state)"
       />
-      <span
+      <div
         v-else
         class="lanes-state"
         :class="{ moving: columnIsMoving(state) }"
         :data-column-track="state.state_id"
       >
-        <span class="lanes-state-words">
+        <ColumnActivity
+          class="lanes-state-words"
+          :category="state.category"
+          :items="itemsOf(state)"
+          :live="props.live"
+        >
           <SemanticState
+            class="lanes-state-name"
             dimension="work-item-state"
             :state="state.category"
             :label="stateName(state)"
           />
-          <ColumnActivity
-            :category="state.category"
-            :items="itemsOf(state)"
-            :live="props.live"
-          />
-        </span>
+        </ColumnActivity>
         <VButton
           v-if="canFold(state)"
           v-tooltip.name="foldLabel(state)"
@@ -91,7 +92,7 @@ const foldLabel = (state: WorkflowState) =>
             :size="16"
           />
         </VButton>
-      </span>
+      </div>
     </template>
   </div>
 </template>
@@ -118,10 +119,7 @@ const foldLabel = (state: WorkflowState) =>
   scroll-snap-align: start;
 }
 
-.lanes-state-words {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
+.lanes-state-name {
   min-width: 0;
 }
 

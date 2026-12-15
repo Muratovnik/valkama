@@ -13,7 +13,7 @@ import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 
-import { boardItem } from './fixtures/board.ts'
+import { boardItem, boardState, boardWorkflow } from './fixtures/board.ts'
 
 const GOAL = boardItem(1, 'dev', { kind: 'goal' })
 const SPACE = [
@@ -35,6 +35,7 @@ const census = (
     grouping,
     space,
     view,
+    workflow: boardWorkflow,
   }))
 
 describe('what a view leaves out of the counts', () => {
@@ -85,6 +86,25 @@ const ELSEWHERE = [
 ]
 
 describe("another space's cards in the counts", () => {
+  it('keeps only foreign cards with local columns in lane totals, including under a filter', () => {
+    const aligned = boardItem(5, 'todo', { other_space: ALPHA })
+    const native = boardItem(6, 'todo', {
+      other_space: ALPHA,
+      state: { ...boardState('todo'), state_id: '71111111-0000-4000-8000-000000000211' },
+    })
+    const space = [aligned, native]
+    for (const grouping of ['goal', 'stage', 'project', 'none'] as const) {
+      const board = census('kanban', grouping, { text: 'Item 6' }, space)
+      expect(board.scope.value).toEqual([aligned])
+      expect(board.visible.value).toEqual([])
+      expect(board.matched.value).toEqual([native])
+      expect(board.counts.value.elsewhere).toBe(1)
+    }
+    for (const view of ['list', 'graph'] as const) {
+      expect(census(view, 'none', EMPTY_WORK_FILTER, space).visible.value).toEqual(space)
+    }
+  })
+
   it("counts them apart from this space's work, in every view", () => {
     for (const view of ['graph', 'kanban', 'list'] as const) {
       const counts = census(view, 'none', EMPTY_WORK_FILTER, [...SPACE, ...ELSEWHERE]).counts.value

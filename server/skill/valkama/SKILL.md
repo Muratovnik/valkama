@@ -34,7 +34,8 @@ splitting one or a part off it, or handing items to other agents.
    `create_planning_space` with a `name`, then `valkama projects bind <project>
    --space <KEY>`, after `valkama projects add <project> --name <name> --root
    <root>` when `valkama projects list` lacks it. Never infer a binding from a
-   directory name. Without `valkama` on PATH, run
+   directory name. If projects already use the proposed key, choose another key.
+   Without `valkama` on PATH, run
    `%LOCALAPPDATA%\Valkama\bin\valkama.cmd`.
 2. **Find the item before filing one.** `search_work_items` with two or three
    telling words: an item holds every word by its first five letters, more of them

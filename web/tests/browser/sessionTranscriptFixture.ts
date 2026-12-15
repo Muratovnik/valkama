@@ -24,6 +24,40 @@ export const sampleOutput = [
   ...Array.from({ length: 200 }, (_, index) => `Line ${index}`),
 ].join('\n')
 
+function branches(parent: string | null, childCount: number) {
+  const child = {
+    id: 'child',
+    kind: 'subagent',
+    name: 'Review',
+    child: { client: 'claude', session_id: parent, agent_id: 'sample-child' },
+  }
+  const known = [
+    {
+      target: child.child,
+      label: 'Review menu',
+      last_activity_at: '2026-07-14T08:32:00Z',
+      ended_at: null,
+    },
+    {
+      target: { ...child.child, agent_id: 'another-child' },
+      label: 'Review labels',
+      last_activity_at: '2026-07-14T08:30:00Z',
+      ended_at: '2026-07-14T08:31:00Z',
+    },
+  ]
+  if (!childCount) return { child, children: known, mentions: [child] }
+  const children = Array.from({ length: childCount }, (_, index) => ({
+    ...known[1],
+    label: `Review ${index + 1}`,
+    target: { ...child.child, agent_id: `sample-child-${index + 1}` },
+  }))
+  const mentions = [
+    ...children.map(({ target }) => ({ kind: 'subagent', id: target.agent_id, child: target })),
+    { id: 'answer', kind: 'assistant', text: 'All reviews complete.' },
+  ]
+  return { child, children, mentions }
+}
+
 export async function transcriptFixture(page: Page, navigation = false, childCount = 0) {
   const calls: URLSearchParams[] = []
   await page.route('**/api/modules/planning/search?*', (route) =>
@@ -64,40 +98,13 @@ export async function transcriptFixture(page: Page, navigation = false, childCou
       })
       return
     }
-    const child = {
-      id: 'child',
-      kind: 'subagent',
-      name: 'Review',
-      child: { client: 'claude', session_id: params.get('session_id'), agent_id: 'sample-child' },
-    }
-    const children = [
-      {
-        target: child.child,
-        label: 'Review menu',
-        last_activity_at: '2026-07-14T08:32:00Z',
-        ended_at: null,
-      },
-      {
-        target: { ...child.child, agent_id: 'another-child' },
-        label: 'Review labels',
-        last_activity_at: '2026-07-14T08:30:00Z',
-        ended_at: '2026-07-14T08:31:00Z',
-      },
-    ]
+    const { child, children, mentions } = branches(params.get('session_id'), childCount)
     const messages = Array.from({ length: 27 }, (_, index) => ({
       id: `message-${index}`,
       kind: 'user',
       text: index === 0 ? `Long example.\n\n${measurement}` : `Fictional message ${index}`,
       at: index === 26 ? '2026-07-14T08:30:01Z' : undefined,
     }))
-    const mentions = childCount
-      ? Array.from({ length: childCount }, (_, index) => ({
-          ...child,
-          id: `child-${index}`,
-          name: `Review ${index + 1}`,
-          child: { ...child.child, agent_id: `sample-child-${index + 1}` },
-        }))
-      : [child]
     let entries: object[] = [...messages, transcriptCall, transcriptResult, ...mentions]
     if (navigation) {
       entries = [
@@ -130,7 +137,7 @@ export async function transcriptFixture(page: Page, navigation = false, childCou
         : {
             state: 'ready',
             entries,
-            children: params.has('agent_id') || childCount ? [] : children,
+            children: params.has('agent_id') ? [] : children,
             before: params.has('before') || params.has('agent_id') ? null : 'preceding',
             after: params.get('after') === 'following' ? 'more' : 'following',
             live: !navigation && !params.has('agent_id') && !params.has('after'),

@@ -256,6 +256,19 @@ class BrowserWriteTests(unittest.TestCase):
                     "comment_id",
                 ),
                 ("/api/planning/work-items", {"space": "OWN", "title": "Related"}, "work_item_id"),
+                (
+                    "/api/planning/work-items",
+                    {
+                        "space": "OWN",
+                        "title": "From the form",
+                        "kind": "bug",
+                        "priority": "high",
+                        "description": "Reproduce once",
+                        "labels": ["import"],
+                        "projects": [],
+                    },
+                    "work_item_id",
+                ),
             ):
                 with self.subTest(stop=stop, path=path):
                     payload = {**data, "intent_id": str(uuid4())}
@@ -274,6 +287,12 @@ class BrowserWriteTests(unittest.TestCase):
         # Another press with the same words, after success, is a new intent.
         item = service.get_work_item(self.conn, self.reference)
         self.assertEqual(["Hello", "Hello"], [entry["body"] for entry in item["comments"]])
+        self.assertEqual(
+            2,
+            self.conn.execute(
+                "SELECT count(*) FROM work_items WHERE title = 'From the form'"
+            ).fetchone()[0],
+        )
         self.assertEqual(
             2,
             self.conn.execute("SELECT count(*) FROM work_items WHERE title = 'Related'").fetchone()[
@@ -424,6 +443,10 @@ class BrowserWriteTests(unittest.TestCase):
         status, checked = self.post(path, {"check_intent": payload})
         self.assertEqual(200, status, checked)
         self.assertEqual(first[1]["work_item_id"], checked["work_item_id"])
+        status, edited = self.post(path, {**payload, "description": "More detail"})
+        self.assertEqual(400, status)
+        self.assertEqual("invalid_request", edited["error"]["code"])
+        self.assertIn("[intent_saved]", edited["error"]["message"])
         self.assertEqual(1, len(self.rows()))
 
     def test_a_deleted_or_merged_result_cannot_be_created_again_or_linked_by_a_retry(self) -> None:

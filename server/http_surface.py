@@ -365,18 +365,20 @@ class _Boundary(NamedTuple):
     notify: _Notify | None = None
     #: Runs once the write is committed, with the call still bound.
     after_commit: Callable[[_Call], None] | None = None
+    guard: Callable[[str], contextlib.AbstractContextManager[None]] | None = None
 
     def run(self, call: _Call) -> _Answer | None:
         """Finish the domain work before the transport writes any bytes."""
 
-        answer = self.handler(call)
-        if answer is None:
-            return None
-        if self.commit is _Commit.SURFACE:
-            conn = call.store()
-            conn.commit()
-            # A deleted item's pictures go only once the delete has committed.
-            planning_images.settle(conn)
+        with self.guard(call.path) if self.guard else contextlib.nullcontext():
+            answer = self.handler(call)
+            if answer is None:
+                return None
+            if self.commit is _Commit.SURFACE:
+                conn = call.store()
+                conn.commit()
+                # A deleted item's pictures go only once the delete has committed.
+                planning_images.settle(conn)
         if self.after_commit is not None:
             self.after_commit(call)
         return answer
@@ -962,6 +964,7 @@ _POST_BOUNDARIES: tuple[_Boundary, ...] = (
         handler=_planning_write,
         errors=planning_api.error_response,
         commit=_Commit.SURFACE,
+        guard=planning_space_window.creation_guard,
         after_commit=_alerts_after_write,
     ),
     _Boundary(

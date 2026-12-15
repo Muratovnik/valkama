@@ -21,6 +21,7 @@ import { useI18n } from 'vue-i18n'
 import { injectSpaceLabels } from '@/features/work-item-labels/spaceLabels.ts'
 
 import LabelChip from '@/entities/work-item/components/LabelChip.vue'
+import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
@@ -44,6 +45,7 @@ const emit = defineEmits<{
 const MAX_LABELS = 32
 
 const { t } = useI18n()
+const labelError = useLabelError()
 const plus = useTemplateRef<InstanceType<typeof VButton>>('plus')
 const field = useTemplateRef<{ show: () => void }>('field')
 
@@ -110,7 +112,7 @@ function focusout(event: FocusEvent) {
       :create-label="createLabel"
       :remove-label="removeLabel"
       :max="MAX_LABELS"
-      :maxlength="64"
+      :create-error="labelError"
       hide-label
       @update:model-value="(next) => emit('labels', next)"
     />

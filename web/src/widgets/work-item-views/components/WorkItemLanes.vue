@@ -159,6 +159,13 @@ const stateItems = computed(() => {
   return items
 })
 
+const hasActivityLine = computed(() =>
+  props.states.some(
+    (state) =>
+      state.category === 'active' && !isFoldedState(state) && stateItems.value.has(state.state_id),
+  ),
+)
+
 function isFolded(lane: BoardLane): boolean {
   return folded(lane, props.filtered)
 }
@@ -234,7 +241,7 @@ function laneGroup(lane: BoardLane): string {
   <div
     ref="scroller"
     class="work-item-lanes"
-    :class="{ dragging }"
+    :class="{ dragging, 'with-activity': hasActivityLine }"
     :style="{
       '--column-count': props.states.length,
       '--column-width': columnWidth,
@@ -346,7 +353,8 @@ function laneGroup(lane: BoardLane): string {
   /* One track list for the header row and every lane. */
   --lane-tracks: repeat(var(--column-count), var(--column-width));
 
-  /* The row of state names: one compact control. */
+  /* The sticky lane headings and the scroll inset share this row's height.
+     Reserve the activity line even while its text fits beside the count. */
   --lanes-head-block: var(--size-control-height-compact);
 
   height: 100%;
@@ -368,6 +376,10 @@ function laneGroup(lane: BoardLane): string {
   scroll-padding-inline: var(--space-1);
   scroll-snap-type: x proximity;
   container: board-lanes / inline-size;
+
+  &.with-activity {
+    --lanes-head-block: calc(var(--size-control-height-compact) + var(--font-size-dense));
+  }
 }
 
 /* Every row of the board lays itself on the same tracks, so a state stands at

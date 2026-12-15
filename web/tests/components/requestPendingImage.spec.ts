@@ -14,6 +14,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import { trackEditorUploads } from '@/shared/ui/editorUploads.ts'
 
 import { requestList, twoQuestions } from '../support/inputRequests.ts'
+import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { reviewRecommendations } from '../support/reviewRecommendations.ts'
 
@@ -90,7 +91,7 @@ it('blocks a group confirmation while its editor can still change the outgoing t
   expect(list.find('.request-recommended-confirm').exists()).toBe(false)
   await reviewRecommendations(list)
   expect(list.get('.request-recommended-list').text()).toContain('After ![image](attachment)')
-  vi.mocked(answerInputRequest).mockReturnValue(new Promise(() => {}))
+  vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
   await list.get('.request-recommended-confirm').trigger('click')
   expect(vi.mocked(answerInputRequest).mock.calls[0]?.[1]).toEqual({
     route: 'keep',
@@ -112,7 +113,7 @@ it('holds only this question’s write, keeping the editor usable', async () => 
   expect(answerInputRequest).not.toHaveBeenCalled()
   pending.value = false
   await flushPromises()
-  vi.mocked(answerInputRequest).mockReturnValue(new Promise(() => {}))
+  vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
   await one.trigger('click')
   expect(answerInputRequest).toHaveBeenCalledTimes(1)
 })

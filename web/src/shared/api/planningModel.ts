@@ -43,7 +43,7 @@ import {
   spaceIdentityShape,
   TITLE,
 } from '@/shared/api/planningSpaceModel.ts'
-import { actor, callField, holderField, serverText } from '@/shared/api/planningText.ts'
+import { actor, callField, holderField, serverText, workLabel } from '@/shared/api/planningText.ts'
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
 export {
@@ -154,7 +154,7 @@ const workItemBriefShape = {
   claim_ref: actor(),
   claim_state: claimStateField(),
   parent_id: boundedText(UUID, 36).nullable(),
-  labels: boundedList(boundedText(/^[^\u{0}]{1,64}$/u, 64), 32),
+  labels: boundedList(workLabel, 32),
   /** The projects it changes; a goal or stage reads its tasks'. */
   projects: itemProjectsField(),
   /**

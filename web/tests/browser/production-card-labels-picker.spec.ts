@@ -104,15 +104,20 @@ test('the «+» opens the picker with the item’s labels checked; it attaches a
     'false',
   )
   // A new one typed and added.
-  await page.keyboard.type('release-2')
+  const label = '🍵'.repeat(64)
+  await page.keyboard.insertText(`${label}z`)
+  await expect(picker).toHaveAccessibleDescription(/64 characters/u)
+  await expect(list.getByRole('option')).toHaveCount(0)
+  await picker.press('Backspace')
+  await expect(picker).toHaveValue(label)
   await page.keyboard.press('Enter')
-  await expect.poll(() => sent).toEqual([['platform'], ['platform', 'release-2']])
+  await expect.poll(() => sent).toEqual([['platform'], ['platform', label]])
 
   // Escape shuts the list, then gives the chips back with what was written.
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(picker).toHaveCount(0)
-  await expect(drawer.locator('.card-labels .label-chip')).toHaveText(['platform', 'release-2'])
+  await expect(drawer.locator('.card-labels .label-chip')).toHaveText(['platform', label])
   await expect(drawer.getByRole('button', { name: 'Add a label' })).toBeFocused()
 })
 

@@ -15,7 +15,6 @@ export function useAgentProgress(
   region: Readonly<Ref<HTMLElement | null>>,
   current: () => Target,
   reading: () => boolean = () => true,
-  ended: () => boolean = () => false,
 ) {
   const { t } = useI18n()
   const settings = useSettingsStore()
@@ -47,8 +46,8 @@ export function useAgentProgress(
   })
 
   watch(
-    [target, enabled, active, ended],
-    ([child, allowed, visible, finished], [previous], onCleanup) => {
+    [target, enabled, active],
+    ([child, allowed, visible], [previous], onCleanup) => {
       if (!allowed || child !== previous) progress.value = null
       if (!visible) return
       const request = new AbortController()
@@ -64,7 +63,7 @@ export function useAgentProgress(
         } catch {
           if (!request.signal.aborted) progress.value = { state: 'unavailable', tools: [] }
         }
-        if (!finished && !request.signal.aborted) timer = setTimeout(() => void read(), 10_000)
+        if (!request.signal.aborted) timer = setTimeout(() => void read(), 10_000)
       }
       void read()
     },

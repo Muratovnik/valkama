@@ -7,6 +7,7 @@
  */
 import { readWorkFilter, writeWorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
+import { workLabel } from '@/shared/api/planningText.ts'
 import { TASK_KINDS } from '@/shared/api/volumesReadApi.ts'
 import type { TaskKind } from '@/shared/api/volumesReadApi.ts'
 import { readPeriod, writePeriod } from '@/shared/lib/periodDays.ts'
@@ -18,12 +19,11 @@ export interface VolumesView extends PeriodView {
 }
 
 const DEFAULT_PERIOD = 'week'
-const LABEL_CHARS = 64
 const tasks = new Set<string>(TASK_KINDS)
 type RouteState = Readonly<Record<string, string | number | boolean>>
 
 function labelFits(label: string) {
-  return label.length > 0 && label.length <= LABEL_CHARS
+  return workLabel.safeParse(label).success
 }
 
 /** A singular label in an old link is literal, even if it contains a comma. */

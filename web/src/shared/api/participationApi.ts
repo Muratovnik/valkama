@@ -14,7 +14,7 @@ import { boundedText, parseContract, positiveInt, strictObject, z } from '@/shar
 import { spaceRecordSchema } from '@/shared/api/planningModel.ts'
 import { readRefusal } from '@/shared/api/planningRefusal.ts'
 import { LAUNCH_PLACES, SPACE_KEY } from '@/shared/api/planningSpaceModel.ts'
-import { serverText } from '@/shared/api/planningText.ts'
+import { serverText, workLabel } from '@/shared/api/planningText.ts'
 import { enumField } from '@/shared/api/platformApiGuards.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
@@ -52,7 +52,6 @@ export type Decider = 'agent' | 'human'
 export type LaunchPlace = (typeof LAUNCH_PLACES)[number]
 
 const NUMBER_KEYS = Object.keys(PARTICIPATION_NUMBERS) as ParticipationNumber[]
-const LABEL = boundedText(/^[^\u{0}]{1,64}$/u, 64)
 const decider = enumField(['agent', 'human'] as const)
 const onOff = enumField(['on', 'off'] as const)
 
@@ -90,7 +89,7 @@ const participationSchema = strictObject({
   ),
   labels: z.array(
     strictObject({
-      label: LABEL,
+      label: workLabel,
       ...ruleShape,
       own: ownFields,
       inherited: strictObject(ruleShape),

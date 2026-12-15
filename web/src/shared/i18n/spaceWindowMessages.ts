@@ -70,6 +70,10 @@ export const spaceWindowMessages = {
       bindRefused: 'Space {key} was created; its projects were not bound: {reason}.',
       editBindRefused: 'Space {key} was saved; its projects were not changed: {reason}.',
       refused: 'Nothing was changed: {reason}.',
+      savedCheckBindings:
+        'Space {key} was saved. Check the project bindings with valkama projects check before reopening this window. The registry could not restore all its files.',
+      unchangedCheckBindings:
+        'The space kept its previous settings. Check the project bindings with valkama projects check before reopening this window. The registry could not restore all its files.',
       unconfirmed:
         'Could not confirm the save. Close this window and refresh the space list. Check the name, key and projects before trying again.',
       unplaced: 'In no space:',
@@ -86,6 +90,7 @@ export const spaceWindowMessages = {
         changed_meanwhile: 'another command changed the project registry meanwhile',
         name_taken: 'another space already has this name',
         key_taken: 'another space already has this key',
+        key_bound: 'projects are still bound to this key',
         key_invalid: 'a key is 2 to 8 Latin letters and digits, a letter first',
         key_underivable:
           'no key comes from this name: type 2 to 8 Latin letters and digits, a letter first',
@@ -176,6 +181,10 @@ export const spaceWindowMessages = {
       bindRefused: 'Пространство {key} создано, проекты не привязаны: {reason}.',
       editBindRefused: 'Пространство {key} сохранено, проекты не изменены: {reason}.',
       refused: 'Ничего не изменено: {reason}.',
+      savedCheckBindings:
+        'Пространство {key} сохранено. Часть файлов реестра не удалось восстановить. Выполните valkama projects check, сверьте привязки и откройте окно заново.',
+      unchangedCheckBindings:
+        'Настройки пространства остались прежними. Часть файлов реестра не удалось восстановить. Выполните valkama projects check, сверьте привязки и откройте окно заново.',
       unconfirmed:
         'Не удалось подтвердить сохранение. Закройте окно и обновите список пространств. Перед повтором сверьте название, ключ и проекты.',
       unplaced: 'Без пространства:',
@@ -192,6 +201,7 @@ export const spaceWindowMessages = {
         changed_meanwhile: 'реестр проектов тем временем изменила другая команда',
         name_taken: 'это имя уже у другого пространства',
         key_taken: 'этот ключ уже у другого пространства',
+        key_bound: 'к этому ключу по-прежнему привязаны проекты',
         key_invalid: 'ключ — это 2–8 латинских букв и цифр, первая — буква',
         key_underivable:
           'из этого имени ключ не выводится: введите 2–8 латинских букв и цифр, первая — буква',

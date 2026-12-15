@@ -41,10 +41,11 @@ import type { ComposerField } from '@/features/work-item-compose/composerChoices
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
+import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
 import { PRIORITY_CHOICES } from '@/entities/work-item/utils/facetChoices.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
-import { createWorkItem } from '@/shared/api/planningApi.ts'
+import { createWorkItem, planningRefusal } from '@/shared/api/planningApi.ts'
 import type { PlanningWorkflow, WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { mentionSuggest } from '@/shared/lib/mentionSuggest.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
@@ -93,6 +94,7 @@ const emit = defineEmits<{ 'close': []; 'created': [reference: string]; 'retry-c
 // The finder can open just this form over a card while the board stays hidden.
 provideOverlayScope(() => Boolean(props.suspended))
 const { t } = useI18n()
+const labelError = useLabelError()
 
 const title = ref('')
 const description = ref('')
@@ -103,6 +105,7 @@ const parent = ref('')
 const project = ref('')
 const triaged = ref(false)
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.open && props.space)
+let intent = ''
 const error = ref('')
 const previewing = ref(false)
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
@@ -126,6 +129,8 @@ watch(
   [() => props.open, () => props.space],
   ([open]) => {
     if (!open) return
+    // A retry belongs to this draft even if the first response never arrived.
+    intent = crypto.randomUUID()
     title.value = ''
     description.value = ''
     kind.value = 'task'
@@ -273,6 +278,7 @@ async function submit() {
   await run(
     () =>
       createWorkItem({
+        intent_id: intent,
         space: externalHome.value ?? props.space,
         title: title.value.trim(),
         kind: kind.value,
@@ -285,7 +291,10 @@ async function submit() {
       }),
     (created) => emit('created', created.reference),
     (failure) => {
-      error.value = t('compose.refused', { reason: writeFailure(failure, t) })
+      const refusal = planningRefusal(failure)
+      if (refusal?.code === 'intent_changed') error.value = t('workItem.intent.changed')
+      else if (refusal?.guards.includes('intent_saved')) error.value = t('compose.savedEarlier')
+      else error.value = t('compose.refused', { reason: writeFailure(failure, t) })
     },
   )
 }
@@ -323,6 +332,7 @@ async function submit() {
       <VTextInput
         v-model="title"
         :label="t('workItem.title')"
+        :disabled="busy"
         :describedby="titleDescription"
         :maxlength="200"
         focus-on-open
@@ -345,6 +355,7 @@ async function submit() {
             <ChoiceSelect
               v-model="choiceFields[facet].model.value"
               :label="t(choiceFields[facet].label)"
+              :disabled="busy"
               :options="choiceFields[facet].options.value"
             >
               <template #value="{ selected }">
@@ -368,7 +379,7 @@ async function submit() {
             :create-label="addLabel"
             :remove-label="removeLabel"
             :max="32"
-            :maxlength="64"
+            :create-error="labelError"
             :disabled="busy"
           />
           <!-- Named above, as the labels beside it are, so the two inputs stand level. -->

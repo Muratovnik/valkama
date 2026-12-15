@@ -45,6 +45,7 @@ export const executionCapabilities = {
       telemetry_configuration: 'environment',
       health: 'ready',
       unavailable_reason: '',
+      wsl: { health: 'ready', unavailable_reason: '' },
       added_dirs: 'fresh_and_resume',
     },
     {
@@ -59,6 +60,7 @@ export const executionCapabilities = {
       telemetry_configuration: 'client-config',
       health: 'unavailable',
       unavailable_reason: 'codex is not on PATH; set VALKAMA_CODEX_BIN to its absolute path',
+      wsl: { health: 'ready', unavailable_reason: '' },
       added_dirs: 'fresh_only',
     },
   ],

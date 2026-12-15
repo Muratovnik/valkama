@@ -74,10 +74,9 @@ describe('the draft that sent a write', () => {
       expect(wrapper.find('[role="alert"]').exists()).toBe(false)
       expect(title.element.value).toBe('Second draft')
       expect(form.attributes('aria-busy')).toBe('true')
-      expect(vi.mocked(createWorkItem).mock.calls.map(([packet]) => packet.title)).toEqual([
-        'First draft',
-        'Second draft',
-      ])
+      const sent = vi.mocked(createWorkItem).mock.calls.map(([packet]) => packet)
+      expect(sent.map((packet) => packet.title)).toEqual(['First draft', 'Second draft'])
+      expect(sent[1]?.intent_id).not.toBe(sent[0]?.intent_id)
 
       second.resolve(validateWorkItemRecord(workItem))
       await flushPromises()

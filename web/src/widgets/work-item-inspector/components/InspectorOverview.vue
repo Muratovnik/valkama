@@ -67,6 +67,7 @@ watch(questions.waiting, (now) => (asking.value = now), { immediate: true })
 const read = defineModel<readonly InputRequestEntry[]>('questions', { default: () => [] })
 watch(questions.entries, (now) => (read.value = now), { immediate: true })
 const questionEntries = questions.entries
+const answerReads = questions.answerReads
 const questionsUnread = questions.unread
 const questionsCut = questions.cut
 /** The Refresh pressed goes with the failure it answers. */
@@ -331,6 +332,7 @@ defineExpose({
       ref="discussion"
       :item="item"
       :questions="questionEntries"
+      :answer-reads="answerReads"
       :questions-cut="questionsCut"
       :questions-unread="questionsUnread"
       :reread="reread"

@@ -67,8 +67,9 @@ import {
 import CommentList from '@/features/input-requests/components/CommentList.vue'
 import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import RequestKindSubject from '@/features/input-requests/components/RequestKindSubject.vue'
+import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useQuestionRecords } from '@/features/input-requests/composables/useQuestionRecords.ts'
-import { isCommentList } from '@/features/input-requests/utils/requestIdentity.ts'
+import { isCommentList, requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
@@ -85,6 +86,7 @@ const props = withDefaults(
     questions: readonly InputRequestEntry[]
     suggest: InstanceType<typeof RequestCard>['$props']['suggest']
     writable: boolean
+    answerReads?: Readonly<Record<string, AnswerRead>>
     filter?: ThreadFilter
     questionsPartial?: boolean
     /** Reads the card again after a write, done once what it shows is the write's. */
@@ -234,6 +236,7 @@ defineExpose({ revealQuestion })
           :ref="(card) => (cards[row.key] = card as CardHandle | null)"
           :data-thread="row.key"
           :entry="row.entry"
+          :answer-read="answerReads?.[requestIdentity(row.entry)]"
           :kind="recordOf(row.entry).kind"
           :answers="answersOf(row.entry)"
           :draft="draftFor(row.entry)"
@@ -310,6 +313,7 @@ defineExpose({ revealQuestion })
             <CommentList
               :ref="(card) => (cards[row.key] = card as CardHandle | null)"
               :entry="row.list"
+              :answer-read="answerReads?.[requestIdentity(row.list)]"
               :draft="draftFor(row.list)"
               :item-closed="!item.open"
               :suggest="suggest"

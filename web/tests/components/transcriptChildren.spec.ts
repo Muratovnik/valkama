@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 
+import { transcriptBranches } from '@/features/session-open/transcriptBranches.ts'
 import TranscriptChildren from '@/features/session-open/TranscriptChildren.vue'
 
 import { i18n } from '@/shared/i18n/index.ts'
@@ -19,12 +20,14 @@ it('distinguishes children with the same prefix and preserves the exact nested r
   const third = { ...first, agent_id: 'other-prefix-123-four' }
   const wrapper = mount(TranscriptChildren, {
     props: {
-      entries: [
-        { id: 'one', kind: 'subagent', child: first },
-        { id: 'two', kind: 'subagent', child: second },
-        { id: 'three', kind: 'subagent', child: third },
-      ],
-      children: [{ target: first, label: 'Check title', last_activity_at: null, ended_at: null }],
+      branches: transcriptBranches(
+        [{ target: first, label: 'Check title', last_activity_at: null, ended_at: null }],
+        [
+          { id: 'one', kind: 'subagent', child: first },
+          { id: 'two', kind: 'subagent', child: second },
+          { id: 'three', kind: 'subagent', child: third },
+        ],
+      ),
     },
     global: { plugins: [i18n] },
   })
@@ -57,7 +60,10 @@ it('lists each loaded child once and keeps agents of one session distinct', asyn
     child: { client: 'claude', session_id: 'parent', agent_id: `child-${i}` },
   }))
   const wrapper = mount(TranscriptChildren, {
-    props: { active: true, entries: [...entries, { ...entries[0], id: 'again' }], children: [] },
+    props: {
+      active: true,
+      branches: transcriptBranches([], [...entries, { ...entries[0], id: 'again' }]),
+    },
     global: { plugins: [createPinia(), i18n] },
   })
   try {

@@ -189,12 +189,14 @@ watch(
     if (open) section.value = openingSection()
   },
 )
-// A new scope starts its own read. Wait for it before refreshing on entry, and
-// refresh visible answers once when returning from another section.
+// The dialog's forms can be gone while their drafts and the last list remain.
+// A reopened form cannot rely on that list to retry a refused or interrupted write.
 watch(
   [() => props.open, section],
   ([open, tab], [wasOpen]) => {
-    if (open && (!wasOpen || (tab === 'questions' && hasVisibleAnswer()))) refresh()
+    if (!open) return
+    if (!wasOpen && shown.value.entries.length) shown.value.readAgain()
+    else if (!wasOpen || (tab === 'questions' && hasVisibleAnswer())) refresh()
   },
   { flush: 'post' },
 )

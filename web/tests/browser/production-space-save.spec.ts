@@ -69,6 +69,12 @@ test('when the project list is unavailable only the name can change', async ({ p
 for (const [code, status, explanation, unchanged] of [
   ['registry_changed', 409, 'project bindings changed', 1],
   ['registry_diverged', 500, 'Project bindings were written and could not be restored', 0],
+  [
+    'registry_restore_failed',
+    409,
+    'The space kept its previous settings. Check the project bindings',
+    0,
+  ],
   ['unreadable', 200, 'Could not confirm the save', 0],
 ] as const) {
   test(`a save answered with ${code} needs a fresh read before retry`, async ({ page }) => {
@@ -78,7 +84,7 @@ for (const [code, status, explanation, unchanged] of [
       sent += 1
       return route.fulfill({
         status,
-        json: status === 200 ? {} : { error: { code, message: code } },
+        json: refusal(code),
       })
     })
     const { dialog, name, save } = await configure(page, 'DRF')
@@ -93,3 +99,59 @@ for (const [code, status, explanation, unchanged] of [
     expect(sent).toBe(1)
   })
 }
+
+test('a project still uses the proposed key, so correct it without losing the rename', async ({
+  page,
+}) => {
+  const state = spaceWindowWorld()
+  await installSpaceWindowBackend(page, state)
+  await page.route(
+    '**/api/planning/space/save',
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: { error: { code: 'registry', reason: 'key_bound', message: 'existing bindings' } },
+      }),
+    { times: 1 },
+  )
+  const { dialog, name, save } = await configure(page, 'DRF')
+  const key = dialog.getByLabel(words.key, { exact: true })
+  await name.fill('Renamed')
+  await key.fill('OLD')
+  await save.click()
+  await expect(dialog).toContainText('projects are still bound to this key')
+  await expect(save).toBeDisabled()
+  await key.fill('FREE')
+  await expect(name).toHaveValue('Renamed')
+  await expect(dialog).not.toContainText('projects are still bound to this key')
+  await save.click()
+  await expect(dialog).toBeHidden()
+  expect(state.saves).toMatchObject([{ name: 'Renamed', key: 'FREE' }])
+})
+
+function refusal(code: string) {
+  if (code === 'unreadable') return {}
+  if (code === 'registry_restore_failed')
+    return { error: { code: 'registry', reason: code, message: 'storage' } }
+  return { error: { code, message: code } }
+}
+
+test('a saved space with an incomplete registry rollback needs review before another write', async ({
+  page,
+}) => {
+  const state = spaceWindowWorld()
+  state.registryRefuses = 'registry_restore_failed'
+  await installSpaceWindowBackend(page, state)
+  const { dialog, name, save } = await configure(page, 'DRF')
+  await name.fill('Renamed')
+  await dialog.getByRole('combobox', { name: words.add }).click()
+  await page.getByRole('option', { name: /lighthouse/u }).click()
+  await save.click()
+  await expect(dialog).toContainText('Space DRF was saved. Check the project bindings')
+  await expect(dialog).toContainText('valkama projects check')
+  await expect(name).toHaveValue('Renamed')
+  await expect(save).toBeDisabled()
+  await name.press('Enter')
+  expect(state.saves).toHaveLength(1)
+  expect(state.spaces.find(({ key }) => key === 'DRF')?.name).toBe('Renamed')
+})

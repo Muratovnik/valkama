@@ -166,6 +166,15 @@ for (const width of WIDTHS) {
       .poll(() => writes)
       .toEqual([{ space: spaceRef, label: 'platform', ready: true, description: null }])
 
+    const label = `🍵${'a'.repeat(63)}`
+    await field.fill(`${label}a`)
+    await expect(field).toHaveAccessibleDescription(/64 characters/u)
+    await field.press('Backspace')
+    await expect(field).toHaveValue(label)
+    await field.press('Enter')
+    await expect(page.locator(`[data-participation-label="${label}"]`)).toBeVisible()
+    expect(writes.at(-1)).toMatchObject({ space: spaceRef, label, ready: true })
+
     const launch = row(page, 'launch')
     await expect(checked(launch)).toHaveText('From the space')
     await launch.getByRole('radio', { name: 'From the card’s project' }).click()

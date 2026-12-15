@@ -16,6 +16,7 @@ import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 
 import {
   chain,
+  DONE,
   drawn,
   flowLines,
   id,
@@ -86,6 +87,48 @@ describe('a chain grown from a goal, drawn in frames', () => {
     // No card says root: the frame does.
     expect(graph.findAllComponents(GraphNodeCard)).toHaveLength(2)
     expect(graph.find('.flow-node-root').exists()).toBe(false)
+  })
+
+  it('counts the closed stage the switch adds as well as its task, but never the root', async () => {
+    const graph = openGoalChain({
+      items: [
+        item(1, { kind: 'goal', state: DONE }),
+        item(2, { kind: 'stage', parent_id: id(1), state: DONE }),
+        item(3, { parent_id: id(2), state: DONE }),
+      ],
+      chain: { ...chain, members: [id(2), id(3)] },
+      edges: [],
+    })
+    expect(await drawn(graph)).toEqual([])
+    expect(frameNamed(graph, id(1))).toBeDefined()
+    expect(frameNamed(graph, id(2))).toBeUndefined()
+    const closed = graph.get('[role="switch"]')
+    expect(closed.text()).toBe('Closed · 2')
+    await closed.trigger('click')
+    await drawn(graph)
+    expect(closed.text()).toBe('Closed · 2')
+    expect(frameNamed(graph, id(2))?.props('frame').folded).toBe(true)
+    await graph.get('button[aria-label^="Expand stage MAIN-2"]').trigger('click')
+    expect(await drawn(graph)).toEqual(['MAIN-3'])
+  })
+
+  it('excludes a closed stage that already frames an open task from the switch count', async () => {
+    const graph = openGoalChain({
+      items: [
+        item(1, { kind: 'goal' }),
+        item(2, { kind: 'stage', parent_id: id(1), state: DONE }),
+        item(3, { parent_id: id(2) }),
+        item(4, { parent_id: id(2), state: DONE }),
+      ],
+      edges: [],
+    })
+    expect(await drawn(graph)).toEqual(['MAIN-3'])
+    expect(frameNamed(graph, id(2))).toBeDefined()
+    const closed = graph.get('[role="switch"]')
+    expect(closed.text()).toBe('Closed · 1')
+    await closed.trigger('click')
+    expect(await drawn(graph)).toEqual(['MAIN-3', 'MAIN-4'])
+    expect(closed.text()).toBe('Closed · 1')
   })
 
   it('adds the closed members to their frames when the switch is thrown, and draws only the links among drawn cards', async () => {

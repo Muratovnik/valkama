@@ -65,7 +65,7 @@ from server.planning import model as planning_model
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
 from tests.planning_tree import ORACLE_DERIVED, oracle
-from tests.registry_fixtures import project_binding, project_entry, registry_bytes
+from tests.registry_fixtures import project_binding, project_entry, write_registry_pair
 
 #: The service state's name in this store: no answer may hold it.
 MARKER = "Marker-of-the-service-state"
@@ -686,7 +686,9 @@ class Surfaces(unittest.TestCase):
                 )
             ],
         )
-        cls.registry = registry_bytes([entry])
+        target = Path(cls.home.name) / "Valkama" / "projects.json"
+        target.parent.mkdir(exist_ok=True)
+        cls.registry = write_registry_pair(target, [entry])
 
     @staticmethod
     def _told(conn: sqlite3.Connection, ids: dict[str, str]) -> None:
@@ -757,10 +759,7 @@ class Surfaces(unittest.TestCase):
         finally:
             target.close()
             source.close()
-        registry = mock.patch(
-            "server.projects.project_registry._read_registry_bytes", return_value=self.registry
-        )
-        with mock.patch.dict(os.environ, {"VALKAMA_DB": str(path)}), registry:
+        with mock.patch.dict(os.environ, {"VALKAMA_DB": str(path)}):
             conn = store.connect()
             try:
                 yield conn

@@ -9,6 +9,7 @@ export const workItemComposeMessages = {
       labelsHint: 'pick one, or type a new one',
       labelsEmpty: 'No labels yet: type one',
       addLabel: 'Add “{label}”',
+      labelLimit: 'Shorten the label to 64 characters or fewer.',
       removeLabel: 'Remove label {label}',
       insertBugExample: 'Insert bug report outline',
       bugExample:
@@ -28,6 +29,8 @@ export const workItemComposeMessages = {
       anyProjectWhy: 'A goal or stage names no project: it holds the work of any.',
       triage: 'Into “{state}”',
       createAction: 'Create work item',
+      savedEarlier:
+        'An earlier version was saved. Your latest changes are still in this form. Copy them to the existing card before closing.',
       refused: 'The work was not created: {reason}',
     },
   },
@@ -36,6 +39,7 @@ export const workItemComposeMessages = {
       labelsHint: 'выберите или введите новую',
       labelsEmpty: 'Меток пока нет: введите новую',
       addLabel: 'Добавить «{label}»',
+      labelLimit: 'Сократите метку до 64 символов.',
       removeLabel: 'Убрать метку {label}',
       insertBugExample: 'Вставить заготовку для ошибки',
       bugExample:
@@ -55,6 +59,8 @@ export const workItemComposeMessages = {
       anyProjectWhy: 'Цель или этап не называет проекта: в них работа любых проектов.',
       triage: 'В «{state}»',
       createAction: 'Создать работу',
+      savedEarlier:
+        'Предыдущая версия уже сохранена. Последние правки остались в форме. Скопируйте их перед закрытием и перенесите в созданную карточку.',
       refused: 'Работа не создана: {reason}',
     },
   },

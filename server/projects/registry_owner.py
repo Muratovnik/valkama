@@ -155,6 +155,8 @@ _replace = atomic_files.replace_checked
 def _replace_all(changes: list[tuple[Path, bytes | None, bytes | None]]) -> None:
     try:
         atomic_files.write_group(changes, _replace)
+    except atomic_files.RestoreError as error:
+        raise RegistryOwnerError(str(error), code="registry_restore_failed") from error
     except atomic_files.ChangeConflictError as error:
         raise RegistryOwnerError(str(error)) from error
 

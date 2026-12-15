@@ -22,12 +22,21 @@ export type PendingCount = { incomplete: boolean; value: number } | 'unknown'
 export type AnswerRead = 'checking' | 'failed'
 
 /**
- * Moves with every answer or decline confirmed in this window. The rail's count and a
- * card's discussion read separately and either can be the one written from, so each
- * reads again when the other wrote: a count left standing beside an answered question.
+ * The rail and the card read separately. Either can write, and the form that sent
+ * the answer may be gone before the result arrives. In that case every reader
+ * checks the server, including the one that lost the receipt.
  */
-const confirmedWrites = ref(0)
+const writeVersion = ref(0)
 const QUESTION_WRITE = 'valkama:question-write'
+
+export function announceRequestWrite() {
+  try {
+    window.localStorage.setItem(QUESTION_WRITE, crypto.randomUUID())
+  } catch {
+    /* The global poll still runs. */
+  }
+  return ++writeVersion.value
+}
 
 /**
  * What a reader reads: one card's questions, those waiting on what one space's board holds,
@@ -67,6 +76,7 @@ export function useInputRequests(
   const loading = ref(false)
   const failed = ref(false)
   const resolved = ref<Record<string, InputRequestEntry>>({})
+  const announced = ref(false)
   const answerReads = ref<Record<string, AnswerRead>>({})
   const settled = ref<Record<string, true>>({})
   /** Written here, with no read finished since: not to be put aside by the read the write began. */
@@ -74,7 +84,7 @@ export function useInputRequests(
   let controller: AbortController | undefined
   let generation = 0
   let timer: ReturnType<typeof setInterval> | undefined
-  let seenWrites = confirmedWrites.value
+  let seenWrites = writeVersion.value
   const partial = computed(() => coverageIncomplete(result.value?.coverage ?? []))
   const entries = computed(() => {
     const combined = new Map<string, InputRequestEntry>()
@@ -131,8 +141,19 @@ export function useInputRequests(
     }
   }
 
+  // The signal names no question. It can affect a listed question as well as a
+  // retained answer. A failed read or a hidden tab must not release either.
+  const checks = computed(() => {
+    if (!announced.value) return answerReads.value
+    const shown = { ...answerReads.value }
+    for (const entry of entries.value) {
+      if (entry.request.status === 'pending' || entry.request.status === 'answered')
+        shown[requestIdentity(entry)] = loading.value ? 'checking' : 'failed'
+    }
+    return shown
+  })
+
   function checkRetained(confirmed?: string) {
-    // Cover the interval between another window announcing a change and the list arriving.
     for (const entry of Object.values(resolved.value)) {
       const key = requestIdentity(entry)
       if (key !== confirmed && needsDetail(entry)) answerReads.value[key] = 'checking'
@@ -204,6 +225,7 @@ export function useInputRequests(
       !response.triage_due.length &&
       response.coverage.length > 0 &&
       response.coverage.every((line) => line.status === 'unavailable')
+    if (!failed.value) announced.value = false
     settle()
     return retained
   }
@@ -287,6 +309,7 @@ export function useInputRequests(
   function readAgain(confirmed?: string) {
     generation++
     controller?.abort()
+    if (confirmed === undefined) announced.value = true
     answerReads.value = {}
     loading.value = false
     void load(confirmed)
@@ -300,19 +323,13 @@ export function useInputRequests(
     if (held && !currentEnough(held, entry)) return
     resolved.value[requestIdentity(entry)] = entry
     fresh.add(requestIdentity(entry))
-    seenWrites = ++confirmedWrites.value
-    // Other same-origin windows reread the committed source. Their drafts and scopes stay local.
-    try {
-      window.localStorage.setItem(QUESTION_WRITE, crypto.randomUUID())
-    } catch {
-      /* The global poll still runs. */
-    }
+    seenWrites = announceRequestWrite()
     // Only this immediate read can rely on the just-written answer. A subsequent
     // storage event must check it again even if the question still holds focus.
     readAgain(requestIdentity(entry))
   }
 
-  watch(confirmedWrites, (writes) => {
+  watch(writeVersion, (writes) => {
     if (writes === seenWrites) return
     seenWrites = writes
     readAgain()
@@ -330,6 +347,7 @@ export function useInputRequests(
       loading.value = false
       result.value = null
       resolved.value = {}
+      announced.value = false
       answerReads.value = {}
       settled.value = {}
       fresh.clear()
@@ -358,7 +376,7 @@ export function useInputRequests(
   })
   return {
     result,
-    answerReads,
+    answerReads: checks,
     loading,
     failed,
     partial,

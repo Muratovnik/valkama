@@ -18,7 +18,7 @@ from server import mcp_surface
 from server.planning import api, item_projects, model, service
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
-from tests.registry_fixtures import project_entry, registry_bytes
+from tests.registry_fixtures import project_entry, write_registry_pair
 from tests.test_planning_launch_roots import RootsCase
 
 CODEX = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3f"
@@ -204,10 +204,13 @@ class SessionSpaceTests(PlacementCase):
         entry = project_entry("orphan", self.dirs["loose"])
         space = planning_space_entity({"data_scope_id": scope, "space_key": "GONE"})
         entry["planning_binding"] = {**space, "default": True}
-        self.registry.write_bytes(registry_bytes([entry]))
+        write_registry_pair(self.registry, [entry])
         meta = self.stand(self.dirs["loose"])
         self.assertIsNone(self.spaces(meta))
         self.refused(item_projects.PLACEMENT_UNNAMED, meta=meta)
+        with self.assertRaisesRegex(model.PlanningError, "existing bindings"), self.conn:
+            self.tool("create_planning_space", name="Gone", key="GONE")
+        self.assertIsNone(self.spaces(meta))
         self.tool("create_planning_space", name="GONE", key="OTHER")
         self.assertEqual("OTHER", self.space_of(self.created(space="GONE")))
         self.refused("no planning space with key GONE", projects=["orphan"])

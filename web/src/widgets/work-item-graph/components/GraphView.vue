@@ -127,6 +127,7 @@ const {
 } = useGraphProjection(
   () => ({
     edges: props.edges,
+    filtered: Boolean(props.filter),
     scopeRootId: props.scopeRootId,
     live: props.live,
     members: props.chain?.members,

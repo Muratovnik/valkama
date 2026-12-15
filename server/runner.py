@@ -115,10 +115,15 @@ class LaunchPacket:
         }
 
 
-def client_binary(client: str) -> str:
-    """Where this machine keeps the client, with an explicit override first."""
+def client_binary(client: str, *, environment: str = "workdir") -> str:
+    """Resolve the client in the chosen environment without starting it."""
     override = os.environ.get(f"VALKAMA_{client.upper()}_BIN")
+    if environment == "wsl":
+        # An explicit path may exist only inside the distribution.
+        _wsl()
     if override:
+        if environment != "wsl" and not shutil.which(override):
+            raise LaunchError(f"cannot run {client}. Check VALKAMA_{client.upper()}_BIN or PATH")
         return override
     found = shutil.which(client)
     if not found:
@@ -267,7 +272,7 @@ def client_argv(
     try:
         return driver.argv(
             drivers.CommandRequest(
-                binary=client_binary(packet.client),
+                binary=client_binary(packet.client, environment=packet.environment),
                 prompt=packet.command_prompt(),
                 model=packet.model,
                 effort=packet.effort,

@@ -66,6 +66,8 @@ type ProjectionInput = () => {
    * those the filter let through. They stand in their space's frame and count nowhere else.
    */
   ends?: OtherSpaceEnds
+  /** An active filter may match every item. */
+  filtered?: boolean
   /** The server's `live_work`: the items an agent's session is working on now. */
   live?: Readonly<Record<string, LiveWork>>
   /** The chain's member ids, in chain scope. */
@@ -228,14 +230,11 @@ export function useGraphProjection(
       : { kind: now.scopeKind, scopeRootId: now.scopeRootId }
   })
 
-  /**
-   * What the filter let through, when the host named the whole space beside it.
-   * The host hands a fresh array either way, so a filter is known by what it
-   * left out; one that left nothing out narrows nothing.
-   */
+  /** A filter can match the entire space. A host can also supply a subset directly. */
   const shown = computed(() => {
-    const { ends, nodes, spaceItems } = input()
+    const { ends, filtered, nodes, spaceItems } = input()
     const narrowed =
+      filtered ||
       (spaceItems && spaceItems.length !== nodes.length) ||
       (ends && ends.all.length !== ends.shown.length)
     return narrowed
@@ -409,6 +408,7 @@ export function useGraphProjection(
   )
   const hiddenDone = computed(() => {
     if (!source.value) return 0
+    if (projection.value?.closedInChain !== undefined) return projection.value.closedInChain
     return scope.value.kind === 'all'
       ? source.value.nodes.length - openTotal.value
       : doneCount(source.value, scope.value)

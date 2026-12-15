@@ -13,7 +13,18 @@ off, a card does not offer launching and does not read attempts.
 Open the Execution tab on a task, bug or improvement. Goals and stages hold
 work and cannot run an agent themselves. The launch dialog starts a new
 attempt in a new client session. If a client is unavailable, the dialog
-shows why and disables **Start** for it.
+shows why and disables **Start** for it. Valkama checks for the client again
+before claiming the task or recording an attempt. The working copy and a Git
+worktree require a local executable, including when you set its path explicitly.
+For WSL the dialog checks the host launcher separately. A path inside the
+distribution is resolved at launch.
+
+The form keeps long values available for correction. The repository path
+can have up to 512 characters, the branch and model names up to 120 each
+and the WSL distribution up to 64. Switching environments keeps the branch
+and distribution drafts in the form. It sends only the one in use. Paste
+multiple lines into **Task**. The single-line fields keep their previous
+values and explain how to correct a multiline paste.
 
 The dialog suggests the directory a launch runs in by the space's launch place,
 `space` by default. With `space` it is the space's root, the root of its default

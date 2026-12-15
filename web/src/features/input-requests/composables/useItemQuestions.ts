@@ -17,7 +17,7 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
  * and stands in its comment; nobody waits on it, so it never makes the card wait.
  */
 export function useItemQuestions(target: () => PlanningTarget | undefined, stream: () => unknown) {
-  const { entries, failed, loading, partial, refresh, readAgain, result, changed } =
+  const { answerReads, entries, failed, loading, partial, refresh, readAgain, result, changed } =
     useInputRequests(() => target() ?? null)
   const waiting = computed(() =>
     entries.value.some((entry) => entry.request.status === 'pending' && !isCommentList(entry)),
@@ -47,5 +47,5 @@ export function useItemQuestions(target: () => PlanningTarget | undefined, strea
             !isCommentList(entry),
         )
   }
-  return { changed, cut, entries, readNow, refresh, unread, waiting }
+  return { answerReads, changed, cut, entries, readNow, refresh, unread, waiting }
 }

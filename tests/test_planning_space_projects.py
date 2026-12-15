@@ -19,7 +19,7 @@ from server import mcp_surface, store
 from server.planning import api, service, views
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
-from tests.registry_fixtures import project_entry, registry_bytes
+from tests.registry_fixtures import project_entry, write_registry_pair
 
 SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
 AGENT = {"sessionId": SESSION}
@@ -46,8 +46,8 @@ class SpaceProjectsCase(unittest.TestCase):
         self.conn = store.connect()
         self.addCleanup(self.conn.close)
         self.data_scope_id = str(read_store_metadata(self.conn)["data_scope_id"])
-        # The registry binds two projects to HOME before it exists, as a bind
-        # names a space by its key; BARE is bound none.
+        self.home = self.tool("create_planning_space", name="Home", key="HOME")
+        # A bind targets an existing space. BARE is created after these bindings.
         home = {"data_scope_id": self.data_scope_id, "space_key": "HOME"}
         entries = []
         for project, default in (("zeta", True), ("alpha", False), ("loose", None)):
@@ -56,8 +56,7 @@ class SpaceProjectsCase(unittest.TestCase):
             if default is not None:
                 entry["planning_binding"] = {**planning_space_entity(home), "default": default}
             entries.append(entry)
-        self.registry.write_bytes(registry_bytes(entries))
-        self.home = self.tool("create_planning_space", name="Home", key="HOME")
+        write_registry_pair(self.registry, entries)
         self.bare = self.tool("create_planning_space", name="Bare", key="BARE")
 
     def tool(self, name: str, /, **arguments: object) -> dict:
@@ -100,8 +99,9 @@ class CreateTests(SpaceProjectsCase):
             },
         )
         self.assertIn("workflow", self.bare)
-        # A space bound before it was made shows its projects from the first answer.
-        self.assertEqual("zeta", self.home["default_project"])
+        self.assertIsNone(self.home["default_project"])
+        bound = self.tool("get_planning_space", space="HOME")
+        self.assertEqual("zeta", bound["default_project"])
 
     def test_a_second_space_by_the_same_name_is_refused(self) -> None:
         with self.assertRaises(Exception) as caught:

@@ -943,13 +943,20 @@ Omitting the map skips this comparison. If the inventory and the published
 list disagree, the read reports `unavailable`. A save involving bindings is
 refused with `registry` and reason `registry_incomplete`. A rename can still
 go through. Reopen the space and check its projects before trying again.
+Creating a space, including through `create_planning_space`, or changing its
+key also requires a complete reading. A new key cannot inherit project bindings
+left by an earlier failure. In this case the window reports `registry` with
+reason `key_bound`. Choose a different key or inspect each project's `space`
+in `GET /api/planning/projects`. The two files can agree even when a binding still
+names a space that no longer exists.
 
-The window and `valkama projects bind`, `unbind` and `remove` reserve the bindings
+Space creation, the window and `valkama projects bind`, `unbind` and `remove` reserve the bindings
 before looking up the space or its projects. They keep that reservation until
 the writes or any recovery finish, even for an empty space. Commands that replace
 or republish the registry (`import`, `upgrade`, `downgrade`, `rollback` and `apply`)
-take the same reservation. A competing operation is refused as `busy` before it
-changes anything. Read the current key and membership again before retrying.
+take the same reservation. The window reports a conflict as `busy`. Plain creation
+through HTTP or `create_planning_space` also stops before writing if it cannot
+reserve the bindings. Read the current key and membership again before retrying.
 Changing a key before the first project is registered leaves the registry absent.
 
 The two writes are ordered by what a failure may leave. A creation or an edit of
@@ -963,7 +970,16 @@ or after that write keeps its change. When that write changed the same project, 
 registry is left as it stands rather than overwritten: the store keeps its former
 state, and the answer's `code` is `registry_diverged`, its message naming the project
 and `valkama projects check`. Run that check and review the bindings before saving
-again. If the response itself was lost, refresh the list of spaces and check the
+again.
+
+If publication failed and the registry could not restore all its files, the
+reason is `registry_restore_failed`. In a successful space response this appears
+in `registry.reason`. The space was saved. In a `409 registry` refusal, the
+space kept its previous settings. In either case the bindings are uncertain.
+Run `valkama projects check`, review the bindings and reopen the space before
+making another change.
+
+If the response itself was lost, refresh the list of spaces and check the
 key, name and projects before retrying. Before either commits, the registry's changes are
 tried, so a missing folder refuses the whole save. The answer is `operation`
 (`created`, `edited` or `removed`), the space's record as `GET /api/planning/spaces`
@@ -973,7 +989,7 @@ A refusal changes nothing and carries a `code`: `name_taken`, `key_taken`,
 `key_invalid`, `key_underivable` (a name with no Latin letter), `key_issued`,
 `space_not_empty`, `space_missing`, `space_changed`, `not_main_store` (an attached store is
 read-only), `invalid_request`, and `registry` with the registry's own `reason`:
-`busy` while another command writes it, `root_missing`, `root_taken`,
+`busy` while another command writes it, `key_bound`, `registry_incomplete`, `root_missing`, `root_taken`,
 `project_taken`, `project_id_invalid`, `default_leaving` (the default project of a
 space that keeps others), `not_registered`, `not_bound`.
 
@@ -3965,8 +3981,10 @@ Two HTTP writes from the authorized browser take an optional `intent_id`, a
 fresh lowercase UUIDv4 for each deliberate submission. Keep the same ID and
 the same request fields if a response is lost.
 
-- `POST /api/planning/work-items` takes it for a task created with `space` and
-  `title`. Linking the new task is a separate write.
+- `POST /api/planning/work-items` takes it with `space` and `title`. Keep the
+  original `kind`, `priority`, `description`, `labels`, `parent`, `projects` and
+  `state` when present. Claims, checklist entries and links need separate writes
+  when using a submission ID.
 - `POST /api/planning/work-item/comment` takes it with `id` and `body`. Keep
   the original `checklist_item_id`, `reply_to` or `reply_to_request` and
   `mentions` when present. Both writes also accept `author`.
@@ -3981,7 +3999,9 @@ A saved submission returns the current task or the original comment ID and
 its thread parent, with the current comment count. A retry of the same write
 returns that result too, without adding another item, comment or notification.
 The order of object fields does not matter. Reusing a saved ID for a different
-path or different fields gives `400 invalid_request`.
+path or different fields gives `400 invalid_request`. On the same path the
+`[intent_saved]` guard tells the form that an earlier version was saved and
+the new fields were not applied.
 
 A reply restored after a tab reload keeps its text and ID, without the earlier
 notification choices or a request to resolve the thread. Its read-only check

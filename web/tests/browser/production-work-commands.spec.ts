@@ -65,7 +65,7 @@ const CASES = [
 ] as const
 
 const EDIT_ROUTE = '**/api/planning/work-item/reviewed-field'
-const LABEL = 'fixture-review'
+const LABEL = `fixture-${'w'.repeat(55)}🍵`
 const LAST = 'MAIN-151'
 
 type Edit = { add_label: string; expected_revision: number; id: string }
@@ -241,7 +241,12 @@ for (const words of CASES)
     expect(countContrast).toBeGreaterThanOrEqual(4.5)
     await expectNoSilentClipping(page, 'bulk edit selection', '[role="dialog"]')
 
-    await bulk.getByRole('textbox', { name: words.label, exact: true }).fill(LABEL)
+    const label = bulk.getByRole('textbox', { name: words.label, exact: true })
+    await label.fill(`${LABEL}!`)
+    await expect(label).toHaveValue(`${LABEL}!`)
+    await expect(label).toHaveAttribute('aria-invalid', 'true')
+    await label.press('Backspace')
+    await expect(label).toHaveValue(LABEL)
     await bulk.getByRole('button', { name: words.select, exact: true }).click()
     await expect(count).toContainText(words.selected)
     expect(writes).toEqual([])

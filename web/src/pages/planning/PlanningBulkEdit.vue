@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
+import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
 
 import { fetchWorkItem, planningRefusal, updateReviewedField } from '@/shared/api/planningApi.ts'
 import { PRIORITIES } from '@/shared/api/planningModel.ts'
@@ -55,6 +56,8 @@ const priorities = computed(() =>
   PRIORITIES.map((value) => ({ value, label: t(`priority.${value}`) })),
 )
 const value = computed(() => (field.value === 'priority' ? priority.value : label.value.trim()))
+const labelError = useLabelError()
+const issue = computed(() => (field.value === 'priority' ? '' : labelError(value.value)))
 const candidates = computed(() => {
   const q = filter.value.trim().toLocaleLowerCase(locale.value)
   return props.items.filter(
@@ -93,7 +96,7 @@ function select(item: SelectableItem, event: MouseEvent) {
 }
 
 function preview() {
-  if (!value.value || !selected.value.length) return
+  if (!value.value || issue.value || !selected.value.length) return
   rows.value = selected.value.map((item) => ({ item, outcome: 'ready', message: '' }))
 }
 function afterLabels(item: BulkItem) {
@@ -211,7 +214,7 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
           v-else
           v-model="label"
           :label="t('workItem.bulk.label')"
-          :maxlength="64"
+          :error="issue"
         />
         <VTextInput
           v-model="filter"
@@ -311,7 +314,7 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
       <VButton
         v-if="!rows.length"
         variant="primary"
-        :disabled="!value || !selected.length"
+        :disabled="!value || Boolean(issue) || !selected.length"
         @click="preview"
         >{{ t('workItem.bulk.preview', { count: selected.length }) }}</VButton
       >

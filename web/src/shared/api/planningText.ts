@@ -6,6 +6,9 @@
 
 import { blankable, boundedText, z } from '@/shared/api/contract.ts'
 
+/** Python counts code points. The Unicode pattern enforces that limit even for pairs. */
+export const workLabel = boundedText(/^[^\u{0}]{1,64}$/u, 2 * 64)
+
 /**
  * Text the server composes itself (a warning, a refusal joining its guards),
  * which no write bounds: present and free of NUL, at whatever length it runs.

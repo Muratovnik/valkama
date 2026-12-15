@@ -41,6 +41,8 @@ import type { StateMove } from '@/widgets/work-item-inspector/utils/useInspector
 import { useOutcomeDraft } from '@/widgets/work-item-inspector/utils/useOutcomeDraft.ts'
 import { useThreadFilter } from '@/widgets/work-item-inspector/utils/useThreadFilter.ts'
 
+import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
+
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import {
   commentWorkItem,
@@ -63,6 +65,7 @@ const props = withDefaults(
   defineProps<{
     item: WorkItem
     writable: boolean
+    answerReads?: Readonly<Record<string, AnswerRead>>
     questions?: readonly InputRequestEntry[]
     /** There are more than one read brings, so some that have ended are not here. */
     questionsCut?: boolean
@@ -426,6 +429,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       :item="item"
       :pending="pending"
       :questions="questions"
+      :answer-reads="answerReads"
       :questions-partial="questionsCut || questionsUnread"
       :reread="reread"
       :suggest="mentions.suggest"

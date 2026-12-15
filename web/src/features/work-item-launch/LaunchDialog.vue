@@ -16,7 +16,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { MAX_MODEL_CHARS } from '@/shared/api/executionModel.ts'
+import { MAX_MODEL_CHARS, MAX_REPO_CHARS } from '@/shared/api/executionModel.ts'
 import type { ExecutionCapabilities, ExecutionDriver } from '@/shared/api/executionModel.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
 import type { LaunchPacket } from '@/shared/types/launch.ts'
@@ -65,8 +65,33 @@ const effort = ref('')
 const expectedEffect = ref('change_required')
 const reviewMode = ref('')
 const prompt = ref('')
+type SingleLine = 'branch' | 'distro' | 'model' | 'repo'
+const refusedLines = ref(new Set<SingleLine>())
 
-const drivers = computed<readonly ExecutionDriver[]>(() => props.capabilities?.drivers ?? [])
+// A single-line input replaces pasted line breaks before the input event.
+// Refuse that replacement while the original text is still available.
+function singleLine(field: SingleLine) {
+  const clear = () => refusedLines.value.delete(field)
+  function receive(event: ClipboardEvent | DragEvent) {
+    const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
+    if (!/[\r\n]/u.test(data?.getData('text/plain') ?? '')) return
+    event.preventDefault()
+    refusedLines.value.add(field)
+  }
+  // An optional field can already be empty, so clearing it need not send an input event.
+  function keydown(event: KeyboardEvent) {
+    if (event.key !== 'Backspace' && event.key !== 'Delete') return
+    if (event.target instanceof HTMLInputElement && !event.target.value) clear()
+  }
+  return { paste: receive, drop: receive, input: clear, keydown }
+}
+
+const drivers = computed<readonly ExecutionDriver[]>(() => {
+  const entries = props.capabilities?.drivers ?? []
+  return environment.value === 'wsl'
+    ? entries.map((entry) => ({ ...entry, ...entry.wsl }))
+    : entries
+})
 
 const driver = computed(() => drivers.value.find((entry) => entry.client === client.value) ?? null)
 
@@ -76,6 +101,7 @@ watch(
   [() => props.open, () => props.reference],
   ([isOpen]) => {
     if (!isOpen) return
+    refusedLines.value.clear()
     client.value = ''
     role.value = ''
     environment.value = ''
@@ -95,15 +121,15 @@ watch(
   [() => props.open, () => props.reference, () => props.capabilities],
   ([isOpen, , capabilities]) => {
     if (!isOpen || !capabilities) return
+    if (!capabilities.environments.includes(environment.value))
+      environment.value = capabilities.environments[0] ?? 'workdir'
     if (!driver.value) {
-      const ready = capabilities.drivers.find((entry) => entry.health === 'ready')
+      const ready = drivers.value.find((entry) => entry.health === 'ready')
       const next = ready?.client ?? capabilities.drivers[0]?.client ?? ''
       if (client.value) selectClient(next)
       else client.value = next
     }
     if (!capabilities.roles.includes(role.value)) role.value = capabilities.roles[0] ?? 'executor'
-    if (!capabilities.environments.includes(environment.value))
-      environment.value = capabilities.environments[0] ?? 'workdir'
     if (!capabilities.expected_effects.includes(expectedEffect.value))
       expectedEffect.value = capabilities.expected_effects[0] ?? 'change_required'
   },
@@ -111,6 +137,7 @@ watch(
 )
 
 function selectClient(next: string) {
+  refusedLines.value.delete('model')
   client.value = next
   effort.value = ''
   model.value = ''
@@ -169,6 +196,7 @@ const advisories = computed(() => {
   if (!chosen) return []
   const notes: string[] = []
   if (chosen.health !== 'ready') notes.push(chosen.unavailable_reason)
+  else if (environment.value === 'wsl') notes.push(t('launch.advisoryWsl'))
   if (role.value === 'executor' && !chosen.mechanical_executor)
     notes.push(t('launch.advisoryExecutor', { client: chosen.client }))
   if (!chosen.assigns_session_identity) notes.push(t('launch.advisoryIdentity'))
@@ -194,11 +222,23 @@ function argumentError(value: string, limit: number, multiline: boolean) {
   return ''
 }
 
-const modelError = computed(() =>
-  model.value.startsWith('-') || model.value !== model.value.trim()
-    ? t('launch.invalidModel')
-    : argumentError(model.value, MAX_MODEL_CHARS, false),
+function fieldError(field: SingleLine, value: string, limit: number) {
+  if (refusedLines.value.has(field)) return t('launch.singleLine')
+  if (field === 'model' && (value.startsWith('-') || value !== value.trim()))
+    return t('launch.invalidModel')
+  return argumentError(value, limit, false)
+}
+// Keep a draft for each destination, but only validate and send the visible one.
+const chosenBranch = computed(() => (environment.value === 'worktree' ? branch.value : null))
+const chosenDistro = computed(() => (environment.value === 'wsl' ? distro.value : null))
+const repoError = computed(() => fieldError('repo', repo.value, MAX_REPO_CHARS))
+const branchError = computed(() =>
+  chosenBranch.value === null ? '' : fieldError('branch', chosenBranch.value, 120),
 )
+const distroError = computed(() =>
+  chosenDistro.value === null ? '' : fieldError('distro', chosenDistro.value, 64),
+)
+const modelError = computed(() => fieldError('model', model.value, MAX_MODEL_CHARS))
 const promptError = computed(() =>
   argumentError(prompt.value, props.capabilities?.max_prompt_chars ?? 8000, true),
 )
@@ -206,9 +246,13 @@ const promptError = computed(() =>
 const submittable = computed(
   () =>
     !props.busy &&
+    !props.writing &&
     !props.writeUnconfirmed &&
     driver.value?.health === 'ready' &&
     repo.value.trim().length > 0 &&
+    !repoError.value &&
+    !branchError.value &&
+    !distroError.value &&
     !modelError.value &&
     !promptError.value,
 )
@@ -221,8 +265,8 @@ function submit() {
     role: role.value as LaunchPacket['role'],
     environment: environment.value as LaunchPacket['environment'],
     repo: repo.value.trim(),
-    branch: branch.value.trim(),
-    distro: distro.value.trim(),
+    branch: chosenBranch.value?.trim() ?? '',
+    distro: chosenDistro.value?.trim() ?? '',
     model: model.value,
     effort: effort.value,
     expected_effect: expectedEffect.value as LaunchPacket['expected_effect'],
@@ -257,6 +301,7 @@ function submit() {
           :options="clientOptions"
           :label="t('launch.client')"
           :model-value="client"
+          :disabled="writing"
           @update:model-value="selectClient"
         />
       </VField>
@@ -267,6 +312,7 @@ function submit() {
         <SelectionControl
           v-model="role"
           mode="combobox"
+          :disabled="writing"
           :options="roleOptions"
           :label="t('launch.roleLabel')"
         />
@@ -278,6 +324,7 @@ function submit() {
         <SelectionControl
           v-model="environment"
           mode="combobox"
+          :disabled="writing"
           :options="environmentOptions"
           :label="t('launch.environmentLabel')"
         />
@@ -289,6 +336,7 @@ function submit() {
         <SelectionControl
           v-model="effort"
           mode="combobox"
+          :disabled="writing"
           :options="effortOptions"
           :label="t('launch.effort')"
         />
@@ -296,10 +344,12 @@ function submit() {
       <div class="launch-model">
         <VTextInput
           v-model="model"
+          :disabled="writing"
           :label="t('launch.model')"
           :list="modelListMark"
           :error="modelError"
           :placeholder="t('launch.clientDefault')"
+          v-on="singleLine('model')"
         />
         <datalist
           v-if="driver?.models.length"
@@ -319,6 +369,7 @@ function submit() {
         <SelectionControl
           v-model="expectedEffect"
           mode="combobox"
+          :disabled="writing"
           :options="effectOptions"
           :label="t('launch.effectLabel')"
         />
@@ -330,6 +381,7 @@ function submit() {
         <SelectionControl
           v-model="reviewMode"
           mode="combobox"
+          :disabled="writing"
           :options="reviewOptions"
           :label="t('launch.reviewLabel')"
         />
@@ -337,29 +389,36 @@ function submit() {
       <VTextInput
         v-if="environment === 'worktree'"
         v-model="branch"
+        :disabled="writing"
         :label="t('launch.branch')"
         :hint="t('launch.branchHint')"
-        :maxlength="120"
+        :error="branchError"
+        v-on="singleLine('branch')"
       />
       <VTextInput
         v-if="environment === 'wsl'"
         v-model="distro"
+        :disabled="writing"
         :label="t('launch.distro')"
         :hint="t('launch.distroHint')"
-        :maxlength="64"
+        :error="distroError"
+        v-on="singleLine('distro')"
       />
     </div>
 
     <VTextInput
       v-model="repo"
       class="launch-wide"
+      :disabled="writing"
       :label="t('launch.repo')"
       :hint="t('launch.repoHint')"
-      :maxlength="512"
+      :error="repoError"
+      v-on="singleLine('repo')"
     />
     <VTextInput
       v-model="prompt"
       class="launch-wide"
+      :disabled="writing"
       :label="t('launch.prompt')"
       :hint="t('launch.promptHint')"
       :rows="5"

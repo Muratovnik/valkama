@@ -383,9 +383,14 @@ test('a folded goal counts what it will reveal and keeps the whole goal progress
   await expect(frame.locator('button.graph-frame-open')).toHaveAccessibleName(
     /· 66 открытых внутри$/u,
   )
+  const search = page.getByPlaceholder('Фильтр: номер, название…')
+  // Every reference contains a hyphen, including the goal and its closed tasks.
+  await expect(frame.locator('.graph-frame-matches')).toHaveCount(0)
+  await search.fill('-')
+  await expect(frame.locator('.graph-frame-matches')).toHaveText('По фильтру: 187')
   // The filter opens its one match. Folding it must promise that one card while
   // the progress still describes all 186 tasks under the goal.
-  await page.getByPlaceholder('Фильтр: номер, название…').fill('MAIN-225')
+  await search.fill('MAIN-225')
   await expect(page.locator('.graph-frame')).toHaveCount(1)
   await toggleAndSettle(page, CROWDED)
   await expect(frame).toHaveClass(/folded/u)

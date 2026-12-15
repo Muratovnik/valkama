@@ -463,6 +463,10 @@ and only fades the end of a strip that scrolls on past it.
   240px and stand one under the other on a phone, where a chip and the input took two lines
   in half the dialog; the project is named above its input as the labels are, so the two
   inputs stand level. It used to ask for the description between the two pairs.
+- **Keep the whole label.** In the new item, on the card, in a bulk change and in
+  participation settings, a label can have 64 Unicode code points after trimming.
+  Leave longer text available to edit and explain the limit before a change.
+  An unbroken label wraps in the settings row.
 - **«Новая работа» says what the new work is and where it starts.** A stage is a goal
   under a parent, so the kind offers no stage of its own: «Цель» chosen with a parent reads
   «Этап», with a stage's mark, and is sent as a goal, which the server makes a stage
@@ -1018,7 +1022,8 @@ conversation in a tab too. A session opened inside a dialog stays in the dialog.
 
 Dragging along the tab strip changes its order. Below the strip, show the
 side where a tab will land or the single pane a drop in the middle will leave.
-Apply the move on release and discard the preview on Escape. Offer reordering
+Apply the move on release. Cancelling a drag, including with Escape, leaves
+keyboard focus on the selected tab even when another tab was dragged. Offer reordering
 and splitting in the selected tab's layout menu. Alt+Shift+Left or Right moves a tab
 along the strip. Show on the right places another tab beside the selected one. The divider takes a
 drag or arrow keys. Swapping the panes keeps both reading positions. When there
@@ -2442,7 +2447,8 @@ If closed matches are hidden, account for them even when open items also match.
 The board's count follows its tiles in the selected grouping. Name goals and stages
 outside the columns separately, with both their total and their open count. Cards
 from another space whose native state has no column remain reachable above the
-board, named with that space and state. Open them in their own space in the same
+board, named with that space and state. Count them there only. They neither create
+an empty lane nor add to a project's lane total. Open them in their own space in the same
 store and preserve the source tab's filter. A column's live count says how many tasks agents are
 working on; several agents on one task still count as one task.
 A goal's progress, lane state, and active work share the same semantic palette.
@@ -3013,7 +3019,9 @@ whose parent is not of the chain — work found on the way, filed under another 
 under none, and a goal found on the way with all it holds — stands in a band of its own
 after the root, «Найдено в цепочке» (`found`), and not under «Без цели», since some of
 it has a goal; its cards keep the chip that names that goal. The root's header carries the mark its card had,
-«корень», and its accessible name says «корень цепочки». A chain reads no other space,
+«корень», and its accessible name says «корень цепочки». The closed switch counts
+the members it adds, including closed stages with no open work. It excludes the
+root and any frame already visible around open work. A chain reads no other space,
 so its key never says a link was not read. Beside the groups its cards are marked by,
 a framed chain's key names the parts the frames' edges draw of what is finished, under
 review, under way or blocked; a frame's «ahead» is ready, untriaged and deferred work
@@ -3114,8 +3122,8 @@ share, in the board's hues, and a part too short to see still a dot. The progres
 counts tasks under the frame, including those in nested stages, open and closed,
 whatever is drawn or a filter lets through. A frame for another space counts its
 cards, including goals, and labels that population as «Карточки» instead.
-With a filter, show «По фильтру: N» separately: matching tasks and containers,
-including closed matches. The expand button counts only what it would reveal
+With a filter, show «По фильтру: N» separately for matching tasks and containers,
+including closed matches, even when everything matches. The expand button counts only what it would reveal
 under the current filter and closed-work switch. Over the whole
 space the key names the parts the frames' edges draw, «Впереди» for all that is
 ahead together, and finished work by the board's word, «Выполнено», which the
@@ -3240,7 +3248,9 @@ Work outside the visible chain or filter contributes no mark.
 
 An active column on the board counts all matching cards at that stage, including
 those beyond the first page. Beside that total it shows how many carry a current
-`working` signal. The same count spans the lanes on a grouped board. One session
+`working` signal. Keep the state and total on one line. When the activity label
+would crowd the state or spill into the next column, move it below the total.
+The same count spans the lanes on a grouped board. One session
 can hold several cards. One card can have several contributors. No signal means
 there is no current evidence of work. Only an explicit request calls for an answer.
 
@@ -3924,8 +3934,13 @@ show the conflict and hold Save until «Check status» reads the latest decision
 Only a separate Save can replace it. The line of the reply then says it was changed and
 when, and «Previous answers» opens what it replaced, newest first, as plain words with who said
 them. A closed task says to reopen it instead of offering the icon. An
-answer arriving from elsewhere folds it the same way, and a note still in the form stays in
-view, saying it was not sent, until the person leaves. While a question waits, the card's
+answer arriving from elsewhere folds it the same way. Keep any local words missing
+from the answer in view, marked as unsent. Show a person's confirmed choice once.
+If an agent picked the same option, the person's choice remains unsent.
+While checking a change announced by another window or reopening a cached
+queue, hold submission until the latest answer is available. A pending write stays
+with its question across views, leaving the other questions available.
+While a question waits, the card's
 facts carry a mark that brings it into view under the tabs from any section.
 A question notification opens the question it names, even when a newer one waits
 on the same card. The discussion offers the same decisions as the queue. If the work
@@ -3988,6 +4003,12 @@ not a decorative sequence. Execution history and native session opening stay
 inside work-item context. Memory is a typed reference there. The card's Execution
 tab is off by default, and a switch in Settings turns it on. Keep execution
 history available on goals and stages without offering a new attempt.
+Keep pasted launch arguments intact and show length errors beside the field.
+Switching between a worktree and WSL keeps both drafts. Only the visible
+destination's argument goes into the attempt. The client picker, the reason
+shown and the Start button use availability for the selected environment.
+For WSL, distinguish the host launcher from a path inside the distribution.
+Keep the submitted launch settings fixed until the request finishes or times out.
 An unanswered stop remains unresolved. Offer a status read before another
 attempt to stop that same execution. Keep the count on Agents local to the
 card. Show the other sessions counted by the whole tree in their own group.
@@ -3995,8 +4016,11 @@ card. Show the other sessions counted by the whole tree in their own group.
 Open a conversation at the newest entries. Keep following the end through
 layout changes until the reader scrolls away. Offer Go to latest even on
 a finished transcript. Fold subagents under their count and keep a path back
-to the parent and earlier branches. A short tool description may accompany
-the current turn. Keep arguments and results behind a deliberate action.
+to the parent and earlier branches. Show the last tool and its description
+for visible direct children of an active session when previews are enabled.
+Once either session ends, keep only what the expanded row already showed.
+Clear those details when previews are disabled or the row closes. Keep
+arguments and results behind a deliberate action.
 Mark options, strings and operators in a recognised command with their own
 code colours. A command's result has a separate status.
 
@@ -4883,8 +4907,9 @@ spent only as the sum its rows carry. It stands in the rail's Understand group b
 and Agent decisions and, like them, fills the window: a bar over a panel of sections that
 scrolls under it, the bar staying where it is.
 
-Its scope is the context bar's, as on Agent decisions: a space, a project of it or every space
-at the top, chosen once. Every space at the top is every space the bar's picker offers, those of
+Choose a space in the main store, one of its projects or all spaces in the context bar.
+For a space in an attached store, explain where to see the combined counts before
+requesting any data for that space. Every space at the top is every space the bar's picker offers, those of
 attached stores too: the eight categories and «Waiting for me» count them all, as the
 portfolio's cards count each of them. What only this service writes — what work spent, the
 owner's decisions and the commits — is counted in its own store alone, so the goals, the work

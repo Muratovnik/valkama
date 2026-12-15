@@ -3,12 +3,9 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import TranscriptBranchActivity from '@/features/session-open/TranscriptBranchActivity.vue'
+import type { transcriptBranches } from '@/features/session-open/transcriptBranches.ts'
 
-import type {
-  TranscriptChild,
-  TranscriptEntry,
-  TranscriptTarget,
-} from '@/shared/api/sessionTranscriptApi.ts'
+import type { TranscriptChild, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { distinctIdLabels, sessionStart } from '@/shared/lib/actor.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -16,32 +13,23 @@ import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
-  children: readonly TranscriptChild[]
-  entries: readonly TranscriptEntry[]
+  branches: ReturnType<typeof transcriptBranches>
   active?: boolean
 }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
 const { t, d } = useI18n()
 const expanded = ref(false)
 
-// A journal can name a child that never sent a hook. Preserve the verified route
-// from that entry, including every ancestor, until the page leaves the reader.
 const rows = computed(() => {
-  const found = new Map(props.children.map((child) => [child.target.agent_id, child]))
-  for (const { child, name = '', at = null } of props.entries) {
-    if (!child?.agent_id || found.has(child.agent_id)) continue
-    found.set(child.agent_id, {
-      target: { ...child, agent_id: child.agent_id },
-      label: name,
-      last_activity_at: at,
-      ended_at: null,
-    })
-  }
-  const label = distinctIdLabels(found.keys(), sessionStart)
-  return [...found.values()].map((row) => {
+  const all = [...props.branches]
+  const label = distinctIdLabels(
+    all.map(([, row]) => row.target.agent_id),
+    sessionStart,
+  )
+  return all.map(([key, row]) => {
     const id = row.target.agent_id
     const visibleId = label(id)
-    return { ...row, visibleId, hiddenId: visibleId === id ? undefined : id }
+    return { ...row, key, visibleId, hiddenId: visibleId === id ? undefined : id }
   })
 })
 
@@ -73,7 +61,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
     >
       <VButton
         v-for="row in rows"
-        :key="row.target.agent_id"
+        :key="row.key"
         v-tooltip.detail="row.hiddenId"
         class="child-row"
         variant="text"
@@ -90,7 +78,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
           <span class="child-id">{{ row.visibleId }}</span>
           <span class="child-time">{{ when(row) }}</span>
           <TranscriptBranchActivity
-            v-if="!row.target.via"
+            v-if="row.recorded && !row.target.via"
             :active="active"
             :child="row"
           />

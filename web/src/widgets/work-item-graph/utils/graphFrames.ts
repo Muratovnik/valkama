@@ -113,6 +113,8 @@ export interface FrameProjection {
    * an end whose space nothing names. Such a link is not drawn.
    */
   unread: string[]
+  /** Closed members the chain switch adds, before manual folds. */
+  closedInChain?: number
 }
 
 /**
@@ -185,6 +187,19 @@ function frameTree(items: readonly WorkItemBrief[], chainRootId: string | null) 
 }
 
 type FrameTree = ReturnType<typeof frameTree>
+
+/** The root and frames around open matches stay on the field in both positions. */
+function closedInChain(input: FrameProjectionInput, tree: FrameTree) {
+  const kept = new Set([input.chainRootId])
+  const closed: string[] = []
+  for (const item of input.items) {
+    if (input.shown && !input.shown.has(item.work_item_id)) continue
+    if (open(item)) {
+      for (const id of tree.lineage(tree.home(item))) kept.add(id)
+    } else closed.push(item.work_item_id)
+  }
+  return closed.filter((id) => !kept.has(id)).length
+}
 
 /**
  * Whether what a frame holds draws it: under a filter, something the filter found;
@@ -411,7 +426,15 @@ export function frameProjection(input: FrameProjectionInput): FrameProjection {
     frames: unfolded.map((frame) => frame.id),
   }
   const key = structureKey(input.showDone, frames, edges)
-  return { frames, cards, drawable: couldDraw, edges, key, unread }
+  return {
+    frames,
+    cards,
+    drawable: couldDraw,
+    edges,
+    key,
+    unread,
+    ...(chain ? { closedInChain: closedInChain(input, tree) } : {}),
+  }
 }
 
 /**

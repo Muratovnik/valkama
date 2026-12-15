@@ -767,7 +767,17 @@ _TURN_OPENED = "/api/planning/turn-results/opened"
 
 
 _INTENT_FIELDS = {
-    "/api/planning/work-items": {"space", "title"},
+    "/api/planning/work-items": {
+        "space",
+        "title",
+        "kind",
+        "priority",
+        "description",
+        "labels",
+        "parent",
+        "projects",
+        "state",
+    },
     "/api/planning/work-item/comment": {
         "id",
         "body",
@@ -782,7 +792,7 @@ _INTENT_FIELDS = {
 def _prior_write(
     conn: sqlite3.Connection, path: str, payload: Mapping[str, object], *, checking: bool = False
 ) -> dict | None:
-    """Read back an inspector's task or message after an interrupted response.
+    """Read back a new work item or message after an interrupted response.
 
     Only plain creations and comments use this contract. A composite write can
     have other results which cannot be reconstructed from the item alone.
@@ -1538,8 +1548,7 @@ def _space(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     created = service.create_planning_space(
         conn, name=_text(payload, "name"), key=_optional_text(payload, "key")
     )
-    (shown,) = item_projects.spaces_shown(conn, [created])
-    return shown
+    return space_window.empty_space(conn, created)
 
 
 def _settings_space(conn: sqlite3.Connection, space: object) -> str:

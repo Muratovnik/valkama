@@ -18,6 +18,8 @@ export const shellScopeMessages = {
       fromSpace: 'From {key}',
       spaceMissing: 'Not found',
       primaryReport: 'This report only covers the main store. Choose a space in that store.',
+      volumesAttached:
+        'This space is in an attached store. Choose All spaces to include its counts and questions, or a space in the main store for a separate report.',
       reportSourceMissing: 'Could not verify the source of this report. Refresh the page.',
       reportSpaceMissing: 'This space is unavailable. Choose a space in the main store.',
       otherSpace: 'A project of another space',
@@ -64,6 +66,8 @@ export const shellScopeMessages = {
       spaceMissing: 'Не найдено',
       primaryReport:
         'В отчёт входят только данные основного хранилища. Выберите пространство из него.',
+      volumesAttached:
+        'Это пространство из подключённого хранилища. Его карточки и вопросы входят в общие счётчики в разделе «Все пространства». Для отдельного отчёта выберите пространство из основного хранилища.',
       reportSourceMissing: 'Не удалось проверить источник данных отчёта. Обновите страницу.',
       reportSpaceMissing: 'Пространство недоступно. Выберите пространство из основного хранилища.',
       otherSpace: 'Проект другого пространства',

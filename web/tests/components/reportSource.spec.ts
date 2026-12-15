@@ -1,12 +1,12 @@
 /**
- * Usage and agent decisions are both reads of the local store. A key, even one
+ * A report for one space reads the local store. A key, even one
  * with no duplicate in the picker, cannot prove a space belongs to that store.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import AppModuleStage from '@/app/components/AppModuleStage.vue'
-import { analyticsView, decisionsView } from '@/app/moduleViews.ts'
+import { analyticsView, decisionsView, volumesView } from '@/app/moduleViews.ts'
 
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
@@ -21,6 +21,7 @@ import {
 import { serveUsage } from '../fixtures/analytics.ts'
 import { NOW, WORLD } from '../fixtures/analyticsModule.ts'
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
+import { volumesAnswer } from '../support/volumesDouble.ts'
 
 vi.mock('@/pages/analytics/composables/useRailReads.ts', () => import('../support/quietRail.ts'))
 vi.mock('@/shared/api/analyticsUses.ts', () => ({ reportAnalyticsUse: vi.fn() }))
@@ -36,7 +37,12 @@ const context: PlatformContextReady = {
   ui_prefs: null,
 }
 
-type Report = 'analytics' | 'decisions'
+const reports = {
+  analytics: /3\sh/u,
+  decisions: /Decided work 1/u,
+  volumes: /137/u,
+}
+type Report = keyof typeof reports
 
 function routeTo(moduleId: Report, space: PlanningSpaceRef) {
   const scope = { kind: 'space' as const, space_ref: space }
@@ -58,6 +64,8 @@ function openReport(
       return Response.json(decisions.read(url.searchParams))
     if (url.pathname === '/api/analytics/usage')
       return Response.json(serveUsage(WORLD, url.searchParams))
+    if (url.pathname === '/api/planning/volumes')
+      return Response.json(volumesAnswer({ categories: { ready: 137 } }))
     return new Response('{}', { status: 404 })
   })
   const stage = mount(AppModuleStage, {
@@ -78,7 +86,7 @@ function openReport(
 
 // A loaded module can start a read in its first frame, even on a direct link.
 beforeAll(async () => {
-  await Promise.all([analyticsView.load(), decisionsView.load()])
+  await Promise.all([analyticsView.load(), decisionsView.load(), volumesView.load()])
 })
 
 afterEach(() => {
@@ -86,7 +94,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe.each(['analytics', 'decisions'] as const)('the source of %s', (moduleId) => {
+describe.each(['analytics', 'decisions', 'volumes'] as const)('the source of %s', (moduleId) => {
   it('refuses another store before a first read and removes local data on a switch', async () => {
     const { queries, stage } = openReport(moduleId, attachedSpaceRef, context)
     await flushPromises()
@@ -95,9 +103,10 @@ describe.each(['analytics', 'decisions'] as const)('the source of %s', (moduleId
 
     await stage.setProps(routeTo(moduleId, spaceRef))
     await flushPromises()
-    const primary = queries.filter((url) => url.searchParams.get('space') === 'MAIN')
+    const key = moduleId === 'volumes' ? 'space_key' : 'space'
+    const primary = queries.filter((url) => url.searchParams.get(key) === 'MAIN')
     expect(primary.length).toBeGreaterThan(0)
-    const result = moduleId === 'analytics' ? /3\sh/u : /Decided work 1/u
+    const result = reports[moduleId]
     expect(stage.text()).toMatch(result)
 
     queries.length = 0

@@ -272,7 +272,7 @@ export const ru = {
     chainStale: 'Не удалось обновить цепочку {reference}. Показана последняя загруженная версия.',
     chainDismiss: 'Закрыть',
     closed: 'Закрытые · {count}',
-    closedToggle: 'Показывать закрытые задачи цепочки',
+    closedToggle: 'Показывать закрытые карточки цепочки',
     frame: graphFrameMessages.ru.frame,
     edgeLabel: graphEdgeLabelMessages.ru.edgeLabel,
     live: {
@@ -287,7 +287,7 @@ export const ru = {
     title: 'Запустить попытку',
     subtitle: 'Начнётся новая сессия. Чтобы продолжить прежнюю, откройте её в клиенте.',
     client: 'Клиент',
-    clientUnavailable: '{client} — не установлен',
+    clientUnavailable: '{client} — недоступен',
     clientDefault: 'по умолчанию у клиента',
     roleLabel: 'Роль',
     role: {
@@ -304,6 +304,7 @@ export const ru = {
     invalidModel: 'Уберите начальный дефис или пробелы по краям имени модели.',
     tooLong: 'Сократите текст до {limit} символов.',
     unsupportedCharacter: 'Замените недопустимый символ в позиции {position}.',
+    singleLine: 'Значение не изменилось. Введите одну строку или очистите поле.',
     effort: 'Усилие',
     effectLabel: 'Ожидаемый эффект',
     effect: {
@@ -330,6 +331,7 @@ export const ru = {
     advisoryExecutor:
       'У {client} нет ключа, отключающего делегирование, поэтому роль исполнителя здесь рекомендательная.',
     advisoryIdentity: 'Клиент сам создаёт идентификатор сессии — он станет известен после старта.',
+    advisoryWsl: 'WSL доступна. Путь к клиенту внутри дистрибутива проверяется при запуске.',
     advisoryTelemetry: '{client} настраивает телеметрию своим конфигом, а не запуском.',
     start: 'Запустить',
   },

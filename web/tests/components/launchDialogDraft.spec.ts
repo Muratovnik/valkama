@@ -94,7 +94,7 @@ it('keeps an invalid draft visible until the owner corrects it', async () => {
   const task = field(messages.en.launch.prompt).get<HTMLTextAreaElement>('textarea')
   const start = wrapper.get<HTMLButtonElement>('button[type="submit"]')
   // A native maxlength would discard the end of a paste before validation sees it.
-  expect(field(messages.en.launch.repo).get('input').attributes('maxlength')).toBe('512')
+  expect(field(messages.en.launch.repo).get('input').attributes('maxlength')).toBeUndefined()
   expect(model.attributes('maxlength')).toBeUndefined()
   expect(task.attributes('maxlength')).toBeUndefined()
   await model.setValue('x'.repeat(121))
@@ -127,6 +127,22 @@ it('keeps an invalid draft visible until the owner corrects it', async () => {
   expect(wrapper.emitted('submit')).toEqual([
     [expect.objectContaining({ model: 'model-1', prompt })],
   ])
+})
+
+it('round trips a full repository path and refuses a longer one before sending', async () => {
+  const { wrapper, field, submit } = openDialog()
+  const repository = `C:/${'r'.repeat(508)}🟢`
+  const capabilities = validateCapabilities({ ...executionCapabilities, repository })
+  await wrapper.setProps({ capabilities, repo: capabilities.repository })
+  const repo = field(messages.en.launch.repo).get<HTMLInputElement>('input')
+  expect(repo.element.value).toBe(repository)
+  await repo.setValue(`${repository}x`)
+  submit()
+  expect(wrapper.emitted('submit')).toBeUndefined()
+  expect(repo.attributes('aria-invalid')).toBe('true')
+  await repo.setValue(repository)
+  submit()
+  expect(wrapper.emitted('submit')).toEqual([[expect.objectContaining({ repo: repository })]])
 })
 
 it('explains why an unavailable client cannot start an attempt', async () => {

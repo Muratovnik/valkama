@@ -156,10 +156,15 @@ function move(key: string, position: number) {
 }
 
 useEventListener(workspace, 'keydown', (event) => {
-  if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.isComposing)
-    return
+  if (event.isComposing) return
   const control = event.target instanceof Element ? event.target : null
-  if (!control?.matches('[data-workspace-tabs] [aria-selected]')) return
+  if (!control?.matches('[data-workspace-tabs] [aria-selected="true"]')) return
+  if (event.key === 'Delete') {
+    event.preventDefault()
+    close(props.active)
+    return
+  }
+  if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   event.preventDefault()
   move(props.active, index.value + (event.key === 'ArrowLeft' ? -1 : 1))
@@ -199,7 +204,7 @@ const arrangement = computed<MenuEntry[]>(() => [
 ])
 
 const { dragging, preview } = useWorkspaceDrag(
-  { root: workspace, header },
+  { root: workspace, header, focusSelected },
   () => !compact.value && props.tabs.length > 1,
   (key) => Boolean(neighbor.value && visible(key)),
   (key, drop) => {
@@ -309,7 +314,6 @@ function drag(event: PointerEvent) {
             :label="t('workspace.tabs')"
             :model-value="active"
             @update:model-value="emit('select', $event)"
-            @keydown.delete.prevent="close(active)"
           >
             <template #option="{ index: position }">
               <span

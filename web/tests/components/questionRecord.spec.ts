@@ -21,6 +21,7 @@ import type { InputAnswers, InputRequestEntry } from '@/shared/api/inputRequestM
 import { messages } from '@/shared/i18n/index.ts'
 
 import { firstAnswer, requestEntry } from '../support/inputRequests.ts'
+import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels } from '../support/radioAnswers.ts'
 
@@ -136,20 +137,14 @@ function answeredWith(
   answers: InputAnswers,
   change: Partial<InputRequestEntry['request']> = {},
 ): InputRequestEntry {
-  return {
-    ...entry,
-    request: {
-      ...entry.request,
-      status: 'answered',
-      answers,
-      ...firstAnswer,
-      answered_by: 'user',
-      by_person: true,
-      resolved_at: '2026-10-24T12:00:00Z',
-      revision: 2,
-      ...change,
-    },
-  }
+  return closed(entry, {
+    status: 'answered',
+    answers,
+    ...firstAnswer,
+    answered_by: 'user',
+    by_person: true,
+    ...change,
+  })
 }
 const closed = (
   entry: InputRequestEntry,
@@ -263,7 +258,7 @@ describe.each(kinds)('the record of $name', (kind) => {
   })
 
   it('while sending keeps focus on the press, marks every answer busy and takes no second press', async () => {
-    vi.mocked(answerInputRequest).mockReturnValue(new Promise(() => {}))
+    vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
     const wrapper = mounted()
     await kind.fill(wrapper)
     const pressed = buttonNamed(wrapper, kind.sendPress)
@@ -314,6 +309,7 @@ describe.each(kinds)('the record of $name', (kind) => {
     await flushPromises()
     expect(wrapper.get('.request-state').text()).toContain('Answered by agent claude')
     expect(wrapper.get('.request-unsent').text()).toContain('Not sent.')
+    expect(wrapper.get('.request-unsent').text()).toContain(kind.unsentLine)
   })
 
   it('withdrawn as its task closed says so with the task, and shows the draft as unsent', async () => {

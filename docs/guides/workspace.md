@@ -92,7 +92,9 @@ projects remain, choose another default in that space first.
   compare rows, then sort by date to restore the timeline.
 - **Volumes** starts with goals when the period has any. Select another
   section to focus on it or show them all to compare. Switching sections
-  keeps the current period and filters.
+  keeps the current period and filters. Choose **All spaces** to include
+  attached stores in the category counts and questions. Reports for one
+  space or project are available in the main store.
 - In **Analytics**, drag a section by its handle. You can also select the
   handle with a click, a tap or Enter, then move the section up or down
   or restore the original order. Valkama remembers the order on this device.
@@ -107,6 +109,12 @@ or type `>` to open a matching section, open a task or copy its link. The task
 commands use the highlighted result, or the open card if the search is blank.
 **New work item** opens the current writable board's form and names its destination
 before you choose it. Switching back to **Tasks** restores the search.
+
+If the form loses the response, check the destination for the new item.
+Retrying the same draft in the same form retrieves an earlier success or
+creates the item once. If you edit the form after an earlier version was
+saved, copy your edits before closing the form and apply them to the existing
+card. Opening a new form starts a separate submission, even when the words match.
 
 ## Colours for task types
 

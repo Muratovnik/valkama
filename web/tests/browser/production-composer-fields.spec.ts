@@ -81,11 +81,18 @@ test('an item is created with a goal found by search, a label the space has and 
   await page.keyboard.type('plat')
   await expect(offered).toHaveText(['platform', 'Add “plat”'])
   await page.keyboard.press('Enter')
-  await page.keyboard.type('release-2')
-  await expect(offered).toHaveText(['Add “release-2”'])
+  const labelAtLimit = `${'w'.repeat(63)}🍵`
+  await page.keyboard.insertText(`${labelAtLimit}x`)
+  await expect(labels).toHaveValue(`${labelAtLimit}x`)
+  await expect(labels).toHaveAccessibleDescription(/64 characters/u)
+  await expect(offered).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  expect(sent).toHaveLength(0)
+  await page.keyboard.press('Backspace')
+  await expect(offered).toHaveText([`Add “${labelAtLimit}”`])
   await page.keyboard.press('Enter')
   await expect(labels).toHaveValue('')
-  for (const label of ['platform', 'release-2'])
+  for (const label of ['platform', labelAtLimit])
     await expect(dialog.getByRole('button', { name: `Remove label ${label}` })).toBeVisible()
 
   // Escape closes the list and leaves the dialog and what it holds.
@@ -97,7 +104,7 @@ test('an item is created with a goal found by search, a label the space has and 
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toMatchObject({
     title: 'Ship the parser',
-    labels: ['platform', 'release-2'],
+    labels: ['platform', labelAtLimit],
     parent: 'MAIN-12',
   })
 })

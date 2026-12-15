@@ -31,22 +31,40 @@ const label = computed(() =>
 </script>
 
 <template>
-  <span
-    class="column-count"
-    data-column-total
-    >{{ items.length }}</span
-  >
-  <template v-if="category === 'active' && items.length">
-    <span
-      v-tooltip.detail="hint"
-      class="column-working"
-      >{{ label }}</span
-    >
-    <span class="visually-hidden">{{ hint }}</span>
-  </template>
+  <div class="column-summary">
+    <div class="column-stage">
+      <slot />
+      <span
+        class="column-count"
+        data-column-total
+        >{{ items.length }}</span
+      >
+    </div>
+    <template v-if="category === 'active' && items.length">
+      <span
+        v-tooltip.detail="hint"
+        class="column-working"
+        >{{ label }}</span
+      >
+      <span class="visually-hidden">{{ hint }}</span>
+    </template>
+  </div>
 </template>
 
 <style scoped>
+/* Only the activity can move down. The total always travels with the state. */
+.column-summary,
+.column-stage {
+  display: flex;
+  column-gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.column-summary {
+  flex-wrap: wrap;
+}
+
 .column-count,
 .column-working {
   flex: none;

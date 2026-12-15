@@ -19,6 +19,7 @@ import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputReq
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { requestEntry } from '../support/inputRequests.ts'
+import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { recommendedAnswer, reviewFields } from '../support/reviewQuestion.ts'
 
@@ -253,7 +254,7 @@ describe('Accept recommended', () => {
 describe('sending', () => {
   it('says how many points are undecided over Send, and sends without them', async () => {
     const entry = asked(reviewFields.slice(0, 5))
-    vi.mocked(answerInputRequest).mockReturnValue(new Promise(() => {}))
+    vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
     const wrapper = card(entry)
     await flushPromises()
     expect(foot(wrapper).text()).toContain('Undecided: 4. The agent will read them as undecided.')
@@ -300,7 +301,7 @@ describe('sending', () => {
   // The owner's rule: a point's comment with no verdict is its own option, and counts as decided.
   it('sends the comment of a point with no verdict as its own option', async () => {
     const entry = asked()
-    vi.mocked(answerInputRequest).mockReturnValue(new Promise(() => {}))
+    vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
     const wrapper = card(entry)
     await press(wrapper, 'Comment: P9 Units in a table row and a filter by unit')
     await point(wrapper, 'P9 ').get('textarea').setValue('Labels only, no filtering')

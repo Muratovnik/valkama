@@ -286,7 +286,7 @@ export const en = {
     title: 'Start an attempt',
     subtitle: 'This starts a new session. To continue an earlier session, open it in the client.',
     client: 'Client',
-    clientUnavailable: '{client} — not installed',
+    clientUnavailable: '{client} — unavailable',
     clientDefault: "the client's default",
     roleLabel: 'Role',
     role: {
@@ -303,6 +303,7 @@ export const en = {
     invalidModel: 'Remove the leading dash or spaces around the model name.',
     tooLong: 'Shorten the text to {limit} characters.',
     unsupportedCharacter: 'Replace the unsupported character at position {position}.',
+    singleLine: 'Value unchanged. Enter a single line or clear the field.',
     effort: 'Effort',
     effectLabel: 'Expected effect',
     effect: {
@@ -329,6 +330,7 @@ export const en = {
     advisoryExecutor:
       '{client} has no switch that removes delegation, so the executor role is advisory here.',
     advisoryIdentity: 'This client mints its own session id, so it is known once the run begins.',
+    advisoryWsl: 'WSL is available. The client path inside the distribution is checked at launch.',
     advisoryTelemetry: '{client} configures telemetry in its own config file, not from a launch.',
     start: 'Start',
   },
