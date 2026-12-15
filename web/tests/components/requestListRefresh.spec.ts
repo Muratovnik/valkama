@@ -24,6 +24,7 @@ import type {
 } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
+import { deferred } from '../fixtures/workItem.ts'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { checkedLabels } from '../support/radioAnswers.ts'
@@ -79,13 +80,6 @@ const answered = (entry: InputRequestEntry): InputRequestEntry => ({
   },
 })
 
-/** A promise the test settles. */
-function held<T>() {
-  const settled: { now?: (value: T) => void } = {}
-  const promise = new Promise<T>((resolve) => (settled.now = resolve))
-  return { promise, settle: (value: T) => settled.now?.(value) }
-}
-
 function hub() {
   const wrapper = mount(InputRequestsHub, {
     props: { open: true },
@@ -133,6 +127,61 @@ afterEach(async () => {
 })
 
 describe('answering while the list is read again', () => {
+  it('checks a reopened queue before retrying a refused answer, even when the first read fails', async () => {
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([first, second]))
+    vi.mocked(answerInputRequest).mockRejectedValueOnce(new InputRequestError('changed', 409))
+    const wrapper = hub()
+    await flushPromises()
+    const current = () => cardOf(wrapper, 'First question')
+    await current().get('input[value="merge"]').setValue(true)
+    await press(wrapper, 'Send')
+    await wrapper.setProps({ open: false })
+    await flushPromises()
+    const read = deferred<InputRequestList>()
+    vi.mocked(fetchInputRequests).mockReturnValueOnce(read.promise)
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(checkedLabels(current())).toEqual(['Merge'])
+    await press(wrapper, 'Send')
+    expect(answerInputRequest).toHaveBeenCalledTimes(1)
+    read.reject(new Error('Offline'))
+    await flushPromises()
+    await press(wrapper, 'Send')
+    expect(answerInputRequest).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(checkedLabels(current())).toEqual(['Merge'])
+    vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(first))
+    await press(wrapper, 'Send')
+    expect(answerInputRequest).toHaveBeenCalledTimes(2)
+    expect(current().get('.request-state').text()).toContain('You answered')
+  })
+
+  it('keeps a write in flight across closing the queue, while other questions stay writable', async () => {
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([first, second]))
+    const write = deferred<InputRequestEntry>()
+    vi.mocked(answerInputRequest).mockReturnValueOnce(write.promise)
+    const wrapper = hub()
+    await flushPromises()
+    await cardOf(wrapper, 'First question').get('input[value="merge"]').setValue(true)
+    await press(wrapper, 'Send')
+    await wrapper.setProps({ open: false })
+    await flushPromises()
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    await press(wrapper, 'Send')
+    expect(answerInputRequest).toHaveBeenCalledTimes(1)
+    expect(
+      cardOf(wrapper, 'Second question').get('input[value="keep"]').attributes('disabled'),
+    ).toBeUndefined()
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))
+    vi.mocked(fetchInputRequest).mockResolvedValueOnce(answered(first))
+    write.resolve(answered(first))
+    await flushPromises()
+    expect(cardOf(wrapper, 'First question').get('.request-state').text()).toContain('You answered')
+    expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 1')
+  })
+
   it('keeps a refused choice blocked across views and steps until its status is checked', async () => {
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([first, second]))
     vi.mocked(answerInputRequest).mockRejectedValueOnce(new InputRequestError('changed', 409))
@@ -162,7 +211,7 @@ describe('answering while the list is read again', () => {
 
   it('settles an answer even when another question is on screen when it lands', async () => {
     vi.mocked(fetchInputRequests).mockResolvedValueOnce(requestList([first, second]))
-    const write = held<InputRequestEntry>()
+    const write = deferred<InputRequestEntry>()
     vi.mocked(answerInputRequest).mockReturnValueOnce(write.promise)
     const wrapper = hub()
     await flushPromises()
@@ -175,7 +224,7 @@ describe('answering while the list is read again', () => {
     expect(titles(wrapper)).toEqual(['Second question'])
     await cardOf(wrapper, 'Second question').get('input[value="keep"]').setValue(true)
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))
-    write.settle(answered(first))
+    write.resolve(answered(first))
     await flushPromises()
     expect(cardOf(wrapper, 'First question').get('.request-state').text()).toContain('You answered')
     expect(checkedLabels(cardOf(wrapper, 'Second question'))).toEqual(['Keep'])
@@ -184,7 +233,7 @@ describe('answering while the list is read again', () => {
 
   it('takes a read that lands while the answers are out, and loses neither', async () => {
     vi.mocked(fetchInputRequests).mockResolvedValueOnce(requestList([first, second]))
-    const writes = [held<InputRequestEntry>(), held<InputRequestEntry>()]
+    const writes = [deferred<InputRequestEntry>(), deferred<InputRequestEntry>()]
     vi.mocked(answerInputRequest)
       .mockReturnValueOnce(present(writes[0], 'first write').promise)
       .mockReturnValueOnce(present(writes[1], 'second write').promise)
@@ -206,8 +255,8 @@ describe('answering while the list is read again', () => {
 
     // The answers land; the reads after them no longer list what they answered.
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([asked]))
-    present(writes[0], 'first write').settle(answered(first))
-    present(writes[1], 'second write').settle(answered(second))
+    present(writes[0], 'first write').resolve(answered(first))
+    present(writes[1], 'second write').resolve(answered(second))
     await flushPromises()
     expect(titles(wrapper)).toEqual(['Asked meanwhile', 'First question', 'Second question'])
     for (const title of ['First question', 'Second question'])
@@ -221,7 +270,7 @@ describe('answering while the list is read again', () => {
     const wrapper = hub()
     await flushPromises()
     // The poll's read hangs; it was begun before the answer and still lists the question.
-    const stale = held<InputRequestList>()
+    const stale = deferred<InputRequestList>()
     vi.mocked(fetchInputRequests).mockReturnValueOnce(stale.promise)
     await vi.advanceTimersByTimeAsync(POLL)
     const signal = present(vi.mocked(fetchInputRequests).mock.calls[1], 'poll')[0]?.signal
@@ -232,7 +281,7 @@ describe('answering while the list is read again', () => {
     await card.get('input[value="merge"]').setValue(true)
     await press(wrapper, 'Send')
     expect(signal?.aborted).toBe(true)
-    stale.settle(requestList([first, second]))
+    stale.resolve(requestList([first, second]))
     await flushPromises()
 
     expect(titles(wrapper)).toEqual(['First question', 'Second question'])

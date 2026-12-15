@@ -22,9 +22,9 @@ export function useAnswerChange(host: {
   busy: Ref<boolean>
   request: ComputedRef<InputRequestEntry['request']>
   unchanged: ComputedRef<boolean>
-  unsent: ComputedRef<string>
   /** The way in, which takes focus back once the form has closed. */
   changeControl: () => HTMLElement | null | undefined
+  draft: () => RequestDraft
   /** Puts focus back on Cancel, where the asking could not. */
   focusCancel: () => void
   forget: () => void
@@ -35,7 +35,7 @@ export function useAnswerChange(host: {
   const asking = ref(false)
 
   async function start() {
-    host.write(draftFromAnswer(host.request.value, host.unsent.value))
+    host.write(draftFromAnswer(host.request.value, host.draft()))
     await nextTick()
     host.reveal()
   }

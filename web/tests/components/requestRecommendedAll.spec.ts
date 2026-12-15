@@ -23,6 +23,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import actionFixture from '../fixtures/server/request-option-actions.json'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
+import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { checkedLabels } from '../support/radioAnswers.ts'
 import { reviewRecommendations } from '../support/reviewRecommendations.ts'
@@ -292,7 +293,7 @@ describe('accepting what is recommended in all the blocks', () => {
   })
 
   it('takes no second press while its writes are out', async () => {
-    vi.mocked(answerInputRequest).mockReturnValue(new Promise(() => {}))
+    vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
     const wrapper = list()
     await reviewRecommendations(wrapper)
     const accept = button(wrapper, 'Accept 2')

@@ -22,12 +22,21 @@ export type PendingCount = { incomplete: boolean; value: number } | 'unknown'
 export type AnswerRead = 'checking' | 'failed'
 
 /**
- * Moves with every answer or decline confirmed in this window. The rail's count and a
- * card's discussion read separately and either can be the one written from, so each
- * reads again when the other wrote: a count left standing beside an answered question.
+ * The rail and the card read separately. Either can write, and the form that sent
+ * the answer may be gone before the result arrives. In that case every reader
+ * checks the server, including the one that lost the receipt.
  */
-const confirmedWrites = ref(0)
+const writeVersion = ref(0)
 const QUESTION_WRITE = 'valkama:question-write'
+
+export function announceRequestWrite() {
+  try {
+    window.localStorage.setItem(QUESTION_WRITE, crypto.randomUUID())
+  } catch {
+    /* The global poll still runs. */
+  }
+  return ++writeVersion.value
+}
 
 /**
  * What a reader reads: one card's questions, those waiting on what one space's board holds,
@@ -75,7 +84,7 @@ export function useInputRequests(
   let controller: AbortController | undefined
   let generation = 0
   let timer: ReturnType<typeof setInterval> | undefined
-  let seenWrites = confirmedWrites.value
+  let seenWrites = writeVersion.value
   const partial = computed(() => coverageIncomplete(result.value?.coverage ?? []))
   const entries = computed(() => {
     const combined = new Map<string, InputRequestEntry>()
@@ -314,19 +323,13 @@ export function useInputRequests(
     if (held && !currentEnough(held, entry)) return
     resolved.value[requestIdentity(entry)] = entry
     fresh.add(requestIdentity(entry))
-    seenWrites = ++confirmedWrites.value
-    // Other same-origin windows reread the committed source. Their drafts and scopes stay local.
-    try {
-      window.localStorage.setItem(QUESTION_WRITE, crypto.randomUUID())
-    } catch {
-      /* The global poll still runs. */
-    }
+    seenWrites = announceRequestWrite()
     // Only this immediate read can rely on the just-written answer. A subsequent
     // storage event must check it again even if the question still holds focus.
     readAgain(requestIdentity(entry))
   }
 
-  watch(confirmedWrites, (writes) => {
+  watch(writeVersion, (writes) => {
     if (writes === seenWrites) return
     seenWrites = writes
     readAgain()

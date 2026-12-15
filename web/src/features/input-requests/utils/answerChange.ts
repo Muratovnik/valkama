@@ -9,12 +9,19 @@ type Value = InputAnswers[string] | undefined
 /** The server keeps this many versions of an answer and refuses the next. */
 export const ANSWER_VERSION_LIMIT = 50
 
+/** Only the server can say a matching choice came from the person using the form. */
+export const personalAnswer = (request: Request) =>
+  request.status === 'answered' && request.by_person === true
+
 /**
- * The words in a draft that are nowhere else once its question has closed some other way:
- * a text field's answer as well as the comments.
+ * A matching answer from an agent does not confirm the person's draft.
+ * When editing that answer, carry over just the words missing from the form.
  */
 export function unsentWords(request: Request, draft: RequestDraft): string {
-  const saved = request.status === 'answered'
+  return draftWords(request, draft, personalAnswer(request))
+}
+
+function draftWords(request: Request, draft: RequestDraft, saved: boolean): string {
   const comments = saved ? commentsOf(request) : {}
   const answers = request.fields
     .filter((field) => field.type === 'text')
@@ -53,7 +60,8 @@ function commentsOf(request: Request): Record<string, string> {
  * Words left over from when the question closed some other way join the comment, so that
  * opening the form does not cost the only copy of them.
  */
-export function draftFromAnswer(request: Request, unsent = ''): RequestDraft {
+export function draftFromAnswer(request: Request, draft?: RequestDraft): RequestDraft {
+  const unsent = draft ? draftWords(request, draft, true) : ''
   return {
     answers: request.answers ?? {},
     changing: request.revision,

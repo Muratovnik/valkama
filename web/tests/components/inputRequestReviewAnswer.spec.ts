@@ -16,6 +16,7 @@ import type { InputAnswers, InputRequestEntry } from '@/shared/api/inputRequestM
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { firstAnswer, requestEntry } from '../support/inputRequests.ts'
+import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { recommendedAnswer, reviewFields } from '../support/reviewQuestion.ts'
 
@@ -150,7 +151,7 @@ describe('the answered review', () => {
 describe('changing it', () => {
   it('opens the same form in place on the answer in force, and saves the whole new answer', async () => {
     const entry = answered()
-    vi.mocked(changeInputRequestAnswer).mockReturnValue(new Promise(() => {}))
+    vi.mocked(changeInputRequestAnswer).mockImplementation(pendingAnswer)
     const wrapper = card(entry)
     await press(wrapper, 'Change answer')
     const row = (label: string) =>

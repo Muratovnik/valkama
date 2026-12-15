@@ -316,7 +316,7 @@ const change = useAnswerChange({
   request,
   reveal,
   unchanged,
-  unsent,
+  draft: () => props.draft,
   write: (draft) => emit('update:draft', draft),
 })
 const askingCancel = change.asking

@@ -1,4 +1,4 @@
-import { sameValue } from '@/features/input-requests/utils/answerChange.ts'
+import { personalAnswer, sameValue } from '@/features/input-requests/utils/answerChange.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
 import { isShown } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -83,7 +83,7 @@ export function unsentChoices(
 ): string[] {
   // Keep the whole set of choices together when the two answers differ.
   if (
-    request.status === 'answered' &&
+    personalAnswer(request) &&
     request.fields.every(({ id }) => sameValue(request.answers?.[id], draft.answers[id]))
   )
     return []

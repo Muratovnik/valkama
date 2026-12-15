@@ -201,6 +201,7 @@ function answeredRequest() {
     ...requestEntry().request,
     fields,
     status: 'answered' as const,
+    by_person: true,
     answers: { proceed: true, extra: ['keep', 'merge'], note: 'why' },
     ...firstAnswer,
     own: { branch: 'In a week' },
@@ -263,7 +264,7 @@ test('opening a change keeps words a closing left behind', () => {
   const request = answeredRequest()
   const left = draft({ note: 'Still mine', comments: { extra: 'And this' } })
   expect(unsentWords(request, left)).toBe('Still mine\n\nAnd this')
-  const seeded = draftFromAnswer(request, unsentWords(request, left))
+  const seeded = draftFromAnswer(request, left)
   expect(seeded.note).toBe('On the whole\n\nStill mine\n\nAnd this')
   expect(differsFromAnswer(request, seeded)).toBe(true)
 })
@@ -280,6 +281,14 @@ test('a later read keeps only new words in their original draft fields', () => {
       comments: { ...local.comments, branch: 'Keep my other option' },
     }),
   ).toBe('Changed since sending\n\nKeep my other option')
+})
+
+test('an agent matching the draft does not claim it, and editing carries each word once', () => {
+  const other = { ...answeredRequest(), by_person: false }
+  const original = draftFromAnswer(other)
+  const local = { ...original, changing: null }
+  expect(unsentWords(other, local)).toContain('On the whole')
+  expect(draftFromAnswer(other, local)).toEqual(original)
 })
 
 test('what a leaving asks about follows how the question stands', () => {

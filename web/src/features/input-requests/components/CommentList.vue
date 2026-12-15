@@ -180,7 +180,7 @@ const change = useAnswerChange({
   request,
   reveal,
   unchanged,
-  unsent,
+  draft: () => props.draft,
   write: (draft) => emit('update:draft', draft),
 })
 /** Escape inside a change is its Cancel, as in a question. */

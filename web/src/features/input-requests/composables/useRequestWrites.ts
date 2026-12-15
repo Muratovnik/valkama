@@ -1,8 +1,10 @@
-import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 
+import { announceRequestWrite } from '@/features/input-requests/composables/useInputRequests.ts'
 import {
   ANSWER_VERSION_LIMIT,
   differsFromAnswer,
+  personalAnswer,
   unsentWords,
 } from '@/features/input-requests/utils/answerChange.ts'
 import {
@@ -39,6 +41,9 @@ import type { FocusRight } from '@/shared/lib/focusRight.ts'
 
 const SUPPORTED_FIELDS = new Set(['boolean', 'choice', 'multi_choice', 'text', 'verdict'])
 
+// A write belongs to the question, even when its form closes and opens elsewhere.
+const writing = shallowReactive(new Set<string>())
+
 type Action = 'answer' | 'change' | 'decline'
 type Checked = ReturnType<typeof checkAnswers>
 /**
@@ -51,6 +56,12 @@ function failure(error: unknown) {
   if (!(error instanceof InputRequestError)) return 'mutationError'
   if (error.reason === 'item_closed') return 'taskClosed'
   return error.status === 409 || error.status === 410 ? 'conflict' : 'mutationError'
+}
+
+// The sending form is gone. Readers must check the result, even if the reply was lost.
+function reportDetachedWrite(): Outcome {
+  announceRequestWrite()
+  return 'held'
 }
 
 /**
@@ -104,7 +115,8 @@ export function useRequestWrites(host: {
   write: (draft: RequestDraft) => void
 }) {
   const local = ref(host.entry())
-  const busy = ref(false)
+  const busyHere = ref(false)
+  const busy = computed(() => busyHere.value || writing.has(requestIdentity(local.value)))
   const error = ref<'' | 'conflict' | 'mutationError' | 'taskClosed'>('')
   /**
    * What the last answer would cancel that nobody confirmed, as the server's refusal listed it:
@@ -151,7 +163,7 @@ export function useRequestWrites(host: {
   watch(host.entry, (entry) => {
     if (requestIdentity(entry) !== requestIdentity(local.value)) {
       generation++
-      busy.value = false
+      busyHere.value = false
       answerWarning.value = null
       forget()
     } else if (!currentEnough(local.value, entry)) return
@@ -167,7 +179,7 @@ export function useRequestWrites(host: {
   watch(request, (next) => {
     const draft = host.draft()
     if (
-      next.status === 'answered' &&
+      personalAnswer(next) &&
       draft.changing === null &&
       hasDraft(draft) &&
       !differsFromAnswer(next, draft) &&
@@ -197,7 +209,7 @@ export function useRequestWrites(host: {
   watch(
     () => changing.value && host.draft().changing !== request.value.revision,
     (moved) => {
-      if (moved && !busy.value) {
+      if (moved && !busyHere.value) {
         error.value = 'conflict'
         requiresRefresh.value = true
       }
@@ -339,14 +351,16 @@ export function useRequestWrites(host: {
   ): Promise<Outcome> {
     const identity = requestIdentity(local.value)
     const current = ++generation
-    busy.value = true
+    busyHere.value = true
+    writing.add(identity)
     detail.value = ''
     error.value = ''
     listed.value = null
     answerWarning.value = null
     try {
       const result = await send(action, checked, draft)
-      if (current !== generation || identity !== requestIdentity(local.value)) return 'held'
+      if (current !== generation || identity !== requestIdentity(local.value))
+        return reportDetachedWrite()
       if (requestIdentity(result) !== identity || !currentEnough(local.value, result)) {
         await fail('mutationError', true, right)
         return 'failed'
@@ -359,7 +373,7 @@ export function useRequestWrites(host: {
       await settle(result, action, right)
       return 'sent'
     } catch (error_) {
-      if (current !== generation) return 'held'
+      if (current !== generation) return reportDetachedWrite()
       if (error_ instanceof InputRequestError && error_.cancelList) {
         listed.value = error_.cancelList
         await host.failed(right)
@@ -369,8 +383,9 @@ export function useRequestWrites(host: {
       }
       return 'failed'
     } finally {
+      writing.delete(identity)
       if (current === generation) {
-        busy.value = false
+        busyHere.value = false
         asked.value = false
       }
     }
@@ -381,7 +396,7 @@ export function useRequestWrites(host: {
     const identity = requestIdentity(entry)
     const current = ++generation
     const right = grantFocus()
-    busy.value = true
+    busyHere.value = true
     try {
       const result = await fetchInputRequest(entry.target, entry.request.request_id)
       if (current !== generation || identity !== requestIdentity(local.value)) return
@@ -398,7 +413,7 @@ export function useRequestWrites(host: {
     } catch {
       if (current === generation) await fail('mutationError', false, right)
     } finally {
-      if (current === generation) busy.value = false
+      if (current === generation) busyHere.value = false
     }
   }
   return {
