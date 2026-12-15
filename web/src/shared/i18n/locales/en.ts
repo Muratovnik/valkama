@@ -680,7 +680,7 @@ export const en = {
     agents: workItemAgentMessages.en.agents,
     executorQuestions: workItemAgentMessages.en.executorQuestions,
     closeActions: workItemClosingMessages.en.closeActions,
-    dividing: workItemDividingMessages.en.dividing,
+    ...workItemDividingMessages.en,
     usage: workItemUsageMessages.en.usage,
     preview: workItemPreviewMessages.en.preview,
     addDescription: 'Add description',

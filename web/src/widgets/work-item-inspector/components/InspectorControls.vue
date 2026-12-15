@@ -7,6 +7,7 @@
 import InspectorBack from '@/widgets/work-item-inspector/components/InspectorBack.vue'
 import InspectorMenu from '@/widgets/work-item-inspector/components/InspectorMenu.vue'
 
+import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
 defineProps<{
@@ -17,6 +18,7 @@ defineProps<{
   reference: string
   takeover: MenuEntry | null
   brief?: boolean
+  space?: PlanningSpaceRef
 }>()
 const emit = defineEmits<{ back: []; brief: [] }>()
 </script>
@@ -32,6 +34,7 @@ const emit = defineEmits<{ back: []; brief: [] }>()
     :read-only="!menu"
     :reference="reference"
     :takeover="takeover"
+    :space="space"
     @brief="emit('brief')"
   />
 </template>

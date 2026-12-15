@@ -98,9 +98,7 @@ async function fitsWindow(page: Page, box: Locator) {
 }
 
 for (const width of [1280, 390]) {
-  test(`«…» offers a task under a goal its split, its stage and its move out before the pin at ${width}px`, async ({
-    page,
-  }, info) => {
+  test(`«…» keeps editing and dividing actions in order at ${width}px`, async ({ page }, info) => {
     const drawer = await openCard(page, width, { space: goalSpace, card: placedCard })
     await drawer
       .locator('.drawer-frame-bar')
@@ -108,6 +106,8 @@ for (const width of [1280, 390]) {
       .click()
     const menu = page.getByRole('menu')
     await expect(menu.getByRole('menuitem')).toHaveText([
+      'Rename work item',
+      'Move to goal or stage',
       'Split off a part…',
       'Turn into a stage',
       'Move out of the goal…',

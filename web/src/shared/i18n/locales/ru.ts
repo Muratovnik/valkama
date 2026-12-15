@@ -681,7 +681,7 @@ export const ru = {
     agents: workItemAgentMessages.ru.agents,
     executorQuestions: workItemAgentMessages.ru.executorQuestions,
     closeActions: workItemClosingMessages.ru.closeActions,
-    dividing: workItemDividingMessages.ru.dividing,
+    ...workItemDividingMessages.ru,
     usage: workItemUsageMessages.ru.usage,
     preview: workItemPreviewMessages.ru.preview,
     addDescription: 'Добавить описание',

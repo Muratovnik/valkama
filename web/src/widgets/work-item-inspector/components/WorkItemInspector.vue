@@ -456,6 +456,7 @@ defineExpose({ close, openFrom, dirty })
         :brief="Boolean(item) && !missing && !pending"
         :takeover="takeover.entry.value"
         :reference="reference"
+        :space="target?.space_ref"
         @brief="showBrief = true"
         @back="void leave(() => emit('back'))"
       />
