@@ -53,7 +53,15 @@ function placement(area: DOMRect, event: PointerEvent, joining: boolean): Drop |
  * press when the pointer leaves it before capture.
  */
 export function useWorkspaceDrag(
-  { root, header }: Record<'root' | 'header', Readonly<Ref<HTMLElement | null>>>,
+  {
+    root,
+    header,
+    focusSelected,
+  }: {
+    header: Readonly<Ref<HTMLElement | null>>
+    root: Readonly<Ref<HTMLElement | null>>
+    focusSelected: () => void
+  },
   canSplit: () => boolean,
   canJoin: (key: string) => boolean,
   accept: (key: string, drop: Drop) => void,
@@ -124,6 +132,9 @@ export function useWorkspaceDrag(
       press.button.setPointerCapture(press.pointer)
       dragging.value = press.key
       stopClick = true
+      // The press focused a tab that will no longer get a click. Keep keyboard
+      // commands on the selected tab, even if this drag never reaches a drop.
+      if (document.activeElement === press.button) focusSelected()
     }
     aim(event)
   })

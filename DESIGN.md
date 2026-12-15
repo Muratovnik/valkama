@@ -1022,7 +1022,8 @@ conversation in a tab too. A session opened inside a dialog stays in the dialog.
 
 Dragging along the tab strip changes its order. Below the strip, show the
 side where a tab will land or the single pane a drop in the middle will leave.
-Apply the move on release and discard the preview on Escape. Offer reordering
+Apply the move on release. Cancelling a drag, including with Escape, leaves
+keyboard focus on the selected tab even when another tab was dragged. Offer reordering
 and splitting in the selected tab's layout menu. Alt+Shift+Left or Right moves a tab
 along the strip. Show on the right places another tab beside the selected one. The divider takes a
 drag or arrow keys. Swapping the panes keeps both reading positions. When there

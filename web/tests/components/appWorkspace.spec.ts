@@ -207,8 +207,13 @@ async function gesture() {
 
 it('previews only deliberate drops, cancels on Escape and swallows the release click', async () => {
   const { view, board, start, move, release, target } = await gesture()
+  board.element.focus()
   await move(220, 18)
   expect(view.find('[data-workspace-drop]').exists()).toBe(false)
+  await board.trigger('keydown', { key: 'Delete' })
+  await board.trigger('keydown', { key: 'ArrowRight', altKey: true, shiftKey: true })
+  expect(view.emitted('close')).toBeUndefined()
+  expect(view.emitted('reorder')).toBeUndefined()
   await move(66, 49)
   expect(view.find('[data-workspace-drop]').exists()).toBe(false)
   await move(66, 120)
@@ -217,6 +222,7 @@ it('previews only deliberate drops, cancels on Escape and swallows the release c
   await board.trigger('keydown', { key: 'Escape' })
   await release(66, 120)
   await board.trigger('click', { detail: 1 })
+  expect(document.activeElement).toBe(view.get('[role="tab"][aria-selected="true"]').element)
   expect(view.find('[data-workspace-drop]').exists()).toBe(false)
   expect(view.emitted('select')).toBeUndefined()
   expect(view.emitted('split')).toBeUndefined()

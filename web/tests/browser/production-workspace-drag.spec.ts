@@ -87,6 +87,17 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   const area = await bounds(page.locator('[data-workspace-panes]'))
   const y = area.y + area.height / 3
   const centre = area.x + area.width / 2
+  // Cancelling a drag of the other tab must leave focus on the target of Delete and Move.
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await startDrag(source, centre, y, 'join')
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await expect(tab).toBeFocused()
+  await page.keyboard.press('Alt+Shift+ArrowLeft')
+  await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/MAIN-264/u)
+  await page.keyboard.press('Alt+Shift+ArrowRight')
+  await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/Work/u)
   await startDrag(tab, centre, y, 'join')
   await page.keyboard.press('Escape')
   await page.mouse.up()
