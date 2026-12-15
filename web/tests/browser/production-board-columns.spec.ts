@@ -37,7 +37,10 @@ const openedCard = (page: Page) =>
   planningWorkItemRef(parsePlatformRoute(page.url()).entity)?.reference
 
 for (const locale of ['en', 'ru'] as const)
-  for (const width of [1280, 390]) {
+  for (const [width, activityPosition] of [
+    [1280, 'below'],
+    [390, 'beside'],
+  ] as const) {
     const words = WORDS[locale]
 
     test(`eight columns with Deferred folded to its count, opened and folded back by a press (${locale}, ${width}px)`, async ({
@@ -49,7 +52,13 @@ for (const locale of ['en', 'ru'] as const)
       await expect(strip).toHaveCount(1)
       await expect(board(page).locator('.work-item-column')).toHaveCount(7)
       const active = page.locator('[data-column-track][data-state="dev"] > header')
-      await expectColumnActivity(active, '1', activity[locale])
+      // On the phone one column gets most of the viewport. The desktop fits several across.
+      await expectColumnActivity(active, {
+        state: { en: 'In progress', ru: 'В работе' }[locale],
+        count: '1',
+        label: activity[locale],
+        position: activityPosition,
+      })
       expect(await active.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       const unfold = toggle(page, words.unfold)
       await expect(unfold).toHaveAttribute('aria-expanded', 'false')

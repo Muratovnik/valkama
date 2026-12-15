@@ -55,14 +55,47 @@ export async function confirmDrop(page: Page, writes: readonly unknown[]) {
   await prompt.getByRole('button', { name: 'Close task' }).click()
 }
 
-/** Activity describes a subset of this total, even when the next column is closer to the edge. */
-export async function expectColumnActivity(header: Locator, count: string, label: string) {
-  const total = header.getByText(count, { exact: true })
-  const activity = header.getByText(label, { exact: true })
+/** The total stays beside the state. Only the activity can move down in a narrow column. */
+export async function expectColumnActivity(
+  header: Locator,
+  expected: { count: string; label: string; position: 'beside' | 'below'; state: string },
+) {
+  const state = header.locator('[data-dimension="work-item-state"][data-state="active"]')
+  const name = state.getByText(expected.state, { exact: true })
+  const total = header.locator('[data-column-total]')
+  const activity = header.getByText(expected.label, { exact: true })
+  await expect(total).toHaveText(expected.count)
   await expect(total).toBeVisible()
+  await expect(name).toBeVisible()
   await expect(activity).toBeVisible()
-  const [a, b] = await Promise.all([total.boundingBox(), activity.boundingBox()])
-  if (!a || !b) throw new Error('The active column lost a count')
+  await header.page().evaluate(() => document.fonts.ready)
+  const [frame, stage, totalBox, activityBox] = await Promise.all(
+    [header, state, total, activity].map((part) => part.boundingBox()),
+  )
+  if (!frame || !stage || !totalBox || !activityBox)
+    throw new Error('The active column lost its heading')
+  for (const word of [name, total, activity]) {
+    expect(await word.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  }
+  for (const box of [stage, totalBox, activityBox]) {
+    expect(box.x).toBeGreaterThanOrEqual(frame.x - 1)
+    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1)
+  }
+  expectBeside(stage, totalBox)
+  if (expected.position === 'beside') {
+    expectBeside(totalBox, activityBox)
+  } else {
+    expect(Math.abs(activityBox.x - stage.x)).toBeLessThanOrEqual(1)
+    const gap = activityBox.y - (totalBox.y + totalBox.height)
+    expect(gap).toBeGreaterThanOrEqual(0)
+    expect(gap).toBeLessThanOrEqual(12)
+    expect(activityBox.y + activityBox.height).toBeLessThanOrEqual(frame.y + frame.height + 1)
+  }
+}
+
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>
+
+function expectBeside(a: Box, b: Box) {
   const gap = b.x - (a.x + a.width)
   expect(gap).toBeGreaterThanOrEqual(4)
   expect(gap).toBeLessThanOrEqual(12)

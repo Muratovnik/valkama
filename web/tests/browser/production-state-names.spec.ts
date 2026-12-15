@@ -9,7 +9,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
-import { boardRoute, shot } from './boardPage.ts'
+import { boardRoute, expectColumnActivity, shot } from './boardPage.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { cardOf, finderAnswer, SPACE, WORKFLOW } from './served/stateNames.ts'
 import { test } from './test.ts'
@@ -94,35 +94,26 @@ test.describe('in Russian', () => {
   test.use({ locale: 'ru-RU' })
 
   for (const grouped of [false, true]) {
+    const active = WORKFLOW.states.find((state) => state.key === 'dev')
+    const track = `[data-column-track="${active?.state_id}"]`
+    const headingSelector = grouped ? track : `${track} > header`
+
     test(`the activity count leaves the state name readable in a narrow ${grouped ? 'grouped' : 'plain'} column`, async ({
       page,
     }, info) => {
       await page.setViewportSize({ width: 1180, height: 844 })
       await serveSpace(page, grouped)
       await page.goto(boardRoute(grouped ? { group: 'goal' } : {}))
-      const heading = page
-        .locator(grouped ? '.lanes-state' : '.column-head')
-        .filter({ has: page.locator('.column-working') })
-      const name = heading.locator('.state-label')
-      await expect(name).toHaveText('В работе')
-      await expect(heading.locator('[data-column-total]')).toHaveText('1')
-      await expect(heading.locator('.column-working')).toHaveText(
-        grouped ? 'Агенты выполняют: 1' : 'Нет признаков работы',
-      )
-      await page.evaluate(() => document.fonts.ready)
+      const heading = page.locator(headingSelector)
+      await expect(heading).toHaveCount(1)
+      await expectColumnActivity(heading, {
+        state: 'В работе',
+        count: '1',
+        label: grouped ? 'Агенты выполняют: 1' : 'Нет признаков работы',
+        position: 'below',
+      })
       await heading.scrollIntoViewIfNeeded()
       await page.screenshot(shot(info, grouped ? 'lane-activity.png' : 'column-activity.png'))
-      const cut = await heading.evaluate((row) => {
-        const edge = row.getBoundingClientRect().right
-        return [...row.querySelectorAll('.state-label, .column-working, [data-column-total]')]
-          .filter(
-            (word) =>
-              word.scrollWidth > word.clientWidth + 1 ||
-              word.getBoundingClientRect().right > edge + 1,
-          )
-          .map((word) => word.textContent)
-      })
-      expect(cut).toEqual([])
     })
   }
 

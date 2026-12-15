@@ -32,10 +32,10 @@ import { readHeading } from './laneHeadRows.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
 
-for (const [width, oneRow] of [
-  [1440, true],
-  [1024, true],
-  [390, false],
+for (const [width, oneRow, activityPosition] of [
+  [1440, true, 'beside'],
+  [1024, true, 'below'],
+  [390, false, 'beside'],
 ] as const) {
   test(`the board reads by goal at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 })
@@ -45,7 +45,12 @@ for (const [width, oneRow] of [
     const lanes = page.locator('.board-lane')
     await expect(lanes).toHaveCount(4)
     const active = page.locator(`[data-column-track="${DEV.state_id}"]`)
-    await expectColumnActivity(active, '3', 'No work detected')
+    await expectColumnActivity(active, {
+      state: 'In progress',
+      count: '3',
+      label: 'No work detected',
+      position: activityPosition,
+    })
     await expect(lanes.locator('.lane-reference')).toHaveText(['MAIN-401', 'MAIN-410', 'MAIN-420'])
     await expect(lanes.nth(3)).toHaveAttribute('aria-label', 'No goal')
     await expect(lanes.locator('.lane-counts')).toHaveText([
