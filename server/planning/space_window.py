@@ -30,8 +30,9 @@ them over, and writes no file of its own.
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from ..projects import project_registry, registry_owner, space_binding
@@ -204,8 +205,8 @@ def _bound_to(projects: Sequence[Mapping[str, Any]], resource_id: str) -> list[M
 def _check_new_key(projects: Sequence[Mapping[str, Any]], resource_id: str) -> None:
     if _bound_to(projects, resource_id):
         raise registry_owner.RegistryOwnerError(
-            "new space key has existing bindings. Run valkama projects check",
-            code="registry_incomplete",
+            "new space key has existing bindings. Choose another key or review the bound projects",
+            code="key_bound",
         )
 
 
@@ -273,6 +274,23 @@ def _complete_listing() -> project_registry.RegistryResult:
     if listing["status"] not in {"available", "absent"}:
         raise registry_owner.RegistryOwnerError(listing["reason"], code="registry_incomplete")
     return listing
+
+
+@contextlib.contextmanager
+def creation_guard(operation: str) -> Iterator[None]:
+    """Keep rollback from returning old bindings between a plain creation and its commit."""
+
+    if operation not in {"/api/planning/spaces", "create_planning_space"}:
+        yield
+        return
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(registry_owner.binding_guard(registry_owner.projection_path()))
+        except (OSError, registry_owner.RegistryOwnerError) as error:
+            raise model.PlanningError(
+                "cannot lock project bindings. Check the registry and retry when it is free"
+            ) from error
+        yield
 
 
 def empty_space(conn: sqlite3.Connection, created: Mapping[str, Any]) -> dict:

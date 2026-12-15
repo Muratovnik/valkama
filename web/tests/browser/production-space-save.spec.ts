@@ -100,6 +100,35 @@ for (const [code, status, explanation, unchanged] of [
   })
 }
 
+test('a project still uses the proposed key, so correct it without losing the rename', async ({
+  page,
+}) => {
+  const state = spaceWindowWorld()
+  await installSpaceWindowBackend(page, state)
+  await page.route(
+    '**/api/planning/space/save',
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: { error: { code: 'registry', reason: 'key_bound', message: 'existing bindings' } },
+      }),
+    { times: 1 },
+  )
+  const { dialog, name, save } = await configure(page, 'DRF')
+  const key = dialog.getByLabel(words.key, { exact: true })
+  await name.fill('Renamed')
+  await key.fill('OLD')
+  await save.click()
+  await expect(dialog).toContainText('projects are still bound to this key')
+  await expect(save).toBeDisabled()
+  await key.fill('FREE')
+  await expect(name).toHaveValue('Renamed')
+  await expect(dialog).not.toContainText('projects are still bound to this key')
+  await save.click()
+  await expect(dialog).toBeHidden()
+  expect(state.saves).toMatchObject([{ name: 'Renamed', key: 'FREE' }])
+})
+
 function refusal(code: string) {
   if (code === 'unreadable') return {}
   if (code === 'registry_restore_failed')

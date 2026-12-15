@@ -29,6 +29,7 @@ from .planning import calls as planning_calls
 from .planning import commits as planning_commits
 from .planning import images as planning_images
 from .planning import model as planning_model
+from .planning import space_window as planning_space_window
 from .planning import tools as planning_tools
 from .platform import tools as platform_tools
 from .store import connect, open_read_only
@@ -443,16 +444,15 @@ def run_tool_call(
     identity, prepared = _prepared(name, arguments, meta, client, _pair(conn, meta))
     try:
         with (
+            planning_space_window.creation_guard(name),
             planning_calls.bind(identity, name, via_tunnel=via_tunnel),
             planning_commits.closes() as closed,
         ):
             data = _OPS[name](conn, prepared)
             due = alert_emit.due_after_write(conn)
-        # The write has to be committed here. Board operations committed inside
-        # themselves; the Planning service leaves the transaction to its caller, so
-        # without this every tool write an agent made was rolled back when the
-        # process ended.
-        conn.commit()
+            # Planning leaves the transaction to its caller. Commit while a
+            # creation still holds the bindings that its answer describes.
+            conn.commit()
     except BaseException:
         # The caller rolls the write back; what it noted for after the commit goes too.
         planning_images.forget(conn)

@@ -90,6 +90,7 @@ export const spaceWindowMessages = {
         changed_meanwhile: 'another command changed the project registry meanwhile',
         name_taken: 'another space already has this name',
         key_taken: 'another space already has this key',
+        key_bound: 'projects are still bound to this key',
         key_invalid: 'a key is 2 to 8 Latin letters and digits, a letter first',
         key_underivable:
           'no key comes from this name: type 2 to 8 Latin letters and digits, a letter first',
@@ -200,6 +201,7 @@ export const spaceWindowMessages = {
         changed_meanwhile: 'реестр проектов тем временем изменила другая команда',
         name_taken: 'это имя уже у другого пространства',
         key_taken: 'этот ключ уже у другого пространства',
+        key_bound: 'к этому ключу по-прежнему привязаны проекты',
         key_invalid: 'ключ — это 2–8 латинских букв и цифр, первая — буква',
         key_underivable:
           'из этого имени ключ не выводится: введите 2–8 латинских букв и цифр, первая — буква',

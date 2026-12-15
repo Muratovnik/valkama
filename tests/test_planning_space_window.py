@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from server import cli, http_surface, store
+from server import cli, http_surface, mcp_surface, store
 from server.planning import api, calls, model, service
 from server.planning import space_window as window
 from server.projects import project_registry, registry_owner, space_binding
@@ -482,6 +482,11 @@ class SpaceWindowTests(unittest.TestCase):
         ):
             self.refused("registry_diverged", space=self.ref("MAIN"), name="Atlas", key="OTHER")
         self.assertEqual(("OTHER", True), self.bindings()["app"])
+        checked = registry_owner.check(self.inventory, self.target, os.environ["VALKAMA_DB"])
+        self.assertTrue(checked["ok"])
+        listed = window.projects_read(self.conn, {})["projects"]
+        app = next(row for row in listed if row["project_id"] == "app")
+        self.assertEqual(self.ref("OTHER"), app["space"])
         before = self.registry_bytes()
         with self.assertRaisesRegex(model.PlanningError, "existing bindings"), self.conn:
             api.handle_post(self.conn, "/api/planning/spaces", {"name": "New", "key": "OTHER"})
@@ -497,7 +502,7 @@ class SpaceWindowTests(unittest.TestCase):
                     projects=[],
                     expected_registry={},
                 )
-                self.assertEqual("registry_incomplete", error["reason"])
+                self.assertEqual("key_bound", error["reason"])
                 self.assertEqual({"MAIN": "Атлас", "EMPTY": "Empty"}, self.spaces())
                 self.assertEqual(before, self.registry_bytes())
         self.save(space=self.ref("EMPTY"), name="Free", key="FREE", projects=[])
@@ -538,6 +543,61 @@ class SpaceWindowTests(unittest.TestCase):
             )
         self.assertEqual({"NEXT": "Next"}, self.spaces())
         self.assertEqual(("NEXT", True), self.bindings()["app"])
+
+    def _create_while_rolling_back_bindings(self, *, tool: bool) -> None:
+        self.create_main()
+        self.save(
+            space=self.ref("MAIN"),
+            name="Next",
+            key="NEXT",
+            projects=[{"project_id": "app", "default": True}],
+        )
+        attempts: list[str] = []
+
+        def rollback_at_commit(statement: str) -> None:
+            if statement == "COMMIT":
+                try:
+                    cli.main(["projects", "rollback"])
+                except SystemExit as error:
+                    attempts.append(str(error))
+                else:
+                    attempts.append("restored")
+
+        payload = {"name": "New", "key": "MAIN"}
+        self.conn.set_trace_callback(rollback_at_commit)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                if tool:
+                    answer = mcp_surface.run_tool_call(self.conn, "create_planning_space", payload)
+                else:
+                    path = "/api/planning/spaces"
+                    boundary = http_surface._boundary(http_surface._POST_BOUNDARIES, path)
+                    assert boundary is not None
+                    with calls.bind(calls.browser(), path):
+                        result = boundary.run(http_surface._Call(self.conn, path, "", {}, payload))
+                    assert result is not None
+                    _, answer = result
+        finally:
+            self.conn.set_trace_callback(None)
+        self.assertEqual([], answer["projects"])
+        self.assertEqual(("NEXT", True), self.bindings()["app"])
+        self.assertEqual(1, len(attempts))
+        self.assertIn("another writer holds", attempts[0])
+
+    def test_plain_http_creation_guards_bindings_through_commit(self) -> None:
+        self._create_while_rolling_back_bindings(tool=False)
+
+    def test_tool_creation_guards_bindings_through_commit(self) -> None:
+        self._create_while_rolling_back_bindings(tool=True)
+
+    def test_a_busy_binding_guard_refuses_a_plain_creation_before_the_store_changes(self) -> None:
+        with registry_owner.binding_guard(self.target):
+            with self.assertRaisesRegex(model.PlanningError, "cannot lock project bindings"):
+                mcp_surface.run_tool_call(
+                    self.conn, "create_planning_space", {"name": "New", "key": "NEW"}
+                )
+            self.assertFalse(self.conn.in_transaction)
+            self.assertEqual({}, self.spaces())
 
     def test_a_space_without_projects_changes_key_before_the_first_registration(self) -> None:
         with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.root / "empty")}):

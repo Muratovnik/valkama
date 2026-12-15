@@ -272,7 +272,8 @@ export function useSpaceWindowForm(
       needsReview.value = true
       error.value = t('spaceWindow.unconfirmed')
     } else {
-      if (refusal.code === 'key_taken' && 'key' in save) rejectedKey.value = save.key
+      if ((refusal.code === 'key_taken' || refusal.reason === 'key_bound') && 'key' in save)
+        rejectedKey.value = save.key
       needsReview.value =
         refusal.code === 'registry_changed' ||
         refusal.reason === 'registry_incomplete' ||

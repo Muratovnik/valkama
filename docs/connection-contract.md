@@ -945,14 +945,18 @@ refused with `registry` and reason `registry_incomplete`. A rename can still
 go through. Reopen the space and check its projects before trying again.
 Creating a space, including through `create_planning_space`, or changing its
 key also requires a complete reading. A new key cannot inherit project bindings
-left by an earlier failure. Check both registry files with `valkama projects check`.
+left by an earlier failure. In this case the window reports `registry` with
+reason `key_bound`. Choose a different key or inspect each project's `space`
+in `GET /api/planning/projects`. The two files can agree even when a binding still
+names a space that no longer exists.
 
-The window and `valkama projects bind`, `unbind` and `remove` reserve the bindings
+Space creation, the window and `valkama projects bind`, `unbind` and `remove` reserve the bindings
 before looking up the space or its projects. They keep that reservation until
 the writes or any recovery finish, even for an empty space. Commands that replace
 or republish the registry (`import`, `upgrade`, `downgrade`, `rollback` and `apply`)
-take the same reservation. A competing operation is refused as `busy` before it
-changes anything. Read the current key and membership again before retrying.
+take the same reservation. The window reports a conflict as `busy`. Plain creation
+through HTTP or `create_planning_space` also stops before writing if it cannot
+reserve the bindings. Read the current key and membership again before retrying.
 Changing a key before the first project is registered leaves the registry absent.
 
 The two writes are ordered by what a failure may leave. A creation or an edit of
@@ -985,7 +989,7 @@ A refusal changes nothing and carries a `code`: `name_taken`, `key_taken`,
 `key_invalid`, `key_underivable` (a name with no Latin letter), `key_issued`,
 `space_not_empty`, `space_missing`, `space_changed`, `not_main_store` (an attached store is
 read-only), `invalid_request`, and `registry` with the registry's own `reason`:
-`busy` while another command writes it, `root_missing`, `root_taken`,
+`busy` while another command writes it, `key_bound`, `registry_incomplete`, `root_missing`, `root_taken`,
 `project_taken`, `project_id_invalid`, `default_leaving` (the default project of a
 space that keeps others), `not_registered`, `not_bound`.
 
