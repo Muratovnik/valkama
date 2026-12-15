@@ -165,6 +165,11 @@ by [the triage procedure](references/triage.md).
 
 ## Work the item
 
+**The plan.** When the item's `source` names a plan section
+(`docs/plan.md#kb:a7f3`), read it in one call with `get_plan_section` and the
+item's `id`; `outline: true` lists the file's anchors. See
+[reading a plan section](references/tools.md#reading-a-plan-section).
+
 **Checklist.** Each step is a condition the item must meet to close; the steps
 of your plan stay in your client. A `checklist` you send is the item's whole
 list: an open step left out of it is taken off. An item you found may have its

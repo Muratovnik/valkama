@@ -27,7 +27,7 @@ NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 TOOL = re.compile(
     r"`((?:list|get|create|update|delete|transition|claim|set|tick|link|merge|attach|report"
     r"|select|comment|apply|answer|decline|expire|search)_[a-z_]*"
-    r"(?:work_item|planning_space)[a-z_]*)`"
+    r"(?:work_item|planning_space|plan_section)[a-z_]*)`"
 )
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 #: What a public document must not carry: a planning reference of any space but
