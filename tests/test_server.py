@@ -446,6 +446,7 @@ class StdioTests(unittest.TestCase):
                     "apply_work_item_changes",
                     "merge_work_items",
                     "get_work_item_chain",
+                    "get_plan_section",
                     "delete_work_item",
                 },
                 names,
@@ -455,7 +456,7 @@ class StdioTests(unittest.TestCase):
             self.assertIn("list_platform_modules", names)
             self.assertFalse(any("improvement" in name for name in names))
             self.assertIn("read_context_usage", names)
-            self.assertEqual(22, len(names))
+            self.assertEqual(23, len(names))
             self.assertFalse(set(planning_tools.REMOVED_TOOLS) & names)
             self.assertLessEqual(
                 {

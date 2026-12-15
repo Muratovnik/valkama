@@ -251,6 +251,11 @@ class SchemaLimitTests(unittest.TestCase):
             ("create_work_item", "author"): plain(lambda v: new(author=v)),
             ("get_work_item", "id"): plain(lambda v: {"id": v}),
             ("read_work_item_image", "id"): plain(lambda v: {"id": v, "sha256": "0" * 64}),
+            ("get_plan_section", "id"): plain(lambda v: {"id": v}),
+            ("get_plan_section", "space"): plain(
+                lambda v: {"space": v, "source": "docs/plan.md#kb:a"}
+            ),
+            ("get_plan_section", "source"): plain(lambda v: {"space": "LIM", "source": v}),
             ("list_work_items", "space"): plain(lambda v: {"space": v}),
             ("list_work_items", "state"): plain(lambda v: {"space": "LIM", "state": v}),
             ("list_work_items", "owner"): plain(lambda v: {"space": "LIM", "owner": v}),

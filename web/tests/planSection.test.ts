@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkPlanSection, planSection } from '@/entities/project-document/planSection.ts'
 
 import { readDocument, resolveDocuments } from '@/shared/api/documentApi.ts'
+import { parseRichDocument } from '@/shared/lib/richText.ts'
+
+import anchorSamples from './fixtures/kb-anchor-samples.json'
 
 vi.mock('@/shared/api/documentApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/documentApi.ts')>()),
@@ -45,6 +48,13 @@ describe('a plan section named by a work item', () => {
     await expect(checkPlanSection({ path, anchor }, 'known-space', signal)).resolves.toBe(result)
     expect(resolveDocuments).toHaveBeenCalledWith({ space: 'known-space' }, [path], signal)
     expect(readDocument).toHaveBeenCalledWith(file.project, file.relative, signal)
+  })
+
+  // The server's get_plan_section holds the same table, so the check and the tool agree.
+  it.each(anchorSamples.rows)('finds the kb: anchors $about', ({ markdown, anchors }) => {
+    const { blocks } = parseRichDocument(markdown, { base: path })
+    const found = blocks.flatMap((block) => block.anchors.filter((id) => id.startsWith('kb:')))
+    expect(found).toEqual(anchors)
   })
 
   it('keeps an unavailable project or refused path distinct from a missing anchor', async () => {

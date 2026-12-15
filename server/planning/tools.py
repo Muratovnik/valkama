@@ -32,6 +32,7 @@ from . import (
     model,
     option_actions,
     person_events,
+    plan_sections,
     planned_files,
     read_model,
     request_model,
@@ -1904,6 +1905,15 @@ TOOLS.extend(
         ),
     ]
 )
+TOOLS.append(
+    _tool(
+        "get_plan_section",
+        "Read a plan section",
+        plan_sections.DESCRIPTION,
+        READ_ONLY,
+        {"id": WORK_ITEM_REFERENCE, "space": _SPACE, **plan_sections.PROPERTIES},
+    )
+)
 
 TOOL_NAMES = frozenset(tool["name"] for tool in TOOLS)
 
@@ -2515,6 +2525,7 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
     "list_work_item_requests": _request_list,
     "answer_work_item_request": _answer,
     "expire_work_item_request": _post("/api/planning/request/expire"),
+    "get_plan_section": plan_sections.get_plan_section,
 }
 for _write_tool in TOOLS:
     # Every write that leaves its item standing: a deleted one has nobody to tell.

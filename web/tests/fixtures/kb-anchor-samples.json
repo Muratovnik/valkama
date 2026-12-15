@@ -1,0 +1,150 @@
+{
+  "about": "Which kb: anchors a Markdown text holds, in the order they stand. The document viewer and the plan-section check of the page read them through parseRichDocument; the server's get_plan_section through server/planning/plan_sections.py. Both suites hold every row, so the two cannot disagree on whether an anchor exists or is repeated. Each text ends in a paragraph: the viewer gives an anchor to a drawn block, and a text with none is no plan.",
+  "rows": [
+    {
+      "about": "on a heading's line",
+      "markdown": "## Stage one <!-- kb:one -->\n\nText.\n",
+      "anchors": ["kb:one"]
+    },
+    {
+      "about": "on a line of its own, before a block",
+      "markdown": "<!-- kb:loose -->\nA paragraph.\n",
+      "anchors": ["kb:loose"]
+    },
+    {
+      "about": "on a line of its own, last in the text",
+      "markdown": "Text.\n\n<!-- kb:end -->\n",
+      "anchors": ["kb:end"]
+    },
+    {
+      "about": "inside a paragraph",
+      "markdown": "Text <!-- kb:here --> and more.\n",
+      "anchors": ["kb:here"]
+    },
+    {
+      "about": "two on one line",
+      "markdown": "<!-- kb:a --><!-- kb:b -->\n\nText.\n",
+      "anchors": ["kb:a", "kb:b"]
+    },
+    {
+      "about": "without spaces inside the comment",
+      "markdown": "<!--kb:tight-->\n\nText.\n",
+      "anchors": ["kb:tight"]
+    },
+    {
+      "about": "dotted and not Latin",
+      "markdown": "<!-- kb:one.a --> <!-- kb:ä -->\n\nText.\n",
+      "anchors": ["kb:one.a", "kb:ä"]
+    },
+    {
+      "about": "repeated: each place counts",
+      "markdown": "# Plan <!-- kb:twice -->\n\nText.\n\n## Again <!-- kb:twice -->\n\nText.\n",
+      "anchors": ["kb:twice", "kb:twice"]
+    },
+    {
+      "about": "a comment with more than the anchor names none",
+      "markdown": "<!-- kb:a b -->\n\n<!-- see kb:other -->\n\nText.\n",
+      "anchors": []
+    },
+    {
+      "about": "a comment opened inside another names none",
+      "markdown": "<!-- a note <!-- kb:inner -->\n\nText.\n",
+      "anchors": []
+    },
+    {
+      "about": "a plain comment before an anchor on one line",
+      "markdown": "<!-- a note --> <!-- kb:after -->\n\nText.\n",
+      "anchors": ["kb:after"]
+    },
+    {
+      "about": "an escaped comment is text",
+      "markdown": "\\<!-- kb:escaped -->\n\nText.\n",
+      "anchors": []
+    },
+    {
+      "about": "in a fenced code block",
+      "markdown": "```md\n<!-- kb:fenced -->\n```\n\nText.\n",
+      "anchors": []
+    },
+    {
+      "about": "a tilde fence holds backticks and closes on tildes",
+      "markdown": "~~~\n```\n<!-- kb:in -->\n~~~\n<!-- kb:out -->\n\nText.\n",
+      "anchors": ["kb:out"]
+    },
+    {
+      "about": "a fence closes only on a run as long as its own",
+      "markdown": "````\n```\n<!-- kb:in -->\n````\n\nText.\n",
+      "anchors": []
+    },
+    {
+      "about": "a fence never closed holds the rest",
+      "markdown": "Text.\n\n```\n<!-- kb:in -->\n",
+      "anchors": []
+    },
+    {
+      "about": "in a fence's info string",
+      "markdown": "``` <!-- kb:info -->\ncode\n```\n\nText.\n",
+      "anchors": []
+    },
+    {
+      "about": "a fence inside a list item",
+      "markdown": "- A step.\n\n  ```\n  <!-- kb:in -->\n  ```\n\nText.\n",
+      "anchors": []
+    },
+    {
+      "about": "in a code span",
+      "markdown": "Quote `<!-- kb:spanned -->` in code.\n",
+      "anchors": []
+    },
+    {
+      "about": "after front matter",
+      "markdown": "---\ntitle: Plan\n---\n<!-- kb:first -->\n\nText.\n",
+      "anchors": ["kb:first"]
+    },
+    {
+      "about": "inside an HTML block",
+      "markdown": "<div>\n<!-- kb:boxed -->\n</div>\n\nText.\n",
+      "anchors": ["kb:boxed"]
+    },
+    {
+      "about": "in a table cell",
+      "markdown": "| a | b |\n|---|---|\n| c <!-- kb:cell --> | d |\n",
+      "anchors": ["kb:cell"]
+    },
+    {
+      "about": "in a link's text",
+      "markdown": "[a step <!-- kb:linked -->](https://example.com)\n",
+      "anchors": ["kb:linked"]
+    },
+    {
+      "about": "in a quote",
+      "markdown": "> <!-- kb:quoted -->\n> Quoted.\n",
+      "anchors": ["kb:quoted"]
+    },
+    {
+      "about": "on a list item",
+      "markdown": "- One <!-- kb:item -->\n- Two\n",
+      "anchors": ["kb:item"]
+    },
+    {
+      "about": "indented four in a list item is the item's paragraph",
+      "markdown": "- A step.\n\n    <!-- kb:continued -->\n\nText.\n",
+      "anchors": ["kb:continued"]
+    },
+    {
+      "about": "indented four on a paragraph's next line continues it",
+      "markdown": "Text\n    <!-- kb:lazy -->\n",
+      "anchors": ["kb:lazy"]
+    },
+    {
+      "about": "on an underlined heading",
+      "markdown": "Title <!-- kb:setext -->\n===\n\nText.\n",
+      "anchors": ["kb:setext"]
+    },
+    {
+      "about": "with Windows line endings",
+      "markdown": "## H <!-- kb:a -->\r\n\r\n<!-- kb:b -->\r\nText\r\n",
+      "anchors": ["kb:a", "kb:b"]
+    }
+  ]
+}
