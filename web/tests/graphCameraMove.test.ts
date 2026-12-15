@@ -236,6 +236,20 @@ test('on a phone-wide field the whole view stops at the floor, from the drawingâ
   assert.ok((graphCameraView(placed, phone, { selectedId })?.zoom ?? 0) >= phone.floor)
 })
 
+test('a folded header uses the phone field when there is no room for side margins', async () => {
+  const goal = { ...base, kind: 'goal' as const }
+  const graph = await layout({ nodes: [goal], edges: [] }, engine, true)
+  const frame = graph.frames[0]
+  assert.ok(frame?.folded)
+
+  const held = { frameId: frame.id, screen: { x: 32, y: 36 } }
+  const camera = { x: 32 - frame.x * phone.floor, y: 36 - frame.y * phone.floor, zoom: phone.floor }
+  const moved = graphCameraMove('toggled', graph, { camera, dimensions: phone, held })
+  assert.ok(moved)
+  assert.equal(moved.zoom, phone.floor)
+  assert.equal(moved.y, camera.y)
+  assert.equal(Math.round((frame.x + frame.width) * moved.zoom + moved.x), phone.width)
+})
 test('a drawing that fits at the floor, and any wide field, keep the whole fit', async () => {
   // One card and the air round it at the floor: 264 Ã— 12/13 + 64 pixels.
   const room = { ...phone, width: 340 }

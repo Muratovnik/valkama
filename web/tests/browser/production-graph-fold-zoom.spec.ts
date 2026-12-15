@@ -58,8 +58,8 @@ async function serveGoalChain(page: Page) {
  * The goal's chain on the graph, its camera at the whole view. The window is low enough
  * that the open frame fits only below full size, and high enough that its folds still show.
  */
-async function chainAtWholeView(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 700 })
+async function chainAtWholeView(page: Page, width: number, height = 700) {
+  await page.setViewportSize({ width, height })
   await installBackend(page)
   await serveGoalChain(page)
   await page.goto(graphRoute({ chain: 'MAIN-264', chain_scope: 'chain' }))
@@ -102,6 +102,22 @@ for (const width of [1440, 1024]) {
     expect(opened.zoom).toBeCloseTo(whole, 3)
   })
 }
+
+// At 320px the folded header, at the phone's floor, is wider than the field less its side
+// margins, so only the drawing itself can be kept in sight.
+test('a folded chain root fits its 320px field at the reading zoom', async ({ page }) => {
+  await chainAtWholeView(page, 320, 844)
+  await pressRootFold(page, 'Collapse')
+
+  const root = page.locator(`.graph-frame[data-frame="${workItem.work_item_id}"]`)
+  await expect(root).toHaveClass(/folded/u)
+  const clearances = await root.evaluate((node) => {
+    const header = node.getBoundingClientRect()
+    const field = node.closest('.graph-flow')?.getBoundingClientRect()
+    return [header.left - (field?.left ?? Infinity), (field?.right ?? -Infinity) - header.right]
+  })
+  expect(Math.min(...clearances)).toBeGreaterThanOrEqual(-0.5)
+})
 
 test('a root folded at the whole view gives the zoom back after a trip to the board', async ({
   page,

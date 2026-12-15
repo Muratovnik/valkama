@@ -540,14 +540,15 @@ function keptWhole(
   const { padding } = graphFitViewOptions()
   const { left, top, right, bottom } = extent(drawing(graph))
   const axis = (offset: number, [start, end]: number[], size: number, gaps: string[]) => {
-    const [gapStart, gapEnd] = gaps.map((gap) => pixels(gap))
-    // Its start no nearer the field's start than the gap, its end no nearer the field's end.
-    return (end - start) * camera.zoom > size - gapStart - gapEnd
-      ? offset
-      : Math.max(
-          gapStart - start * camera.zoom,
-          Math.min(size - gapEnd - end * camera.zoom, offset),
-        )
+    const span = (end - start) * camera.zoom
+    if (span > size) return offset
+    const [startGap, endGap] = gaps.map((gap) => pixels(gap))
+    // Keep the usual gaps when they fit. In a tight field, keep the drawing itself in sight.
+    const [before, after] = span + startGap + endGap <= size ? [startGap, endGap] : [0, 0]
+    return Math.max(
+      before - start * camera.zoom,
+      Math.min(size - after - end * camera.zoom, offset),
+    )
   }
   return {
     x: axis(camera.x, [left, right], dimensions.width, [padding.left, padding.right]),
