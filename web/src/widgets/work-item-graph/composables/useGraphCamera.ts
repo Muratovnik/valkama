@@ -50,6 +50,8 @@ import type {
   TakenZoom,
 } from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { farDashAt } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+import { graphFilterCamera } from '@/widgets/work-item-graph/utils/graphFilterCamera.ts'
+import type { GraphFilterSight } from '@/widgets/work-item-graph/utils/graphFilterCamera.ts'
 import { FRAME_GAP, GRAPH_ZOOM_MIN } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { revealView } from '@/widgets/work-item-graph/utils/graphReveal.ts'
@@ -64,8 +66,8 @@ import { fieldZoomFloor } from '@/widgets/work-item-graph/utils/graphZoomFloor.t
 const OVERVIEW_ZOOM = 0.5
 /** Below this the overview's grown words are under 10px on a screen, so a header says less, larger. */
 const FAR_ZOOM = 0.25
-/** Distinguish a zoom chosen by the operator from rounding at the whole view. */
-const WHOLE_ZOOM_TOLERANCE = 1e-6
+/** Distinguish a zoom chosen by the operator from rounding in the camera. */
+const CAMERA_ZOOM_TOLERANCE = 1e-6
 
 /**
  * A workspace keeps its own framing while the board or list replaces its graph, and whether
@@ -128,6 +130,39 @@ export function useGraphCamera(input: CameraInput) {
   let cameraRequest = 0
   /** The operator's zoom the last fold took, given back when that frame opens again. */
   let taken: TakenZoom | null = null
+  let lookedAt: string | null = null
+  let filterSight: GraphFilterSight | null = null
+
+  function lookAt(target: string) {
+    lookedAt = target
+  }
+
+  function fieldOrigin() {
+    const bounds = viewportRef.value?.getBoundingClientRect()
+    return { x: bounds?.left ?? 0, y: bounds?.top ?? 0 }
+  }
+
+  function holdFilter() {
+    const graph = input.placed.value
+    if (!graph || !fitted.value) return
+    filterSight = {
+      camera: { ...viewport.value },
+      dimensions: fieldNow(),
+      graph,
+      origin: fieldOrigin(),
+      overview: overview.value,
+      target: lookedAt,
+    }
+  }
+
+  function placeFilter(graph: GraphLayout, size: GraphFieldSize) {
+    const before = filterSight
+    filterSight = null
+    return before && sameCamera(viewport.value, before.camera, CAMERA_ZOOM_TOLERANCE)
+      ? graphFilterCamera(before, graph, size, fieldOrigin())
+      : null
+  }
+
   const scopeKey = () => JSON.stringify(input.scopes.map((source) => toValue(source)))
   onBeforeUnmount(() => {
     cameraRequest += 1
@@ -161,6 +196,11 @@ export function useGraphCamera(input: CameraInput) {
       return back.whole
         ? (graphFit(placed, size)?.viewport ?? held)
         : (graphCameraMove('resized', placed, { camera: held, dimensions: size }) ?? held)
+    }
+    // The filter's new legend can resize the field before its new drawing arrives.
+    if (filterSight && placed !== filterSight.graph) {
+      const kept = placeFilter(placed, size)
+      if (kept) return kept
     }
     if (!opening && atWhole(previousWhole)) return graphFit(placed, size)?.viewport ?? null
     return graphCameraMove(
@@ -210,6 +250,8 @@ export function useGraphCamera(input: CameraInput) {
   /** A different scope: the camera it held for the last one means nothing here. */
   function open() {
     input.memory.held = undefined
+    filterSight = null
+    lookedAt = null
     taken = null
     fitted.value = false
     place('open')
@@ -230,6 +272,7 @@ export function useGraphCamera(input: CameraInput) {
    * and only a fold that raises the zoom starts it again.
    */
   function holdFrame(frameId: string) {
+    filterSight = null
     const placed = input.placed.value
     const screen = placed ? headerOnScreen(placed, frameId, viewport.value) : null
     const zoom = zoomGivenBack(taken, frameId, viewport.value)
@@ -260,7 +303,7 @@ export function useGraphCamera(input: CameraInput) {
   const minZoom = computed(() => wholeForField.value?.zoom ?? GRAPH_ZOOM_MIN)
 
   function atWhole(whole: ViewportTransform | null) {
-    return whole !== null && sameCamera(viewport.value, whole, WHOLE_ZOOM_TOLERANCE)
+    return whole !== null && sameCamera(viewport.value, whole, CAMERA_ZOOM_TOLERANCE)
   }
 
   watch(
@@ -331,7 +374,9 @@ export function useGraphCamera(input: CameraInput) {
     fitPartial: computed(() => fit.value?.partial ?? false),
     fitSmallText: computed(() => fit.value?.smallText ?? false),
     fitWhole,
+    holdFilter,
     holdFrame,
+    lookAt,
     minZoom,
     overview,
     readNode,
