@@ -450,7 +450,7 @@ for (const width of [1440, 1024, 390]) {
       out.map((line) => line.far).toSorted(),
     )
     const controls = await page
-      .getByRole('button', { name: /^(Zoom in|Zoom out|Fit whole graph)$/u })
+      .getByRole('button', { name: /^(Zoom in|Zoom out|Fit whole graph|Go to graph start)$/u })
       .evaluateAll((found) =>
         found.map((control) => {
           const { left, right, top, bottom } = control.getBoundingClientRect()

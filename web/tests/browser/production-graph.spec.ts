@@ -106,7 +106,11 @@ async function assertSettledGraph(page: Page, count: number) {
   await expect(page.locator('.flow-node-card')).toHaveCount(count)
 }
 
-for (const width of [1440, 390]) {
+// On a phone the field cannot fit this drawing at its floor, so the control goes to its start.
+for (const { width, framing } of [
+  { width: 1440, framing: 'Fit whole graph' },
+  { width: 390, framing: 'Go to graph start' },
+]) {
   test(`open/all filters retain one usable native canvas at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     const errors: string[] = []
@@ -134,7 +138,7 @@ for (const width of [1440, 390]) {
     const previous = await pane.getAttribute('style')
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
     await expect(pane).not.toHaveAttribute('style', previous ?? '')
-    await page.getByRole('button', { name: 'Fit whole graph', exact: true }).click()
+    await page.getByRole('button', { name: framing, exact: true }).click()
     await assertSettledGraph(page, 2)
     expect(errors).toEqual([])
   })

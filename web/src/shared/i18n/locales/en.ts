@@ -247,6 +247,7 @@ export const en = {
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     zoomReset: 'Fit whole graph',
+    zoomStart: 'Go to graph start',
     zoomFloor: 'Fit stops where its cards still read. Drag to see the rest.',
     zoomOverview: 'Fitting the whole graph shrinks card text. Zoom in to read titles.',
     readNode: 'Go to a node',

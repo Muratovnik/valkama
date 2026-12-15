@@ -4,7 +4,8 @@
  * zoom «Fit whole graph» gives, for the field drawn now in the window it is in now; and the
  * fit itself is never held up by the limit it sets. On a phone-wide field that zoom goes no
  * further out than a card's smallest text reads, measured here against the type ramp's
- * reading floor; at 1280 the fit is the whole field as before.
+ * reading floor, and where the whole field does not fit there the control is named for where
+ * it goes, «Go to graph start»; at 1280 the fit is the whole field as before.
  *
  * Served the broad synthetic space. A pinch reaches the field as a wheel with Control held.
  */
@@ -24,6 +25,8 @@ import { blockLiveSpace, finishedFrameRead } from './served/graphs.ts'
 import { test } from './test.ts'
 
 const ZOOM_IN = 'Zoom in'
+const WHOLE = 'Fit whole graph'
+const START = 'Go to graph start'
 const PHONE_FIT = 'Fit stops where its cards still read. Drag to see the rest.'
 const OVERVIEW_FIT = 'Fitting the whole graph shrinks card text. Zoom in to read titles.'
 
@@ -103,22 +106,44 @@ const fieldBox = (page: Page) =>
     return { left, top, right, bottom }
   })
 
+/** Drag 60px left from a point where the field's own ground shows; the camera it leaves. */
+async function panExposedField(page: Page) {
+  const from = await page.locator('.vue-flow__pane').evaluate((pane) => {
+    const { left, right, top, bottom } = pane.getBoundingClientRect()
+    for (let y = top + 12; y < bottom - 12; y += 16) {
+      for (let x = right - 16; x > left + 72; x -= 16) {
+        if (document.elementFromPoint(x, y) === pane) return { x, y }
+      }
+    }
+    throw new Error('there is no exposed field to pan')
+  })
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 60, from.y, { steps: 6 })
+  await page.mouse.up()
+  return settledCamera(page)
+}
+
 async function shoot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(`${name}.png`) })
 }
 
-test('at 390px the camera stops where a card’s smallest text reads, and «Fit whole graph» says why', async ({
+test('at 390px the camera stops where a card’s smallest text reads, and «Go to graph start» says why and goes there', async ({
   page,
 }, info) => {
   await openBroadField(page, 390)
-  const whole = await wholeZoom(page)
+  // The broad space does not fit at the floor, so the control says where it goes instead.
+  await expect(page.getByRole('button', { name: WHOLE, exact: true })).toHaveCount(0)
+  const fit = page.getByRole('button', { name: START, exact: true })
+  await fit.click()
+  const beginning = await settledCamera(page)
+  const whole = beginning.zoom
   await shoot(page, info, 'graph-390-zoom-floor')
   const { smallest, floor } = await cardText(page, whole)
   expect(smallest).toBeGreaterThanOrEqual(floor - 0.01)
   // The floor binds: the broad space fits only further out, so its smallest text is at the floor.
   expect(smallest).toBeLessThan(floor + 0.5)
   await expect(zoomOutButton(page)).toBeDisabled()
-  const fit = page.getByRole('button', { name: 'Fit whole graph', exact: true })
   await expect(fit).toBeEnabled()
   await expect(fit).toHaveAccessibleDescription(PHONE_FIT)
   await expect(page.getByText(PHONE_FIT, { exact: true })).toBeVisible()
@@ -137,6 +162,12 @@ test('at 390px the camera stops where a card’s smallest text reads, and «Fit 
     expect(node.top).toBeGreaterThanOrEqual(field.top)
   }
   expect(Math.max(...nodes.map((node) => node.right))).toBeGreaterThan(field.right)
+  // After a pan the control brings the camera back to that beginning, at the same zoom.
+  const panned = await panExposedField(page)
+  expect(panned.zoom).toBe(whole)
+  expect(Math.abs(panned.x - beginning.x)).toBeGreaterThan(10)
+  await fit.click()
+  expect(await settledCamera(page)).toEqual(beginning)
   // A card and the 16px the keyboard keeps clear on each side fit the field at the floor, so a
   // step onto a card in sight leaves the camera where the operator put it.
   const card = await page.locator('.flow-node-card').first().boundingBox()
@@ -165,8 +196,9 @@ test('at 1280px the fit is the whole field, as before: further out than a phone�
   await shoot(page, info, 'graph-1280-zoom-whole')
   const { smallest, floor } = await cardText(page, whole)
   expect(smallest).toBeLessThan(floor)
-  const fit = page.getByRole('button', { name: 'Fit whole graph', exact: true })
+  const fit = page.getByRole('button', { name: WHOLE, exact: true })
   await expect(fit).toHaveAccessibleDescription(OVERVIEW_FIT)
+  await expect(page.getByRole('button', { name: START, exact: true })).toHaveCount(0)
   await expect(page.getByText(OVERVIEW_FIT, { exact: true })).toBeVisible()
   const field = await fieldBox(page)
   for (const node of await nodeBoxes(page)) {
