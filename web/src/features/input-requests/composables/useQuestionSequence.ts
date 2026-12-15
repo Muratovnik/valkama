@@ -2,15 +2,13 @@ import { computed, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
-import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
 /** One question stays in place after an answer so that its outcome, including a refusal, can be read. */
 export function useQuestionSequence(
   shown: Readonly<Ref<InputRequestEntry[]>>,
-  props: { drafts: Record<string, RequestDraft>; sequence: boolean; waiting: ReadonlySet<string> },
-  write: (id: string, value: RequestDraft) => void,
+  props: { sequence: boolean; waiting: ReadonlySet<string> },
   pinned = ref(''),
 ) {
   const waits = (entry: InputRequestEntry) => props.waiting.has(requestIdentity(entry))
@@ -37,21 +35,9 @@ export function useQuestionSequence(
       if (!props.sequence) return ''
       return sequenceActive.value && current.value ? requestIdentity(current.value) : null
     },
-    (id, previous) => {
-      if (id === null) return
-      const returning = previous === null || (previous === undefined && id === pinned.value)
-      pinned.value = id
-      if (!id || !current.value || returning) return
-      const draft = props.drafts[id]
-      if (!draft || draft.changing !== null) return
-      const texts = new Set(
-        current.value.request.fields
-          .filter((field) => field.type === 'text')
-          .map((field) => field.id),
-      )
-      const typed = Object.entries(draft.answers).filter(([field]) => texts.has(field))
-      if (typed.length < Object.keys(draft.answers).length)
-        write(id, { ...draft, answers: Object.fromEntries(typed) })
+    (id) => {
+      // Navigation owns the pin alone. Every field stays with its question's draft.
+      if (id !== null) pinned.value = id
     },
     { immediate: true },
   )

@@ -72,7 +72,7 @@ const {
   expanded,
   hasDraft,
   isOpen,
-  pending: writing,
+  busy: writing,
   sendReopen,
   sendResolve,
   show,

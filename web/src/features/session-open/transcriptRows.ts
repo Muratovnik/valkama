@@ -5,6 +5,7 @@ interface ConversationRow {
   key: string
   outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   result?: TranscriptEntry
+  sequence?: { count: number; position: number }
   toolName?: string
 }
 
@@ -49,7 +50,31 @@ export function transcriptRows(
       rows.push(separateRow(entry, call, result))
     }
   }
+  numberUnlabelledCalls(rows)
   return rows
+}
+
+// Only adjacent calls with no description are indistinguishable. These are
+// positions within the visible run, never identities for matching results.
+function numberUnlabelledCalls(rows: ConversationRow[]) {
+  for (let first = 0; first < rows.length;) {
+    const { entry } = rows[first]
+    if (entry.kind !== 'tool' || entry.text) {
+      first++
+      continue
+    }
+    let end = first + 1
+    while (end < rows.length) {
+      const next = rows[end].entry
+      if (next.kind !== 'tool' || next.text || next.name !== entry.name) break
+      end++
+    }
+    if (end > first + 1) {
+      for (let i = first; i < end; i++)
+        rows[i].sequence = { position: i - first + 1, count: end - first }
+    }
+    first = end
+  }
 }
 
 function separateRow(

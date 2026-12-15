@@ -10,6 +10,7 @@ import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import type { OptionAction } from '@/shared/api/optionActionModel.ts'
 
 import { answerMark, asked } from './questionBackend.ts'
+import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
 
@@ -61,6 +62,45 @@ const CLOSE_LINE =
 const TICK_LINE = 'Tick «The route answers 410» on MAIN-8 «Export of the old route»'
 const BLOCK_LINE = 'Move MAIN-8 «Export of the old route» to Blocked: Waits for the vendor.'
 const TICKED = 'the step of MAIN-8 was ticked since'
+
+test('the grouped preview names the recipient and selected writes before any answer', async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
+  const route = {
+    ...carrying,
+    options: carrying.options.map((option) =>
+      option.id === 'drop' ? { ...option, recommended: true } : option,
+    ),
+  }
+  const first = ofPurpose(null, { title: 'Removal', author: 'Reviewer', fields: [route] })
+  const second = ofPurpose(null, { title: 'Owner choice', prompt: 'Retain the alternative' })
+  const { dialog, record, requests } = await openKinds(page, [first, second], 390)
+  const choice = () =>
+    record('Retain the alternative').getByRole('radio', { name: 'Move them', exact: true })
+  await choice().check()
+  const view = dialog.getByRole('radiogroup', { name: 'Question view' })
+  await view.getByRole('radio', { name: 'One at a time' }).click()
+  await expect(choice()).toBeChecked()
+  await view.getByRole('radio', { name: 'List' }).click()
+  await expect(choice()).toBeChecked()
+  await dialog.getByRole('button', { name: 'Question actions' }).click()
+  await page.getByRole('menuitem', { name: 'Review recommendations' }).click()
+  const preview = dialog.getByRole('region', { name: 'Proposed answers' })
+  await expect(preview).toContainText('To Reviewer')
+  await expect(preview).toContainText('Route: Drop it · suggested')
+  await expect(preview).toContainText(CLOSE_LINE)
+  await expect(preview).toContainText('What comes next: Nothing.')
+  await expect(preview).toContainText(TICK_LINE)
+  await expect(preview).not.toContainText(BLOCK_LINE)
+  await expect(preview).not.toContainText('Owner choice')
+  await expect(preview.getByRole('button', { name: 'Accept 1' })).toBeVisible()
+  await dialog.screenshot({ path: info.outputPath('review-selected-writes-390.png') })
+  await preview.getByRole('button', { name: 'Close preview' }).click()
+  await expect(preview).toHaveCount(0)
+  await expect(choice()).toBeChecked()
+  expect(requests.writes).toHaveLength(0)
+})
 
 test('each option says what choosing it does, and the question offers no way to decline it', async ({
   page,

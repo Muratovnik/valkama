@@ -114,6 +114,11 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   await expect(scope).toBeFocused()
   await expect(filter(page)).toHaveValue(workItemRef.reference)
   await page.getByRole('button', { name: 'Swap panes' }).click()
+  await expect(board).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('[data-workspace-side="left"]')).toContainText(
+    'Which fields should we import?',
+  )
+  await reader.click()
   await expect(reader).toHaveAttribute('aria-selected', 'true')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(chat).toBeVisible()

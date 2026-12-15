@@ -1,4 +1,4 @@
-import { inject, nextTick, provide, ref, watch } from 'vue'
+import { computed, inject, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import type { InjectionKey } from 'vue'
 
 import { useTabDraft } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
@@ -18,6 +18,7 @@ import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 
 export type ThreadForm = 'reply' | 'resolve' | 'steps'
 
+type ReplyHandle = { uploading: boolean; takeFocus: () => void }
 type ThreadForms = ReturnType<typeof useThreadForms>
 
 const THREAD_FORMS: InjectionKey<ThreadForms> = Symbol('thread-forms')
@@ -66,7 +67,20 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   const writes = useThreadWrites(identity, submit)
   const open = ref<{ form: ThreadForm; key: string } | null>(null)
   const saved = useTabDraft(identity, 'reply')
-  const replies = ref<Record<string, string>>(saved.read())
+  const { replyIntent } = writes
+  function readReplies() {
+    const fields = saved.read()
+    replyIntent.clear()
+    for (const key of Object.keys(fields)) {
+      if (!key.startsWith('intent:')) continue
+      const thread = key.slice('intent:'.length)
+      if (Object.hasOwn(fields, thread) && fields[thread].trim())
+        replyIntent.restore(thread, fields[key])
+      delete fields[key]
+    }
+    return fields
+  }
+  const replies = ref(readReplies())
   const decisions = ref<Record<string, string>>({})
   const marks = ref<Record<string, boolean>>({})
   const chosen = new Map<string, ReturnType<typeof chosenTasks>>()
@@ -79,20 +93,37 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   const held = ref(new Set<string>())
   /** Threads opened out of their folded line. */
   const expanded = ref(new Set<string>())
-  /** Counts the presses that found their form already open, for the form to take focus. */
-  const reachedAgain = ref(0)
+  // Only one reply editor is open. Replacing it would cancel its upload and lose the picture.
+  const composer = shallowRef<ReplyHandle | null>(null)
+  const uploading = computed(() => composer.value?.uploading === true)
+  const busy = computed(() => pending.value || uploading.value)
+  useDraftSource('reply', () => uploading.value)
   let owedReply: { id: number; right: FocusRight } | null = null
   let opener: HTMLElement | null = null
 
-  // Only text survives. Never replay a resolve choice or notify a previously selected agent.
-  const saveReplies = () =>
-    saved.write(Object.fromEntries(Object.entries(replies.value).filter(([, text]) => text.trim())))
+  // A pending ID is for a check only. Never restore a resolve choice or an addressee.
+  function saveReplies() {
+    const fields = Object.fromEntries(
+      Object.entries(replies.value).filter(([, text]) => text.trim()),
+    )
+    for (const key of Object.keys(fields)) {
+      const token = replyIntent.token(key)
+      if (token) fields[`intent:${key}`] = token
+    }
+    return saved.write(fields)
+  }
+  function editReply(key: string) {
+    replyIntent.edit(key)
+    failedAt.value = null
+  }
   function setReply(key: string, text: string) {
     replies.value[key] = text
     if (text.trim()) return
+    replyIntent.edit(key)
     const stored = saved.read()
     if (Object.hasOwn(stored, key)) {
       delete stored[key]
+      delete stored[`intent:${key}`]
       saved.write(stored)
     }
   }
@@ -113,7 +144,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
 
   watch([identity, saved.key], () => {
     open.value = null
-    replies.value = saved.read()
+    replies.value = readReplies()
     chosen.clear()
     decisions.value = {}
     marks.value = {}
@@ -137,11 +168,12 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
 
   /** `entry` is the comment whose list a steps form takes its points from. */
   function show(key: string, form: ThreadForm, press?: Event, entry: number | null = null) {
+    if (uploading.value) return
     failedAt.value = null
     added.value = null
     opener = press?.currentTarget instanceof HTMLElement ? press.currentTarget : null
     if (open.value?.key === key && open.value.form === form && stepsOf.value === entry)
-      reachedAgain.value += 1
+      composer.value?.takeFocus()
     else open.value = { form, key }
     stepsOf.value = entry
   }
@@ -208,11 +240,11 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     if (marking) held.value.add(key)
     const right = grantFocus()
     const body = replies.value[key] ?? ''
-    const words = { body, ...chosen.get(key)?.told(body) }
+    const words = { body, ...parent, ...chosen.get(key)?.told(body) }
     let written = 0
     let closed: string | undefined
     void writes
-      .reply(parent, words, marking ? root : null, (id) => {
+      .reply(key, words, marking ? root : null, (id) => {
         written = id
         setReply(key, '')
         marks.value[key] = false
@@ -283,6 +315,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     cancel,
     chose,
     decisions,
+    editReply,
     errorAt,
     expanded,
     hasDraft,
@@ -291,8 +324,10 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     markAgain,
     marks,
     pending,
-    reachedAgain,
+    busy,
+    composer,
     replies,
+    replyIntent,
     sendReopen,
     sendReply,
     sendResolve,

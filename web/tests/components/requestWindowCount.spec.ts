@@ -7,22 +7,69 @@ import { requestWindowTitle } from '@/app/composables/requestWindowTitle.ts'
 
 import { useInputRequests } from '@/features/input-requests/composables/useInputRequests.ts'
 
-import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
+import { fetchInputRequest, fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
+import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
-import { requestEntry, requestList } from '../support/inputRequests.ts'
+import { answered, requestEntry, requestList } from '../support/inputRequests.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', () => ({
   fetchInputRequests: vi.fn(),
   fetchInputRequest: vi.fn(),
 }))
 
-const windowView = (context: string) =>
+const windowView = (context: string, original?: InputRequestEntry, shown = () => false) =>
   defineComponent({
     setup() {
-      const read = useInputRequests(() => 'all')
-      return () => h('output', requestWindowTitle(read.count.value, context))
+      const read = useInputRequests(
+        () => 'all',
+        () => false,
+        () => Boolean(original),
+        shown,
+      )
+      if (original) read.changed(original)
+      return () =>
+        h(
+          'output',
+          original
+            ? (read.entries.value[0]?.request.note ?? '')
+            : requestWindowTitle(read.count.value, context),
+        )
     },
   })
+
+it('refreshes visible answers absent from the pending list, retaining the latest version across windows', async () => {
+  const original = answered(requestEntry())
+  const newer: InputRequestEntry = {
+    ...original,
+    request: {
+      ...original.request,
+      answers: { proceed: false },
+      answer_version: 2,
+      revision: 3,
+      note: 'Other window',
+    },
+  }
+  vi.mocked(fetchInputRequests).mockResolvedValue(requestList([]))
+  vi.mocked(fetchInputRequest).mockResolvedValue(newer)
+  let show = false
+  const wrapper = mount(windowView('Task', original, () => show))
+  try {
+    await flushPromises()
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(fetchInputRequest).not.toHaveBeenCalled()
+    show = true
+    window.dispatchEvent(new StorageEvent('storage', { key: 'valkama:question-write' }))
+    await flushPromises()
+    expect(wrapper.text()).toBe('Other window')
+    vi.mocked(fetchInputRequest).mockResolvedValue(original)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(wrapper.text()).toBe('Other window')
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 it('rereads in a hidden window after a write in another and keeps each window’s own context', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState')

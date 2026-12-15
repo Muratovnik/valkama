@@ -6,7 +6,10 @@
  */
 
 import type { EntityKind } from '@/shared/api/platformEntityRef.ts'
-import { MODULES_INTERFACE } from '@/shared/api/platformModuleContract.ts'
+import {
+  DEFAULT_MODULE_STATE_BYTES,
+  MODULES_INTERFACE,
+} from '@/shared/api/platformModuleContract.ts'
 import type {
   ModuleId,
   ModuleManifest,
@@ -73,7 +76,11 @@ const MODULE = ({
   icon_key,
   navigation_group,
   route_namespace: module_id,
-  state_schema: { schema_id: `module.${module_id}.state`, allowed_keys, max_bytes: 2048 },
+  state_schema: {
+    schema_id: `module.${module_id}.state`,
+    allowed_keys,
+    max_bytes: DEFAULT_MODULE_STATE_BYTES,
+  },
   operating_levels: ['global', 'space'],
   semantics: {
     global: { read_models: readGlobal, action_semantics: actionGlobal },

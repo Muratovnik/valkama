@@ -15,6 +15,7 @@ import { useTranscriptHistory } from '@/features/session-open/useTranscriptHisto
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -31,6 +32,7 @@ const {
   state,
   verifiedOnly,
   prepending,
+  away,
   unread,
   skipped,
   hasNewer,
@@ -50,6 +52,18 @@ const turn = computed(() =>
     ? reader.turn(props.target.session_id)
     : undefined,
 )
+const currentDescription = computed(() => {
+  const call = tool.value
+  const session = turn.value
+  return session?.state === 'working' && call && call.at >= Date.parse(session.since)
+    ? call.description
+    : undefined
+})
+const canJump = computed(() => state.value === 'ready' && (away.value || unread.value > 0))
+function showLatest() {
+  jump()
+  moveFocus(feed.value, { preventScroll: true })
+}
 
 // Each mounted page keeps its own reading position while a child conversation is on top.
 const jumps = useTranscriptJumps(feed, entries, t)
@@ -71,11 +85,22 @@ const repeatedTimes = computed(() =>
   }),
 )
 
-defineExpose({ jumps })
+function labelFor(child: TranscriptTarget) {
+  const same = (target: TranscriptTarget) =>
+    target.agent_id === child.agent_id &&
+    target.session_id === child.session_id &&
+    target.client === child.client &&
+    target.via === child.via
+  const named = children.value.find((row) => same(row.target))
+  return named?.label || entries.value.find((entry) => entry.child && same(entry.child))?.name
+}
+
+defineExpose({ jumps, labelFor })
 </script>
 <template>
   <div class="transcript-conversation">
     <TranscriptChildren
+      :active="active"
       :children="children"
       :entries="entries"
       @child="(target, trigger) => emit('child', target, trigger)"
@@ -121,6 +146,7 @@ defineExpose({ jumps })
           :result="row.result"
           :tool-name="row.toolName"
           :outcome="row.outcome"
+          :sequence="row.sequence"
           :repeat-time="repeatedTimes[index]"
           :target="target"
           @child="(target, trigger) => emit('child', target, trigger)"
@@ -137,7 +163,7 @@ defineExpose({ jumps })
       v-if="
         activeSession ||
         hasNewer ||
-        unread ||
+        canJump ||
         skipped ||
         failed ||
         state === 'reset' ||
@@ -162,6 +188,11 @@ defineExpose({ jumps })
         />{{ t('transcript.active') }}
       </span>
       <span
+        v-if="currentDescription"
+        class="transcript-command"
+        >{{ currentDescription }}</span
+      >
+      <span
         v-if="failed && state === 'ready'"
         role="status"
         >{{ t('transcript.refreshFailed') }}</span
@@ -184,12 +215,18 @@ defineExpose({ jumps })
         >{{ t('transcript.reload') }}</VButton
       >
       <VButton
-        v-if="unread"
+        v-if="canJump"
         variant="secondary"
         size="compact"
-        @click="jump"
-        >{{ t('transcript.new', { count: unread }) }} · {{ t('transcript.latest') }}</VButton
+        @click="showLatest"
       >
+        <VIcon
+          name="chevron-down"
+          :size="16"
+        />
+        <span v-if="unread">{{ t('transcript.new', { count: unread }) }} · </span>
+        {{ t('transcript.latest') }}
+      </VButton>
       <span
         v-if="skipped"
         role="note"
@@ -256,6 +293,16 @@ defineExpose({ jumps })
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
+}
+
+.transcript-command {
+  flex: 1 1 20ch;
+  min-width: 0;
+  max-height: 3lh;
+  color: var(--color-text);
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
+  overflow: auto;
 }
 
 .transcript-gap {

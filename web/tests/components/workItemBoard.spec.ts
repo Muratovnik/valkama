@@ -9,21 +9,14 @@
  */
 import { createPinia, setActivePinia } from 'pinia'
 
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
-
-import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import type { PlanningEdge, WorkItemRow } from '@/shared/api/planningModel.ts'
+import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
-import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
-import VMenu from '@/shared/ui/VMenu.vue'
 
 import { boardId, boardItem, boardWorkflow } from '../fixtures/board.ts'
-import { emptyChain } from '../fixtures/chain.ts'
-import { goalRow, serveGoalVolumes, spentOf } from '../support/volumesDouble.ts'
-import { board, goal, i18n, live, space, tile } from '../support/workItemBoardHarness.ts'
+import { board, live, space, tile } from '../support/workItemBoardHarness.ts'
 
 /** Each stack's list and the options it gave the drop library, in mount order. */
 const sortables = vi.hoisted(
@@ -71,6 +64,25 @@ const foreignBlock = (finished: boolean): PlanningEdge => ({
 })
 
 describe('the board grouped by goal', () => {
+  it.each(['none', 'goal', 'stage', 'project'] as const)(
+    'marks the card open beside the %s board without moving keyboard focus',
+    async (grouping) => {
+      const wrapper = board({ grouping, selectedId: boardId(10) })
+      const chosen = wrapper.get('li[data-reference="MAIN-10"]')
+      expect(chosen.get('[aria-current="true"]').text()).toContain('MAIN-10')
+      expect(chosen.text()).toContain('Open in next pane')
+      const previousFocus = document.activeElement
+      await wrapper.setProps({ selectedId: boardId(11) })
+      expect(wrapper.findAll('[aria-current="true"]')).toHaveLength(1)
+      expect(wrapper.get('[aria-current="true"]').text()).toContain('MAIN-11')
+      expect(chosen.text()).not.toContain('Open in next pane')
+      expect(document.activeElement).toBe(previousFocus)
+      await wrapper.setProps({ selectedId: null })
+      expect(wrapper.findAll('[aria-current="true"]')).toHaveLength(0)
+      wrapper.unmount()
+    },
+  )
+
   it('heads each lane with its goal and its counts, the work under no goal last', () => {
     const wrapper = board({ grouping: 'goal' })
     const lanes = wrapper.findAll('.board-lane')
@@ -206,15 +218,15 @@ describe('a tile on the board is never placed by hand', () => {
     })
     const head = () => wrapper.get('[data-state="dev"] .column-head')
     expect(head().get('.column-count').text()).toBe('35')
-    expect(head().get('.column-working').text()).toBe('Active now 1')
+    expect(head().get('.column-working').text()).toBe('Agents working on: 1')
     expect(wrapper.find('[data-state="todo"] .column-working').exists()).toBe(false)
     await wrapper.setProps({ items: items.slice(0, 4), filtered: true })
     expect(head().get('.column-count').text()).toBe('4')
-    expect(head().get('.column-working').text()).toBe('No signal')
+    expect(head().get('.column-working').text()).toBe('No work detected')
     await wrapper.setProps({ live: { [boardId(100)]: { state: 'working' } } })
-    expect(head().get('.column-working').text()).toBe('Active now 1')
+    expect(head().get('.column-working').text()).toBe('Agents working on: 1')
     await wrapper.setProps({ grouping: 'goal' })
-    expect(wrapper.get('.lanes-state .column-working').text()).toBe('Active now 1')
+    expect(wrapper.get('.lanes-state .column-working').text()).toBe('Agents working on: 1')
   })
 })
 
@@ -361,105 +373,5 @@ describe('walking the board from the keyboard', () => {
     expect(focused()).toBe('MAIN-13')
     await tile(wrapper, 'MAIN-13').trigger('keydown', { key: 'ArrowLeft' })
     expect(focused()).toBe('MAIN-10')
-  })
-})
-
-function chainOf(members: WorkItemRow[]): WorkItemChain {
-  const chain = emptyChain()
-  return {
-    ...chain,
-    root: { ...chain.root, work_item_id: goal.work_item_id, reference: 'MAIN-1' },
-    total: members.length,
-    open: members.length,
-    members: members.map((member) => ({
-      work_item_id: member.work_item_id,
-      reference: member.reference,
-      title: member.title,
-      kind: member.kind,
-      state: member.state,
-      open: member.open,
-      container_state: member.container_state,
-      claim_ref: '',
-      claim_state: null,
-      parent_reference: 'MAIN-1',
-      created_at: member.created_at,
-      closed_at: null,
-      workable: member.workable,
-      queue_order: member.queue_order,
-    })),
-  }
-}
-
-/** The workspace writes its own store, so its list reads what the root goal spent. */
-function workspace(view: 'kanban' | 'list') {
-  serveGoalVolumes([
-    goalRow({ reference: 'MAIN-1', id: goal.work_item_id, spent: spentOf(7200, 30_000) }),
-  ])
-  return mount(PlanningWorkspace, {
-    props: {
-      model: {
-        interface_version: 'valkama-planning-read-model' as const,
-        planning_spaces: [],
-        planning_space: null,
-        workflow: boardWorkflow,
-        work_items: space,
-        links: [],
-        stale_claims: [],
-      },
-      chain: chainOf([space[0], space[3]]),
-      routeState: undefined,
-      stale: false,
-      stateBytes: 2048,
-      version: 1,
-      viewPlace: 'scope:MAIN',
-      view,
-      writable: true,
-    },
-    global: { plugins: [i18n()] },
-  })
-}
-
-describe('a chain narrows the board and the list', () => {
-  it.each(['kanban', 'list'] as const)(
-    'draws only the chain and its root in the %s view, with the chip to leave it',
-    async (view) => {
-      const wrapper = workspace(view)
-      // The list draws its rows once it has measured its own width.
-      await flushPromises()
-      const shown = new Set(
-        wrapper
-          .findAll('[data-reference], tbody tr')
-          .map((row) => row.text().match(/MAIN-\d+/u)?.[0]),
-      )
-      shown.delete(undefined)
-      // The board draws the root as no tile: a goal is a lane once accepted, here as its chip.
-      const root = view === 'list' ? ['MAIN-1'] : []
-      expect(shown).toEqual(new Set([...root, 'MAIN-10', 'MAIN-13']))
-      // The list's row of the root says what it spent; the board draws it as no tile to say it on.
-      const spent = wrapper.findAll('[data-spend="spent"]').map((part) => part.text())
-      expect(spent).toEqual(view === 'list' ? ['Spent 2\u{A0}h · 30K tokens'] : [])
-      const chip = wrapper.get('.workspace-chip')
-      expect(chip.text()).toBe('Chain MAIN-1 · 3')
-      expect(chip.attributes('aria-label')).toBe('Leave chain MAIN-1 and show the whole space')
-      await chip.trigger('click')
-      expect(wrapper.emitted('exit-chain')).toHaveLength(1)
-      expect(wrapper.text()).toContain('3 open of 3')
-    },
-  )
-
-  it('offers the grouping in the view’s menu on the board and hands the choice up', () => {
-    const wrapper = workspace('kanban')
-    const entries = wrapper.getComponent(VMenu).props('entries') as MenuEntry[]
-    const grouping = entries.find((entry) => entry.key === 'grouping')
-    if (grouping?.kind !== 'choice') throw new Error('the grouping is a choice of the view’s menu')
-    expect(grouping.value).toBe('none')
-    expect(grouping.options.map((option) => option.label)).toEqual([
-      'No grouping',
-      'By goal',
-      'By stage',
-      'By project',
-    ])
-    grouping.select('goal')
-    expect(wrapper.emitted('group')).toEqual([['goal']])
   })
 })

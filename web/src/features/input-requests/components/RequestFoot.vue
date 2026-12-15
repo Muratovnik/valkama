@@ -94,6 +94,7 @@ const emit = defineEmits<{
   'refresh': []
   'way-out': []
 }>()
+const sequenceChoice = defineModel<string>('sequenceChoice', { default: '' })
 const { t } = useI18n()
 /** Why the answer that puts off cannot be sent now, which its choice of a day says too. */
 const laterBlocked = computed(() => props.answers.find((answer) => answer.later)?.blocked)
@@ -156,6 +157,7 @@ defineExpose({
     />
     <SequenceDecision
       v-if="sequenceEntry && waiting && answers.length"
+      v-model="sequenceChoice"
       :entry="sequenceEntry"
       :answers="answers"
       :disabled="disabled"

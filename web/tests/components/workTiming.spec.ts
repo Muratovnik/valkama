@@ -33,20 +33,49 @@ describe('waiting in a state', () => {
     expect(numbers(false)).toEqual([2, 1, 3])
     expect(numbers(true)).toEqual([1, 2, 3])
   })
-  it('presents the two confirmed timestamps separately and hides the absent entry for a derived state', async () => {
+  it('shows activity as the primary time and preserves state entry in its detail', async () => {
     const line = mount(WorkItemTiming, {
       props: { timing: oldest.timing },
       global: { plugins: [createAppI18n('ru')] },
     })
     expect(line.findAll('time').map((time) => time.attributes('datetime'))).toEqual([
-      oldest.timing.state_since,
       oldest.timing.last_activity_at,
     ])
+    expect(line.get('time').attributes('data-tooltip')).toContain('В состоянии')
     await line.setProps({ timing: derived.timing })
     expect(line.findAll('time')).toHaveLength(1)
     expect(line.text()).toContain('Последнее событие')
     line.unmount()
   })
+
+  it.each(['en', 'ru'] as const)(
+    'offers both exact dates in the hint and card panel (%s)',
+    async (locale) => {
+      const i18n = createAppI18n(locale)
+      const activityDate = i18n.global.d(new Date(oldest.timing.last_activity_at), 'activity')
+      const stateDate = i18n.global.d(new Date(oldest.timing.state_since), 'activity')
+      const line = mount(WorkItemTiming, {
+        props: { timing: oldest.timing, compact: true },
+        global: { plugins: [i18n] },
+      })
+      try {
+        const hint = line.get('time').attributes('data-tooltip')
+        expect(hint).toContain(activityDate)
+        expect(hint).toContain(stateDate)
+        expect(line.findAll('time')).toHaveLength(1)
+        await line.setProps({ standalone: true })
+        await line.get('button').trigger('click')
+        expect(panel()?.textContent).toContain(activityDate)
+        expect(panel()?.textContent).toContain(stateDate)
+        expect(panel()?.querySelectorAll('time')).toHaveLength(2)
+        await line.setProps({ timing: derived.timing })
+        expect(panel()?.textContent).not.toContain(stateDate)
+        expect(panel()?.querySelectorAll('time')).toHaveLength(1)
+      } finally {
+        line.unmount()
+      }
+    },
+  )
 
   it('opens the exact date only on the card and releases it when the card goes away', async () => {
     const line = mount(WorkItemTiming, {
@@ -94,25 +123,27 @@ describe('waiting in a state', () => {
     }
   })
 
-  it('keeps the activity detail when a board tile combines two identical timestamps', async () => {
+  it('keeps one primary time on a tile whether the two timestamps agree or differ', async () => {
     const line = mount(WorkItemTiming, {
       props: { compact: true, timing: oldest.timing },
       global: { plugins: [createAppI18n('en')] },
     })
+    expect(line.findAll('time')).toHaveLength(1)
+    expect(line.get('time').attributes('data-tooltip')).toContain('In state for')
+    expect(line.get('time').attributes('datetime')).toBe(oldest.timing.last_activity_at)
     const last = oldest.timing.last_activity_at
-    const hint = line.get('time[data-tooltip]').attributes('data-tooltip')
-    expect(hint).toContain('2026')
-    expect(line.findAll('time')).toHaveLength(2)
     await line.setProps({ timing: { state_since: last, last_activity_at: last } })
     expect(line.findAll('time')).toHaveLength(1)
+    expect(line.get('time').text()).toContain('Last activity')
+    await line.setProps({ timing: oldest.timing, stateFirst: true, compact: false })
+    expect(line.findAll('time')).toHaveLength(1)
     expect(line.get('time').text()).toContain('In state for')
-    expect(line.get('time').attributes('data-tooltip')).toBe(hint)
-    await line.setProps({ compact: false })
-    expect(line.findAll('time')).toHaveLength(2)
+    expect(line.get('time').attributes('datetime')).toBe(oldest.timing.state_since)
+    expect(line.get('time').attributes('data-tooltip')).toContain('Last activity at')
     line.unmount()
   })
 
-  it('finds and highlights the visible last activity in time-in-state order', async () => {
+  it('finds the visible state duration in time-in-state order', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2027-01-02T10:00:00Z'))
     stubHighlights()
@@ -122,9 +153,9 @@ describe('waiting in a state', () => {
     const wrapper = await list('en', [...items, row])
     try {
       await wrapper.setProps({ sort: { key: 'waiting', descending: true } })
-      await open(wrapper, '7 min ago')
+      await open(wrapper, 'In state for 1 d')
       expect(count()).toBe('1 of 1')
-      expect(current()).toEqual([{ row: row.reference, text: '7\u{A0}min\u{A0}ago' }])
+      expect(current()).toEqual([{ row: row.reference, text: 'In state for 1\u{A0}d' }])
       await wrapper.setProps({ sort: { key: 'updated', descending: true } })
       expect(current()).toEqual([])
     } finally {

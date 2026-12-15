@@ -6,6 +6,7 @@
  */
 import { ref } from 'vue'
 
+import { provideEditorUploads, trackEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 
 withDefaults(
@@ -24,7 +25,10 @@ withDefaults(
 const emit = defineEmits<{ 'submit': []; 'update:modelValue': [value: string] }>()
 const preview = defineModel<boolean>('preview', { default: false })
 const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
-defineExpose({ takeFocus: () => editor.value?.takeFocus() })
+// A second press must not close an empty editor while its picture is being inserted.
+const uploading = provideEditorUploads()
+trackEditorUploads(uploading)
+defineExpose({ uploading, takeFocus: () => editor.value?.takeFocus() })
 </script>
 
 <template>

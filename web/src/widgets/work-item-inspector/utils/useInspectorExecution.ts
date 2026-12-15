@@ -9,6 +9,7 @@ import type { LaunchPacket } from '@/shared/types/launch.ts'
 interface ExecutionOptions {
   busy: Ref<boolean>
   changed: () => Promise<void>
+  launchable?: () => boolean
   /** The card shows Execution: its tab, its attempts and the form that starts one. */
   offered: () => boolean
   /** A key that changes for every answer worth a new read, empty while there is no record. */
@@ -32,13 +33,18 @@ export function useInspectorExecution(options: ExecutionOptions) {
   )
 
   // The form stops being offered with the card's tab, and must not stand open when it returns.
-  watch(options.offered, (offered) => {
-    if (!offered) running.launchOpen.value = false
+  const launchable = () => options.offered() && (options.launchable?.() ?? true)
+  watch(launchable, (enabled) => {
+    if (!enabled) running.launchOpen.value = false
   })
+
+  function openLaunch() {
+    if (launchable()) void running.openLaunch()
+  }
 
   /** The refusal is worded here, where the catalog is, not inside the composable. */
   function submitLaunch(packet: LaunchPacket) {
-    if (!options.offered()) return
+    if (!launchable()) return
     void running.start(packet, (message) => t('execution.launchFailed', { message }))
   }
 
@@ -46,10 +52,12 @@ export function useInspectorExecution(options: ExecutionOptions) {
   function submitStop(executionId: string) {
     if (!options.offered()) return
     void running.stop(executionId, {
+      unknown: t('workItem.agents.stopUnknown'),
+      pending: t('workItem.agents.stopPending'),
       unconfirmed: t('execution.stopUnconfirmed'),
       refused: (message) => t('execution.stopRefused', { message }),
     })
   }
 
-  return { running, submitLaunch, submitStop }
+  return { running, openLaunch, submitLaunch, submitStop }
 }

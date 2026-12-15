@@ -8,6 +8,7 @@ import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import {
   answerInputRequest,
+  changeInputRequestAnswer,
   declineInputRequest,
   fetchInputRequest,
   fetchInputRequests,
@@ -24,6 +25,7 @@ import { residentView } from '../support/residentView.ts'
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
   answerInputRequest: vi.fn(),
+  changeInputRequestAnswer: vi.fn(),
   declineInputRequest: vi.fn(),
   fetchInputRequest: vi.fn(),
   fetchInputRequests: vi.fn(),
@@ -71,10 +73,128 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
+async function withAnswer(slow?: Promise<ReturnType<typeof requestList>>) {
+  const wrapper = hub()
+  await flushPromises()
+  await answer(wrapper, 'Yes')
+  if (slow) vi.mocked(fetchInputRequests).mockReturnValueOnce(slow)
+  vi.mocked(fetchInputRequests).mockResolvedValue(requestList([]))
+  vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(requestEntry()))
+  await button(wrapper, 'Send').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('You answered')
+  return wrapper
+}
+
+function otherAnswer() {
+  const newer = answered(requestEntry())
+  newer.request = {
+    ...newer.request,
+    note: 'New answer',
+    answer_version: 2,
+    revision: 3,
+    answers: { proceed: false },
+    history: [
+      {
+        version: 1,
+        answers: { proceed: true },
+        own: {},
+        field_notes: {},
+        note: null,
+        answered_by: 'user',
+        by_person: true,
+        answered_at: '2026-10-24T12:00:00Z',
+      },
+    ],
+  }
+  vi.mocked(fetchInputRequest).mockResolvedValue(newer)
+  window.dispatchEvent(new StorageEvent('storage', { key: 'valkama:question-write' }))
+}
+
 // A failed read or write used to disable the control that held focus, which
 // dropped focus to the page under the dialog, where Escape no longer reached it,
 // and its sentence promised a kept draft whether or not anything was typed.
 describe('a question that could not be read or sent', () => {
+  it('checks the visible draft on return to Questions when a new answer was announced on Findings', async () => {
+    const wrapper = await withAnswer()
+    const section = (label: string) =>
+      present(
+        wrapper.findAll('[role="tab"]').find((tab) => tab.text() === label),
+        label,
+      )
+    await button(wrapper, 'Change answer').trigger('click')
+    await answer(wrapper, 'No')
+    await section('Findings').trigger('click')
+    await flushPromises()
+    expect(section('Findings').attributes('aria-selected')).toBe('true')
+    otherAnswer()
+    await flushPromises()
+    await section('Questions').trigger('click')
+    await flushPromises()
+    expect(section('Questions').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-current-answer]').text()).toContain('New answer')
+    expect(button(wrapper, 'Save change').attributes('disabled')).toBeDefined()
+  })
+
+  it('refreshes after storage even if initial post-write polling was still running', async () => {
+    const list = deferred<ReturnType<typeof requestList>>()
+    const wrapper = await withAnswer(list.promise)
+    otherAnswer()
+    await flushPromises()
+    list.resolve(requestList([]))
+    await flushPromises()
+    expect(wrapper.text()).toContain('New answer')
+  })
+
+  it('does not post from the obsolete revision after storage announced a different answer', async () => {
+    const wrapper = await withAnswer()
+    await button(wrapper, 'Change answer').trigger('click')
+    await answer(wrapper, 'No')
+    const list = deferred<ReturnType<typeof requestList>>()
+    vi.mocked(fetchInputRequests).mockReturnValueOnce(list.promise)
+    otherAnswer()
+    await flushPromises()
+    await button(wrapper, 'Save change').trigger('click')
+    await flushPromises()
+    list.resolve(requestList([]))
+    await flushPromises()
+    expect(wrapper.text()).toContain('New answer')
+    expect(changeInputRequestAnswer).not.toHaveBeenCalled()
+  })
+
+  it('recovers a held draft after a transient failure while reading the answer from another window', async () => {
+    const wrapper = hub()
+    await flushPromises()
+    await answer(wrapper, 'No')
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([]))
+    vi.mocked(fetchInputRequest)
+      .mockRejectedValueOnce(new Error('connection dropped'))
+      .mockResolvedValue(answered(requestEntry()))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'valkama:question-write' }))
+    await flushPromises()
+    expect(fetchInputRequest).toHaveBeenCalledOnce()
+    expect(checkedLabels(wrapper)).toEqual(['No'])
+    expect(button(wrapper, 'Send').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, "Don't answer").attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('Could not check the latest answer')
+    await button(wrapper, 'Refresh').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('You answered')
+    expect(fetchInputRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not offer to change an old answer while another window has announced an update and the queue list is slow', async () => {
+    const wrapper = await withAnswer()
+    const list = deferred<ReturnType<typeof requestList>>()
+    vi.mocked(fetchInputRequests).mockReturnValueOnce(list.promise)
+    otherAnswer()
+    await flushPromises()
+    const wasBlocked = button(wrapper, 'Change answer').attributes('disabled') !== undefined
+    list.resolve(requestList([]))
+    await flushPromises()
+    expect(wrapper.text()).toContain('New answer')
+    expect(wasBlocked).toBe(true)
+  })
   it('still counts the pending question after Check status and the next poll', async () => {
     const entry = requestEntry()
     vi.mocked(answerInputRequest)

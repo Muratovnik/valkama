@@ -118,7 +118,11 @@ An agent does not convert an item while a question to the owner on it is open.
 
 A task of which only a part is to go elsewhere, later or to another holder,
 splits that part off: `create_work_item` with `split_from` and the `steps` it
-takes. The part stands beside the task under the same parent, accepted as the
+takes. To guard against a concurrent edit, pass the source task's revision as
+`expected_revision`. If it has changed, the call creates no part and moves no
+steps. Read the source again before choosing which steps to move.
+
+The part stands beside the task under the same parent, accepted as the
 task is, and its steps keep their ids and ticks. When the task enters review or
 completes, its answer names where its steps went and which were taken off or
 reworded (`conditions_changed`), so the close says what it stands for.

@@ -89,6 +89,7 @@ def argv(request: CommandRequest) -> list[str]:
         options += ["--model", request.model]
     if request.effort:
         options += ["-c", f'model_reasoning_effort="{request.effort}"']
+    separator = ["--"] if request.prompt.startswith("-") else []
     if request.resume:
         if not request.session_id:
             raise DriverError("an exact Codex session id is required to resume")
@@ -98,11 +99,12 @@ def argv(request: CommandRequest) -> list[str]:
             "resume",
             "--json",
             *options,
+            *separator,
             request.session_id,
             request.prompt,
         ]
     added = [part for directory in request.added_dirs for part in ("--add-dir", directory)]
-    return [request.binary, "exec", "--json", *options, *added, request.prompt]
+    return [request.binary, "exec", "--json", *options, *added, *separator, request.prompt]
 
 
 def read_stdout_event(event: Mapping[str, object]) -> StdoutReading:

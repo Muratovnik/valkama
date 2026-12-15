@@ -49,7 +49,7 @@
  * The periods still running, «Now» and «Today», read themselves again on an interval while the
  * page is seen (`useLiveRefresh`); no other period does.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AnalyticsBar from '@/pages/analytics/components/AnalyticsBar.vue'
@@ -81,7 +81,6 @@ import { useSectionFocus } from '@/pages/analytics/composables/useSectionFocus.t
 import { provideSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { useUsageRead } from '@/pages/analytics/composables/useUsageRead.ts'
-import { periodStart } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import type { OwnPeriod } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import {
@@ -104,6 +103,7 @@ import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import { unsupportedMcpFilters } from '@/shared/api/analyticsMcpApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
+import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -126,6 +126,9 @@ const props = withDefaults(
     space?: string | null
     /** That space's name, as the app names it; its key where it has none. */
     spaceTitle?: string | null
+    stateBytes?: number
+    /** A workspace tab hidden behind another, independent of any overlay. */
+    suspended?: boolean
   }>(),
   { routeState: undefined, projectId: null, space: null, covered: false, mcpReadable: true },
 )
@@ -156,7 +159,7 @@ const { filtersRefused, refuse, reportRefused } = useRefusal(() => view.value)
  */
 function change(next: Partial<AnalyticsView>, mode: 'push' | 'replace'): boolean {
   const changed = { ...view.value, ...next }
-  if (!addressFits(changed)) return false
+  if (!addressFits(changed, props.stateBytes)) return false
   emit('state', writeAddress(changed), mode)
   return true
 }
@@ -345,6 +348,35 @@ function clearMcpFilters() {
 }
 
 const panelBox = ref<HTMLElement | null>(null)
+/** A custom period adds a row of dates. Let the reader reclaim the bar's room on a phone. */
+const barId = useId()
+const resultsOnly = ref(false)
+const resultsLabel = computed(() =>
+  t(resultsOnly.value ? 'analytics.frame.controls' : 'analytics.frame.results'),
+)
+const customPanel = computed(
+  () =>
+    narrowScreen.value &&
+    sectionOpen.value &&
+    view.value.period === 'custom' &&
+    Boolean(read.bounds.value),
+)
+const periodSummary = computed(() => {
+  const bounds = read.bounds.value
+  if (!bounds) return ''
+  const period = words.period(bounds.from, bounds.to)
+  const filtered = view.value.by !== TIMELINE_SECTION && Object.keys(view.value.filters).length
+  return filtered ? `${period} · ${t('analytics.frame.filtered')}` : period
+})
+watch([customPanel, () => view.value.by, () => view.value.from, () => view.value.to], () => {
+  resultsOnly.value = false
+})
+async function toggleResults() {
+  resultsOnly.value = !resultsOnly.value
+  await nextTick()
+  if (resultsOnly.value) moveFocus(panelBox.value)
+}
+
 watch(
   [
     () => view.value.by,
@@ -413,7 +445,8 @@ const contextTile = useContextTile(() => context.read.value)
  * The quota of each account now, read whatever the view, on its own interval (`useQuota`), with
  * each window's earlier windows since the start of the period on show, which its line draws.
  */
-const quota = useQuota({ from: () => periodStart(view.value, new Date()) })
+const visible = () => !props.suspended
+const quota = useQuota({ view: () => view.value, visible })
 
 /** The side panel over the page: what opens and closes it, and what it asks of the page. */
 const detail = useDetail({
@@ -453,7 +486,7 @@ async function refresh() {
  * on the step running (`live`).
  */
 const live = computed(() => view.value.period === 'now' || view.value.period === 'today')
-const liveRefresh = useLiveRefresh({ live: () => live.value, refresh: readAgain })
+const liveRefresh = useLiveRefresh({ live: () => live.value, visible, refresh: readAgain })
 watch(
   () => read.askedAt.value,
   () => liveRefresh.restart(),
@@ -482,6 +515,8 @@ defineExpose({ refresh })
       :shown="readWaitShown"
     />
     <AnalyticsBar
+      v-show="!resultsOnly"
+      :id="barId"
       class="analytics-page-bar"
       :dimensions="filterDimensions"
       :filters-refused="filtersRefused"
@@ -534,6 +569,22 @@ defineExpose({ refresh })
             />
             {{ t('analytics.frame.back') }}
           </VButton>
+          <VButton
+            v-if="customPanel"
+            variant="text"
+            size="compact"
+            :aria-controls="barId"
+            :aria-expanded="!resultsOnly"
+            @click="toggleResults"
+          >
+            {{ resultsLabel }}
+          </VButton>
+          <p
+            v-if="resultsOnly"
+            class="analytics-period-summary"
+          >
+            {{ periodSummary }}
+          </p>
         </div>
         <McpActivityPanel
           v-if="view.by === MCP_ACTIVITY_SECTION"
@@ -569,6 +620,7 @@ defineExpose({ refresh })
         <TimelinePanel
           v-else-if="view.by === TIMELINE_SECTION"
           :view="view"
+          :state-bytes="stateBytes"
           :space="space"
           :project-id="projectId"
           :refreshes="refreshes"
@@ -577,6 +629,7 @@ defineExpose({ refresh })
         <WaitsPanel
           v-else-if="view.by === WAITS_SECTION"
           :view="view"
+          :state-bytes="stateBytes"
           :space="space"
           :project-id="projectId"
           :route-scope="routeScope"
@@ -707,6 +760,7 @@ defineExpose({ refresh })
 .analytics-body {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  grid-row: 2;
   min-height: 0;
   isolation: isolate;
 }
@@ -769,8 +823,16 @@ defineExpose({ refresh })
 }
 
 .analytics-panel-head {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
-  justify-items: start;
+  justify-content: space-between;
+}
+
+.analytics-period-summary {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 </style>

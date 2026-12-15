@@ -28,7 +28,7 @@ import {
   tabGoesOn,
   wentThrough,
 } from './heldWrite.ts'
-import { blockedWorkItem } from './planningFixtures.ts'
+import { blockedWorkItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { root } from './threadFixtures.ts'
 
@@ -109,7 +109,14 @@ for (const width of [1440, 1024] as const)
             answer: (route) => {
               backend.item.links = []
               backend.item.revision += 1
-              return route.fulfill({ json: backend.item })
+              return route.fulfill({
+                json: {
+                  from: blockedWorkItem.reference,
+                  to: workItemRef.reference,
+                  kind: 'blocks',
+                  removed: true,
+                },
+              })
             },
           },
           'key',

@@ -11,14 +11,17 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import sqlite3
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
+from uuid import uuid4
 
 from server import http_surface, store
-from server.planning import calls, service
+from server.planning import api, calls, model, service
 
 SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
 THREAD = "019a3c2e-9999-7c11-9e0f-2f4b6d8a1c3e"
@@ -239,6 +242,210 @@ class BrowserWriteTests(unittest.TestCase):
                 "SELECT * FROM execution_events WHERE kind='planning_write' ORDER BY id"
             )
         ]
+
+    def test_disconnected_retries_write_one_comment_and_one_task_per_intent(self) -> None:
+        def drop(connection: http_surface.Handler, *_: object, **__: object) -> None:
+            connection.close_connection = True
+
+        for index, stop in enumerate(("_dispatch", "_answer")):
+            # One request never reaches the writer. The other commits and then loses its reply.
+            for path, data, field in (
+                (
+                    "/api/planning/work-item/comment",
+                    {"id": self.reference, "body": "Hello"},
+                    "comment_id",
+                ),
+                ("/api/planning/work-items", {"space": "OWN", "title": "Related"}, "work_item_id"),
+            ):
+                with self.subTest(stop=stop, path=path):
+                    payload = {**data, "intent_id": str(uuid4())}
+                    before = len(self.rows())
+                    with mock.patch.object(http_surface.Handler, stop, drop):
+                        with self.assertRaises(http.client.RemoteDisconnected):
+                            self.post(path, payload)
+                    self.assertEqual(before + index, len(self.rows()))
+                    status, written = self.post(path, payload)
+                    self.assertEqual(200, status, written)
+                    status, checked = self.post(path, dict(reversed(list(payload.items()))))
+                    self.assertEqual(200, status, checked)
+                    self.assertEqual(written[field], checked[field])
+                    self.assertEqual(before + 1, len(self.rows()))
+
+        # Another press with the same words, after success, is a new intent.
+        item = service.get_work_item(self.conn, self.reference)
+        self.assertEqual(["Hello", "Hello"], [entry["body"] for entry in item["comments"]])
+        self.assertEqual(
+            2,
+            self.conn.execute("SELECT count(*) FROM work_items WHERE title = 'Related'").fetchone()[
+                0
+            ],
+        )
+
+    def test_checking_an_intent_never_writes_even_when_the_result_is_missing(self) -> None:
+        for path, body, key in (
+            (
+                "/api/planning/work-item/comment",
+                {"id": self.reference, "body": "Draft"},
+                "comment_id",
+            ),
+            (
+                "/api/planning/work-items",
+                {"space": "OWN", "title": "Related"},
+                "work_item_id",
+            ),
+        ):
+            payload = {**body, "intent_id": str(uuid4()), "author": "user"}
+            check = {"check_intent": payload}
+            before = len(self.rows())
+            status, absent = self.post(path, check)
+            self.assertEqual(409, status, absent)
+            self.assertEqual("intent_missing", absent["error"]["code"])
+            self.assertEqual(before, len(self.rows()))
+            _, original = self.post(path, payload)
+            status, observed = self.post(path, check)
+            self.assertEqual(200, status, observed)
+            self.assertEqual(original[key], observed[key])
+            self.assertEqual(before + 1, len(self.rows()))
+            status, _ = self.post(path, {**payload, **check})
+            self.assertEqual(400, status)
+            self.assertEqual(before + 1, len(self.rows()))
+
+    def test_simultaneous_retries_cannot_take_each_others_receipts(self) -> None:
+        path = "/api/planning/work-item/comment"
+        request = {"id": self.reference, "body": "First", "intent_id": str(uuid4())}
+        barrier = threading.Barrier(2, timeout=5)
+
+        def publish() -> tuple[int, dict]:
+            barrier.wait()
+            return self.post(path, request)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            writes = [pool.submit(publish) for _ in range(2)]
+            first, second = [future.result(timeout=10) for future in writes]
+        self.assertEqual(200, first[0], first)
+        self.assertEqual(first, second)
+        self.assertEqual(1, len(self.rows()))
+        self.assertNotIn("First", self.rows()[0]["event_uid"])
+        for route, other in (
+            (path, {**request, "body": "Second"}),
+            (path, {**request, "checklist_item_id": self.step}),
+            (
+                "/api/planning/work-items",
+                {"space": "OWN", "title": "Other", "intent_id": request["intent_id"]},
+            ),
+        ):
+            status, error = self.post(route, other)
+            self.assertEqual(400, status, error)
+            self.assertEqual("invalid_request", error["error"]["code"])
+        self.assertEqual(1, len(self.rows()))
+
+    def test_a_rollback_leaves_no_false_receipt_and_a_saved_reply_keeps_its_parent(self) -> None:
+        path = "/api/planning/work-item/comment"
+        payload = {"id": self.reference, "body": "Hello", "intent_id": str(uuid4())}
+        # _with_mentions runs after the comment, its event and its receipt have been inserted.
+        refused = model.PlanningError("The mention was refused")
+        with mock.patch.object(api, "_with_mentions", side_effect=refused) as mention:
+            self.assertEqual(400, self.post(path, payload)[0])
+            mention.assert_called_once()
+        self.assertEqual([], self.rows())
+        self.assertEqual([], service.get_work_item(self.conn, self.reference)["comments"])
+        status, missing = self.post(path, {"check_intent": payload})
+        self.assertEqual(409, status, missing)
+        self.assertEqual("intent_missing", missing["error"]["code"])
+        _, root = self.post(path, payload)
+        reply = {**payload, "reply_to": root["comment_id"], "intent_id": str(uuid4())}
+        status, written = self.post(path, reply)
+        self.assertEqual(200, status, written)
+        self.assertEqual(root["comment_id"], written["reply_to"])
+        self.assertEqual((status, written), self.post(path, {"check_intent": reply}))
+        self.assertEqual((status, written), self.post(path, reply))
+        self.assertEqual(2, len(self.rows()))
+
+    def test_reload_checks_a_reply_without_replaying_its_mentions(self) -> None:
+        path = "/api/planning/work-item/comment"
+        _, root = self.post(path, {"id": self.reference, "body": "Question"})
+        target = service.create_work_item(self.conn, space="OWN", title="Mention target")
+        self.conn.commit()
+        restored = {
+            "id": self.reference,
+            "intent_id": str(uuid4()),
+            "body": f"Ask {target['reference']}",
+            "reply_to": root["comment_id"],
+            "author": "user",
+        }
+        original = {**restored, "mentions": [target["reference"]]}
+        check = {"check_intent": restored}
+        # The tab reloads with text and ID only. Its check may beat the original
+        # submission to the server. The late write must still win exactly once.
+        self.assertEqual(409, self.post(path, check)[0])
+        status, written = self.post(path, original)
+        self.assertEqual(200, status, written)
+        before = len(self.rows())
+        status, observed = self.post(path, check)
+        self.assertEqual(200, status, observed)
+        self.assertEqual(written["comment_id"], observed["comment_id"])
+        self.assertNotIn("mentions", observed)
+        status, refused = self.post(path, restored)
+        self.assertEqual(409, status, refused)
+        self.assertEqual("intent_changed", refused["error"]["code"])
+        for change in (
+            {"body": "Different"},
+            {"id": target["reference"]},
+            {"reply_to": root["comment_id"] + 1},
+            {"mentions": [self.reference]},
+        ):
+            status, _ = self.post(path, {"check_intent": {**restored, **change}})
+            self.assertEqual(400, status)
+        self.assertEqual(200, self.post(path, original)[0])
+        self.assertEqual(before, len(self.rows()))
+        mentions = self.conn.execute(
+            "SELECT count(*) FROM work_item_events WHERE action = 'mentioned'"
+        ).fetchone()[0]
+        self.assertEqual(1, mentions)
+
+    def test_invalid_keys_cannot_match_a_receipt_or_reuse_another_body(self) -> None:
+        path = "/api/planning/work-items"
+        payload = {"space": "OWN", "title": "Related", "intent_id": str(uuid4())}
+        for key in ("*", "", "AA000000-0000-4000-8000-000000000000", SESSION):
+            status, error = self.post(path, {**payload, "intent_id": key})
+            self.assertEqual(400, status, error)
+        self.assertEqual([], self.rows())
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = [pool.submit(self.post, path, payload) for _ in range(2)]
+            first, second = [future.result(timeout=10) for future in replies]
+        self.assertEqual(200, first[0], first)
+        self.assertEqual(first[1]["work_item_id"], second[1]["work_item_id"])
+        self.assertEqual(1, len(self.rows()))
+        # Planning writes share the append-only log. An ordinary cleanup cannot
+        # remove a receipt and make a later retry create the task a second time.
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            self.conn.execute("DELETE FROM execution_events WHERE kind = 'planning_write'")
+        self.conn.rollback()
+        status, checked = self.post(path, {"check_intent": payload})
+        self.assertEqual(200, status, checked)
+        self.assertEqual(first[1]["work_item_id"], checked["work_item_id"])
+        self.assertEqual(1, len(self.rows()))
+
+    def test_a_deleted_or_merged_result_cannot_be_created_again_or_linked_by_a_retry(self) -> None:
+        create = "/api/planning/work-items"
+        comment = "/api/planning/work-item/comment"
+        for action in ("delete", "merge"):
+            create_body = {"space": "OWN", "title": action, "intent_id": str(uuid4())}
+            _, item = self.post(create, create_body)
+            reference = item["reference"]
+            note = {"id": reference, "body": "My words", "intent_id": str(uuid4())}
+            self.assertEqual(200, self.post(comment, note)[0])
+            if action == "delete":
+                service.delete_work_item(self.conn, reference)
+            else:
+                service.merge_work_items(self.conn, self.reference, [reference])
+            self.conn.commit()
+            before = len(self.rows())
+            for path, body in ((create, create_body), (comment, note)):
+                status, error = self.post(path, body)
+                self.assertEqual(409, status, error)
+                self.assertEqual("intent_changed", error["error"]["code"])
+            self.assertEqual(before, len(self.rows()))
 
     def test_a_claim_and_a_tick_by_hand_are_signed_by_the_owner(self) -> None:
         status, claimed = self.post("/api/planning/work-item/claim", {"id": self.reference})

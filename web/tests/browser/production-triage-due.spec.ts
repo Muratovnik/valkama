@@ -12,10 +12,11 @@ import type { Locator, Page } from '@playwright/test'
 import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { requestList } from '../support/inputRequests.ts'
+import { volumesAnswer } from '../support/volumesDouble.ts'
 import { installBackend } from './backend.ts'
 import { boardSpace } from './boardFixtures.ts'
 import { addressState, chips, serveSpace, shownTiles } from './filterPage.ts'
-import { globalScope, spaceRef } from './planningFixtures.ts'
+import { globalScope, spaceRef, spaceScope } from './planningFixtures.ts'
 import { installQuestions } from './questionBackend.ts'
 import { WORDS as ANSWERS } from './questionGroupsPage.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
@@ -197,6 +198,57 @@ const stacked = () =>
       return { ...item, triage_stack: { seen_at: null, seen_by: null } }
     return item
   })
+
+test('a filtered report offers the whole stack and opens exactly those cards', async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await installBackend(page)
+  await serveSpace(page, stacked())
+  await page.route('**/api/planning/volumes?*', (route) =>
+    route.fulfill({
+      json: volumesAnswer({
+        categories: { triage: 1 },
+        waiting: 1,
+        goals: [],
+        filter: { kinds: ['bug'], labels: ['ui'] },
+      }),
+    }),
+  )
+  const entry = ofPurpose(null)
+  await page.route('**/api/modules/planning/requests?*', (route) =>
+    route.fulfill({
+      json: {
+        ...requestList([entry]),
+        coverage: [{ space_ref: spaceRef, status: 'searched', reason: null }],
+        triage_due: [{ ...DUE[0], count: 2 }],
+      },
+    }),
+  )
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'volumes',
+      scope: spaceScope,
+      state: { kind: 'bug', label: 'ui' },
+    }),
+  )
+  await page.locator('[data-number="waiting"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Ждут моего ответа', exact: true })
+  const chip = dialog.locator('[data-part="scope"]')
+  await expect(chip).toHaveText('Main · Дефект · ui')
+  await dialog.getByRole('tab', { name: /^Результаты/u }).click()
+  await expect(chip).toHaveText('Main · Дефект · ui')
+  await expect(dialog).toContainText('Результаты из основного хранилища.')
+  await dialog.getByRole('tab', { name: 'Находки (2)' }).click()
+  await expect(chip).toHaveText('Main')
+  await expect(dialog).toContainText('Находки во всём пространстве Main.')
+  await expect(dialog).not.toContainText('только на задачах вида')
+  await dialog.screenshot({ path: info.outputPath('findings-from-filtered-volumes-390.png') })
+  await dialog.getByRole('button', { name: /Показать находки пространства Main/u }).click()
+  await expect.poll(() => addressState(page)).toEqual({ triage: true })
+  await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402', 'MAIN-403'])
+})
 
 for (const { width, locale } of [
   { width: 1280, locale: 'en' },

@@ -303,6 +303,160 @@ class SpaceWindowTests(unittest.TestCase):
         self.assertEqual({"status": "unchanged"}, answer["registry"])
         self.assertEqual(before, self.registry_bytes())
 
+    def test_a_rename_does_not_replace_projects_another_window_added(self) -> None:
+        self.create_main()
+        space = self.ref("MAIN")
+        self.save(
+            space=space,
+            name="Атлас",
+            projects=[
+                {"project_id": "app", "default": True},
+                {"project_id": "lib", "default": False},
+                {"project_id": "docs", "default": False},
+            ],
+        )
+        before = self.registry_bytes()
+        saved = self.save(space=space, name="Atlas")
+        self.assertEqual("unchanged", saved["registry"]["status"])
+        self.assertEqual({"MAIN": "Atlas"}, self.spaces())
+        self.assertEqual(before, self.registry_bytes())
+        self.assertEqual(("MAIN", False), self.bindings()["docs"])
+
+    def test_a_binding_edit_cannot_restore_the_name_another_window_replaced(self) -> None:
+        record = self.create_main()["space"]
+        space = self.ref("MAIN")
+        seen = {"planning_space_id": record["planning_space_id"], "name": record["name"]}
+        form = window.form_read(self.conn, {"space": ["MAIN"], "identity": ["1"]})["space"]
+        self.assertEqual(seen, {key: form[key] for key in seen})
+        binding = {
+            "app": {"space": space, "default": True},
+            "lib": {"space": space, "default": False},
+        }
+        self.save(space=space, expected_space=seen, name="Atlas 2")
+        old = self.registry_bytes()
+        self.refused(
+            "space_changed",
+            space=space,
+            expected_space=seen,
+            expected_registry=binding,
+            name=seen["name"],
+            projects=[
+                {"project_id": "app", "default": False},
+                {"project_id": "lib", "default": True},
+            ],
+        )
+        self.assertEqual("Atlas 2", self.spaces()["MAIN"])
+        self.assertEqual(old, self.registry_bytes())
+
+    def test_reusing_a_key_and_name_does_not_retarget_an_old_edit_or_removal(self) -> None:
+        space = self.ref("MAIN")
+        original = self.save(name="Atlas", key="MAIN")["space"]
+        seen = {"planning_space_id": original["planning_space_id"], "name": "Atlas"}
+        self.save(space=space, expected_space=seen, expected_registry={}, remove=True)
+        current = self.save(name="Atlas", key="MAIN")["space"]
+        self.assertNotEqual(original["planning_space_id"], current["planning_space_id"])
+        old = self.registry_bytes()
+        for edit in ({"name": "Another"}, {"name": "Atlas", "key": "NEXT"}, {"remove": True}):
+            with self.subTest(edit=edit):
+                self.refused(
+                    "space_changed", space=space, expected_space=seen, expected_registry={}, **edit
+                )
+        self.assertEqual({"MAIN": "Atlas"}, self.spaces())
+        self.assertEqual(old, self.registry_bytes())
+        self.refused("invalid_request", space=space, expected_space={}, remove=True)
+        self.refused("invalid_request", name="New", key="NEW", expected_space=seen)
+
+    def test_a_stale_edit_rekey_or_removal_cannot_drop_a_new_binding(self) -> None:
+        self.create_main()
+        space = self.ref("MAIN")
+        expected = {
+            "app": {"space": space, "default": True},
+            "lib": {"space": space, "default": False},
+        }
+        self.save(
+            space=space,
+            name="Атлас",
+            projects=[
+                {"project_id": "app", "default": True},
+                {"project_id": "lib", "default": False},
+                {"project_id": "docs", "default": False},
+            ],
+        )
+        before = self.registry_bytes()
+        for edit in (
+            {"name": "Atlas", "projects": []},
+            {"name": "Atlas", "key": "NEW", "projects": []},
+            {"remove": True},
+        ):
+            with self.subTest(edit=edit):
+                self.refused("registry_changed", space=space, expected_registry=expected, **edit)
+                self.assertEqual({"MAIN": "Атлас"}, self.spaces())
+                self.assertEqual(before, self.registry_bytes())
+
+    def test_a_changed_default_or_source_is_a_conflict_but_unrelated_work_is_not(self) -> None:
+        self.create_main()
+        space = self.ref("MAIN")
+        expected = {
+            "app": {"space": space, "default": True},
+            "lib": {"space": space, "default": False},
+        }
+        self.save(
+            space=space,
+            name="Атлас",
+            projects=[
+                {"project_id": "app", "default": False},
+                {"project_id": "lib", "default": True},
+            ],
+        )
+        self.refused(
+            "registry_changed", space=space, expected_registry=expected, name="Atlas", projects=[]
+        )
+        expected["app"]["default"] = False
+        expected["lib"]["default"] = True
+        self.save(name="Elsewhere", key="ELSE", projects=[{"project_id": "docs", "default": True}])
+        self.refused(
+            "registry_changed",
+            space=space,
+            expected_registry={**expected, "docs": {"space": None, "default": False}},
+            name="Atlas",
+            projects=[{"project_id": "docs", "default": True}],
+        )
+        self.assertEqual(("ELSE", True), self.bindings()["docs"])
+        self.save(space=space, name="Atlas", projects=[], expected_registry=expected)
+        self.assertEqual(
+            {"app": None, "docs": ("ELSE", True), "lib": None, "loose": None}, self.bindings()
+        )
+
+    def test_missing_projection_is_not_an_empty_space(self) -> None:
+        self.create_main()
+        space = self.ref("MAIN")
+        before = self.inventory.read_bytes()
+        self.target.unlink()
+        listing = window.projects_read(self.conn, {})
+        self.assertEqual("unavailable", listing["registry"]["status"])
+        self.assertEqual([], listing["projects"])
+        self.refused("registry", space=space, name="No links", projects=[])
+        self.refused("registry", space=space, remove=True)
+        self.assertEqual({"MAIN": "Атлас"}, self.spaces())
+        self.save(space=space, name="Only rename")
+        self.assertEqual({"MAIN": "Only rename"}, self.spaces())
+        self.assertEqual(before, self.inventory.read_bytes())
+        self.assertFalse(self.target.exists())
+
+    def test_creation_cannot_replace_bindings_left_by_a_failed_rekey(self) -> None:
+        self.create_main()
+        with (
+            mock.patch.object(window, "_commit", side_effect=sqlite3.OperationalError("disk")),
+            mock.patch.object(registry_owner, "update", side_effect=OSError("storage")),
+        ):
+            self.refused("registry_diverged", space=self.ref("MAIN"), name="Atlas", key="OTHER")
+        self.assertEqual(("OTHER", True), self.bindings()["app"])
+        before = self.registry_bytes()
+        error = self.refused("registry", name="New space", key="OTHER", projects=[])
+        self.assertEqual("registry_incomplete", error["reason"])
+        self.assertEqual({"MAIN": "Атлас"}, self.spaces())
+        self.assertEqual(before, self.registry_bytes())
+
     def test_a_second_window_cannot_rekey_between_the_store_and_the_binding(self) -> None:
         publish = window._registry_after_commit
 

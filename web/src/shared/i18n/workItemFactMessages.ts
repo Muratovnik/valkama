@@ -12,6 +12,7 @@ export const workItemFactMessages = {
       state: 'In state for {duration}',
       activity: 'Last activity {age}',
       activityAt: 'Last activity at {date}',
+      stateSince: 'In this state since {date}',
     },
     versions: {
       heading: 'Description history',
@@ -80,6 +81,7 @@ export const workItemFactMessages = {
       state: 'В состоянии {duration}',
       activity: 'Последнее событие {age}',
       activityAt: 'Последнее событие — {date}',
+      stateSince: 'В этом состоянии с {date}',
     },
     versions: {
       heading: 'История описания',

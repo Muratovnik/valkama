@@ -58,14 +58,16 @@ import RequestFoot from '@/features/input-requests/components/RequestFoot.vue'
 import RequestHead from '@/features/input-requests/components/RequestHead.vue'
 import { useAnswerChange } from '@/features/input-requests/composables/useAnswerChange.ts'
 import { useBlockNote } from '@/features/input-requests/composables/useBlockNote.ts'
+import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useKindAnswers } from '@/features/input-requests/composables/useKindAnswers.ts'
 import { useRequestFocus } from '@/features/input-requests/composables/useRequestFocus.ts'
 import { useRequestWrites } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { useUncoveredFocus } from '@/features/input-requests/composables/useUncoveredFocus.ts'
 import { ANSWER_VERSION_LIMIT, unsentWords } from '@/features/input-requests/utils/answerChange.ts'
-import { unsentChoices } from '@/features/input-requests/utils/answerDisplay.ts'
+import { unsentChoices, versionLines } from '@/features/input-requests/utils/answerDisplay.ts'
 import { crowdedOptions } from '@/features/input-requests/utils/optionDescriptions.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
+import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
 import { hasDraft, stillRefused } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
@@ -78,10 +80,12 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { NO_FOCUS_RIGHT } from '@/shared/lib/focusRight.ts'
 import type { FocusRight } from '@/shared/lib/focusRight.ts'
+import { plainText } from '@/shared/lib/richText.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
+import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
@@ -90,6 +94,7 @@ const props = withDefaults(
   defineProps<{
     draft: RequestDraft
     entry: InputRequestEntry
+    answerRead?: AnswerRead
     /** Its kind's answers; none for a choice, which its form answers. */
     answers?: QuestionRecord['answers']
     /** The question's task is closed. Left out where that is not known; the server still says. */
@@ -125,6 +130,7 @@ provide(
   computed(() => !props.sequence),
 )
 const { t, te, d } = useI18n()
+const uploading = provideEditorUploads()
 const promptId = useId()
 const metaId = useId()
 const titleId = useId()
@@ -180,6 +186,8 @@ const {
   draft: () => props.draft,
   entry: () => props.entry,
   itemClosed: () => props.itemClosed,
+  answerBlocked: () => Boolean(props.answerRead),
+  uploading: () => uploading.value,
   write: (draft) => emit('update:draft', draft),
   failed: async (right) => {
     await nextTick()
@@ -202,11 +210,28 @@ const composed = useComposedText()
 const prompt = computed(() => composed.prompt(request.value))
 /** What the form offers, a purpose's answer named as its buttons name it, which its prompt names. */
 const fields = computed(() => answeredFields(request.value, t, te))
+/** The decision the draft would replace, also after a conflict was checked. */
+const currentAnswer = computed(() =>
+  versionLines(
+    fields.value,
+    {
+      answers: request.value.answers ?? {},
+      own: request.value.own ?? {},
+      field_notes: request.value.field_notes ?? {},
+    },
+    t,
+  ),
+)
 const crowded = computed(
   () => !props.standalone && inForm.value && crowdedOptions(fields.value[0]?.options ?? []),
 )
+// The foot is replaced on a view change. Keep its selection on the card for this revision only.
+const sequenceChoice = ref('')
+watch([() => requestIdentity(props.entry), () => request.value.revision], () => {
+  sequenceChoice.value = ''
+})
 const kind = useKindAnswers({
-  explicitChoice: () => props.sequence,
+  sequenceChoice: () => (props.sequence ? sequenceChoice.value : null),
   answers: () => props.answers,
   entry: () => props.entry,
   draft: () => props.draft,
@@ -347,8 +372,15 @@ function writeNote(note: string) {
 }
 const visibleRequest = computed(() => (waiting.value ? request.value.request_id : undefined))
 const sequenceEntry = computed(() => (props.sequence ? props.entry : undefined))
-const holdsAnswer = computed(() => busy.value || requiresRefresh.value || listed.value !== null)
-defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, send })
+const holdsAnswer = computed(
+  () =>
+    uploading.value ||
+    Boolean(props.answerRead) ||
+    busy.value ||
+    requiresRefresh.value ||
+    listed.value !== null,
+)
+defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, send, uploading })
 </script>
 
 <template>
@@ -367,6 +399,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     <RequestHead
       ref="head"
       :changeable="changeable"
+      :answer-blocked="Boolean(answerRead)"
       :changing="changing"
       :entry="entry"
       :meta-id="metaId"
@@ -381,6 +414,13 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     >
       <template #actions><slot name="actions" /></template>
     </RequestHead>
+    <p
+      v-if="answerRead === 'failed'"
+      class="request-fact"
+      role="alert"
+    >
+      {{ t('requests.answerUnread') }}
+    </p>
     <template v-if="inForm">
       <CollapsibleText
         class="request-prompt"
@@ -399,12 +439,29 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
       >
         {{ deadlineLabel }}
       </p>
-      <p
+      <div
         v-if="changing"
-        class="request-fact"
+        role="status"
+        data-current-answer
       >
-        {{ t('requests.changing') }}
-      </p>
+        <p class="request-fact">{{ t('requests.changing') }}</p>
+        <p class="request-fact">
+          {{ t('requests.currentAnswer', { version: request.answer_version }) }}
+        </p>
+        <p
+          v-for="line in currentAnswer"
+          :key="line.id"
+          class="request-fact"
+        >
+          {{ line.text }}
+        </p>
+        <p
+          v-if="request.note"
+          class="request-fact"
+        >
+          {{ t('requests.questionNoteSaid', { text: plainText(request.note) }) }}
+        </p>
+      </div>
       <p
         v-if="!entry.target.writable"
         class="request-fact"
@@ -462,6 +519,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     <RequestFoot
       v-if="hasFoot"
       ref="foot"
+      v-model:sequence-choice="sequenceChoice"
       :sequence-entry="sequenceEntry"
       :answers="offered"
       :asking="asking"

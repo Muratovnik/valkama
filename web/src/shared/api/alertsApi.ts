@@ -10,6 +10,7 @@
 import { parseContract, strictObject, z } from '@/shared/api/contract.ts'
 import { enumField } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
+import type { JsonRequestInit } from '@/shared/api/readJsonResponse.ts'
 import { secureFetch } from '@/shared/api/secureFetch.ts'
 
 /** Sending a test may compile the helper first and then waits for Windows' answer. */
@@ -77,6 +78,16 @@ export const trialSchema = strictObject({ ...checkFields, shown: z.boolean() })
 
 export type AlertSettings = z.infer<typeof settingsSchema>
 export type AlertEvent = keyof AlertSettings['events']
+export type AlertChange =
+  | { key: 'enabled' | AlertEvent; value: boolean }
+  | { key: 'content'; value: AlertSettings['content'] }
+  | { key: 'locale'; value: AlertSettings['locale'] }
+
+export function isAlertEvent(key: AlertChange['key']): key is AlertEvent {
+  const events: readonly string[] = ALERT_EVENTS
+  return events.includes(key)
+}
+
 export type AlertCheck = z.infer<typeof checkSchema>
 export type AlertStatus = z.infer<typeof statusSchema>
 export type AlertTrial = z.infer<typeof trialSchema>
@@ -99,7 +110,7 @@ function refusalDetail(payload: unknown): string | null {
   return typeof reason === 'string' ? reason : null
 }
 
-async function request(url: string, init?: RequestInit): Promise<unknown> {
+async function request(url: string, init?: JsonRequestInit): Promise<unknown> {
   const { response, payload } = await readJsonResponse(url, init)
   if (!response.ok)
     throw new AlertsRequestError(
@@ -116,12 +127,14 @@ export async function fetchAlertSettings(): Promise<AlertSettings> {
   return parseContract(settingsSchema, payload, 'alerts.settings', invalid)
 }
 
-/** The whole record goes every time: a key left out would be reset to its default. */
-export async function saveAlertSettings(settings: AlertSettings): Promise<AlertSettings> {
+/** POST keeps the other settings, even if another window has changed them since our read. */
+export async function saveAlertSettings({ key, value }: AlertChange): Promise<AlertSettings> {
+  const field = { [key]: value }
   const payload = await request('/api/alerts/settings', {
-    method: 'PUT',
+    method: 'POST',
+    boundedWrite: true,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(settings),
+    body: JSON.stringify(isAlertEvent(key) ? { events: field } : field),
   })
   return parseContract(settingsSchema, payload, 'alerts.settings', invalid)
 }

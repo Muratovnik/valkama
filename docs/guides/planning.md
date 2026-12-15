@@ -45,7 +45,18 @@ in a lane of its own.
 A lane with nothing open starts folded, and the board remembers the lanes you fold or
 unfold, per space, in the browser. A lane's Chain action narrows the board to the
 chain of the goal or stage heading it, and the chain stays when you switch to List or
-Graph; its chip leaves it in every view.
+Graph. The chain chip removes that restriction in the current view.
+
+**Returning from a chain graph.** When **Show on graph** replaces a view in
+this tab, the return button above the graph names that view. For example,
+**Restore filter · Kanban** brings back the board, its original filter and
+grouping, and the position of its columns. If you started from a list of a
+goal’s contents and opened the graph with discoveries, returning restores
+that contents list. The graph of the full space keeps its own zoom and
+position even when you visited the chain from a list or board. The return
+button remains available when the chain has no matches. Leaving the chain
+with its chip keeps the current graph and filter. A direct link or reload
+has no earlier view to return to.
 
 ## What keeps a card honest
 
@@ -119,7 +130,8 @@ closes as its duplicate with its own history intact
 
 ## Opening a turn result
 
-The questions dialog lists unopened turn results below the questions. Open a row's
+Open **Needs my answer** and select **Results**. From **All spaces**, choose
+**Agent results · primary store** to open that section directly. Open a row's
 session to view the result. The browser and desktop share the receipt for that turn.
 Another session's result stays in place. A later turn from the same session appears
 again. Reading a result leaves the question waiting until someone answers it.
@@ -212,18 +224,28 @@ and return to the same conversation.
 
 The viewer formats Markdown in messages and keeps tool output as text.
 It opens at the latest messages in a Claude Code or Codex journal. Scroll
-up to load earlier entries. Expand a tool entry for more text. Choose a child
-under **Subagents** to open its conversation in the same panel. Use **Back to
-parent conversation** to return to the message you were reading. An active session
-receives updates while you read. Opening the transcript never resumes the client
-or runs the commands in it.
+up to load earlier entries. An active session receives updates while you
+read. **Go to latest** returns to the end, even in a finished conversation.
+Expand a tool entry to read its input or output. **Copy tool input** and
+**Copy tool output** copy the corresponding text. Opening the transcript
+never resumes the client or runs the commands in it.
+
+Expand **Subagents** to see the sessions below the current one. Select a
+child to read its conversation in the same pane. Choose **Back to parent
+conversation** to return to the message you were reading, or select an
+earlier conversation in the path above the messages.
+
+On a goal or stage, select the time summary to open **Agents**. The tab
+counts the item's own agents. Sessions from work lower in the tree appear
+in a separate group, even if the goal or stage has no agents of its own.
 
 The **Agents** tab groups subagents by their parent session. The last activity
 shows when Valkama saw a sign of work. An agent may have stopped without
 reporting an end. For visible agents with an active session record, the tab can
-show up to three recent tool names and their descriptions. These previews are
-on by default. Turn off **Settings → General → Subagent tool activity** in each
-browser or desktop app where you want to stop automatic reads.
+show up to three recent tool names and their descriptions. You can also
+see these previews in an expanded **Subagents** list. They are on by
+default. Turn off **Settings → General → Subagent tool activity** in each
+browser or desktop app where you want to stop automatic tool previews.
 
 Missing files, unverified session identities and files outside the allowed
 roots can make a transcript unavailable. Individual records can be skipped

@@ -29,6 +29,124 @@ function workspace() {
 }
 
 describe('workspace destinations', () => {
+  it.each([false, true])('opens the card next to its board, compact=%s', async (compact) => {
+    const state = workspace()
+    state.compact.value = compact
+    const source = state.active.value
+    state.updateState(source, { view: 'kanban', filter: 'mine' })
+    await nextTick()
+    const original = state.route.value
+    state.openConversation({ session_id: 'another' }, 'Elsewhere')
+    state.select(source)
+    const target = { ...original, entity: planningWorkItemEntity(item) }
+    state.openFromWorkspace(source, target)
+    expect(state.active.value).toBe(source)
+    await nextTick()
+    const card = state.active.value
+    expect(state.tabs.value.map((row) => row.label)).toEqual(['TEAM', 'TEAM-8', 'Elsewhere'])
+    expect(state.side.value).toBe(source)
+    expect(state.activeOnRight.value).toBe(true)
+    expect(state.openCard(source)).toBe(compact ? undefined : 'TEAM-8')
+    state.openFromWorkspace(source, target)
+    await nextTick()
+    expect(state.active.value).toBe(card)
+    expect(state.tabs.value).toHaveLength(3)
+    state.close(card)
+    await nextTick()
+    expect(state.current.value?.route).toEqual(original)
+    expect(state.side.value).toBeNull()
+    expect(state.openCard(source)).toBeUndefined()
+  })
+
+  it('keeps the previous draft while following another task from the same board', async () => {
+    const state = workspace()
+    const source = state.active.value
+    state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
+    await nextTick()
+    const first = state.active.value
+    const close = vi.fn()
+    state.registerCard(first, { dirty: true, selectedId: 'original', close })
+    state.openFromWorkspace(source, {
+      ...board,
+      entity: planningWorkItemEntity({ ...item, reference: 'TEAM-9' }),
+    })
+    await nextTick()
+    expect(state.openCard(source)).toBe('TEAM-9')
+    expect(state.tabs.value).toHaveLength(3)
+    expect(close).not.toHaveBeenCalled()
+    state.select(first)
+    await nextTick()
+    expect(state.card.value?.dirty).toBe(true)
+    expect(state.openCard(source)).toBe('TEAM-8')
+    state.select(source)
+    await nextTick()
+    expect(state.activeOnRight.value).toBe(false)
+    expect(state.side.value).toBe(first)
+    expect(state.openCard(source)).toBe('TEAM-8')
+    state.swap()
+    expect(state.activeOnRight.value).toBe(true)
+    expect(state.active.value).toBe(source)
+    state.join(',')
+    expect(state.side.value).toBeNull()
+    expect(state.openCard(source)).toBeUndefined()
+  })
+
+  it('leaves an unrelated pane in place on the way to a card and back', async () => {
+    const state = workspace()
+    const source = state.active.value
+    state.openConversation({ session_id: 'other' }, 'Elsewhere')
+    const other = state.active.value
+    state.split(source)
+    state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
+    await nextTick()
+    expect(state.current.value?.kind).toBe('card')
+    expect(state.side.value).toBe(other)
+    expect(state.activeOnRight.value).toBe(true)
+    expect(state.openCard(source)).toBeUndefined()
+    state.close(state.active.value)
+    await nextTick()
+    expect(state.active.value).toBe(source)
+    expect(state.side.value).toBe(other)
+    expect(state.activeOnRight.value).toBe(true)
+  })
+
+  it('returns from a transcript to its editor in the same pane without exposing its address', async () => {
+    const state = workspace()
+    const source = state.active.value
+    state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
+    await nextTick()
+    const editor = state.active.value
+    const writes = state.write.mock.calls.length
+    state.openConversation({ session_id: 'private' }, 'Review', 'TEAM', editor)
+    expect(state.tabs.value.map((row) => row.label)).toEqual(['TEAM', 'TEAM-8', 'Review'])
+    expect(state.activeSession.value).toBe('private')
+    expect(state.side.value).toBe(source)
+    expect(state.openCard(source)).toBeUndefined()
+    state.close(state.active.value)
+    await nextTick()
+    expect(state.active.value).toBe(editor)
+    expect(state.side.value).toBe(source)
+    expect(state.openCard(source)).toBe('TEAM-8')
+    expect(state.write).toHaveBeenCalledTimes(writes)
+  })
+
+  it('moves tabs without changing the route, current editor or pane positions', () => {
+    const state = workspace()
+    const source = state.active.value
+    state.openConversation({ session_id: 'first' }, 'First')
+    state.openConversation({ session_id: 'second' }, 'Second')
+    const current = state.active.value
+    state.split(source)
+    state.reorder(current, 0)
+    expect(state.tabs.value.map((row) => row.label)).toEqual(['Second', 'TEAM', 'First'])
+    state.reorder(current, 2)
+    expect(state.tabs.value.map((row) => row.label)).toEqual(['TEAM', 'First', 'Second'])
+    expect(state.active.value).toBe(current)
+    expect(state.side.value).toBe(source)
+    expect(state.activeOnRight.value).toBe(false)
+    expect(state.write).not.toHaveBeenCalled()
+  })
+
   it('marks the board by its full store and space, then marks only the open conversation', () => {
     const state = workspace()
     const first = state.active.value
@@ -123,6 +241,56 @@ describe('workspace destinations', () => {
     state.close(file?.key ?? '')
     expect(state.side.value).toBeNull()
     expect(state.active.value).toBe(card)
+  })
+
+  it.each([false, true])(
+    'returns to the card that opened a document beside its board, compact=%s',
+    async (compact) => {
+      const state = workspace()
+      state.compact.value = compact
+      const origin = state.active.value
+      state.openFromWorkspace(origin, { ...board, entity: planningWorkItemEntity(item) })
+      await nextTick()
+      const editor = state.active.value
+      expect(state.side.value).toBe(origin)
+      if (!compact) {
+        state.select(origin)
+        await nextTick()
+        expect(state.side.value).toBe(editor)
+      }
+      state.openLink(
+        { kind: 'document', document: { project: 'demo', path: 'a.md', line: null, suffix: '' } },
+        editor,
+      )
+      await nextTick()
+      const file = state.tabs.value.find((row) => row.kind === 'link')
+      expect(file).toBeDefined()
+      expect(state.active.value).toBe(compact ? file?.key : editor)
+      expect(state.side.value).toBe(compact ? editor : file?.key)
+      state.close(file?.key ?? '')
+      await nextTick()
+      expect(state.active.value).toBe(editor)
+      expect(state.route.value.entity).toEqual(planningWorkItemEntity(item))
+    },
+  )
+
+  it('restores a card displaced by a reference in the same pane', async () => {
+    const state = workspace()
+    const origin = state.active.value
+    state.openFromWorkspace(origin, { ...board, entity: planningWorkItemEntity(item) })
+    await nextTick()
+    const editor = state.active.value
+    state.openFromWorkspace(editor, {
+      ...board,
+      entity: planningWorkItemEntity({ ...item, reference: 'TEAM-9' }),
+    })
+    await nextTick()
+    expect(state.active.value).not.toBe(editor)
+    expect(state.side.value).toBe(origin)
+    state.close(state.active.value)
+    await nextTick()
+    expect(state.active.value).toBe(editor)
+    expect(state.side.value).toBe(origin)
   })
 
   it('switches back from a conversation even when the browser address did not move', () => {

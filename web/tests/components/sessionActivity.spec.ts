@@ -27,9 +27,18 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
   const child = ref<{ agent_id?: string; via?: string }>({})
   let live = true
   let skipped = 0
-  const call = { id: 'tool', kind: 'tool', name: 'Bash', at: since, text: 'private argument' }
+  const call = {
+    id: 'tool',
+    kind: 'tool',
+    name: 'Bash',
+    at: since,
+    text: 'Check the menu labels',
+    detail_token: 'closed',
+  }
   let entries: object[] = [call]
-  vi.stubGlobal('fetch', async () => {
+  const requests: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    requests.push(url)
     const answer = Response.json({
       state: 'ready',
       entries,
@@ -57,12 +66,15 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     { global: { plugins: [i18n] } },
   )
   const status = () => wrapper.find('[data-session-activity]')
+  const activity = () => wrapper.get('.transcript-status').text()
   try {
     await flushPromises()
     expect(status().exists()).toBe(false)
     turn.value = { state: 'working', since }
     await nextTick()
     expect(status().text()).toBe('Running a command')
+    expect(activity()).toContain(call.text)
+    expect(requests.some((url) => url.includes('detail='))).toBe(false)
     child.value = { agent_id: identity.agent_id }
     await nextTick()
     expect(status().exists()).toBe(false)
@@ -77,6 +89,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     turn.value = { state: 'waiting', since, wait_reason: 'permission' }
     await nextTick()
     expect(status().text()).toBe('awaiting permission')
+    expect(activity()).not.toContain(call.text)
     expect(status().getComponent(SessionSign).props('turnComplete')).toBe(false)
     turn.value = { state: 'working', since: '2026-11-01T09:00:01Z' }
     await nextTick()
@@ -84,8 +97,10 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     entries = [{ ...call, id: 'new', name: 'private-name', at: '2026-11-01T09:00:02Z' }]
     await vi.advanceTimersByTimeAsync(3000)
     expect(status().text()).toBe('Using a tool')
+    expect(activity()).not.toContain('private-name')
     await vi.advanceTimersByTimeAsync(60_000)
     expect(status().text()).toBe('Working on the request')
+    expect(activity()).not.toContain(call.text)
     entries = [{ ...call, id: 'later', at: new Date().toISOString() }]
     await vi.advanceTimersByTimeAsync(3000)
     expect(status().text()).toBe('Running a command')

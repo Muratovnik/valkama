@@ -21,6 +21,9 @@ export const workItemDividingMessages = {
         conditions: 'Conditions that go to the new card',
         untitled: 'Name the new card.',
         unchosen: 'Choose a condition: a part takes at least one.',
+        changed:
+          'Selected conditions changed or disappeared. Clear the selection and choose from the current list.',
+        clearSelection: 'Clear selection',
         submit: 'Create',
         keep: 'Cancel',
       },
@@ -70,6 +73,9 @@ export const workItemDividingMessages = {
         conditions: 'Условия, которые уйдут в новую карточку',
         untitled: 'Назовите новую карточку.',
         unchosen: 'Выберите условие: часть берёт хотя бы одно.',
+        changed:
+          'Выбранные условия изменились или удалены. Сбросьте выбор и выберите условия из актуального списка.',
+        clearSelection: 'Сбросить выбор',
         submit: 'Создать',
         keep: 'Отмена',
       },

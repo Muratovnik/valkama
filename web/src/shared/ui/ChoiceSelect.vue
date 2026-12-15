@@ -27,6 +27,7 @@ import {
   SelectValue,
   SelectViewport,
 } from 'reka-ui'
+import type { SelectItemSelectEvent } from 'reka-ui'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import {
@@ -38,6 +39,7 @@ import {
 } from '@/shared/ui/choiceControls'
 import type { ChoiceOption } from '@/shared/ui/choiceControls'
 import ControlIcon from '@/shared/ui/ControlIcon.vue'
+import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = withDefaults(
@@ -116,8 +118,12 @@ function updateValue(value: unknown) {
 }
 
 /** A press or a key on an option that cannot be chosen now leaves the list as it is. */
-function refuse(option: Option, event: Event) {
+function selectOption(option: Option, event: SelectItemSelectEvent<unknown>) {
   if (option.disabled) event.preventDefault()
+  // The host may focus a new button as the menu closes. Enter chose this option
+  // and must not also press the button that now has focus.
+  const key = event.detail.originalEvent
+  if (key instanceof KeyboardEvent && key.key === 'Enter') key.preventDefault()
 }
 
 function optionToken(value: string): string {
@@ -135,6 +141,11 @@ function updateOpen(value: boolean) {
   }
   if (props.searchable) void nextTick(() => placeFocus(searchInput.value))
 }
+
+dismissOnSuspension(
+  () => open.value,
+  () => updateOpen(false),
+)
 
 defineExpose({
   focusTrigger: () => placeFocus(trigger.value?.$el as HTMLElement | undefined),
@@ -247,7 +258,7 @@ defineExpose({
               :value="optionToken(option.value)"
               :text-value="`${option.label} ${option.description ?? ''}`"
               as-child
-              @select="refuse(option, $event)"
+              @select="selectOption(option, $event)"
             >
               <div
                 v-tooltip.detail="{ text: option.title, words: option.label }"

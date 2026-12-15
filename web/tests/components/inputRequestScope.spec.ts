@@ -22,6 +22,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
 
 import { requestEntry, requestList } from '../support/inputRequests.ts'
+import { present } from '../support/present.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -120,6 +121,29 @@ afterEach(() => {
 })
 
 describe('the questions window narrowed to a space', () => {
+  it.each([
+    { scope: BUGS, title: 'Findings across Requests space', chipName: 'Requests space' },
+    { scope: TOP_BUGS, title: 'Findings across all spaces', chipName: undefined },
+  ])(
+    'names only the space the whole stack belongs to — $title',
+    async ({ scope, title, chipName }) => {
+      const { wrapper } = hub('en', scope)
+      await flushPromises()
+      const select = (name: string) =>
+        present(
+          wrapper.findAll('[role="tab"]').find((tab) => tab.text() === name),
+          name,
+        ).trigger('click')
+      await select('Findings')
+      expect(chip()?.textContent.trim()).toBe(chipName)
+      expect(wrapper.text()).toContain(title)
+      expect(wrapper.text()).not.toContain('only on tasks of kind Bug')
+      expect(wrapper.text()).toContain('Project, kind and label filters do not apply.')
+      await select('Questions')
+      expect(chip()?.textContent).toContain('Bug · ui')
+    },
+  )
+
   it('lists the space’s board’s questions, read narrowed, names the space and counts every space’s', async () => {
     const { counts } = hub('en', TASK)
     await flushPromises()

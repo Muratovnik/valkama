@@ -51,7 +51,7 @@ for (const width of [1500, 390]) {
     const frame = page.locator(`.graph-frame[data-frame="${lone.goal.work_item_id}"]`)
     await expect(frame).toHaveCount(1)
     await expect(frame.locator('.frame-progress')).toHaveCount(1)
-    await expect(frame.locator('.graph-frame-count').first()).toHaveText(/^2 of 15 done$/u)
+    await expect(frame.locator('.graph-frame-count').first()).toHaveText(/^Tasks: 2 of 15 done$/u)
     const [frameBox, cardBox] = await Promise.all([frame.boundingBox(), card.boundingBox()])
     expect(frameBox && cardBox && cardBox.x >= frameBox.x && cardBox.y >= frameBox.y).toBe(true)
   })

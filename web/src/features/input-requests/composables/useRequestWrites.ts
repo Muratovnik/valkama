@@ -4,7 +4,11 @@ import {
   ANSWER_VERSION_LIMIT,
   differsFromAnswer,
 } from '@/features/input-requests/utils/answerChange.ts'
-import { isCommentList, requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
+import {
+  currentEnough,
+  isCommentList,
+  requestIdentity,
+} from '@/features/input-requests/utils/requestIdentity.ts'
 import { checkAnswers, EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -75,6 +79,7 @@ function failure(error: unknown) {
  * one press of a kind's answer sends, or what accepting a recommendation filled.
  */
 export function useRequestWrites(host: {
+  answerBlocked?: () => boolean
   draft: () => RequestDraft
   entry: () => InputRequestEntry
   /** The reason now stands where it is read, focus going to it under `right`. */
@@ -88,6 +93,8 @@ export function useRequestWrites(host: {
    * goes on under `right`.
    */
   settled: (result: InputRequestEntry, reread: boolean, right: FocusRight) => Promise<void> | void
+  /** A pending editor insertion can still change the outgoing answer. */
+  uploading?: () => boolean
   /** What the form holds is replaced. */
   write: (draft: RequestDraft) => void
 }) {
@@ -142,7 +149,11 @@ export function useRequestWrites(host: {
       busy.value = false
       answerWarning.value = null
       forget()
-    } else if (entry.request.revision < request.value.revision) return
+    } else if (!currentEnough(local.value, entry)) return
+    else if (changing.value && entry.request.answer_version > request.value.answer_version) {
+      error.value = 'conflict'
+      requiresRefresh.value = true
+    }
     if (entry.request.status !== 'pending' && !changing.value) forget()
     local.value = entry
   })
@@ -164,12 +175,25 @@ export function useRequestWrites(host: {
   const changing = computed(
     () => request.value.status === 'answered' && host.draft().changing !== null,
   )
+  // The draft can outlive the card. A newer revision already present on remount is a conflict too.
+  watch(
+    () => changing.value && host.draft().changing !== request.value.revision,
+    (moved) => {
+      if (moved && !busy.value) {
+        error.value = 'conflict'
+        requiresRefresh.value = true
+      }
+    },
+    { immediate: true },
+  )
   /**
-   * Its options carry Valkama writes, which the owner's answer carries out once: the server
+   * Its purpose, action or options carry writes, which the owner's answer carries out once: the server
    * refuses to decline it or to change the answer, so neither is offered.
    */
-  const carriesActions = computed(() =>
-    request.value.fields.some((field) => field.options.some((option) => option.actions)),
+  const carriesActions = computed(
+    () =>
+      Boolean(request.value.purpose || request.value.action) ||
+      request.value.fields.some((field) => field.options.some((option) => option.actions)),
   )
   const declinable = computed(() => !carriesActions.value)
   /** Whether this answer can be changed from here, as far as the card can tell. */
@@ -185,12 +209,13 @@ export function useRequestWrites(host: {
   )
   /** Nothing to save while the form says what the answer already says. */
   const unchanged = computed(
-    () => changing.value && !differsFromAnswer(request.value, host.draft()),
+    () => changing.value && !host.uploading?.() && !differsFromAnswer(request.value, host.draft()),
   )
   const declining = computed(() => asked.value && writable.value && !requiresRefresh.value)
   /** Whether a write of this kind can go: none waits on a read, and the form has something to say. */
   function opens(action: Action) {
-    if (requiresRefresh.value) return false
+    if (requiresRefresh.value || host.uploading?.() || host.answerBlocked?.()) return false
+    if (action === 'decline' && !declinable.value) return false
     return action === 'change' ? changeable.value && !unchanged.value : writable.value
   }
   /** The way on can send nothing from what the form holds now. */
@@ -304,7 +329,7 @@ export function useRequestWrites(host: {
     try {
       const result = await send(action, checked, draft)
       if (current !== generation || identity !== requestIdentity(local.value)) return 'held'
-      if (requestIdentity(result) !== identity) {
+      if (requestIdentity(result) !== identity || !currentEnough(local.value, result)) {
         await fail('mutationError', true, right)
         return 'failed'
       }
@@ -347,7 +372,7 @@ export function useRequestWrites(host: {
         return
       }
       // A poll may have confirmed an answer while Check status was still in flight.
-      if (result.request.revision < local.value.request.revision) return
+      if (!currentEnough(local.value, result)) return
       local.value = result
       error.value = ''
       requiresRefresh.value = false

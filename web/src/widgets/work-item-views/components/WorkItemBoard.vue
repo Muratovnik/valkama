@@ -75,6 +75,7 @@ const props = withDefaults(
     projects?: readonly { display_name: string; project_id: string }[] | null
     /** The items the board is scoped to before any filter; `items` when absent. */
     scopeItems?: WorkItemBrief[]
+    selectedId?: string | null
     /** The order inside each column; the queue's unless it says. */
     sort?: ViewSort
     /** The planning space, which names goals outside the scope and owns the folded lanes. */
@@ -93,6 +94,7 @@ const props = withDefaults(
     sort: () => QUEUE_ORDER,
     spaceId: '',
     spaceItems: undefined,
+    selectedId: null,
     visible: true,
     writable: true,
   },
@@ -348,6 +350,7 @@ defineExpose({ columnChoices, showColumn })
     v-show="props.visible"
     ref="root"
     class="work-item-board"
+    :inert="!props.visible"
     :class="{ dragging, grouped }"
     :data-board-row="boardRow"
     :style="{
@@ -362,6 +365,7 @@ defineExpose({ columnChoices, showColumn })
     <WorkItemLanes
       v-if="grouped"
       :lanes="lanes"
+      :selected-id="props.selectedId"
       :states="states"
       :foldable="foldable"
       :folded="folded"
@@ -396,6 +400,7 @@ defineExpose({ columnChoices, showColumn })
           v-else
           :state="column.state"
           :items="column.items"
+          :selected-id="props.selectedId"
           :waiting="waiting"
           :live="props.live"
           :filter="props.filter"

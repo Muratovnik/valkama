@@ -127,7 +127,7 @@ const props = defineProps<{
   /** The parent, which the record names only by id; the host's model knows it. */
   parent?: Pick<WorkItemBrief, 'kind' | 'reference'> | null
   /** An address asked this card to go to its waiting question. */
-  questionAsked?: boolean
+  questionAsked?: boolean | string
   /** Where this card was left, when Back is what opened it again. */
   returnTo?: InspectorReturn | null
   /**
@@ -135,6 +135,7 @@ const props = defineProps<{
    * parent, comes in afterwards into places the facts already hold for it.
    */
   spaceReading?: boolean
+  suspended?: boolean
   timing?: WorkItemBrief['timing']
   transitionRequest?: string | null
   triageFocus?: boolean
@@ -201,9 +202,11 @@ const {
   pending,
   retryable: readRetryable,
   spent,
+  labelScope,
+  hasUsage,
   state,
 } = useInspectorRecord(props, (failure) => failureText(failure, 'workItem.loadFailed'))
-const sessionLabel = computed(() => cardSessionLabels(item.value, spent.value))
+const sessionLabel = computed(() => cardSessionLabels(item.value, labelScope.value))
 provideTranscriptScope(
   () => props.writable,
   (id) => sessionLabel.value(id),
@@ -240,6 +243,7 @@ const { offersExecution, section, sections, shownSection, tabs } = useInspectorS
   scrollToStart: () => frame.value?.scrollToContent(),
   projectId: () => props.projectId,
   agents: () => (pending.value ? null : agentCount(item.value?.agents ?? [], spent.value)),
+  hasUsage: () => hasUsage.value,
   // An item with children has a chain before it is read; another, once the read says so.
   chained: () => item.value && (WORK_ITEM_TREE.isContainer(item.value) || chain.grown.value),
 })
@@ -298,8 +302,12 @@ watch(
 )
 
 // Read for an item the read found, again on every refresh, while the card offers it.
-const { running, submitLaunch, submitStop } = useInspectorExecution({
+const launchable = computed(() =>
+  Boolean(offersExecution.value && item.value && !WORK_ITEM_TREE.isContainer(item.value)),
+)
+const { running, openLaunch, submitLaunch, submitStop } = useInspectorExecution({
   busy,
+  launchable: () => launchable.value,
   changed: reloaded,
   offered: () => offersExecution.value,
   readFor: () => (item.value ? `${item.value.work_item_id}:${props.refreshToken}` : ''),
@@ -395,7 +403,7 @@ watch(
   { immediate: true },
 )
 const { revealQuestion } = useQuestionReveal({
-  asked: () => Boolean(props.questionAsked),
+  asked: () => props.questionAsked ?? false,
   overview,
   section,
   settled,
@@ -507,7 +515,7 @@ defineExpose({ close, openFrom, dirty })
         @fact="changeFacts"
         @filter="(token) => emit('filter', token)"
         @open="openFrom"
-        @usage="section = 'agents'"
+        @usage="shownSection = 'agents'"
       />
     </template>
 
@@ -612,7 +620,10 @@ defineExpose({ close, openFrom, dirty })
               @cancel-watch="cancelWatch"
               @hold-focus="frame?.holdFocus"
               @refresh="load"
-              @resume="({ key, to_check, reason }) => changeFacts({ state: key, to_check, reason })"
+              @resume="
+                ({ key, to_check, reason, expected_revision }) =>
+                  changeFacts({ state: key, to_check, reason, expected_revision })
+              "
               @tick="tick"
             >
               <template #executor>
@@ -626,7 +637,7 @@ defineExpose({ close, openFrom, dirty })
                 />
               </template>
             </InspectorOverview>
-            <!-- A branch selection and a document search belong to this card across tab changes. -->
+            <!-- Keep a branch, a document search and the receipt of a related task with this card. -->
             <KeepAlive :key="`${resourceRef.resource_id}:${payload.work_item_id}:${projectId}`">
               <InspectorChain
                 v-if="section === 'chain'"
@@ -652,18 +663,18 @@ defineExpose({ close, openFrom, dirty })
                 @attach="attachMemory"
                 @relations="section = 'relations'"
               />
+              <InspectorRelations
+                v-else-if="section === 'relations' && !suspended"
+                v-model:opened="relationsOpened"
+                :space="resourceRef.resource_id"
+                :item="payload"
+                :reread="reloaded"
+                :writable="writable && !busy"
+                @open="openFrom"
+              />
             </KeepAlive>
-            <InspectorRelations
-              v-if="section === 'relations'"
-              v-model:opened="relationsOpened"
-              :space="resourceRef.resource_id"
-              :item="payload"
-              :reread="reloaded"
-              :writable="writable && !busy"
-              @open="openFrom"
-            />
             <InspectorAgents
-              v-else-if="section === 'agents'"
+              v-if="section === 'agents'"
               :agents="payload.agents ?? []"
             />
             <InspectorExecution
@@ -674,11 +685,15 @@ defineExpose({ close, openFrom, dirty })
               :error="running.error.value"
               :executions="running.executions.value"
               :history-stale="running.historyStale.value"
+              :history-only="!launchable"
               :identity="`${projectId}:${resourceRef.resource_id}:${reference}`"
               :loading="running.loading.value"
               :stop-notice="running.stopNotice.value"
+              :stop-unknown="running.stopUnknown.value"
+              :checking="running.checking.value"
               :writable="writable"
-              @launch="running.openLaunch"
+              @launch="openLaunch"
+              @check="running.checkHistory"
               @stop="submitStop"
             />
             <InspectorActivity
@@ -698,7 +713,7 @@ defineExpose({ close, openFrom, dirty })
   </DrawerFrame>
 
   <LaunchDialog
-    v-if="offersExecution"
+    v-if="launchable"
     :open="running.launchOpen.value"
     :busy="busy"
     :error="running.launchError.value"

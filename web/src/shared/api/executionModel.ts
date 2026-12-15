@@ -68,6 +68,7 @@ const LAUNCH_ROOT_STATUSES = [
 ] as const
 /** Roots beside the working one: a space's projects and an item's, at most. */
 const MAX_ADDED_ROOTS = 100
+export const MAX_MODEL_CHARS = 120
 
 const NAME = /^[\w.@:+-]{1,120}$/u
 
@@ -202,7 +203,8 @@ const executionSchema = strictObject({
   client_family: blank(32),
   role: blank(32),
   environment: blank(32),
-  model: blank(120),
+  // The runner counts Unicode code points. A single one can take two UTF-16 units.
+  model: blank(2 * MAX_MODEL_CHARS).refine((value) => Array.from(value).length <= MAX_MODEL_CHARS),
   effort: blank(32),
   expected_effect: blank(40),
   review_mode: blank(40),

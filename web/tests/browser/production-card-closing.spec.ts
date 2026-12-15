@@ -49,6 +49,8 @@ const CARD = serializePlatformRoute({
 })
 const shot = (path: string) => ({ path, animations: 'disabled' as const })
 type Sent = Record<string, unknown>
+const byOwner = { author: 'user', id: workItemRef.reference }
+const confirmed = { ...byOwner, expected_revision: workItem.revision }
 
 async function openCard(page: Page, width: number, options: BackendOptions, height = 900) {
   await page.setViewportSize({ width, height })
@@ -116,7 +118,7 @@ for (const width of [1280, 390]) {
     await press.click()
     await expect.poll(() => sent.length).toBe(1)
     expect(sent[0]).toMatchObject({
-      id: workItemRef.reference,
+      ...confirmed,
       summary: { next: 'Nothing: it was cancelled.', why: 'Duplicate of MAIN-265' },
       transition: { state: 'dropped', reason: 'Duplicate of MAIN-265' },
     })
@@ -163,8 +165,7 @@ for (const width of [1280, 620, 390]) {
       .poll(() => sent)
       .toEqual([
         {
-          author: 'user',
-          id: workItemRef.reference,
+          ...byOwner,
           until: '2099-01-02',
           reason: 'After the release',
         },
@@ -248,8 +249,7 @@ test('a task is put off until a card of its space closes', async ({ page }, info
     .poll(() => sent)
     .toEqual([
       {
-        author: 'user',
-        id: workItemRef.reference,
+        ...byOwner,
         until: 'MAIN-41',
         reason: 'Waits on the contract',
       },
@@ -342,8 +342,7 @@ for (const width of [1280, 620, 390]) {
     await expect(dialog).toBeHidden()
     expect(sent).toEqual([
       {
-        author: 'user',
-        id: workItemRef.reference,
+        ...confirmed,
         checklist_ticks: [CONDITIONS[1], CONDITIONS[2]].map(({ id }) => ({
           item_id: id,
           done: true,
@@ -440,8 +439,6 @@ for (const width of [1280, 390]) {
     await confirm.click()
     await expect
       .poll(() => ticks)
-      .toEqual([
-        { author: 'user', id: workItemRef.reference, item_id: CONDITIONS[2].id, done: true },
-      ])
+      .toEqual([{ ...confirmed, item_id: CONDITIONS[2].id, done: true }])
   })
 }

@@ -70,5 +70,6 @@ export interface LaunchStopped {
   exit_code?: number | null
   failed?: boolean
   launch_id?: string
+  pending?: boolean
   tree?: boolean
 }

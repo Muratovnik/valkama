@@ -39,7 +39,7 @@ export const LONG_TITLE =
 /** The longest reference the read model takes, on a card. */
 export const LONG_REFERENCE = 'LONGKEYS-123456789'
 /** An ordinary reference, on a card with work live on it. */
-export const LIVE_REFERENCE = 'MAIN-123'
+export const LIVE_REFERENCE = 'MAIN-3'
 
 /** An open goal with two open tasks among finished ones: it starts open. */
 export const OPEN = 1

@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 
-import { serverStore } from './serverStore.ts'
+import { valkama } from './serverCommand.ts'
 import { test } from './test.ts'
 
 /**
@@ -12,10 +12,6 @@ import { test } from './test.ts'
  * Runs only with VALKAMA_BROWSER_STORE naming a store for the server. Several runs may
  * share one store, so the test compares the count with the one it read before.
  */
-
-// The configuration runs this file only with a store named, and nothing else may.
-if (!serverStore())
-  throw new Error('VALKAMA_BROWSER_STORE names no store: this runs on the real server')
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -44,6 +40,8 @@ test('opening the Analytics page counts one opening, read back from the counts',
   page,
   request,
 }) => {
+  // The report verifies its primary store even when no project has been registered yet.
+  valkama('projects', 'upgrade')
   const before = await pageOpenings(request)
 
   await page.goto('/modules/analytics/global')

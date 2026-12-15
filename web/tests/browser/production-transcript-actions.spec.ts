@@ -1,0 +1,223 @@
+import { expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import { shot } from './boardPage.ts'
+import { ratioOf } from './contrast.ts'
+import { openFirstConversation } from './conversationReading.ts'
+import { openCard } from './openSessionPage.ts'
+import { copiedTexts } from './pageClipboard.ts'
+import { transcriptFixture } from './sessionTranscriptFixture.ts'
+import { test } from './test.ts'
+
+const inputs = {
+  shell: `printf "%s" "<img src=x>" | grep --fixed-strings "label"\n${'x'.repeat(580)}`,
+  windows: "Get-Item -Path 'a''b <tag>' `\r\n | Format-List -Property Name",
+  output: 'echo "Output stays plain" | grep --color',
+}
+const messages = Array.from({ length: 34 }, (_, index) => ({
+  id: `plain-${String(index)}`,
+  kind: 'assistant',
+  text: `Previous note ${String(index)}`,
+}))
+const pair = '3'.repeat(24)
+const tools = [
+  {
+    id: 'shell',
+    kind: 'tool',
+    name: 'Bash',
+    text: 'Inspect labels',
+    detail_token: 'shell',
+    pair_id: pair,
+  },
+  {
+    id: 'result',
+    kind: 'result',
+    name: 'Bash',
+    status: 'ok',
+    detail_token: 'output',
+    pair_id: pair,
+  },
+  {
+    id: 'windows',
+    kind: 'tool',
+    name: 'PowerShell',
+    text: 'Review the folder',
+    detail_token: 'windows',
+  },
+  { id: 'answer', kind: 'assistant', text: 'The export is ready.' },
+]
+
+async function serve(page: Page, width: number) {
+  await openCard(page, { locale: 'en', width })
+  await page.setViewportSize({ width, height: 885 })
+  await transcriptFixture(page)
+  const details: string[] = []
+  await page.route('**/api/session-transcript?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    if (query.has('progress')) return route.fallback()
+    const token = query.get('detail')
+    if (token) {
+      details.push(token)
+      return route.fulfill({
+        json: { text: inputs[token as keyof typeof inputs], truncated: false },
+      })
+    }
+    return route.fulfill({
+      json: {
+        state: 'ready',
+        entries: [...messages, ...tools],
+        before: null,
+        after: 'tail',
+        live: false,
+        skipped: 0,
+      },
+    })
+  })
+  const panel = await openFirstConversation(page)
+  await expect(panel.getByText('The export is ready.')).toBeInViewport()
+  return { panel, details }
+}
+
+for (const width of [390, 1646]) {
+  test(`closed transcript keeps commands private and returns to the end at ${width}px`, async ({
+    page,
+  }, info) => {
+    const { panel, details } = await serve(page, width)
+    const feed = panel.getByRole('region', { name: 'Conversation', exact: true })
+    const jump = panel.getByRole('button', { name: 'Go to latest' })
+    await expect(jump).toHaveCount(0)
+    await feed.press('Home')
+    await expect(jump).toBeInViewport()
+    await expect(panel.getByText('Previous note 0', { exact: true })).toBeInViewport()
+    await jump.press('Enter')
+    await expect(jump).toHaveCount(0)
+    await expect(feed).toBeFocused()
+    await expect(panel.getByText('The export is ready.')).toBeInViewport()
+    expect(details).toEqual([])
+    await panel.getByRole('button', { name: /Inspect labels/u }).click()
+    const input = panel.getByRole('region', { name: 'Tool input', exact: true })
+    const output = panel.getByRole('region', { name: 'Tool output', exact: true })
+    await expect(input).toHaveText(inputs.shell)
+    await expect(output).toHaveText(inputs.output)
+    expect(await input.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
+      1,
+    )
+    await expect(input.locator('img')).toHaveCount(0)
+    await expect(output.locator('[data-syntax]')).toHaveCount(0)
+    const colours = await input.evaluate((node) => {
+      const colour = (kind: string) => {
+        const part = node.querySelector(`[data-syntax="${kind}"]`)
+        if (!part) throw new Error(`Missing syntax: ${kind}`)
+        return getComputedStyle(part).color
+      }
+      return {
+        colours: ['option', 'string', 'operator'].map((kind) => colour(kind)),
+        ground: getComputedStyle(node).backgroundColor,
+      }
+    })
+    expect(new Set(colours.colours).size).toBe(3)
+    for (const ink of colours.colours)
+      expect(ratioOf(ink, colours.ground)).toBeGreaterThanOrEqual(4.5)
+    await input.scrollIntoViewIfNeeded()
+    await page.screenshot(shot(info, `commands-${width}.png`))
+    await panel.getByRole('button', { name: 'Copy tool input' }).click()
+    await panel.getByRole('button', { name: 'Copy tool output' }).click()
+    await panel.getByRole('button', { name: /Inspect labels/u }).click()
+    await panel.getByRole('button', { name: /Review the folder/u }).click()
+    await expect(input).toHaveText(inputs.windows)
+    await panel.getByRole('button', { name: 'Copy tool input' }).click()
+    expect(await copiedTexts(page)).toEqual([inputs.shell, inputs.output, inputs.windows])
+    expect(details.toSorted()).toEqual(['output', 'shell', 'windows'])
+    await page.emulateMedia({ forcedColors: 'active' })
+    await expect(input.locator('[data-syntax="option"]').first()).toHaveCSS(
+      'text-decoration-line',
+      'underline',
+    )
+    await expect(input.locator('[data-syntax="string"]').first()).toHaveCSS('font-style', 'italic')
+    await expect(input.locator('[data-syntax="operator"]').first()).toHaveCSS('font-weight', '700')
+  })
+}
+
+test('two sibling branches and an unnamed nested task keep their exact ancestry and return focus', async ({
+  page,
+}, info) => {
+  await openCard(page, { locale: 'en', width: 1646 })
+  await page.setViewportSize({ width: 1646, height: 885 })
+  await transcriptFixture(page)
+  const reads: URLSearchParams[] = []
+  await page.route('**/api/session-transcript?*', async (route) => {
+    const params = new URL(route.request().url()).searchParams
+    reads.push(params)
+    const root = params.get('session_id')
+    const agent = params.get('agent_id')
+    if (params.has('progress'))
+      return route.fulfill({
+        json: {
+          state: 'ready',
+          tools: [
+            { name: 'Search', description: agent === 'one' ? 'Check labels' : 'Check colours' },
+          ],
+        },
+      })
+    const branch = (id: string, label: string) => ({
+      target: {
+        client: 'claude',
+        session_id: agent ?? root,
+        agent_id: id,
+        ...(agent ? { via: root } : {}),
+      },
+      label,
+      last_activity_at: null,
+      ended_at: null,
+    })
+    const branches = agent
+      ? [branch('nested', '')]
+      : [branch('one', 'Review labels'), branch('two', 'Review colours')]
+    return route.fulfill({
+      json: {
+        state: 'ready',
+        entries: [
+          ...messages,
+          {
+            id: 'answer',
+            kind: 'assistant',
+            text: agent === 'nested' ? 'Nested review complete.' : 'Nothing has changed.',
+          },
+        ],
+        children: agent === 'nested' ? [] : branches,
+        before: null,
+        after: 'last',
+        live: false,
+        skipped: 0,
+      },
+    })
+  })
+  const panel = await openFirstConversation(page)
+  await panel.getByRole('button', { name: 'Subagents (2)' }).click()
+  const first = panel.getByRole('button', { name: /Review labels/u })
+  await expect(first).toContainText('Check labels')
+  await expect(panel.getByRole('button', { name: /Review colours/u })).toContainText(
+    'Check colours',
+  )
+  const root = reads.find((query) => !query.has('progress'))?.get('session_id')
+  await first.press('Enter')
+  await panel.getByRole('button', { name: 'Subagents (1)' }).click()
+  const nested = panel.getByRole('button', { name: /nested/u })
+  await expect(nested).toContainText('No activity recorded')
+  await nested.press('Enter')
+  await expect(panel.getByText('Nested review complete.')).toBeInViewport()
+  const path = panel.getByRole('navigation', { name: 'Conversation path' })
+  await expect(path).toContainText('Review labels')
+  await expect(path.locator('[aria-current="page"]')).toContainText('nested')
+  const requests = reads.filter((query) => query.get('agent_id') === 'nested')
+  expect(requests).toHaveLength(1)
+  expect(requests[0]?.get('via')).toBe(root)
+  expect(requests[0]?.get('session_id')).toBe('one')
+  expect(requests[0]?.has('progress')).toBe(false)
+  expect(reads.some((query) => query.has('detail'))).toBe(false)
+  await page.screenshot(shot(info, 'nested-chat.png'))
+  await path.getByRole('button', { name: 'Review labels' }).click()
+  await expect(nested).toBeFocused()
+  await panel.getByRole('button', { name: 'Back to parent conversation' }).click()
+  await expect(first).toBeFocused()
+})

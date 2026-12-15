@@ -18,6 +18,7 @@ export const spaceWindowMessages = {
       name: 'Name',
       key: 'Key',
       keyHint: 'Part of every work item’s number: {key}‑1, {key}‑2 …',
+      replaceKey: 'Choose a different key.',
       keyForm: '2 to 8 Latin letters and digits, a letter first.',
       keyLocked: 'does not change: it is in the numbers of its work items',
       keyMoves: 'The space’s projects move to the new key with it.',
@@ -62,12 +63,15 @@ export const spaceWindowMessages = {
       reading: 'Reading the space and its projects…',
       readFailed: 'The space and its projects could not be read.',
       retry: 'Retry',
-      registryUnreadableNew: 'The project list could not be read, so projects cannot be added now.',
+      registryUnreadableNew:
+        'Cannot read the project list. Check the registry and reopen this window.',
       registryUnreadable:
-        'The project list could not be read, so the space is not saved now: a save would leave it with no projects.',
+        'Cannot read the project list. You can still change the name. Check the registry and reopen this window before changing the key or projects.',
       bindRefused: 'Space {key} was created; its projects were not bound: {reason}.',
       editBindRefused: 'Space {key} was saved; its projects were not changed: {reason}.',
       refused: 'Nothing was changed: {reason}.',
+      unconfirmed:
+        'Could not confirm the save. Close this window and refresh the space list. Check the name, key and projects before trying again.',
       unplaced: 'In no space:',
       unplacedHint: 'add them to a space with «Configure space».',
       reasons: {
@@ -89,9 +93,15 @@ export const spaceWindowMessages = {
         space_not_empty: 'the space has work items, so it is not removed',
         not_main_store: 'only a space of the main store is edited here',
         space_missing: 'the space no longer exists',
+        space_changed:
+          'this space was renamed or replaced. Reopen it and check the name and projects',
         store_refused: 'the store refused the change, and the projects were put back',
+        registry_changed:
+          'project bindings changed. Reopen the window and review the projects and default before saving',
+        registry_incomplete:
+          'the registry is incomplete or inconsistent. Run valkama projects check and reopen the window',
         registry_diverged:
-          'the store refused the change and the projects could not be put back; check them with valkama projects list',
+          'The space kept its previous settings. Project bindings were written and could not be restored. Close this window, run valkama projects check and review the bindings before saving again.',
         owner_only: 'only the owner’s interface edits a space',
         request_failed: 'the server did not answer',
       },
@@ -113,6 +123,7 @@ export const spaceWindowMessages = {
       name: 'Название',
       key: 'Ключ',
       keyHint: 'Входит в номер каждой задачи: {key}‑1, {key}‑2 …',
+      replaceKey: 'Выберите другой ключ.',
       keyForm: '2–8 латинских букв и цифр, первая — буква.',
       keyLocked: 'не меняется: он в номерах задач',
       keyMoves: 'Проекты пространства перейдут на новый ключ вместе с ним.',
@@ -158,12 +169,15 @@ export const spaceWindowMessages = {
       reading: 'Читаем пространство и его проекты…',
       readFailed: 'Пространство и его проекты не прочитаны.',
       retry: 'Повторить',
-      registryUnreadableNew: 'Список проектов не прочитан, поэтому проекты сейчас не добавляются.',
+      registryUnreadableNew:
+        'Не удалось прочитать список проектов. Проверьте реестр и откройте окно заново.',
       registryUnreadable:
-        'Список проектов не прочитан, поэтому пространство сейчас не сохраняется: сохранение оставило бы его без проектов.',
+        'Не удалось прочитать список проектов. Можно изменить название. Чтобы сменить ключ или состав проектов, проверьте реестр и откройте окно заново.',
       bindRefused: 'Пространство {key} создано, проекты не привязаны: {reason}.',
       editBindRefused: 'Пространство {key} сохранено, проекты не изменены: {reason}.',
       refused: 'Ничего не изменено: {reason}.',
+      unconfirmed:
+        'Не удалось подтвердить сохранение. Закройте окно и обновите список пространств. Перед повтором сверьте название, ключ и проекты.',
       unplaced: 'Без пространства:',
       unplacedHint: 'добавьте их в пространство через «Настроить пространство».',
       reasons: {
@@ -185,9 +199,15 @@ export const spaceWindowMessages = {
         space_not_empty: 'в пространстве есть задачи, поэтому оно не удаляется',
         not_main_store: 'здесь правятся только пространства основного хранилища',
         space_missing: 'пространства больше нет',
+        space_changed:
+          'пространство переименовали или заменили. Откройте его заново и проверьте название и проекты',
         store_refused: 'хранилище отказало, и проекты возвращены как были',
+        registry_changed:
+          'привязки проектов изменились. Откройте окно заново, проверьте состав и проект по умолчанию',
+        registry_incomplete:
+          'сведения в реестре неполные или расходятся. Выполните valkama projects check и откройте окно заново',
         registry_diverged:
-          'хранилище отказало, а проекты вернуть не удалось; проверьте их командой valkama projects list',
+          'У пространства остались прежние настройки. Привязки проектов записались, но вернуть их не удалось. Закройте окно, выполните valkama projects check и сверьте привязки до следующего сохранения.',
         owner_only: 'пространство правит только интерфейс владельца',
         request_failed: 'сервер не ответил',
       },

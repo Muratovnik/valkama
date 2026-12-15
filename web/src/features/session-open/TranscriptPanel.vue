@@ -53,6 +53,15 @@ const family = computed(() => {
 const panel = useTemplateRef<HTMLElement>('panel')
 type Conversation = InstanceType<typeof TranscriptConversation>
 const pages = shallowReactive<Record<number, Conversation | null>>({})
+const path = computed(() =>
+  trail.value.map((at, index) => {
+    if (!index) return t('transcript.history')
+    const name = pages[index - 1]?.labelFor(at)
+    return (
+      name || [t('transcript.subagent'), sessionStart(at.agent_id ?? at.session_id)].join(' · ')
+    )
+  }),
+)
 const jumps = computed(() => (props.active ? (pages[trail.value.length - 1]?.jumps ?? []) : []))
 const triggers: (HTMLElement | null)[] = []
 function same(a: TranscriptTarget, b: TranscriptTarget) {
@@ -151,11 +160,47 @@ async function back(index: number) {
       class="transcript-pages"
       :class="{ 'dialog-pages': !inline }"
     >
+      <nav
+        v-if="path.length > 1"
+        class="transcript-path"
+        :aria-label="t('transcript.branchPath')"
+      >
+        <template
+          v-for="(label, index) in path"
+          :key="index"
+        >
+          <VIcon
+            v-if="index"
+            name="chevron-right"
+            :size="16"
+          />
+          <span
+            v-if="activePage(index)"
+            v-tooltip.clipped="label"
+            class="current-branch one-line"
+            aria-current="page"
+            >{{ label }}</span
+          >
+          <VButton
+            v-else
+            size="compact"
+            variant="text"
+            class="parent-branch"
+            @click="back(index)"
+            ><span
+              v-tooltip.clipped="label"
+              class="one-line"
+              >{{ label }}</span
+            ></VButton
+          >
+        </template>
+      </nav>
       <TranscriptConversation
         v-for="(at, index) in trail"
         v-show="activePage(index)"
         :ref="(page) => (pages[index] = page as Conversation | null)"
         :key="index"
+        class="transcript-page"
         :data-transcript-active="activePage(index)"
         :target="at"
         :active="active && activePage(index)"
@@ -182,10 +227,37 @@ async function back(index: number) {
 
 .transcript-pages {
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+}
+
+.transcript-page {
+  grid-row: 2;
+}
+
+.transcript-path {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  padding-inline: var(--space-dialog-inset);
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+  overflow: auto;
+}
+
+.parent-branch {
+  flex: 0 0 auto;
+  max-width: 30ch;
+}
+
+.current-branch {
+  flex: 0 0 auto;
+  max-width: 36ch;
+  color: var(--color-text);
+  font: var(--font-field-label);
 }
 
 .dialog-pages {

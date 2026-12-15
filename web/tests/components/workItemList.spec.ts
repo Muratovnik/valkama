@@ -57,6 +57,22 @@ const press = (key: string, extra: KeyboardEventInit = {}) =>
   )
 
 describe('the list rows', () => {
+  it('keeps the open card distinct from the row reached by the keyboard', async () => {
+    const wrapper = await list()
+    const opened = items[0]
+    await wrapper.setProps({ selectedId: opened.work_item_id })
+    buttons(wrapper)[0].element.focus()
+    await flushPromises()
+    const current = wrapper.get('tr[aria-current="true"]')
+    expect(current.text()).toContain(opened.reference)
+    expect(current.text()).toContain('Open in next pane')
+    expect(document.activeElement).toBe(buttons(wrapper)[0].element)
+    await wrapper.setProps({ selectedId: null })
+    expect(wrapper.find('tr[aria-current="true"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Open in next pane')
+    wrapper.unmount()
+  })
+
   it('are one Tab stop, the first row until another is focused', async () => {
     const wrapper = await list()
     const stops = buttons(wrapper).filter((button) => button.attributes('tabindex') === '0')

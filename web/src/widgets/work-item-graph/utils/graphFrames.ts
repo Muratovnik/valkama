@@ -88,6 +88,8 @@ interface ProjectedFrame {
   progress: FrameProgress
   /** The other space whose work it holds; null for a frame of this space. */
   space: FrameSpace | null
+  visible: Pick<FrameProgress, 'total' | 'done'>
+  matches?: number
 }
 
 /** A line before it is routed. */
@@ -217,6 +219,26 @@ function matchedFramePaths(
   return { kept, ancestors }
 }
 
+/** A matching goal or stage contributes once to each frame on its path. */
+function matchingContainerCounts(shown: FrameProjectionInput['shown'], tree: FrameTree) {
+  const counts = new Map<string, number>()
+  if (!shown) return counts
+  for (const id of tree.frames.keys()) {
+    if (!shown.has(id)) continue
+    for (const parent of tree.lineage(id)) counts.set(parent, (counts.get(parent) ?? 0) + 1)
+  }
+  return counts
+}
+
+/** A frame can unfold only when it has its own cards or child frames. */
+function applyFoldability(candidates: Map<string, ProjectedFrame>) {
+  const holders = new Set([...candidates.values()].map((frame) => frame.parentId))
+  for (const frame of candidates.values()) {
+    frame.foldable = frame.cards.length > 0 || holders.has(frame.id)
+    if (!frame.foldable) frame.folded = true
+  }
+}
+
 /**
  * Every frame the field could draw, folded or open, with the cards each draws.
  * A filter draws a matching goal or stage, or a frame round a match. Without
@@ -234,6 +256,7 @@ function frameCandidates(
     ...tree.spaces.keys(),
   ]
   const { kept, ancestors } = matchedFramePaths(Boolean(input.shown), tree, drawable)
+  const matchingContainers = matchingContainerCounts(input.shown, tree)
   const candidates = new Map<string, ProjectedFrame>()
   for (const id of ids) {
     const goal = tree.frames.get(id) ?? null
@@ -270,15 +293,19 @@ function frameCandidates(
       foldable: true,
       open: openWork,
       progress: progressOf(members),
+      visible: { total: visible.length, done: visible.length - openWork },
+      ...(input.shown
+        ? {
+            matches:
+              members.filter((item) => input.shown?.has(item.work_item_id)).length +
+              (matchingContainers.get(id) ?? 0),
+          }
+        : {}),
       members: members.map((item) => item.work_item_id),
       cards: visible.filter((item) => tree.home(item) === id).sort(byNumber),
     })
   }
-  const holders = new Set([...candidates.values()].map((frame) => frame.parentId))
-  for (const frame of candidates.values()) {
-    frame.foldable = frame.cards.length > 0 || holders.has(frame.id)
-    if (!frame.foldable) frame.folded = true
-  }
+  applyFoldability(candidates)
   return candidates
 }
 

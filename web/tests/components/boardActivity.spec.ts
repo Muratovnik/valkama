@@ -43,12 +43,12 @@ it('counts active cards across lanes even when another session holds just one st
     },
   })
   expect(wrapper.findAll('.column-working')).toHaveLength(1)
-  expect(wrapper.get('.column-working').text()).toBe('Active now 4')
+  expect(wrapper.get('.column-working').text()).toBe('Agents working on: 4')
   await wrapper.setProps({
     live: { [boardId(12)]: { state: 'quiet', quiet_since: '2026-10-10T12:00:00Z' } },
   })
-  expect(wrapper.get('.column-working').text()).toBe('No signal')
+  expect(wrapper.get('.column-working').text()).toBe('No work detected')
   await wrapper.setProps({ live: {} })
-  expect(wrapper.get('.column-working').text()).toBe('No signal')
+  expect(wrapper.get('.column-working').text()).toBe('No work detected')
   wrapper.unmount()
 })

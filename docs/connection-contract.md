@@ -904,6 +904,8 @@ only `registry_owner` writes, here as for `valkama projects`:
 ```json
 {"space": {"data_scope_id": "6f1c2a8e-0000-4000-8000-000000000001", "space_key": "MAIN"},
  "name": "Main work", "key": "MAIN",
+ "expected_space": {"planning_space_id": "01bb49c8-0000-4000-8000-000000000001", "name": "Main"},
+ "expected_registry": {"app": {"space": {"data_scope_id": "6f1c2a8e-0000-4000-8000-000000000001", "space_key": "MAIN"}, "default": true}},
  "projects": [{"project_id": "app", "default": true}, {"project_id": "docs", "default": false}],
  "new_projects": [{"project_id": "docs", "display_name": "Docs", "canonical_root": "D:/code/docs"}]}
 ```
@@ -915,6 +917,32 @@ to hold, exactly one of them its default when there is any; a project in
 edit changes the key only while the space has issued no number. `{"space": …,
 "remove": true}` removes a space that holds no work item; its projects stay
 registered, with no space.
+
+For edits and removals the window sends `expected_space`, the original
+`planning_space_id` and `name` read with `GET /api/planning/space/form?space=KEY&identity=1`.
+The form without `identity=1` keeps its original shape. Under the store's write
+lock a reused key or a different name returns `space_changed` (409), before
+either write. Reopen the space to check its name and projects. When the store
+accepted a creation or rename but the registry refused, the next edit uses
+the identity and name returned in `space`. Older callers that omit
+`expected_space` address the current holder of the key without this check.
+
+A rename omits the project list. Omitting `projects` on an edit keeps the
+bindings. Sending `"projects": []` removes them all, including the last one.
+For a change that can affect bindings, including removal, the window sends
+`expected_registry`. It maps each original member and each registered project
+being added to the `space` and `default` it had when the window opened.
+An unbound project has `"space": null` and `"default": false`.
+A project being registered for the first time has no entry.
+In the example, `app` was the only member and `docs` is new.
+
+The server checks this map under the binding reservation before saving.
+An unseen addition, removal, move or change of default refuses the save with
+`registry_changed` (409). A project elsewhere does not affect the check.
+Omitting the map skips this comparison. If the inventory and the published
+list disagree, the read reports `unavailable`. A save involving bindings is
+refused with `registry` and reason `registry_incomplete`. A rename can still
+go through. Reopen the space and check its projects before trying again.
 
 The window and `valkama projects bind`, `unbind` and `remove` reserve the bindings
 before looking up the space or its projects. They keep that reservation until
@@ -934,14 +962,16 @@ the answer's `code` is then `store_refused`. A project another command changed b
 or after that write keeps its change. When that write changed the same project, the
 registry is left as it stands rather than overwritten: the store keeps its former
 state, and the answer's `code` is `registry_diverged`, its message naming the project
-and `valkama projects check`. Before either commits, the registry's changes are
+and `valkama projects check`. Run that check and review the bindings before saving
+again. If the response itself was lost, refresh the list of spaces and check the
+key, name and projects before retrying. Before either commits, the registry's changes are
 tried, so a missing folder refuses the whole save. The answer is `operation`
 (`created`, `edited` or `removed`), the space's record as `GET /api/planning/spaces`
 lists it with its `space_ref` (both `null` once removed), and `registry`, whose `status` is `written`, `unchanged` or `refused`.
 
 A refusal changes nothing and carries a `code`: `name_taken`, `key_taken`,
 `key_invalid`, `key_underivable` (a name with no Latin letter), `key_issued`,
-`space_not_empty`, `space_missing`, `not_main_store` (an attached store is
+`space_not_empty`, `space_missing`, `space_changed`, `not_main_store` (an attached store is
 read-only), `invalid_request`, and `registry` with the registry's own `reason`:
 `busy` while another command writes it, `root_missing`, `root_taken`,
 `project_taken`, `project_id_invalid`, `default_leaving` (the default project of a
@@ -1877,17 +1907,20 @@ stack, and the line links to the space's board, not to one project of it.
 
 ### The card's waiting question
 
-`/open/<reference>?reveal=question` leads to the card as the plain address does, under the
-same conditions, and asks it to go on to the question still waiting there. The route gets
-`&reveal=question`, written by the server and never copied from the request. Any other value
-or a repeated key is dropped and the card opens as usual; the rest of the query never reaches
-the route, and `/open/questions` ignores the parameter.
+`/open/<reference>?reveal=question&request_id=<uuid>` opens the card under the same
+conditions as its plain address and asks for that exact pending question on this card.
+The listener writes both parameters to the route after checking them. The ID is a
+lowercase UUID. An invalid or repeated ID, a repeated order or another value of
+`reveal` leaves the card opening as usual. Other query parameters stay off the route.
+`/open/questions` ignores the order. The older `?reveal=question` address, with no
+ID, still asks for the newest pending question.
 
 This is an order to the page too. The page takes it out of the address before it obeys, so a
 reload or Back opens the card without moving. It obeys once the card, its chain and a fresh
 read of its questions have answered: the question comes into view under the tabs with the
 keyboard on its first field, whichever section the card showed. A question answered or closed
-by then leaves the card simply opened. A window already on this card obeys though its address
+by then leaves the card simply opened, even if a different question still waits.
+A window already on this card obeys though its address
 does not change, and a window on another card asks about a draft first and drops the order if
 the draft is kept.
 
@@ -1902,12 +1935,13 @@ after the process that showed the notification has exited and with nothing liste
 the port: the app starts the server itself. Without the app there are no notifications,
 so there is no fallback through a browser.
 
-The app takes three addresses and treats a page calling the scheme like any other caller:
+The app accepts these addresses from a page or any other caller.
 
 | Address | What the window does |
 | --- | --- |
 | `valkama://open/<REFERENCE>` | opens the card; the reference is in upper case, as Valkama writes it |
-| `valkama://open/<REFERENCE>?reveal=question` | opens the card at its waiting question; a notification about a question opens this |
+| `valkama://open/<REFERENCE>?reveal=question&request_id=<uuid>` | a notification opens the card at the question it names |
+| `valkama://open/<REFERENCE>?reveal=question` | an older link opens the card at the newest pending question |
 | `valkama://open/questions` | opens the panel of open questions |
 
 Anything else is refused: another host, an extra path, any other query, a fragment, a percent
@@ -1915,9 +1949,8 @@ escape, a lower-case reference, or a command line holding a second address. The 
 exits without a window and does not raise a running one. Windows starts the app before
 anything can read the address, so a refused launch still starts a process briefly.
 
-The app knows only the number, so it reads the card's route from
-`/open/<REFERENCE>?in=browser`, with `&reveal=question` when the address asked for it, which
-starts nothing. At first start the window loads
+The app reads the card's route from `/open/<REFERENCE>?in=browser`, preserving a valid
+question order and its ID when supplied. This starts nothing. At first start the window loads
 that address. A page already up asks for it and moves with its own router, as it does
 for a route the listener hands over; a number that leads nowhere is shown by the app page
 at that address.
@@ -1933,6 +1966,7 @@ a bare `fetch` sends, gets `415`: send `{}` where there is nothing to say.
 | Route | What it does |
 | --- | --- |
 | `GET /api/alerts/settings` | the owner's settings: `enabled`, `events`, `content`, `locale` |
+| `POST /api/alerts/settings` | changes exactly one setting or one event, preserves the others and returns all settings. For example, `{"events":{"review":false}}` turns off review notifications only. |
 | `PUT /api/alerts/settings` | replaces them; an unknown key is refused and a missing one takes its default |
 | `GET /api/alerts/status` | `shortcut`, `helper`, `autostart` and `windows`, which is what Windows says. Its first use may compile the helper, and it waits up to five seconds for Windows |
 | `POST /api/alerts/test` with `{}` | shows a trial notification, and answers what Windows said with `shown` |
@@ -2614,6 +2648,7 @@ of another space that the space's items name keeps only the space's own.
                    "reference": "MAIN-12", "since": "2030-01-03T10:00:00Z"}},
        {"category": "completed", "tasks": 31, "goals": 1, "stages": 0, "oldest": null},
        {"…": "the other six categories"}],
+     "task_labels": ["docs", "ui"],
      "waiting_owner": {"count": 12,
                        "oldest": {"request_id": "6f1c2a8e-0000-4000-8000-000000000090",
                                   "reference": "MAIN-90", "since": "2030-02-28T09:00:00.000Z"}},
@@ -2658,6 +2693,7 @@ of another space that the space's items name keeps only the space's own.
 | `coverage` | each source the read covers, as the mapped search and request reads name theirs ([Reading a question](#reading-a-question)): `space_ref`, `status` `searched` or `unavailable`, and `reason`, the stable code of why, or `null`. A `space` read names the space alone; a `global` read names every source the read of every source's questions names, from the same list and with the same codes, so a store the questions window says it skipped is skipped here too and counted in no number |
 | `attached_work` | `true` when a `global` read counts a store attached beside the one this service writes that holds at least one work item: its work is in `counts.categories` and `counts.waiting_owner`, and not in the sections below them. `false` otherwise, and always for a `space` read |
 | `counts.categories` | the eight categories, every one, in the order of [The work model](#the-work-model): `category`, `tasks`, `goals`, `stages` and `oldest`; under a filter `goals` and `stages` are `null` |
+| `counts.task_labels` | sorted, distinct labels of the tasks counted in `categories`, including tasks under goals and stages. The same scope, period and filters apply. A goal or stage contributes no labels of its own. |
 | `counts.waiting_owner` | the questions to the owner still open on the scope's items: `count`, and `oldest`, the one asked first, with `request_id`, the `reference` of its item and its `created_at` as `since`, or `null` when none waits |
 | `counts.unattached_commits` | how many commits stand on no card: the `total` of [Commits on no card](#commits-on-no-card) read by the project, by the space, or, for `global`, of the whole store; `null` when that list refuses the scope, a project only items name or a space or project read while the projects registry cannot be read, and the rest of the answer stands |
 | `goals` | the scope's open goals and the goals that came to be completed or cancelled inside the period, by space key and number, each a [goal's row](#a-goals-row) |
@@ -3923,6 +3959,53 @@ item that the session or its subagents hold, by reference; `follows` says whethe
 it follows the item or an item over it. They stand in the order of `label`, at
 most 50.
 
+### Checking a browser submission
+
+Two HTTP writes from the authorized browser take an optional `intent_id`, a
+fresh lowercase UUIDv4 for each deliberate submission. Keep the same ID and
+the same request fields if a response is lost.
+
+- `POST /api/planning/work-items` takes it for a task created with `space` and
+  `title`. Linking the new task is a separate write.
+- `POST /api/planning/work-item/comment` takes it with `id` and `body`. Keep
+  the original `checklist_item_id`, `reply_to` or `reply_to_request` and
+  `mentions` when present. Both writes also accept `author`.
+
+To check without writing, POST to the same path with the entire original
+request under `check_intent`, including its `intent_id` and any `author`.
+Only `author` may accompany `check_intent` at the top level. An older server
+cannot create a task or comment from this request because it has no top-level
+`title` or `body`.
+
+A saved submission returns the current task or the original comment ID and
+its thread parent, with the current comment count. A retry of the same write
+returns that result too, without adding another item, comment or notification.
+The order of object fields does not matter. Reusing a saved ID for a different
+path or different fields gives `400 invalid_request`.
+
+A reply restored after a tab reload keeps its text and ID, without the earlier
+notification choices or a request to resolve the thread. Its read-only check
+can omit `mentions` when every other field matches. A write still needs the
+full original request to match a saved reply. If the earlier reply arrived
+after a check found nothing, a retry without those mentions gives
+`409 intent_changed` and leaves that reply in place.
+
+| Check result | Next action |
+| --- | --- |
+| `409 intent_missing` | No receipt was found. Retry with the original ID in case the first request is still arriving. |
+| `409 intent_changed` | The write succeeded, but the task is now closed, renamed or missing, or the comment is no longer on its original task. Inspect the card before making another submission. |
+| No usable answer | Keep the draft and its ID. Check again. |
+
+### Confirming a refused move in the browser
+
+When `POST /api/planning/work-item/transition` returns `409 workflow_guard`,
+the browser can send the exact `error.message` as `expected_refusal` with
+`force: true` and the `expected_revision` the reader saw. The server compares
+the refusal under the write lock. If the reasons changed or disappeared,
+the move returns `409 workflow_guard` and leaves the item in place. Check the
+current card before moving it again. The field is optional and does not
+override a guard that disallows force.
+
 ### Several changes in one call
 
 `apply_work_item_changes` applies several writes to one item in one call, all or
@@ -4166,6 +4249,21 @@ guard (`409 workflow_guard`), which `force` does not carry, before anything is
 written. Entering one asks for what a creation does not carry — what the owner
 is to check, the reason, the summary — so the item is created, then moved there
 with a transition.
+
+With `split_from`, the call splits a new task from an existing open task instead.
+`steps` names the checklist entries to move with their IDs and recorded completion;
+an empty list leaves all entries on the source. The new task stands beside the source
+under the same parent and inherits its acceptance, so `parent`, `state` and
+`acceptance` cannot be supplied for the part. A closed task, a goal or stage, a task
+in review, or a step absent from the source is refused before a new item is created.
+A task another session holds requires `force`.
+
+The optional `expected_revision` belongs to the source named by `split_from`. It is
+checked under the write lock before creating the new item or moving any steps. A stale
+revision returns `revision_conflict` without changing either task. The browser sends
+the source revision it displayed and asks for a new selection if a chosen unfinished
+step has since been completed or removed. Other callers may still explicitly move
+completed steps. The response adds `split_from` and `moved_steps` to the new item.
 
 ### Merging items that are one change
 

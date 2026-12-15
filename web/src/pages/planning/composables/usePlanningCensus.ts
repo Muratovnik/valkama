@@ -1,5 +1,6 @@
 import { computed } from 'vue'
 
+import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardGrouping } from '@/widgets/work-item-views/utils/boardLanes.ts'
 
@@ -28,7 +29,7 @@ const isOpen = (item: WorkItemBrief) => item.open
 const isElsewhere = (item: WorkItemBrief) => Boolean(item.other_space)
 
 /** Items the view on the stage leaves out of its own counts, and why. */
-export type CensusExclusion = { count: number; kind: 'lane-heads' }
+export type CensusExclusion = { count: number; kind: 'containers'; open: number }
 
 /**
  * The one population every number above the stage counts, and what each view
@@ -91,25 +92,37 @@ export function usePlanningCensus(input: CensusInput) {
   })
 
   /**
-   * The board grouped by goal or by stage heads each lane with its goal or stage, so
-   * its columns count every item but those; under a filter it describes what the
-   * filter let through, as the board does. By project no card heads a lane. The graph
-   * leaves nothing out: the whole space
-   * draws each goal and stage as the frame round its work, and a chain draws its parents.
+   * Columns omit accepted goals and stages in every grouping. Grouped lanes can
+   * also use an unaccepted container as their heading. Name the difference between
+   * the population and the actual tiles; under a filter count only its matches.
+   * The list and graph draw containers themselves, as rows, nodes or frames.
    */
   const exclusion = computed<CensusExclusion | null>(() => {
     const { grouping, space, view } = input()
-    const items = filtered.value ? matched.value : counted.value
-    if (view === 'kanban' && (grouping === 'goal' || grouping === 'stage')) {
-      const tiles = boardLanes({
-        filtered: filtered.value,
-        grouping,
-        scope: counted.value,
-        space,
-        visible: items,
-      }).reduce((sum, lane) => sum + lane.items.length, 0)
-      const heads = items.length - tiles
-      return heads ? { kind: 'lane-heads', count: heads } : null
+    const items = (filtered.value ? matched.value : counted.value).filter(
+      (item) => !isElsewhere(item),
+    )
+    if (view === 'kanban') {
+      const candidates = items.filter(standsAsTile)
+      const tiles =
+        grouping === 'none'
+          ? candidates
+          : boardLanes({
+              filtered: filtered.value,
+              grouping,
+              scope: counted.value,
+              space,
+              visible: candidates,
+            }).flatMap((lane) => lane.items)
+      const shown = new Set(tiles.map((item) => item.work_item_id))
+      const heads = items.filter((item) => !shown.has(item.work_item_id))
+      return heads.length
+        ? {
+            kind: 'containers',
+            count: heads.length,
+            open: heads.filter((item) => isOpen(item)).length,
+          }
+        : null
     }
     return null
   })

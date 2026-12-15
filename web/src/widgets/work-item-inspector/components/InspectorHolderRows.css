@@ -6,6 +6,10 @@
   gap: var(--space-2);
 }
 
+.card-owner-tools {
+  display: contents;
+}
+
 /* The words start where a plain holder's do: the margin takes back the inset its fill keeps
    under the pointer. The name takes the ink a value has, against the label's quiet one. */
 .card-holder-link {
@@ -65,10 +69,33 @@
      Keep the gaps between targets and the full height of each button. */
   .card-holder-link {
     --space-fill-inset: var(--space-half);
+
+    /* The button starts one inset before the text edge. Count that room
+       when deciding whether to keep the session beside the copy button. */
+    max-width: calc(100% + var(--space-fill-inset));
   }
 
   .card-action {
     grid-column: 1 / -1;
     order: 1;
+  }
+}
+
+@container paired (width >= 360px) {
+  .card-owner-tools {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 2 / -1;
+    gap: var(--space-2);
+    align-items: center;
+    min-width: 0;
+  }
+
+  .card-holder-value {
+    max-width: 100%;
+  }
+
+  .card-action {
+    order: initial;
   }
 }

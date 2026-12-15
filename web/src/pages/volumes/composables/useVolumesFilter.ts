@@ -44,7 +44,10 @@ export function useVolumesFilter(options: {
       const found = new Set<string>(
         tasks.value.kinds.length || tasks.value.labels.length ? labels.value : [],
       )
-      for (const item of [...data.outside.by_label, ...data.estimates.rows]) {
+      // Category counts include tasks whose goal and stage rows have no individual
+      // labels. Estimates can also name completed tasks from earlier periods.
+      for (const label of data.counts.task_labels) found.add(label)
+      for (const item of data.estimates.rows) {
         if (item.label) found.add(item.label)
       }
       labels.value = [...found]

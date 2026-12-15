@@ -1,6 +1,8 @@
 import type { EntityKind } from '@/shared/api/platformEntityRef.ts'
 
 export const MODULES_INTERFACE = 'valkama-modules' as const
+/** The built-in modules' state budget when no server manifest is available. */
+export const DEFAULT_MODULE_STATE_BYTES = 2048
 
 export const PLATFORM_MODULE_IDS = [
   'planning',

@@ -7,6 +7,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
 
+import TranscriptChildren from '@/features/session-open/TranscriptChildren.vue'
+
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
@@ -15,6 +17,48 @@ import { deferred } from '../fixtures/workItem.ts'
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages, pluralRules })
 const visible = ref(true)
+
+it('reads recent tools only on the visible direct branch and never polls an ended one', async () => {
+  vi.useFakeTimers()
+  const direct = { client: 'claude', session_id: 'parent', agent_id: 'one' }
+  const indirect = { ...direct, agent_id: 'two', via: 'root' }
+  const row = { label: 'Review', last_activity_at: null, ended_at: '2026-03-08T11:10:00Z' }
+  const children = [
+    { ...row, target: direct },
+    { ...row, target: indirect },
+  ]
+  const fetcher = vi.fn(async (_url: string) =>
+    Response.json({
+      state: 'ready',
+      tools: [{ name: 'Search', description: 'Scan labels' }],
+    }),
+  )
+  vi.stubGlobal('fetch', fetcher)
+  const wrapper = mount(TranscriptChildren, {
+    props: { active: true, entries: [], children },
+    global: { plugins: [createPinia(), i18n] },
+  })
+  try {
+    await flushPromises()
+    expect(fetcher).not.toHaveBeenCalled()
+    const toggle = wrapper.get('button[aria-expanded]')
+    await toggle.trigger('click')
+    await flushPromises()
+    const rows = wrapper.get('nav').findAll('button')
+    expect(rows[0]?.text()).toContain('Scan labels')
+    expect(rows[1]?.text()).not.toContain('Scan labels')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    const request = new URL(fetcher.mock.calls[0][0], 'https://example.test')
+    expect(Object.fromEntries(request.searchParams)).toEqual({ ...direct, progress: 'tools' })
+    await wrapper.setProps({ children: structuredClone(children) })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    await toggle.trigger('click')
+    expect(wrapper.find('nav').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 vi.mock('@vueuse/core', async (original) => {
   const { ref } = await import('vue')

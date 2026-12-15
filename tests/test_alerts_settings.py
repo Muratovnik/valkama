@@ -91,6 +91,30 @@ class AlertSettingsStoreTests(unittest.TestCase):
             settings.read(self.conn, language=russian),
         )
 
+    def test_a_change_guards_the_read_even_before_the_first_row_exists(self) -> None:
+        other = store.connect()
+        self.addCleanup(other.close)
+        other.execute("PRAGMA busy_timeout=0")
+
+        def while_resolving_defaults() -> str:
+            # A second window cannot commit between finding no row and saving the change.
+            with self.assertRaises(sqlite3.OperationalError) as raised:
+                settings.write(other, {"content": "generic"}, language=english)
+            self.assertEqual(sqlite3.SQLITE_BUSY, raised.exception.sqlite_errorcode)
+            other.rollback()
+            return "ru"
+
+        actual = settings.change(self.conn, {"enabled": False}, language=while_resolving_defaults)
+        self.assertEqual({**DEFAULTS_RU, "enabled": False}, actual)
+        self.assertEqual(actual, settings.read(other))
+
+    def test_a_refused_change_releases_the_writer(self) -> None:
+        settings.write(self.conn, {"content": "generic"}, language=russian)
+        with self.assertRaises(settings.SettingsError):
+            settings.change(self.conn, {"events": {"quota": 1}})
+        self.assertFalse(self.conn.in_transaction)
+        self.assertEqual({**DEFAULTS_RU, "content": "generic"}, settings.read(self.conn))
+
     def test_a_refused_write_leaves_the_stored_row(self) -> None:
         settings.write(self.conn, {"content": "generic"}, language=russian)
         with self.assertRaises(settings.SettingsError):

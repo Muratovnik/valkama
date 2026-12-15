@@ -10,7 +10,7 @@
  * one level deep, so whichever entry was pressed, the field is the one under the last reply
  * and the parent is the thread's root.
  */
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorEntrySteps from '@/widgets/work-item-inspector/components/InspectorEntrySteps.vue'
@@ -57,27 +57,28 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
+const forms = injectThreadForms()
 const {
   cancel,
   chose,
+  editReply,
   errorAt,
   isOpen,
   markAgain,
   marks,
   pending,
-  reachedAgain,
   replies: drafts,
+  replyIntent,
   sendReply,
   setReply,
   show,
   unmarked,
-} = injectThreadForms()
+} = forms
 
 const SHOWN_WHEN_HELD = 2
 const HELD_FROM = 4
 const listId = useId()
 const list = ref<HTMLElement | null>(null)
-const composer = ref<InstanceType<typeof ReplyComposer> | null>(null)
 const showingAll = ref(false)
 const held = computed(() => props.replies.length >= HELD_FROM)
 const shown = computed(() =>
@@ -88,12 +89,25 @@ const toggleLabel = computed(() =>
     ? t('threads.hideEarlier')
     : t('threads.showMore', props.replies.length - SHOWN_WHEN_HELD),
 )
-const failedMark = computed(() => props.root !== null && unmarked.value.has(props.root))
+const markStatus = computed(() =>
+  props.root === null || props.resolved ? undefined : unmarked.value.get(props.root),
+)
+const markOffered = computed(() => markStatus.value === 'offered')
+const markMessage = computed(() => {
+  if (markOffered.value) return t('threads.markOffered')
+  return markStatus.value === 'unconfirmed' ? t('threads.markUnconfirmed') : t('threads.markFailed')
+})
+const markAction = computed(() =>
+  markOffered.value ? t('threads.markResolved') : t('threads.markAgain'),
+)
 const writing = computed(() => isOpen(props.threadKey, 'reply'))
 const canReply = computed(() => props.writable && props.parent !== null)
 const inComment = computed(() => props.root !== null)
-watch(reachedAgain, () => composer.value?.takeFocus())
-const replyError = computed(() => errorAt(props.threadKey, 'reply'))
+const replyError = computed(
+  () => replyIntent.message(props.threadKey) || errorAt(props.threadKey, 'reply'),
+)
+const recovery = computed(() => replyIntent.label(props.threadKey))
+const changed = computed(() => replyIntent.status(props.threadKey) === 'changed')
 const text = computed({
   get: () => drafts.value[props.threadKey] ?? '',
   set: (value) => setReply(props.threadKey, value),
@@ -131,7 +145,7 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
 
 <template>
   <div
-    v-if="replies.length || writing || failedMark"
+    v-if="replies.length || writing || markStatus"
     class="thread-replies"
   >
     <VButton
@@ -203,28 +217,32 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
       </li>
     </ol>
     <p
-      v-if="failedMark"
+      v-if="markStatus"
       class="reply-mark-failed"
       role="alert"
     >
-      {{ t('threads.markFailed') }}
+      {{ markMessage }}
       <VButton
         variant="ghost"
         size="inline"
+        :disabled="busy || pending"
         @click="retryMark"
-        >{{ t('threads.markAgain') }}</VButton
+        >{{ markAction }}</VButton
       >
     </p>
     <ReplyComposer
       v-if="writing"
-      ref="composer"
+      :ref="forms.composer"
       v-model:text="text"
       v-model:mark="mark"
       :can-mark="canMark"
+      :changed="changed"
+      :recovery="recovery"
       :error="replyError"
       :pending="pending"
       :suggest="suggest"
       @cancel="cancel"
+      @edit="editReply(threadKey)"
       @chose="chose(threadKey, $event)"
       @refresh="emit('refresh')"
       @submit="send"

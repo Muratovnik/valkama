@@ -21,6 +21,33 @@ vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
 const { finder, search, wrappers, i18n } = setupFinder()
 
 describe('task finder commands', () => {
+  it.each(['Enter', 'Actions'])(
+    'forgets a pointer target when the highlight leaves before %s',
+    async (method) => {
+      const response = finderResponse()
+      const first = present(response.items[0], 'first result')
+      response.items.push(finderMatch(8))
+      vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
+      const wrapper = finder()
+      await search(wrapper)
+      const row = present(wrapper.findAll('[role="option"]')[1], 'second result')
+      await row.trigger('pointermove', { pointerType: 'mouse' })
+      expect(row.attributes('data-highlighted')).toBeDefined()
+      await wrapper.get('.command-list').trigger('pointerleave', { pointerType: 'mouse' })
+      expect(row.attributes('data-highlighted')).toBeUndefined()
+      const field = wrapper.get('[role="combobox"]')
+      if (method === 'Enter') {
+        await field.trigger('keydown', { key: 'Enter' })
+        expect(wrapper.emitted('select')).toEqual([[first.target]])
+      } else {
+        await wrapper.get('[role="radio"]:last-child').trigger('click')
+        await field.setValue('>open')
+        expect(wrapper.get('[role="option"]').text()).not.toContain('TASK-8')
+        expect(wrapper.get('[role="option"]').attributes('aria-disabled')).toBe('true')
+      }
+    },
+  )
+
   it('keeps command filtering local and gates creation on the current writable board', async () => {
     const wrapper = finder()
     const field = wrapper.get('[role="combobox"]')
@@ -90,6 +117,37 @@ describe('task finder commands', () => {
     await field.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('select')).toBeUndefined()
   })
+
+  it.each(['keyboard', 'pointer'] as const)(
+    'does not reuse the previous %s target after the finder reopens',
+    async (method) => {
+      const response = finderResponse()
+      response.items.push(finderMatch(8))
+      vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
+      const wrapper = finder()
+      await search(wrapper)
+      if (method === 'keyboard')
+        await wrapper.get('[role="combobox"]').trigger('keydown', { key: 'End' })
+      else
+        await present(wrapper.findAll('[role="option"]')[1], 'second result').trigger(
+          'pointermove',
+          { pointerType: 'mouse' },
+        )
+      expect(wrapper.get('[role="option"][data-highlighted]').text()).toContain('TASK-8')
+      await wrapper.setProps({ open: false })
+      await wrapper.setProps({ open: true })
+      await vi.advanceTimersByTimeAsync(251)
+      await flushPromises()
+      expect(wrapper.get('[role="option"][data-highlighted]').text()).toContain('TASK-7')
+      await wrapper.get('[role="radio"]:last-child').trigger('click')
+      const field = wrapper.get('[role="combobox"]')
+      await field.setValue('>open')
+      expect(wrapper.get('[role="option"]').attributes('aria-disabled')).toBe('true')
+      expect(wrapper.get('[role="option"]').text()).not.toContain('TASK-8')
+      await field.trigger('keydown', { key: 'Enter' })
+      expect(wrapper.emitted('select')).toBeUndefined()
+    },
+  )
 
   it('uses the explicitly aimed key after more results arrive', async () => {
     const response = finderResponse()

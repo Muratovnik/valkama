@@ -17,6 +17,7 @@ import type { OperatingScope } from '@/shared/api/operatingScope.ts'
 import { validateEntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
+import { UUID_LOWERCASE } from '@/shared/api/platformRefGuards.ts'
 
 export { sameScope, validateOperatingScope } from '@/shared/api/operatingScope.ts'
 export type { OperatingScope } from '@/shared/api/operatingScope.ts'
@@ -198,7 +199,7 @@ export function validateManifestRouteState(
   for (const key of Object.keys(object)) {
     if (!allowed.has(key)) invalid(`${path}.${key}`, 'unknown module-local state key')
   }
-  validateUnknownModuleState(object, path)
+  validateUnknownModuleState(manifest.module_id, object, path)
   if (new TextEncoder().encode(JSON.stringify(object)).byteLength > manifest.state_schema.max_bytes)
     invalid(path, 'state exceeds module schema bound')
   return { ...object } as ModuleRouteState
@@ -225,12 +226,19 @@ export function resolveManifestRouteAuthority(
     : { status: 'unavailable', reason: 'incompatible-entity' }
 }
 
-function validateUnknownModuleState(value: unknown, path = 'state'): ModuleRouteState {
+function validateUnknownModuleState(
+  moduleId: ModuleId,
+  value: unknown,
+  path: string,
+): ModuleRouteState {
   const object = plainObject(value, path)
   for (const [key, entry] of Object.entries(object)) {
     if (POLLUTION_KEYS.has(key)) invalid(`${path}.${key}`, 'prototype-pollution key is not allowed')
     if (typeof entry === 'string') {
-      if (entry.length > 240) invalid(`${path}.${key}`, 'string value is too long')
+      // The timeline carries an entire list of card references in one JSON string.
+      // Its bounds are the route payload and the module's byte budget for the whole view.
+      const timeline = moduleId === 'analytics' && key === 'timeline'
+      if (!timeline && entry.length > 240) invalid(`${path}.${key}`, 'string value is too long')
     } else if (typeof entry === 'number') {
       if (!Number.isSafeInteger(entry)) invalid(`${path}.${key}`, 'expected finite safe integer')
     } else if (typeof entry !== 'boolean') {
@@ -334,7 +342,9 @@ export function parsePlatformRoute(input: string | URL): PlatformRoute {
       ? undefined
       : decodeCanonicalJson<unknown>(encodedState, 'url.search.state', MAX_STATE_BYTES)
   const state =
-    decodedState === undefined ? undefined : validateUnknownModuleState(decodedState, 'state')
+    decodedState === undefined
+      ? undefined
+      : validateUnknownModuleState(resolvedModuleId, decodedState, 'state')
   return {
     module_id: resolvedModuleId,
     scope,
@@ -412,10 +422,15 @@ export function withoutQuestionsAsk(url: URL): string | null {
 /**
  * What is left of an address that asks for its card's waiting question, or null when it
  * does not ask. `&reveal=question` is an order of the same kind, and what a click on a
- * notification about a question adds to the card's route.
+ * notification about a question adds to the card's route. A missing id is a legacy order.
+ * An invalid or repeated one must never reveal somebody else's question by default.
  */
 export function withoutQuestionReveal(url: URL): string | null {
-  return withoutOrder(url, 'reveal', 'question')
+  const ids = url.searchParams.getAll('request_id')
+  if (ids.length > 1 || (ids.length === 1 && !UUID_LOWERCASE.test(ids[0]))) return null
+  const rest = new URL(url)
+  rest.searchParams.delete('request_id')
+  return withoutOrder(rest, 'reveal', 'question')
 }
 
 /**
@@ -438,7 +453,9 @@ function validateRoute(value: unknown): PlatformRoute {
   const entity =
     object.entity === undefined ? undefined : validateEntityRef(object.entity, 'route.entity')
   const state =
-    object.state === undefined ? undefined : validateUnknownModuleState(object.state, 'route.state')
+    object.state === undefined
+      ? undefined
+      : validateUnknownModuleState(resolvedModuleId, object.state, 'route.state')
   return {
     module_id: resolvedModuleId,
     scope,

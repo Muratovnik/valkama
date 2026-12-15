@@ -108,14 +108,15 @@ const ROW_FACETS: ReadonlySet<FacetId> = new Set([
   'state',
 ])
 const ROWS = FACET_ORDER.filter((facet) => ROW_FACETS.has(facet))
+const pairState = computed(() => !isBlocked(props.item))
 const rows = computed(() =>
-  isBlocked(props.item)
-    ? ([
+  pairState.value
+    ? ROWS
+    : ([
         'state',
         'holder',
         ...ROWS.filter((facet) => facet !== 'state' && facet !== 'holder'),
-      ] as const)
-    : ROWS,
+      ] as const),
 )
 
 const { t, d } = useI18n()
@@ -196,7 +197,10 @@ defineExpose({ actionCell, requestMove })
 </script>
 
 <template>
-  <div class="card-facts-block">
+  <div
+    class="card-facts-block"
+    :class="{ 'pair-state': pairState }"
+  >
     <!-- Each row is a label and its fact, laid into the block's columns; a row draws no box. -->
     <template
       v-for="facet in rows"
@@ -208,6 +212,7 @@ defineExpose({ actionCell, requestMove })
           :asking="asking"
           :busy="busy"
           :item="item"
+          :pair-state="pairState"
           :space-reading="spaceReading"
           :workflow="workflow"
           :writable="writable"
@@ -218,7 +223,7 @@ defineExpose({ actionCell, requestMove })
       </template>
       <div
         v-else-if="facet === 'priority'"
-        class="card-row"
+        class="card-row card-priority-row"
         data-fact="priority"
       >
         <span class="card-row-label beside-chip trimmed-word">{{ t('workItem.priority') }}</span>

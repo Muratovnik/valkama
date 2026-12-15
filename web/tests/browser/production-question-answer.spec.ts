@@ -396,6 +396,7 @@ test('a conflict keeps the draft, and Check status lets it go on from the new an
   await expect(card.getByRole('radio', { name: 'Drop them', exact: true })).toBeChecked()
   await card.getByRole('button', { name: 'Check status', exact: true }).click()
   await expect(reason).toHaveCount(0)
+  await expect(card.locator('[data-current-answer]')).toContainText('Elsewhere')
   await expect(card.getByRole('radio', { name: 'Drop them', exact: true })).toBeChecked()
   await expect(save).toBeEnabled()
   await save.click()

@@ -14,7 +14,6 @@ import { useI18n } from 'vue-i18n'
 
 import { cancelSummary } from '@/features/work-item-closing/cancelSummary.ts'
 
-import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { CancelListError, planningRefusal } from '@/shared/api/planningApi.ts'
@@ -59,7 +58,7 @@ async function confirm(why: string) {
       state: props.state.key,
       reason: why,
       summary: cancelSummary(props.item, why),
-      ...(WORK_ITEM_TREE.isContainer(props.item) ? { expectedRevision } : {}),
+      expectedRevision,
     })
     emit('done')
   } catch (error_) {

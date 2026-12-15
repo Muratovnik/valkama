@@ -130,6 +130,9 @@ const panelIcon = computed(() =>
 const failed = computed(
   () => shownState.value.status === 'error' || shownState.value.status === 'unavailable',
 )
+
+/** A retained sibling must wait for the same presentation as this panel's own slot. */
+defineExpose({ waitHeld: presence.held })
 </script>
 
 <template>

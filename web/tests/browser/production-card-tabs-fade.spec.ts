@@ -93,8 +93,11 @@ test('at 390px a card with a chain scrolls its row of six sections to the last, 
   await expectFadeOnCut(strip, 'at the end of six')
 })
 
-test('at 1280px the sections fit and the row draws no mask', async ({ page }) => {
+test('at 1280px in one pane the sections fit and the row draws no mask', async ({ page }) => {
   const strip = await openCard(page, 1280)
+  await expectFadeOnCut(strip, 'beside the board')
+  await page.getByRole('button', { name: 'Показать одну панель' }).click()
+  await still(strip)
   expect(await overrun(strip), 'five sections fit a desktop card').toBeLessThanOrEqual(0)
   await expect.poll(() => fadedEnds(strip)).toMatchObject({ mask: 'none' })
 })

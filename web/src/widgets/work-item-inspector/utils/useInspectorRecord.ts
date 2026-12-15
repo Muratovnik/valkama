@@ -1,6 +1,7 @@
 import { computed, inject, provide, ref, watch } from 'vue'
 import type { ComputedRef, InjectionKey } from 'vue'
 
+import { saysAnything } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 import { useWorkItemResource } from '@/widgets/work-item-inspector/utils/useWorkItemResource.ts'
 import {
   usageTarget,
@@ -67,7 +68,8 @@ export function useInspectorRecord(
   const isContainer = computed(() =>
     WORK_ITEM_TREE.isContainer({ kind: recordKind.value ?? props.kind ?? '' }),
   )
-  const news = () => `${props.refreshToken}:${props.agentsToken}`
+  const agentsToken = () => props.agentsToken ?? 0
+  const news = () => `${props.refreshToken}:${agentsToken()}`
 
   const read = useWorkItemUsage(
     () =>
@@ -102,12 +104,23 @@ export function useInspectorRecord(
       await Promise.all([read.settled(), runs.settled()])
     },
   )
-  watch(
-    () => props.agentsToken,
-    () => void resource.load(),
+  watch(agentsToken, () => void resource.load())
+  // The totals can cover children even when this item has no agents of its
+  // own. Keep the scope of the summary and the count of direct runs distinct.
+  const hasUsage = computed(() => {
+    const data = read.usage.value
+    return Boolean(
+      data &&
+      (data.agents.length ||
+        data.elapsed_seconds > 0 ||
+        saysAnything({ ...data, seconds: data.agent_seconds })),
+    )
+  })
+  const spent = computed(() => rows.value?.agents ?? [])
+  const labelScope = computed(() =>
+    isContainer.value ? [...spent.value, ...(read.usage.value?.agents ?? [])] : spent.value,
   )
-  /** The runs the rows name, which the card's count of agents takes in with its record's. */
-  return { ...resource, spent: computed(() => rows.value?.agents ?? []) }
+  return { ...resource, spent, labelScope, hasUsage }
 }
 
 /** What the card's parts read their numbers from; a test hands them its own. */

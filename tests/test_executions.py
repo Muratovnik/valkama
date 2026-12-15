@@ -212,10 +212,15 @@ class LaunchLifecycleTests(LaunchHarness):
         self.assertEqual([], runner.RUNNER.running())
 
     def test_a_refused_packet_never_claims_the_item(self) -> None:
-        reference = self.item("bad packet")
-        with self.assertRaises(runner.LaunchError):
-            executions.launch_work_item(self.conn, self.packet(reference, client="gemini"))
-        self.assertEqual("", planning.get_work_item(self.conn, reference)["claim_ref"])
+        for invalid in ({"client": "gemini"}, {"model": "x" * 121}, {"prompt": "keep\x00out"}):
+            with self.subTest(field=next(iter(invalid))):
+                reference = self.item("bad packet")
+                with self.assertRaises(runner.LaunchError):
+                    executions.launch_work_item(self.conn, self.packet(reference, **invalid))
+                item = planning.get_work_item(self.conn, reference)
+                self.assertEqual("", item["claim_ref"])
+                self.assertEqual("ready", item["state"]["key"])
+                self.assertEqual([], self.spawned)
 
     def test_a_process_launch_failure_restores_the_prior_state_and_claim(self) -> None:
         reference = self.item("cannot spawn")
@@ -2651,8 +2656,10 @@ with open(os.path.join(os.getcwd(), "delivered.txt"), "w", encoding="utf-8") as 
         )
         self.assertEqual(0, committed.returncode, committed.stderr)
         reference = self.item("end to end")
+        prompt = "- write the file\n\tif ready:\r\n    return 'готово'\n"
+        model = "m" * 120
         started = executions.launch_work_item(
-            self.conn, self.packet(reference, prompt="write the file", model="opus", effort="high")
+            self.conn, self.packet(reference, prompt=prompt, model=model, effort="high")
         )
 
         deadline = time.monotonic() + 30
@@ -2670,7 +2677,8 @@ with open(os.path.join(os.getcwd(), "delivered.txt"), "w", encoding="utf-8") as 
         self.assertIn(f"valkama.execution.id={started['execution_id']}", answer["otel"])
         # And the driver's own command line, not one this test wrote down.
         self.assertIn("--json-schema", answer["argv"])
-        self.assertEqual("opus", answer["argv"][answer["argv"].index("--model") + 1])
+        self.assertEqual(model, answer["argv"][answer["argv"].index("--model") + 1])
+        self.assertEqual(prompt, answer["argv"][-1].partition("\n\nVALKAMA RESULT CONTRACT")[0])
         self.assertEqual("high", answer["argv"][answer["argv"].index("--effort") + 1])
 
         item = planning.get_work_item(self.conn, reference)
@@ -2680,6 +2688,7 @@ with open(os.path.join(os.getcwd(), "delivered.txt"), "w", encoding="utf-8") as 
         ]
         self.assertEqual("complete", attempt["status"])
         self.assertEqual("complete", attempt["outcome"])
+        self.assertEqual(model, attempt["model"])
         self.assertEqual(0, attempt["exit_code"])
         assert attempt["result"] is not None
         self.assertTrue(attempt["result"]["structured"])

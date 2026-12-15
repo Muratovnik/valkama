@@ -25,7 +25,7 @@ const SPACE = [
 
 const census = (
   view: 'graph' | 'kanban' | 'list',
-  grouping: 'goal' | 'none' = 'none',
+  grouping: 'goal' | 'stage' | 'project' | 'none' = 'none',
   filter: WorkFilter = EMPTY_WORK_FILTER,
   space: WorkItemBrief[] = SPACE,
 ) =>
@@ -38,13 +38,35 @@ const census = (
   }))
 
 describe('what a view leaves out of the counts', () => {
+  it.each(['none', 'goal', 'stage', 'project'] as const)(
+    'accounts for open and closed excluded containers separately in %s grouping',
+    (grouping) => {
+      const closed = boardItem(7, 'done', { kind: 'goal' })
+      const foreign = boardItem(8, 'done', {
+        kind: 'goal',
+        other_space: { key: 'SIDE', name: 'Side' },
+      })
+      const model = census('kanban', grouping, EMPTY_WORK_FILTER, [...SPACE, closed, foreign])
+      expect(model.counts.value).toMatchObject({ open: 3, total: 5, elsewhere: 1 })
+      expect(model.exclusion.value).toEqual({ kind: 'containers', count: 2, open: 1 })
+    },
+  )
+
   it('leaves nothing out of the whole-space graph, goals included', () => {
     expect(census('graph').exclusion.value).toBeNull()
   })
 
-  it('still names the goals the grouped board draws as rows', () => {
-    expect(census('kanban', 'goal').exclusion.value).toEqual({ kind: 'lane-heads', count: 1 })
-  })
+  it.each(['none', 'goal', 'stage', 'project'] as const)(
+    'names the accepted goal outside %s columns',
+    (grouping) => {
+      expect(census('kanban', grouping).exclusion.value).toEqual({
+        kind: 'containers',
+        count: 1,
+        open: 1,
+      })
+      expect(census('kanban', grouping, { text: 'Item 2' }).exclusion.value).toBeNull()
+    },
+  )
 })
 
 describe('the counts of a tree under a filter', () => {

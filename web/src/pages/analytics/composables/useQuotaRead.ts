@@ -15,10 +15,12 @@
  * says the quota could not be read. A later read always replaces an earlier one, so a slow answer
  * never draws over a newer one.
  */
-import { onScopeDispose, shallowRef, watch } from 'vue'
+import { onScopeDispose, shallowRef } from 'vue'
 
 import { useLiveRefresh } from '@/pages/analytics/composables/useLiveRefresh.ts'
+import { periodStart } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
+import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import { fetchQuota } from '@/shared/api/analyticsApi.ts'
 import type { Quota } from '@/shared/api/analyticsApi.ts'
 
@@ -38,10 +40,7 @@ export type QuotaRead =
       from?: string | null
     }
 
-export function useQuotaRead(options: {
-  /** The start of the page's period as a time with its offset, or null where it has none. */
-  from: () => string | null
-}) {
+export function useQuotaRead(options: { view: () => AnalyticsView; visible: () => boolean }) {
   const read = shallowRef<QuotaRead>({ status: 'loading' })
   let reading: AbortController | null = null
 
@@ -53,7 +52,7 @@ export function useQuotaRead(options: {
     if (held.status === 'ready') read.value = { ...held, refreshing: true }
     try {
       // `getTimezoneOffset` counts west of UTC as positive; the read counts east.
-      const from = options.from()
+      const from = periodStart(options.view(), new Date())
       const quota = await fetchQuota(-new Date().getTimezoneOffset(), controller.signal, from)
       if (controller.signal.aborted) return null
       read.value = { status: 'ready', quota, from, refreshing: false, failedAgain: false }
@@ -70,10 +69,17 @@ export function useQuotaRead(options: {
     }
   }
 
-  const live = useLiveRefresh({ live: () => true, refresh: () => void refresh() })
-  void refresh()
-  // A new period reads its windows before the current ones; the moment alone moving does not.
-  watch(options.from, () => void refresh())
+  const live = useLiveRefresh({
+    live: () => true,
+    visible: options.visible,
+    // A resumed «Now» can start a minute later without changing the selected preset.
+    // Read the moving start inside refresh, never as the trigger for a second read.
+    readOnChange: () => {
+      const { period, from, to } = options.view()
+      return JSON.stringify([period, from, to])
+    },
+    refresh: () => void refresh(),
+  })
   onScopeDispose(() => reading?.abort())
 
   return { read, refresh }

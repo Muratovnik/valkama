@@ -70,7 +70,7 @@ export function useOverlayFocus(options: {
    * there. After any input the first control takes it, and the browser decides from that
    * input whether it rings, which is what shows a keyboard reader where it is.
    */
-  async function focusSurface() {
+  async function focusSurface(resume?: HTMLElement | null) {
     await nextTick()
     const surface = options.surface()
     if (
@@ -79,6 +79,10 @@ export function useOverlayFocus(options: {
         surface?.contains(document.activeElement))
     )
       return
+    if (resume && focusable().includes(resume)) {
+      placeFocus(resume)
+      return
+    }
     if (options.isDrawer() && !pageWasTouched()) {
       waitingOn = surface?.querySelector<HTMLElement>('[data-overlay-scroller]') ?? surface ?? null
       placeFocus(waitingOn)

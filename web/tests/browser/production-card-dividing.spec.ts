@@ -15,7 +15,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
-import { spaceScope, workItemRef } from './planningFixtures.ts'
+import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import {
   CONDITIONS,
   GOAL,
@@ -150,6 +150,7 @@ for (const width of [1280, 620, 390]) {
       {
         author: 'user',
         split_from: workItemRef.reference,
+        expected_revision: workItem.revision,
         title: 'Alert settings survive a restart',
         steps: [CONDITIONS[2].id],
       },

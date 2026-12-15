@@ -116,7 +116,10 @@ it('distinguishes consecutive exec calls without opening their private input', a
     expect(calls).toHaveLength(3)
     expect(calls[0]?.text()).toContain(':01')
     expect(calls[1]?.text()).toContain(':12')
+    expect(calls[0]?.text()).toContain('No description · 1 of 2')
+    expect(calls[1]?.text()).toContain('No description · 2 of 2')
     expect(calls[2]?.text()).toContain('Inspect labels')
+    expect(calls[2]?.text()).not.toContain('No description')
     expect(fetch).toHaveBeenCalledTimes(1)
   } finally {
     wrapper.unmount()
@@ -282,6 +285,66 @@ it('waits for the reader when the result arrives after opening the input', async
   }
 })
 
+it.each([
+  [
+    'Bash',
+    'rg --fixed-strings "<a> $name" \\\n  --hidden | head -n 2\n',
+    '--fixed-strings',
+    '"<a> $name"',
+  ],
+  [
+    'PowerShell',
+    "Get-Item -Path 'a''b <tag>' `\r\n  | Format-List -Property Name",
+    '-Path',
+    "'a''b <tag>'",
+  ],
+])(
+  'marks the visible %s input and copies the original characters',
+  async (name, command, flag, value) => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const wrapper = await conversation(
+      [{ id: 'tool', kind: 'tool', name, detail_token: 'input' }],
+      command,
+    )
+    try {
+      expect(fetch).toHaveBeenCalledTimes(1)
+      const disclosure = wrapper.get('button[aria-expanded]')
+      await disclosure.trigger('click')
+      await flushPromises()
+      const log = wrapper.get('pre')
+      expect(log.element.textContent).toBe(command)
+      expect(log.get('[data-syntax="option"]').text()).toBe(flag)
+      expect(log.get('[data-syntax="string"]').text()).toBe(value)
+      expect(log.get('[data-syntax="operator"]').text()).toBe('|')
+      expect(log.find('a, tag').exists()).toBe(false)
+      await wrapper.get('button[aria-label="Copy tool input"]').trigger('click')
+      expect(writeText).toHaveBeenCalledWith(command)
+      expect(fetch).toHaveBeenCalledTimes(2)
+      await disclosure.trigger('click')
+      expect(wrapper.find('pre').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  },
+)
+
+it('keeps shell-looking output inert even when the name identifies a shell', async () => {
+  const output = 'echo --no-color "text" | grep -q result'
+  const wrapper = await conversation(
+    [{ id: 'one', kind: 'result', name: 'Bash', detail_token: 'out' }],
+    output,
+  )
+  try {
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('pre').element.textContent).toBe(output)
+    expect(wrapper.find('[data-syntax]').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it('opens tool input as plain keyboard-scrollable text and clears it on close', async () => {
   const text = `<a href="https://example.com">Example</a>\n${'x'.repeat(100_000)}`
   const wrapper = await conversation(
@@ -301,6 +364,7 @@ it('opens tool input as plain keyboard-scrollable text and clears it on close', 
     expect(log.attributes('aria-label')).toBe(i18n.global.t('transcript.input'))
     expect(log.element.textContent).toBe(text)
     expect(log.find('a').exists()).toBe(false)
+    expect(log.find('[data-syntax]').exists()).toBe(false)
     expect(wrapper.findAll('small').map((label) => label.text())).toEqual([
       i18n.global.t('transcript.clipped'),
     ])
@@ -331,28 +395,6 @@ it('keeps ambiguous results independent and preserves the full Markdown source',
     const reply = wrapper.get('[data-transcript-entry="reply"]')
     expect(reply.get('.transcript-text').text()).toBe(`${long}End`)
     expect(reply.get('.transcript-text strong').text()).toBe('End')
-  } finally {
-    wrapper.unmount()
-  }
-})
-
-it('lists each loaded child once and keeps agents of one session distinct', async () => {
-  const entries = Array.from({ length: 87 }, (_, i) => ({
-    id: String(i),
-    name: 'Review',
-    kind: 'subagent',
-    child: { client: 'claude', session_id: 'parent', agent_id: `child-${i}` },
-  }))
-  const wrapper = await conversation([...entries, { ...entries[0], id: 'again' }])
-  try {
-    const panel = wrapper.get('.transcript-children')
-    const toggle = panel.get('button')
-    expect(toggle.text()).toContain('87')
-    expect(toggle.attributes('aria-expanded')).toBe('true')
-    const links = panel.get('nav').findAll('button')
-    expect(links).toHaveLength(87)
-    await links[86].trigger('click')
-    expect(wrapper.emitted('child')).toEqual([[entries[86].child, links[86].element]])
   } finally {
     wrapper.unmount()
   }

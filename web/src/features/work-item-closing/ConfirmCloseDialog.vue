@@ -26,6 +26,7 @@ import { openedUnder } from '@/features/work-item-closing/openedUnder.ts'
 import StepChoices from '@/entities/work-item/components/StepChoices.vue'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
+import { planningRefusal } from '@/shared/api/planningApi.ts'
 import { confirmWorkItemClose } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
@@ -53,14 +54,45 @@ const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
   () => props.open && props.item.work_item_id,
 )
 const error = ref('')
+const changed = ref(false)
+let expectedRevision = props.item.revision
 /** The work that opened under it, once the server refused the close for it; null before. */
 const reopened = ref<string[] | null>(null)
 const hintId = useId()
 
+function reviewAgain() {
+  ticked.value = new Set()
+  changed.value = true
+  error.value = t('workItem.closeActions.confirm.changed')
+}
+
+// A new reading of identical conditions keeps local ticks. A step id alone does not
+// identify the words the reader ticked, and a child's state may change independently.
+const basis = computed(() =>
+  JSON.stringify([
+    props.item.revision,
+    props.state,
+    props.item.checklist.map(({ id, text, done, by_previous_holder }) => [
+      id,
+      text,
+      done,
+      by_previous_holder,
+    ]),
+    props.item.description,
+    props.item.confirmation?.cancelled,
+    props.item.confirmation?.moved_out,
+  ]),
+)
 watch(
-  [() => props.open, () => props.item.work_item_id],
-  ([open]) => {
+  [() => props.open, () => props.item.work_item_id, basis],
+  ([open, id], [wasOpen, previous]) => {
     if (!open) return
+    if (wasOpen && id === previous) {
+      reviewAgain()
+      return
+    }
+    expectedRevision = props.item.revision
+    changed.value = false
     ticked.value = new Set(props.item.checklist.filter((step) => step.done).map((step) => step.id))
     error.value = ''
     reopened.value = null
@@ -68,7 +100,10 @@ watch(
   { immediate: true },
 )
 
-const unticked = computed(() => props.item.checklist.some((step) => !ticked.value.has(step.id)))
+const mustClose = computed(() => changed.value || reopened.value !== null)
+const unticked = computed(
+  () => !changed.value && props.item.checklist.some((step) => !ticked.value.has(step.id)),
+)
 /** The press names the hint that says why it is unavailable, and nothing while it is not. */
 const describedBy = computed(() => (unticked.value ? hintId : undefined))
 
@@ -110,13 +145,13 @@ const reopenedText = computed(() => {
 
 /** The frame's close says what it does: once the goal is at work again it only closes. */
 const closeLabel = computed(() =>
-  t(`workItem.closeActions.confirm.${reopened.value ? 'reopened.close' : 'keep'}`),
+  t(`workItem.closeActions.confirm.${mustClose.value ? 'reopened.close' : 'keep'}`),
 )
 /** Any way out of the window once the goal is at work again lets the card read it again. */
-const leave = () => (reopened.value ? emit('done') : emit('close'))
+const leave = () => (mustClose.value ? emit('done') : emit('close'))
 
 async function submit() {
-  if (reopened.value) {
+  if (mustClose.value) {
     emit('done')
     return
   }
@@ -126,6 +161,7 @@ async function submit() {
     () =>
       confirmWorkItemClose({
         id: props.item.reference,
+        expectedRevision,
         state: props.state,
         ticks: props.item.checklist
           .filter((step) => !step.done || step.by_previous_holder)
@@ -134,6 +170,10 @@ async function submit() {
       }),
     () => emit('done'),
     (failure) => {
+      if (planningRefusal(failure)?.code === 'revision_conflict') {
+        reviewAgain()
+        return
+      }
       reopened.value = openedUnder(failure, props.item.reference)
       if (!reopened.value) error.value = writeFailure(failure, t)
     },
@@ -182,7 +222,7 @@ async function submit() {
       <StepChoices
         v-model="ticked"
         :steps="item.checklist"
-        :disabled="busy"
+        :disabled="busy || changed"
       />
       <p
         v-if="unticked"
@@ -226,7 +266,7 @@ async function submit() {
       </ul>
     </section>
     <template
-      v-if="reopened"
+      v-if="mustClose"
       #footer
     >
       <VButton

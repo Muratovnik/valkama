@@ -181,7 +181,12 @@ test('the board stands without the card or the questions, and the card downloads
   expect(spans).toEqual([])
   expect(card).toHaveLength(1)
   expect(questions).toHaveLength(0)
-  expect(await page.locator('.workspace-head').boundingBox()).toEqual(header)
+  // The card takes a pane to the right, with the board still at the same height.
+  const paired = await page.locator('.workspace-head').boundingBox()
+  expect(paired?.y).toBe(header?.y)
+  expect(paired?.width).toBeLessThan(header?.width ?? 0)
+  await page.getByRole('button', { name: `Close ${workItemRef.reference}` }).click()
+  await expect.poll(() => page.locator('.workspace-head').boundingBox()).toEqual(header)
 })
 
 /** The card's own read, which the backend answers once a test lets each request go on. */

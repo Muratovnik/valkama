@@ -21,6 +21,7 @@ import { useAskedCancel } from '@/features/discussion-thread/composables/useAske
 
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -31,14 +32,23 @@ const props = withDefaults(
     canMark: boolean
     error: string
     pending: boolean
+    changed?: boolean
+    recovery?: string
     suggest?: InstanceType<typeof MarkdownEditor>['$props']['suggest']
   }>(),
-  { suggest: undefined },
+  { changed: false, recovery: '', suggest: undefined },
 )
-const emit = defineEmits<{ cancel: []; chose: [row: EditorSuggestion]; refresh: []; submit: [] }>()
+const emit = defineEmits<{
+  cancel: []
+  chose: [row: EditorSuggestion]
+  edit: []
+  refresh: []
+  submit: []
+}>()
 const text = defineModel<string>('text', { required: true })
 const mark = defineModel<boolean>('mark', { required: true })
 const { t } = useI18n()
+const uploading = provideEditorUploads()
 
 const form = ref<HTMLFormElement | null>(null)
 const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
@@ -49,17 +59,19 @@ useFocusThroughWait(
 )
 const previewing = ref(false)
 const empty = computed(() => !text.value.trim())
+const frozen = computed(() => props.pending || Boolean(props.recovery))
+const canSend = computed(() => !props.pending && !empty.value && !uploading.value && !props.changed)
 const { asking, cancel } = useAskedCancel(
   form,
-  () => empty.value,
+  () => empty.value && !uploading.value,
   () => emit('cancel'),
 )
 onMounted(() => editor.value?.focusAtTop())
 
 function send() {
-  if (!props.pending && !empty.value) emit('submit')
+  if (canSend.value) emit('submit')
 }
-defineExpose({ takeFocus: () => editor.value?.focusAtTop() })
+defineExpose({ uploading, takeFocus: () => editor.value?.focusAtTop() })
 </script>
 
 <template>
@@ -77,7 +89,7 @@ defineExpose({ takeFocus: () => editor.value?.focusAtTop() })
       :suggest="suggest"
       :rows="5"
       :maxlength="8000"
-      :disabled="pending"
+      :disabled="frozen"
       :error="error"
       hide-label
       @chose="emit('chose', $event)"
@@ -85,7 +97,13 @@ defineExpose({ takeFocus: () => editor.value?.focusAtTop() })
     >
       <template #actions>
         <VButton
-          v-if="error"
+          v-if="recovery"
+          :disabled="pending"
+          @click="emit('edit')"
+          >{{ t('workItem.intent.edit') }}</VButton
+        >
+        <VButton
+          v-else-if="error"
           :disabled="pending"
           @click="emit('refresh')"
           >{{ t('workItem.refreshDraft') }}</VButton
@@ -98,8 +116,8 @@ defineExpose({ takeFocus: () => editor.value?.focusAtTop() })
         <VButton
           type="submit"
           variant="primary"
-          :disabled="pending || empty"
-          >{{ t('threads.send') }}</VButton
+          :disabled="!canSend"
+          >{{ recovery || t('threads.send') }}</VButton
         >
       </template>
     </MarkdownEditor>
@@ -111,7 +129,7 @@ defineExpose({ takeFocus: () => editor.value?.focusAtTop() })
       <input
         v-model="mark"
         type="checkbox"
-        :disabled="pending"
+        :disabled="frozen"
       />
       {{ t('threads.markWithReply') }}
     </label>

@@ -8,6 +8,8 @@ interface RecordStore<R, C, Row extends string> {
    */
   apply?: (record: R, change: C) => R
   failureText: (error: unknown) => string
+  /** Opt into a read after a failed write to check whether the intended value landed. */
+  isApplied?: (record: R, change: C) => boolean
   read: () => Promise<R>
   /**
    * Which place in the queue a row's change takes: a newer change replaces the waiting one
@@ -97,7 +99,11 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
         revision++
         loadFailed.value = false
       } catch (error) {
-        if (!waiting.some(({ slot }) => slot === first.slot))
+        // A lost answer may have followed a commit. Never replay a write to find out.
+        if (store.isApplied) await load()
+        const applied =
+          !loadFailed.value && saved.value !== null && store.isApplied?.(saved.value, first.change)
+        if (!applied && !waiting.some(({ slot }) => slot === first.slot))
           tell(first.row, { change: first.change, text: store.failureText(error) })
       }
       sending = null

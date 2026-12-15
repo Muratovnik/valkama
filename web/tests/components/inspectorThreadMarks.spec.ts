@@ -79,6 +79,7 @@ describe('a question has a thread too', () => {
     await tail.get('.reply-composer').trigger('submit')
     await flushPromises()
     expect(replyInThread).toHaveBeenCalledWith({
+      intent_id: expect.any(String),
       id: item.work_item_id,
       body: 'All of them',
       reply_to_request: id,

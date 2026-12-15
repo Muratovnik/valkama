@@ -143,12 +143,14 @@ function expectStill(after: Awaited<ReturnType<typeof still>>, before: typeof af
 }
 
 test.describe('a point is one row', () => {
-  test('in a drawer the verdict shares the label’s line on every point', async ({ page }) => {
-    const { card } = await openWays(page, 1280)
+  test('in a wide pane the verdict shares the label’s line on every point', async ({ page }) => {
+    const { card } = await openWays(page, 1680)
     for (const name of POINTS) {
       const row = point(card, name)
       const label = await drawnBox(row.locator('.request-point-label'))
       const segments = await box(segmentsOf(row))
+      const whole = await box(row)
+      expect(whole.width, name).toBeGreaterThanOrEqual(30 * 16)
       // On the first line of the label, and after its words.
       expect(segments.y, name).toBeLessThan(label.top + 4)
       expect(segments.y + segments.height, name).toBeGreaterThan(label.top + 4)
@@ -156,28 +158,30 @@ test.describe('a point is one row', () => {
     }
   })
 
-  test('on a phone the verdict stands on its own line across every row, at one edge', async ({
-    page,
-  }) => {
-    const { card } = await openWays(page, 390)
-    const lefts = []
-    for (const name of POINTS) {
-      const row = point(card, name)
-      const label = await drawnBox(row.locator('.request-point-label'))
-      const segments = await box(segmentsOf(row))
-      const whole = await box(row)
-      expect(segments.y, name).toBeGreaterThanOrEqual(label.bottom - STILL)
-      expect(Math.abs(segments.x - whole.x), `${name}: from the row's start`).toBeLessThanOrEqual(
-        STILL,
-      )
-      expect(
-        Math.abs(segments.x + segments.width - (whole.x + whole.width)),
-        `${name}: to the row's end`,
-      ).toBeLessThanOrEqual(STILL)
-      lefts.push(segments.x)
-    }
-    expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(STILL)
-  })
+  for (const width of WIDTHS)
+    test(`at ${width} the verdict stands on its own line across every narrow row, at one edge`, async ({
+      page,
+    }) => {
+      const { card } = await openWays(page, width)
+      const lefts = []
+      for (const name of POINTS) {
+        const row = point(card, name)
+        const label = await drawnBox(row.locator('.request-point-label'))
+        const segments = await box(segmentsOf(row))
+        const whole = await box(row)
+        expect(whole.width, name).toBeLessThan(30 * 16)
+        expect(segments.y, name).toBeGreaterThanOrEqual(label.bottom - STILL)
+        expect(Math.abs(segments.x - whole.x), `${name}: from the row's start`).toBeLessThanOrEqual(
+          STILL,
+        )
+        expect(
+          Math.abs(segments.x + segments.width - (whole.x + whole.width)),
+          `${name}: to the row's end`,
+        ).toBeLessThanOrEqual(STILL)
+        lefts.push(segments.x)
+      }
+      expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(STILL)
+    })
 
   for (const width of WIDTHS) {
     test(`pointing at or focusing a row moves nothing in it, and a press leaves no ring, at ${width}`, async ({

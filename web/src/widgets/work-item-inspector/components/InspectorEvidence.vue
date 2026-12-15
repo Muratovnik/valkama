@@ -4,7 +4,7 @@
  * with the plan anchor it was raised from first, each with who attached it and when, then
  * its commits (`InspectorCommits`). The heading counts attachments separately from the plan anchor.
  */
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorCommits from '@/widgets/work-item-inspector/components/InspectorCommits.vue'
@@ -63,6 +63,7 @@ function resetCheck() {
   result.value = null
 }
 watch([() => props.space, () => props.item.work_item_id, () => props.item.source], resetCheck)
+onDeactivated(resetCheck)
 onScopeDispose(resetCheck)
 
 async function checkSource() {

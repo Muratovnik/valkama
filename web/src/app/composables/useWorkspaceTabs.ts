@@ -2,7 +2,11 @@ import { computed, ref, shallowReactive, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
-import { linkIdentity, linkLabel } from '@/app/composables/useTranscriptPanes.ts'
+import { linkIdentity } from '@/app/composables/useTranscriptPanes.ts'
+import { boardKey, identifies, workspaceTabs } from '@/app/composables/workspaceEntry.ts'
+import type { Content, Entry } from '@/app/composables/workspaceEntry.ts'
+
+import { viewOf } from '@/pages/planning/composables/usePlanningChainScope.ts'
 
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
@@ -10,30 +14,14 @@ import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs
 import { sameScope } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { sessionStart } from '@/shared/lib/actor.ts'
+import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 
-type Content =
-  | { kind: 'module'; manifest: ModuleManifest }
-  | { kind: 'card'; reference: string }
-  | {
-      kind: 'conversation'
-      openings: number
-      space: string
-      target: TranscriptTarget
-      title: string
-    }
-  | { kind: 'link'; link: TranscriptLink; openings: number }
-type Entry = { key: string; route: PlatformRoute } & Content
-type Card = { readonly dirty: boolean; readonly selectedId: string | null; close: () => void }
-
-function identifies(tab: Entry, route: PlatformRoute) {
-  if (!sameScope(tab.route.scope, route.scope)) return false
-  return tab.kind === 'card'
-    ? tab.route.entity?.kind === 'work-item' &&
-        route.entity?.kind === 'work-item' &&
-        tab.route.entity.resource_id === route.entity.resource_id
-    : tab.kind === 'module' &&
-        route.entity?.kind !== 'work-item' &&
-        tab.route.module_id === route.module_id
+type Card = {
+  readonly dirty: boolean
+  readonly selectedId: string | null
+  readonly suspendedDialog?: boolean
+  close: () => void
 }
 
 /**
@@ -43,6 +31,7 @@ function identifies(tab: Entry, route: PlatformRoute) {
 export function useWorkspaceTabs({
   route,
   manifest,
+  moduleHoldsDialog,
   ready,
   onLocalSelection,
   write,
@@ -51,6 +40,7 @@ export function useWorkspaceTabs({
   manifest: Readonly<Ref<ModuleManifest | undefined>>
   ready: Readonly<Ref<boolean>>
   route: Ref<PlatformRoute>
+  moduleHoldsDialog?: (key: string) => boolean
   onLocalSelection?: () => void
   translate: (manifest: ModuleManifest) => string
   write: (route: PlatformRoute, mode?: 'push' | 'replace') => void
@@ -59,6 +49,8 @@ export function useWorkspaceTabs({
   const cards = shallowReactive(new Map<string, Card>())
   const active = ref('')
   const side = ref<string | null>(null)
+  // Selection follows the address and the keyboard. Placement belongs to the reader.
+  const activeOnRight = ref(false)
   const compact = ref(false)
   const find = (key: string) => entries.value.find((row) => row.key === key)
   const current = computed(() => find(active.value))
@@ -74,76 +66,36 @@ export function useWorkspaceTabs({
   const card = computed(() => cards.get(active.value))
   let serial = 0
 
-  function label(row: Entry) {
-    if (row.kind === 'card') {
-      const project = row.route.scope.kind === 'space' && row.route.scope.project_ref
-      return project ? [row.reference, project.project_id].join(' · ') : row.reference
-    }
-    if (row.kind === 'conversation') {
-      // A retained conversation can outlive its row in the live directory.
-      // Compare all open readers, including names no longer in that directory.
-      const duplicate = entries.value.filter(
-        (other) => other.kind === 'conversation' && other.title === row.title,
-      )
-      if (duplicate.length < 2) return row.title
-      const sameSpace = duplicate.some(
-        (other) => other !== row && other.kind === 'conversation' && other.space === row.space,
-      )
-      const qualifier = sameSpace || !row.space ? `#${row.key}` : row.space
-      return [qualifier, row.title].join(' · ')
-    }
-    if (row.kind === 'link') return linkLabel(row.link)
-    const { scope } = row.route
-    if (scope.kind === 'global') return translate(row.manifest)
-    return [
-      row.route.module_id === 'planning' ? null : translate(row.manifest),
-      scope.space_ref.space_key,
-      scope.project_ref?.project_id,
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  }
+  const tabs = computed(() =>
+    workspaceTabs(entries.value, translate, (key) => cards.get(key)?.dirty ?? false),
+  )
 
-  function icon(row: Entry) {
-    if (row.kind === 'module') return row.manifest.icon_key
-    if (row.kind === 'conversation') return 'message-square'
-    if (row.kind === 'card') return 'card'
-    return row.link.kind === 'document' ? 'document' : 'link'
-  }
-  function boardKey(row: Entry) {
-    return row.kind === 'card' && row.route.module_id === 'planning'
-      ? entries.value.find(
-          (other) =>
-            other.kind === 'module' &&
-            other.route.module_id === 'planning' &&
-            sameScope(other.route.scope, row.route.scope),
-        )?.key
-      : undefined
-  }
-  const tabs = computed(() => {
-    const labels = entries.value.map((row) => label(row))
-    return entries.value.map((row, index) => {
-      const title = labels[index] ?? label(row)
-      const duplicate = labels.indexOf(title) !== labels.lastIndexOf(title)
-      const board =
-        row.kind === 'module' &&
-        row.route.module_id === 'planning' &&
-        row.route.scope.kind === 'space'
-      return {
-        ...row,
-        label: duplicate ? `#${row.key} · ${title}` : title,
-        typeName: board ? translate(row.manifest) : '',
-        icon: icon(row),
-        boardKey: boardKey(row),
-        dirty: cards.get(row.key)?.dirty ?? false,
-      }
-    })
-  })
-
-  function append(content: Content, address = route.value) {
+  function append(content: Content, address = route.value, after?: string) {
     const row = shallowReactive({ ...content, key: String(++serial), route: address })
-    entries.value = [...entries.value, row]
+    const index = entries.value.findIndex((tab) => tab.key === after)
+    const updated = entries.value.slice()
+    updated.splice(index < 0 ? updated.length : index + 1, 0, row)
+    entries.value = updated
     return row
+  }
+
+  function reorder(key: string, index: number) {
+    const order = entries.value.slice()
+    const from = order.findIndex((tab) => tab.key === key)
+    if (from < 0 || from === index || index < 0 || index >= order.length) return
+    const [row] = order.splice(from, 1)
+    if (row) order.splice(index, 0, row)
+    entries.value = order
+  }
+
+  function openCard(source: string) {
+    const visible = source === active.value || source === side.value
+    const peer = source === active.value ? side.value : active.value
+    const row =
+      visible && !compact.value && side.value
+        ? tabs.value.find((tab) => tab.key === peer)
+        : undefined
+    return row?.kind === 'card' && row.boardKey === source ? row.reference : undefined
   }
 
   // A direct link can add a board the reader has never visited. Return to the
@@ -154,8 +106,67 @@ export function useWorkspaceTabs({
     if (row?.kind === 'conversation') row.openings += 1
     recent.delete(key)
     recent.add(key)
-    if (side.value === key) side.value = active.value
+    if (side.value === key) {
+      side.value = active.value
+      activeOnRight.value = !activeOnRight.value
+    }
     active.value = key
+  }
+
+  // If a reader has already paired the source with unrelated work, follow the
+  // link in the source pane. On close, restore that place while the pair lasts.
+  const displaced = new Map<string, { origin: string; peer: string }>()
+  function showRelated(key: string, origin: string) {
+    if (origin === key || (origin !== active.value && origin !== side.value)) {
+      show(key)
+      return
+    }
+    const peer = origin === active.value ? side.value : active.value
+    const right = origin === active.value ? activeOnRight.value : !activeOnRight.value
+    const beside = peer && find(peer)
+    const replaceSource =
+      beside &&
+      peer !== key &&
+      !(beside.kind === 'card' && boardKey(beside, entries.value) === origin)
+    show(key)
+    if (replaceSource && peer) {
+      displaced.set(key, { origin, peer })
+      side.value = peer
+      activeOnRight.value = right
+    } else {
+      displaced.delete(key)
+      side.value = origin
+      activeOnRight.value = !right
+    }
+  }
+
+  // Keep the intent separate from the route. A refused navigation must not
+  // insert a tab or move a pane, and history must not replay a drag or click.
+  let opening: { address: PlatformRoute; source: string } | undefined
+  function openFromWorkspace(source: string, address: PlatformRoute) {
+    const owner = find(source)
+    if (
+      (owner?.kind !== 'module' && owner?.kind !== 'card') ||
+      owner.route.module_id !== 'planning' ||
+      address.module_id !== 'planning' ||
+      address.entity?.kind !== 'work-item' ||
+      !sameScope(owner.route.scope, address.scope)
+    ) {
+      write(address)
+      return
+    }
+    const here = entries.value.find((row) => identifies(row, address))
+    if (here && here.route === route.value) {
+      onLocalSelection?.()
+      showRelated(here.key, source)
+      return
+    }
+    opening = { source, address }
+    write(address)
+  }
+
+  function shouldPair(source: string, next: PlatformRoute) {
+    return side.value || (find(source)?.kind === 'module' && viewOf(next.state) === 'kanban')
   }
 
   // Only an accepted navigation can select a routed tab. Back and Forward take
@@ -172,6 +183,17 @@ export function useWorkspaceTabs({
           : undefined,
       )
       const item = result.status === 'ready' ? result.work_item_ref : null
+      const source =
+        item &&
+        opening &&
+        next.module_id === opening.address.module_id &&
+        next.entity?.kind === 'work-item' &&
+        opening.address.entity?.kind === 'work-item' &&
+        next.entity.resource_id === opening.address.entity.resource_id &&
+        sameScope(next.scope, opening.address.scope)
+          ? opening.source
+          : undefined
+      opening = undefined
       // An item address can be the first navigation. Its board supplies live
       // data and queue actions even before the operator brings it to the front.
       if (item && next.module_id === 'planning' && next.scope.kind === 'space') {
@@ -184,15 +206,18 @@ export function useWorkspaceTabs({
         append(
           item ? { kind: 'card', reference: item.reference } : { kind: 'module', manifest: owner },
           next,
+          source,
         )
       row.route = next
       if (row.kind === 'module') row.manifest = owner
-      show(row.key)
+      if (source && shouldPair(source, next)) showRelated(row.key, source)
+      else show(row.key)
     },
     { immediate: true },
   )
 
   function selectLocal(key: string) {
+    opening = undefined
     onLocalSelection?.()
     show(key)
   }
@@ -205,11 +230,45 @@ export function useWorkspaceTabs({
     else write(row.route)
   }
 
-  function split(key: string) {
-    if (key !== active.value && find(key)) side.value = key
+  function join(key?: string) {
+    if (key && key !== active.value) select(key)
+    side.value = null
+    activeOnRight.value = false
+    displaced.clear()
   }
 
-  function openConversation(target: TranscriptTarget, title: string, space = '') {
+  function swap() {
+    if (side.value) activeOnRight.value = !activeOnRight.value
+  }
+
+  function split(key: string, edge: 'left' | 'right' = 'right') {
+    if (!find(key)) return
+    const chosen = key === active.value
+    const neighbor = chosen
+      ? (side.value ??
+        [...recent].reverse().find((other) => other !== key) ??
+        entries.value.find((other) => other.key !== key)?.key)
+      : key
+    if (!neighbor) return
+    side.value = neighbor
+    activeOnRight.value = chosen ? edge === 'right' : edge === 'left'
+    displaced.clear()
+  }
+
+  function openTranscript(target: TranscriptSelection, source?: string) {
+    const origin = source ? find(source) : undefined
+    const scope = origin?.route.scope
+    const label = target.sessionLabel ?? sessionStart(target.session_id)
+    const title = [target.client, label, target.agent_id].filter(Boolean).join(' · ')
+    openConversation(
+      target,
+      title,
+      scope?.kind === 'space' ? scope.space_ref.space_key : '',
+      origin?.kind === 'card' ? origin.key : undefined,
+    )
+  }
+
+  function openConversation(target: TranscriptTarget, title: string, space = '', source?: string) {
     const row =
       entries.value.find(
         (entry) =>
@@ -218,12 +277,16 @@ export function useWorkspaceTabs({
           entry.target.agent_id === target.agent_id &&
           entry.target.via === target.via &&
           (!entry.target.client || !target.client || entry.target.client === target.client),
-      ) ?? append({ kind: 'conversation', target, title, space, openings: 0 })
-    if (row.kind === 'conversation') {
+      ) ?? append({ kind: 'conversation', target, title, space, openings: 0 }, route.value, source)
+    if (row.kind === 'conversation' && !source) {
       row.title = title
       row.space = space
     }
-    selectLocal(row.key)
+    if (source) {
+      opening = undefined
+      onLocalSelection?.()
+      showRelated(row.key, source)
+    } else selectLocal(row.key)
   }
 
   function navigateLink(key: string, link: TranscriptLink) {
@@ -231,24 +294,42 @@ export function useWorkspaceTabs({
     if (row?.kind === 'link') row.link = link
   }
 
-  function openLink(link: TranscriptLink) {
+  function openLink(link: TranscriptLink, source?: string) {
     if (link.kind === 'item') {
-      write(planningTargetRoute({ ...link.item, writable: true }))
+      const next = planningTargetRoute({ ...link.item, writable: true })
+      const existing = entries.value.find((entry) => identifies(entry, next))
+      if (existing) select(existing.key)
+      else write(next)
       return
     }
     const row =
       entries.value.find(
         (entry) => entry.kind === 'link' && linkIdentity(entry.link) === linkIdentity(link),
-      ) ?? append({ kind: 'link', link, openings: 0 })
+      ) ?? append({ kind: 'link', link, openings: 0 }, route.value, source)
     if (row.kind !== 'link') return
     row.openings += 1
-    // Keep an editor and the document it cites within reach of each other.
-    // On a narrow window select the document, retaining the editor for a wider one.
-    if (current.value?.kind === 'card' && (!side.value || side.value === row.key)) {
-      split(row.key)
-      if (!compact.value) return
+    openReader(row.key, source)
+  }
+
+  function openReader(key: string, source?: string) {
+    const origin = source ? find(source) : current.value
+    if (origin?.kind === 'card' && (origin.key === active.value || origin.key === side.value)) {
+      // The board may be selected while the reader follows a link in its card.
+      const peer = origin.key === active.value ? side.value : active.value
+      if (!peer || peer === key || peer === boardKey(origin, entries.value)) {
+        if (origin.key !== active.value) returnTo(origin)
+        split(key)
+        if (compact.value) selectLocal(key)
+        return
+      }
+      source = origin.key
     }
-    selectLocal(row.key)
+    if (!source) {
+      selectLocal(key)
+      return
+    }
+    onLocalSelection?.()
+    showRelated(key, source)
   }
 
   /** The rail returns to a place as it was left. A new address with explicit
@@ -259,21 +340,36 @@ export function useWorkspaceTabs({
     else write(next)
   }
 
+  function returnTo(next: Entry) {
+    show(next.key)
+    if ((next.kind === 'module' || next.kind === 'card') && next.route !== route.value)
+      write(next.route)
+    else onLocalSelection?.()
+  }
+
   function remove(key: string) {
     const row = find(key)
     if (!row) return
+    const prior = displaced.get(key)
+    const peer = active.value === key ? side.value : active.value
+    const restore = prior && prior.peer === peer ? find(prior.origin) : undefined
+    displaced.delete(key)
     recent.delete(key)
     entries.value = entries.value.filter((tab) => tab !== row)
-    if (side.value === key) side.value = null
+    if (side.value === key) {
+      if (restore) side.value = restore.key
+      else join()
+    }
     if (active.value !== key) return
     const previous = [...recent].at(-1)
     const next =
-      (side.value && find(side.value)) || (previous && find(previous)) || entries.value[0]
-    side.value = null
-    if (next) {
-      show(next.key)
-      if (next.kind === 'module' || next.kind === 'card') write(next.route)
-    } else {
+      restore ||
+      (side.value && find(side.value)) ||
+      (previous && find(previous)) ||
+      entries.value[0]
+    if (!restore) join()
+    if (next) returnTo(next)
+    else {
       active.value = ''
       const { module_id, scope, state } = row.route
       write({ module_id, scope, state }, 'replace')
@@ -282,13 +378,14 @@ export function useWorkspaceTabs({
 
   function close(key: string) {
     const view = cards.get(key)
-    if (!view?.dirty) {
+    const held = view?.suspendedDialog || moduleHoldsDialog?.(key)
+    if (!held && !view?.dirty) {
       remove(key)
       return
     }
-    // A hidden editor cannot answer the discard question.
+    // Return to an open dialog before asking about the editor underneath it.
     select(key)
-    view.close()
+    if (!held) view?.close()
   }
 
   function registerCard(key: string, value: Card | null) {
@@ -310,21 +407,28 @@ export function useWorkspaceTabs({
 
   return {
     active,
+    activeOnRight,
     activeSession,
     selectedSpace,
     card,
     close,
     compact,
     current,
+    join,
     navigateLink,
+    openCard,
     openConversation,
+    openTranscript,
+    openFromWorkspace,
     openLink,
     registerCard,
     remove,
+    reorder,
     resume,
     select,
     side,
     split,
+    swap,
     tabs,
     updateState,
   }

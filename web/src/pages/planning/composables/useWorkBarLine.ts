@@ -14,7 +14,7 @@ type LineInput = () => {
     open: number
     total: number
   }
-  /** What the graph leaves out of its own counts. */
+  /** What the current view leaves outside its columns. */
   exclusion: CensusExclusion | null
   /** The filter differs from the empty one. */
   filtered: boolean
@@ -24,8 +24,8 @@ type LineInput = () => {
 
 /**
  * The facts of the line under the Work bar's row, each its own words: how much of the open work
- * the filter lets through, the other spaces' cards, the closed items a filter let through alone
- * and the goals a grouped board draws as rows.
+ * the filter lets through, the other spaces' cards, closed matches and the containers
+ * outside a board's columns.
  */
 export function useWorkBarLine(input: LineInput) {
   const { t } = useI18n()
@@ -49,30 +49,21 @@ export function useWorkBarLine(input: LineInput) {
     const count = input().counts.elsewhere
     return count ? t('workItem.filter.elsewhere', { count }) : ''
   })
-  /**
-   * The closed items a filter let through, said only when it let through no open
-   * one: beside open matches they are the views' own extra items and the line
-   * does not carry them.
-   */
+  /** Closed matches remain visible beside open matches, so both counts are named. */
   const closed = computed(() => {
     const {
-      counts: { matchedClosed, matchedOpen },
+      counts: { matchedClosed },
       filtered,
     } = input()
-    return filtered && matchedOpen === 0 && matchedClosed
+    return filtered && matchedClosed
       ? t('workItem.filter.closedToo', { closed: matchedClosed }, matchedClosed)
       : ''
   })
-  /**
-   * The goals the grouped board draws as rows, counted by the census exclusion the
-   * counts already use: the board's columns do not hold them.
-   */
+  /** The population's goals and stages that are not tiles in this board. */
   const rows = computed(() => {
-    const { exclusion: left, grouping } = input()
-    // Only a board in lanes by goal or by stage draws its containers as rows.
-    const lanes = grouping === 'goal' || grouping === 'stage'
-    return lanes && left?.kind === 'lane-heads'
-      ? t('workItem.countsExclude.laneHeads', { goals: left.count }, left.count)
+    const { exclusion: left } = input()
+    return left?.kind === 'containers'
+      ? t('workItem.countsExclude.containers', { count: left.count, open: left.open }, left.count)
       : ''
   })
   return { closed, counts, elsewhere, rows }

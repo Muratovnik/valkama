@@ -296,4 +296,41 @@ describe('the Work filter field', () => {
     press(document.body)
     expect(document.activeElement).toBe(element)
   })
+
+  it.each([false, true])(
+    'routes `/` to the current visible pane (reversed: %s)',
+    async (reverse) => {
+      const first = field()
+      const second = field()
+      const panels = [first, second].map((wrapper) => {
+        const panel = document.createElement('section')
+        panel.dataset.workspacePanel = ''
+        panel.dataset.workspaceActive = 'false'
+        document.body.append(panel)
+        panel.append(wrapper.element)
+        return panel
+      })
+      const active = reverse ? 0 : 1
+      const inactive = 1 - active
+      const wrappers = [first, second]
+      const chosen = panels[active]
+      chosen.dataset.workspaceActive = 'true'
+      panels[inactive].setAttribute('inert', '')
+      const button = document.createElement('button')
+      chosen.append(button)
+      button.focus()
+      press(button)
+      expect(document.activeElement).toBe(input(wrappers[active]).element)
+      expect(input(wrappers[inactive]).attributes('aria-expanded')).toBe('false')
+
+      // Both visible: focus still chooses only its own pane, regardless of mount order.
+      panels[inactive].removeAttribute('inert')
+      button.focus()
+      press(button)
+      expect(document.activeElement).toBe(input(wrappers[active]).element)
+      first.unmount()
+      second.unmount()
+      for (const panel of panels) panel.remove()
+    },
+  )
 })

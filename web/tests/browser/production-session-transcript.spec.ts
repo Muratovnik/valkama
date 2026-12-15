@@ -7,6 +7,7 @@ import {
   expectCallHeading,
   expectExpandedMeasurement,
   openFirstConversation,
+  workspaceConversation,
 } from './conversationReading.ts'
 import { settledBox } from './editorPage.ts'
 import { openCard, openedLinks } from './openSessionPage.ts'
@@ -64,12 +65,17 @@ for (const setup of conversations.flatMap((labels) =>
       .getByRole('button', { name: setup.read })
       .first()
       .click()
-    const panel = page.getByRole('dialog', { name: setup.panel })
+    const panel = workspaceConversation(page, setup.panel)
+    await expect(page.getByRole('dialog', { name: setup.panel })).toHaveCount(0)
+    const branches = panel.getByRole('button', { name: setup.children })
+    await expect(branches).toHaveAttribute('aria-expanded', 'false')
+    await branches.click()
     const list = panel.getByRole('navigation', { name: setup.children })
     const choices = list.getByRole('button')
     await expect(choices).toHaveCount(2)
     const chosen = list.getByRole('button', { name: /Review labels/u })
     await expect(chosen).toContainText(setup.ended)
+    await expect(chosen).toContainText('Check the menu labels')
     await expect(chosen).toBeInViewport()
     // The repeated pair ID leaves these as separate rows. A name with its
     // own toggle and a result opened by its whole row start on the same edge.
@@ -96,7 +102,8 @@ for (const setup of conversations.flatMap((labels) =>
     await page.screenshot(shot(info, `children-${setup.locale}-${setup.width}.png`))
     await chosen.press('Enter')
     await expect(panel.getByText('All labels reviewed')).toBeInViewport()
-    const caption = panel.locator('.overlay-header-context')
+    await expect(panel.locator('[aria-current="page"]')).toContainText('Review labels')
+    const caption = page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true })
     await expect(caption).toContainText('6f1c2a8e…0001')
     const childReads = calls.filter((query) => query.has('agent_id') && !query.has('progress'))
     expect(childReads.map((query) => query.get('agent_id'))).toEqual(['another-child'])
@@ -207,11 +214,16 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(entry).toHaveClass(/agent-group-id/u)
     await expect(entry).not.toHaveText('')
     await entry.click()
-    const panel = page.getByRole('dialog', { name: setup.panel })
-    const viewport = page.viewportSize()
-    const dialogBox = await panel.boundingBox()
-    expect(dialogBox?.width).toBeGreaterThan(Math.min(setup.width * 0.9, 800))
-    expect(dialogBox?.height).toBeGreaterThan((viewport?.height ?? 0) * 0.8)
+    const panel = workspaceConversation(page, setup.panel)
+    const tabs = page.locator('[data-workspace-tabs]')
+    const reader = tabs.getByRole('tab', { name: /6f1c2a8e…0001/u })
+    await expect(reader).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('dialog', { name: setup.panel })).toHaveCount(0)
+    await expect(panel.getByRole('region', { name: setup.feed, exact: true })).toBeFocused()
+    const area = await settledBox(page.locator('[data-workspace-panes]'))
+    const reading = await settledBox(panel)
+    expect(reading.width).toBeGreaterThanOrEqual(Math.min(area.width * 0.9, 360))
+    expect(reading.height).toBeGreaterThan(area.height * 0.9)
     await expect(panel.getByRole('listitem')).toHaveCount(29)
     const navigate = panel.getByRole('button', { name: setup.navigate })
     await navigate.click()
@@ -220,10 +232,11 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(navigate).toBeFocused()
     const open = panel.getByRole('button', { name: setup.destination, exact: true })
     await expect(open).toHaveText('')
-    const close = panel.locator('.overlay-header-close')
-    const copy = panel.locator('.overlay-header .session-copy')
+    const close = tabs.getByRole('button', { name: /6f1c2a8e…0001/u })
+    const copy = panel.locator('.session-copy')
     const surfaces = []
-    for (const button of [open, close, copy, navigate]) {
+    await expectReadable(close)
+    for (const button of [open, copy, navigate]) {
       await expectReadable(button)
       await button.hover()
       surfaces.push(
@@ -237,9 +250,8 @@ for (const setup of conversations.flatMap((labels) =>
     expect(surfaces[0]).toMatchObject({ width: 44, height: 44 })
     for (const surface of surfaces.slice(1)) expect(surface).toEqual(surfaces[0])
     await page.mouse.move(1, 1)
-    const heading = panel.getByRole('heading', { name: setup.panel })
     const centers = await Promise.all(
-      [heading, open].map((part) =>
+      [copy, open].map((part) =>
         part.evaluate((element) => {
           const box = element.getBoundingClientRect()
           return box.top + box.height / 2
@@ -324,16 +336,13 @@ for (const setup of conversations.flatMap((labels) =>
     const popups: Page[] = []
     page.on('popup', (popup) => popups.push(popup))
     await link.press('Enter')
+    // The link names the very card that led here. Reuse its tab and selection.
+    const source = tabs.getByRole('tab', { name: workItemRef.reference })
+    await expect(source).toHaveAttribute('aria-selected', 'true')
+    await expect(entry).toBeVisible()
+    await expect(tabs.getByRole('tab', { name: workItemRef.reference })).toHaveCount(1)
+    await reader.click()
     await expect(panel).toBeVisible()
-    // While its title loads the card also has the reference as its accessible name.
-    // Follow the pane that stays named by that reference through loading and close.
-    const adjacent = panel
-      .getByRole('region', { name: workItemRef.reference, exact: true })
-      .and(panel.locator('[data-overlay-pane]'))
-    await expect(adjacent).toBeVisible()
-    await expect(adjacent.getByRole('tab', { name: setup.agents })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(adjacent).toBeHidden()
     await expect(link).toBeFocused()
     await expectReadable(finalEntry)
     await expect(log).toHaveText(sampleOutput)
@@ -341,6 +350,7 @@ for (const setup of conversations.flatMap((labels) =>
     expect(calls.filter((query) => query.get('detail') === 'sample-output')).toHaveLength(1)
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
+    await expect(entry).toBeFocused()
     await expect(page.locator('.drawer .card-holder button.open-action')).toBeVisible()
     expect(popups).toHaveLength(0)
     expect(await openedLinks(page)).toEqual([])
@@ -359,9 +369,9 @@ for (const setup of conversations) {
       const feed = panel.getByRole('region', { name: setup.feed, exact: true })
       const children = panel.locator('.transcript-children')
       const toggle = children.getByRole('button', { name: /\(87\)/u })
-      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-      await toggle.press('Space')
       await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await expect(children.getByRole('navigation')).toHaveCount(0)
+      expect(calls.some((query) => query.get('agent_id')?.startsWith('sample-child-'))).toBe(false)
       const full = await settledBox(feed)
       await toggle.press('Enter')
       const list = children.getByRole('navigation')

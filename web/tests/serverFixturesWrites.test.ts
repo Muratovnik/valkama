@@ -62,7 +62,9 @@ describe("the server's answers to a card's writes", () => {
 
   it("keep the server's words of a guard that refused a batch step", async () => {
     answer('refusal-apply-step.json', 409)
-    const error = await thrown(confirmWorkItemClose({ id: 'MAIN-34', state: 'done', ticks: [] }))
+    const error = await thrown(
+      confirmWorkItemClose({ id: 'MAIN-34', state: 'done', ticks: [], expectedRevision: 0 }),
+    )
     const refusal = planningRefusal(error)
     expect(refusal?.code).toBe('workflow_guard')
     expect(refusal?.guards).toEqual(['summary'])

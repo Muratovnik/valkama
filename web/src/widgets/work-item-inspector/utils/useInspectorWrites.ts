@@ -34,6 +34,7 @@ import { holderName } from '@/shared/lib/actor.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 
 interface TransitionFields {
+  expected_revision?: number
   reason?: string
   to_check?: string
 }
@@ -74,8 +75,21 @@ interface WriteContext {
   title: string
   conflictTitle?: string
   /** An override the server accepts for exactly one refusal code. */
-  force?: { label: string; overrides: string; question: string; run: () => Promise<unknown> }
+  force?: {
+    label: string
+    overrides: string
+    question: string
+    run: (refusal: string) => Promise<unknown>
+  }
   move?: StateMove
+}
+
+function overridable(context: WriteContext | undefined, code: string, guards: string[]) {
+  if (context?.force?.overrides !== code) return null
+  if (!context.move) return context.force
+  const allowed =
+    guards.length > 0 && guards.every((guard) => OVERRIDABLE_TRANSITION_GUARDS.has(guard))
+  return allowed ? context.force : null
 }
 
 export function useInspectorWrites(options: {
@@ -121,12 +135,7 @@ export function useInspectorWrites(options: {
       // Re-read either way: whatever refused the write — a holder who arrived
       // first, a revision someone else wrote — is then what the head shows.
       void options.load()
-      const canForce =
-        context?.force?.overrides === refusal.code &&
-        (!context.move ||
-          (refusal.guards.length > 0 &&
-            refusal.guards.every((guard) => OVERRIDABLE_TRANSITION_GUARDS.has(guard))))
-      const override = canForce ? context.force : undefined
+      const override = overridable(context, refusal.code, refusal.guards)
       notice.value = {
         title:
           refusal.code === 'revision_conflict'
@@ -137,7 +146,7 @@ export function useInspectorWrites(options: {
         ...(context?.move ? { move: context.move } : {}),
         ...(override ? { force: { label: override.label, question: override.question } } : {}),
       }
-      forced = override?.run ?? null
+      if (override) forced = () => override.run(refusal.message)
     } finally {
       busy.value = false
     }
@@ -168,35 +177,40 @@ export function useInspectorWrites(options: {
   }
 
   /** Another holder's claim, taken with the override the server records as a takeover. */
-  function takeOver() {
-    void write(() => claimWorkItem({ id: options.reference(), force: true }), {
-      title: t('workItem.refusal.takeover'),
-    })
+  function takeOver(revision: number) {
+    void write(
+      () => claimWorkItem({ id: options.reference(), expected_revision: revision, force: true }),
+      {
+        title: t('workItem.refusal.takeover'),
+      },
+    )
   }
 
   function moveTo(change: TransitionChange) {
-    const { state: stateKey, ...fields } = change
-    if (!stateKey) return
-    const id = options.reference()
+    const { state: stateKey, expected_revision = options.item.value?.revision, ...fields } = change
+    if (!stateKey || expected_revision === undefined) return
+    const move = { id: options.reference(), ...change, expected_revision }
     const target = options.workflow()?.states.find((entry) => entry.key === stateKey)
     const state = target ? nameOf(target) : stateKey
-    void write(() => transitionWorkItem({ id, ...change }), {
+    void write(() => transitionWorkItem(move), {
       title: t('workItem.refusal.transition', { state }),
       move: { key: stateKey, name: state, ...fields },
       force: {
         label: t('workItem.refusal.force.transition'),
         overrides: 'workflow_guard',
         question: t('workItem.refusal.force.transitionQuestion', { state }),
-        run: () => transitionWorkItem({ id, ...change, force: true }),
+        run: (expected_refusal) => transitionWorkItem({ ...move, force: true, expected_refusal }),
       },
     })
   }
 
   function tick(itemId: string, done: boolean) {
-    const id = options.reference()
-    const holder = options.item.value?.checklist.find((entry) => entry.id === itemId)?.claimed_by
+    const item = options.item.value
+    if (!item || item.reference !== options.reference()) return
+    const mark = { id: item.reference, item_id: itemId, done, expected_revision: item.revision }
+    const holder = item.checklist.find((entry) => entry.id === itemId)?.claimed_by
     const heldElsewhere = Boolean(holder) && !isWebAuthor(holder)
-    void write(() => tickChecklistStep({ id, item_id: itemId, done }), {
+    void write(() => tickChecklistStep(mark), {
       title: t('workItem.refusal.tick'),
       ...(heldElsewhere && done
         ? {
@@ -206,7 +220,7 @@ export function useInspectorWrites(options: {
               question: t('workItem.refusal.force.tickQuestion', {
                 holder: holderName(holder ?? ''),
               }),
-              run: () => tickChecklistStep({ id, item_id: itemId, done, force: true }),
+              run: () => tickChecklistStep({ ...mark, force: true }),
             },
           }
         : {}),

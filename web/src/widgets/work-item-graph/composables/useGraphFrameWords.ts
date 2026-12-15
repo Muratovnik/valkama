@@ -45,17 +45,21 @@ export function useGraphFrameWords(input: FrameWordsInput) {
   })
 
   /**
-   * What a fold hides: the goal's open work, whatever a filter let through, or
-   * where none is open its closed work. Nothing when the frame is open or has
-   * nothing to unfold.
+   * What unfolding reveals in this view. The whole group's progress is separate;
+   * neither a filter nor hidden closed work may inflate the promise of the fold.
    */
   const inside = computed(() => {
-    const { folded, foldable, progress } = input.frame()
-    if (!folded || !foldable) return null
-    const open = progress.total - progress.done
+    const frame = input.frame()
+    if (!frame.folded || !frame.foldable) return null
+    const drawn = frame.visible ?? frame.progress
+    const open = drawn.total - drawn.done
+    // In All, even the shortest label (+N) must cover both kinds. A header
+    // without a projection only knows the group's progress, not what was drawn.
+    if (frame.visible && open > 0 && drawn.done > 0)
+      return { count: drawn.total, words: t('graph.frame.inside') }
     if (open > 0) return { count: open, words: t('graph.frame.openInside', open) }
-    if (progress.done === 0) return null
-    return { count: progress.done, words: t('graph.frame.closedInside', progress.done) }
+    if (drawn.done === 0) return null
+    return { count: drawn.done, words: t('graph.frame.closedInside', drawn.done) }
   })
   /** The fold said whole, as a reader hears it at every zoom. */
   const insideWhole = computed(() => {
@@ -95,17 +99,27 @@ export function useGraphFrameWords(input: FrameWordsInput) {
 
   /** What a reader hears for the open target: the same facts the header shows. */
   const openLabel = computed(() => {
-    const { progress } = input.frame()
+    const { progress, matches, space } = input.frame()
     const kind = isStage.value ? 'stage' : 'goal'
     const head = named.value ? t(`graph.frame.${kind}`, named.value) : name.value
     const root = named.value && input.root?.() ? [t('graph.rootLabel')] : []
     const { done, total } = progress
-    const standing = total ? t('graph.frame.doneOf', { done, total }) : t('graph.frame.noTasks')
+    const progressLabel = space ? 'graph.frame.cardsDoneOf' : 'graph.frame.doneOf'
+    const standing = total ? t(progressLabel, { done, total }) : t('graph.frame.noTasks')
+    const matched = matches === undefined ? [] : [t('graph.frame.matches', { count: matches })]
     const groups = countedGroups(progress).map(({ group, count }) => {
       const word = t(`graph.frame.${group}`, count)
       return `${count} ${word}`
     })
-    return [head, ...root, standing, ...groups, ...insideWhole.value, ...live.value].join(' · ')
+    return [
+      head,
+      ...root,
+      ...matched,
+      standing,
+      ...groups,
+      ...insideWhole.value,
+      ...live.value,
+    ].join(' · ')
   })
 
   return { goal, foldLabel, inside, insideShown, name, openLabel }

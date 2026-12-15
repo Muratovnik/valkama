@@ -26,6 +26,7 @@ import { usePlanningCensus } from '@/pages/planning/composables/usePlanningCensu
 import { VIEW_GROUPINGS } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { usePlanningFilter } from '@/pages/planning/composables/usePlanningFilter.ts'
+import { usePlanningReturn } from '@/pages/planning/composables/usePlanningReturn.ts'
 import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
 import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
@@ -114,7 +115,7 @@ const emit = defineEmits<{
 
 /** The graph pulls in Vue Flow, which no other view needs on first paint. */
 const WorkItemGraph = graphView.component
-const cameraMemory: GraphCameraMemory = {}
+const cameraMemory: Record<'all' | 'chain', GraphCameraMemory> = { all: {}, chain: {} }
 
 const workspace = ref<HTMLElement | null>(null)
 const keyHelp = ref(false)
@@ -335,16 +336,17 @@ const listKind = computed(
  */
 const barExclusion = computed(() => census.exclusion.value)
 
-/** Filter matches the board cannot put in a workflow column or name in a lane. */
-const boardContainers = computed(() => {
-  if (stageView.value !== 'kanban' || !filtered.value) return []
+/** Matches outside local columns: foreign states and containers not named by a lane. */
+const boardMatches = computed(() => {
+  if (stageView.value !== 'kanban') return []
   const grouping = boardGrouping.value
+  const states = new Set(props.model.workflow?.states.map((state) => state.state_id))
   const tiles = matchedItems.value.filter(standsAsTile)
   const lanes =
     grouping === 'none'
       ? []
       : boardLanes({
-          filtered: true,
+          filtered: filtered.value,
           grouping,
           projects: props.model.planning_space?.projects,
           scope: scopeItems.value,
@@ -352,7 +354,11 @@ const boardContainers = computed(() => {
           visible: tiles,
         })
   const heads = new Set(lanes.map((lane) => lane.goal?.work_item_id))
-  return matchedItems.value.filter((item) => !standsAsTile(item) && !heads.has(item.work_item_id))
+  return matchedItems.value.filter(
+    (item) =>
+      (item.other_space && (!item.state || !states.has(item.state.state_id))) ||
+      (filtered.value && !standsAsTile(item) && !heads.has(item.work_item_id)),
+  )
 })
 
 /**
@@ -369,6 +375,8 @@ const READING = uiLoading()
 const STAGED = uiReady(true)
 const stageReading = computed(() => props.reading === true || props.chainPending === true)
 const stageState = computed(() => (stageReading.value ? READING : STAGED))
+const stagePanel = useTemplateRef<{ readonly waitHeld: boolean }>('stagePanel')
+const stageReady = computed(() => !stageReading.value && !stagePanel.value?.waitHeld)
 
 /** A mark pressed outside the views — the card beside them — reaches the same filter. */
 const standingName = useStandingName()
@@ -380,13 +388,54 @@ const triageQueue = computed(() =>
     : null,
 )
 const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
-const board = useTemplateRef<InstanceType<typeof WorkItemBoard>>('board')
-const boardVisible = computed(() => matchedItems.value.length > boardContainers.value.length)
-const boardColumns = computed(() =>
-  stageView.value === 'kanban' && matchedItems.value.length
-    ? board.value?.columnChoices
-    : undefined,
+/** Reset removes its button, so return focus to the filter that remains. */
+function resetAndFocusFilter() {
+  resetFilter()
+  bar.value?.focusField()
+}
+const { field, retainedView, source, rememberFocus, returnToSource } = usePlanningReturn({
+  read: () => ({
+    place: props.viewPlace,
+    project: props.project,
+    state: savedState.value,
+    filtered: filtered.value,
+    view: props.view,
+    field: {
+      items: visibleItems.value,
+      scope: scopeItems.value,
+      filter: filter.value,
+      filtered: filtered.value,
+      grouping: boardGrouping.value,
+      sort: sort.value,
+      listKind: listKind.value,
+      tree: listTree.value,
+      projects: listProjects.value,
+    },
+  }),
+  restore: restoreView,
+  workspace: () => workspace.value,
+  ready: () => stageReady.value,
+  focusField: () => bar.value?.focusField(),
+})
+const fieldView = computed(
+  () => retainedView.value ?? (stageReading.value ? null : stageView.value),
 )
+const returnLabel = computed(() => {
+  const held = source.value
+  if (!held) return ''
+  return t(held.filtered ? 'graph.returnFilter' : 'graph.returnView', {
+    view: t(`workItem.view.${held.view}`),
+  })
+})
+const board = useTemplateRef<InstanceType<typeof WorkItemBoard>>('board')
+const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
+const showBoard = computed(
+  () => stageView.value === 'kanban' && stageReady.value && boardVisible.value,
+)
+const showList = computed(
+  () => stageView.value === 'list' && stageReady.value && matchedItems.value.length > 0,
+)
+const boardColumns = computed(() => (showBoard.value ? board.value?.columnChoices : undefined))
 const showBoardColumn = (state: string) => board.value?.showColumn(state)
 const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
 const visit = shallowRef<ListVisit | null>(null)
@@ -433,6 +482,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
     ref="workspace"
     class="workspace"
     :aria-label="t('platform.modules.planning')"
+    @focusin="rememberFocus"
   >
     <PlanningWorkspaceBar
       ref="bar"
@@ -452,9 +502,11 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       :items="countedItems"
       :stored="filterStored"
       :route-state="savedState"
+      :return-label="returnLabel"
       :view-place="viewPlace"
       :view="view"
       :writable="writable"
+      @return="returnToSource"
       @bulk="bulkOpen = true"
       @column="showBoardColumn"
       @update:filter="setFilter"
@@ -489,10 +541,11 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
     />
     <div
       class="workspace-stage"
-      :class="{ 'with-board-matches': boardContainers.length }"
+      :class="{ 'with-board-matches': boardMatches.length }"
       :data-view="stageView"
     >
       <PlatformStatePanel
+        ref="stagePanel"
         :state="stageState"
         compact
       >
@@ -502,7 +555,9 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           :description="hiddenDescription"
         >
           <template #action
-            ><VButton @click="resetFilter">{{ t('workItem.filter.resetAll') }}</VButton></template
+            ><VButton @click="resetAndFocusFilter">{{
+              t('workItem.filter.resetAll')
+            }}</VButton></template
           >
         </DataEmptyState>
         <DataEmptyState
@@ -531,69 +586,37 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           </template>
         </DataEmptyState>
         <ul
-          v-if="boardContainers.length"
+          v-if="boardMatches.length"
           class="board-matches"
         >
           <li
-            v-for="item in boardContainers"
+            v-for="item in boardMatches"
             :key="item.work_item_id"
           >
             <VButton
               class="board-match"
               size="compact"
               variant="ghost"
+              :data-reference="item.reference"
               @click="emit('open', item.reference)"
             >
               <strong>{{ item.reference }}</strong>
               <span v-work-item-title="item.title" />
+              <span v-if="item.other_space">{{
+                t('workItem.countsExclude.fromSpace', {
+                  space: item.other_space.name,
+                  state: standingName(item),
+                })
+              }}</span>
             </VButton>
           </li>
         </ul>
-        <WorkItemBoard
-          v-if="stageView === 'kanban' && model.workflow"
-          ref="board"
-          :visible="boardVisible"
-          :confirmed-moves="confirmedBoardMoves"
-          :workflow="model.workflow"
-          :items="visibleItems"
-          :scope-items="scopeItems"
-          :space-items="model.work_items"
-          :space-id="model.planning_space?.planning_space_id ?? ''"
-          :links="model.links"
-          :filter="filter"
-          :filtered="filtered"
-          :grouping="boardGrouping"
-          :projects="model.planning_space?.projects ?? null"
-          :sort="sort"
-          :live="model.live_work"
-          :writable="writable"
-          @chain="(reference) => emit('show-chain', reference)"
-          @filter="toggleFilter"
-          @open="(reference) => emit('open', reference)"
-          @place="(move) => emit('place', move)"
-        />
-        <WorkItemList
-          v-else-if="stageView === 'list'"
-          v-show="matchedItems.length > 0"
-          ref="listView"
-          :key="listKind"
-          :items="visibleItems"
-          :links="model.links"
-          :filter="filter"
-          :tree="listTree"
-          :projects="listProjects"
-          :space-items="model.work_items"
-          :sort="sort"
-          :goal-volumes="writable"
-          @filter="toggleFilter"
-          @open="openFromList"
-          @sort="setSort"
-        />
         <WorkItemGraph
-          v-else-if="stageView === 'graph'"
+          v-if="stageView === 'graph'"
           v-show="matchedItems.length > 0"
+          :key="graphScopeKind"
           v-model:space-show-done="graphSpaceClosed"
-          :camera-memory="cameraMemory"
+          :camera-memory="cameraMemory[graphScopeKind]"
           :scope-kind="graphScopeKind"
           :space="model.planning_space?.planning_space_id ?? ''"
           :items="visibleItems"
@@ -616,6 +639,49 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           @update:show-closed="(closed) => emit('chain-closed', closed)"
         />
       </PlatformStatePanel>
+      <WorkItemBoard
+        v-if="fieldView === 'kanban' && model.workflow"
+        ref="board"
+        :visible="showBoard"
+        :selected-id="selectedId"
+        :confirmed-moves="confirmedBoardMoves"
+        :workflow="model.workflow"
+        :items="field.items"
+        :scope-items="field.scope"
+        :space-items="model.work_items"
+        :space-id="model.planning_space?.planning_space_id ?? ''"
+        :links="model.links"
+        :filter="field.filter"
+        :filtered="field.filtered"
+        :grouping="field.grouping"
+        :projects="model.planning_space?.projects ?? null"
+        :sort="field.sort"
+        :live="model.live_work"
+        :writable="writable"
+        @chain="(reference) => emit('show-chain', reference)"
+        @filter="toggleFilter"
+        @open="(reference) => emit('open', reference)"
+        @place="(move) => emit('place', move)"
+      />
+      <WorkItemList
+        v-else-if="fieldView === 'list'"
+        v-show="showList"
+        ref="listView"
+        :key="field.listKind"
+        :inert="!showList"
+        :items="field.items"
+        :selected-id="selectedId"
+        :links="model.links"
+        :filter="field.filter"
+        :tree="field.tree"
+        :projects="field.projects"
+        :space-items="model.work_items"
+        :sort="field.sort"
+        :goal-volumes="writable && showList"
+        @filter="toggleFilter"
+        @open="openFromList"
+        @sort="setSort"
+      />
     </div>
   </main>
 </template>

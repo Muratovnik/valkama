@@ -21,6 +21,13 @@ export const analyticsTimelineMessages = {
     apply: 'Show timeline',
     choose: 'Choose a session, card, or goal',
     invalidScope: 'Enter the IDs or references for this scope',
+    single: 'Enter only one ID or reference.',
+    many: 'Keep at most {limit} different card references.',
+    long: 'Shorten entry {index} to {limit} characters or fewer.',
+    longId: 'Use an ID or reference of up to {limit} characters.',
+    full: 'The link is too long. Remove some references or shorten the filters.',
+    filters:
+      'The timeline uses the selected period, space and project, including for sessions. Spending filters do not apply.',
     noPeriod: 'Choose a period with a start and an end',
     readFailed: 'The timeline could not load',
     selectionRejected:
@@ -137,6 +144,13 @@ export const analyticsTimelineMessages = {
     apply: 'Показать шкалу',
     choose: 'Выберите сессию, карточку или цель',
     invalidScope: 'Укажите идентификаторы или номера для выбранного охвата',
+    single: 'Укажите один идентификатор или номер.',
+    many: 'Оставьте не больше {limit} разных номеров карточек.',
+    long: 'Сократите номер на позиции {index} до {limit} символов.',
+    longId: 'В идентификаторе или номере должно быть не больше {limit} символов.',
+    full: 'Ссылка слишком длинная. Уберите часть номеров или сократите список фильтров.',
+    filters:
+      'Для сессий и карточек действуют выбранные период, пространство и проект. Фильтры расходов на шкалу не влияют.',
     noPeriod: 'Укажите начало и конец периода',
     readFailed: 'Шкала не загрузилась',
     selectionRejected:

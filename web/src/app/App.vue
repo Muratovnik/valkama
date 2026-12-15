@@ -2,8 +2,6 @@
 import { computed, nextTick, ref, shallowReactive, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useEventListener } from '@vueuse/core'
-
 import AppBuildNotice from '@/app/components/AppBuildNotice.vue'
 import AppContextBar from '@/app/components/AppContextBar.vue'
 import AppDocumentPage from '@/app/components/AppDocumentPage.vue'
@@ -33,8 +31,9 @@ import { useSessionOpening } from '@/app/composables/useSessionOpening.ts'
 import { useShellNotice } from '@/app/composables/useShellNotice.ts'
 import { useShellSpaceWindow } from '@/app/composables/useShellSpaceWindow.ts'
 import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
+import { useWorkspaceEscape } from '@/app/composables/useWorkspaceEscape.ts'
 import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
-import { prefetchModule } from '@/app/moduleViews.ts'
+import { prefetchModule, primaryReport } from '@/app/moduleViews.ts'
 
 import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
 
@@ -58,7 +57,7 @@ import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
-import { overlayTop, popupOpen } from '@/shared/ui/overlayStack.ts'
+import { overlayTop } from '@/shared/ui/overlayStack.ts'
 import ReferencePreview from '@/shared/ui/ReferencePreview.vue'
 import TooltipHost from '@/shared/ui/TooltipHost.vue'
 
@@ -111,6 +110,7 @@ const {
   finderText,
   findText,
   requestsOpen,
+  requestsSection,
   requestsScope,
   openRequests,
   pendingRequestCount,
@@ -200,21 +200,28 @@ const moduleName = (owner: ModuleManifest) =>
   te(owner.title_key) ? t(owner.title_key) : owner.module_id
 const {
   active,
+  activeOnRight,
   activeSession,
   selectedSpace,
   card,
   close,
   compact,
   current,
+  join,
   navigateLink,
+  openCard,
   openConversation,
+  openTranscript,
+  openFromWorkspace,
   openLink,
   registerCard,
   remove,
+  reorder,
   resume,
   select,
   side,
   split,
+  swap,
   tabs,
   updateState,
 } = useWorkspaceTabs({
@@ -222,6 +229,7 @@ const {
   manifest: activeManifest,
   ready: workspaceReady,
   onLocalSelection: stayOnRoute,
+  moduleHoldsDialog: (key) => moduleViews.get(key)?.suspendedDialog ?? false,
   write: writeRoute,
   translate: moduleName,
 })
@@ -257,31 +265,9 @@ const hidesScopes = (address: PlatformRoute) =>
 const connected = (key: string, state: PlanningConnectionState | null) =>
   connections.set(key, state)
 const askedFor = (key: string) => active.value === key && cardQuestionAsked.value
-/** A card keeps Escape even without an overlay. A menu, dialog or the other
- * pane takes its own key first, including when a disabled control lost focus. */
-useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (
-    event.key !== 'Escape' ||
-    event.defaultPrevented ||
-    event.isComposing ||
-    overlayTop() !== null ||
-    popupOpen()
-  )
-    return
-  const target = event.target instanceof Element ? event.target : null
-  const pane = target?.closest<HTMLElement>('[data-workspace-card], [data-workspace-link]')
-  const key = pane?.dataset.workspaceCard ?? pane?.dataset.workspaceLink
-  if (key) close(key)
-  else if (
-    (target === document.body || target?.closest('[data-workspace-tabs]')) &&
-    (current.value?.kind === 'card' || current.value?.kind === 'link')
-  )
-    close(active.value)
-})
-const paneKey = (key: string, kind: string, type: 'card' | 'link') =>
-  kind === type ? key : undefined
+useWorkspaceEscape(current, close)
 function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
-  if (entity) openEntity(address, entity)
+  if (entity) openEntity(address, entity, key)
   else remove(key)
 }
 const navigateModule = (module_id: ModuleId) => resume({ module_id, scope: operatingScope.value })
@@ -420,13 +406,15 @@ function stateForEntity(source = route.value) {
   return next
 }
 
-function openEntity(source: PlatformRoute, entity?: EntityRef) {
-  writeRoute({
+function openEntity(source: PlatformRoute, entity?: EntityRef, origin?: string) {
+  const next = {
     module_id: source.module_id,
     scope: source.scope,
     ...(entity ? { entity } : {}),
     state: stateForEntity(source),
-  })
+  }
+  if (origin) openFromWorkspace(origin, next)
+  else writeRoute(next)
 }
 
 const { openSession, sessionContext, sessionActor } = useSessionOpening({
@@ -453,7 +441,8 @@ useDocumentOpening(say, (document) => {
     !workspaceReady.value
   )
     return openDocument(document)
-  openLink({ kind: 'document', document })
+  const editor = window.document.activeElement?.closest<HTMLElement>('[data-workspace-card]')
+  openLink({ kind: 'document', document }, editor?.dataset.workspaceCard)
   return true
 })
 provideOpenNotice(say)
@@ -461,6 +450,19 @@ const transcript = provideTranscriptOpening(
   (actor) => void openSession(actor.session_id, false, actor),
   () => t('textLinks.openSession'),
   turn,
+  (target, source) => {
+    // A real dialog keeps its reader in the same focus trap. A card in the
+    // workspace can open a private tab even when the other pane is selected.
+    if (
+      !workspaceReady.value ||
+      overlayTop() !== null ||
+      requestsOpen.value ||
+      sessionContext.value
+    )
+      return false
+    openTranscript(target, source)
+    return true
+  },
 )
 provideTranscriptShell({
   context: contextReady,
@@ -562,6 +564,7 @@ usePlatformEntryRestore({
         :scope="barScope"
         :hide-scopes="hidesScopes(route)"
         :hide-projects="hidesProjects(route)"
+        :primary-only="primaryReport(route.module_id, contextReady)"
         :spaces="barSpaces"
         @scope="switchScope"
       />
@@ -597,12 +600,14 @@ usePlatformEntryRestore({
           v-show="workspaceReady"
           :tabs="tabs"
           :active="active"
+          :active-on-right="activeOnRight"
           :side="side"
           @select="select"
           @close="close"
           @split="split"
-          @swap="side && select(side)"
-          @join="side = null"
+          @swap="swap"
+          @join="join"
+          @reorder="reorder"
           @compact="compact = $event"
         >
           <template #default="{ tab, visible }">
@@ -611,9 +616,10 @@ usePlatformEntryRestore({
                 :title="moduleName(tab.manifest)"
                 :scope="tab.route.scope"
                 :inline-target="inlineTarget(tab.key)"
-                :suspended="!visible"
+                :suspended="!visible || !workspaceReady"
                 :hide-scopes="hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
+                :primary-only="primaryReport(tab.route.module_id, contextReady)"
                 :spaces="barSpaces"
                 @scope="(scope) => resume(inScope(tab.route.module_id, scope, tab.route))"
               />
@@ -621,20 +627,25 @@ usePlatformEntryRestore({
                 <AppModuleStage
                   :ref="(view) => registerModule(tab.key, view as ModuleView | null)"
                   :active-module="tab.route.module_id"
+                  :open-card="openCard(tab.key)"
                   :suspended="!boardVisible(tab.key)"
+                  :dialogs-suspended="!visible || !workspaceReady"
+                  :active-tab="active"
+                  :requests-open="requestsOpen"
                   :question-asked="false"
                   :module-title="moduleName(tab.manifest)"
                   :scope="tab.route.scope"
                   :primary-write-scope-id="primaryWriteScopeId"
                   :context="contextReady"
+                  :context-loading="!barSpaces"
                   :route="tab.route"
                   :state-bytes="tab.manifest.state_schema.max_bytes"
                   :locale="locale"
                   @connection="(state) => connected(tab.key, state)"
-                  @entity="(entity) => openEntity(tab.route, entity)"
+                  @entity="(entity) => openEntity(tab.route, entity, tab.key)"
                   @find="findText"
                   @go="(next) => writeRoute(next)"
-                  @notice="(message) => say(message, 'refused')"
+                  @notice="(message, kind) => say(message, kind ?? 'refused')"
                   @open-space="
                     (space) =>
                       resume(inScope('planning', { kind: 'space', space_ref: space }, tab.route))
@@ -648,8 +659,9 @@ usePlatformEntryRestore({
             <div
               v-else
               class="module-stage"
-              :data-workspace-card="paneKey(tab.key, tab.kind, 'card')"
-              :data-workspace-link="paneKey(tab.key, tab.kind, 'link')"
+              :data-workspace-reader="tab.key"
+              :data-workspace-card="tab.cardKey"
+              :data-workspace-link="tab.linkKey"
             >
               <PlanningCardOverlay
                 v-if="tab.kind === 'card'"
@@ -664,7 +676,7 @@ usePlatformEntryRestore({
                 :primary-write-scope-id="primaryWriteScopeId"
                 :question-asked="askedFor(tab.key)"
                 :board="boardFor(tab.boardKey, tab.reference)"
-                :suspended="!visible"
+                :suspended="!visible || !workspaceReady"
                 embedded
                 retained
                 @entity="(entity) => followCard(tab.key, tab.route, entity)"
@@ -677,7 +689,7 @@ usePlatformEntryRestore({
                 :active="visible && workspaceReady && !sessionContext && !transcript"
                 :target="tab.target"
                 :openings="tab.openings"
-                @link="openLink"
+                @link="(link) => openLink(link, tab.key)"
               />
               <TranscriptLinkView
                 v-else
@@ -729,6 +741,8 @@ usePlatformEntryRestore({
   <AppRequestsHub
     v-if="documentPage === null"
     :open="requestsOpen"
+    :initial-section="requestsSection"
+    :primary-scope-id="contextReady?.primary.data_scope_id"
     :scope="requestsScope"
     @all="requestsScope = null"
     @close="requestsOpen = false"
@@ -771,10 +785,8 @@ usePlatformEntryRestore({
   min-height: 0;
 }
 
-/* The workspace, as a panel lying on the chrome. One outside corner — where
-   the rail and the context bar hand over — is rounded, and the two edges that
-   meet there carry the hairline. The other three sides run to the window, so
-   the shape costs no working width. */
+/* The common workspace frame owns the outside corner, including in a split.
+   The ground of a particular card or reader can differ from the board's. */
 .module-stage {
   display: flex;
   flex: 1 1 auto;
@@ -783,7 +795,6 @@ usePlatformEntryRestore({
   min-height: 0;
   background: var(--color-canvas);
   overflow: hidden;
-  border-top-left-radius: var(--radius-shell);
   container: workspace / inline-size;
 
   /* A forced palette clears the ground that parted the panel from the chrome, so its edge is

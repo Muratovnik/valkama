@@ -37,6 +37,7 @@ import { revealFrame } from '@/shared/lib/revealFrame.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import { editorImagePositions } from '@/shared/ui/editorImagePositions.ts'
 import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
 import MarkdownFoot from '@/shared/ui/MarkdownFoot.vue'
 import MarkdownSuggestions from '@/shared/ui/MarkdownSuggestions.vue'
@@ -161,17 +162,23 @@ const field = {
    * `setRangeText` stands in where the door is gone, with the text still right.
    * Either way the change arrives as an `input` event, the way typing does.
    */
-  replace({ start, end, text, selection }: TextEdit) {
+  replace({ start, end, text, selection }: TextEdit, passive = false) {
     const control = input.value?.control()
-    if (!control) return
-    placeFocus(control)
+    if (!control) return false
+    positions.beforeEdit({ start, end })
+    const active = document.activeElement === control
+    if (!passive) placeFocus(control)
     control.setSelectionRange(start, end)
-    const typed = document.execCommand?.(text ? 'insertText' : 'delete', false, text) ?? false
+    // An upload finishing must not close a menu or take focus from another field.
+    let typed = false
+    if (!passive || active)
+      typed = document.execCommand?.(text ? 'insertText' : 'delete', false, text) ?? false
     if (!typed) {
       control.setRangeText(text, start, end)
       control.dispatchEvent(new Event('input', { bubbles: true }))
     }
     control.setSelectionRange(...selection)
+    return true
   },
 }
 
@@ -179,16 +186,14 @@ const { active, choices, close, open, track, trigger } = useEditorSuggestions({
   suggest: () => props.suggest,
   read: () => (field.element() ? { caret: field.selection().start, text: field.text() } : null),
 })
+let insertingPicture = false
+const positions = editorImagePositions({ ...field, write: (edit) => apply(edit, true) })
+watch(() => props.modelValue, positions.changed, { flush: 'sync' })
 const pictures = useEditorImages({
-  /** On a line of its own, at the caret, as typing would write it. */
-  insert(markdown) {
-    const { start, end } = field.selection()
-    const before = field.text().slice(0, start)
-    const text = `${before && !before.endsWith('\n') ? '\n' : ''}${markdown}\n`
-    const caret = start + text.length
-    apply({ start, end, text, selection: [caret, caret] })
-  },
+  disabled: () => props.disabled,
+  reserve: positions.reserve,
 })
+const uploadProgress = computed(() => (pictures.pending.value ? pictures.status.value : ''))
 const list = ref<InstanceType<typeof MarkdownSuggestions> | null>(null)
 const anchor = computed(() => field.element())
 const hasText = computed(() => props.modelValue.trim() !== '')
@@ -227,16 +232,22 @@ useFocusThroughWait(
 )
 
 function edited(value: string) {
+  positions.changed(value)
   emit('update:modelValue', value)
-  pictures.clear()
+  if (!insertingPicture) pictures.clear()
   track()
 }
 
 /** Make an edit whole or not at all: a limit that cut it would leave half a mark behind. */
-function apply(edit: TextEdit) {
+function apply(edit: TextEdit, passive = false) {
   const length = field.text().length - (edit.end - edit.start) + edit.text.length
-  if (props.maxlength !== undefined && length > props.maxlength) return
-  field.replace(edit)
+  if (props.maxlength !== undefined && length > props.maxlength) return false
+  insertingPicture = passive
+  try {
+    return field.replace(edit, passive)
+  } finally {
+    insertingPicture = false
+  }
 }
 function format(tool: MarkdownTool) {
   const { start, end } = field.selection()
@@ -274,13 +285,18 @@ function shortcut(event: KeyboardEvent): MarkdownTool | null {
 
 const maySubmit = inject(editorSubmitAllowed, null)
 
+function sendFromEditor(event: KeyboardEvent) {
+  if (maySubmit?.value === false) return
+  event.preventDefault()
+  if (pictures.pending.value || props.disabled) return
+  close()
+  emit('submit')
+}
+
 function keydown(event: KeyboardEvent) {
   if (event.isComposing) return
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-    if (maySubmit?.value === false) return
-    event.preventDefault()
-    close()
-    emit('submit')
+    sendFromEditor(event)
     return
   }
   const tool = shortcut(event)
@@ -375,6 +391,7 @@ defineExpose({
             bare
             hide-label
             @update:model-value="edited"
+            @beforeinput="positions.beforeInput"
             @keydown="keydown"
             @click="track"
             @keyup.left.right.home.end="track"
@@ -402,8 +419,9 @@ defineExpose({
         </TabPanel>
       </div>
       <MarkdownFoot
-        v-if="$slots.actions || message"
+        v-if="$slots.actions || message || pictures.pending.value"
         :error="message"
+        :progress="uploadProgress"
         :error-id="errorId"
         :error-role="errorRole"
       >

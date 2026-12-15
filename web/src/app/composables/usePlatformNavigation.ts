@@ -126,13 +126,15 @@ export function usePlatformNavigation(
    */
   // Two moves can target the same entity. Only the move carrying this order
   // may cancel it if its leave check is refused.
-  const askedCard = shallowRef<PlatformRoute | null>(null)
+  const askedCard = shallowRef<{ request: string | null; route: PlatformRoute } | null>(null)
   // A raw /open link has no entity until the panel finds its card. The order
   // is removed from history immediately and belongs to that panel's reference.
-  let questionLink: string | null = null
-  const cardQuestionAsked = computed(
-    () => askedCard.value !== null && entityKey(askedCard.value) === entityKey(route.value),
-  )
+  let questionLink: { reference: string; request: string | null } | null = null
+  // False means no order, true preserves the old newest-question link, a UUID targets one request.
+  const cardQuestionAsked = computed(() => {
+    const ask = askedCard.value
+    return ask && entityKey(ask.route) === entityKey(route.value) ? (ask.request ?? true) : false
+  })
   function cardQuestionTaken() {
     askedCard.value = null
   }
@@ -141,14 +143,14 @@ export function usePlatformNavigation(
     cardQuestionTaken()
     questionsAsked.value += 1
   }
-  function askForQuestion(next: PlatformRouteResolution) {
+  function askForQuestion(next: PlatformRouteResolution, request: string | null) {
     if (isPlatformRouteUnavailable(next) || next.entity?.kind !== 'work-item') return
-    askedCard.value = next
+    askedCard.value = { route: next, request }
   }
   watch(
     () => entityKey(route.value),
     (now) => {
-      if (askedCard.value && entityKey(askedCard.value) !== now) cardQuestionTaken()
+      if (askedCard.value && entityKey(askedCard.value.route) !== now) cardQuestionTaken()
     },
   )
 
@@ -189,12 +191,13 @@ export function usePlatformNavigation(
     const rest = withoutQuestionsAsk(address)
     const card = withoutQuestionReveal(address)
     const link = workItemLinkText(address.pathname)
-    if (questionLink !== link) questionLink = null
+    const request = address.searchParams.get('request_id')
+    if (questionLink?.reference !== link) questionLink = null
     if (rest !== null) askForQuestionsPanel()
-    else if (card !== null && link !== null) questionLink = link
+    else if (card !== null && link !== null) questionLink = { reference: link, request }
     else if (card !== null) {
       try {
-        askForQuestion(resolvePlatformRoute(new URL(card, location.origin)))
+        askForQuestion(resolvePlatformRoute(new URL(card, location.origin)), request)
       } catch {
         // The shell reads what is left once it is back, and says what it finds.
       }
@@ -277,7 +280,7 @@ export function usePlatformNavigation(
       isNavigationFailure(failure, NavigationFailureType.aborted) ||
       isNavigationFailure(failure, NavigationFailureType.cancelled)
     ) {
-      if (askedCard.value === next) cardQuestionTaken()
+      if (askedCard.value?.route === next) cardQuestionTaken()
       return
     }
     routeFailure.value = ''
@@ -308,9 +311,10 @@ export function usePlatformNavigation(
     // when the router removes a fresh question order for that very card.
     if (disposed || from === null || workItemLinkText(router.currentRoute.value.path) !== from)
       return
-    if (from === questionLink) {
+    if (from === questionLink?.reference) {
+      const { request } = questionLink
       questionLink = null
-      askForQuestion(next)
+      askForQuestion(next, request)
     }
     await navigate(next, 'replace')
   }
@@ -366,7 +370,7 @@ export function usePlatformNavigation(
     const card = withoutQuestionReveal(address)
     const resolved = resolvePlatformRoute(card === null ? address : new URL(card, address.origin))
     if (isPlatformRouteUnavailable(resolved)) return false
-    if (card !== null) askForQuestion(resolved)
+    if (card !== null) askForQuestion(resolved, address.searchParams.get('request_id'))
     writeRoute(resolved)
     return true
   }
@@ -413,7 +417,8 @@ export function usePlatformNavigation(
       }
       const link = workItemLinkText(address.pathname)
       if (link !== null) {
-        if (link === questionLink && withoutQuestionReveal(address) === null) questionLink = null
+        if (link === questionLink?.reference && withoutQuestionReveal(address) === null)
+          questionLink = null
         moving = followWorkItemAddress(address)
         return
       }

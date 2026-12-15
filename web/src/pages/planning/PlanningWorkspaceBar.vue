@@ -88,6 +88,7 @@ const props = defineProps<{
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
   reading?: boolean
+  returnLabel?: string
   /** The order the view on the stage draws in; null for a view with none. */
   sort?: ViewSort | null
 }>()
@@ -101,6 +102,7 @@ const emit = defineEmits<{
   'find': [text: string]
   'group': [grouping: ViewGrouping]
   'help': []
+  'return': []
   'sort': [sort: ViewSort]
   /** A saved view chosen, with its layout and full filter. */
   'state': [state: Record<string, string | number | boolean>]
@@ -114,22 +116,20 @@ const { t } = useI18n()
 const createHint = computed(() =>
   t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
 )
+const helpLabel = computed(() => t(WORK_COMMANDS.help.label))
+const helpKey = WORK_COMMANDS.help.keys[0]
 const commands = computed<MenuEntry[]>(() => [
-  ...(props.bulk
-    ? [
-        {
-          kind: 'action' as const,
-          key: 'bulk',
-          label: t('workItem.bulk.open'),
-          opens: true,
-          select: () => emit('bulk'),
-        },
-      ]
-    : []),
+  {
+    kind: 'action',
+    key: 'bulk',
+    label: t('workItem.bulk.open'),
+    opens: true,
+    select: () => emit('bulk'),
+  },
   {
     kind: 'action',
     key: 'help',
-    label: `${t(WORK_COMMANDS.help.label)} · ${WORK_COMMANDS.help.keys[0]}`,
+    label: `${helpLabel.value} · ${helpKey}`,
     opens: true,
     select: () => emit('help'),
   },
@@ -152,7 +152,7 @@ const commandMenus = computed(() =>
     {
       label: t('workItem.viewMenu.commands'),
       icon: 'more',
-      entries: commands.value,
+      entries: props.bulk ? commands.value : [],
     },
   ].filter(({ entries }) => entries.length > 0),
 )
@@ -288,6 +288,14 @@ defineExpose({ focusField, scopeTarget })
       </VButton>
     </div>
     <div class="workspace-status">
+      <VButton
+        v-if="returnLabel"
+        class="workspace-return"
+        size="compact"
+        variant="ghost"
+        @click="emit('return')"
+        >{{ returnLabel }}</VButton
+      >
       <ScopeChip
         v-if="chain"
         class="workspace-chip"
@@ -361,6 +369,19 @@ defineExpose({ focusField, scopeTarget })
             </VButton>
           </template>
         </VMenu>
+        <VButton
+          v-if="!bulk"
+          v-tooltip.name="{ text: helpLabel, clipped: true }"
+          class="workspace-command"
+          size="compact"
+          variant="text"
+          :aria-label="helpLabel"
+          :aria-keyshortcuts="helpKey"
+          @click="emit('help')"
+        >
+          <span aria-hidden="true">{{ helpKey }}</span>
+          <span class="workspace-command-label">{{ helpLabel }}</span>
+        </VButton>
       </div>
       <p
         v-if="!stored"
@@ -572,9 +593,11 @@ defineExpose({ focusField, scopeTarget })
   }
 
   /* The second line: what the filter lets through. As tall as the reset that joins
-     it, as the wide bar's line is, so the work does not move when a filter turns on. */
+     it, as the wide bar's line is, so the work does not move when a filter turns on.
+     Reserve the longest count before placing commands beside it. With zero
+     basis an unbroken count could paint underneath a command in a split pane. */
   .workspace-figures {
-    flex: 1 1 0;
+    flex: 1 1 min-content;
     align-content: center;
     order: 2;
     min-block-size: var(--size-control-inline);
@@ -584,14 +607,6 @@ defineExpose({ focusField, scopeTarget })
     order: 2;
   }
 
-  /* The closed items and the goals drawn as rows are facts the wide bar has room
-     for: on a phone the line keeps the counts and the reset, and a third
-     fact would make the bar taller while a filter turns on. */
-  .workspace-closed,
-  .workspace-rows {
-    display: none;
-  }
-
   /* The chain and the picked facets each take a line under it. */
   .workspace-chip,
   .workspace-chips {
@@ -599,10 +614,14 @@ defineExpose({ focusField, scopeTarget })
     order: 3;
   }
 
-  /* The first chip would push the menu down under the next tap. The line
-     returns one step before the left arrow can take focus to a chip. */
-  .workspace-head:has(.workspace-filter[data-facet-values]) .workspace-chips {
-    display: none;
+  /* Picking a value can add a chip or remove a whole line of counts. Keep
+     the choices under the same tap until the reader leaves the values. */
+  .workspace-head:has(.workspace-filter[data-facet-values]) {
+    .workspace-chips,
+    .workspace-closed,
+    .workspace-rows {
+      display: none;
+    }
   }
 
   .workspace-left-out,

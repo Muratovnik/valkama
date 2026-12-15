@@ -17,6 +17,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -31,6 +32,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
+const uploading = provideEditorUploads()
 type EditSource = 'published' | 'draft'
 const editSource = ref<EditSource | null>(null)
 const editing = computed(() => editSource.value !== null)
@@ -85,7 +87,8 @@ const { pending, error, submit } = useInspectorMutation(
 const editorError = computed(
   () => error.value || (cancelFailed.value ? t('workItem.versions.storageError') : ''),
 )
-// An open editor whose text differs from what is saved is work a close would lose.
+// The tab can keep text. An upload still belongs to this editor until its link lands.
+useDraftSource('description', () => uploading.value)
 useDraftSource('description', () => editing.value && draft.value !== props.item.description, {
   save: () => {
     const value = { text: draft.value, revision: compared.value }
@@ -127,7 +130,7 @@ function closeEditor() {
   })
 }
 function save() {
-  if (!props.writable || !editing.value || newer.value) return
+  if (!props.writable || !editing.value || newer.value || uploading.value) return
   const expectedRevision = props.item.revision
   void submit(
     () =>
@@ -210,7 +213,8 @@ const draftTitle = computed(() =>
       :reread="reread"
     />
     <form
-      v-if="editing && writable"
+      v-if="editing"
+      v-show="writable"
       class="description-form"
       @submit.prevent="save"
     >
@@ -257,7 +261,7 @@ const draftTitle = computed(() =>
           <VButton
             type="submit"
             variant="primary"
-            :disabled="pending || newer"
+            :disabled="pending || newer || uploading"
             >{{ t('workItem.saveDescription') }}</VButton
           >
         </template>

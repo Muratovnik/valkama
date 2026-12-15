@@ -56,6 +56,8 @@ export const WORDS = {
     locked: 'does not change: it is in the numbers of its work items',
     held: 'unavailable: the default project of NW',
     keyTaken: 'Nothing was changed: another space already has this key.',
+    occupiedKey: 'another space already has this key',
+    replaceKey: 'Choose a different key.',
     busy: 'Space ATL was created; its projects were not bound: another command is writing the project registry right now; try again.',
   },
   ru: {
@@ -90,6 +92,8 @@ export const WORDS = {
     locked: 'не меняется: он в номерах задач',
     held: 'недоступно: основной проект NW',
     keyTaken: 'Ничего не изменено: этот ключ уже у другого пространства.',
+    occupiedKey: 'этот ключ уже у другого пространства',
+    replaceKey: 'Выберите другой ключ.',
     busy: 'Пространство ATL создано, проекты не привязаны: реестр проектов сейчас пишет другая команда; повторите.',
   },
 } as const

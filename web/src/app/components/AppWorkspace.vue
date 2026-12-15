@@ -7,43 +7,53 @@
       label: string
       kind: string
       icon: string
+      openings?: number
       typeName?: string
       dirty?: boolean
     }
   "
 >
 /**
- * A panel's data-key and the matching button's data-close-tab identify their tab. Panels keep their DOM position while the two
- * visible ones exchange grid columns, so changing sides keeps drafts and scroll offsets.
+ * A panel's data-key and its button's data-close-tab identify their tab.
+ * data-workspace-active names the one visible pane that owns local shortcuts.
+ * data-workspace-side records placement independently of selection. Moving
+ * a tab or exchanging grid columns keeps the editor and its scroll owner.
+ * data-workspace-tab names a draggable tab. data-workspace-drop marks its
+ * prospective destination over the strip or the content (data-workspace-panes).
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useElementSize, useEventListener } from '@vueuse/core'
 
-import { focusOnNothing } from '@/shared/lib/focusRight.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import AppWorkspacePanel from '@/app/components/AppWorkspacePanel.vue'
+import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
+import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
+
 import { INSPECTOR_KEYBOARD_STEP, INSPECTOR_MIN_WIDTH } from '@/shared/lib/shellLayout.ts'
 import ChoiceStrip from '@/shared/ui/ChoiceStrip.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
-import { usePaneWalk } from '@/shared/ui/overlayPanes.ts'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
-import { overlayTop } from '@/shared/ui/overlayStack.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
-import TabPanel from '@/shared/ui/TabPanel.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 
-const props = defineProps<{ active: string; side: string | null; tabs: readonly T[] }>()
+const props = defineProps<{
+  active: string
+  side: string | null
+  tabs: readonly T[]
+  activeOnRight?: boolean
+}>()
 const emit = defineEmits<{
   close: [key: string]
   compact: [value: boolean]
-  join: []
+  join: [key?: string]
+  reorder: [key: string, index: number]
   select: [key: string]
-  split: [key: string]
+  split: [key: string, edge?: 'left' | 'right']
   swap: []
 }>()
 defineSlots<{
@@ -55,7 +65,6 @@ const { t } = useI18n()
 const ids = useTabIds()
 const index = computed(() => props.tabs.findIndex((tab) => tab.key === props.active))
 const selected = computed(() => props.tabs[index.value])
-const activePanel = computed(() => ids.panel(props.active))
 const closable = computed(() => props.tabs.length > 1 || selected.value?.kind !== 'module')
 
 // Shrink a shared beginning first. Keep the distinguishing word in view even
@@ -90,16 +99,47 @@ const columnsForTabs = computed(() =>
 )
 
 const workspace = useTemplateRef('workspace')
+const header = useTemplateRef('header')
 const { width } = useElementSize(workspace)
 const GRIP = 12
 const available = computed(() => Math.floor(width.value) - GRIP)
 const compact = computed(() => available.value < 2 * INSPECTOR_MIN_WIDTH)
-const right = computed(() => (compact.value ? null : props.side))
+const neighbor = computed(() => (compact.value ? null : props.side))
+const right = computed(() =>
+  neighbor.value && props.activeOnRight ? props.active : neighbor.value,
+)
+const leftPanel = computed(() =>
+  ids.panel(neighbor.value && props.activeOnRight ? neighbor.value : props.active),
+)
 // The pane itself is a fallback for F6 only. A pointer press on a card label
 // must not turn its enclosing pane into the return destination.
 const paneTabindex = computed(() => (right.value ? -1 : undefined))
-const visible = (key: string) => key === props.active || key === right.value
+const visible = (key: string) => key === props.active || key === neighbor.value
 const onRight = (key: string) => key === right.value
+const paired = (key: string) => Boolean(neighbor.value && visible(key))
+const positionOf = (key: string) => {
+  const position = onRight(key) ? 'right' : 'left'
+  return visible(key) ? position : undefined
+}
+const sideLabel = computed(() => t(props.activeOnRight ? 'workspace.left' : 'workspace.right'))
+const isInteracting = (key: string) => key === interacting.value
+const interacting = ref(props.active)
+watch([() => props.active, neighbor], () => {
+  interacting.value = props.active
+})
+useEventListener(
+  document,
+  ['pointerdown', 'focusin'],
+  (event) => {
+    const pane =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[data-workspace-panel]')
+        : null
+    const key = pane?.dataset.key
+    interacting.value = key && visible(key) ? key : props.active
+  },
+  { capture: true },
+)
 
 watch(compact, (value) => emit('compact', value), { immediate: true })
 
@@ -109,56 +149,77 @@ function focusSelected() {
     ?.focus({ preventScroll: true })
 }
 
-// Returning from a document or a related card should land on the link that
-// opened it. The panel owns that memory and releases it on unmount.
-const { lastFocus, notePaneFocus, walkPanes } = usePaneWalk(
-  () => workspace.value,
-  '[data-workspace-panel]',
-)
-useEventListener(workspace, 'focusin', notePaneFocus)
+function move(key: string, position: number) {
+  if (position < 0 || position >= props.tabs.length) return
+  emit('reorder', key, position)
+  void nextTick(focusSelected)
+}
+
 useEventListener(workspace, 'keydown', (event) => {
-  if (event.key === 'F6' && !event.defaultPrevented && right.value && overlayTop() === null)
-    walkPanes(event)
+  if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.isComposing)
+    return
+  const control = event.target instanceof Element ? event.target : null
+  if (!control?.matches('[data-workspace-tabs] [aria-selected]')) return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  event.preventDefault()
+  move(props.active, index.value + (event.key === 'ArrowLeft' ? -1 : 1))
 })
-// A close may remove the focused button without changing selection. Keep the
-// fallback while the router restores a module after the last reader closes.
-let returnToStrip = false
-watch(
-  [() => props.active, right, compact, () => props.tabs.length],
-  async ([key, beside, , count], [previous, wasBeside, , before]) => {
-    const focused = document.activeElement
-    const origin = focused?.closest('.workspace-panel')
-    const inside = focused && workspace.value?.contains(focused)
-    const inStrip = focused?.closest('[data-workspace-tabs]')
-    if (count < before) returnToStrip = Boolean(inStrip)
-    if (!count) return
-    // Both Escape on a tab and its close button can remove the focused
-    // control. Give the original link first refusal in either case.
-    const closedFromStrip = returnToStrip
-    returnToStrip = false
-    await nextTick()
-    if (key !== props.active || overlayTop() !== null) return
-    const panel = workspace.value?.querySelector(`[data-key="${key}"]`)
-    if ((previous !== key || (wasBeside && !beside)) && panel && (!inStrip || closedFromStrip)) {
-      const remembered = lastFocus.get(panel)
-      if (
-        (origin || focusOnNothing()) &&
-        remembered &&
-        remembered !== panel &&
-        panel.contains(remembered)
-      )
-        placeFocus(remembered, { preventScroll: true })
-      // A newly mounted card handles its own opening focus, including a lazy
-      // inspector replacing its loading frame. Give it time to do so.
-      if (!closedFromStrip && panel.querySelector('[data-workspace-card]')) return
+const arrangement = computed<MenuEntry[]>(() => [
+  {
+    key: 'previous',
+    kind: 'action',
+    icon: 'arrow-left',
+    label: t('workspace.moveLeft'),
+    disabled: index.value < 1,
+    opens: true,
+    select: () => move(props.active, index.value - 1),
+  },
+  {
+    key: 'next',
+    kind: 'action',
+    icon: 'arrow-right',
+    label: t('workspace.moveRight'),
+    disabled: index.value === props.tabs.length - 1,
+    opens: true,
+    select: () => move(props.active, index.value + 1),
+  },
+  ...(compact.value || neighbor.value
+    ? []
+    : (['left', 'right'] as const).map((edge) => ({
+        key: edge,
+        kind: 'action' as const,
+        icon: 'split',
+        label: t(edge === 'left' ? 'workspace.placeLeft' : 'workspace.placeRight'),
+        opens: true,
+        select: () => {
+          emit('split', props.active, edge)
+          void nextTick(focusSelected)
+        },
+      }))),
+])
+
+const { dragging, preview } = useWorkspaceDrag(
+  { root: workspace, header },
+  () => !compact.value && props.tabs.length > 1,
+  (key) => Boolean(neighbor.value && visible(key)),
+  (key, drop) => {
+    if (drop.kind === 'order') {
+      move(key, drop.index)
+      return
     }
-    if (
-      ((inside || closedFromStrip) && focusOnNothing()) ||
-      (inside && document.activeElement === focused && focused.closest('[inert]'))
-    )
-      focusSelected()
+    if (drop.kind === 'join') emit('join', key)
+    else emit('split', key, drop.kind)
+    void nextTick(focusSelected)
   },
 )
+const moving = (key: string) => dragging.value === key
+const hint = computed(() => {
+  if (!preview.value || preview.value.kind === 'order') return ''
+  if (preview.value.kind === 'join') return t('workspace.join')
+  return t(preview.value.kind === 'left' ? 'workspace.placeLeft' : 'workspace.placeRight')
+})
+
+useWorkspaceFocus({ workspace, header, props, selected, neighbor, compact, focusSelected })
 
 function close(key: string) {
   if (closable.value) emit('close', key)
@@ -227,6 +288,7 @@ function drag(event: PointerEvent) {
   >
     <div
       v-if="selected"
+      ref="header"
       class="workspace-header reach-compact-row"
       data-workspace-tabs
     >
@@ -253,15 +315,17 @@ function drag(event: PointerEvent) {
               <span
                 v-if="options[position]"
                 class="workspace-tab"
+                :data-workspace-tab="options[position].key"
+                :class="{ moving: moving(options[position].key) }"
               >
                 <VIcon
                   :name="options[position].icon"
                   :size="16"
                 />
                 <span
-                  v-if="options[position].value === right"
+                  v-if="options[position].value === neighbor"
                   class="visually-hidden"
-                  >{{ t('workspace.right') }}</span
+                  >{{ sideLabel }}</span
                 >
                 <span class="visually-hidden">{{ options[position].name }}</span>
                 <span
@@ -280,7 +344,7 @@ function drag(event: PointerEvent) {
                   <span class="visually-hidden">{{ t('workspace.dirty') }}</span>
                 </template>
                 <VIcon
-                  v-if="options[position].value === right"
+                  v-if="options[position].value === neighbor"
                   name="split"
                   :size="16"
                 />
@@ -310,6 +374,19 @@ function drag(event: PointerEvent) {
           </template>
         </div>
       </ChoiceStrip>
+      <span
+        v-if="preview?.kind === 'order'"
+        data-workspace-drop="order"
+        class="workspace-insertion"
+        :style="{ left: `${preview.line}px` }"
+      />
+      <VMenu
+        v-if="options.length > 1"
+        size="compact"
+        icon="grip-vertical"
+        :entries="arrangement"
+        :label="t('workspace.arrange')"
+      />
       <template v-if="right">
         <VButton
           v-tooltip.name="t('workspace.swap')"
@@ -372,32 +449,35 @@ function drag(event: PointerEvent) {
     <div
       v-if="tabs.length"
       class="workspace-panes"
-      :style="{ gridTemplateColumns: columns }"
+      :style="{ 'gridTemplateColumns': columns, '--workspace-left': `${left}px` }"
+      data-workspace-panes
     >
-      <TabPanel
+      <AppWorkspacePanel
         v-for="entry in tabs"
         :key="entry.key"
         class="workspace-panel"
         :tabindex="paneTabindex"
         :data-key="entry.key"
+        :data-workspace-active="isInteracting(entry.key)"
+        :data-workspace-side="positionOf(entry.key)"
         :inert="!visible(entry.key)"
         :tabs="ids"
         :value="entry.key"
-        :class="{ 'on-right': onRight(entry.key) }"
+        :class="{ 'on-right': onRight(entry.key), 'paired': paired(entry.key) }"
         data-workspace-panel
       >
         <slot
           :tab="entry"
           :visible="visible(entry.key)"
         />
-      </TabPanel>
+      </AppWorkspacePanel>
       <div
         v-if="right"
         class="workspace-edge"
       >
         <OverlayResizer
           class="workspace-grip"
-          :controls="activePanel"
+          :controls="leftPanel"
           :label="widthLabel"
           :minimum="INSPECTOR_MIN_WIDTH"
           :maximum="maximum"
@@ -406,6 +486,13 @@ function drag(event: PointerEvent) {
           @pointerdown="grab"
           @pointermove="drag"
         />
+      </div>
+      <div
+        v-if="preview && hint"
+        class="workspace-drop"
+        :data-workspace-drop="preview.kind"
+      >
+        <span class="workspace-drop-label">{{ hint }}</span>
       </div>
     </div>
     <slot
@@ -426,6 +513,7 @@ function drag(event: PointerEvent) {
 }
 
 .workspace-header {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
@@ -458,6 +546,8 @@ function drag(event: PointerEvent) {
   display: grid;
   column-gap: var(--space-half);
   min-width: min-content;
+  touch-action: pan-x;
+  user-select: none;
 
   &.closable {
     --space-document-end: calc(var(--reach-target) + var(--space-2));
@@ -468,6 +558,10 @@ function drag(event: PointerEvent) {
   display: flex;
   gap: var(--space-1);
   align-items: center;
+
+  &.moving {
+    opacity: 0.6;
+  }
 }
 
 .workspace-label {
@@ -485,6 +579,9 @@ function drag(event: PointerEvent) {
 }
 
 .workspace-panes {
+  --workspace-left: 50%;
+
+  position: relative;
   display: grid;
   flex: 1;
   grid-template-rows: minmax(0, 1fr);
@@ -492,12 +589,56 @@ function drag(event: PointerEvent) {
   min-height: 0;
   padding-top: var(--space-1);
   background: var(--color-canvas);
+  overflow: hidden;
+  border-start-start-radius: var(--radius-shell);
+}
+
+.workspace-insertion {
+  position: absolute;
+  inset-block: var(--space-1);
+  z-index: 1;
+  width: var(--space-1);
+  background: var(--color-accent);
+  border-radius: var(--radius-control);
+  pointer-events: none;
+}
+
+.workspace-drop {
+  position: absolute;
+  inset: var(--space-2);
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  color: var(--color-text);
+  font: var(--font-control);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border-radius: var(--radius-control);
+  outline: var(--size-focus-ring) solid var(--color-accent);
+  pointer-events: none;
+
+  &[data-workspace-drop='left'] {
+    right: calc(100% - var(--workspace-left) + var(--space-2));
+  }
+
+  &[data-workspace-drop='right'] {
+    left: calc(var(--workspace-left) + var(--space-3) + var(--space-2));
+  }
+
+  .workspace-drop-label {
+    padding: var(--space-2) var(--space-3);
+    background: var(--color-surface-sheet);
+    border-radius: var(--radius-control);
+  }
 }
 
 .workspace-panel {
   grid-area: 1 / 1;
   overflow: auto;
   container: main workspace / inline-size;
+
+  &.paired {
+    container-name: main workspace paired;
+  }
 
   /* Keep the scroll container and its measured rows at their real size. A child
      can set visibility back to visible (Vue Flow does this for measured nodes).

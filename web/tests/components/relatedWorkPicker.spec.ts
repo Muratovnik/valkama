@@ -147,49 +147,62 @@ describe('related task picker', () => {
   })
 
   it.each([
-    ['en', 'Created MAIN-7. Linking it to this task…', 'linking failed', 'Open MAIN-7'],
+    ['en', 'Created MAIN-7. Linking it to this task…', 'The link is unconfirmed', 'Open MAIN-7'],
     [
       'ru',
       'Задача MAIN-7 создана. Устанавливаем связь…',
-      'связать её не удалось',
+      'Связь не подтверждена',
       'Открыть MAIN-7',
     ],
-  ])('shows a pending link before a failed link in %s', async (locale, pending, failed, open) => {
-    const wrapper = picker('outgoing', data(), 'blocks', locale)
-    const link = deferred<void>()
-    vi.mocked(createWorkItem).mockResolvedValue({
-      ...data(),
-      work_item_id: candidate(7).work_item_id,
-      reference: 'MAIN-7',
-    })
-    vi.mocked(linkWorkItems).mockReturnValue(link.promise)
-    await modeNew(wrapper)
-    await wrapper.get('input[type="text"]').setValue('New milestone')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(wrapper.get('[role="status"]').text()).toBe(pending)
-    expect(wrapper.text()).not.toContain(open)
-    link.reject(new Error('Unavailable'))
-    await flushPromises()
-    expect(wrapper.get('[role="status"]').text()).toContain(failed)
-    expect(wrapper.text()).toContain(open)
-    wrapper.unmount()
-  })
+  ])(
+    'distinguishes a pending link and a link with no response in %s',
+    async (locale, pending, failed, open) => {
+      const wrapper = picker('outgoing', data(), 'blocks', locale)
+      const link = deferred<void>()
+      vi.mocked(createWorkItem).mockResolvedValue({
+        ...data(),
+        work_item_id: candidate(7).work_item_id,
+        reference: 'MAIN-7',
+      })
+      vi.mocked(linkWorkItems).mockReturnValue(link.promise)
+      await modeNew(wrapper)
+      await wrapper.get('input[type="text"]').setValue('New milestone')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('[role="status"]').text()).toBe(pending)
+      expect(wrapper.text()).not.toContain(open)
+      link.reject(new Error('Unavailable'))
+      await flushPromises()
+      expect(wrapper.get('[role="status"]').text()).toContain(failed)
+      expect(wrapper.text()).toContain(open)
+      wrapper.unmount()
+    },
+  )
 
-  it('retains failed creation draft, then retries only linking after partial success', async () => {
+  it('checks a lost creation response without linking, then retries only a refused link', async () => {
     const wrapper = picker('incoming')
     await modeNew(wrapper)
     await wrapper.get('input[type="text"]').setValue('New milestone')
-    vi.mocked(createWorkItem).mockRejectedValueOnce(new Error('Creation refused'))
+    vi.mocked(createWorkItem).mockRejectedValueOnce(new Error('Connection lost'))
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('input[type="text"]').element).toHaveProperty('value', 'New milestone')
+    const [first] = vi.mocked(createWorkItem).mock.calls[0]
+    expect(first).toMatchObject({ intent_id: expect.any(String), title: 'New milestone' })
+    expect(wrapper.get('button[type="submit"]').text()).toBe('Check submission')
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true, initialDirection: 'outgoing' })
     const created = { ...data(), work_item_id: candidate(7).work_item_id, reference: 'MAIN-7' }
     vi.mocked(createWorkItem).mockResolvedValue(created)
     vi.mocked(linkWorkItems).mockRejectedValueOnce(new Error('Link refused'))
     await wrapper.get('form').trigger('submit')
     await flushPromises()
+    expect(createWorkItem).toHaveBeenLastCalledWith(first, 'check')
+    expect(linkWorkItems).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('MAIN-7')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(linkWorkItems).toHaveBeenCalledTimes(1)
     expect(wrapper.emitted('close')).toBeUndefined()
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true, initialDirection: 'outgoing' })

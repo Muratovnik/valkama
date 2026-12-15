@@ -37,6 +37,8 @@ export const globalFinderMessages = {
       opening: 'The first match opens when it arrives.',
       retry: 'Retry search',
       empty: 'No matching tasks.',
+      queryTooLong: 'The query has {count} characters. Shorten it to {limit} or fewer.',
+      unavailable: 'No projects could be searched. Retry when their sources are available.',
       missing: 'Task {reference} not found.',
       missingWithMatches: 'Task {reference} not found. Below are tasks that mention it.',
       partialMissing: 'Task {reference} was not found in the projects searched.',
@@ -116,6 +118,9 @@ export const globalFinderMessages = {
       opening: 'Первое совпадение откроется, как только найдётся.',
       retry: 'Повторить поиск',
       empty: 'Подходящих задач нет.',
+      queryTooLong: 'В запросе {count} символов. Сократите его до {limit} или меньше.',
+      unavailable:
+        'Не удалось проверить ни один проект. Повторите поиск, когда источники будут доступны.',
       missing: 'Задача {reference} не найдена.',
       missingWithMatches: 'Задача {reference} не найдена. Ниже — задачи, где она упоминается.',
       partialMissing: 'В проверенных проектах задача {reference} не найдена.',

@@ -263,6 +263,34 @@ const linkSchema = strictObject({
   ...linkEndState,
 }).refine(...linkEndStateSaid)
 
+export interface SetLink {
+  id: string
+  kind: string
+  other: string
+  author?: string
+  remove?: boolean
+}
+
+const linkReceipt = strictObject({
+  from: boundedText(WORK_ITEM_REFERENCE, 20),
+  to: boundedText(WORK_ITEM_REFERENCE, 20),
+  kind: enumField(LINK_KINDS),
+  removed: z.boolean(),
+})
+
+/** A link write answers with references even when both ends were sent by UUID. */
+export function validateLinkReceipt(value: unknown, sent: SetLink) {
+  const saved = parseContract(linkReceipt, value, 'planning.link', invalid)
+  if (
+    saved.from === saved.to ||
+    saved.kind !== sent.kind ||
+    saved.removed !== Boolean(sent.remove) ||
+    (WORK_ITEM_REFERENCE.test(sent.id) && sent.id !== saved.from) ||
+    (WORK_ITEM_REFERENCE.test(sent.other) && sent.other !== saved.to)
+  )
+    invalid('planning.link', 'Unexpected link receipt')
+}
+
 const refSchema = strictObject({
   kind: enumField(REF_KINDS),
   value: boundedText(/^[^\u{0}]{1,512}$/u, 512),

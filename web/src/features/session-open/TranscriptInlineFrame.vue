@@ -28,6 +28,8 @@ defineOptions({ inheritAttrs: false })
 }
 
 .conversation-tools {
+  --size-control-height-compact: var(--size-control-target);
+
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;

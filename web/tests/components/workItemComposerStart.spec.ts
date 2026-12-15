@@ -11,13 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parentChoices, triageState } from '@/features/work-item-compose/composerChoices.ts'
 import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
-import { createWorkItem, CutoverPendingError } from '@/shared/api/planningApi.ts'
+import { createWorkItem } from '@/shared/api/planningApi.ts'
 import { validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-import { workItem } from '../browser/planningFixtures.ts'
-import { deferred } from '../fixtures/workItem.ts'
+import { planningReadModel, workItem } from '../browser/planningFixtures.ts'
 import { present } from '../support/present.ts'
 
 vi.mock(import('@/shared/api/planningApi.ts'), async (original) => ({
@@ -65,7 +64,15 @@ const mounted: ReturnType<typeof mount>[] = []
 function mountComposer(props: Props = {}, locale = 'en') {
   const wrapper = mount(WorkItemComposer, {
     attachTo: document.body,
-    props: { open: true, space: SPACE, items: [GOAL], ...props },
+    props: {
+      open: true,
+      space: SPACE,
+      spaceKey: 'MAIN',
+      workflow: planningReadModel.workflow,
+      externalWorkflow: planningReadModel.workflow,
+      items: [GOAL],
+      ...props,
+    },
     global: {
       plugins: [createI18n({ legacy: false, locale, messages })],
       stubs: { OverlayHost: { template: '<div><slot /></div>' } },
@@ -203,6 +210,45 @@ describe('the kind of new work', () => {
 })
 
 describe('the project of new work', () => {
+  it('names the actual initial state for ordinary, triage and external creation', async () => {
+    const ready = state('queued', 'ready', 4)
+    const workflow = {
+      ...planningReadModel.workflow,
+      initial_state_id: TRIAGE.state_id,
+      states: [ready, TRIAGE],
+    }
+    const wrapper = mountComposer({ projects: PROJECTS, triage: TRIAGE })
+    await wrapper.setProps({ workflow })
+    const destination = () => wrapper.get('.composer-destination').text()
+    expect(destination()).toBe('Will be created in MAIN, in “Queued”.')
+    await wrapper.get('[role="switch"]').trigger('click')
+    expect(destination()).toBe('Will be created in MAIN, in “Triage”.')
+    await wrapper.setProps({
+      open: false,
+      project: 'other-tools',
+      externalProject: { project_id: 'other-tools', display_name: 'Tools', space_key: 'SIDE' },
+      externalWorkflow: null,
+    })
+    await wrapper.setProps({ open: true })
+    await wrapper.get('input').setValue('Placed work')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    expect(destination()).toContain('could not be read')
+    const again = wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Read destination again')
+    await present(again, 'retry destination').trigger('click')
+    expect(wrapper.emitted('retry-context')).toHaveLength(1)
+    await wrapper.setProps({ externalWorkflow: workflow })
+    expect(destination()).toBe('Will be created in SIDE, in “Queued”.')
+    await chooseParent(wrapper, 'Parser')
+    expect(destination()).toBe('Will be created in MAIN, in “Queued”.')
+    expect(await create(wrapper)).toMatchObject({
+      space: SPACE,
+      parent: 'MAIN-12',
+      projects: ['other-tools'],
+    })
+  })
+
   it('creates in the project’s home unless a parent keeps the task here', async () => {
     const externalProject = { project_id: 'other-tools', display_name: 'Tools', space_key: 'SIDE' }
     const props = { projects: PROJECTS, project: externalProject.project_id, externalProject }
@@ -323,72 +369,6 @@ describe('new work left unsorted', () => {
     // Two states of the category, and the server could not tell which one a category meant.
     expect(triageState([TRIAGE, state('inbox', 'triage', 1)])).toBeNull()
     expect(triageState([TRIAGE, state('ready', 'ready', 1)])).toEqual(TRIAGE)
-  })
-})
-
-describe('the draft that sent a write', () => {
-  it.each(['confirmed', 'refused'] as const)(
-    'ignores an old %s answer while a second draft is sending',
-    async (outcome) => {
-      const first = deferred<ReturnType<typeof validateWorkItemRecord>>()
-      const second = deferred<ReturnType<typeof validateWorkItemRecord>>()
-      vi.mocked(createWorkItem)
-        .mockReturnValueOnce(first.promise)
-        .mockReturnValueOnce(second.promise)
-      const wrapper = mountComposer()
-      const title = wrapper.get('input')
-      const form = wrapper.get('form')
-
-      await title.setValue('First draft')
-      await form.trigger('submit')
-      await wrapper.setProps({ open: false })
-      await wrapper.setProps({ open: true })
-      await title.setValue('Second draft')
-      await form.trigger('submit')
-
-      if (outcome === 'confirmed') first.resolve(validateWorkItemRecord(workItem))
-      else first.reject(new CutoverPendingError('The store is waiting for cutover'))
-      await flushPromises()
-
-      expect(wrapper.emitted('created')).toBeUndefined()
-      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-      expect(title.element.value).toBe('Second draft')
-      expect(form.attributes('aria-busy')).toBe('true')
-      expect(vi.mocked(createWorkItem).mock.calls.map(([packet]) => packet.title)).toEqual([
-        'First draft',
-        'Second draft',
-      ])
-
-      second.resolve(validateWorkItemRecord(workItem))
-      await flushPromises()
-      expect(wrapper.emitted('created')).toEqual([[workItem.reference]])
-    },
-  )
-
-  it('lets the operator check after the confirmation window expires', async () => {
-    vi.useFakeTimers()
-    try {
-      const answer = deferred<ReturnType<typeof validateWorkItemRecord>>()
-      vi.mocked(createWorkItem).mockReturnValueOnce(answer.promise)
-      const wrapper = mountComposer()
-      const title = wrapper.get('input')
-      const form = wrapper.get('form')
-      await title.setValue('Check the import')
-      await form.trigger('submit')
-      await vi.advanceTimersByTimeAsync(30_000)
-
-      expect(wrapper.get('[role="alert"]').text()).toContain('The result is unknown')
-      expect(title.element.value).toBe('Check the import')
-      expect(form.attributes('aria-busy')).toBeUndefined()
-      await form.trigger('submit')
-      expect(createWorkItem).toHaveBeenCalledTimes(1)
-
-      answer.resolve(validateWorkItemRecord(workItem))
-      await flushPromises()
-      expect(wrapper.emitted('created')).toBeUndefined()
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
 

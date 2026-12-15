@@ -1,6 +1,10 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
-import { requestIdentity, targetIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
+import {
+  currentEnough,
+  requestIdentity,
+  targetIdentity,
+} from '@/features/input-requests/utils/requestIdentity.ts'
 
 import { fetchInputRequest, fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
@@ -14,6 +18,8 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
  * `unknown` is a read that failed outright, which says nothing about the count.
  */
 export type PendingCount = { incomplete: boolean; value: number } | 'unknown'
+
+export type AnswerRead = 'checking' | 'failed'
 
 /**
  * Moves with every answer or decline confirmed in this window. The rail's count and a
@@ -55,11 +61,13 @@ export function useInputRequests(
   source: () => RequestSource,
   keep: (entry: InputRequestEntry) => boolean = () => false,
   settles: (entry: InputRequestEntry) => boolean = () => false,
+  seesAnswer: (entry: InputRequestEntry) => boolean = () => false,
 ) {
   const result = ref<InputRequestList | null>(null)
   const loading = ref(false)
   const failed = ref(false)
   const resolved = ref<Record<string, InputRequestEntry>>({})
+  const answerReads = ref<Record<string, AnswerRead>>({})
   const settled = ref<Record<string, true>>({})
   /** Written here, with no read finished since: not to be put aside by the read the write began. */
   const fresh = new Set<string>()
@@ -73,8 +81,8 @@ export function useInputRequests(
     for (const entry of result.value?.items ?? []) combined.set(requestIdentity(entry), entry)
     for (const entry of Object.values(resolved.value)) {
       const key = requestIdentity(entry)
-      if ((combined.get(key)?.request.revision ?? -1) <= entry.request.revision)
-        combined.set(key, entry)
+      const listed = combined.get(key)
+      if (!listed || !currentEnough(entry, listed)) combined.set(key, entry)
     }
     // Open questions first, newest first, as the server lists them. A question
     // answered here keeps its place among them: the read after the answer no
@@ -118,18 +126,36 @@ export function useInputRequests(
   function settle() {
     for (const entry of Object.values(resolved.value)) {
       const key = requestIdentity(entry)
-      if (entry.request.status === 'pending' || key in settled.value || fresh.delete(key)) continue
+      if (entry.request.status === 'pending' || fresh.delete(key) || key in settled.value) continue
       if (settles(entry)) settled.value[key] = true
     }
   }
 
-  async function refresh() {
+  function checkRetained(confirmed?: string) {
+    // Cover the interval between another window announcing a change and the list arriving.
+    for (const entry of Object.values(resolved.value)) {
+      const key = requestIdentity(entry)
+      if (key !== confirmed && needsDetail(entry)) answerReads.value[key] = 'checking'
+    }
+  }
+
+  function failRead() {
+    failed.value = true
+    for (const key of Object.keys(answerReads.value)) answerReads.value[key] = 'failed'
+  }
+
+  function refresh() {
+    return load()
+  }
+
+  async function load(confirmed?: string) {
     const chosen = source()
     if (loading.value || (chosen !== 'all' && document.visibilityState === 'hidden')) return
     if (chosen === null) return
     const { selected, scope } = requestFilters(chosen)
     const current = ++generation
     controller = new AbortController()
+    checkRetained(confirmed)
     loading.value = true
     try {
       const response = await fetchInputRequests({
@@ -150,21 +176,69 @@ export function useInputRequests(
             })
           : null
       if (generation !== current) return
-      const items = [...response.items, ...(older?.items ?? [])]
-      hold(items)
-      result.value = {
-        ...response,
-        items: selected
-          ? items.filter((entry) => targetIdentity(entry.target) === targetIdentity(selected))
-          : items,
-      }
-      failed.value = false
-      settle()
+      const retained = publish(response, older, selected)
+      await readAnswers(retained, controller.signal)
     } catch {
-      if (generation === current) failed.value = true
+      if (generation === current) failRead()
     } finally {
       if (generation === current) loading.value = false
     }
+  }
+
+  function publish(
+    response: InputRequestList,
+    older: InputRequestList | null,
+    selected: PlanningTarget | undefined,
+  ) {
+    const items = [...response.items, ...(older?.items ?? [])]
+    const retained = hold(items)
+    result.value = {
+      ...response,
+      items: selected
+        ? items.filter((entry) => targetIdentity(entry.target) === targetIdentity(selected))
+        : items,
+    }
+    // A global read can return HTTP 200 even when every source failed.
+    failed.value =
+      !items.length &&
+      !response.triage_due.length &&
+      response.coverage.length > 0 &&
+      response.coverage.every((line) => line.status === 'unavailable')
+    settle()
+    return retained
+  }
+
+  function needsDetail(entry: InputRequestEntry) {
+    return (
+      entry.request.status === 'pending' ||
+      (entry.request.status === 'answered' && seesAnswer(entry))
+    )
+  }
+
+  /** A pending-only list cannot report later changes to answers kept in the open queue.
+   * Read just the visible ones, a few at a time. A failed read keeps the last known words,
+   * but they cannot become the base for a change until the next successful refresh.
+   */
+  async function readAnswers(retained: InputRequestEntry[], signal: AbortSignal) {
+    async function check(entry: InputRequestEntry) {
+      const key = requestIdentity(entry)
+      try {
+        const latest = await fetchInputRequest(entry.target, entry.request.request_id, signal)
+        const held = resolved.value[key]
+        if (signal.aborted || !held) return
+        if (requestIdentity(latest) !== key || !currentEnough(held, latest)) {
+          answerReads.value[key] = 'failed'
+          return
+        }
+        resolved.value[key] = latest
+        delete answerReads.value[key]
+      } catch {
+        if (!signal.aborted && resolved.value[key]) answerReads.value[key] = 'failed'
+      }
+    }
+    for (const entry of retained) answerReads.value[requestIdentity(entry)] = 'checking'
+    for (let i = 0; i < retained.length && !signal.aborted; i += 4)
+      await Promise.all(retained.slice(i, i + 4).map((entry) => check(entry)))
   }
 
   /**
@@ -179,9 +253,10 @@ export function useInputRequests(
       read.add(key)
       // A held draft can return on a later page. Once listed it counts again.
       const held = resolved.value[key]
-      if (held?.request.status === 'pending' && entry.request.revision >= held.request.revision) {
-        dismiss(entry)
-      }
+      if (!held || !currentEnough(held, entry)) continue
+      delete answerReads.value[key]
+      if (held.request.status === 'pending') dismiss(entry)
+      else resolved.value[key] = entry
     }
     const gone = entries.value.filter(
       (entry) =>
@@ -190,38 +265,39 @@ export function useInputRequests(
         !read.has(requestIdentity(entry)) &&
         keep(entry),
     )
-    for (const entry of gone) {
+    for (const entry of gone) resolved.value[requestIdentity(entry)] = entry
+    return Object.values(resolved.value).filter((entry) => {
       const key = requestIdentity(entry)
-      resolved.value[key] = entry
-      fetchInputRequest(entry.target, entry.request.request_id)
-        .then((now) => {
-          const held = resolved.value[key]
-          if (held && requestIdentity(now) === key && now.request.revision >= held.request.revision)
-            resolved.value[key] = now
-        })
-        .catch(() => {})
-    }
+      return (
+        !read.has(key) &&
+        (answerReads.value[key] === 'checking' || entry.request.status === 'pending')
+      )
+    })
   }
 
   /** The person is done with a question that no longer waits: it leaves the list. */
   function dismiss(entry: InputRequestEntry) {
+    delete answerReads.value[requestIdentity(entry)]
     delete resolved.value[requestIdentity(entry)]
     delete settled.value[requestIdentity(entry)]
     fresh.delete(requestIdentity(entry))
   }
 
   /** A response started before a write must not replace what the write confirmed. */
-  function readAgain() {
+  function readAgain(confirmed?: string) {
     generation++
     controller?.abort()
+    answerReads.value = {}
     loading.value = false
-    void refresh()
+    void load(confirmed)
   }
 
   function changed(entry: InputRequestEntry) {
     // Checking a failed send can confirm that the question is still open.
     // The card has the fresh copy. Nothing was written for other windows to reread.
     if (entry.request.status === 'pending') return
+    const held = resolved.value[requestIdentity(entry)]
+    if (held && !currentEnough(held, entry)) return
     resolved.value[requestIdentity(entry)] = entry
     fresh.add(requestIdentity(entry))
     seenWrites = ++confirmedWrites.value
@@ -231,7 +307,9 @@ export function useInputRequests(
     } catch {
       /* The global poll still runs. */
     }
-    readAgain()
+    // Only this immediate read can rely on the just-written answer. A subsequent
+    // storage event must check it again even if the question still holds focus.
+    readAgain(requestIdentity(entry))
   }
 
   watch(confirmedWrites, (writes) => {
@@ -252,6 +330,7 @@ export function useInputRequests(
       loading.value = false
       result.value = null
       resolved.value = {}
+      answerReads.value = {}
       settled.value = {}
       fresh.clear()
       void refresh()
@@ -279,6 +358,7 @@ export function useInputRequests(
   })
   return {
     result,
+    answerReads,
     loading,
     failed,
     partial,
@@ -287,6 +367,7 @@ export function useInputRequests(
     settled,
     waits,
     refresh,
+    readAgain,
     changed,
     dismiss,
   }

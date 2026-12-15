@@ -67,6 +67,7 @@ const props = defineProps<{
   trail: PlanningCardTrail
   embedded?: boolean
   move?: { reference: string; state: string; taken: () => void }
+  suspended?: boolean
 }>()
 
 /** The card, once its code is resident: before that it exposes nothing. */
@@ -142,6 +143,7 @@ defineExpose({ close, openFrom, dirty, requestMove, pendingMove })
       ref="inspector"
       :key="identity"
       :embedded="embedded"
+      :suspended="suspended"
       :reference="card.reference"
       :resource-ref="card.resourceRef"
       :project-id="card.projectId"

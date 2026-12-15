@@ -77,6 +77,7 @@ for (const width of [1280, 390]) {
       author: 'user',
       id: backend.item.work_item_id,
       body: 'Beside it, then.',
+      intent_id: expect.any(String),
       reply_to: 3,
     })
     await expect(written.locator('.reply-meta')).toContainText('you')
@@ -143,12 +144,8 @@ for (const width of [1280, 390]) {
     const folded = drawer.getByRole('article', { name: /^Resolved · you · .* · Beside it/u })
     await expect(folded).toBeFocused()
     await expect(folded).toHaveClass(/is-folded/u)
-    expect(backend.writes.at(-1)).toEqual({
-      author: 'user',
-      id: backend.item.work_item_id,
-      comment_id: 3,
-      resolution: 'Beside it',
-    })
+    const marked = { author: 'user', id: backend.item.work_item_id, comment_id: 3 }
+    expect(backend.writes.at(-1)).toEqual({ ...marked, resolution: 'Beside it' })
     await expect(folded.locator('.reply')).toHaveCount(0)
     await expect(folded.locator('.thread-first')).toContainText('Should the second report')
     await expect(folded.locator('.thread-first')).toHaveCSS('text-overflow', 'ellipsis')
@@ -164,12 +161,7 @@ for (const width of [1280, 390]) {
     await folded.getByRole('button', { name: 'Reopen', exact: true }).focus()
     await page.keyboard.press('Enter')
     await expect(focused(page)).toHaveAccessibleName('Resolve')
-    expect(backend.writes.at(-1)).toEqual({
-      author: 'user',
-      id: backend.item.work_item_id,
-      comment_id: 3,
-      reopen: true,
-    })
+    expect(backend.writes.at(-1)).toEqual({ ...marked, reopen: true })
   })
 }
 
@@ -281,7 +273,9 @@ test('a reply whose mark failed stands, and the mark can be tried again', async 
   backend.failNextMark()
   await thread.getByRole('button', { name: 'Send', exact: true }).click()
   const failed = thread.getByRole('alert')
-  await expect(failed).toContainText('The reply was sent, but the thread could not be marked.')
+  await expect(failed).toContainText(
+    'The reply was sent. The resolution is unconfirmed. Check the thread before marking it again.',
+  )
   await expect(thread.locator('.reply').filter({ hasText: 'Settled here' })).toBeFocused()
   await failed.getByRole('button', { name: 'Mark again', exact: true }).click()
   await expect(failed).toBeHidden()
@@ -379,6 +373,7 @@ test('a question keeps its answer apart from what is said under it', async ({ pa
     author: 'user',
     id: backend.item.work_item_id,
     body: 'Which comments?',
+    intent_id: expect.any(String),
     reply_to_request: QUESTION_ID,
   })
   expect(requests.writes).toEqual([])

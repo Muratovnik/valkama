@@ -116,6 +116,7 @@ describe('spaces and conversations', () => {
         },
       ],
     ])
+    await wrapper.get('button[aria-label="Find a conversation"]').trigger('click')
     const search = wrapper.get('.nav-spaces input[type="search"]')
     await search.setValue('Release')
     expect(rows()[0].isVisible()).toBe(true)
@@ -137,8 +138,9 @@ describe('spaces and conversations', () => {
     const wrapper = mountRail('live')
     const empty = wrapper.get('[data-nav-space="EMPTY"]')
     expect(empty.text()).toBe('EMPTY space')
-    expect(empty.find('button[aria-expanded]').exists()).toBe(false)
-    expect(wrapper.find('[data-nav-space=""] button[aria-expanded]').exists()).toBe(true)
+    const fold = 'button[aria-expanded]:not([aria-haspopup="menu"])'
+    expect(empty.find(fold).exists()).toBe(false)
+    expect(wrapper.find(`[data-nav-space=""] ${fold}`).exists()).toBe(true)
     await wrapper.setProps({ currentSpace: { data_scope_id: SCOPE, space_key: 'EMPTY' } })
     expect(empty.get('header a').attributes('aria-current')).toBe('location')
     expect(empty.get('header a').text()).toBe('EMPTY space')
@@ -164,18 +166,111 @@ describe('spaces and conversations', () => {
     const more = wrapper.get('.conversation-more')
     await more.trigger('click')
     expect(rows()).toHaveLength(7)
+    expect(more.text()).toBe('Hide 2 conversations')
     await more.trigger('click')
+    const trigger = wrapper.get('button[aria-label="Find a conversation"]')
+    await trigger.trigger('click')
+    await flushPromises()
     const search = wrapper.get('.nav-spaces input[type="search"]')
+    expect(document.activeElement).toBe(search.element)
     await search.setValue('topic 6')
     expect(rows().map((row) => row.text())).toEqual(['Topic 6'])
     await search.setValue('missing')
     expect(wrapper.text()).toContain('No matches')
     await search.setValue('')
     expect(rows()).toHaveLength(5)
+    await search.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(document.activeElement).toBe(trigger.element)
+    expect(search.isVisible()).toBe(false)
     expect(wrapper.get('.nav-work-list').text()).toContain('Topic 6')
     await wrapper.get('.nav-entry-fold').trigger('click')
     expect(wrapper.get('.nav-work-list').isVisible()).toBe(false)
     expect(rows()[0].isVisible()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps a personal order without changing queue urgency, scope or selection', async () => {
+    const next = liveSpace('NEXT', [], { sessions: [liveSession('review')] })
+    const main = liveSpace('MAIN', [], {
+      sessions: [
+        liveSession('first', { title: 'Release notes', asks: true }),
+        liveSession('second', { title: 'Review design' }),
+      ],
+    })
+    const store = useLiveWorkStore()
+    store.accept(liveFrame([main, next]))
+    let wrapper = mountRail('live')
+    const spaces = () =>
+      wrapper.findAll('[data-nav-space]').map((row) => row.attributes('data-nav-space'))
+    const chats = () =>
+      wrapper
+        .findAll('[data-nav-space="MAIN"] [data-nav-session]')
+        .map((row) => row.attributes('data-nav-session'))
+    const moveDown = { key: 'ArrowDown', altKey: true, shiftKey: true }
+    const section = wrapper.get<HTMLAnchorElement>('[data-nav-space="MAIN"] header a')
+    section.element.focus()
+    await section.trigger('keydown', moveDown)
+    await flushPromises()
+    expect(spaces()).toEqual(['NEXT', 'MAIN'])
+    expect(document.activeElement).toBe(section.element)
+    const first = wrapper.get<HTMLButtonElement>('[data-nav-session="first"]')
+    first.element.focus()
+    await first.trigger('keydown', moveDown)
+    await flushPromises()
+    expect(chats()).toEqual(['second', 'first'])
+    expect(document.activeElement).toBe(first.element)
+    expect(wrapper.emitted('open-session')).toBeUndefined()
+    expect(wrapper.emitted('go')).toBeUndefined()
+    expect(wrapper.get('[data-nav-node="space:MAIN"] .nav-row').text()).toContain('Release notes')
+    store.accept(liveFrame([main]))
+    await flushPromises()
+    expect(spaces()).toEqual(['MAIN'])
+    store.accept(liveFrame([main, next]))
+    await flushPromises()
+    expect(spaces()).toEqual(['NEXT', 'MAIN'])
+    expect(chats()).toEqual(['second', 'first'])
+    wrapper.unmount()
+    wrapper = mountRail('live')
+    await wrapper.setProps({
+      activeSession: 'first',
+      currentSpace: { data_scope_id: SCOPE, space_key: 'MAIN' },
+    })
+    expect(spaces()).toEqual(['NEXT', 'MAIN'])
+    expect(chats()).toEqual(['second', 'first'])
+    expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
+    expect(localStorage.getItem('valkama-nav-order')).not.toMatch(/Release notes|first|second/u)
+    wrapper.unmount()
+  })
+
+  it('restores a folded rail at its previous width and cancels an unfinished gesture', async () => {
+    const width = 'valkama-navigation-width'
+    localStorage.setItem(width, '348')
+    let wrapper = mountRail('live')
+    const edge = () => wrapper.get('[role="separator"]')
+    const now = () => edge().attributes('aria-valuenow')
+    const down = { button: 0, pointerId: 3, clientX: 348 }
+    const pull = async () => {
+      await edge().trigger('pointerdown', down)
+      await edge().trigger('pointermove', { ...down, clientX: 102 })
+      expect(now()).toBe('64')
+    }
+    await pull()
+    await edge().trigger('pointercancel', down)
+    expect(now()).toBe('348')
+    expect(localStorage.getItem(width)).toBe('348')
+    await pull()
+    await edge().trigger('pointerup', { ...down, clientX: 102 })
+    expect(localStorage.getItem(width)).toBe('64')
+    wrapper.unmount()
+    wrapper = mountRail('live')
+    expect(now()).toBe('64')
+    await edge().trigger('keydown', { key: 'Enter' })
+    expect(now()).toBe('348')
+    await wrapper.get('[aria-label="Collapse navigation"]').trigger('click')
+    expect(now()).toBe('64')
+    await wrapper.get('[aria-label="Expand navigation"]').trigger('click')
+    expect(now()).toBe('348')
     wrapper.unmount()
   })
 })

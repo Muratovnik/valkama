@@ -10,6 +10,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
@@ -82,6 +83,11 @@ function close(restoreFocus = false) {
   isOpen.value = false
   if (restoreFocus) placeFocus(anchor.value)
 }
+
+dismissOnSuspension(
+  () => isOpen.value,
+  () => close(),
+)
 
 /**
  * Escape closes an open panel and returns focus to the control that opened it. A closed one

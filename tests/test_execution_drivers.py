@@ -56,6 +56,26 @@ class EffortVocabularyTests(unittest.TestCase):
 
 
 class CommandLineTests(unittest.TestCase):
+    def test_a_task_starting_with_a_dash_stays_positional_after_all_the_options(self) -> None:
+        prompt = "- inspect:\n\tcheck this line\n- report"
+        for client in ("claude", "codex"):
+            for resume in (False, True):
+                with self.subTest(client=client, resume=resume):
+                    argv = drivers.driver_for(client).argv(
+                        contract.CommandRequest(
+                            binary=client,
+                            prompt=prompt,
+                            session_id="thread-1",
+                            resume=resume,
+                            added_dirs=("C:/work/extra",) if not resume else (),
+                            no_delegation=True,
+                        )
+                    )
+                    self.assertIn("--", argv)
+                    positional = ["thread-1", prompt] if client == "codex" and resume else [prompt]
+                    self.assertEqual(positional, argv[argv.index("--") + 1 :])
+                    self.assertEqual(1, argv.count(prompt))
+
     def test_codex_always_announces_its_thread_even_with_no_schema(self) -> None:
         # `--json` is what produces `thread.started`, and that line is the only
         # exact identity a Codex attempt can be correlated by. A command line

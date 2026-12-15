@@ -260,7 +260,7 @@ describe('supporting copy', () => {
     async (locale, title) => {
       vi.mocked(createWorkItem).mockResolvedValue(validateWorkItemRecord(workItem))
       const wrapper = mount(WorkItemComposer, {
-        props: { open: true, space: 'MAIN' },
+        props: { open: true, space: 'MAIN', spaceKey: 'MAIN', workflow: model().workflow },
         global: {
           plugins: [i18n(locale)],
           stubs: { OverlayHost: { template: '<div><slot /></div>' } },

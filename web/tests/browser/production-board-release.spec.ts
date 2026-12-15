@@ -19,7 +19,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { LONG_GOAL } from './boardFixtures.ts'
-import { cell, lane, openBoard, placementNotice, serve, tiles } from './boardPage.ts'
+import { cell, confirmDrop, lane, openBoard, placementNotice, serve, tiles } from './boardPage.ts'
 import { test } from './test.ts'
 
 interface Beat {
@@ -134,10 +134,13 @@ for (const shape of [
       // A lane's closed Done cell draws no tiles, and the library takes a tile
       // into an empty stack at the move; a column's Done waits for the beat.
       await letGo(page, cell(where, 'done'), 'upper')
+      await confirmDrop(page, writes)
 
       await expect.poll(() => writes.length).toBe(1)
       expect(writes[0].path).toBe(TRANSITION)
-      expect(writes[0].body).toEqual(expect.objectContaining({ id: 'MAIN-402', state: 'done' }))
+      expect(writes[0].body).toEqual(
+        expect.objectContaining({ id: 'MAIN-402', state: 'done', expected_revision: 1 }),
+      )
       expect(writes[0].body).not.toHaveProperty('rank')
     })
 
@@ -353,9 +356,12 @@ test.describe('let go over a column’s head', () => {
     await pickUp(page, where.locator('li[data-reference="MAIN-402"]'))
     await pass(page, cell(where, 'dev'))
     await letGo(page, columnHead(where, 'done'), 'upper')
+    await confirmDrop(page, writes)
     await expect.poll(() => writes.length).toBe(1)
     expect(writes[0].path).toBe(TRANSITION)
-    expect(writes[0].body).toEqual(expect.objectContaining({ id: 'MAIN-402', state: 'done' }))
+    expect(writes[0].body).toEqual(
+      expect.objectContaining({ id: 'MAIN-402', state: 'done', expected_revision: 1 }),
+    )
     expect(writes[0].body).not.toHaveProperty('rank')
   })
 

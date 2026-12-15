@@ -1,11 +1,10 @@
-import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { python, serverStore, storeEnvironment } from './serverStore.ts'
+import { store, valkama } from './serverCommand.ts'
 import { test } from './test.ts'
 
 /**
@@ -18,20 +17,10 @@ import { test } from './test.ts'
  * project of its own, so a run leaves the store's other spaces as they were.
  */
 
-const store = serverStore() ?? ''
-if (!store) throw new Error('VALKAMA_BROWSER_STORE names no store: this runs on the real server')
 const stamp = Date.now().toString(36).toUpperCase().slice(-6)
 const KEY = `W${stamp}`
 const PROJECT = `workable-${stamp.toLowerCase()}`
 const ROOT = join(store, 'projects', PROJECT)
-
-/** The server's own command line, in the store the server runs with. */
-function valkama(...args: string[]) {
-  execFileSync(python, ['../valkama.py', ...args], {
-    env: { ...process.env, ...storeEnvironment(store) },
-    stdio: 'pipe',
-  })
-}
 
 /** A call as the app makes it: through the page, with the session its bootstrap grants. */
 async function call(page: Page, path: string, body?: object): Promise<Record<string, unknown>> {

@@ -161,7 +161,14 @@ function decorate(
     frames: geometry.frames.map((frame) => {
       const now = frames.get(frame.id)
       return now
-        ? { ...frame, goal: now.goal, progress: now.progress, members: now.members }
+        ? {
+            ...frame,
+            goal: now.goal,
+            progress: now.progress,
+            members: now.members,
+            visible: now.visible,
+            matches: now.matches,
+          }
         : frame
     }),
     edges: geometry.edges.map((edge) => ({

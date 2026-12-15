@@ -107,7 +107,10 @@ provideCardSteps({
 })
 // A picture pasted into any text of this card — its description, a comment, a reply, an
 // answer — is kept for this item, and goes when the item does.
-provideEditorImages((file, signal) => uploadImage(props.item.work_item_id, file, signal))
+provideEditorImages(
+  (file, signal) => uploadImage(props.item.work_item_id, file, signal),
+  () => props.item.work_item_id,
+)
 
 // A closed item is not waiting on a next step: it reads as a live instruction, and on a
 // Done card it was a stale one.
@@ -139,9 +142,9 @@ const stepHolder = (step: WorkItem['checklist'][number]) =>
 const stepHolderKey = (step: WorkItem['checklist'][number]) =>
   step.done ? 'workItem.stepDoneBy' : 'workItem.stepHeldBy'
 /** After the flush: pressed from another section, Overview has not been shown yet. */
-async function revealQuestion() {
+async function revealQuestion(id?: string) {
   await nextTick()
-  discussion.value?.revealQuestion()
+  discussion.value?.revealQuestion(id)
 }
 
 async function revealStep(id: string) {
@@ -333,6 +336,7 @@ defineExpose({
       :reread="reread"
       :writable="writable"
       @answered="answered"
+      @condition="revealStep"
       @read-questions="readQuestions"
       @refresh="emit('refresh')"
       @resume="(move) => emit('resume', move)"

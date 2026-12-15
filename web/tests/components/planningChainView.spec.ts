@@ -157,6 +157,22 @@ describe('a chain the address names that cannot be read', () => {
 })
 
 describe('«Show on graph»', () => {
+  it('keeps the previous filter when entering a chain and when the previous route returns', async () => {
+    const before = { view: 'list', group: 'goal', query: 'kept phrase', kind: 'bug', labels: 'ui' }
+    const run = surface(before, 'en', 'MAIN-264')
+    run.view().show(emptyChain('MAIN-264') as WorkItemChain)
+    const after = { ...before, view: 'graph', chain: 'MAIN-264', chain_scope: 'chain' }
+    expect(run.written).toEqual([after])
+    run.state.value = after
+    await nextTick()
+    run.state.value = before
+    await nextTick()
+    expect(run.view().chain.value).toBeNull()
+    expect(run.state.value).toEqual(before)
+    expect(run.written).toEqual([after])
+    run.wrapper.unmount()
+  })
+
   it('names the chain beside the graph view, and closes the card once the address has it', async () => {
     const run = surface({ view: 'kanban', group: 'goal' }, 'ru', 'MAIN-264')
     const chain = emptyChain('MAIN-264') as WorkItemChain

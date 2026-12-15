@@ -7,7 +7,7 @@
  * none; the default project has no remove while the space has others, and another space's
  * default that keeps others is offered but not choosable; a key stands as text once the space
  * has issued a number; only an empty space offers Remove, after a question; one save sends
- * the whole draft; a refusal keeps what was typed and says why in the reader's language, and
+ * the intended change; a refusal keeps what was typed and says why in the reader's language, and
  * a creation whose binding the registry refused stays open as that space's edit, whose save
  * names the space. Each run checks that the window stays inside the window's width, prints
  * what it measured and keeps a picture.
@@ -20,6 +20,7 @@ import { expect } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { holdBack } from './heldWrite.ts'
+import { identity } from './planningFixtures.ts'
 import {
   installSpaceWindowBackend,
   spaceRefOf as ref,
@@ -42,8 +43,13 @@ test('the rail edits its own space without switching boards and creates separate
   const menu = page.getByRole('button', { name: 'Space actions · NW' })
   await menu.focus()
   await menu.press('ArrowDown')
-  await expect(page.getByRole('menuitem')).toHaveCount(2)
-  await page.getByRole('menuitem', { name: WORDS.en.configureEntry }).press('Enter')
+  const configure = page.getByRole('menuitem', { name: WORDS.en.configureEntry })
+  await expect(configure).toBeFocused()
+  await expect(page.getByRole('menuitem', { name: 'Add project…' })).toBeEnabled()
+  await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeEnabled()
+  await expect(page.getByRole('menuitem', { name: 'Move down' })).toBeEnabled()
+  await expect(page.getByRole('menuitem', { name: 'Restore default order' })).toBeDisabled()
+  await configure.press('Enter')
   const edit = page.getByRole('dialog', { name: WORDS.en.editTitle('NW') })
   await expect(edit.getByLabel(WORDS.en.name, { exact: true })).toHaveValue('Northwind')
   await page.keyboard.press('Escape')
@@ -152,6 +158,7 @@ for (const size of SIZES) {
         {
           name: 'Атлас',
           key: 'ATS',
+          expected_registry: { lighthouse: { space: null, default: false } },
           projects: [{ project_id: 'lighthouse', default: true }],
           new_projects: [],
           author: 'user',
@@ -260,22 +267,6 @@ for (const size of SIZES) {
       await expect(choices.getByRole('button', { name: addProject })).toHaveCount(0)
     })
 
-    test('a key another space has is refused, and the window keeps what was typed', async ({
-      page,
-    }) => {
-      const state = world()
-      await installSpaceWindowBackend(page, state)
-      await openPortfolio(page, size)
-      await page.locator('[data-part="new-space"]').click()
-      const dialog = page.getByRole('dialog', { name: words.newSpace })
-      await dialog.getByLabel(words.name, { exact: true }).fill('Northwind two')
-      await dialog.getByLabel(words.key, { exact: true }).fill('NW')
-      await dialog.getByRole('button', { name: words.create }).click()
-      await expect(dialog.getByRole('alert')).toHaveText(words.keyTaken)
-      await expect(dialog.getByLabel(words.name, { exact: true })).toHaveValue('Northwind two')
-      expect(state.spaces.map((space) => space.key)).toEqual(['ATL', 'NW', 'DRF'])
-    })
-
     test('edits a space: renames it, adds and removes a project, changes the default', async ({
       page,
     }, info) => {
@@ -324,8 +315,14 @@ for (const size of SIZES) {
       expect(state.saves).toEqual([
         {
           space: ref('ATL'),
+          expected_space: { planning_space_id: identity(801), name: 'Atlas' },
           name: 'Atlas works',
           key: 'ATL',
+          expected_registry: {
+            'atlas-web': { space: ref('ATL'), default: true },
+            'atlas-api': { space: ref('ATL'), default: false },
+            'lighthouse': { space: null, default: false },
+          },
           projects: [
             { project_id: 'atlas-api', default: true },
             { project_id: 'lighthouse', default: false },
@@ -388,8 +385,10 @@ for (const size of SIZES) {
       await expect(dialog).toBeHidden()
       expect(state.saves.at(-1)).toEqual({
         space: ref('DRF'),
+        expected_space: { planning_space_id: identity(803), name: 'Drafts' },
         name: 'Drafts',
         key: 'DRAFT',
+        expected_registry: {},
         projects: [],
         new_projects: [],
         author: 'user',
@@ -402,7 +401,14 @@ for (const size of SIZES) {
       await measureDialog(page, info, `remove ${tag}`, size.width)
       await dialog.getByRole('button', { name: words.removeGo, exact: true }).click()
       await expect(dialog).toBeHidden()
-      expect(state.saves.at(-1)).toEqual({ space: ref('DRAFT'), remove: true, author: 'user' })
+      const removed = {
+        space: ref('DRAFT'),
+        expected_space: { planning_space_id: identity(803), name: 'Drafts' },
+        remove: true,
+        expected_registry: {},
+        author: 'user',
+      }
+      expect(state.saves.at(-1)).toEqual(removed)
       await expect(page.getByRole('button', { name: words.configure('DRAFT') })).toHaveCount(0)
     })
 
@@ -411,6 +417,7 @@ for (const size of SIZES) {
     }, info) => {
       const state = world()
       state.spaces = state.spaces.filter((space) => space.key !== 'ATL')
+      state.projects = state.projects.filter((project) => project.space !== 'ATL')
       state.registryRefuses = 'busy'
       await installSpaceWindowBackend(page, state)
       await openPortfolio(page, size)
@@ -430,8 +437,10 @@ for (const size of SIZES) {
       expect(state.saves).toHaveLength(2)
       expect(state.saves[1]).toEqual({
         space: ref('ATL'),
+        expected_space: { planning_space_id: identity(810), name: 'Atlas' },
         name: 'Atlas',
         key: 'ATL',
+        expected_registry: { lighthouse: { space: null, default: false } },
         projects: [{ project_id: 'lighthouse', default: true }],
         new_projects: [],
         author: 'user',

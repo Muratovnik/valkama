@@ -77,26 +77,26 @@ for (const width of [1440, 1024]) {
   })
 }
 
-test('the grouped board says its parents as rows on the counts line, where a phone has no room for it', async ({
-  page,
-}) => {
+test('the board explains containers outside columns at wide and phone widths', async ({ page }) => {
   // The board's own fixture has goals to draw as rows; the flat board is the start.
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   await serve(page)
   await openBoard(page, {})
   const rows = page.locator('.workspace-rows')
-  await expect(rows).toBeHidden()
+  await expect(rows).toBeVisible()
+  await expect(rows).toContainText('Goals and stages outside columns:')
   await group(page, 'By goal')
   await expect(rows).toBeVisible()
-  await expect(rows).toContainText(/parents? as (rows|a row)/)
+  await expect(rows).toContainText('Goals and stages outside columns:')
   await group(page, 'No grouping')
-  await expect(rows).toBeHidden()
-  // A phone keeps the line at its height: the rows are not drawn there at all.
+  await expect(rows).toBeVisible()
+  // The explanation remains available when the line wraps on a phone.
   await page.setViewportSize({ width: 390, height: 844 })
   await group(page, 'By goal')
   await expect(page.locator('.workspace-figures')).toBeVisible()
-  await expect(rows).toBeHidden()
+  await expect(rows).toBeVisible()
+  await expectNoSilentClipping(page, 'Board population at 390px')
 })
 
 test('a filter survives a reload and Back, because the address holds it', async ({ page }) => {
@@ -120,8 +120,15 @@ test('a filter survives a reload and Back, because the address holds it', async 
   const card = page.locator('[data-workspace-card]')
   await expect(card).toBeVisible()
   await page.goBack()
-  await expect(card).toBeAttached()
-  await expect(card).toBeHidden()
+  await expect(card).toBeVisible()
+  await expect(page.locator('[data-workspace-panel]').filter({ has: card })).toHaveAttribute(
+    'data-workspace-active',
+    'false',
+  )
+  await expect(page.locator('[data-workspace-panel]').filter({ has: field(page) })).toHaveAttribute(
+    'data-workspace-active',
+    'true',
+  )
   await expect(field(page)).toHaveValue('MAIN-26')
   await expect.poll(() => addressState(page)).toEqual({ query: 'MAIN-26', labels: 'phase-1' })
   await expect(chips(page)).toHaveText(['Label: phase-1'])

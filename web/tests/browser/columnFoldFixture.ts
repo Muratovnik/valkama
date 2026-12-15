@@ -90,7 +90,7 @@ const space = [
 ]
 const links = [{ from: identity(610), to: identity(609), kind: 'blocks' }]
 
-export const activity = { ru: 'Активно 1', en: 'Active now 1' }
+export const activity = { ru: 'Агенты выполняют: 1', en: 'Agents working on: 1' }
 export const WORDS = {
   en: {
     open: 'Open',

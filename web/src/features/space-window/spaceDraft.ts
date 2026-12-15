@@ -5,18 +5,18 @@ import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
  *
  * The draft is the window's own copy: the space's name and key, its projects in the order
  * they are listed and which of them is the default, and the projects it registers from a
- * folder. Nothing in it is written until «Create» or «Save», which sends the whole of it as
- * one save; a refused save leaves it as it was typed.
+ * folder. Nothing in it is written until «Create» or «Save». A rename alone sends no projects.
  *
  * The window says before it is saved what the server would refuse: the default project has
  * no remove while the space has others, and a project that is another space's default while
  * that space has others is offered with the reason it cannot move.
  */
 import type {
+  ExpectedBindings,
   NewProject,
   RegisteredProject,
-  SpaceEdit,
   SpaceForm,
+  SpaceSave,
 } from '@/shared/api/spaceWindowApi.ts'
 import { collatorOf } from '@/shared/lib/collator.ts'
 
@@ -45,6 +45,7 @@ export interface SpaceDraft {
 /** The space the window edits, as it stood when the window read it; null for a new one. */
 export interface DraftOrigin {
   default: string | null
+  id: string
   key: string
   keyLocked: boolean
   name: string
@@ -74,6 +75,7 @@ export function draftOf(
   const fallback = members.find((project) => project.default)?.project_id ?? null
   const origin: DraftOrigin = {
     ref,
+    id: form.planning_space_id,
     name: form.name,
     key: form.key,
     keyLocked: form.key_locked,
@@ -250,22 +252,52 @@ export function draftGap(draft: SpaceDraft): 'name' | 'key' | null {
   return null
 }
 
-/** Whether saving the draft would change anything the edited space has. */
-export function draftChanged(draft: SpaceDraft, origin: DraftOrigin): boolean {
-  const ids = draft.projects.map((one) => one.project_id)
+function projectsChanged(draft: SpaceDraft, origin: DraftOrigin): boolean {
+  const ids = new Set(draft.projects.map((one) => one.project_id))
   return (
-    draft.name.trim() !== origin.name ||
-    draft.key !== origin.key ||
     draft.default !== origin.default ||
-    ids.length !== origin.projects.length ||
-    ids.some((id) => !origin.projects.includes(id))
+    ids.size !== origin.projects.length ||
+    origin.projects.some((id) => !ids.has(id))
   )
 }
 
+/** Whether saving the draft would change anything the edited space has. */
+export function draftChanged(draft: SpaceDraft, origin: DraftOrigin): boolean {
+  return (
+    draft.name.trim() !== origin.name || draft.key !== origin.key || projectsChanged(draft, origin)
+  )
+}
+
+/** The old members, including those leaving, plus the old homes of the selected projects. */
+export function expectedBindings(
+  registered: readonly RegisteredProject[],
+  origin: DraftOrigin | null,
+  selected: readonly DraftProject[] = [],
+): ExpectedBindings {
+  const ids = new Set([...(origin?.projects ?? []), ...selected.map((one) => one.project_id)])
+  return Object.fromEntries(
+    registered
+      .filter((one) => ids.has(one.project_id))
+      .map((one) => [one.project_id, { space: one.space, default: one.default }]),
+  )
+}
+
+/** The key can be reused. Every edit and removal names the record the reader saw. */
+export function editedSpace(origin: DraftOrigin) {
+  return { space: origin.ref, expected_space: { planning_space_id: origin.id, name: origin.name } }
+}
+
 /** The save the draft sends: a creation, or an edit of the space it started from. */
-export function saveOf(draft: SpaceDraft, origin: DraftOrigin | null): SpaceEdit {
+export function saveOf(
+  draft: SpaceDraft,
+  origin: DraftOrigin | null,
+  registered: readonly RegisteredProject[],
+): SpaceSave {
+  if (origin && draft.key === origin.key && !projectsChanged(draft, origin))
+    return { ...editedSpace(origin), name: draft.name.trim() }
   return {
-    ...(origin === null ? {} : { space: origin.ref }),
+    ...(origin === null ? {} : editedSpace(origin)),
+    expected_registry: expectedBindings(registered, origin, draft.projects),
     name: draft.name.trim(),
     key: draft.key,
     projects: draft.projects.map((one) => ({

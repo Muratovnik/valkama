@@ -38,11 +38,13 @@ function serve(
     holdSettings?: boolean
     holdTest?: boolean
     holdWrites?: boolean
+    initial?: typeof STORED
     settings?: () => Answer
     status?: () => Answer
     test?: () => Answer
   } = {},
 ) {
+  let stored = options.initial ?? STORED
   const writes: unknown[] = []
   const held: Held[] = []
   const calls: string[] = []
@@ -63,13 +65,17 @@ function serve(
     // The listener refuses a write that does not say it is JSON.
     if (method !== 'GET' && new Headers(init?.headers).get('Content-Type') !== 'application/json')
       return json({ body: { error: { code: 'unsupported', message: 'not JSON' } }, status: 415 })
-    if (url === '/api/alerts/settings' && method === 'PUT') {
-      const body: unknown = JSON.parse(init?.body as string)
+    if (url === '/api/alerts/settings' && method === 'POST') {
+      const body = JSON.parse(init?.body as string) as Partial<typeof STORED>
       writes.push(body)
-      return options.holdWrites ? holdable(body, () => ({ body })) : json({ body })
+      const save = () => {
+        stored = { ...stored, ...body, events: { ...stored.events, ...body.events } }
+        return { body: stored }
+      }
+      return options.holdWrites ? holdable(body, save) : json(save())
     }
-    if (url === '/api/alerts/settings') {
-      const answer = options.settings ?? (() => ({ body: STORED }))
+    if (url === '/api/alerts/settings' && method === 'GET') {
+      const answer = options.settings ?? (() => ({ body: stored }))
       return options.holdSettings ? holdable(null, answer) : json(answer())
     }
     if (url === '/api/alerts/status') return json(options.status?.() ?? { body: STATUS_READY })
@@ -80,7 +86,7 @@ function serve(
     return new Response('{}', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)
-  return { calls, held, writes }
+  return { calls, held, writes, current: () => stored }
 }
 
 async function mountAlerts(locale = 'en') {
@@ -99,33 +105,56 @@ afterEach(() => {
 })
 
 describe('SettingsAlerts settings', () => {
-  it('saves a language change made while alert settings are still loading', async () => {
-    const { held, writes } = serve({ holdSettings: true })
-    const wrapper = await mountAlerts()
-    await wrapper.setProps({ locale: 'ru' })
-    expect(writes).toEqual([])
+  it.each([true, false])(
+    'saves only the new language (settings still loading: %s)',
+    async (holdSettings) => {
+      const { held, writes } = serve({ holdSettings })
+      const wrapper = await mountAlerts()
+      await wrapper.setProps({ locale: 'ru' })
+      if (holdSettings) expect(writes).toEqual([])
+      held[0]?.release()
+      await flushPromises()
+      expect(writes).toEqual([{ locale: 'ru' }])
+    },
+  )
 
-    held[0]?.release()
-    await flushPromises()
-    expect(writes).toEqual([{ ...STORED, locale: 'ru' }])
-  })
-
-  it('writes the whole record with the interface language when one box changes', async () => {
+  it('writes only one event even if this window speaks a different language', async () => {
     const { writes } = serve()
     const wrapper = await mountAlerts('ru')
 
     await wrapper.findAll('input[type="checkbox"]')[1]?.setValue(true)
     await flushPromises()
 
-    expect(writes).toEqual([
-      {
-        enabled: true,
-        events: { question: true, review: true, launchFailed: false, quota: false },
-        content: 'title',
-        locale: 'ru',
-      },
-    ])
+    expect(writes).toEqual([{ events: { review: true } }])
   })
+
+  it.each(['first', 'last'])(
+    'keeps text hidden when a stale window changes language %s and another event',
+    async (language) => {
+      const { writes, current } = serve({ initial: { ...STORED, content: 'prompt' } })
+      const privacy = await mountAlerts()
+      const other = await mountAlerts()
+      if (language === 'first') await other.setProps({ locale: 'ru' })
+      await flushPromises()
+      privacy.getComponent(SelectionControl).vm.$emit('update:modelValue', 'generic')
+      await privacy.findAll('input[type="checkbox"]')[1]?.setValue(true)
+      await flushPromises()
+      if (language === 'last') await other.setProps({ locale: 'ru' })
+      await other.findAll('input[type="checkbox"]')[2]?.setValue(true)
+      await flushPromises()
+      expect(writes).toHaveLength(4)
+      expect(current()).toEqual({
+        ...STORED,
+        content: 'generic',
+        locale: 'ru',
+        events: { ...STORED.events, review: true, launchFailed: true },
+      })
+      const reopened = await mountAlerts()
+      expect(reopened.getComponent(SelectionControl).props('modelValue')).toBe('generic')
+      expect(reopened.text()).not.toContain('Windows notification history')
+      expect(writes).toHaveLength(4)
+    },
+  )
 
   // No paragraph stands over the group: what the switch does not show is its detail hint.
   it.each([
@@ -162,10 +191,7 @@ describe('SettingsAlerts settings', () => {
     await flushPromises()
     expect(boxes().map((box) => box.element.checked)).toEqual([false, false, false, false])
     expect(boxes().every((box) => box.element.disabled)).toBe(true)
-    expect(writes.at(-1)).toMatchObject({
-      enabled: false,
-      events: { question: true, review: false },
-    })
+    expect(writes.at(-1)).toEqual({ enabled: false })
 
     await wrapper.get('[role="switch"]').trigger('click')
     await flushPromises()
@@ -203,16 +229,17 @@ describe('SettingsAlerts settings', () => {
     await boxes[2]?.setValue(true)
     await boxes[0]?.setValue(false)
     await flushPromises()
-    // One write is out and nothing overlaps it; the two later presses wait as one record.
+    // One write is out. Each other event keeps its own place in the queue.
     expect(writes).toHaveLength(1)
 
     held[0]?.release()
     await flushPromises()
     expect(writes).toHaveLength(2)
-    expect(writes[1]).toMatchObject({
-      events: { question: false, review: true, launchFailed: true },
-    })
+    expect(writes[1]).toEqual({ events: { launchFailed: true } })
     held[1]?.release()
+    await flushPromises()
+    expect(writes[2]).toEqual({ events: { question: false } })
+    held[2]?.release()
     await flushPromises()
     expect(boxes.map((box) => box.element.checked)).toEqual([false, true, true, false])
   })
@@ -224,7 +251,8 @@ describe('SettingsAlerts settings', () => {
 
     await boxes[1]?.setValue(true)
     await flushPromises()
-    await boxes[2]?.setValue(true)
+    await boxes[1]?.setValue(false)
+    await boxes[1]?.setValue(true)
     held[0]?.release({ body: {}, status: 500 })
     await flushPromises()
     expect(boxes[1]?.element.checked).toBe(true)
@@ -232,15 +260,41 @@ describe('SettingsAlerts settings', () => {
 
     held[1]?.release()
     await flushPromises()
-    expect(boxes.map((box) => box.element.checked)).toEqual([true, true, true, false])
+    expect(boxes.map((box) => box.element.checked)).toEqual([true, true, false, false])
   })
 
-  it('writes the language when the interface changes it', async () => {
-    const { writes } = serve()
-    const wrapper = await mountAlerts('en')
+  it('shows the confirmed language after a refusal and retries only the language', async () => {
+    const { writes, held } = serve({ holdWrites: true })
+    const wrapper = await mountAlerts()
     await wrapper.setProps({ locale: 'ru' })
     await flushPromises()
-    expect(writes).toEqual([{ ...STORED, locale: 'ru' }])
+    held[0]?.release({ body: { error: 'read-only' }, status: 400 })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('read-only')
+    expect(wrapper.get('[role="alert"]').text()).toContain('English')
+    await wrapper.get('header button').trigger('click')
+    await flushPromises()
+    expect(writes).toEqual([{ locale: 'ru' }, { locale: 'ru' }])
+    held[1]?.release()
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('rereads an unreadable write without sending the change twice', async () => {
+    let reads = 0
+    const { writes, held } = serve({
+      holdWrites: true,
+      settings: () => ({ body: reads++ ? { ...STORED, content: 'generic' } : STORED }),
+    })
+    const wrapper = await mountAlerts()
+    wrapper.getComponent(SelectionControl).vm.$emit('update:modelValue', 'generic')
+    await flushPromises()
+    held[0]?.release({ body: {} })
+    await flushPromises()
+    expect(reads).toBe(2)
+    expect(writes).toEqual([{ content: 'generic' }])
+    expect(wrapper.getComponent(SelectionControl).props('modelValue')).toBe('generic')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('stores the chosen content and warns where the text of a question will stay', async () => {

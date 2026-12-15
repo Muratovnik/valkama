@@ -11,7 +11,7 @@ import { test } from './test.ts'
 
 const CASES = [
   {
-    columns: 'Columns',
+    columns: 'Go to column',
     deferred: 'Deferred · 17',
     groupings: ['No grouping', 'By goal', 'By stage', 'By project'],
     save: 'Save view…',
@@ -19,7 +19,7 @@ const CASES = [
     view: 'View',
     apply: 'Apply (51)',
     bulk: 'Bulk edit tasks…',
-    commands: 'Work commands',
+    commands: 'Task actions',
     dialog: 'Bulk edit tasks',
     find: 'Find in the list',
     guide: 'Keyboard shortcuts',
@@ -37,7 +37,7 @@ const CASES = [
     width: 1440,
   },
   {
-    columns: 'Колонки',
+    columns: 'К колонке',
     deferred: 'Отложено · 17',
     groupings: ['Без группировки', 'По цели', 'По этапу', 'По проекту'],
     save: 'Сохранить вид…',
@@ -45,7 +45,7 @@ const CASES = [
     view: 'Вид',
     apply: 'Применить (51)',
     bulk: 'Массовое редактирование…',
-    commands: 'Команды',
+    commands: 'Действия с задачами',
     dialog: 'Массовое редактирование задач',
     find: 'Поиск по списку',
     guide: 'Клавиши задач',
@@ -86,6 +86,33 @@ const deferred = {
 } as const
 
 for (const words of CASES) {
+  test(`an empty board opens shortcut help directly at ${words.width}px in ${words.locale}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: words.width, height: 720 })
+    await page.addInitScript(
+      (locale) => localStorage.setItem('valkama-locale', locale),
+      words.locale,
+    )
+    await installBackend(page)
+    await openBoard(page)
+    const input = page.locator('.workspace-filter input')
+    await input.fill('zz9')
+    await page.keyboard.press('Escape')
+    const help = commands(page, words.guide)
+    await expect(help).toBeInViewport({ ratio: 1 })
+    await expect(commands(page, words.commands)).toHaveCount(0)
+    await expect(commands(page, words.columns)).toHaveCount(0)
+    await expect(help).toContainText('?')
+    await help.press('Enter')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: words.guide, exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(help).toBeFocused()
+    await expect(input).toHaveValue('zz9')
+    await expectNoSilentClipping(page, 'Empty board with direct shortcut help')
+  })
+
   test(`View fits at 720px and Columns reaches a distant fold in ${words.locale}`, async ({
     page,
   }) => {

@@ -16,6 +16,7 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
@@ -33,6 +34,7 @@ const emit = defineEmits<{ back: []; chose: [row: EditorSuggestion]; refresh: []
 const done = defineModel<string>('done', { required: true })
 const next = defineModel<string>('next', { required: true })
 const { t } = useI18n()
+const uploading = provideEditorUploads()
 
 const titleId = useId()
 const form = ref<HTMLFormElement | null>(null)
@@ -45,9 +47,10 @@ const action = computed(() => t(props.closing ? 'workItem.closing.send' : 'workI
 
 /** Ctrl+Enter comes from either field, so the button's rule is checked here for both. */
 function send() {
-  if (ready.value && !props.pending) emit('submit')
+  if (ready.value && !props.pending && !uploading.value) emit('submit')
 }
 defineExpose({
+  uploading,
   /** Bring the form to the top of the card with the caret in its first field. */
   reveal() {
     form.value?.scrollIntoView?.({ block: 'start' })
@@ -119,7 +122,7 @@ defineExpose({
         <VButton
           type="submit"
           variant="primary"
-          :disabled="pending || !ready"
+          :disabled="pending || !ready || uploading"
           >{{ action }}</VButton
         >
       </template>

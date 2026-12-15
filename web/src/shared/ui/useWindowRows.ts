@@ -211,7 +211,13 @@ export function useWindowRows<Row>({
     row,
   })
 
-  const staged = useStagedRows<Row>({ columns, root: () => root.value, rows })
+  const staged = useStagedRows<Row>({
+    columns,
+    // A kept pane can mount before its first layout. The window still bounds that first frame.
+    root: () => (root.value?.clientHeight ? root.value : document.documentElement),
+    rows,
+    visible: () => (root.value?.clientHeight ?? 0) > 0,
+  })
   // A short list draws its first frame, and the rest right after it.
   onMounted(() => {
     if (!windowed.value) staged.stage()

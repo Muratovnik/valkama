@@ -74,14 +74,18 @@ export interface PlacedFrame {
   width: number
   x: number
   y: number
+  /** Matching cards and containers, including the frame itself; absent without a filter. */
+  matches?: number
   /** The other space whose work it holds; null for a frame of this space. */
   space?: FrameSpace | null
+  /** Cards the current view can draw when unfolded; absent on a standalone header. */
+  visible?: Pick<FrameProgress, 'total' | 'done'>
 }
 
 /** What a frame's header shows, wherever the frame stands. */
 export type FrameHead = Pick<
   PlacedFrame,
-  'goal' | 'foldable' | 'folded' | 'id' | 'progress' | 'space'
+  'goal' | 'foldable' | 'folded' | 'id' | 'progress' | 'space' | 'visible' | 'matches'
 >
 
 export const NODE_WIDTH = 264

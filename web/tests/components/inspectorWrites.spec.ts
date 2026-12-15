@@ -56,6 +56,12 @@ async function selectTakeover(wrapper: ReturnType<typeof mountInspector>) {
   await flushPromises()
 }
 
+async function confirmCompletion(wrapper: ReturnType<typeof mountInspector>) {
+  await choose(wrapper, 'done')
+  await wrapper.get('.state-move-prompt .confirm-go').trigger('click')
+  await flushPromises()
+}
+
 const SUMMARY_REFUSAL =
   '[summary] QA-320 has no closing summary; record what was done and what comes next before closing it'
 
@@ -159,7 +165,7 @@ describe('inspector writes and their refusals', () => {
     const wrapper = mountInspector(item)
     await flushPromises()
 
-    await choose(wrapper, 'done')
+    await confirmCompletion(wrapper)
     const notice = wrapper.get('.refusal')
     expect(notice.text()).toContain('Moving to “Done” was refused')
     expect(notice.text()).toContain('has no closing summary; record what was done')
@@ -173,7 +179,7 @@ describe('inspector writes and their refusals', () => {
     expect(reason.text()).toContain('before closing it')
 
     // The same choice again is a second request, not a no-op on a stale selection.
-    await choose(wrapper, 'done')
+    await confirmCompletion(wrapper)
     expect(transitions(writes)).toHaveLength(2)
     expect(transitions(writes).every((write) => write.body.force === undefined)).toBe(true)
 
@@ -187,6 +193,8 @@ describe('inspector writes and their refusals', () => {
       author: 'user',
       id: 'QA-320',
       state: 'done',
+      expected_revision: 4,
+      expected_refusal: SUMMARY_REFUSAL,
       force: true,
     })
     expect(wrapper.find('.refusal').exists()).toBe(false)
@@ -208,7 +216,7 @@ describe('inspector writes and their refusals', () => {
     })
     const wrapper = mountInspector(item)
     await flushPromises()
-    await choose(wrapper, 'done')
+    await confirmCompletion(wrapper)
     await getButton(wrapper, 'Write the outcome').trigger('click')
     await flushPromises()
     expect(wrapper.find('.refusal').exists()).toBe(false)
@@ -229,7 +237,7 @@ describe('inspector writes and their refusals', () => {
     })
     expect(writes.at(-1)).toMatchObject({
       path: '/api/planning/work-item/transition',
-      body: { id: 'QA-320', state: 'done' },
+      body: { id: 'QA-320', state: 'done', expected_revision: 5 },
     })
     expect(transitions(writes).at(-1)?.body.force).toBeUndefined()
     expect(wrapper.find('.closing-form').exists()).toBe(false)
@@ -260,7 +268,7 @@ describe('inspector writes and their refusals', () => {
     })
     const wrapper = mountInspector(item)
     await flushPromises()
-    await choose(wrapper, 'done')
+    await confirmCompletion(wrapper)
     await getButton(wrapper, 'Write the outcome').trigger('click')
     await flushPromises()
     await wrapper.get('textarea[aria-label="What was done"]').setValue('Shipped')
@@ -291,7 +299,12 @@ describe('inspector writes and their refusals', () => {
     vi.mocked(fetchWorkItem).mockResolvedValue({ ...item, claim_ref: 'user', revision: 3 })
     await wrapper.get('.confirm-strip .confirm-go').trigger('click')
     await flushPromises()
-    expect(writes.at(-1)?.body).toEqual({ author: 'user', id: 'QA-320', force: true })
+    expect(writes.at(-1)?.body).toEqual({
+      author: 'user',
+      id: 'QA-320',
+      expected_revision: 2,
+      force: true,
+    })
     expect(wrapper.findAll('.write-actions button').map((button) => button.text())).toEqual([
       'Release',
     ])

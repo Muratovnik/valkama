@@ -7,7 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { spaceScope, workItemRef } from './planningFixtures.ts'
+import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { heldBy, READ_DOWN_GOAL } from './served/cards.ts'
 import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -161,9 +161,23 @@ test('the state chip moves the item from the keyboard and says why the server re
   await page.keyboard.press('ArrowDown')
   await expect(page.getByRole('option', { name: 'Выполнено', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
+  const prompt = drawer.locator('.state-move-prompt')
+  await expect(prompt).toContainText('Закрыть MAIN-264 со статусом «Выполнено»?')
+  await expect(prompt.locator('.confirm-cancel')).toBeFocused()
+  expect(moves).toEqual([])
+  await page.keyboard.press('Tab')
+  await expect(prompt.getByRole('button', { name: 'Закрыть задачу' })).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect
     .poll(() => moves)
-    .toEqual([{ author: 'user', id: workItemRef.reference, state: 'done' }])
+    .toEqual([
+      {
+        author: 'user',
+        id: workItemRef.reference,
+        state: 'done',
+        expected_revision: workItem.revision,
+      },
+    ])
   const refusal = drawer.locator('.drawer-frame-notices .refusal')
   await expect(refusal).toContainText('Перевод в «Выполнено» не выполнен')
   await expect(refusal).toContainText('has no closing summary')
@@ -174,6 +188,7 @@ test('the state chip moves the item from the keyboard and says why the server re
   // The same move again by pointer is a second request, not a no-op.
   await chip.click()
   await page.getByRole('option', { name: 'Выполнено' }).click()
+  await prompt.getByRole('button', { name: 'Закрыть задачу' }).click()
   await expect.poll(() => moves.length).toBe(2)
 })
 

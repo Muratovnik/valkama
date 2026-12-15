@@ -31,9 +31,11 @@ interface StagedRows<Row> {
   /** The element that scrolls the rows; its height says how many fill it. */
   root: () => HTMLElement | null
   rows: () => readonly Row[]
+  /** An entering surface can still be transparent when the first frame comes. */
+  visible?: () => boolean
 }
 
-export function useStagedRows<Row>({ columns, root, rows }: StagedRows<Row>) {
+export function useStagedRows<Row>({ columns, root, rows, visible }: StagedRows<Row>) {
   /** The rows of the first frame, for as long as there is one. */
   const staged = shallowRef<{ all: readonly Row[]; first: readonly Row[]; held: Set<Row> } | null>(
     null,
@@ -59,7 +61,12 @@ export function useStagedRows<Row>({ columns, root, rows }: StagedRows<Row>) {
       if (!done) settle()
       done = true
     }
-    const frame = requestAnimationFrame(() => setTimeout(finish))
+    const afterPaint = () => {
+      if (done) return
+      if (visible && !visible()) frame = requestAnimationFrame(afterPaint)
+      else setTimeout(finish)
+    }
+    let frame = requestAnimationFrame(afterPaint)
     // A window out of sight has no frames, and its rows are drawn all the same.
     const late = setTimeout(finish, 250)
     cancel = () => {
@@ -82,6 +89,8 @@ export function useStagedRows<Row>({ columns, root, rows }: StagedRows<Row>) {
       const now = staged.value
       return now ? [...now.first, ...now.held] : rows()
     }),
+    /** Draw every row at once when a command needs to move to one. */
+    showAll: settle,
     stage,
   }
 }

@@ -7,7 +7,6 @@ import type { Page } from '@playwright/test'
 
 import { asRoot } from '../support/threads.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { now } from './planningFixtures.ts'
 import {
   answerMark,
   asked,
@@ -103,7 +102,7 @@ test('a pending question stands under the form however old, a closed one takes i
     {
       id: 901,
       author: 'user',
-      at: now,
+      at: '2020-01-04T10:00:00Z',
       kind: 'comment',
       ...asRoot,
       report: null,
@@ -124,8 +123,8 @@ test('a pending question stands under the form however old, a closed one takes i
   await expect(drawer.locator('.thread > li')).toHaveCount(5)
   const rows = await drawer.locator('.thread > li').allInnerTexts()
   expect(rows[0]).toContain(ROUTE_ASKED)
-  expect(rows[1]).toContain('A fresh comment')
-  expect(rows[2]).toContain('News')
+  expect(rows[1]).toContain('News')
+  expect(rows[2]).toContain('A fresh comment')
   expect(rows[3]).toContain('An old one')
   expect(rows[4]).toContain('An older comment')
 })

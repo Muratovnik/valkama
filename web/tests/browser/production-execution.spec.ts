@@ -172,10 +172,23 @@ test('a launch waits for confirmation and keeps the packet after an unreadable a
   await drawer.getByRole('button', { name: 'Start an attempt', exact: true }).click()
 
   const dialog = page.getByRole('dialog', { name: 'Start an attempt', exact: true })
-  const title = dialog.getByRole('textbox', { name: 'Task', exact: true })
+  const task = dialog.getByRole('textbox', { name: 'Task', exact: true })
+  await expect(dialog.getByText('This starts a new session.', { exact: false })).toBeVisible()
+  const model = dialog.getByLabel('Model', { exact: true })
   const start = dialog.getByRole('button', { name: 'Start', exact: true })
   const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
-  await title.fill('Draft an isolated fixture')
+  const name = 'm'.repeat(120)
+  const prompt = '- inspect\n\tif ready:\n    return "готово"\n'
+  await task.fill(prompt)
+  await model.click()
+  await page.keyboard.insertText(`${name}x`)
+  await expect(model).toHaveValue(`${name}x`)
+  await expect(model).toHaveAttribute('aria-invalid', 'true')
+  await expect(model).toHaveAccessibleDescription(/120 characters/)
+  await expect(dialog.getByText('Shorten the text to 120 characters.')).toBeVisible()
+  await expect(start).toBeDisabled()
+  await model.fill(name)
+  await expect(start).toBeEnabled()
   await start.click()
 
   await expect(cancel).toHaveCount(2)
@@ -185,10 +198,13 @@ test('a launch waits for confirmation and keeps the packet after an unreadable a
   await expect(dialog).toBeVisible()
   await expect.poll(() => write.sent.length).toBe(1)
   write.release()
+  expect(write.sent[0]).toMatchObject({ model: name, prompt })
+  expect(write.sent[0]).not.toHaveProperty('resume', true)
 
   await expect(dialog.getByRole('alert')).toContainText('The result is unknown.')
   await expect(start).toBeDisabled()
-  await expect(title).toHaveValue('Draft an isolated fixture')
+  await expect(task).toHaveValue(prompt)
+  await expect(model).toHaveValue(name)
   expect(write.sent).toHaveLength(1)
 
   const retry = await heldWrites(page, '/api/execution/launch', (route) =>
@@ -204,5 +220,6 @@ test('a launch waits for confirmation and keeps the packet after an unreadable a
     'The launch was refused: Client is unavailable.',
   )
   expect(retry.sent).toHaveLength(1)
+  expect(retry.sent[0]).toMatchObject({ model: name, prompt })
   await expect(start).toBeEnabled()
 })

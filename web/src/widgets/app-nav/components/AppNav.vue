@@ -10,7 +10,7 @@
  * kept for the next visit (`useDrawerWidth`, as a drawer's edge is). A narrow
  * window opens the same labelled destinations from the top bar.
  */
-import { computed, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import NavConnectionButton, {
@@ -36,6 +36,7 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import {
   NAV_DEFAULT_WIDTH,
+  NAV_ICON_WIDTH,
   NAV_MAX_WIDTH,
   NAV_MIN_WIDTH,
   NAV_TOP_BAR_WIDTH,
@@ -145,17 +146,21 @@ const menuBody = useTemplateRef<HTMLElement>('menu-body')
 const menuTarget = computed(() => menuBody.value ?? undefined)
 const {
   beginResize,
+  collapsed,
   drawerMaximum,
   drawerMinimum,
   drawerWidth,
   resizeFromKeyboard,
   resizing,
   restoreDrawerWidth,
+  toggleCollapsed,
   viewportWidth,
 } = useDrawerWidth({
   active: () => !iconsOnly.value,
+  collapsible: true,
   defaultWidth: () => NAV_DEFAULT_WIDTH,
   edge: 'end',
+  foldedWidth: NAV_ICON_WIDTH,
   maxWidth: (viewport) => Math.min(NAV_MAX_WIDTH, viewport - NAV_WORKSPACE_ROOM),
   minWidth: () => NAV_MIN_WIDTH,
   resizable: () => true,
@@ -164,9 +169,22 @@ const {
 restoreDrawerWidth()
 /** The same question the style block's one viewport query asks. */
 const iconsOnly = computed(() => viewportWidth.value <= NAV_TOP_BAR_WIDTH)
+const folded = computed(() => !iconsOnly.value && collapsed.value)
+const widthIcon = computed(() => (folded.value ? 'chevron-right' : 'chevron-left'))
+const minimum = computed(() => (folded.value ? NAV_ICON_WIDTH : drawerMinimum.value))
+const toggleName = computed(() => t(folded.value ? 'workspace.expandNav' : 'workspace.foldNav'))
+const spacesToggle = useTemplateRef<{ focusHeading: () => void }>('spaces')
+async function showSpaces() {
+  if (folded.value) toggleCollapsed()
+  navOpen.set('spaces', true)
+  await nextTick()
+  spacesToggle.value?.focusHeading()
+}
 const navPlacement = computed(() => (iconsOnly.value ? 'top' : 'side'))
 const commandLayout = computed(() => (iconsOnly.value ? 'menu' : 'rail'))
-const homeLabel = computed(() => (iconsOnly.value ? t('navigation.home') : undefined))
+const homeLabel = computed(() =>
+  iconsOnly.value || folded.value ? t('navigation.home') : undefined,
+)
 watch(iconsOnly, (narrow) => {
   if (!narrow) menuOpen.value = false
 })
@@ -227,7 +245,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     v-scrim-opening="railPointerOpen"
     class="app-nav-shell"
     data-hint-list="rows"
-    :class="{ 'is-resizing': resizing, 'nav-across': iconsOnly }"
+    :class="{ 'is-resizing': resizing, 'nav-across': iconsOnly, 'nav-icons': folded }"
     :data-navigation="navPlacement"
     :style="railStyle"
   >
@@ -352,6 +370,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           >
             <template v-if="!iconsOnly">
               <VButton
+                v-show="!folded"
                 :id="liveFoldId"
                 v-tooltip.clipped="liveLabel"
                 class="nav-entry-fold"
@@ -387,7 +406,24 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @go="go"
               />
             </template>
+            <VButton
+              v-if="folded"
+              v-tooltip.name="t('workspace.showSpaces')"
+              class="nav-show-spaces"
+              variant="ghost"
+              size="compact"
+              :aria-label="t('workspace.showSpaces')"
+              icon
+              @click="showSpaces"
+            >
+              <VIcon
+                name="layers"
+                :size="20"
+              />
+            </VButton>
             <NavSpaces
+              v-show="!folded"
+              ref="spaces"
               :active-session="activeSession"
               :current-space="currentSpace"
               :open="navOpen"
@@ -416,14 +452,33 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             @refresh="emit('refresh')"
             @settled="settle"
           />
-          <NavModuleList
-            v-if="systemModules.length"
-            :active="active"
-            :badges="badges"
-            :modules="systemModules"
-            @navigate="forwardNavigate"
-            @prefetch="forwardPrefetch"
-          />
+          <div class="nav-tools">
+            <NavModuleList
+              v-if="systemModules.length"
+              :active="active"
+              :badges="badges"
+              :modules="systemModules"
+              @navigate="forwardNavigate"
+              @prefetch="forwardPrefetch"
+            />
+            <VButton
+              v-if="!iconsOnly"
+              v-tooltip.name="toggleName"
+              class="nav-width-toggle"
+              size="compact"
+              variant="ghost"
+              :aria-label="toggleName"
+              :aria-controls="railId"
+              :aria-expanded="!folded"
+              icon
+              @click="toggleCollapsed"
+            >
+              <VIcon
+                :name="widthIcon"
+                :size="18"
+              />
+            </VButton>
+          </div>
         </div>
       </nav>
     </Teleport>
@@ -431,9 +486,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     <OverlayResizer
       v-if="!iconsOnly"
       at="after"
+      class="nav-resizer"
       :label="t('navigation.resize')"
       :controls="railId"
-      :minimum="drawerMinimum"
+      :minimum="minimum"
       :maximum="drawerMaximum"
       :now="drawerWidth"
       @pointerdown="beginResize"
@@ -574,6 +630,47 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   &.is-quiet {
     padding-top: 0;
     border-top: 0;
+  }
+}
+
+.nav-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.nav-width-toggle {
+  justify-self: center;
+  color: var(--color-text-on-dark-muted);
+}
+
+.nav-resizer {
+  touch-action: none;
+}
+
+.nav-icons {
+  .brand-name {
+    display: none;
+  }
+
+  .nav-live-group,
+  .nav-live {
+    flex: none;
+    min-height: 0;
+  }
+
+  .nav-show-spaces {
+    align-self: center;
+    color: var(--color-text-on-dark-muted);
+  }
+
+  .nav-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nav-width-toggle {
+    grid-row: 1;
   }
 }
 

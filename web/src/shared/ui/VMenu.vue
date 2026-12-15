@@ -47,6 +47,7 @@ import {
 import { pressedLast } from '@/shared/lib/pressFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -135,6 +136,14 @@ function closed(event: Event) {
   if (restore) placeFocus(trigger.value?.querySelector<HTMLElement>('[aria-haspopup]'))
   run?.()
 }
+
+dismissOnSuspension(
+  () => open.value,
+  () => {
+    interactedOutside = true
+    open.value = false
+  },
+)
 
 function keepOnPress(event: Event) {
   if (props.keepFocus) event.preventDefault()

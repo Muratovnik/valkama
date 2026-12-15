@@ -47,6 +47,14 @@ export async function openBoard(page: Page, state: Record<string, string> = { gr
   await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
 }
 
+/** Dropping on Done asks on the card before it sends a transition. */
+export async function confirmDrop(page: Page, writes: readonly unknown[]) {
+  const prompt = page.locator('.state-move-prompt')
+  await expect(prompt).toContainText('Close MAIN-402 as “Done”?')
+  expect(writes).toHaveLength(0)
+  await prompt.getByRole('button', { name: 'Close task' }).click()
+}
+
 /** Activity describes a subset of this total, even when the next column is closer to the edge. */
 export async function expectColumnActivity(header: Locator, count: string, label: string) {
   const total = header.getByText(count, { exact: true })

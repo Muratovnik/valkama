@@ -53,6 +53,7 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { ShownSpace } from '@/shared/lib/liveWorkRows.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import CountBadge from '@/shared/ui/CountBadge.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -109,6 +110,7 @@ interface Fold {
 /** A space, or the sessions under none (`space` null): its head, its rows and its folds. */
 interface SpaceTree {
   branch: string
+  count: number
   fold: string
   folded: boolean
   folds: Fold[]
@@ -131,6 +133,11 @@ const FOLDS = [
   ['quiet', 'liveWork.quietMore'],
 ] as const
 
+// The header total includes current work once per session. A departing
+// task may still be fading in place, and the long-wait folds remain usable.
+const visibleCount = (list: LiveList) =>
+  list.live.filter((entry) => entry.kind === 'session' || !entry.row.fading).length
+
 /** The folds of a list, each drawn only when it holds something; `at` makes their ids. */
 function foldsOf(list: LiveList, key: string, at: string): Fold[] {
   return FOLDS.filter(([kind]) => list[kind].length > 0).map(([kind, words]) => {
@@ -150,6 +157,7 @@ function spaceTree(space: ShownSpace, ordered: LiveList): SpaceTree {
   const list = matchingWork(ordered, query.value, `${space.key} ${space.name}`)
   return {
     branch: `${props.prefix}-space-${space.key}`,
+    count: visibleCount(list),
     fold: `${props.prefix}-space-${space.key}-fold`,
     folded: !isOpen(node),
     folds: foldsOf(list, space.key, space.key),
@@ -170,6 +178,7 @@ function elsewhereTree(): SpaceTree {
   const list = matchingWork(elsewhere.value, query.value, t('liveWork.elsewhere'))
   return {
     branch: `${props.prefix}-elsewhere`,
+    count: visibleCount(list),
     fold: `${props.prefix}-elsewhere-fold`,
     folded: !isOpen('elsewhere'),
     folds: foldsOf(list, '', 'elsewhere'),
@@ -363,6 +372,12 @@ function escape(event: KeyboardEvent) {
             class="nav-tree-space-name one-line"
             >{{ entry.label }}</span
           >
+          <CountBadge
+            v-if="entry.count && !store.stale"
+            placement="inline"
+            :value="entry.count"
+            :label="t('liveWork.open', { count: entry.count })"
+          />
         </div>
         <div
           v-show="!entry.folded"
@@ -459,7 +474,7 @@ function escape(event: KeyboardEvent) {
 
 .nav-tree-head {
   display: grid;
-  grid-template-columns: var(--nav-tree-lead) minmax(0, 1fr);
+  grid-template-columns: var(--nav-tree-lead) minmax(0, 1fr) auto;
   gap: var(--space-1);
   align-items: center;
   min-height: var(--size-control-inline);

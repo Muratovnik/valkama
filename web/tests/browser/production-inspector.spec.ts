@@ -16,7 +16,7 @@ import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
 for (const width of [1440, 390]) {
-  test(`inspector retains the unchanged board and Escape returns focus at ${width}px`, async ({
+  test(`inspector keeps the board mounted and Escape restores its size and focus at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -31,7 +31,8 @@ for (const width of [1440, 390]) {
     await expect(drawer).toBeVisible()
     await expect(drawer).toHaveCSS('transform', 'none')
     await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
-    expect(await workspace.boundingBox()).toEqual(before)
+    await expect(workspace).toBeAttached()
+    await expect(workspace).toBeVisible({ visible: width === 1440 })
     const bounds = await drawer.boundingBox()
     expect(bounds).not.toBeNull()
     expect(bounds?.x).toBeGreaterThanOrEqual(0)
@@ -161,7 +162,11 @@ test('an unsent comment survives browser Back, global search and a reload until 
   await page.goBack()
   await expect.poll(() => parsePlatformRoute(page.url()).entity).toBeUndefined()
   await expect(page.locator('[data-workspace-card]')).toBeAttached()
-  await expect(page.locator('[data-workspace-card]')).toBeHidden()
+  await expect(page.locator('[data-workspace-card]')).toBeVisible()
+  await expect(
+    page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true }),
+  ).toHaveAccessibleName('Work MAIN')
+  await expect(comment).toHaveValue('Half a thought')
   expect(await reloadHeld()).toBe(true)
   await page.goForward()
   await expect(page).toHaveURL(itemUrl)
@@ -196,7 +201,14 @@ test('an unsent comment survives browser Back, global search and a reload until 
   expect(await reloadHeld()).toBe(true)
   await page.keyboard.press('Escape')
   await strip.getByRole('button', { name: 'Discard', exact: true }).click()
-  await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
+  // Closing one pane promotes its neighbour. The search result still has its tab.
+  await expect(
+    page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true }),
+  ).toHaveAccessibleName('Work MAIN')
+  await expect(
+    page.locator('[data-workspace-tabs]').getByRole('tab', { name: blockedWorkItem.reference }),
+  ).toBeVisible()
+  await expect(drawer).toHaveCount(0)
   expect(await reloadHeld()).toBe(false)
 
   // Back can reopen a closed tab, but it cannot recover a discarded draft.

@@ -37,6 +37,11 @@ test('an address asks for the panel of questions in one spelling, and leaves the
 const reveal = (address: string) => withoutQuestionReveal(new URL(address, 'http://127.0.0.1:8642'))
 
 test('an address asks for a card’s waiting question in one spelling, and leaves the rest', () => {
+  const id = '00112233-4455-4677-8899-aabbccddeeff'
+  const order = `${spacePath}?entity=abc&reveal=question&request_id=`
+  assert.equal(reveal(order + id), `${spacePath}?entity=abc`)
+  for (const invalid of ['', id.slice(0, 8), id.toUpperCase(), `${id}&request_id=${id}`])
+    assert.equal(reveal(order + invalid), null)
   // The address the listener and the desktop app send, spelled by hand from their copies.
   assert.equal(reveal(`${spacePath}?entity=abc&reveal=question`), `${spacePath}?entity=abc`)
   assert.equal(

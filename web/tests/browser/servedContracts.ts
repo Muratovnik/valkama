@@ -147,6 +147,7 @@ const POST: Record<string, Check> = {
   '/api/planning/work-item/comment/resolve': (body) => validateCommentResolved(body),
   '/api/planning/work-item/pin': (body) => validateLiveFrame(body),
   '/api/execution/attach': (body) => validateAttached(body),
+  '/api/alerts/settings': parsed(alertSettingsSchema, 'alerts.settings'),
   '/api/alerts/test': parsed(alertTrialSchema, 'alerts.test'),
   '/api/images': parsed(keptSchema, 'images.upload'),
 }

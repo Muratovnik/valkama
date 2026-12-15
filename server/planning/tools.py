@@ -716,6 +716,11 @@ TOOLS = [
                 " parent, state or acceptance of its own. The answer names split_from and"
                 " the moved_steps.",
             },
+            "expected_revision": {
+                **_EXPECTED_REVISION,
+                "description": "With split_from: revision of the source task, checked before"
+                " a part is created or any steps are moved.",
+            },
             "steps": {
                 "type": "array",
                 "maxItems": model.MAX_CHECKLIST,

@@ -117,6 +117,44 @@ describe('lines between what is drawn', () => {
 })
 
 describe('frames and what they count', () => {
+  it('counts filtered matches separately from the whole group and what unfolding can reveal', () => {
+    const filtered = project([], {
+      shown: new Set(['b1', 'b2', ids.E2]),
+      choices: { [ids.E2]: true },
+    })
+    const held = filtered.frames.find((frame) => frame.id === ids.E2)
+    expect(held).toMatchObject({
+      matches: 3,
+      visible: { total: 1, done: 0 },
+      progress: { total: 3, done: 1 },
+    })
+    const all = project([], {
+      shown: new Set(['b1', 'b2', ids.E2]),
+      showDone: true,
+      choices: { [ids.E2]: false },
+    })
+    const shown = all.frames.find((frame) => frame.id === ids.E2)
+    expect(shown).toMatchObject({
+      matches: 3,
+      visible: { total: 2, done: 1 },
+      progress: { total: 3, done: 1 },
+    })
+    expect(shown?.cards.map((card) => card.work_item_id)).toEqual(['b1', 'b2'])
+    expect(project([]).frames.find((frame) => frame.id === ids.E2)?.matches).toBeUndefined()
+  })
+
+  it('counts a matching nested container once in each containing frame without calling it a task', () => {
+    const filtered = project([], { shown: new Set([ids.E4, 'd1']) })
+    expect(filtered.frames.find((frame) => frame.id === ids.E1)).toMatchObject({
+      matches: 2,
+      progress: { total: 3 },
+    })
+    expect(filtered.frames.find((frame) => frame.id === ids.E4)).toMatchObject({
+      matches: 2,
+      progress: { total: 1 },
+    })
+  })
+
   it('counts every item under a goal, nested work included, whatever a filter lets through', () => {
     const whole = project([])
     const filtered = project([], { shown: new Set(['a1']) })

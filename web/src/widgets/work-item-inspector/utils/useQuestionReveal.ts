@@ -4,10 +4,13 @@ import type { Ref } from 'vue'
 import type { InspectorSection } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
 
 interface QuestionReveal {
-  overview: Ref<{ readQuestions(): Promise<boolean>; revealQuestion(): Promise<void> } | null>
+  overview: Ref<{
+    readQuestions(id?: string): Promise<boolean>
+    revealQuestion(id?: string): Promise<void>
+  } | null>
   section: Ref<InspectorSection>
   /** An address asked this card to go to its waiting question. */
-  asked: () => boolean
+  asked: () => boolean | string
   /** The body is as tall as it will be. */
   settled: () => boolean
   /** The order has reached the card and is spent, whatever it finds. */
@@ -24,17 +27,26 @@ interface QuestionReveal {
  * leaves the card as it stands, on whichever section it shows.
  */
 export function useQuestionReveal(options: QuestionReveal) {
-  function revealQuestion() {
+  function revealQuestion(id?: string) {
     options.section.value = 'overview'
-    void options.overview.value?.revealQuestion()
+    void options.overview.value?.revealQuestion(id)
   }
 
+  let latest = 0
   watch(
-    () => options.asked() && options.settled() && options.overview.value !== null,
-    async (ready) => {
-      if (!ready) return
+    () => options.settled() && options.overview.value !== null && options.asked(),
+    async (order) => {
+      const overview = options.overview.value
+      if (!order || !overview) return
+      const id = typeof order === 'string' ? order : undefined
+      const ticket = ++latest
       options.taken()
-      if (await options.overview.value?.readQuestions()) revealQuestion()
+      if (
+        (await overview.readQuestions(id)) &&
+        ticket === latest &&
+        options.overview.value === overview
+      )
+        revealQuestion(id)
     },
     { flush: 'post', immediate: true },
   )

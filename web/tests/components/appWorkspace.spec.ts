@@ -157,3 +157,110 @@ it('leaves the final module open even on Delete', async () => {
   await view.get('[role="tab"]').trigger('keydown', { key: 'Delete' })
   expect(view.emitted('close')).toBeUndefined()
 })
+
+it('keeps the active pane distinct from physical placement and a hidden reader', async () => {
+  const view = workspace()
+  await view.setProps({ activeOnRight: true, side: 'board' })
+  const owner = () => view.get('[data-workspace-active="true"]').attributes('data-key')
+  expect(owner()).toBe('note')
+  expect(view.get('[data-workspace-side="left"]').attributes('data-key')).toBe('board')
+  expect(view.get('[role="separator"]').attributes('aria-controls')).toBe(
+    view.get('[data-key="board"]').attributes('id'),
+  )
+  view.get<HTMLInputElement>('input[aria-label="board"]').element.focus()
+  await nextTick()
+  expect(owner()).toBe('board')
+  await view.get('[data-key="note"]').trigger('pointerdown')
+  expect(owner()).toBe('note')
+  await view.get('[data-key="board"]').trigger('pointerdown')
+  await view.setProps({ side: null })
+  expect(owner()).toBe('note')
+  expect(view.find('[data-workspace-side="right"]').exists()).toBe(false)
+})
+
+async function gesture() {
+  const view = workspace()
+  await nextTick()
+  const pointer = { pointerId: 7, isPrimary: true, button: 0 }
+  const [note, board] = view.findAll<HTMLButtonElement>('[role="tab"]')
+  if (!note || !board) throw new Error('Both workspace tabs must be present')
+  Object.assign(board.element, {
+    setPointerCapture: vi.fn(),
+    hasPointerCapture: () => true,
+    releasePointerCapture: vi.fn(),
+  })
+  const rect = (element: Element, box: DOMRect) =>
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(box)
+  rect(view.get('[data-choice-strip]').element, new DOMRect(50, 0, 900, 40))
+  rect(view.get('[data-workspace-panes]').element, new DOMRect(50, 40, 1000, 520))
+  rect(note.element, new DOMRect(50, 0, 120, 40))
+  rect(board.element, new DOMRect(170, 0, 120, 40))
+  const send = (type: string, clientX: number, clientY: number) =>
+    board.trigger(type, { ...pointer, clientX, clientY })
+  const start = () => send('pointerdown', 225, 15)
+  const move = (x: number, y: number) => send('pointermove', x, y)
+  const release = (x: number, y: number) => send('pointerup', x, y)
+  const target = () => view.find('[data-workspace-drop]').attributes('data-workspace-drop')
+  await start()
+  return { view, board, start, move, release, target }
+}
+
+it('previews only deliberate drops, cancels on Escape and swallows the release click', async () => {
+  const { view, board, start, move, release, target } = await gesture()
+  await move(220, 18)
+  expect(view.find('[data-workspace-drop]').exists()).toBe(false)
+  await move(66, 49)
+  expect(view.find('[data-workspace-drop]').exists()).toBe(false)
+  await move(66, 120)
+  expect(target()).toBe('left')
+  expect(view.emitted('split')).toBeUndefined()
+  await board.trigger('keydown', { key: 'Escape' })
+  await release(66, 120)
+  await board.trigger('click', { detail: 1 })
+  expect(view.find('[data-workspace-drop]').exists()).toBe(false)
+  expect(view.emitted('select')).toBeUndefined()
+  expect(view.emitted('split')).toBeUndefined()
+  await start()
+  await release(221, 15)
+  await board.trigger('click', { detail: 1 })
+  expect(view.emitted('select')).toEqual([['board']])
+})
+
+it('puts a tab at either edge and joins only one of the visible panes', async () => {
+  const { view, start, move, release, target } = await gesture()
+  await move(560, 122)
+  expect(view.find('[data-workspace-drop]').exists()).toBe(false)
+  await move(1000, 122)
+  expect(target()).toBe('right')
+  await release(1000, 122)
+  expect(view.emitted('split')).toEqual([['board', 'right']])
+  await view.setProps({ side: 'board' })
+  await start()
+  await move(100, 122)
+  expect(target()).toBe('left')
+  await release(100, 122)
+  expect(view.emitted('split')).toContainEqual(['board', 'left'])
+  await start()
+  await move(560, 122)
+  expect(target()).toBe('join')
+  await release(560, 122)
+  expect(view.emitted('join')).toEqual([['board']])
+})
+
+it('reorders without needing space for a second pane and keeps the ordinary arrow keys', async () => {
+  const { view, move, release, target } = await gesture()
+  width.value = 550
+  await nextTick()
+  await move(1000, 122)
+  expect(view.find('[data-workspace-drop]').exists()).toBe(false)
+  await move(94, 15)
+  expect(target()).toBe('order')
+  await release(94, 15)
+  expect(view.emitted('reorder')).toEqual([['board', 0]])
+  const tab = view.get('[role="tab"][aria-selected="true"]')
+  await tab.trigger('keydown', { key: 'ArrowRight', altKey: true, shiftKey: true })
+  expect(view.emitted('reorder')).toContainEqual(['note', 1])
+  expect(view.emitted('select')).toBeUndefined()
+  await tab.trigger('keydown', { key: 'ArrowRight' })
+  expect(view.emitted('select')).toEqual([['board']])
+})

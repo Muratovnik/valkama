@@ -22,8 +22,8 @@ import type {
   LaunchStopped,
 } from '@/shared/types/launch.ts'
 
-async function read(input: string): Promise<unknown> {
-  const response = await secureFetch(input)
+async function read(input: string, signal?: AbortSignal): Promise<unknown> {
+  const response = await secureFetch(input, signal ? { signal } : undefined)
   if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
   return response.json()
 }
@@ -51,8 +51,29 @@ export async function fetchExecutionCapabilities(
 /** Every attempt at one work item, newest first. */
 export async function fetchExecutionHistory(reference: string): Promise<ExecutionHistory> {
   return validateHistory(
-    await read(`/api/execution/history?work_item=${encodeURIComponent(reference)}`),
+    await read(
+      `/api/execution/history?work_item=${encodeURIComponent(reference)}`,
+      AbortSignal.timeout(15_000),
+    ),
   )
+}
+
+function writeRefusal(response: Response, payload: unknown): LaunchRefused {
+  if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+    const refusal = readRefusal(payload)
+    if (refusal) return { error: refusal.error.code, message: refusal.error.message }
+    if (
+      response.status === 422 &&
+      typeof payload === 'object' &&
+      payload !== null &&
+      'error' in payload &&
+      payload.error === 'launch_refused' &&
+      'message' in payload &&
+      typeof payload.message === 'string'
+    )
+      return { error: payload.error, message: payload.message }
+  }
+  throw new Error(`Execution response: HTTP ${String(response.status)}`)
 }
 
 /**
@@ -62,23 +83,7 @@ export async function fetchExecutionHistory(reference: string): Promise<Executio
 export async function launchWorkItem(packet: LaunchPacket): Promise<LaunchStarted | LaunchRefused> {
   const response = await write('/api/execution/launch', packet)
   const payload: unknown = await response.json()
-  if (!response.ok) {
-    if (response.status >= 400 && response.status < 500 && response.status !== 408) {
-      const refusal = readRefusal(payload)
-      if (refusal) return { error: refusal.error.code, message: refusal.error.message }
-      if (
-        response.status === 422 &&
-        typeof payload === 'object' &&
-        payload !== null &&
-        'error' in payload &&
-        payload.error === 'launch_refused' &&
-        'message' in payload &&
-        typeof payload.message === 'string'
-      )
-        return { error: payload.error, message: payload.message }
-    }
-    throw new Error(`Launch response: HTTP ${String(response.status)}`)
-  }
+  if (!response.ok) return writeRefusal(response, payload)
   if (
     typeof payload !== 'object' ||
     !payload ||
@@ -104,9 +109,25 @@ export async function stopLaunch(
     work_item: reference,
     execution_id: executionId,
   })
-  if (response.status === 422) return (await response.json()) as LaunchRefused
-  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
-  return (await response.json()) as LaunchStopped
+  const payload: unknown = await response.json()
+  if (!response.ok) return writeRefusal(response, payload)
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    'error' in payload ||
+    !('reference' in payload) ||
+    payload.reference !== reference ||
+    !('execution_id' in payload) ||
+    payload.execution_id !== executionId ||
+    !('stopped' in payload) ||
+    typeof payload.stopped !== 'boolean' ||
+    !('exit_code' in payload) ||
+    (payload.exit_code !== null && !Number.isInteger(payload.exit_code)) ||
+    (payload.stopped && payload.exit_code === null) ||
+    ('pending' in payload && typeof payload.pending !== 'boolean')
+  )
+    throw new Error('Invalid stop confirmation')
+  return payload as LaunchStopped
 }
 
 /**

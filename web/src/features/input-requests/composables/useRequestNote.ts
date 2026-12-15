@@ -12,7 +12,7 @@ import type { Ref } from 'vue'
 export function useRequestNote(
   text: () => string,
   preview: Ref<boolean>,
-  editor: () => { takeFocus: () => void } | null,
+  editor: () => { uploading: boolean; takeFocus: () => void } | null,
 ) {
   const asked = ref(false)
   const written = computed(() => Boolean(text().trim()))
@@ -25,7 +25,7 @@ export function useRequestNote(
     { immediate: true },
   )
   async function press() {
-    if (!written.value) asked.value = !asked.value
+    if (!written.value && !editor()?.uploading) asked.value = !asked.value
     if (!open.value) return
     preview.value = false
     await nextTick()

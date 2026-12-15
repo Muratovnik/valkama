@@ -16,7 +16,10 @@ export const discussionThreadMessages = {
       dropDecision: 'Discard this draft decision?',
       keepReply: 'Keep writing',
       confirmDrop: 'Discard draft',
+      markOffered: 'Reply found. You can now mark the thread resolved.',
       markFailed: 'The reply was sent, but the thread could not be marked.',
+      markUnconfirmed:
+        'The reply was sent. The resolution is unconfirmed. Check the thread before marking it again.',
       markAgain: 'Mark again',
       resolve: 'Resolve',
       reopen: 'Reopen',
@@ -56,7 +59,10 @@ export const discussionThreadMessages = {
       dropDecision: 'Отменить черновик решения?',
       keepReply: 'Продолжить',
       confirmDrop: 'Отменить черновик',
+      markOffered: 'Ответ найден. Теперь можно отметить обсуждение разобранным.',
       markFailed: 'Ответ отправлен, отметить не удалось.',
+      markUnconfirmed:
+        'Ответ отправлен. Отметка не подтверждена. Перед повтором проверьте, разобрано ли обсуждение.',
       markAgain: 'Отметить ещё раз',
       resolve: 'Разобрано',
       reopen: 'Снять отметку',

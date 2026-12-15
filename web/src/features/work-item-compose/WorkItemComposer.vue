@@ -35,6 +35,7 @@ import {
   composerKinds,
   labelChoices,
   parentChoices,
+  triageState,
 } from '@/features/work-item-compose/composerChoices.ts'
 import type { ComposerField } from '@/features/work-item-compose/composerChoices.ts'
 
@@ -44,7 +45,7 @@ import { PRIORITY_CHOICES } from '@/entities/work-item/utils/facetChoices.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { createWorkItem } from '@/shared/api/planningApi.ts'
-import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type { PlanningWorkflow, WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { mentionSuggest } from '@/shared/lib/mentionSuggest.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
@@ -52,6 +53,7 @@ import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
+import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -62,14 +64,17 @@ const props = withDefaults(
   defineProps<{
     open: boolean
     space: string
+    spaceKey: string
+    workflow: PlanningWorkflow | null
     externalProject?: { display_name: string; project_id: string; space_key: string | null } | null
-    externalTriage?: WorkflowState | null
+    externalWorkflow?: PlanningWorkflow | null
     /** The space's work, whose goals and labels the dialog offers. */
     items?: readonly WorkItemBrief[]
     /** The project the field starts on: the one the workspace is narrowed to, else the default. */
     project?: string
     /** The space's projects, its default marked; none, or null when unread, draws no field. */
     projects?: readonly { default: boolean; display_name: string; project_id: string }[] | null
+    suspended?: boolean
     /** The workflow's one triage state, or null where it has none to offer. */
     triage?: WorkflowState | null
   }>(),
@@ -77,14 +82,16 @@ const props = withDefaults(
     items: () => [],
     projects: null,
     externalProject: null,
-    externalTriage: null,
+    externalWorkflow: null,
     project: '',
     triage: null,
   },
 )
 
-const emit = defineEmits<{ close: []; created: [reference: string] }>()
+const emit = defineEmits<{ 'close': []; 'created': [reference: string]; 'retry-context': [] }>()
 
+// The finder can open just this form over a card while the board stays hidden.
+provideOverlayScope(() => Boolean(props.suspended))
 const { t } = useI18n()
 
 const title = ref('')
@@ -202,7 +209,37 @@ const dialogTitle = computed(() =>
     : t('workItem.newTitle'),
 )
 const stateName = useStateName()
-const destinationTriage = computed(() => (externalHome.value ? props.externalTriage : props.triage))
+const destinationWorkflow = computed(() =>
+  externalHome.value ? props.externalWorkflow : props.workflow,
+)
+const destinationTriage = computed(() =>
+  externalHome.value ? triageState(props.externalWorkflow?.states ?? []) : props.triage,
+)
+const destinationState = computed(() => {
+  if (triaged.value && destinationTriage.value) return destinationTriage.value
+  const workflow = destinationWorkflow.value
+  const ordered = [...(workflow?.states ?? [])].sort((a, b) => a.position - b.position)
+  return (
+    ordered.find((state) => state.category === 'ready') ??
+    ordered.find((state) => state.state_id === workflow?.initial_state_id) ??
+    null
+  )
+})
+const destinationName = computed(() => {
+  const state = destinationState.value
+  if (!destinationWorkflow.value) return ''
+  if (container.value && (!state || state.category === 'ready'))
+    return t('workItem.containerState.not_started')
+  return state ? stateName(state) : ''
+})
+const destination = computed(() =>
+  destinationName.value
+    ? t('compose.destination', {
+        space: externalHome.value ?? props.spaceKey,
+        state: destinationName.value,
+      })
+    : t('compose.destinationUnreadable'),
+)
 const triageLabel = computed(() =>
   destinationTriage.value ? t('compose.triage', { state: stateName(destinationTriage.value) }) : '',
 )
@@ -222,7 +259,12 @@ const noteId = useId()
 const titleDescription = computed(() => (titleNeeded.value ? noteId : undefined))
 const submitDescription = computed(() => (submitNote.value ? noteId : undefined))
 const submittable = computed(
-  () => !titleNeeded.value && !parentUnavailable.value && !busy.value && !unconfirmed.value,
+  () =>
+    Boolean(destinationName.value) &&
+    !titleNeeded.value &&
+    !parentUnavailable.value &&
+    !busy.value &&
+    !unconfirmed.value,
 )
 
 async function submit() {
@@ -265,6 +307,19 @@ async function submit() {
     @submit="submit"
   >
     <div class="composer">
+      <p
+        class="composer-destination"
+        role="status"
+      >
+        {{ destination }}
+      </p>
+      <VButton
+        v-if="externalHome && !destinationName"
+        size="compact"
+        :disabled="busy"
+        @click="emit('retry-context')"
+        >{{ t('compose.retryContext') }}</VButton
+      >
       <VTextInput
         v-model="title"
         :label="t('workItem.title')"
@@ -404,6 +459,12 @@ async function submit() {
 .composer {
   display: grid;
   gap: var(--space-3);
+}
+
+.composer-destination {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .composer-example {

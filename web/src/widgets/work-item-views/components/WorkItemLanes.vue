@@ -73,6 +73,7 @@ const props = defineProps<{
   writable: boolean
   hintId?: string
   movingColumn?: string
+  selectedId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -88,6 +89,7 @@ const { t } = useI18n()
 const stateName = useStateName()
 const prefix = useId()
 const { folded, toggle } = useLaneCollapse(() => props.spaceId)
+const openedBeside = (lane: BoardLane) => lane.goal?.work_item_id === props.selectedId
 
 const { isLanded, land, settle } = useLandedCells(() => props.states)
 
@@ -266,6 +268,7 @@ function laneGroup(lane: BoardLane): string {
       >
         <WorkItemLaneHead
           :lane="lane"
+          :opened="openedBeside(lane)"
           :open="isOpen(lane)"
           :body-id="bodyId(lane)"
           :board-width="visibleWidth"
@@ -303,6 +306,7 @@ function laneGroup(lane: BoardLane): string {
                 :group="laneGroup(lane)"
                 :state="state"
                 :items="inState(lane, state)"
+                :selected-id="props.selectedId"
                 :stages="lane.stages"
                 :waiting="props.waiting"
                 :live="props.live"

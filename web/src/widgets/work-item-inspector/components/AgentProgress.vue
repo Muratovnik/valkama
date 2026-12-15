@@ -1,59 +1,23 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useDocumentVisibility, useElementVisibility } from '@vueuse/core'
+import { useAgentProgress } from '@/features/session-open/useAgentProgress.ts'
 
-import { agentProgress } from '@/shared/api/sessionTranscriptApi.ts'
-import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 
 const props = defineProps<{ agent: string; session: string; client?: string | null }>()
 const { t } = useI18n()
-const settings = useSettingsStore()
 const region = useTemplateRef<HTMLElement>('region')
-const inView = useElementVisibility(region)
-const visibility = useDocumentVisibility()
-const enabled = computed(() => settings.settings.agentProgress)
-const active = computed(() => enabled.value && inView.value && visibility.value === 'visible')
-const progress = shallowRef<Awaited<ReturnType<typeof agentProgress>> | null>(null)
-const { shown, held } = useLoadingPresence(() => active.value && !progress.value)
-const busy = computed(() => (active.value && held.value) || undefined)
-const showWait = computed(() => active.value && shown.value)
-const waitWord = computed(() => (showWait.value ? t('platform.states.loading') : ''))
-const notice = computed(() =>
-  t(progress.value?.state === 'unrecognized' ? 'transcript.unrecognized' : 'transcript.noProgress'),
-)
-const target = computed(() => ({
+const { active, enabled, notice, progress } = useAgentProgress(region, () => ({
   session_id: props.session,
   agent_id: props.agent,
   ...(props.client ? { client: props.client } : {}),
 }))
-
-watch(
-  [target, enabled, active],
-  ([child, allowed, reading], [previous], onCleanup) => {
-    if (!allowed || child !== previous) progress.value = null
-    if (!reading) return
-    const request = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    onCleanup(() => {
-      request.abort()
-      clearTimeout(timer)
-    })
-    async function read() {
-      try {
-        const answer = await agentProgress(child, request.signal)
-        if (!request.signal.aborted) progress.value = answer
-      } catch {
-        if (!request.signal.aborted) progress.value = { state: 'unavailable', tools: [] }
-      }
-      if (!request.signal.aborted) timer = setTimeout(() => void read(), 10_000)
-    }
-    void read()
-  },
-  { immediate: true },
-)
+const { shown, held } = useLoadingPresence(() => active.value && !progress.value)
+const busy = computed(() => (active.value && held.value) || undefined)
+const showWait = computed(() => active.value && shown.value)
+const waitWord = computed(() => (showWait.value ? t('platform.states.loading') : ''))
 </script>
 <template>
   <div

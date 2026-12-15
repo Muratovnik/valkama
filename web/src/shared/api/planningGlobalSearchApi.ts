@@ -60,7 +60,10 @@ const resultSchema = strictObject({
 
 const searchSchema = strictObject({
   interface_version: z.literal('valkama-planning-search'),
-  query: z.string().max(200),
+  query: z
+    .string()
+    .max(400)
+    .refine((value) => Array.from(value).length <= 200),
   limit: z.number().int().min(1).max(100),
   has_more: z.boolean(),
   next_cursor: z.string().min(1).max(67).nullable().optional(),

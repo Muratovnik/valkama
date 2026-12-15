@@ -1,5 +1,5 @@
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
-import { projectName, spaceName } from '@/shared/lib/spaceNames.ts'
+import { distinguishedSpaceName, projectName } from '@/shared/lib/spaceNames.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -24,9 +24,36 @@ export function questionScopeWords(
   scope: QuestionScope | null,
   spaces: readonly SpaceName[],
   t: Translate,
+  { section, outside }: { section: string; outside?: boolean } = { section: 'questions' },
+): QuestionScopeWords {
+  const space = scope?.space ? distinguishedSpaceName(spaces, scope.space) : null
+  if (section === 'findings') {
+    const whole = space ? t('requests.hub.findingsSpace', { space }) : t('requests.hub.findingsAll')
+    const filtered = scope && (scope.project || scope.kinds.length || scope.labels.length)
+    return {
+      chip: space ?? '',
+      exit: t('requests.hub.findingsExit'),
+      subtitle: filtered ? t('requests.hub.findingsWhole', { whole }) : whole,
+    }
+  }
+  const words = taskScopeWords(scope, space, spaces, t)
+  if (section !== 'results') return words
+  return {
+    chip: outside ? (space ?? '') : words.chip,
+    exit: t('requests.hub.resultsExit'),
+    subtitle: outside
+      ? ''
+      : [t('requests.hub.resultsSource'), words.subtitle].filter(Boolean).join(' '),
+  }
+}
+
+function taskScopeWords(
+  scope: QuestionScope | null,
+  space: string | null,
+  spaces: readonly SpaceName[],
+  t: Translate,
 ): QuestionScopeWords {
   if (!scope) return { chip: '', exit: '', subtitle: '' }
-  const space = scope.space ? spaceName(spaces, scope.space) : null
   const project =
     scope.space && scope.project ? projectName(spaces, scope.space, scope.project) : null
   const kinds = scope.kinds.map((kind) => t(`workItem.kind.${kind}`))

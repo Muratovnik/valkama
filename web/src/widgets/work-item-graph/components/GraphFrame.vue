@@ -5,8 +5,8 @@
  *
  * The frame is ground a step above the field and its cards a step above it, so
  * it is told by tone and draws no line. A folded frame says what it hides, in
- * words and as the sheets of a stack under it, counted by the goal and never by a
- * filter, at every zoom: «90 open inside», «90 inside» in the overview, and «+90»
+ * words and as the sheets of a stack under it, counted from what can be revealed
+ * in this view, at every zoom: «90 open inside», «90 inside» in the overview, and «+90»
  * where a word could no longer be read.
  *
  * Far out a header is a few pixels and the frame round it is what the hand finds, so

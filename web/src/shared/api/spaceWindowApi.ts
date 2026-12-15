@@ -24,6 +24,7 @@ import { serverText } from '@/shared/api/planningText.ts'
 import { enumField, PROJECT_ID, UUID } from '@/shared/api/platformApiGuards.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
+import type { JsonRequestInit } from '@/shared/api/readJsonResponse.ts'
 import { WEB_AUTHOR } from '@/shared/api/webAuthor.ts'
 
 const CODE = /^[a-z_]{1,64}$/u
@@ -61,6 +62,7 @@ const keySchema = strictObject({
 
 const formSchema = strictObject({
   space: strictObject({
+    planning_space_id: boundedText(UUID, 36),
     name: boundedText(TITLE, 200),
     key: boundedText(SPACE_KEY, 8),
     /** The space has issued a number, so its key is in them and does not change. */
@@ -103,17 +105,28 @@ export interface NewProject {
   project_id: string
 }
 
-/** A creation, without `space`, or an edit of the space it names: the whole draft. */
-export interface SpaceEdit {
+/** The bindings the window read for this space and any project the owner chose to add. */
+export type ExpectedBindings = Record<string, Pick<RegisteredProject, 'default' | 'space'>>
+
+/** A creation, without `space`, or an edit that can change bindings. */
+interface SpaceEdit {
+  expected_registry: ExpectedBindings
   key: string
   name: string
   new_projects: NewProject[]
   projects: { default: boolean; project_id: string }[]
-  space?: PlanningSpaceRef
 }
 
-/** What the window sends: a creation or an edit, or a removal. */
-export type SpaceSave = SpaceEdit | { remove: true; space: PlanningSpaceRef }
+interface EditedSpace {
+  expected_space: Pick<NonNullable<SpaceForm['space']>, 'name' | 'planning_space_id'>
+  space: PlanningSpaceRef
+}
+
+/** A rename omits the membership entirely. Sending an empty project list would clear it. */
+export type SpaceSave =
+  | SpaceEdit
+  | (EditedSpace &
+      (SpaceEdit | { name: string } | { expected_registry: ExpectedBindings; remove: true }))
 
 /** The server refused the save, or an answer broke the contract. */
 class SpaceWindowError extends Error {
@@ -140,16 +153,17 @@ export interface SpaceWindowRefusal {
   code: string
   message: string
   reason: string | null
+  status: number
 }
 
 /** The refusal an error carries, or null for a failure that is not the server's answer. */
 export function spaceWindowRefusal(error: unknown): SpaceWindowRefusal | null {
   return !(error instanceof SpaceWindowError) || error.status === null
     ? null
-    : { code: error.code, message: error.message, reason: error.reason }
+    : { code: error.code, message: error.message, reason: error.reason, status: error.status }
 }
 
-async function request(input: string, init?: RequestInit): Promise<unknown> {
+async function request(input: string, init?: JsonRequestInit): Promise<unknown> {
   const { response, payload } = await readJsonResponse(input, init)
   if (response.ok) return payload
   const refusal = saveRefusalSchema.safeParse(payload)
@@ -176,7 +190,7 @@ export async function fetchDerivedKey(name: string, signal?: AbortSignal): Promi
 
 /** A space's name, key and whether they may change; with no key, a new space's workflow. */
 export async function fetchSpaceForm(key: string | null): Promise<SpaceForm> {
-  const query = key === null ? '' : `?${new URLSearchParams({ space: key })}`
+  const query = key === null ? '' : `?${new URLSearchParams({ space: key, identity: '1' })}`
   const answer = await request(`/api/planning/space/form${query}`)
   return parseContract(formSchema, answer, 'form', invalid)
 }
@@ -185,6 +199,7 @@ export async function fetchSpaceForm(key: string | null): Promise<SpaceForm> {
 export async function saveSpace(save: SpaceSave): Promise<SpaceSaved> {
   const answer = await request('/api/planning/space/save', {
     method: 'POST',
+    boundedWrite: true,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...save, author: WEB_AUTHOR }),
   })

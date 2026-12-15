@@ -12,8 +12,9 @@ import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
-import { cell, drag, openBoard, serve, shot, tiles } from './boardPage.ts'
+import { cell, confirmDrop, drag, openBoard, serve, shot, tiles } from './boardPage.ts'
 import { test } from './test.ts'
+import { cardTabClose } from './workspacePage.ts'
 
 /** Where something is on screen; a tile that is not on screen fails the test here. */
 async function box(what: Locator) {
@@ -69,9 +70,14 @@ test('a drag inside Done moves nothing; a drop on it from another column closes 
 
   // From the backlog onto the middle of Done: a plain transition, no place.
   await drag(page, { from: tile('MAIN-402'), to: tile('MAIN-406'), where: 'top' })
+  await confirmDrop(page, writes)
   await expect.poll(() => writes.length).toBe(1)
   expect(writes[0].path).toBe('/api/planning/work-item/transition')
-  expect(writes[0].body).toEqual(expect.objectContaining({ id: 'MAIN-402', state: 'done' }))
+  expect(writes[0].body).toEqual(
+    expect.objectContaining({ id: 'MAIN-402', state: 'done', expected_revision: 1 }),
+  )
   expect(writes[0].body).not.toHaveProperty('rank')
+  await expect(page.locator('.drawer .card-state')).toContainText('Done')
+  await cardTabClose(page).click()
   await expect.poll(() => tiles(done)).toEqual(['MAIN-402', ...before])
 })

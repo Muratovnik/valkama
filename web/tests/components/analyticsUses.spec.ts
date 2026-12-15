@@ -16,6 +16,7 @@ import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
 import { usageAnswer } from '../fixtures/analytics.ts'
+import { reportContext } from '../fixtures/analyticsModule.ts'
 
 const USES = '/api/analytics/uses'
 const GLOBAL = { kind: 'global' as const }
@@ -80,7 +81,7 @@ describe('an opening of the Analytics page', () => {
     const stage = mount(AppModuleStage, {
       props: {
         activeModule: 'analytics',
-        context: null,
+        context: reportContext,
         locale: 'en',
         moduleTitle: 'Analytics',
         primaryWriteScopeId: null,

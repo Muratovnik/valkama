@@ -163,6 +163,16 @@ class MarkupTests(unittest.TestCase):
 
 
 class EnvelopeTests(unittest.TestCase):
+    def test_question_link_names_the_exact_request_only_once(self) -> None:
+        identity = "00112233-4455-4677-8899-aabbccddeeff"
+        root = parsed(question(TITLE_RU, request_id=identity))
+        self.assertEqual(
+            f"valkama://open/MAIN-12?reveal=question&request_id={identity}", root.get("launch")
+        )
+        for bad in ("", identity[:8], identity.upper(), identity + "&x=1"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                question(TITLE_RU, request_id=bad)
+
     def test_the_toast_opens_the_item_through_the_desktop_scheme(self) -> None:
         message = question(TITLE_RU)
         root = parsed(message)

@@ -46,6 +46,7 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 import { endedByClose } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 
@@ -70,6 +71,7 @@ const root = ref<HTMLElement | null>(null)
 const foot = ref<InstanceType<typeof RequestFoot> | null>(null)
 const noteEditor = ref<InstanceType<typeof RequestNote> | null>(null)
 const { focusOutcome, reveal } = useRequestFocus(root)
+const uploading = provideEditorUploads()
 
 const {
   busy,
@@ -89,6 +91,7 @@ const {
   draft: () => props.draft,
   entry: () => props.entry,
   itemClosed: () => props.itemClosed,
+  uploading: () => uploading.value,
   write: (draft) => emit('update:draft', draft),
   failed: async (right) => {
     await nextTick()
@@ -210,6 +213,7 @@ const chosenFolded = computed(() =>
 )
 const detailsOf = (option: string) =>
   chosenFolded.value.find((entry) => entry.id === `${id}-details-${option}`)?.id
+defineExpose({ uploading })
 </script>
 
 <template>

@@ -1,11 +1,16 @@
+import { h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import PlanningPortfolio from '@/pages/planning/PlanningPortfolio.vue'
+import PlanningPortfolioFrame from '@/pages/planning/PlanningPortfolioFrame.vue'
+
+import { provideSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
+import { uiEmpty } from '@/shared/api/platformUiState.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
 // The line of projects in no space reads the project registry; this spec is about the cards.
@@ -64,6 +69,74 @@ function portfolio(locale: 'en' | 'ru' = 'en', shown = spaces) {
 }
 
 describe('«All spaces»', () => {
+  for (const writable of [false, true]) {
+    it.each([
+      ['en', 'Agent results · primary store'],
+      ['ru', 'Результаты агентов · основное хранилище'],
+    ] as const)(
+      `offers results without spaces in %s, writable ${writable}`,
+      async (locale, label) => {
+        const root = mount(
+          {
+            setup() {
+              provideSpaceWindow(() => (writable ? STORE : null), vi.fn())
+              const state = uiEmpty<PlatformPlanningReady>()
+              return () => h(PlanningPortfolioFrame, { portfolio: state })
+            },
+          },
+          { global: { plugins: [createI18n({ legacy: false, locale, messages })] } },
+        )
+        const frame = root.getComponent(PlanningPortfolioFrame)
+        expect(frame.find('[data-part="create-first"]').exists()).toBe(writable)
+        const results = frame.get('[data-part="primary-results"]')
+        expect(results.text()).toBe(label)
+        await results.trigger('click')
+        expect(frame.emitted('requests')).toEqual([[null, 'results']])
+        root.unmount()
+      },
+    )
+  }
+
+  it('puts questions before active work and idle spaces without conflating equal keys', async () => {
+    const [main, empty] = spaces
+    if (!main || !empty) throw new Error('expected a working and an empty space')
+    const active = { ...main, numbers: { triage: 0, ready: 0, active: 2, waiting_owner: 0 } }
+    const waiting = {
+      ...main,
+      space_ref: { ...main.space_ref, data_scope_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
+    }
+    const input = [empty, active, waiting]
+    const wrapper = portfolio('en', input)
+    const cards = wrapper.findAll('.portfolio-space')
+    expect(cards.map((card) => card.get('.space-key').text())).toEqual([
+      'MAIN · bbbbbb…',
+      'MAIN · aaaaaa…',
+      'NEW',
+    ])
+    expect(input.map((item) => item.space_ref.space_key)).toEqual(['NEW', 'MAIN', 'MAIN'])
+    const [first, second] = cards
+    if (!first || !second) throw new Error('expected the waiting and active cards')
+    const answer = first.get('button[data-part="waiting"]')
+    await answer.trigger('click')
+    expect(wrapper.emitted('requests')).toEqual([
+      [{ space: waiting.space_ref, project: null, labels: [], kinds: [] }],
+    ])
+    expect(second.find('button[data-part="waiting"]').exists()).toBe(false)
+    await second.get('[data-part="open-space"]').trigger('click')
+    expect(wrapper.emitted('open-space')).toEqual([[active.space_ref]])
+    await wrapper.get('[data-part="primary-results"]').trigger('click')
+    expect(wrapper.emitted('requests')?.at(-1)).toEqual([null, 'results'])
+  })
+
+  it('keeps owner questions on zero local tasks when its board includes work from a different space', () => {
+    const empty = spaces[1]
+    if (!empty) throw new Error('expected an empty space')
+    const waiting = { ...empty, numbers: { triage: 0, ready: 0, active: 0, waiting_owner: 1 } }
+    const card = portfolio('ru', [waiting])
+    expect(card.get('button[data-part="waiting"]').text()).toContain('1')
+    expect(card.get('.space-count').text()).toBe('Задач: 0')
+  })
+
   it('shows every space by its name and key, with its work and its projects', () => {
     const cards = portfolio().findAll('.portfolio-space')
     expect(
@@ -84,9 +157,9 @@ describe('«All spaces»', () => {
     expect(card?.get('.space-count').text()).toBe('Задач: 0')
     expect(card?.get('.projects-names').text()).toBe('Проектов нет')
     const enter = card?.get('[data-part="open-space"]')
-    expect(enter?.text()).toBe('')
+    expect(enter?.text()).toBe('Открыть пространство')
     expect(enter?.attributes('aria-label')).toBe('Открыть пространство NEW')
-    expect(enter?.attributes('data-tooltip')).toBe('Открыть пространство NEW')
+    expect(enter?.attributes('data-tooltip')).toBeUndefined()
   })
 
   it('shows different store markers for copies of a space name and key', () => {
@@ -138,18 +211,27 @@ describe('«All spaces»', () => {
         ['ready', 'Ready', '3'],
         ['active', 'In progress', '2'],
       ],
-      [
-        ['triage', 'Triage', '0'],
-        ['ready', 'Ready', '0'],
-        ['active', 'In progress', '0'],
-      ],
+      [],
     ])
     expect(
       portfolio()
         .findAll('[data-part="waiting"]')
         .map((row) => row.text()),
-    ).toEqual(['Waiting for your answer: 1', 'Waiting for your answer: 0'])
+    ).toEqual(['Waiting for your answer: 1'])
     expect(portfolio().find('[data-part="absent"]').exists()).toBe(false)
+  })
+
+  it('keeps real zero values on a space with work and reserves dashes for missing data', () => {
+    const empty = spaces[1]
+    if (!empty) throw new Error('expected an empty space')
+    const card = portfolio('en', [{ ...empty, work_item_count: 12 }])
+    expect(card.findAll('[data-part="figure"]').map((value) => value.text())).toEqual([
+      '0',
+      '0',
+      '0',
+    ])
+    expect(card.get('.space-count').text()).toBe('12 work items')
+    expect(card.find('[data-part="waiting"]').exists()).toBe(false)
   })
 
   it('names the states and pending questions in Russian', () => {
@@ -186,7 +268,7 @@ describe('«All spaces»', () => {
     const cards = wrapper.findAll('.portfolio-space')
     expect(
       cards.map((card) => card.get('[data-part="open-space"]').attributes('aria-label')),
-    ).toEqual(['Open space MAIN', 'Open space NEW'])
+    ).toEqual(['Resume board for MAIN', 'Open space NEW'])
     await cards[1]?.get('[data-part="open-space"]').trigger('click')
     await cards[0]?.get('[data-part="open-space"]').trigger('click')
     expect(wrapper.emitted('open-space')).toEqual([

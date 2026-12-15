@@ -80,6 +80,8 @@ const props = withDefaults(
     hintId?: string
     /** What an agent's session is doing on the item now, or nothing. */
     live?: LiveWork | null
+    /** This card is visible in the adjoining workspace pane. */
+    opened?: boolean
     /** The stage it stands under, which its second line names; nothing where the lane says it. */
     stage?: WorkItemBrief | null
     /** The open target is its stack's Tab stop (0), or reached by the arrows (-1). */
@@ -89,6 +91,7 @@ const props = withDefaults(
   }>(),
   {
     filter: () => EMPTY_WORK_FILTER,
+    opened: false,
     hintId: undefined,
     live: null,
     stage: null,
@@ -105,6 +108,8 @@ const emit = defineEmits<{
   open: [reference: string]
 }>()
 const open = () => emit('open', props.item.reference)
+/** Omit the current mark unless this card is open in the adjoining pane. */
+const current = computed(() => (props.opened ? 'true' : undefined))
 
 const { locale, t } = useI18n()
 const id = useId()
@@ -185,7 +190,7 @@ const describedBy = computed(() => {
 <template>
   <div
     class="work-item-tile"
-    :class="{ finished: !props.item.open, withheld: heldBack(props.item) }"
+    :class="{ finished: !props.item.open, withheld: heldBack(props.item), opened: props.opened }"
   >
     <span class="tile-line">
       <component
@@ -217,6 +222,7 @@ const describedBy = computed(() => {
       type="button"
       :tabindex="props.tabStop"
       :aria-describedby="describedBy"
+      :aria-current="current"
       @click="open"
       @keydown="emit('keydown', $event)"
     >
@@ -227,6 +233,11 @@ const describedBy = computed(() => {
         class="tile-title"
       />
     </button>
+    <span
+      v-if="props.opened"
+      class="tile-opened"
+      >{{ t('workItem.openedBeside') }}</span
+    >
     <component
       :is="
         drawMarks(labelRun, {
@@ -279,6 +290,10 @@ const describedBy = computed(() => {
   background: var(--color-surface-sheet);
   border-radius: var(--radius-card);
 
+  &.opened {
+    box-shadow: inset var(--size-focus-ring) 0 0 var(--color-focus-ring);
+  }
+
   &:hover,
   &:has(.tile-open:focus-visible) {
     background: var(--color-surface-hover);
@@ -309,6 +324,11 @@ const describedBy = computed(() => {
   &:is(.finished, .withheld) .tile-open {
     color: var(--color-text-muted);
   }
+}
+
+.tile-opened {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 /* Identity and exceptions on one line that never wraps: the reference keeps

@@ -162,19 +162,43 @@ describe('global task finder', () => {
     const wrapper = finder()
     await search(wrapper)
     expect(wrapper.text()).toContain('No matching tasks.')
-    const source = present(response.coverage[0], 'source coverage')
-    source.status = 'unavailable'
-    source.reason = 'C:/private/database.sqlite'
+    response.coverage.push(away('AWAY', 'C:/private/database.sqlite'))
     response.has_more = true
     response.next_cursor = 'first-page'
     await search(wrapper, 'other query')
     expect(wrapper.text()).toContain('No matching tasks in the projects that were searched.')
     expect(wrapper.text()).toContain('Not every project was searched')
-    expect(wrapper.text()).toContain('Could not be read: TASK')
+    expect(wrapper.text()).toContain('Could not be read: AWAY')
     expect(wrapper.text()).toContain('Show more matches')
     expect(wrapper.text()).not.toContain('No matching tasks.')
     expect(wrapper.text()).not.toContain('database.sqlite')
   })
+
+  it.each(['needle', 'TASK-999'])(
+    'reports no searched sources for %s and can recover',
+    async (query) => {
+      vi.mocked(searchGlobalPlanningWorkItems)
+        .mockResolvedValueOnce({
+          ...finderResponse(query),
+          items: [],
+          coverage: [away('TASK', 'store_unreadable')],
+        })
+        .mockResolvedValueOnce(finderResponse(query))
+      const wrapper = finder()
+      await search(wrapper, query)
+      expect(wrapper.get('[role="status"]').text()).toContain('No projects could be searched.')
+      expect(wrapper.text()).not.toContain('No matching tasks')
+      expect(wrapper.text()).not.toContain('not found')
+      const field = wrapper.get<HTMLInputElement>('[role="combobox"]')
+      await wrapper.get('button.finder-retry').trigger('click')
+      expect(field.element.value).toBe(query)
+      expect(document.activeElement).toBe(field.element)
+      await vi.advanceTimersByTimeAsync(251)
+      await flushPromises()
+      expect(wrapper.findAll('[role="option"]')).toHaveLength(1)
+      expect(wrapper.text()).not.toContain('No projects could be searched.')
+    },
+  )
 
   it('keeps partial-source warnings distinct from a complete truncated result', async () => {
     const response = finderResponse()

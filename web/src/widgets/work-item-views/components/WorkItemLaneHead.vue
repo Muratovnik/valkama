@@ -41,6 +41,7 @@ const props = defineProps<{
   right: string
   /** The width the board shows, which the heading is drawn across; unset until it is measured. */
   boardWidth?: string
+  opened?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -116,6 +117,11 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
       ref="tail"
       class="lane-tail"
     >
+      <span
+        v-if="opened"
+        class="lane-opened"
+        >{{ t('workItem.openedBeside') }}</span
+      >
       <SemanticState
         v-if="props.lane.goal && !raised"
         class="lane-state"

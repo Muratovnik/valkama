@@ -54,6 +54,7 @@ const MARK_ACCENT =
 
 /** The rail's width when the window has not yet heard the one the reader chose. */
 const NAV_DEFAULT_WIDTH = 260
+const NAV_ICON_WIDTH = 64
 /** How long a start runs before the page says what it is waiting for. */
 const STATUS_DELAY_MS = 1000
 
@@ -212,7 +213,12 @@ function renderSkeletonPage(view, navWidth) {
   const text = MESSAGES[view.locale]
   const c = PAGE_COLORS
   const chosen = Number(navWidth)
-  const width = Number.isFinite(chosen) && chosen > 0 ? ` --sk-chosen: ${Math.round(chosen)}px;` : ''
+  const width =
+    chosen === NAV_ICON_WIDTH
+      ? ` --sk-folded: ${NAV_ICON_WIDTH}px;`
+      : Number.isFinite(chosen) && chosen > 0
+        ? ` --sk-chosen: ${Math.round(chosen)}px;`
+        : ''
   const lines = view.lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')
   const restarting = view.title === text.restarting
   const delay = restarting ? 0 : STATUS_DELAY_MS
@@ -230,12 +236,12 @@ function renderSkeletonPage(view, navWidth) {
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: ${c.background}; }
 body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 'Segoe UI', system-ui, sans-serif; }
-.sk { position: fixed; inset: 0; display: grid; grid-template-columns: var(--sk-rail) minmax(0, 1fr); }
-.sk-rail { display: flex; flex-direction: column; min-height: 0; }
+.sk { position: fixed; inset: 0; display: grid; grid-template-columns: var(--sk-folded, var(--sk-rail)) minmax(0, 1fr); }
+.sk-rail { display: flex; flex-direction: column; min-height: 0; container-type: inline-size; }
 .sk-head { flex: none; height: 64px; padding: 17px 0 0 16px; color: ${c.onDark}; }
 .sk-mark { display: block; fill: currentColor; }
 .sk-list { display: flex; flex-direction: column; padding: 16px 12px; }
-.sk-foot { margin-top: auto; padding: 0 12px 16px; }
+.sk-foot { margin-top: auto; padding: 0 52px 16px 12px; }
 .sk-entry { position: relative; display: block; height: 40px; }
 .sk-entry + .sk-entry { margin-top: 2px; }
 .sk-list .sk-work { margin-top: 12px; }
@@ -246,6 +252,11 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 .sk-entry:nth-child(2)::after { width: 124px; }
 .sk-work::after { left: 46px; width: 56px; }
 .sk-foot .sk-entry::after { left: 46px; width: 72px; }
+@container (width < 150px) {
+  .sk-foot { padding-inline-end: 12px; }
+  .sk-entry::before { left: 10px; }
+  .sk-entry::after { display: none; }
+}
 .sk-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: ${c.canvas}; }
 .sk-tabs { flex: none; margin-bottom: 4px; padding: 4px 12px 0; background: ${c.background}; }
 .sk-tabs::before { content: ''; display: block; width: 112px; height: 36px; border-radius: 8px 8px 0 0; background: ${c.canvas}; }

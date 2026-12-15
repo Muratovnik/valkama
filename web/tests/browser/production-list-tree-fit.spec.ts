@@ -188,7 +188,10 @@ for (const locale of ['en', 'ru'] as const) {
       .locator('.workspace-filter input')
       .evaluate((input) => input.getBoundingClientRect().bottom)
     const commandsTop = await page
-      .getByRole('button', { name: locale === 'ru' ? 'Команды' : 'Work commands', exact: true })
+      .getByRole('button', {
+        name: locale === 'ru' ? 'Действия с задачами' : 'Task actions',
+        exact: true,
+      })
       .evaluate((button) => button.getBoundingClientRect().top)
     expect(commandsTop).toBeGreaterThanOrEqual(filterBottom)
     const seen = await measure(page)

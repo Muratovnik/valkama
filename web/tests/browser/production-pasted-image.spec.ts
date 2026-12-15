@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { openCard } from './editorPage.ts'
+import { openCard, select, selection } from './editorPage.ts'
 import { test } from './test.ts'
 
 /**
@@ -13,16 +13,19 @@ import { test } from './test.ts'
  */
 
 /** The server's side of a picture: what was sent, and the bytes it then hands back. */
-async function keepPictures(page: Page) {
+async function keepPictures(page: Page, delayed = false) {
   const sent: Buffer[] = []
   const kept = new Map<string, Buffer>()
+  const pending: ((status: number) => void)[] = []
   await page.route('**/api/images?*', async (route) => {
     const request = route.request()
     const bytes = request.postDataBuffer() ?? Buffer.alloc(0)
     sent.push(bytes)
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     kept.set(sha256, bytes)
-    await route.fulfill({
+    const status = delayed ? await new Promise<number>((resolve) => pending.push(resolve)) : 201
+    if (status !== 201) return route.fulfill({ status, json: { error: { code: 'unavailable' } } })
+    return route.fulfill({
       status: 201,
       contentType: 'application/json',
       body: JSON.stringify({
@@ -41,7 +44,12 @@ async function keepPictures(page: Page) {
       ? route.fulfill({ status: 200, contentType: 'image/png', body: bytes })
       : route.fulfill({ status: 404, contentType: 'application/json', body: '{}' }))
   })
-  return { sent }
+  const finish = (index: number, status = 201) => {
+    const release = pending[index]
+    if (!release) throw new Error('The requested picture has not arrived')
+    release(status)
+  }
+  return { sent, finish }
 }
 
 /** A paste of one file into `field`, as a browser hands one over from the clipboard. */
@@ -191,4 +199,78 @@ test('a file that is no picture, or a picture over 10 MB, is refused before it i
   await comment.click()
   await page.keyboard.insertText('x')
   await expect(form).not.toContainText('larger than 10 MB')
+})
+
+for (const width of [1440, 390]) {
+  test(`queued pictures keep their insertion points, current focus and the unsent draft at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 })
+    const { backend, drawer, comment } = await openCard(page)
+    const pictures = await keepPictures(page, true)
+    const form = drawer.locator('.discussion-form')
+    const send = form.getByRole('button', { name: 'Add note', exact: true })
+    await comment.fill('Before after')
+    await select(comment, 7, 7)
+    await pasteFile(comment, { kind: 'png', name: 'first.png' })
+    await comment.press('Control+Enter')
+    await expect.poll(() => pictures.sent.length).toBe(1)
+    await expect(send).toBeDisabled()
+    await expect(comment).toBeEnabled()
+    await expect(form).toContainText('Attaching the picture')
+    expect(backend.writes).toHaveLength(0)
+    await page.keyboard.insertText('typed ')
+    await pasteFile(comment, { kind: 'png', name: 'second.png' })
+    const other = form.getByRole('tab', { name: 'Preview', exact: true })
+    await other.focus()
+    pictures.finish(0)
+    await expect.poll(() => pictures.sent.length).toBe(2)
+    await expect(other).toBeFocused()
+    await expect(send).toBeDisabled()
+    const hash = createHash('sha256')
+      .update(pictures.sent[0] ?? '')
+      .digest('hex')
+    const first = `Before \n![first.png](</api/images/${hash}>)\ntyped after`
+    await expect(comment).toHaveValue(first)
+    await select(comment, 0, 6)
+    await other.focus()
+    pictures.finish(1)
+    const both = `Before \n![first.png](</api/images/${hash}>)\ntyped \n![second.png](</api/images/${hash}>)\nafter`
+    await expect(comment).toHaveValue(both)
+    await expect(other).toBeFocused()
+    expect(await selection(comment)).toEqual([0, 6])
+    await expect(send).toBeEnabled()
+    await page.screenshot({ path: info.outputPath(`picture-queue-${width}.png`) })
+    await send.click()
+    await expect(comment).toHaveValue('')
+    expect(backend.writes).toHaveLength(1)
+    expect(backend.writes[0]?.body).toBe(both)
+  })
+}
+
+test('a focused image insertion is undoable and a later failure leaves the typed text intact', async ({
+  page,
+}) => {
+  const { drawer, comment } = await openCard(page)
+  const pictures = await keepPictures(page, true)
+  await comment.fill('Before after')
+  await select(comment, 7, 7)
+  await pasteFile(comment, { kind: 'png', name: 'first.png' })
+  await expect.poll(() => pictures.sent.length).toBe(1)
+  pictures.finish(0)
+  await expect(comment).toHaveValue(/first\.png/u)
+  await comment.press('Control+z')
+  await expect(comment).toHaveValue('Before after')
+  await comment.press('Control+y')
+  await expect(comment).toHaveValue(/first\.png/u)
+  const kept = await comment.inputValue()
+  await select(comment, kept.length, kept.length)
+  await pasteFile(comment, { kind: 'png', name: 'second.png' })
+  await expect.poll(() => pictures.sent.length).toBe(2)
+  await page.keyboard.insertText(' More words')
+  pictures.finish(1, 503)
+  await expect(comment).toHaveValue(`${kept} More words`)
+  const form = drawer.locator('.discussion-form')
+  await expect(form).toContainText('could not be attached')
+  await expect(form.getByRole('button', { name: 'Add note', exact: true })).toBeEnabled()
 })

@@ -41,14 +41,26 @@ from . import calls, item_projects, model, read_model, service, store
 WRITE_PATH = "/api/planning/space/save"
 WRITE_PATHS = (WRITE_PATH,)
 
-_FIELDS = frozenset({"space", "name", "key", "projects", "new_projects", "remove", "author"})
+_FIELDS = frozenset(
+    {
+        "space",
+        "name",
+        "key",
+        "projects",
+        "new_projects",
+        "expected_registry",
+        "expected_space",
+        "remove",
+        "author",
+    }
+)
 _NEW_PROJECT_FIELDS = frozenset({"project_id", "display_name", "canonical_root"})
 #: How many projects one save may name: far above any space's, low enough to bound a write.
 _MAX_PROJECTS = 500
 
 
 class SpaceWindowError(Exception):
-    """A refused save: nothing was changed, and `code` says why."""
+    """A refused save. With `registry_diverged` the registry was written and not restored."""
 
     def __init__(self, status: int, code: str, message: str, **detail: object) -> None:
         super().__init__(message)
@@ -158,6 +170,24 @@ def _edited(conn: sqlite3.Connection, scope: str, value: object) -> sqlite3.Row 
     return row
 
 
+def _check_space(edited: sqlite3.Row | None, expected: object) -> None:
+    """A removed or rekeyed space can leave its old key to a different space.
+
+    An edit of projects also carries the name its window read. Check both facts
+    under the store's write lock before changing the space or its bindings.
+    """
+
+    if (
+        edited is None
+        or not isinstance(expected, Mapping)
+        or set(expected) != {"planning_space_id", "name"}
+        or not all(isinstance(value, str) and value for value in expected.values())
+    ):
+        raise _invalid("expected_space on an edit must be {planning_space_id, name}")
+    if any(edited[key] != value for key, value in expected.items()):
+        raise SpaceWindowError(409, "space_changed", "the space or its name changed; read again")
+
+
 # -- the registry's changes ---------------------------------------------------
 
 
@@ -210,9 +240,59 @@ def _registry() -> tuple[Any, Any]:
     return registry_owner.inventory_path(), registry_owner.projection_path()
 
 
-def _registry_projects() -> list[dict[str, Any]]:
-    inventory, _target = _registry()
-    return registry_owner.read_inventory(inventory)
+def _listing() -> project_registry.RegistryResult:
+    """An absent projection means no projects only if the inventory agrees."""
+
+    listing = project_registry.read_registry()
+    if listing["status"] in {"available", "absent"}:
+        try:
+            inventory = registry_owner.read_inventory(registry_owner.inventory_path())
+            if listing["projects"] != inventory:
+                return {
+                    "status": "unavailable",
+                    "reason": "inventory and projection differ; run valkama projects check",
+                    "projects": [],
+                }
+        except (OSError, registry_owner.RegistryOwnerError) as error:
+            return {"status": "unavailable", "reason": str(error), "projects": []}
+    return listing
+
+
+def _registry_projects(
+    payload: Mapping[str, object], resource_id: str | None, members: Sequence[str] = ()
+) -> list[dict[str, Any]]:
+    """Check the old members and the proposed arrivals under the binding guard.
+
+    A change of default or a move of an incoming project matters to the choice
+    the person made. An edit elsewhere in the registry does not.
+    """
+
+    listing = _listing()
+    if listing["status"] not in {"available", "absent"}:
+        raise registry_owner.RegistryOwnerError(listing["reason"], code="registry_incomplete")
+    projects = listing["projects"]
+    if "expected_registry" in payload:
+        expected = payload["expected_registry"]
+        if not isinstance(expected, Mapping) or any(
+            not isinstance(value, Mapping)
+            or set(value) != {"space", "default"}
+            or type(value["default"]) is not bool
+            for value in expected.values()
+        ):
+            raise _invalid("expected_registry must map project ids to {space, default}")
+        selected = set(members)
+        current = {}
+        for project in projects:
+            binding = project["planning_binding"]
+            held = binding and binding["resource_id"] == resource_id
+            if project["project_id"] in selected or held:
+                current[project["project_id"]] = {
+                    "space": _bound_space(binding),
+                    "default": bool(binding and binding["default"]),
+                }
+        if expected != current:
+            raise SpaceWindowError(409, "registry_changed", "project bindings changed; read again")
+    return projects
 
 
 def _preview(changes: Sequence[registry_owner.Change]) -> None:
@@ -269,6 +349,7 @@ def _create_or_rename(
     members: Sequence[str],
     default: str | None,
     new_projects: Sequence[Mapping[str, Any]],
+    projects: Sequence[Mapping[str, Any]] | None,
 ) -> dict:
     if edited is None:
         space_id = store.create_space(conn, name=name, key=key)["planning_space_id"]
@@ -277,11 +358,16 @@ def _create_or_rename(
         store.rename_space(conn, space_id, name)
     calls.call_id(conn, None)
     space_key = read_model.space_row(conn, space_id)["key"]
-    projects = _registry_projects()
-    changes = [
-        *(registry_owner.Add(entry) for entry in new_projects),
-        *_composition(projects, space_binding.for_key(scope, space_key), members, default),
-    ]
+    changes: list[registry_owner.Change] = []
+    if projects is not None:
+        reference = space_binding.for_key(scope, space_key)
+        if edited is None and _bound_to(projects, reference["resource_id"]):
+            raise registry_owner.RegistryOwnerError(
+                "new space key has existing bindings; run valkama projects check",
+                code="registry_incomplete",
+            )
+        changes.extend(registry_owner.Add(entry) for entry in new_projects)
+        changes.extend(_composition(projects, reference, members, default))
     _preview(changes)
     conn.commit()
     return _answer(
@@ -305,14 +391,13 @@ def _registry_first(
     edited: sqlite3.Row,
     operation: str,
     stage: Any,
-    changes_for: Any,
+    changes: Sequence[registry_owner.Change],
 ) -> dict:
     """Stage the store's change, write the registry, then commit; undo the registry on failure."""
 
     space_id = str(edited["planning_space_id"])
     stage(space_id)
     calls.call_id(conn, None)
-    changes = changes_for(_registry_projects())
     try:
         undo = _write(changes)
     except registry_owner.RegistryOwnerError as error:
@@ -348,7 +433,10 @@ def save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     if not calls.by_person():
         raise model.OwnerOnlyError("only the owner's interface edits a space here")
     if not isinstance(payload, Mapping) or not set(payload) <= _FIELDS:
-        raise _invalid("the save takes space, name, key, projects, new_projects and remove")
+        raise _invalid(
+            "the save takes space, name, key, projects, new_projects, expected_space,"
+            " expected_registry and remove"
+        )
     try:
         with registry_owner.binding_guard(registry_owner.projection_path()):
             conn.execute("BEGIN IMMEDIATE")
@@ -366,6 +454,8 @@ def _save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     # Resolve the caller's key under the same write lock that changes that space.
     scope = str(read_store_metadata(conn)["data_scope_id"])
     edited = _edited(conn, scope, payload.get("space"))
+    if "expected_space" in payload:
+        _check_space(edited, payload["expected_space"])
     remove = payload.get("remove", False)
     if type(remove) is not bool:
         raise _invalid("remove must be true or false")
@@ -373,13 +463,14 @@ def _save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         if edited is None:
             raise _invalid("name the space to remove")
         reference = space_binding.for_key(scope, str(edited["key"]))
+        projects = _registry_projects(payload, reference["resource_id"])
         return _registry_first(
             conn,
             scope,
             edited,
             "removed",
             lambda space_id: store.remove_space(conn, space_id),
-            lambda projects: _composition(projects, reference, [], None),
+            _composition(projects, reference, [], None),
         )
     name = payload.get("name")
     if not isinstance(name, str):
@@ -389,23 +480,37 @@ def _save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         raise _invalid("key must be a string")
     members, default = _members(payload)
     new_projects = _new_projects(payload, members)
+    membership = "projects" in payload
     if edited is None or key is None or key == edited["key"]:
-        return _create_or_rename(conn, scope, edited, name, key, members, default, new_projects)
+        # A rename omits projects entirely. An explicit [] removes the last binding.
+        registry = None
+        if edited is None or membership or "expected_registry" in payload:
+            resource = space_binding.for_key(scope, str(edited["key"])) if edited else None
+            found = _registry_projects(
+                payload, resource["resource_id"] if resource else None, members
+            )
+            if edited is None or membership:
+                registry = found
+        return _create_or_rename(
+            conn, scope, edited, name, key, members, default, new_projects, registry
+        )
     was = space_binding.for_key(scope, str(edited["key"]))
+    projects = _registry_projects(payload, was["resource_id"], members)
     reference = space_binding.for_key(scope, model.space_key(key))
 
     def stage(space_id: str) -> None:
         store.rekey_space(conn, space_id, key)
         store.rename_space(conn, space_id, name)
 
-    def changes_for(projects: Sequence[Mapping[str, Any]]) -> list[registry_owner.Change]:
-        return [
-            *(registry_owner.Add(entry) for entry in new_projects),
-            registry_owner.Rekey(was["resource_id"], reference["resource_id"]),
-            *_composition(projects, reference, members, default, held_as=was["resource_id"]),
-        ]
-
-    return _registry_first(conn, scope, edited, "edited", stage, changes_for)
+    changes: list[registry_owner.Change] = [
+        *(registry_owner.Add(entry) for entry in new_projects),
+        registry_owner.Rekey(was["resource_id"], reference["resource_id"]),
+    ]
+    if membership:
+        changes.extend(
+            _composition(projects, reference, members, default, held_as=was["resource_id"])
+        )
+    return _registry_first(conn, scope, edited, "edited", stage, changes)
 
 
 # -- the reads ----------------------------------------------------------------
@@ -424,7 +529,7 @@ def _bound_space(binding: Mapping[str, Any] | None) -> dict | None:
 def projects_read(_conn: sqlite3.Connection, _parameters: Mapping[str, list[str]]) -> dict:
     """Every registered project and the space it is in, those in none included."""
 
-    listing = project_registry.read_registry()
+    listing = _listing()
     known = listing["status"] in {"available", "absent"}
     return {
         "registry": {"status": listing["status"], "reason": listing["reason"]},
@@ -471,13 +576,16 @@ def form_read(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> 
     items = conn.execute(
         "SELECT COUNT(*) FROM work_items WHERE planning_space_id = ?", (identity,)
     ).fetchone()[0]
+    form = {
+        "name": str(row["name"]),
+        "key": str(row["key"]),
+        "key_locked": int(row["next_number"]) != 1,
+        "work_items": int(items),
+    }
+    if _parameter(parameters, "identity") == "1":
+        form["planning_space_id"] = identity
     return {
-        "space": {
-            "name": str(row["name"]),
-            "key": str(row["key"]),
-            "key_locked": int(row["next_number"]) != 1,
-            "work_items": int(items),
-        },
+        "space": form,
         "workflow": {
             "name": str(found["name"]),
             "states": len(store.states_for_workflow(conn, str(found["workflow_id"]))),

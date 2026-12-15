@@ -17,6 +17,14 @@ export function requestIdentity(entry: InputRequestEntry): string {
   ])
 }
 
+/** A late detail, poll or write must not replace an answer already seen in this window. */
+export function currentEnough(previous: InputRequestEntry, next: InputRequestEntry) {
+  return (
+    next.request.revision >= previous.request.revision &&
+    next.request.answer_version >= previous.request.answer_version
+  )
+}
+
 /**
  * A list an agent put under its comment rather than a question: it stands in that comment and
  * nobody waits on it, so it is no question waiting for an answer anywhere it is counted.

@@ -31,6 +31,32 @@ const page = (entries: object[], before: string | null, after: string, live = tr
 })
 const message = (id: string) => ({ id, kind: 'assistant', text: id })
 
+it.each([true, false])('returns to the end before a new entry, live=%s', async (live) => {
+  const load = vi.fn(async () => Response.json(page([message('recent')], null, 'head', live)))
+  vi.stubGlobal('fetch', load)
+  const wrapper = mountConversation()
+  try {
+    await flushPromises()
+    const history = wrapper.get('[role="region"]')
+    const feed = history.element as HTMLElement
+    Object.defineProperty(feed, 'clientHeight', { value: 100 })
+    Object.defineProperty(feed, 'scrollHeight', { value: 640 })
+    feed.scrollTop = 539.5
+    await history.trigger('scroll')
+    expect(wrapper.find('button').exists()).toBe(false)
+    feed.scrollTop = 320
+    await history.trigger('scroll')
+    const button = wrapper.get('button')
+    expect(button.text()).toBe(i18n.global.t('transcript.latest'))
+    await button.trigger('click')
+    expect(feed.scrollTop).toBe(640)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('button').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it('resumes a retry interrupted by session details and ignores its late answer', async () => {
   let release = (_answer: Response) => {}
   const delayed = new Promise<Response>((resolve) => {

@@ -859,6 +859,34 @@ class FilterTests(VolumesCase):
             "no work item carries label nowhere", self.refused({**main, "label": ["ui", "nowhere"]})
         )
 
+    def test_choices_include_nested_tasks_only_where_their_categories_count_them(self) -> None:
+        self.place("MAIN", "S", kind="stage", parent="G")
+        self.label("MAIN:G", "goal-only")
+        self.label("MAIN:S", "stage-only")
+        self.place("MAIN", "inner", kind="bug", parent="S", projects=("app",))
+        self.label("MAIN:inner", "nested", "ui")
+        self.place("MAIN", "peer", parent="G", projects=("lib",))
+        self.label("MAIN:peer", "peer")
+        for name, at in (
+            ("before", "2026-11-09T20:59:59Z"),
+            ("during", "2026-11-09T21:00:00Z"),
+            ("after", "2026-11-16T21:00:00Z"),
+        ):
+            self.place("MAIN", name, parent="S", state="cancelled", entries=(at,))
+            self.label(f"MAIN:{name}", name)
+        self.conn.commit()
+
+        main = self.volumes("MAIN")
+        self.assertEqual(["api", "during", "nested", "peer", "ui"], main["counts"]["task_labels"])
+        self.assertEqual(["nested", "ui"], self.volumes("MAIN", "app")["counts"]["task_labels"])
+        self.assertEqual(["peer"], self.volumes("MAIN", "lib")["counts"]["task_labels"])
+        self.assertIn("docs", self.volumes()["counts"]["task_labels"])
+        nested = self.volumes("MAIN", label="nested", kind="bug")
+        self.assertEqual(1, self.categories(nested)["triage"]["tasks"])
+        self.assertEqual(0, nested["outside"]["tasks"])
+        self.assertEqual(1, nested["goals"][0]["children"][0]["tasks"]["total"])
+        self.assertEqual([], self.volumes("MAIN", "lib", label="nested")["counts"]["task_labels"])
+
 
 class FrameTests(VolumesCase):
     def test_the_answer_names_its_scope_period_and_first_measured_moment(self) -> None:

@@ -223,6 +223,8 @@ function onOpenBlur() {
         v-if="!overview"
         :style="lineWidth"
         :progress="frame.progress"
+        :matches="frame.matches"
+        :includes-containers="Boolean(frame.space)"
       />
     </component>
     <GraphFrameProgress

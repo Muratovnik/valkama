@@ -16,6 +16,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { MAX_MODEL_CHARS } from '@/shared/api/executionModel.ts'
 import type { ExecutionCapabilities, ExecutionDriver } from '@/shared/api/executionModel.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
 import type { LaunchPacket } from '@/shared/types/launch.ts'
@@ -181,9 +182,35 @@ const verdicts = computed(() =>
   reviewMode.value ? (props.capabilities?.review_verdicts[reviewMode.value] ?? []).join(', ') : '',
 )
 
+// Native maxlength clips pasted text before the owner can see what would be sent.
+function argumentError(value: string, limit: number, multiline: boolean) {
+  let position = 0
+  for (const character of value) {
+    position++
+    if (position > limit) return t('launch.tooLong', { limit })
+    if (multiline && '\r\n\t'.includes(character)) continue
+    if (/[\p{Cc}\p{Cs}]/u.test(character)) return t('launch.unsupportedCharacter', { position })
+  }
+  return ''
+}
+
+const modelError = computed(() =>
+  model.value.startsWith('-') || model.value !== model.value.trim()
+    ? t('launch.invalidModel')
+    : argumentError(model.value, MAX_MODEL_CHARS, false),
+)
+const promptError = computed(() =>
+  argumentError(prompt.value, props.capabilities?.max_prompt_chars ?? 8000, true),
+)
+
 const submittable = computed(
   () =>
-    !props.busy && !props.writeUnconfirmed && Boolean(client.value) && repo.value.trim().length > 0,
+    !props.busy &&
+    !props.writeUnconfirmed &&
+    driver.value?.health === 'ready' &&
+    repo.value.trim().length > 0 &&
+    !modelError.value &&
+    !promptError.value,
 )
 
 function submit() {
@@ -196,7 +223,7 @@ function submit() {
     repo: repo.value.trim(),
     branch: branch.value.trim(),
     distro: distro.value.trim(),
-    model: model.value.trim(),
+    model: model.value,
     effort: effort.value,
     expected_effect: expectedEffect.value as LaunchPacket['expected_effect'],
     review_mode: reviewMode.value as LaunchPacket['review_mode'],
@@ -271,7 +298,7 @@ function submit() {
           v-model="model"
           :label="t('launch.model')"
           :list="modelListMark"
-          :maxlength="120"
+          :error="modelError"
           :placeholder="t('launch.clientDefault')"
         />
         <datalist
@@ -336,7 +363,7 @@ function submit() {
       :label="t('launch.prompt')"
       :hint="t('launch.promptHint')"
       :rows="5"
-      :maxlength="capabilities?.max_prompt_chars ?? 8000"
+      :error="promptError"
     />
 
     <p

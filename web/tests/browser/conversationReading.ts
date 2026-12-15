@@ -75,7 +75,14 @@ export async function openFirstConversation(
     .getByRole('button', { name: labels.read })
     .first()
     .click()
-  return page.getByRole('dialog', { name: labels.panel })
+  return workspaceConversation(page, labels.panel)
+}
+
+/** The reader is the region belonging to a workspace tab, including in a split. */
+export function workspaceConversation(page: Page, name: string) {
+  return page
+    .locator('[data-workspace-panel]:not([inert])')
+    .getByRole('region', { name, exact: true })
 }
 
 const firstLetterTop = (part: Locator) =>

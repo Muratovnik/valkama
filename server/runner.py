@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import unicodedata
 import uuid
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -51,6 +52,7 @@ ENVIRONMENTS = ("workdir", "worktree", "wsl")
 # The working copy first, by owner decision: a worktree is opt-in per task and
 # WSL is opt-in per project.
 DEFAULT_ENVIRONMENT = "workdir"
+MAX_MODEL_CHARS = 120
 MAX_PROMPT_CHARS = 8000
 MAX_CAPTURE_LINES = 2048
 # UTF-8 needs at most four bytes per character. Leave room for a CRLF terminator.
@@ -126,13 +128,27 @@ def client_binary(client: str) -> str:
     return found
 
 
-def _text(payload: dict, key: str, limit: int = 200) -> str:
+def _text(payload: dict, key: str, limit: int) -> str:
+    """Refuse an invalid argument before a claim. A prompt keeps its layout."""
+
     value = payload.get(key, "")
     if value is None:
         value = ""
     if not isinstance(value, str):
         raise LaunchError(f"launch {key} must be a string")
-    return "".join(character for character in value.strip() if character >= " ")[:limit]
+    if len(value) > limit:
+        raise LaunchError(f"launch {key} must be at most {limit} characters")
+    allowed = "\r\n\t" if key == "prompt" else ""
+    for character in value:
+        if character not in allowed and unicodedata.category(character) in ("Cc", "Cs"):
+            raise LaunchError(
+                f"launch {key} contains an unsupported character U+{ord(character):04X}"
+            )
+    if key == "prompt":
+        return value
+    if key == "model" and (value.startswith("-") or value != value.strip()):
+        raise LaunchError("launch model must have no leading dash or surrounding whitespace")
+    return value.strip()
 
 
 def _boolean(payload: dict, key: str) -> bool:
@@ -169,7 +185,7 @@ def validate_packet(payload: dict) -> LaunchPacket:
         raise LaunchError(
             f"unknown effort {effort!r} for {client}, use one of {list(capabilities.efforts)}"
         )
-    model = _text(payload, "model", 64)
+    model = _text(payload, "model", MAX_MODEL_CHARS)
     prompt = _text(payload, "prompt", MAX_PROMPT_CHARS)
     expected_effect = _text(payload, "expected_effect", 32).lower() or "change_required"
     if expected_effect not in results.EXPECTED_EFFECTS:

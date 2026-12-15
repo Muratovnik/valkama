@@ -51,7 +51,8 @@ const REGISTERED = [
   project('nw-tools', NW),
 ]
 
-const FORM = { name: 'Atlas', key: 'ATL', key_locked: true, work_items: 214 }
+const EXPECTED = { planning_space_id: '22222222-2222-4222-8222-222222222222', name: 'Atlas' }
+const FORM = { ...EXPECTED, key: 'ATL', key_locked: true, work_items: 214 }
 const row = (id: string) => ({
   project_id: id,
   display_name: id,
@@ -93,11 +94,18 @@ describe('the draft of an edited space', () => {
 
   test('the save names the space it started from and one default among its projects', () => {
     const { origin, draft } = draftOf(ATL, FORM, REGISTERED)
-    const save = saveOf(withDefault(withProject(draft, row('lighthouse')), 'lighthouse'), origin)
+    const changed = withDefault(withProject(draft, row('lighthouse')), 'lighthouse')
+    const save = saveOf(changed, origin, REGISTERED)
     assert.deepEqual(save, {
       space: ATL,
+      expected_space: EXPECTED,
       name: 'Atlas',
       key: 'ATL',
+      expected_registry: {
+        'atlas-web': { space: ATL, default: true },
+        'atlas-api': { space: ATL, default: false },
+        'lighthouse': { space: null, default: false },
+      },
       projects: [
         { project_id: 'atlas-web', default: false },
         { project_id: 'atlas-api', default: false },
@@ -106,17 +114,44 @@ describe('the draft of an edited space', () => {
       new_projects: [],
     })
   })
+
+  test('renaming carries no project list, while removing the last project sends an empty one', () => {
+    const { origin, draft } = draftOf(ATL, FORM, REGISTERED)
+    const renamed = { ...draft, name: 'Another name' }
+    assert.deepEqual(saveOf(renamed, origin, REGISTERED), {
+      space: ATL,
+      expected_space: EXPECTED,
+      name: 'Another name',
+    })
+    const cleared = withoutProject(withoutProject(renamed, 'atlas-api'), 'atlas-web')
+    assert.deepEqual(saveOf(cleared, origin, REGISTERED), {
+      space: ATL,
+      expected_space: EXPECTED,
+      name: 'Another name',
+      key: 'ATL',
+      projects: [],
+      new_projects: [],
+      expected_registry: {
+        'atlas-web': { space: ATL, default: true },
+        'atlas-api': { space: ATL, default: false },
+      },
+    })
+  })
 })
 
 describe('a new space', () => {
   test('its first project becomes the default, and the save sends no space', () => {
     const draft = withProject({ ...emptyDraft(), name: ' Atlas ', key: 'ATL' }, row('lighthouse'))
     assert.equal(draft.default, 'lighthouse')
-    const save = saveOf(withProject(draft, row('nw-tools')), null)
+    const save = saveOf(withProject(draft, row('nw-tools')), null, REGISTERED)
     assert.equal('space' in save, false)
     assert.deepEqual(save, {
       name: 'Atlas',
       key: 'ATL',
+      expected_registry: {
+        'lighthouse': { space: null, default: false },
+        'nw-tools': { space: NW, default: false },
+      },
       projects: [
         { project_id: 'lighthouse', default: true },
         { project_id: 'nw-tools', default: false },
@@ -140,7 +175,8 @@ describe('a new space', () => {
       canonical_root: 'D:/code/atlas-docs',
     }
     const draft = withFreshProject({ ...emptyDraft(), name: 'Atlas', key: 'ATL' }, fresh)
-    assert.deepEqual(saveOf(draft, null).new_projects, [fresh])
+    const save = saveOf(draft, null, REGISTERED)
+    assert.deepEqual('new_projects' in save && save.new_projects, [fresh])
     assert.equal(draft.projects[0]?.fresh, true)
     assert.deepEqual(withoutProject(draft, 'atlas-docs').fresh, [])
   })

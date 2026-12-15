@@ -1,3 +1,5 @@
+import { createPinia } from 'pinia'
+
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 
@@ -28,6 +30,10 @@ it('distinguishes children with the same prefix and preserves the exact nested r
   })
   try {
     await flushPromises()
+    const toggle = wrapper.get('button[aria-expanded]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('nav').exists()).toBe(false)
+    await toggle.trigger('click')
     const buttons = wrapper.get('nav').findAll('button')
     expect(buttons).toHaveLength(3)
     expect(buttons[0].text()).toContain('Check title')
@@ -38,6 +44,34 @@ it('distinguishes children with the same prefix and preserves the exact nested r
     expect(tooltipOf(buttons[2].element)).toMatchObject({ kind: 'detail', text: third.agent_id })
     await buttons[1].trigger('click')
     expect(wrapper.emitted('child')).toEqual([[second, buttons[1].element]])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('lists each loaded child once and keeps agents of one session distinct', async () => {
+  const entries = Array.from({ length: 87 }, (_, i) => ({
+    id: String(i),
+    name: 'Review',
+    kind: 'subagent' as const,
+    child: { client: 'claude', session_id: 'parent', agent_id: `child-${i}` },
+  }))
+  const wrapper = mount(TranscriptChildren, {
+    props: { active: true, entries: [...entries, { ...entries[0], id: 'again' }], children: [] },
+    global: { plugins: [createPinia(), i18n] },
+  })
+  try {
+    const panel = wrapper
+    const toggle = panel.get('button')
+    expect(toggle.text()).toContain('87')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(panel.find('nav').exists()).toBe(false)
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    const links = panel.get('nav').findAll('button')
+    expect(links).toHaveLength(87)
+    await links[86].trigger('click')
+    expect(wrapper.emitted('child')).toEqual([[entries[86].child, links[86].element]])
   } finally {
     wrapper.unmount()
   }

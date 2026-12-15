@@ -31,6 +31,7 @@ import { useI18n } from 'vue-i18n'
 import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
 import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
 import AgentsUsageSummary from '@/widgets/work-item-inspector/components/AgentsUsageSummary.vue'
+import InspectorTreeSessions from '@/widgets/work-item-inspector/components/InspectorTreeSessions.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import { agentFacts } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import type { TimeWords } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
@@ -159,6 +160,9 @@ const groups = computed(() =>
   })),
 )
 
+const ownKeys = computed(
+  () => new Set(groups.value.flatMap((group) => group.rows.map((row) => row.key))),
+)
 const sessions = useSessionUsage(
   () => (usage ? groups.value.map((group) => group.usageSession) : []),
   () => usage?.version.value ?? 0,
@@ -177,6 +181,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
     data-hint-walk
   >
     <AgentsUsageSummary />
+    <InspectorTreeSessions :own-keys="ownKeys" />
     <div
       v-for="group in groups"
       :key="group.session"

@@ -199,7 +199,12 @@ for (const width of [1440, 1024] as const)
           page.route('**/api/execution/history*', (route) => route.fulfill({ json: live })),
         )
         await drawer.getByRole('tab', { name: words.execution, exact: true }).click()
-        const { release, sent } = await heldWrites(page, '/api/execution/stop', failRead)
+        const { release, sent } = await heldWrites(page, '/api/execution/stop', (route) =>
+          route.fulfill({
+            status: 422,
+            json: { error: 'launch_refused', outcome: 'launch_failed', message: REASON },
+          }),
+        )
         const stop = drawer.getByRole('button', { name: words.stop, exact: true })
         await pressHeld(page, stop, 'Enter', sent)
 

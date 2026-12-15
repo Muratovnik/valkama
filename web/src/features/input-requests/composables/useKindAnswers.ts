@@ -51,11 +51,11 @@ export function useKindAnswers(host: {
   draft: () => RequestDraft
   /** The question, whose space the cards a put-off can wait on are searched in. */
   entry: () => InputRequestEntry
-  /** The id of the choice of a day, which the answer that opens it controls. */
-  explicitChoice?: () => boolean
   /** Focus goes to the day once its choice opens. */
   focusDay: () => void
   kind: () => QuestionRecord['kind']
+  /** Null in the list, otherwise the selected action or an empty selection. */
+  sequenceChoice?: () => string | null
   /** What the form holds is replaced. */
   write: (draft: RequestDraft) => void
 }) {
@@ -86,10 +86,13 @@ export function useKindAnswers(host: {
     return typeof day === 'string' ? day : ''
   }
   const laterDay = computed(() => dayIn(host.draft()))
-  const showDay = () => !host.explicitChoice?.() && dayIn(host.draft()) !== ''
+  const showDay = () => {
+    const selected = host.sequenceChoice?.() ?? null
+    return selected === null ? dayIn(host.draft()) !== '' : selected === 'later'
+  }
   const laterOpen = ref(showDay())
-  if (host.explicitChoice)
-    watch(host.explicitChoice, () => {
+  if (host.sequenceChoice)
+    watch(host.sequenceChoice, () => {
       laterOpen.value = showDay()
     })
   /** The choice of a day: its id, whether it stands open, and the day it holds. */

@@ -1,12 +1,87 @@
 import { expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { asRoot } from '../support/threads.ts'
-import { installDiscussionBackend } from './discussionBackend.ts'
+import { installDiscussionBackend, writeComment } from './discussionBackend.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { now, planningSpace, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+
+async function loseNote(page: Page, saved: boolean) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const backend = await installDiscussionBackend(page)
+  const note = 'Please check the result'
+  const requests: Record<string, unknown>[] = []
+  let receipt: ReturnType<typeof writeComment> | undefined
+  await page.route('**/api/planning/work-item/comment', async (route) => {
+    const request = route.request().postDataJSON() as Record<string, unknown>
+    requests.push(request)
+    if (requests.length === 1) {
+      if (saved) receipt = writeComment(backend.item, request)
+      return route.abort('connectionclosed')
+    }
+    if (requests.length === 2) return route.abort('connectionreset')
+    if (requests.length > 3) return route.fallback()
+    if (receipt) return route.fulfill({ json: receipt })
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: 'intent_missing', message: 'No record.' } },
+    })
+  })
+  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
+  await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
+  const drawer = page.locator('.drawer')
+  const form = drawer.locator('.discussion-form')
+  const field = form.getByRole('textbox', { name: 'Comment', exact: true })
+  await field.fill(note)
+  await form.getByRole('button', { name: 'Add note' }).click()
+  await expect(field).toBeDisabled()
+  await expect(field).toHaveValue(note)
+  const check = form.getByRole('button', { name: 'Check submission' })
+  await check.click()
+  await expect(form.getByRole('alert')).toContainText('Could not check')
+  await expectNoSilentClipping(page, 'checking a note with a lost response')
+  await check.click()
+
+  async function expectRecovery(count: number) {
+    await expect(field).toHaveValue('')
+    await expect(drawer.locator('.thread-entry').filter({ hasText: note })).toHaveCount(1)
+    expect(requests).toHaveLength(count)
+    expect(requests[0]).toEqual({
+      author: 'user',
+      id: backend.item.work_item_id,
+      body: note,
+      intent_id: expect.stringMatching(/^[0-9a-f-]{36}$/u),
+    })
+    for (const request of requests.slice(1, 3))
+      expect(request).toEqual({ author: 'user', check_intent: requests[0] })
+
+    // The same words in a later, deliberate submission are a second note.
+    await field.fill(note)
+    await form.getByRole('button', { name: 'Add note' }).click()
+    await expect(drawer.locator('.thread-entry').filter({ hasText: note })).toHaveCount(2)
+    expect(requests.at(-1)?.intent_id).not.toBe(requests[0].intent_id)
+  }
+  return { form, field, note, requests, expectRecovery }
+}
+
+test('a response lost before saving allows a retry only after checking', async ({ page }) => {
+  const { form, field, note, requests, expectRecovery } = await loseNote(page, false)
+  const retry = form.getByRole('button', { name: 'Retry submission' })
+  await expect(retry).toBeEnabled()
+  await expect(field).toHaveValue(note)
+  await retry.click()
+  await expectRecovery(4)
+  expect(requests[3]).toEqual(requests[0])
+})
+
+test('a response lost after saving recovers the note without another write', async ({ page }) => {
+  const { expectRecovery, requests, note } = await loseNote(page, true)
+  await expectRecovery(3)
+  expect(requests.filter((request) => request.body === note)).toHaveLength(2)
+})
 
 test('description, comments and selected reports survive a fresh item read', async ({ page }) => {
   const backend = await installDiscussionBackend(page)
@@ -46,7 +121,7 @@ test('description, comments and selected reports survive a fresh item read', asy
     author: 'user',
     id: backend.item.work_item_id,
     comment_id: 1,
-    expected_revision: 5,
+    expected_revision: 4,
   })
   await page.reload()
   await expect(drawer.locator('.description-copy')).toHaveText('An editable goal')

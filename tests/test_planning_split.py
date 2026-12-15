@@ -738,6 +738,54 @@ class SplittingTests(ConvertingTree):
             )
         ]
 
+    def test_a_stale_browser_split_cannot_move_a_step_completed_elsewhere(self) -> None:
+        task = self.made("source", parent=self.goal, steps=["first", "second"])
+        before = self.record(task)
+        selected = self.steps(task)["first"]["id"]
+        self.person(APPLY, id=task, checklist_ticks=[{"item_id": selected}])
+        current = self.snapshot()
+        with self.assertRaisesRegex(Exception, "revision"):
+            self.person(
+                CREATE,
+                split_from=task,
+                steps=[selected],
+                title="stale part",
+                expected_revision=before["revision"],
+            )
+        self.conn.rollback()
+        self.assertEqual(current, self.snapshot())
+        self.assertTrue(self.steps(task)["first"]["done"])
+
+    def test_a_stale_browser_split_checks_revision_before_creating_a_part(self) -> None:
+        task = self.made("source", parent=self.goal, steps=["first", "second"])
+        before = self.record(task)
+        selected = self.steps(task)["first"]["id"]
+        self.person(APPLY, id=task, checklist=[{"text": "replacement"}])
+        current = self.snapshot()
+        with self.assertRaisesRegex(Exception, "revision"):
+            self.person(
+                CREATE,
+                split_from=task,
+                steps=[selected],
+                title="stale part",
+                expected_revision=before["revision"],
+            )
+        self.conn.rollback()
+        self.assertEqual(current, self.snapshot())
+
+    def test_a_browser_split_uses_the_revision_of_the_source(self) -> None:
+        task = self.made("source", parent=self.goal, steps=["first", "second"])
+        selected = self.steps(task)["first"]["id"]
+        answer = self.person(
+            CREATE,
+            split_from=task,
+            steps=[selected],
+            title="current part",
+            expected_revision=self.record(task)["revision"],
+        )
+        self.assertEqual([selected], answer["moved_steps"])
+        self.assertEqual(["second"], list(self.steps(task)))
+
     def test_a_part_takes_its_steps_beside_the_task_accepted_with_it(self) -> None:
         t = self.made("t", parent=self.goal, steps=["s1", "s2", "s3"])
         steps = self.steps(t)

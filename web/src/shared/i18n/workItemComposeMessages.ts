@@ -20,6 +20,11 @@ export const workItemComposeMessages = {
       project: 'Project',
       anyProject: 'Any project',
       newInSpace: 'New work item in {key}',
+      created: 'Created {reference}.',
+      destination: 'Will be created in {space}, in “{state}”.',
+      destinationUnreadable:
+        'The destination workflow could not be read. Creation waits for its state to be known.',
+      retryContext: 'Read destination again',
       anyProjectWhy: 'A goal or stage names no project: it holds the work of any.',
       triage: 'Into “{state}”',
       createAction: 'Create work item',
@@ -42,6 +47,11 @@ export const workItemComposeMessages = {
       project: 'Проект',
       anyProject: 'Любой проект',
       newInSpace: 'Новая работа в {key}',
+      created: 'Создана карточка {reference}.',
+      destination: 'Будет создано в {space}, состояние «{state}».',
+      destinationUnreadable:
+        'Не удалось прочитать процесс пространства. Создание станет доступно, когда будет известно начальное состояние.',
+      retryContext: 'Прочитать пространство заново',
       anyProjectWhy: 'Цель или этап не называет проекта: в них работа любых проектов.',
       triage: 'В «{state}»',
       createAction: 'Создать работу',

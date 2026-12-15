@@ -124,43 +124,54 @@ test('a double click on a tile leaves its card open, its keys alive', async ({ p
   await expect(page.locator('.drawer')).toHaveCount(0)
 })
 
-test('a second press past the double click interval, on a card reading slowly, leaves it open', async ({
-  page,
-}) => {
-  await board(page, {})
-  await page.setViewportSize({ width: 1680, height: 1050 })
-  // The card reads until the second press has landed: held, not timed.
-  const gate: { open?: () => void } = {}
-  const answered = new Promise<void>((done) => {
-    gate.open = done
+for (const width of [820, 1680]) {
+  const split = width === 1680
+  const target = split ? '.work-item-board' : '[data-workspace-card]'
+  const returnToReader = async (page: Page) => {
+    if (split) await page.keyboard.press('F6')
+  }
+
+  test(`a second press past the double click interval, on a card reading slowly, leaves it open at ${width}px`, async ({
+    page,
+  }) => {
+    await board(page, {})
+    await page.setViewportSize({ width, height: 1050 })
+    // The card reads until the second press has landed: held, not timed.
+    const gate: { open?: () => void } = {}
+    const answered = new Promise<void>((done) => {
+      gate.open = done
+    })
+    await page.route('**/api/modules/planning/work-item?*', async (route) => {
+      await answered
+      await route.fallback()
+    })
+    const reading = page.waitForRequest('**/api/modules/planning/work-item?*')
+    const title = tileIn(page.locator('.work-item-column').first()).locator('.tile-open')
+    await title.scrollIntoViewIfNeeded()
+    const { x, y } = await centre(title)
+    await page.mouse.click(x, y)
+    await reading
+    await expect(page.locator('[data-workspace-card]')).toBeVisible()
+    await expect(page.locator('.work-item-board')).toBeVisible({ visible: split })
+    await expect
+      .poll(() =>
+        page.evaluate((at) => Boolean(document.elementFromPoint(at.x, at.y)?.closest(at.target)), {
+          x,
+          y,
+          target,
+        }),
+      )
+      .toBe(true)
+    // A browser counts this press as a first one, so only where it stands can tell it apart.
+    await page.mouse.click(x, y)
+    gate.open?.()
+    // In a split the second press is on the board. Move back to the reader by keyboard.
+    await returnToReader(page)
+    await readable(page)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.drawer')).toHaveCount(0)
   })
-  await page.route('**/api/modules/planning/work-item?*', async (route) => {
-    await answered
-    await route.fallback()
-  })
-  const reading = page.waitForRequest('**/api/modules/planning/work-item?*')
-  const title = tileIn(page.locator('.work-item-column').first()).locator('.tile-open')
-  await title.scrollIntoViewIfNeeded()
-  const { x, y } = await centre(title)
-  await page.mouse.click(x, y)
-  await reading
-  await expect(page.locator('[data-workspace-card]')).toBeVisible()
-  await expect(page.locator('.work-item-board')).toBeHidden()
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (at) => Boolean(document.elementFromPoint(at.x, at.y)?.closest('[data-workspace-card]')),
-        { x, y },
-      ),
-    )
-    .toBe(true)
-  // A browser counts this press as a first one, so only where it stands can tell it apart.
-  await page.mouse.click(x, y)
-  gate.open?.()
-  await readable(page)
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.drawer')).toHaveCount(0)
-})
+}
 
 test('a card closed by Escape leaves no ring around the whole board', async ({ page }) => {
   await board(page, {})

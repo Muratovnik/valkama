@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { boardRoute, centre } from './boardPage.ts'
 import { LONG_TITLE, whole } from './cutFieldPage.ts'
+import { quietPoint } from './hintFramesPage.ts'
 import { blockedWorkItem, planningReadModel, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
@@ -22,7 +23,13 @@ async function openWork(page: Page, view: string) {
     }),
   })
   await page.goto(boardRoute({ view, sort: 'waiting' }))
-  const age = page.locator(`time[datetime="${timing.last_activity_at}"]`)
+  const row = page.getByRole('row').filter({
+    has: page.getByRole('button', { name: workItemRef.reference, exact: true }),
+  })
+  const age =
+    view === 'list'
+      ? row.locator(`time[datetime="${timing.state_since}"]`)
+      : page.locator(`time[datetime="${timing.last_activity_at}"]`)
   await expect(age).toHaveCount(1)
   await age.scrollIntoViewIfNeeded()
   return centre(age)
@@ -150,7 +157,8 @@ for (const { locale, name, date } of [
         await expect(age).toBeFocused()
         await age.tap()
         await expect(detail).toBeVisible()
-        await visibleCard(page).locator(`time[datetime="${timing.state_since}"]`).tap()
+        const outside = await quietPoint(visibleCard(page))
+        await page.touchscreen.tap(outside.x, outside.y)
         await expect(detail).toBeHidden()
         await expect(age).toHaveAttribute('aria-expanded', 'false')
       })

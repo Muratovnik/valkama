@@ -78,7 +78,7 @@ const settle = (page: Page) =>
 const block = (dialog: Locator, title: string) =>
   dialog
     .locator('.request-card')
-    .filter({ has: dialog.page().getByRole('heading', { name: title }) })
+    .filter({ has: dialog.page().getByRole('heading', { name: title, exact: true }) })
 
 /** How many lines the words of an element stand on, read off their text's own boxes. */
 const lines = (locator: Locator) =>
@@ -210,6 +210,41 @@ test('in a wide head the count and the steps stand on the title’s line, beside
   const { dialog, count, up, down } = await openList(page, blocks(3, 1))
   const close = dialog.locator('.overlay-header-close')
   expect(spread(await middles([count, up, down, close]))).toBeLessThan(1)
+})
+
+test('a long queue names its full length from the first count and keeps the first choice through End', async ({
+  page,
+}) => {
+  // A final count alone misses a first announcement of just the rows above the fold.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const place = document.querySelector('.request-navigator-now')?.textContent
+      if (place) {
+        Object.defineProperty(window, '__firstQuestionCount', { value: place })
+        observer.disconnect()
+      }
+    })
+    observer.observe(document, { childList: true, subtree: true, characterData: true })
+  })
+  const { count, dialog, requests } = await openList(page, blocks(100, 1))
+  await expect(count).toHaveAccessibleName('Question 1 of 100')
+  const firstCount = await page.evaluate(
+    () => (window as unknown as { __firstQuestionCount?: string }).__firstQuestionCount,
+  )
+  expect(firstCount).toBe('Question 1 of 100')
+  const firstChoice = block(dialog, 'Block 1').getByRole('radio', {
+    name: 'Keep the comments',
+    exact: true,
+  })
+  await firstChoice.check()
+  await count.press('End')
+  await expect(count).toHaveAccessibleName('Question 100 of 100')
+  await count.press('Enter')
+  await expect(block(dialog, 'Block 100').getByRole('radio').first()).toBeFocused()
+  await count.press('Home')
+  await expect(count).toHaveAccessibleName('Question 1 of 100')
+  await expect(firstChoice).toBeChecked()
+  expect(requests.writes).toHaveLength(0)
 })
 
 test('the steps bring the next and the previous block up under the head, and say which it is', async ({

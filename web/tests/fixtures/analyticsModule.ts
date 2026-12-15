@@ -2,10 +2,26 @@
  * The week the Analytics module's specs read (`analyticsModule.spec.ts`): a task in the project
  * «sample», its work this week and the weeks before, and another project's beside it.
  */
+import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
+
+import { dataScopeId, shellSpaceFor, spaceRef } from '../browser/planningFixtures.ts'
 import { seatValue, task, value } from './analytics.ts'
 import type { TimedStretch } from './analytics.ts'
 
 export const ITEM = task(12, 'Answer a review in one form')
+
+/** The source and project the stage must resolve before reading the scoped report. */
+export const reportContext: PlatformContextReady = {
+  primary: { data_scope_id: dataScopeId, is_writable: true },
+  spaces: [
+    {
+      ...shellSpaceFor(spaceRef),
+      default_project: 'sample',
+      projects: [{ project_id: 'sample', display_name: 'Sample' }],
+    },
+  ],
+  ui_prefs: null,
+}
 
 /** Wednesday afternoon, the moment the page's reads are asked at. */
 export const NOW = new Date(2026, 10, 11, 14, 30)

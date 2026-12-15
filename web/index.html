@@ -24,7 +24,8 @@
       // The rail stands where the reader left it before the application's code arrives.
       try {
         const width = Number(localStorage.getItem('valkama-navigation-width'))
-        if (width > 0)
+        if (width === 64) document.documentElement.style.setProperty('--sk-folded', '64px')
+        else if (Number.isFinite(width) && width > 0)
           document.documentElement.style.setProperty('--sk-chosen', `${Math.round(width)}px`)
       } catch {
         // No storage: the default rail.
@@ -47,12 +48,13 @@
         position: fixed;
         inset: 0;
         display: grid;
-        grid-template-columns: var(--sk-rail) minmax(0, 1fr);
+        grid-template-columns: var(--sk-folded, var(--sk-rail)) minmax(0, 1fr);
       }
       .sk-rail {
         display: flex;
         flex-direction: column;
         min-height: 0;
+        container-type: inline-size;
       }
       .sk-head {
         flex: none;
@@ -71,7 +73,7 @@
       }
       .sk-foot {
         margin-top: auto;
-        padding: 0 12px 16px;
+        padding: 0 52px 16px 12px;
       }
       .sk-entry {
         position: relative;
@@ -115,6 +117,17 @@
       .sk-foot .sk-entry::after {
         left: 46px;
         width: 72px;
+      }
+      @container (width < 150px) {
+        .sk-foot {
+          padding-inline-end: 12px;
+        }
+        .sk-entry::before {
+          left: 10px;
+        }
+        .sk-entry::after {
+          display: none;
+        }
       }
       .sk-main {
         display: flex;

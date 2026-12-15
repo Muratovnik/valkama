@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onDeactivated, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorEvidence from '@/widgets/work-item-inspector/components/InspectorEvidence.vue'
@@ -45,6 +45,10 @@ function linkState(link: Link): string {
 }
 
 const pickerOpen = ref(false)
+// Keep the submission with this card, but never leave its dialog or search open over another tab.
+onDeactivated(() => {
+  pickerOpen.value = false
+})
 const busy = ref(false)
 const root = ref<HTMLElement | null>(null)
 /**

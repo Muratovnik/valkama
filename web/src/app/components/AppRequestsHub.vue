@@ -3,7 +3,7 @@
  * The questions waiting for an answer, every space's or one scope's (`scope`), with a document
  * opened from one standing beside them.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import DocumentViewer from '@/widgets/document-viewer/components/DocumentViewer.vue'
@@ -18,7 +18,12 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
-defineProps<{ open: boolean; scope?: QuestionScope | null }>()
+const props = defineProps<{
+  open: boolean
+  initialSection?: 'questions' | 'results'
+  primaryScopeId?: string
+  scope?: QuestionScope | null
+}>()
 const emit = defineEmits<{
   all: []
   close: []
@@ -28,7 +33,14 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+// Neither the journal nor the turn receipts can be read for an attached store.
+const outside = computed(() =>
+  Boolean(props.scope?.space && props.scope.space.data_scope_id !== props.primaryScopeId),
+)
 const resultLabel = ref('')
+const summary = computed(() =>
+  outside.value ? t('requests.hub.resultsUnavailable') : resultLabel.value,
+)
 const documentBeside = useDocumentPane('hub', () => t('requests.title'))
 </script>
 
@@ -36,7 +48,9 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
   <InputRequestsHub
     :open="open"
     :scope="scope"
-    :results-label="resultLabel"
+    :initial-section="initialSection"
+    :results-label="summary"
+    :results-outside="outside"
     :pane="documentBeside.pane"
     @all="emit('all')"
     @close="emit('close')"
@@ -47,13 +61,19 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
     @pane-fit="documentBeside.stand"
   >
     <template #results>
+      <p
+        v-if="outside"
+        role="status"
+      >
+        {{ t('requests.hub.resultsOnlyPrimary') }}
+      </p>
       <SpaceChanges
-        v-if="open && scope?.space"
+        v-if="open && !outside && scope?.space"
         :scope="scope"
         @open="(route) => emit('open', route)"
       />
       <TurnResults
-        v-if="open"
+        v-if="open && !outside"
         :scope="scope ?? null"
         @summary="resultLabel = $event"
       />

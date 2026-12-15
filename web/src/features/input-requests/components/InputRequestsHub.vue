@@ -3,7 +3,8 @@
  * The questions waiting for an answer, every space's, or those on what one space's board holds
  * when the window was opened from a place narrowed to it (`scope`), narrowed to its project too
  * when the place was, and to the tasks of the Volumes page's kind and label when the page has
- * them. The narrowing stands as a chip over the list naming the space, the project by its name
+ * them. Findings always cover each space's whole stack. Results keep the task filters within the
+ * primary store. Questions name the space, the project by its name
  * as the context bar names it, the kind and the label, and the subtitle says it; the chip is the
  * way back to every space's questions (`all`). The rail's count is always every space's: a
  * second reader keeps it while the list is narrowed.
@@ -34,6 +35,7 @@ import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
+import SourceCoverageNotes from '@/shared/ui/SourceCoverageNotes.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
 import TabStrip from '@/shared/ui/TabStrip.vue'
@@ -41,8 +43,10 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   open: boolean
+  initialSection?: 'questions' | 'results'
   pane?: OverlayPaneNames | null
   resultsLabel?: string
+  resultsOutside?: boolean
   /** The space and its project, or every space, and the tasks whose questions the list shows. */
   scope?: QuestionScope | null
 }>()
@@ -82,8 +86,24 @@ function settles(entry: InputRequestEntry) {
   const kept = Boolean(draft && (draft.changing !== null || hasDraft(draft)))
   return !kept && !(list.value?.holdsReader?.(entry) ?? false)
 }
-const everywhere = reactive(useInputRequests(() => 'all', holding, settles))
-const within = reactive(useInputRequests(() => props.scope ?? null, holding, settles))
+const slots = useSlots()
+const openingSection = () =>
+  props.initialSection === 'results' && slots.results ? 'results' : 'questions'
+const section = ref<string>(props.open ? openingSection() : 'questions')
+const seesAnswer = (entry: InputRequestEntry) =>
+  props.open &&
+  section.value === 'questions' &&
+  document.visibilityState !== 'hidden' &&
+  Boolean(list.value?.seesAnswer?.(entry))
+const everywhere = reactive(
+  useInputRequests(
+    () => 'all',
+    holding,
+    settles,
+    (entry) => !props.scope && seesAnswer(entry),
+  ),
+)
+const within = reactive(useInputRequests(() => props.scope ?? null, holding, settles, seesAnswer))
 /** The reader the list shows: the space's while the window is narrowed to one. */
 const shown = computed(() => (props.scope ? within : everywhere))
 const inPlace = computed(() =>
@@ -102,13 +122,23 @@ const waiting = computed(
 )
 /** Each panel stays mounted while hidden so typing, selection and pending writes survive
  * a visit to a different section. Only questions participate in answer navigation. */
-const slots = useSlots()
-const section = ref('questions')
 const tabs = useTabIds()
 const { shown: findingWait, held: findingHeld } = useLoadingPresence(
   () => shown.value.loading && !shown.value.result,
 )
 const findingsLoading = computed(() => (findingWait.value ? t('platform.states.loading') : ''))
+const noFindings = computed(() =>
+  t(shown.value.partial ? 'requests.hub.noFindingsChecked' : 'requests.hub.noFindings'),
+)
+/** The navigator counts rendered blocks. A first screen alone would give the wrong total. */
+const canNavigate = computed(
+  () =>
+    section.value === 'questions' &&
+    !sequence.value &&
+    waiting.value.size > 1 &&
+    list.value !== null &&
+    !list.value.staging,
+)
 const due = computed(() => shown.value.result?.triage_due ?? [])
 const sections = computed(() => {
   const count = due.value.reduce((sum, line) => sum + line.count, 0)
@@ -116,7 +146,11 @@ const sections = computed(() => {
     { value: 'questions', label: t('requests.hub.questions') },
     {
       value: 'findings',
-      label: count ? t('requests.hub.findingsCount', { count }) : t('requests.hub.findings'),
+      label: count
+        ? t('requests.hub.findingsCount', {
+            count: shown.value.partial ? `${count}+` : count,
+          })
+        : t('requests.hub.findings'),
     },
   ]
   if (slots.results)
@@ -124,9 +158,17 @@ const sections = computed(() => {
   return choices
 })
 const spaces = useSpaceNames()
-const words = computed(() => questionScopeWords(props.scope ?? null, spaces.value, t))
+const words = computed(() =>
+  questionScopeWords(props.scope ?? null, spaces.value, t, {
+    section: section.value,
+    outside: props.resultsOutside,
+  }),
+)
+const hasVisibleAnswer = () => shown.value.entries.some((entry) => seesAnswer(entry))
 function refresh() {
-  void shown.value.refresh()
+  if (shown.value.loading && hasVisibleAnswer()) {
+    shown.value.readAgain()
+  } else void shown.value.refresh()
 }
 function changed(entry: InputRequestEntry) {
   shown.value.changed(entry)
@@ -140,14 +182,21 @@ watch(
   (value) => emit('count', value),
   { immediate: true },
 )
+// Choose the initial section before rendering. While open, it is the reader's choice.
 watch(
   () => props.open,
   (open) => {
-    if (open) {
-      section.value = 'questions'
-      refresh()
-    }
+    if (open) section.value = openingSection()
   },
+)
+// A new scope starts its own read. Wait for it before refreshing on entry, and
+// refresh visible answers once when returning from another section.
+watch(
+  [() => props.open, section],
+  ([open, tab], [wasOpen]) => {
+    if (open && (!wasOpen || (tab === 'questions' && hasVisibleAnswer()))) refresh()
+  },
+  { flush: 'post' },
 )
 </script>
 
@@ -166,7 +215,7 @@ watch(
     @pane-fit="(fit) => emit('pane-fit', fit)"
   >
     <ScopeChip
-      v-if="scope"
+      v-if="words.chip"
       class="requests-scope"
       data-part="scope"
       :label="words.chip"
@@ -194,6 +243,7 @@ watch(
         :sequence="sequence"
         :entries="inPlace"
         :answered="answered"
+        :answer-reads="shown.answerReads"
         :waiting="waiting"
         :result="shown.result"
         :loading="shown.loading"
@@ -231,12 +281,17 @@ watch(
         >{{ findingsLoading }}</span
       >
       <div
-        v-else-if="shown.failed"
+        v-else-if="shown.failed || shown.partial"
         role="status"
       >
-        {{ t('requests.hub.findingsFailed') }}
+        <span v-if="shown.failed">{{ t('requests.hub.findingsFailed') }}</span>
+        <SourceCoverageNotes
+          v-if="section === 'findings'"
+          :coverage="shown.result?.coverage ?? []"
+        />
         <VButton
           size="compact"
+          :disabled="shown.loading"
           @click="refresh"
           >{{ t('requests.refresh') }}</VButton
         >
@@ -248,7 +303,7 @@ watch(
       />
       <DataEmptyState
         v-else-if="!findingHeld && shown.result && !shown.failed"
-        :title="t('requests.hub.noFindings')"
+        :title="noFindings"
         compact
       />
     </TabPanel>
@@ -263,7 +318,7 @@ watch(
     </TabPanel>
     <template #actions="{ scroller }">
       <RequestNavigator
-        v-if="section === 'questions' && !sequence && waiting.size > 1"
+        v-if="canNavigate"
         :scroller="scroller"
       />
     </template>
