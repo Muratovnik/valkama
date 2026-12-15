@@ -4887,8 +4887,9 @@ spent only as the sum its rows carry. It stands in the rail's Understand group b
 and Agent decisions and, like them, fills the window: a bar over a panel of sections that
 scrolls under it, the bar staying where it is.
 
-Its scope is the context bar's, as on Agent decisions: a space, a project of it or every space
-at the top, chosen once. Every space at the top is every space the bar's picker offers, those of
+Choose a space in the main store, one of its projects or all spaces in the context bar.
+For a space in an attached store, explain where to see the combined counts before
+requesting any data for that space. Every space at the top is every space the bar's picker offers, those of
 attached stores too: the eight categories and «Waiting for me» count them all, as the
 portfolio's cards count each of them. What only this service writes — what work spent, the
 owner's decisions and the commits — is counted in its own store alone, so the goals, the work

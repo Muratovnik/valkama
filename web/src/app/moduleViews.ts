@@ -11,16 +11,16 @@ export const analyticsView = lazyView(() => import('@/pages/analytics/AnalyticsV
 export const decisionsView = lazyView(() => import('@/pages/decisions/DecisionsView.vue'))
 export const volumesView = lazyView(() => import('@/pages/volumes/VolumesView.vue'))
 
-/** The two reports that can address a space only in the main store. */
-export function reportModule(module: ModuleId): 'analytics' | 'decisions' | null {
-  if (module === 'analytics') return 'analytics'
-  return module === 'decisions' ? 'decisions' : null
+/** Reports that can address an individual space only in the main store. */
+export function reportModule(module: ModuleId) {
+  return module === 'analytics' || module === 'decisions' || module === 'volumes' ? module : null
 }
 
 /** Whether the global report covers fewer stores than its space picker offers. */
 export function primaryReport(module: ModuleId, context: PlatformContextReady | null) {
   return Boolean(
     context &&
+    module !== 'volumes' &&
     reportModule(module) &&
     context.spaces.some((space) => space.data_scope_id !== context.primary.data_scope_id),
   )

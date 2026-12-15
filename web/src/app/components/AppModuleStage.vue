@@ -110,8 +110,8 @@ const scopeSpace = computed(() => (props.scope.kind === 'space' ? props.scope.sp
 const scopeSpaceKey = computed(() => scopeSpace.value?.space_key ?? null)
 const report = computed(() => reportModule(props.activeModule))
 /**
- * Both reports take only a key and read the primary store. Check the full address
- * before mounting either page, even if an attached space has that very same key.
+ * Check the full address before mounting a report for one space. Volumes alone
+ * can include attached stores in its global counts, never as individual spaces.
  */
 const reportRestriction = computed(() => {
   const { context } = props
@@ -121,9 +121,10 @@ const reportRestriction = computed(() => {
   if (!space) return null
   if (!context.spaces.some((entry) => sameSpace(entry, space)))
     return uiUnavailable('platform.scope.reportSpaceMissing')
-  return space.data_scope_id === context.primary.data_scope_id
-    ? null
-    : uiUnavailable('platform.scope.primaryReport')
+  if (space.data_scope_id === context.primary.data_scope_id) return null
+  return uiUnavailable(
+    report.value === 'volumes' ? 'platform.scope.volumesAttached' : 'platform.scope.primaryReport',
+  )
 })
 const spaceNames = useSpaceNames()
 /** That project's name as the context bar names it, or its id where the space does not offer it. */
@@ -251,7 +252,7 @@ defineExpose({
       @state="(state, mode) => emit('state', state, mode)"
     />
     <DecisionsView
-      v-else
+      v-else-if="activeModule === 'decisions'"
       ref="decisionsSurface"
       :event-route="decisionEventRoute"
       :route-state="route.state"
@@ -260,14 +261,8 @@ defineExpose({
       @go="(next) => emit('go', next)"
       @state="(state) => emit('state', state)"
     />
-  </ModuleFrame>
-
-  <ModuleFrame
-    v-else-if="activeModule === 'volumes'"
-    module="volumes"
-    :label="moduleTitle"
-  >
     <VolumesView
+      v-else
       ref="volumesSurface"
       :route-state="route.state"
       :scope="scope"

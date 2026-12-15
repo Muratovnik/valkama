@@ -92,7 +92,9 @@ projects remain, choose another default in that space first.
   compare rows, then sort by date to restore the timeline.
 - **Volumes** starts with goals when the period has any. Select another
   section to focus on it or show them all to compare. Switching sections
-  keeps the current period and filters.
+  keeps the current period and filters. Choose **All spaces** to include
+  attached stores in the category counts and questions. Reports for one
+  space or project are available in the main store.
 - In **Analytics**, drag a section by its handle. You can also select the
   handle with a click, a tap or Enter, then move the section up or down
   or restore the original order. Valkama remembers the order on this device.
