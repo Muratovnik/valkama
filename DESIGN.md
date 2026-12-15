@@ -1014,13 +1014,20 @@ Only an explicit **New work item** command in the finder brings the board's form
 over that card. A confirmed creation on a hidden board reports the new reference
 without moving the reader. Refresh the destination board when it returns.
 
-Opening a Kanban card pairs it with its source board. When that board already
+Opening a Kanban card pairs it with its source board. Give that card the
+selected surface tone and keep the text identifying it as open beside the board.
+Use the surface and type for the current tab too. Keep outlines for keyboard
+focus and the forced palette. When that board already
 has one of its cards beside it, show the new card there and keep both tabs.
 If the second pane holds unrelated work, follow the link in its source pane
 and restore the source when the reader closes the new tab. Keep a card's
 conversation in a tab too. A session opened inside a dialog stays in the dialog.
 
-Dragging along the tab strip changes its order. Below the strip, show the
+Dragging along the tab strip changes its order. Once the drag starts, keep a
+copy of the tab under the pointer at the original grab point, including its
+icon, distinguishing words and unsaved change mark. It travels even between
+drop targets and stays inside the window as the strip scrolls. Leave the
+original in place and the insertion mark visible. Below the strip, show the
 side where a tab will land or the single pane a drop in the middle will leave.
 Apply the move on release. Cancelling a drag, including with Escape, leaves
 keyboard focus on the selected tab even when another tab was dragged. Offer reordering

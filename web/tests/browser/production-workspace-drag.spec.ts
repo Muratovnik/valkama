@@ -16,10 +16,23 @@ async function bounds(locator: Locator) {
 async function startDrag(tab: Locator, x: number, y: number, kind: string) {
   const page = tab.page()
   const box = await bounds(tab)
-  await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2)
+  const grab = { x: box.width / 3, y: box.height / 3 }
+  const ghost = page.locator('[data-workspace-ghost]')
+  await page.mouse.move(box.x + grab.x, box.y + grab.y)
   await page.mouse.down()
+  await page.mouse.move(box.x + grab.x + 3, box.y + grab.y)
+  await expect(ghost).toHaveCount(0)
   await page.mouse.move(x, y, { steps: 8 })
   await expect(page.locator(`[data-workspace-drop="${kind}"]`)).toBeVisible()
+  await expect(ghost).toBeVisible()
+  await expect(ghost).toHaveAttribute('aria-hidden', 'true')
+  await expect(ghost).toHaveCSS('pointer-events', 'none')
+  const copy = await bounds(ghost)
+  expect(Math.abs(copy.width - box.width)).toBeLessThanOrEqual(1)
+  expect(Math.abs(copy.height - box.height)).toBeLessThanOrEqual(1)
+  expect(Math.abs(copy.x + grab.x - x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(copy.y + grab.y - y)).toBeLessThanOrEqual(1)
+  return ghost
 }
 
 async function openBeside(page: Page) {
@@ -30,6 +43,8 @@ async function openBeside(page: Page) {
   await page.goto(boardRoute())
   const filter = page.getByRole('combobox', { name: 'Filter work' })
   await filter.fill(workItem.reference)
+  const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
+  const original = await tile.evaluate((node) => getComputedStyle(node).backgroundColor)
   await page.locator(`li[data-reference="${workItem.reference}"]`).click()
   const card = visibleCard(page)
   const left = page.locator('[data-workspace-side="left"]')
@@ -37,13 +52,25 @@ async function openBeside(page: Page) {
   await expect(right.locator('[data-workspace-card]')).toBeVisible()
   await expect(left.getByRole('combobox', { name: 'Filter work' })).toHaveValue(workItem.reference)
   await expect(card.getByText(workItem.description, { exact: true })).toBeVisible()
-  return { card, left, right, filter }
+  return { card, left, right, filter, tile, original }
 }
 
 test('the card keeps the board in reach and places Claim next to the unassigned holder', async ({
   page,
 }, info) => {
-  const { card, left, right, filter } = await openBeside(page)
+  const { card, left, right, filter, tile, original } = await openBeside(page)
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  const current = tabs.getByRole('tab', { selected: true })
+  const other = tabs.getByRole('tab', { selected: false })
+  await page.mouse.move(1, 1)
+  await expect(tile.getByText('Open in next pane')).toBeVisible()
+  await expect(tile).not.toHaveCSS('background-color', original)
+  await expect(tile).toHaveCSS('box-shadow', 'none')
+  await expect(current).not.toHaveCSS(
+    'background-color',
+    await other.evaluate((node) => getComputedStyle(node).backgroundColor),
+  )
+  await expect(current).toHaveCSS('box-shadow', 'none')
   const priority = card.getByRole('combobox', { name: /^Priority:/u })
   const state = card.getByRole('combobox', { name: /^State:/u })
   const claim = card.getByRole('button', { name: 'Claim', exact: true })
@@ -89,8 +116,12 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   const centre = area.x + area.width / 2
   // Cancelling a drag of the other tab must leave focus on the target of Delete and Move.
   await expect(tab).toHaveAttribute('aria-selected', 'true')
-  await startDrag(source, centre, y, 'join')
+  const ghost = await startDrag(source, centre, y, 'join')
+  await expect(ghost).toContainText('MAIN')
+  await expect(ghost).not.toContainText('MAIN-264')
+  await expect(strip.getByRole('tab')).toHaveCount(2)
   await page.keyboard.press('Escape')
+  await expect(ghost).toHaveCount(0)
   await page.mouse.up()
   await expect(tab).toHaveAttribute('aria-selected', 'true')
   await expect(tab).toBeFocused()
@@ -98,7 +129,10 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/MAIN-264/u)
   await page.keyboard.press('Alt+Shift+ArrowRight')
   await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/Work/u)
-  await startDrag(tab, centre, y, 'join')
+  await startDrag(tab, centre, area.y + area.height / 2, 'join')
+  const hint = await bounds(page.locator('[data-workspace-drop="join"]').getByText('Show one pane'))
+  const carried = await bounds(ghost)
+  expect(hint.y + hint.height <= carried.y || carried.y + carried.height <= hint.y).toBe(true)
   await page.keyboard.press('Escape')
   await page.mouse.up()
   await expect(page.locator('[data-workspace-drop]')).toHaveCount(0)
@@ -109,13 +143,22 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   await expect(filter).toBeHidden()
   await expect(draft).toHaveValue('Review these two columns')
   await startDrag(tab, area.x + 30, y, 'left')
+  await expect(ghost).toContainText('MAIN-264')
+  await expect(ghost).toContainText('●')
+  const prior = await bounds(ghost)
+  await page.mouse.move(area.x + 70, y + 23)
+  const later = await bounds(ghost)
+  expect(Math.abs(later.x - prior.x - 40)).toBeLessThanOrEqual(1)
+  expect(Math.abs(later.y - prior.y - 23)).toBeLessThanOrEqual(1)
   await page.screenshot(shot(info, 'split-preview.png'))
   await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
   await expect(page.locator('[data-workspace-side="left"] [data-workspace-card]')).toBeVisible()
   await expect(filter).toHaveValue(workItem.reference)
   const board = await bounds(source)
   await startDrag(tab, board.x + 5, board.y + board.height / 2, 'order')
   await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
   await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/MAIN-264/u)
   await expect(tab).toBeFocused()
   await tab.press('Alt+Shift+ArrowRight')
