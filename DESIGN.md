@@ -2892,9 +2892,9 @@ from a card's «Show on graph» — by the opening frame above, on the explicit
 «Fit whole graph», when the operator folds or opens a frame (`toggled`, below),
 and when after a narrowing not one drawn node is left in
 sight, and then only across, at the operator's zoom: onto the whole of what is
-drawn where that fits, else onto its first node as it is read. A field that
-changes size follows the last rule, and leaving the graph for another view
-and coming back to the same scope finds the camera where it was left. The camera
+drawn where that fits, else onto its first node as it is read. A resize or a return to the
+same scope keeps that position while it still shows some of the drawing. A camera at
+«Fit whole graph» fits the new field size in both cases. The camera
 goes no further out than the zoom «Fit whole graph» gives for what is drawn now in
 the size the field has now: past it a header is a pixel or two and the map a smudge.
 The button, the wheel and a pinch stop there and the button says so, and a narrowing,
