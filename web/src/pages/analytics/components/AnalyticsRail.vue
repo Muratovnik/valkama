@@ -335,11 +335,14 @@ defineExpose({ focusSelected, revealSelected })
   scrollbar-gutter: stable;
 }
 
-/* The whole screen, as the list of sections: across it, from the page's line to its gutter. */
+/* The whole screen, as the list of sections: across it, from the page's line to its gutter. The
+   room it keeps for its scrollbar is paid for out of its end inset, as the panel's is
+   (`AnalyticsView`), so its entries end on the bar's right edge and the section's: kept on top of
+   the inset, they ended 10px short of both, scrolling or not. */
 .analytics-rail-whole {
   min-inline-size: 0;
   max-inline-size: none;
-  padding-inline: var(--space-5) var(--size-page-gutter);
+  padding-inline: var(--space-5) calc(var(--size-page-gutter) - var(--size-scrollbar));
   border-start-end-radius: 0;
 }
 

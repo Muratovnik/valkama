@@ -1,6 +1,6 @@
 /**
  * Which line of a list says less than the least its figure shows (`belowUnit`), by the units the
- * page writes a figure in: time in whole minutes, «under a minute» below one; a cost in cents,
+ * page writes a figure in: time in whole minutes, «<1 min» below one; a cost in cents,
  * «< $0.01» below one; tokens in whole tokens. Each measure is tried just under its unit and at
  * exactly one; a figure the measure has none of — no price, no token counted — is words, never
  * below a unit, and a cost that leaves tokens out says those tokens, so it is no empty line.

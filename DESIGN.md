@@ -4184,8 +4184,9 @@ live period only while its reads stand: after a read that failed it is not drawn
 since a green mark with no age beside a panel saying the read failed claimed a liveness the page
 did not have. Said twice, as
 «every 30 s» and «Last record 14:17 · 15 s ago», it held 21em of the bar, and the air after
-the first part still changed as the record aged. A line short of room gives up its buttons'
-words, then the air between its parts, then the word around the age, «● 15 s», in the room of
+the first part still changed as the record aged. A line short of room gives up first, in a
+period that is not live, the live mark's room, kept wherever the line fits with it; then its
+buttons' words, then the air between its parts, then the word around the age, «● 15 s», in the room of
 the widest span, then a failed refresh's retry's own word, the failure's words then being the
 retry, and never a failure's words or a day of the reader's own period, whose fields are as wide as a date of
 the widest figures needs: beside a span of days in Russian the line ran «Refresh» 92px past the
@@ -4592,7 +4593,9 @@ nothing under the chart either. Under the measure «tokens» each value's tokens
 its change: the name,
 the three measures, the period before and the change stand in the table's width as it opens,
 at 1024px and wider and under every measure, in the section and in the side panel of every
-value, their headings taking a second line rather than that width, and the kinds are reached by
+value, their headings taking a second line rather than that width; only figures so wide that no
+step brings the table in leave its change past the frame, at `close`, as the wide tables above
+say. The kinds are reached by
 the table's own sideways scroll. A change cell that
 says why it has no figure says it in a figure's width, in every language: «Ранее без цены»,
 «Без токенов», «Оба без цены», «No price before»; the heading over it names the period it is

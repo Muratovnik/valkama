@@ -17,7 +17,9 @@
  * names (`order`), and never runs past its end (`useBarRoom`): the words of the buttons (`words`,
  * which the slots hear as `short`), the room between its parts (`gaps`), a span's name, cut at its
  * end with its hint saying it whole (`span`), and between them what the page names of its own
- * (`gave`, which the bar exposes). A line that runs past its end with all of that given up gives up the one line last,
+ * (`gave`, which the bar exposes). Before all of them it gives up the page's spare parts (`spare`),
+ * room kept only where it costs the line nothing else, which it takes back wherever the line still
+ * fits with them. A line that runs past its end with all of that given up gives up the one line last,
  * and is the two rows of a narrower bar, which take their words back. A bar narrower than `lineRoom`
  * ems and wider than a phone is two rows from the start. News the line may come to say is held
  * while it is fitted (`held`): the page draws its room unseen, so news said moves nothing.
@@ -79,6 +81,8 @@ const props = withDefaults(
     refused?: string
     /** The name of the reader's own span between two moments; null for a span of days. */
     spanName?: string | null
+    /** Room the line keeps only where it still fits with it, by the names the page gives it. */
+    spare?: readonly string[]
     /** Whether what the page stands under the line (`under`) holds anything now. */
     under?: boolean
     /** Whether words on the line that may wrap short of room took a second line to stand in. */
@@ -89,6 +93,7 @@ const props = withDefaults(
     holds: () => [],
     refused: '',
     spanName: null,
+    spare: () => [],
     under: false,
     wrapped: undefined,
   },
@@ -129,6 +134,7 @@ const room = useBarRoom({
   last: () => end.value?.lastElementChild as HTMLElement | null | undefined,
   wrapped: () => (line.value && props.wrapped ? props.wrapped(line.value) : false),
   order: () => props.order,
+  spare: () => props.spare,
   observed: [line],
   narrow: () => {
     const wide = ems(line.value?.getBoundingClientRect().width ?? 0)

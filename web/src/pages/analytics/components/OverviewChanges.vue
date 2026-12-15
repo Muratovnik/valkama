@@ -184,7 +184,7 @@ function pressAside(key: string, event: MouseEvent) {
   >
     <component
       :is="headingAs"
-      class="overview-changes-head"
+      class="overview-changes-head heading-block"
     >
       {{ t('analytics.overview.changes.title') }}
     </component>
@@ -275,6 +275,9 @@ function pressAside(key: string, event: MouseEvent) {
   </section>
 </template>
 
+<!-- The heading is a block's, in the type the scale gives that level, as the chart's is. -->
+<style scoped src="@/shared/ui/headingLevels.css"></style>
+
 <style scoped>
 .overview-changes-incomplete {
   margin: 0;
@@ -294,7 +297,6 @@ function pressAside(key: string, event: MouseEvent) {
   align-items: center;
   min-block-size: var(--size-control-inline);
   margin: 0;
-  font: var(--font-field-label);
 }
 
 .overview-changes-unread {
