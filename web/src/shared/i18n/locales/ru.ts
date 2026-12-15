@@ -59,6 +59,7 @@ import { workItemUsageMessages } from '@/shared/i18n/workItemUsageMessages.ts'
 import { workItemWatchMessages } from '@/shared/i18n/workItemWatchMessages.ts'
 
 export const ru = {
+  chartSummary: { label: 'Сводка графика', period: 'Период', moment: 'Момент' },
   choiceStrip: { before: 'Показать вкладки слева', after: 'Показать вкладки справа' },
   dialogWrite: {
     waiting: 'Ожидаем подтверждения…',

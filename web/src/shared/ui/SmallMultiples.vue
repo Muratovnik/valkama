@@ -34,6 +34,7 @@ import { computed, ref, useId } from 'vue'
 
 import { markPartId, markTag, roundAxis } from '@/shared/ui/chartGeometry.ts'
 import type { ValueAxis } from '@/shared/ui/chartGeometry.ts'
+import ChartTouchSummary from '@/shared/ui/ChartTouchSummary.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { multiplePeriodHint, namedHint } from '@/shared/ui/markHints.ts'
 import { placeMultiples, shownValue } from '@/shared/ui/multiplesGeometry.ts'
@@ -44,6 +45,7 @@ import type {
   SmallMultiple,
 } from '@/shared/ui/multiplesGeometry.ts'
 import PairName from '@/shared/ui/PairName.vue'
+import type { TooltipBody } from '@/shared/ui/tooltipAnchors.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 
@@ -97,12 +99,17 @@ const nameHint = (one: PlacedMultiple) =>
     props.formatShare,
   )
 
+function figureAt(one: PlacedMultiple, index: number) {
+  const value = shownValue(one, index)
+  return value === null || value === undefined
+    ? (props.words.absent ?? '—')
+    : props.formatValue(value)
+}
+
 /** A period of a chart in its hint: its name and its figure, where the periods are named. */
 function periodHint(one: PlacedMultiple, index: number) {
   const period = props.periods?.[index]
-  const value = shownValue(one, index)
-  const figure =
-    value === null || value === undefined ? (props.words.absent ?? '—') : props.formatValue(value)
+  const figure = figureAt(one, index)
   return period
     ? multiplePeriodHint(
         { label: one.label, labelRuns: one.labelRuns, slot: slotOf(one) },
@@ -110,6 +117,29 @@ function periodHint(one: PlacedMultiple, index: number) {
         figure,
       )
     : undefined
+}
+
+const summaryPeriods = computed(() =>
+  (props.periods ?? []).map((period) => ({ value: period.key, label: period.label })),
+)
+
+const summaryInitial = computed(() => summaryPeriods.value.at(-1)?.value ?? '')
+
+function summaryBody(key: string): TooltipBody | undefined {
+  const index = props.periods?.findIndex((period) => period.key === key) ?? -1
+  const period = props.periods?.[index]
+  if (!period) return undefined
+
+  return {
+    head: { name: period.label },
+    rows: placed.value.shared.map((one) => ({
+      key: one.key,
+      name: one.label,
+      runs: one.labelRuns,
+      slot: slotOf(one),
+      figure: figureAt(one, index),
+    })),
+  }
 }
 
 const ids = useId()
@@ -184,6 +214,12 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
       compact
     />
     <template v-else>
+      <ChartTouchSummary
+        v-if="summaryPeriods.length && placed.shared.length"
+        :options="summaryPeriods"
+        :initial="summaryInitial"
+        :body-for="summaryBody"
+      />
       <p class="multiples-scale visually-hidden">{{ words.scale }} {{ top }}</p>
       <ul class="multiples-grid">
         <li

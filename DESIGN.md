@@ -1611,8 +1611,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   it. A ring's legend entry pointed at or focused lifts its sector. The hint lies over the page, so pointing and leaving move nothing. Pressing a mark does what its entity
   does, the same as its row of the table: a task opens its card, any other value narrows the
   view to itself and a period narrows it to that period. The folded tail, unknown work and a
-  period that only shows lead nowhere: their marks show a hint and do nothing when pressed. A
-  frame dragged along a time axis, or stretched from the
+  period that only shows lead nowhere: their marks show a hint and do nothing when pressed.
+  On a touch screen, **Chart summary** opens the figures for a selected period in a period
+  chart or a small-multiples chart, or for a selected moment on a quota line. A tap on a mark
+  still performs its usual action.
+  A frame dragged along a time axis, or stretched from the
   focused period with Shift and an arrow, becomes the page's own period, bounded by the moments
   it covers and not only by whole days, and every chart and table of the page follows it; it is
   a step of the history, so Back returns the period before. No line stands over the plot. A
