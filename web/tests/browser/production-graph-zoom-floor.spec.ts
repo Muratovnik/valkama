@@ -27,7 +27,7 @@ import { test } from './test.ts'
 const ZOOM_IN = 'Zoom in'
 const WHOLE = 'Fit whole graph'
 const START = 'Go to graph start'
-const PHONE_FIT = 'Fit stops where its cards still read. Drag to see the rest.'
+const PHONE_FIT = 'The whole graph is too large to show with readable cards. Drag to see the rest.'
 const OVERVIEW_FIT = 'Fitting the whole graph shrinks card text. Zoom in to read titles.'
 
 async function wheelOut(page: Page, control: boolean) {
