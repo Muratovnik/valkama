@@ -8,6 +8,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 
+from server.projects import registry_owner
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
 
@@ -78,13 +79,8 @@ def space_entry(
     return entry
 
 
-def registry_bytes(projects: list[dict]) -> bytes:
-    """A schema-v4 projection of these entries.
-
-    A binding given as a bare planning-space entity, as most tests write it, is
-    its space's only project and so its default; one that names `default` is
-    written as given.
-    """
+def _with_defaults(projects: list[dict]) -> list[dict]:
+    """A bare planning-space entity denotes its space's only project and so its default."""
 
     written = []
     for project in projects:
@@ -92,7 +88,24 @@ def registry_bytes(projects: list[dict]) -> bytes:
         if isinstance(binding, dict) and "default" not in binding:
             project = dict(project, planning_binding={**binding, "default": True})
         written.append(project)
+    return written
+
+
+def registry_bytes(projects: list[dict]) -> bytes:
+    """The projection alone for readers, in fixture order."""
+
+    written = _with_defaults(projects)
     return json.dumps({"schema_version": 4, "projects": written}, sort_keys=True).encode("utf-8")
+
+
+def write_registry_pair(target: Path, projects: list[dict]) -> bytes:
+    """Publish both files in the test profile for consumers that also create spaces."""
+
+    entries = _with_defaults(projects)
+    projection = registry_owner.render_projection(entries)
+    target.with_name("project-registry.toml").write_bytes(registry_owner.render_inventory(entries))
+    target.write_bytes(projection)
+    return projection
 
 
 def registry_reader(path: str | Path) -> Callable[[], bytes]:

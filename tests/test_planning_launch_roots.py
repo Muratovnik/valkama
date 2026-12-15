@@ -39,7 +39,7 @@ from server.executions import service as execution_service
 from server.planning import api, item_projects, service
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
-from tests.registry_fixtures import project_entry, registry_bytes
+from tests.registry_fixtures import project_entry, registry_bytes, write_registry_pair
 from tests.test_executions import LaunchHarness
 
 SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
@@ -78,9 +78,9 @@ class RootsCase(unittest.TestCase):
                 path.mkdir(parents=True)
         self.conn = store.connect()
         self.addCleanup(self.conn.close)
-        self.write_registry()
         self.tool("create_planning_space", name="Home", key="HOME")
         self.tool("create_planning_space", name="Rover", key="ROVER")
+        self.write_registry()
 
     def write_registry(self, *, without: str = "") -> None:
         scope = str(read_store_metadata(self.conn)["data_scope_id"])
@@ -101,7 +101,7 @@ class RootsCase(unittest.TestCase):
                 space = planning_space_entity({"data_scope_id": scope, "space_key": key})
                 entry["planning_binding"] = {**space, "default": default}
             entries.append(entry)
-        self.registry.write_bytes(registry_bytes(entries))
+        write_registry_pair(self.registry, entries)
 
     def tool(self, name: str, /, **arguments: object) -> dict:
         answer = mcp_surface.run_tool_call(self.conn, name, arguments, meta=AGENT)
