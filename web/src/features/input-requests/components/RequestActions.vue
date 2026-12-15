@@ -47,7 +47,7 @@
  * way on, which stood 9px wider than its words for it in English, so what stands before the way on
  * is only what is offered there, and with nothing offered the way on ends the comment's line.
  *
- * A question of a kind other than a choice is answered by its own row of buttons (`answers`),
+ * A question of a kind other than a choice is answered by its own row of buttons (`data-request-answers`),
  * one press each, standing where the two answers do and wrapping as one as they do. Wider
  * together than a whole line, they wrap among themselves inside it, each line ending at the
  * row's end: held to one line, a task's four answers ran 121px past the record at 390px in
@@ -265,6 +265,7 @@ defineExpose({ focusWayOut })
     <div
       v-if="byAnswers"
       class="request-pair is-answers"
+      data-request-answers
     >
       <VButton
         v-for="(answer, index) in answers"
@@ -344,6 +345,12 @@ defineExpose({ focusWayOut })
   gap: var(--space-2);
   justify-content: flex-end;
   align-items: center;
+
+  /* Leave room for the ring before the step records its position. Otherwise Tab
+     scrolls the next answer into view and the movement cancels the step. */
+  &:has(:focus-visible) {
+    scroll-margin-block: var(--size-focus-margin, 0);
+  }
 }
 
 /* What the two answers leave of their line, or a line of its own where its controls do not fit

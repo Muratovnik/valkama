@@ -212,7 +212,7 @@ const {
   openCard,
   openConversation,
   openTranscript,
-  openFromBoard,
+  openFromWorkspace,
   openLink,
   registerCard,
   remove,
@@ -267,7 +267,7 @@ const connected = (key: string, state: PlanningConnectionState | null) =>
 const askedFor = (key: string) => active.value === key && cardQuestionAsked.value
 useWorkspaceEscape(current, close)
 function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
-  if (entity) openEntity(address, entity)
+  if (entity) openEntity(address, entity, key)
   else remove(key)
 }
 const navigateModule = (module_id: ModuleId) => resume({ module_id, scope: operatingScope.value })
@@ -406,14 +406,14 @@ function stateForEntity(source = route.value) {
   return next
 }
 
-function openEntity(source: PlatformRoute, entity?: EntityRef, board?: string) {
+function openEntity(source: PlatformRoute, entity?: EntityRef, origin?: string) {
   const next = {
     module_id: source.module_id,
     scope: source.scope,
     ...(entity ? { entity } : {}),
     state: stateForEntity(source),
   }
-  if (board) openFromBoard(board, next)
+  if (origin) openFromWorkspace(origin, next)
   else writeRoute(next)
 }
 
@@ -441,7 +441,8 @@ useDocumentOpening(say, (document) => {
     !workspaceReady.value
   )
     return openDocument(document)
-  openLink({ kind: 'document', document })
+  const editor = window.document.activeElement?.closest<HTMLElement>('[data-workspace-card]')
+  openLink({ kind: 'document', document }, editor?.dataset.workspaceCard)
   return true
 })
 provideOpenNotice(say)

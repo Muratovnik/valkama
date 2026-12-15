@@ -2,7 +2,7 @@
  * The words of the questions Valkama asks, in «Needs my answer» and on the card, at a phone's,
  * a narrow and a desktop width, in both languages (DESIGN.md, the kinds of question): a cancel
  * and a return name their answers in the words of what answers them, the buttons in the list
- * and the form's options on the card, and say neither the number nor the title that the head
+ * and on the card, and say neither the number nor the title that the head
  * over them shows. However long the card's title and the agent's reason, the ask stands in sight
  * without «Show all».
  */
@@ -105,7 +105,8 @@ type Expected = {
   words: { answers: string[]; ask: string }
 }
 
-async function checkWords(block: Locator, answers: Locator, expected: Expected) {
+async function checkWords(block: Locator, expected: Expected) {
+  const answers = block.locator('[data-request-answers]').getByRole('button')
   const { words, reasoned, held } = expected
   await block.scrollIntoViewIfNeeded()
   await expect(answers).toHaveCount(words.answers.length)
@@ -143,12 +144,11 @@ for (const locale of LOCALES)
         await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
         await page.setViewportSize({ width, height: 900 })
         const { card, drawer } = await openQuestion(page, [QUESTIONS[name]()])
-        // On the card its form answers it, its options named as the list's buttons are.
-        await checkWords(card, card.getByRole('radio'), expected)
+        await checkWords(card, expected)
         const dialog = await openList(page)
         await expect(drawer).toHaveCount(0)
         const block = dialog.locator('.request-card')
         await expect(block).toHaveCount(1)
-        await checkWords(block, block.locator('.request-pair').getByRole('button'), expected)
+        await checkWords(block, expected)
       })
     }

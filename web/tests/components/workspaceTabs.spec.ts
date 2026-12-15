@@ -39,7 +39,7 @@ describe('workspace destinations', () => {
     state.openConversation({ session_id: 'another' }, 'Elsewhere')
     state.select(source)
     const target = { ...original, entity: planningWorkItemEntity(item) }
-    state.openFromBoard(source, target)
+    state.openFromWorkspace(source, target)
     expect(state.active.value).toBe(source)
     await nextTick()
     const card = state.active.value
@@ -47,7 +47,7 @@ describe('workspace destinations', () => {
     expect(state.side.value).toBe(source)
     expect(state.activeOnRight.value).toBe(true)
     expect(state.openCard(source)).toBe(compact ? undefined : 'TEAM-8')
-    state.openFromBoard(source, target)
+    state.openFromWorkspace(source, target)
     await nextTick()
     expect(state.active.value).toBe(card)
     expect(state.tabs.value).toHaveLength(3)
@@ -61,12 +61,12 @@ describe('workspace destinations', () => {
   it('keeps the previous draft while following another task from the same board', async () => {
     const state = workspace()
     const source = state.active.value
-    state.openFromBoard(source, { ...board, entity: planningWorkItemEntity(item) })
+    state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
     await nextTick()
     const first = state.active.value
     const close = vi.fn()
     state.registerCard(first, { dirty: true, selectedId: 'original', close })
-    state.openFromBoard(source, {
+    state.openFromWorkspace(source, {
       ...board,
       entity: planningWorkItemEntity({ ...item, reference: 'TEAM-9' }),
     })
@@ -97,7 +97,7 @@ describe('workspace destinations', () => {
     state.openConversation({ session_id: 'other' }, 'Elsewhere')
     const other = state.active.value
     state.split(source)
-    state.openFromBoard(source, { ...board, entity: planningWorkItemEntity(item) })
+    state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
     await nextTick()
     expect(state.current.value?.kind).toBe('card')
     expect(state.side.value).toBe(other)
@@ -113,7 +113,7 @@ describe('workspace destinations', () => {
   it('returns from a transcript to its editor in the same pane without exposing its address', async () => {
     const state = workspace()
     const source = state.active.value
-    state.openFromBoard(source, { ...board, entity: planningWorkItemEntity(item) })
+    state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
     await nextTick()
     const editor = state.active.value
     const writes = state.write.mock.calls.length
@@ -241,6 +241,56 @@ describe('workspace destinations', () => {
     state.close(file?.key ?? '')
     expect(state.side.value).toBeNull()
     expect(state.active.value).toBe(card)
+  })
+
+  it.each([false, true])(
+    'returns to the card that opened a document beside its board, compact=%s',
+    async (compact) => {
+      const state = workspace()
+      state.compact.value = compact
+      const origin = state.active.value
+      state.openFromWorkspace(origin, { ...board, entity: planningWorkItemEntity(item) })
+      await nextTick()
+      const editor = state.active.value
+      expect(state.side.value).toBe(origin)
+      if (!compact) {
+        state.select(origin)
+        await nextTick()
+        expect(state.side.value).toBe(editor)
+      }
+      state.openLink(
+        { kind: 'document', document: { project: 'demo', path: 'a.md', line: null, suffix: '' } },
+        editor,
+      )
+      await nextTick()
+      const file = state.tabs.value.find((row) => row.kind === 'link')
+      expect(file).toBeDefined()
+      expect(state.active.value).toBe(compact ? file?.key : editor)
+      expect(state.side.value).toBe(compact ? editor : file?.key)
+      state.close(file?.key ?? '')
+      await nextTick()
+      expect(state.active.value).toBe(editor)
+      expect(state.route.value.entity).toEqual(planningWorkItemEntity(item))
+    },
+  )
+
+  it('restores a card displaced by a reference in the same pane', async () => {
+    const state = workspace()
+    const origin = state.active.value
+    state.openFromWorkspace(origin, { ...board, entity: planningWorkItemEntity(item) })
+    await nextTick()
+    const editor = state.active.value
+    state.openFromWorkspace(editor, {
+      ...board,
+      entity: planningWorkItemEntity({ ...item, reference: 'TEAM-9' }),
+    })
+    await nextTick()
+    expect(state.active.value).not.toBe(editor)
+    expect(state.side.value).toBe(origin)
+    state.close(state.active.value)
+    await nextTick()
+    expect(state.active.value).toBe(editor)
+    expect(state.side.value).toBe(origin)
   })
 
   it('switches back from a conversation even when the browser address did not move', () => {

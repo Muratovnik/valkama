@@ -205,8 +205,10 @@ for (const width of [1280, 390]) {
     await page.getByRole('button', { name: 'Reset', exact: true }).first().click()
 
     await filterBy(page, 'MAIN-440 · A stage of the goal', 'Goal or stage')
-    // The stage is under way, so it is no tile: the work under it is.
-    expect(await drawn(page)).toEqual(['MAIN-441'])
+    // The matching stage stands above the columns, its work inside them.
+    expect(await drawn(page)).toEqual(['MAIN-440', 'MAIN-441'])
+    await expect(page.locator('.board-match[data-reference="MAIN-440"]')).toBeVisible()
+    await expect(page.locator('.work-item-board [data-reference="MAIN-441"]')).toBeVisible()
     await page.screenshot(shot(info, `filter-goal-${width}.png`))
     await page.getByRole('button', { name: 'Reset', exact: true }).first().click()
 

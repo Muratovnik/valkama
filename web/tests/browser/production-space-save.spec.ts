@@ -3,6 +3,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { present } from '../support/present.ts'
+import { identity } from './planningFixtures.ts'
 import { installSpaceWindowBackend, spaceRefOf, spaceWindowWorld } from './spaceWindowBackend.ts'
 import { openPortfolio, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
@@ -30,7 +31,14 @@ test('a rename leaves a project added after the window opened in its space', asy
   await name.fill('Renamed space')
   await save.click()
   await expect(dialog).toBeHidden()
-  expect(state.saves).toEqual([{ name: 'Renamed space', space: spaceRefOf('ATL'), author: 'user' }])
+  expect(state.saves).toEqual([
+    {
+      name: 'Renamed space',
+      space: spaceRefOf('ATL'),
+      expected_space: { planning_space_id: identity(801), name: 'Atlas' },
+      author: 'user',
+    },
+  ])
   expect(added.space).toBe('ATL')
 })
 
@@ -48,7 +56,14 @@ test('when the project list is unavailable only the name can change', async ({ p
   await name.fill('Only the name')
   await save.click()
   await expect(dialog).toBeHidden()
-  expect(state.saves).toEqual([{ name: 'Only the name', space: spaceRefOf('DRF'), author: 'user' }])
+  expect(state.saves).toEqual([
+    {
+      name: 'Only the name',
+      space: spaceRefOf('DRF'),
+      expected_space: { planning_space_id: identity(803), name: 'Drafts' },
+      author: 'user',
+    },
+  ])
 })
 
 for (const [code, status, explanation, unchanged] of [

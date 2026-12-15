@@ -53,7 +53,7 @@ function placement(area: DOMRect, event: PointerEvent, joining: boolean): Drop |
  * press when the pointer leaves it before capture.
  */
 export function useWorkspaceDrag(
-  root: Readonly<Ref<HTMLElement | null>>,
+  { root, header }: Record<'root' | 'header', Readonly<Ref<HTMLElement | null>>>,
   canSplit: () => boolean,
   canJoin: (key: string) => boolean,
   accept: (key: string, drop: Drop) => void,
@@ -77,7 +77,7 @@ export function useWorkspaceDrag(
   function aim(event: PointerEvent) {
     cancelAnimationFrame(scrolling)
     const host = root.value
-    const strip = host?.querySelector<HTMLElement>('[data-workspace-tabs] [data-choice-strip]')
+    const strip = header.value?.querySelector<HTMLElement>('[data-choice-strip]')
     const panes = host?.querySelector<HTMLElement>('[data-workspace-panes]')
     if (!host || !strip || !panes || !press || !strip.contains(press.button)) {
       cancel()
@@ -104,7 +104,7 @@ export function useWorkspaceDrag(
     }
   }
 
-  useEventListener(root, 'pointerdown', (event) => {
+  useEventListener(header, 'pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0 || press) return
     stopClick = false
     const button =
@@ -150,7 +150,7 @@ export function useWorkspaceDrag(
     { capture: true },
   )
   useEventListener(
-    root,
+    header,
     'click',
     (event) => {
       if (!stopClick || !event.detail) return

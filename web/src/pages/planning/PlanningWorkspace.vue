@@ -115,7 +115,7 @@ const emit = defineEmits<{
 
 /** The graph pulls in Vue Flow, which no other view needs on first paint. */
 const WorkItemGraph = graphView.component
-const cameraMemory: GraphCameraMemory = {}
+const cameraMemory: Record<'all' | 'chain', GraphCameraMemory> = { all: {}, chain: {} }
 
 const workspace = ref<HTMLElement | null>(null)
 const keyHelp = ref(false)
@@ -417,11 +417,6 @@ const { field, retainedView, source, rememberFocus, returnToSource } = usePlanni
   ready: () => stageReady.value,
   focusField: () => bar.value?.focusField(),
 })
-// A temporary chain must not overwrite the graph camera, even after visiting the list or board.
-const graphKey = computed(() => (source.value ? 'chain' : 'workspace'))
-const graphMemory = computed<GraphCameraMemory>(() =>
-  graphKey.value === 'chain' ? {} : cameraMemory,
-)
 const fieldView = computed(
   () => retainedView.value ?? (stageReading.value ? null : stageView.value),
 )
@@ -619,9 +614,9 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
         <WorkItemGraph
           v-if="stageView === 'graph'"
           v-show="matchedItems.length > 0"
-          :key="graphKey"
+          :key="graphScopeKind"
           v-model:space-show-done="graphSpaceClosed"
-          :camera-memory="graphMemory"
+          :camera-memory="cameraMemory[graphScopeKind]"
           :scope-kind="graphScopeKind"
           :space="model.planning_space?.planning_space_id ?? ''"
           :items="visibleItems"

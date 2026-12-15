@@ -164,6 +164,7 @@ describe('checklist-linked comments', () => {
   it('keeps the outcome draft while a step is discussed and never anchors an outcome', async () => {
     const item = itemFixture()
     const wrapper = mount(InspectorDiscussion, {
+      attachTo: document.body,
       props: { reread, item, writable: true },
       global: global(),
     })
@@ -172,8 +173,9 @@ describe('checklist-linked comments', () => {
     await wrapper.get('textarea[aria-label="What comes next"]').setValue('Report next')
     await wrapper.vm.discussStep(stepA)
     expect(wrapper.get('.step-context').text()).toContain('First step')
-    expect(wrapper.find('textarea[aria-label="What was done"]').exists()).toBe(false)
+    expect(wrapper.get('textarea[aria-label="What was done"]').isVisible()).toBe(false)
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
+    expect(wrapper.get('textarea[aria-label="What was done"]').isVisible()).toBe(true)
     expect(
       (wrapper.get('textarea[aria-label="What was done"]').element as HTMLTextAreaElement).value,
     ).toBe('Report delivery')

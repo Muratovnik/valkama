@@ -270,7 +270,7 @@ const surfaces: Surface[] = [
     },
     region: waitRegion,
     word: (wrapper) => text(at(wrapper, '.workspace-stage .platform-state-title')),
-    content: (wrapper) => wrapper.find('.work-item-board').exists(),
+    content: (wrapper) => wrapper.findAll('.work-item-board').some((board) => board.isVisible()),
   },
 ]
 

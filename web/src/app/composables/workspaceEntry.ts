@@ -30,7 +30,7 @@ export function identifies(tab: Entry, route: PlatformRoute) {
         tab.route.module_id === route.module_id
 }
 
-export function workspaceLabel(
+function workspaceLabel(
   row: Entry,
   entries: readonly Entry[],
   translate: (manifest: ModuleManifest) => string,
@@ -64,9 +64,45 @@ export function workspaceLabel(
     .join(' · ')
 }
 
-export function workspaceIcon(row: Entry) {
+function workspaceIcon(row: Entry) {
   if (row.kind === 'module') return row.manifest.icon_key
   if (row.kind === 'conversation') return 'message-square'
   if (row.kind === 'card') return 'card'
   return row.link.kind === 'document' ? 'document' : 'link'
+}
+
+export function boardKey(row: Entry, entries: readonly Entry[]) {
+  return row.kind === 'card' && row.route.module_id === 'planning'
+    ? entries.find(
+        (other) =>
+          other.kind === 'module' &&
+          other.route.module_id === 'planning' &&
+          sameScope(other.route.scope, row.route.scope),
+      )?.key
+    : undefined
+}
+export function workspaceTabs(
+  entries: readonly Entry[],
+  translate: (manifest: ModuleManifest) => string,
+  dirty: (key: string) => boolean,
+) {
+  const labels = entries.map((row) => workspaceLabel(row, entries, translate))
+  return entries.map((row, index) => {
+    const title = labels[index] ?? workspaceLabel(row, entries, translate)
+    const duplicate = labels.indexOf(title) !== labels.lastIndexOf(title)
+    const board =
+      row.kind === 'module' &&
+      row.route.module_id === 'planning' &&
+      row.route.scope.kind === 'space'
+    return {
+      ...row,
+      label: duplicate ? `#${row.key} · ${title}` : title,
+      typeName: board ? translate(row.manifest) : '',
+      icon: workspaceIcon(row),
+      boardKey: boardKey(row, entries),
+      cardKey: row.kind === 'card' ? row.key : undefined,
+      linkKey: row.kind === 'link' ? row.key : undefined,
+      dirty: dirty(row.key),
+    }
+  })
 }

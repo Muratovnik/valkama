@@ -110,9 +110,10 @@ test('the pointer can move onto a card, which stays there, and off it the card g
   // page's clock, which stands once the card is up (`standClock`, `ontoCard`).
   await page.clock.install()
   const { drawer, link } = await cardAt(page)
-  const quiet = await quietPoint(drawer)
   await rest(page, link)
   await expect(card(page)).toBeVisible()
+  // The preview may cover the drawer's first quiet point in a split pane.
+  const quiet = await quietPoint(drawer)
   await standClock(page)
   const onCard = middleOf(await boxOf(card(page)))
   await watched(page)

@@ -593,9 +593,11 @@ defineExpose({ focusField, scopeTarget })
   }
 
   /* The second line: what the filter lets through. As tall as the reset that joins
-     it, as the wide bar's line is, so the work does not move when a filter turns on. */
+     it, as the wide bar's line is, so the work does not move when a filter turns on.
+     Reserve the longest count before placing commands beside it. With zero
+     basis an unbroken count could paint underneath a command in a split pane. */
   .workspace-figures {
-    flex: 1 1 0;
+    flex: 1 1 min-content;
     align-content: center;
     order: 2;
     min-block-size: var(--size-control-inline);
@@ -612,10 +614,14 @@ defineExpose({ focusField, scopeTarget })
     order: 3;
   }
 
-  /* The first chip would push the menu down under the next tap. The line
-     returns one step before the left arrow can take focus to a chip. */
-  .workspace-head:has(.workspace-filter[data-facet-values]) .workspace-chips {
-    display: none;
+  /* Picking a value can add a chip or remove a whole line of counts. Keep
+     the choices under the same tap until the reader leaves the values. */
+  .workspace-head:has(.workspace-filter[data-facet-values]) {
+    .workspace-chips,
+    .workspace-closed,
+    .workspace-rows {
+      display: none;
+    }
   }
 
   .workspace-left-out,

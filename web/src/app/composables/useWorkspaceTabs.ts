@@ -3,7 +3,7 @@ import type { Ref } from 'vue'
 
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
 import { linkIdentity } from '@/app/composables/useTranscriptPanes.ts'
-import { identifies, workspaceIcon, workspaceLabel } from '@/app/composables/workspaceEntry.ts'
+import { boardKey, identifies, workspaceTabs } from '@/app/composables/workspaceEntry.ts'
 import type { Content, Entry } from '@/app/composables/workspaceEntry.ts'
 
 import { viewOf } from '@/pages/planning/composables/usePlanningChainScope.ts'
@@ -66,37 +66,9 @@ export function useWorkspaceTabs({
   const card = computed(() => cards.get(active.value))
   let serial = 0
 
-  function boardKey(row: Entry) {
-    return row.kind === 'card' && row.route.module_id === 'planning'
-      ? entries.value.find(
-          (other) =>
-            other.kind === 'module' &&
-            other.route.module_id === 'planning' &&
-            sameScope(other.route.scope, row.route.scope),
-        )?.key
-      : undefined
-  }
-  const tabs = computed(() => {
-    const labels = entries.value.map((row) => workspaceLabel(row, entries.value, translate))
-    return entries.value.map((row, index) => {
-      const title = labels[index] ?? workspaceLabel(row, entries.value, translate)
-      const duplicate = labels.indexOf(title) !== labels.lastIndexOf(title)
-      const board =
-        row.kind === 'module' &&
-        row.route.module_id === 'planning' &&
-        row.route.scope.kind === 'space'
-      return {
-        ...row,
-        label: duplicate ? `#${row.key} · ${title}` : title,
-        typeName: board ? translate(row.manifest) : '',
-        icon: workspaceIcon(row),
-        boardKey: boardKey(row),
-        cardKey: row.kind === 'card' ? row.key : undefined,
-        linkKey: row.kind === 'link' ? row.key : undefined,
-        dirty: cards.get(row.key)?.dirty ?? false,
-      }
-    })
-  })
+  const tabs = computed(() =>
+    workspaceTabs(entries.value, translate, (key) => cards.get(key)?.dirty ?? false),
+  )
 
   function append(content: Content, address = route.value, after?: string) {
     const row = shallowReactive({ ...content, key: String(++serial), route: address })
@@ -153,7 +125,9 @@ export function useWorkspaceTabs({
     const right = origin === active.value ? activeOnRight.value : !activeOnRight.value
     const beside = peer && find(peer)
     const replaceSource =
-      beside && peer !== key && !(beside.kind === 'card' && boardKey(beside) === origin)
+      beside &&
+      peer !== key &&
+      !(beside.kind === 'card' && boardKey(beside, entries.value) === origin)
     show(key)
     if (replaceSource && peer) {
       displaced.set(key, { origin, peer })
@@ -169,10 +143,10 @@ export function useWorkspaceTabs({
   // Keep the intent separate from the route. A refused navigation must not
   // insert a tab or move a pane, and history must not replay a drag or click.
   let opening: { address: PlatformRoute; source: string } | undefined
-  function openFromBoard(source: string, address: PlatformRoute) {
+  function openFromWorkspace(source: string, address: PlatformRoute) {
     const owner = find(source)
     if (
-      owner?.kind !== 'module' ||
+      (owner?.kind !== 'module' && owner?.kind !== 'card') ||
       owner.route.module_id !== 'planning' ||
       address.module_id !== 'planning' ||
       address.entity?.kind !== 'work-item' ||
@@ -189,6 +163,10 @@ export function useWorkspaceTabs({
     }
     opening = { source, address }
     write(address)
+  }
+
+  function shouldPair(source: string, next: PlatformRoute) {
+    return side.value || (find(source)?.kind === 'module' && viewOf(next.state) === 'kanban')
   }
 
   // Only an accepted navigation can select a routed tab. Back and Forward take
@@ -232,7 +210,7 @@ export function useWorkspaceTabs({
         )
       row.route = next
       if (row.kind === 'module') row.manifest = owner
-      if (source && (side.value || viewOf(next.state) === 'kanban')) showRelated(row.key, source)
+      if (source && shouldPair(source, next)) showRelated(row.key, source)
       else show(row.key)
     },
     { immediate: true },
@@ -330,18 +308,28 @@ export function useWorkspaceTabs({
       ) ?? append({ kind: 'link', link, openings: 0 }, route.value, source)
     if (row.kind !== 'link') return
     row.openings += 1
-    if (source) {
-      onLocalSelection?.()
-      showRelated(row.key, source)
+    openReader(row.key, source)
+  }
+
+  function openReader(key: string, source?: string) {
+    const origin = source ? find(source) : current.value
+    if (origin?.kind === 'card' && (origin.key === active.value || origin.key === side.value)) {
+      // The board may be selected while the reader follows a link in its card.
+      const peer = origin.key === active.value ? side.value : active.value
+      if (!peer || peer === key || peer === boardKey(origin, entries.value)) {
+        if (origin.key !== active.value) returnTo(origin)
+        split(key)
+        if (compact.value) selectLocal(key)
+        return
+      }
+      source = origin.key
+    }
+    if (!source) {
+      selectLocal(key)
       return
     }
-    // Keep an editor and the document it cites within reach of each other.
-    // On a narrow window select the document, retaining the editor for a wider one.
-    if (current.value?.kind === 'card' && (!side.value || side.value === row.key)) {
-      split(row.key)
-      if (!compact.value) return
-    }
-    selectLocal(row.key)
+    onLocalSelection?.()
+    showRelated(key, source)
   }
 
   /** The rail returns to a place as it was left. A new address with explicit
@@ -431,7 +419,7 @@ export function useWorkspaceTabs({
     openCard,
     openConversation,
     openTranscript,
-    openFromBoard,
+    openFromWorkspace,
     openLink,
     registerCard,
     remove,

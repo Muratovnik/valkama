@@ -53,6 +53,9 @@ async function read(page: Page, opener: Locator, session: string, agent: string 
   await expect(conversation).toContainText(
     agent ? 'Fictional child response' : 'Fictional message 12',
   )
+  // A split can place the session date under the pointer. Its hint owns Escape.
+  await page.mouse.move(0, 0)
+  await expect(hint(page)).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(conversation).toHaveCount(0)
   await expect(opener).toBeVisible()

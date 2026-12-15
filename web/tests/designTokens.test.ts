@@ -196,8 +196,8 @@ test('the chrome is one ground, so the rail and the context bar cannot drift', (
   // And the workspace is the one element that breaks out of it, at one corner.
   assert.deepEqual(grounds('app/App.vue', '.module-stage'), ['var(--color-canvas)'])
   assert.ok(
-    declarationsOf(sourceCode('app/App.vue'), '.module-stage').includes(
-      'border-top-left-radius:var(--radius-shell)',
+    declarationsOf(sourceCode('app/components/AppWorkspace.vue'), '.workspace-panes').includes(
+      'border-start-start-radius:var(--radius-shell)',
     ),
   )
 })

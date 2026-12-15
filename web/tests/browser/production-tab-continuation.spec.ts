@@ -83,6 +83,7 @@ async function scrollToEnd(button: Locator, strip: Locator, end: End, tabCount: 
 const surfaces = [
   {
     surface: 'card',
+    wide: 1680,
     open: async (page: Page, locale: keyof typeof NAMES) => ({
       strip: await openCard(page, 390, locale),
       frame: page.locator('[data-choice-strip-frame]').filter({
@@ -94,7 +95,7 @@ const surfaces = [
     }),
     count: 5,
   },
-  { surface: 'queue', open: openQueue, count: 5 },
+  { surface: 'queue', open: openQueue, count: 5, wide: 1280 },
 ]
 
 for (const locale of ['en', 'ru'] as const) {
@@ -137,7 +138,7 @@ for (const locale of ['en', 'ru'] as const) {
     await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
   })
 
-  for (const { surface, open, count } of surfaces) {
+  for (const { surface, open, count, wide } of surfaces) {
     test(`${surface} tabs in ${locale} show and scroll past a cut end with the scrollbar hidden`, async ({
       page,
     }) => {
@@ -169,13 +170,14 @@ for (const locale of ['en', 'ru'] as const) {
       await expect(after).toBeVisible()
       await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
 
-      await page.setViewportSize({ width: 1280, height: 900 })
+      const width = wide
+      await page.setViewportSize({ width, height: 900 })
       await expect.poll(() => overrun(strip)).toBeLessThanOrEqual(0)
       await expect(before).toHaveCount(0)
       await expect(after).toHaveCount(0)
       await expect(strip).toHaveCSS('mask-image', 'none')
       expect(await wordsUnderFade(strip, tabs.last())).toEqual([])
-      await requestedShot(page, `${surface}-${locale}-1280`)
+      await requestedShot(page, `${surface}-${locale}-${width}`)
     })
   }
 }

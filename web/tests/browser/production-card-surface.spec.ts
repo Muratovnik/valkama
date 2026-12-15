@@ -1,9 +1,9 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { CARD } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
 import { clickDrawerScrim, framesOfLeaving, openDetail, scrim, xOf } from './drawerScrim.ts'
@@ -11,11 +11,6 @@ import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
-const CARD = serializePlatformRoute({
-  module_id: 'planning',
-  scope: spaceScope,
-  entity: planningWorkItemEntity(workItemRef),
-})
 const BOARD = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
 
 const tabs = (page: Page) => page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab')
@@ -121,7 +116,7 @@ async function openFromBoard(page: Page, width: number) {
 
   const drawer = visibleCard(page)
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
-  await expect(opener).toBeHidden()
+  await expect(opener).toBeVisible({ visible: width === 1440 })
   await expect(scrim(page)).toHaveCount(0)
   return { drawer, opener }
 }
@@ -137,11 +132,13 @@ for (const width of [1440, 390]) {
     { way: 'browser Back', leave: (page: Page) => page.goBack(), remaining: 1 },
     { way: 'a route to the board', leave: (page: Page) => handOver(page, BOARD), remaining: 1 },
   ]) {
+    const visibleCards = width === 1440 ? remaining : 0
+
     test(`${way} gives focus back to the tile at ${width}px`, async ({ page }) => {
       const { drawer, opener } = await openFromBoard(page, width)
       await leave(page)
       await expect(opener).toBeFocused()
-      await expect(drawer).toHaveCount(0)
+      await expect(drawer).toHaveCount(visibleCards)
       await expect(page.locator('[data-workspace-card]')).toHaveCount(remaining)
       await expect(tabs(page)).toHaveCount(remaining + 1)
       expect(parsePlatformRoute(page.url()).entity).toBeUndefined()
@@ -262,6 +259,8 @@ test('a double click on the scrim over a bar leaves its details closed', async (
 
 test('a card routed to again after closing stands on one surface', async ({ page }) => {
   const { drawer, opener } = await openFromBoard(page, 1440)
+  await page.getByRole('button', { name: 'Show one pane' }).click()
+  await expect(opener).toBeHidden()
   const openX = await xOf(drawer)
   await closeTab(page).click()
   await handOver(page, CARD)

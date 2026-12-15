@@ -99,6 +99,7 @@ const columnsForTabs = computed(() =>
 )
 
 const workspace = useTemplateRef('workspace')
+const header = useTemplateRef('header')
 const { width } = useElementSize(workspace)
 const GRIP = 12
 const available = computed(() => Math.floor(width.value) - GRIP)
@@ -198,7 +199,7 @@ const arrangement = computed<MenuEntry[]>(() => [
 ])
 
 const { dragging, preview } = useWorkspaceDrag(
-  workspace,
+  { root: workspace, header },
   () => !compact.value && props.tabs.length > 1,
   (key) => Boolean(neighbor.value && visible(key)),
   (key, drop) => {
@@ -218,7 +219,7 @@ const hint = computed(() => {
   return t(preview.value.kind === 'left' ? 'workspace.placeLeft' : 'workspace.placeRight')
 })
 
-useWorkspaceFocus({ workspace, props, selected, neighbor, compact, focusSelected })
+useWorkspaceFocus({ workspace, header, props, selected, neighbor, compact, focusSelected })
 
 function close(key: string) {
   if (closable.value) emit('close', key)
@@ -287,6 +288,7 @@ function drag(event: PointerEvent) {
   >
     <div
       v-if="selected"
+      ref="header"
       class="workspace-header reach-compact-row"
       data-workspace-tabs
     >

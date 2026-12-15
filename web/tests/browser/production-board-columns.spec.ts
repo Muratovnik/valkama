@@ -178,7 +178,27 @@ for (const locale of ['en', 'ru'] as const)
         .click()
       await expect.poll(() => openedCard(page)).toBe('MAIN-603')
       await page.goBack()
-      await expect(page.locator('.drawer')).toBeHidden()
+      await expect.poll(() => openedCard(page)).toBeUndefined()
+      await expect(page.locator('[data-workspace-tabs] [role="tab"]').first()).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
+      // Back selects the board. A wide window keeps the card in the adjacent pane.
+      await expect(page.locator('.drawer')).toBeVisible({ visible: width === 1280 })
+      await expect(page.locator('.workspace-rows')).toBeVisible()
+      const overlap = await page.locator('.workspace-commands').evaluate((menu) => {
+        const commands = menu.getBoundingClientRect()
+        return [...document.querySelectorAll('.workspace-fact')].some((fact) =>
+          [...fact.getClientRects()].some(
+            (box) =>
+              box.top < commands.bottom &&
+              box.bottom > commands.top &&
+              box.right > commands.left &&
+              box.left < commands.right,
+          ),
+        )
+      })
+      expect(overlap).toBe(false)
       await expect(stageLane).toBeVisible()
       await head
         .getByRole('button', { name: `${words.open} MAIN-604 · ${STAGE}`, exact: true })

@@ -110,8 +110,12 @@ test('the work-item inspector uses the persisted overlay drawer without consumin
 test('command dialogs layer over the inspector using shared modal focus ownership', () => {
   // The card stays while the composer is open: only an open item and its space decide it.
   assert.doesNotMatch(planningSurface, /open(?:\.value)? && !composerOpen/)
-  // The host alone sets what covers a layer, never a binding on a surface.
-  assert.doesNotMatch(overlay, /:inert=|:aria-hidden=|:aria-modal=/)
+  // A suspended tab hides its whole host. The stack still owns the layers within it.
+  assert.match(overlay, /class="overlay-host"\s+:hidden="suspended"\s+:inert="suspended"/)
+  assert.doesNotMatch(
+    overlay.replace(':inert="suspended"', ''),
+    /:inert=|:aria-hidden=|:aria-modal=/,
+  )
   // The covered drawer going inert and hidden under a command, one dialog at a time:
   // components/overlayOwnership.spec.ts.
 })
@@ -214,7 +218,12 @@ test('a work-item tile is one control, not a card with an arrow footer', () => {
 })
 
 test('Planning components carry presentation tones instead of remapping operational state', () => {
-  assert.doesNotMatch(card, /box-shadow: inset|data-tone/)
+  // The inset mark names the open card, independent of its workflow state.
+  assert.deepEqual(declarationsOf(card, '.work-item-tile.opened'), [
+    'box-shadow:insetvar(--size-focus-ring)00var(--color-focus-ring)',
+  ])
+  assert.equal(compactCss(card).match(/box-shadow:inset/g)?.length, 1)
+  assert.doesNotMatch(card, /data-tone/)
   assert.doesNotMatch(card, /data-priority/)
   // Ready and a live claim outranking the workflow marker, and the inspector's state
   // read from its shared presentation: components/planningPresentation.spec.ts.
