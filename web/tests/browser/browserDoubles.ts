@@ -1,5 +1,26 @@
 import type { Page } from '@playwright/test'
 
+import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+
+export interface BackendFixture {
+  customSpace: boolean
+  boardItems?: () => readonly WorkItemBrief[]
+}
+
+const installedPages = new WeakMap<Page, BackendFixture>()
+
+/** Call once the platform backend fixture has finished installing its routes. */
+export function markBackendInstalled(page: Page, fixture: BackendFixture) {
+  installedPages.set(page, fixture)
+}
+
+/** Check fixture setup before navigation can turn a missing backend into a locator timeout. */
+export function requireBackend(page: Page, helper: string) {
+  const fixture = installedPages.get(page)
+  if (!fixture) throw new Error(`${helper} requires installBackend(page) first`)
+  return fixture
+}
+
 export async function installBrowserDoubles(page: Page): Promise<void> {
   await page.addInitScript(() => {
     class QuietEventSource {

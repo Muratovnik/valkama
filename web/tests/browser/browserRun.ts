@@ -1,17 +1,18 @@
 /**
- * Where one browser run keeps what it writes. Everything sits under the ignored
- * `test-results/`, in a directory named by the run's harness port, so a run leaves the
- * tracked `dist/` alone and two runs on different ports never share a file.
+ * Each browser run writes its own results in the ignored `test-results/` directory
+ * for its harness port. Parallel runs can read the same immutable bundle.
  */
 
+import { harnessPortFor } from './browserPorts.ts'
+
 /** The harness port VALKAMA_BROWSER_PORT names; the built app takes the next one. */
-export const harnessPort = Number(process.env.VALKAMA_BROWSER_PORT ?? 4174)
+export const harnessPort = harnessPortFor(process.env)
 
 /** The port the built app is served on. */
 export const appPort = harnessPort + 1
 
-/** The app's bundle as this run builds and serves it, relative to `web/`. */
-export const appBuild = `test-results/${harnessPort}/app`
+/** The app server names the bundle it verified for this run here. */
+export const bundleReceipt = `test-results/${harnessPort}/app.txt`
 
 /**
  * The traces, screenshots and attachments of this run. Playwright empties this directory
@@ -25,26 +26,24 @@ export const runResults = `test-results/${harnessPort}/results`
  */
 export const runShots = `test-results/${harnessPort}/shots`
 
-/** The `index.html` this run built, as read from disk, and when it was written. */
-export interface BuiltIndex {
+/** The `index.html` this run selected and when it verified the bundle. */
+export interface PreparedIndex {
   html: string
   writtenAt: number
 }
 
 /**
- * Why the app port does not serve the bundle this run has just built, or null when it
- * does. The page names every script and stylesheet by the hash of its content, so the
- * same page is the same bundle; a page written before the run started was left by an
- * earlier one, whatever it says.
+ * Why the app port does not serve the bundle this run verified, or null when it does.
+ * The receipt must be fresh even when the bundle itself is reused by content.
  */
 export function staleAppReason(
   served: string,
-  built: BuiltIndex,
+  prepared: PreparedIndex,
   runStartedAt: number,
 ): string | null {
-  if (built.writtenAt < runStartedAt)
-    return `${appBuild}/index.html was written before this run started: the build did not run`
-  if (served !== built.html)
-    return `port ${appPort} serves a page other than ${appBuild}/index.html: it is not this run's build`
+  if (prepared.writtenAt < runStartedAt)
+    return `${bundleReceipt} was written before this run started: the bundle was not verified`
+  if (served !== prepared.html)
+    return `port ${appPort} serves a different index.html from the bundle in ${bundleReceipt}`
   return null
 }

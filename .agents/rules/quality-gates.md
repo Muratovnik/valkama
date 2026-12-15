@@ -12,12 +12,16 @@ adds the axe pass over the harness surfaces,
 and `desktop`'s own `npm test` asserts the renderer options and the packaged
 fuse set as text, because configuration is what silently reverts.
 
-The browser suite serves the harness on 4174 and the built app on 4175 and never
-reuses a server, so a second checkout running it at the same time sets
-`VALKAMA_BROWSER_PORT` to another harness port; the app takes the next one. It
-builds the app into the ignored `web/test-results/<port>/app` and keeps the run's
-traces in `web/test-results/<port>/results`, so a run leaves the committed
-`web/dist` as it was. Playwright empties `results` when the next run starts and
+The browser suite starts its own servers. For a test run,
+`npm run test:browser:allowed` reserves a free pair of loopback ports unless
+`VALKAMA_BROWSER_PORT` names the harness port. The app takes the next port.
+Direct Playwright invocations use 4174 and 4175 by default. For concurrent direct
+runs, set `VALKAMA_BROWSER_PORT` to a free harness port whose next port is also free.
+The app builds into the checkout's ignored `web/test-results/browser-bundles`.
+It reuses a bundle when the build inputs match and the output passes verification.
+`web/test-results/<port>/app.txt` records the verified bundle for this run. Traces
+go into `web/test-results/<port>/results`. Playwright empties `results` when the
+next run on its port starts and
 writes an attachment given as a body nowhere, so the suite's `test` copies what
 each test wrote into its output directory and every body attachment into
 `web/test-results/<port>/shots/<run>/`, named `<spec>__<name>`; the ten newest
@@ -56,6 +60,12 @@ Each command below runs in `web/`:
   the run has already loaded, through the configuration or the global setup,
   fails. `web/tests/probeConfig.test.ts` lists such a probe through the
   configuration.
+- Browser specs and probes have a 10-second limit per Playwright action.
+  An action that deliberately waits longer sets its own `timeout`.
+- To check that committed browser specs detect a defect on a baseline, run
+  `python tests/isolated.py browser-at --revision REV --specs FILE --out tmp/NAME`.
+  It runs the current commit's tests with the baseline's app and removes its
+  disposable checkout after the run. The output holds both revisions and the browser log.
 - The whole suite, or a batch of it: `npm run test:browser:allowed`, never
   Playwright handed a list of names. Playwright given no spec runs every spec
   its configuration selects, and the list of the whole suite does not fit a
@@ -165,6 +175,10 @@ finished. The report groups quota freshness by width so runs can be compared on 
 overflow remark is closed by its group's number falling on a store copy, not
 by a test on the spot the remark named: such a test passes while the same
 defect stands at the next mark, period or width.
+
+For a browser check that needs reproducible data, use `serve --seed` in place
+of `serve --store-copy`. The disposable store contains a `DEMO` Planning space,
+threaded comments, questions in each status and a named quota account.
 
 semgrep is the only dataflow analysis here: ruff matches patterns, semgrep
 follows a tainted value through a function. It reads the Python server alone,

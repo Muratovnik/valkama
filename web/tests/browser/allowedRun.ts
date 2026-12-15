@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { PlaywrightTestConfig } from '@playwright/test'
@@ -8,7 +9,7 @@ import type { PlaywrightTestConfig } from '@playwright/test'
 import { lockedCommand, spawnInherited } from '../heavyLock.ts'
 import { everyClipboardSpec, parseArguments, Refusal } from './allowedOptions.ts'
 import type { Request } from './allowedOptions.ts'
-import { harnessPort } from './browserRun.ts'
+import { harnessPortFor, portVariable, reserveBrowserPorts } from './browserPorts.ts'
 import { clipboardOptIn, clipboardSpecs } from './clipboardSpecs.ts'
 import { recordVariable } from './runSummary.ts'
 import { serverStore } from './serverStore.ts'
@@ -180,6 +181,11 @@ function selectSpecs(request: Request, io: RunnerIo): string[] {
 }
 
 const web = fileURLToPath(new URL('../..', import.meta.url))
+const listName = `allowed-specs-${randomUUID()}.txt`
+
+function allowedListPath(): string {
+  return join(web, 'test-results', String(harnessPortFor(process.env)), listName)
+}
 const suiteDirectory = join(web, 'tests/browser')
 
 function literal(text: string): string {
@@ -442,12 +448,33 @@ export const realIo: RunnerIo = {
   suiteSpecs: () => readdirSync(suiteDirectory).filter((name) => name.endsWith('.spec.ts')),
   writeList: (specs) => {
     // Beside this port's results rather than in them: Playwright empties those when it starts.
-    const directory = join(web, `test-results/${harnessPort}`)
-    mkdirSync(directory, { recursive: true })
-    const file = join(directory, 'allowed-specs.txt')
-    writeFileSync(file, `${specs.join('\n')}\n`)
+    const file = allowedListPath()
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `${specs.join('\n')}\n`, { flag: 'wx' })
     return file
   },
 }
 
-if (import.meta.main) process.exitCode = await runAllowed(process.argv.slice(2), realIo)
+async function main(args: string[]): Promise<number> {
+  const automatic = process.env[portVariable] === undefined && !args.includes('--list')
+  const ports = automatic ? await reserveBrowserPorts() : null
+  if (automatic && !ports) {
+    realIo.say(`Refused, no test ran: no free browser port pair; set ${portVariable} explicitly.`)
+    return 2
+  }
+  if (ports) {
+    process.env[portVariable] = String(ports.port)
+    realIo.say(`Browser ports: ${ports.port} (harness), ${ports.port + 1} (app)`)
+  }
+  try {
+    return await runAllowed(args, realIo)
+  } finally {
+    try {
+      rmSync(allowedListPath(), { force: true })
+    } finally {
+      if (ports) await ports.lease[Symbol.asyncDispose]()
+    }
+  }
+}
+
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2))

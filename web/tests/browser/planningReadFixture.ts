@@ -1,5 +1,7 @@
+import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 
+import { BACKLOG, DONE } from './boardFixtures.ts'
 import {
   attachedDataScopeId,
   dataScopeId,
@@ -14,7 +16,11 @@ import {
  * A wrong or omitted store identity must fail the browser oracle. A read names no project
  * for the whole space, or the space's own project when the scope narrows to it.
  */
-export function planningReadFor(query: URLSearchParams, includeAttached = false) {
+export function planningReadFor(
+  query: URLSearchParams,
+  includeAttached = false,
+  boardItems?: readonly WorkItemBrief[],
+) {
   const requestedScopeId = query.get('data_scope_id')
   const project = query.get('project')
   if (
@@ -30,6 +36,12 @@ export function planningReadFor(query: URLSearchParams, includeAttached = false)
     }
   }
   const model = structuredClone(planningReadModel)
+  if (requestedScopeId === dataScopeId && boardItems) {
+    // The board accepts a drop straight from Backlog to Done. The card now
+    // asks about that move, so the declared workflow has to allow it too.
+    model.workflow.transitions.push({ from: BACKLOG.state_id, to: DONE.state_id })
+    return { status: 200, body: { ...model, work_items: [...model.work_items, ...boardItems] } }
+  }
   if (requestedScopeId === attachedDataScopeId) {
     model.work_items = model.work_items.map((item) => ({
       ...item,

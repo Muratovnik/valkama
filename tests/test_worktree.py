@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import git_worktrees, processes
-from tests import worktree
+from tests import browser_at, worktree
 
 WEB_LOCK = b'{"name":"web","packages":{"node_modules/tool":{"version":"3.0.0"}}}\n'
 DESKTOP_LOCK = b'{"name":"desktop","packages":{"node_modules/tool":{"version":"3.0.0"}}}\n'
@@ -93,6 +93,21 @@ class AddTests(WorktreeCase):
                 self.assert_main_modules_intact()
                 hidden.write_bytes(lock)
 
+    def test_worker_marker_belongs_only_to_the_requested_linked_tree(self) -> None:
+        worker = self.base / "worker"
+        integrator = self.base / "integrator"
+
+        code, out, err = self.run_tool("add", "--worker", "-b", "worker", str(worker))
+        self.assertEqual(0, code, err)
+        self.assertIn(f"marked {worker} for handoff checks", out)
+        code, _out, err = self.run_tool("add", "--detach", str(integrator))
+        self.assertEqual(0, code, err)
+
+        for root, marked in ((worker, True), (integrator, False), (self.main, False)):
+            gitdir = Path(self.git(root, "rev-parse", "--absolute-git-dir").strip())
+            self.assertEqual(marked, (gitdir / "heavy-gate-worker").is_file())
+            self.assertEqual("", self.git(root, "status", "--porcelain"))
+
     def test_a_package_with_the_main_lockfile_is_linked_and_one_with_another_is_not(self) -> None:
         self.git(self.main, "switch", "-q", "-c", "side")
         (self.main / "desktop" / "package-lock.json").write_bytes(DESKTOP_LOCK.replace(b"3", b"4"))
@@ -133,6 +148,64 @@ class AddTests(WorktreeCase):
         self.assertEqual(1, code)
         self.assertIn("non-option ref", err)
         self.assertFalse((self.base / "wt").exists())
+
+
+class BrowserAtTests(WorktreeCase):
+    def test_baseline_runs_current_specs_and_removes_its_checkout_after_a_failure(self) -> None:
+        web = self.main / "web"
+        (web / "src").mkdir()
+        (web / "tests").mkdir()
+        product = web / "src" / "version.txt"
+        product.write_text("before\n", encoding="utf-8")
+        (web / "tests" / "removed.spec.ts").write_text("before spec\n", encoding="utf-8")
+        with (self.main / ".gitignore").open("a", encoding="utf-8") as ignored:
+            ignored.write("tmp/\n")
+        self.git(self.main, "add", "-A")
+        self.git(self.main, "commit", "-q", "-m", "chore: baseline with an old spec")
+        baseline = self.git(self.main, "rev-parse", "HEAD").strip()
+        product.write_text("after\n", encoding="utf-8")
+        (web / "tests" / "removed.spec.ts").unlink()
+        (web / "tests" / "new.spec.ts").write_text("current spec\n", encoding="utf-8")
+        self.git(self.main, "add", "-A")
+        self.git(self.main, "commit", "-q", "-m", "chore: current specs and product")
+        tests_from = self.git(self.main, "rev-parse", "HEAD").strip()
+        product.write_text("unsaved work\n", encoding="utf-8")
+        specs = self.base / "specs.txt"
+        specs.write_text("new.spec.ts\n", encoding="utf-8")
+        out = self.main / "tmp" / "comparison"
+        real_checked = browser_at._checked
+
+        def commands(command: list[str]) -> str:
+            if Path(command[1]).name == "worktree.py":
+                code, stdout, stderr = self.run_tool(*command[2:])
+                self.assertEqual(0, code, stderr)
+                return stdout
+            return real_checked(command)
+
+        def failing_test(tree: Path, selected: Path, log: Path) -> int:
+            self.assertEqual("before\n", (tree / "web/src/version.txt").read_text(encoding="utf-8"))
+            self.assertEqual(
+                "current spec\n", (tree / "web/tests/new.spec.ts").read_text(encoding="utf-8")
+            )
+            self.assertFalse((tree / "web/tests/removed.spec.ts").exists())
+            self.assertEqual("new.spec.ts\n", selected.read_text(encoding="utf-8"))
+            log.write_text("failed on the baseline\n", encoding="utf-8")
+            return 7
+
+        with (
+            mock.patch.object(browser_at, "_checked", side_effect=commands),
+            mock.patch.object(browser_at, "_run_browser", side_effect=failing_test),
+        ):
+            self.assertEqual(7, browser_at.run(self.main, out, baseline, specs))
+
+        self.assertFalse(self.registered(out / "checkout"))
+        self.assertFalse((out / "checkout").exists())
+        self.assertEqual("unsaved work\n", product.read_text(encoding="utf-8"))
+        self.assertEqual(
+            {"baseline": baseline, "tests": tests_from, "exit": 7, "checkout_removed": True},
+            json.loads((out / "baseline.json").read_text(encoding="utf-8")),
+        )
+        self.assert_main_modules_intact()
 
 
 class LinkTests(WorktreeCase):

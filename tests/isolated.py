@@ -1,7 +1,8 @@
 """Run the gates, or a server, inside a throwaway profile.
 
     python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty]
-    python tests/isolated.py serve --out DIR [--store-copy [SOURCE]]
+    python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE]]
+    python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
     python tests/isolated.py profile --out DIR --store-copy [SOURCE] [--copy PATH ...]
     python tests/isolated.py stop --out DIR
 
@@ -921,6 +922,8 @@ def supervise(
     command: Sequence[str] | None = None,
     config: Path | None = None,
     registry: Sequence[Path] | None = None,
+    *,
+    seed: bool = False,
 ) -> None:
     """Own one server from start to cleanup; the last thing written says how it went.
 
@@ -950,12 +953,31 @@ def supervise(
             copy_home_store(source, home, registry_named() if registry is None else registry)
             copied["store_copied_at"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
             migrate_copy(home, out / LOGS)
+        environment = isolated_environment(home)
+        if seed:
+            with (out / LOGS / "seed.log").open("wb") as output:
+                seeded = subprocess.run(
+                    [
+                        sys.executable,
+                        str(ROOT / "tests" / "isolated_seed.py"),
+                        str(store_path(home)),
+                    ],
+                    cwd=ROOT,
+                    env=environment,
+                    stdin=subprocess.DEVNULL,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    timeout=45,
+                    check=False,
+                )
+            if seeded.returncode:
+                raise ServeError(f"browser fixture exited with {seeded.returncode}; see seed.log")
         argv = command or [sys.executable, "valkama.py", "serve", "--port", "0"]
         with log.open("wb") as output:
             server = subprocess.Popen(
                 argv,
                 cwd=ROOT,
-                env=isolated_environment(home),
+                env=environment,
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=subprocess.STDOUT,
@@ -980,7 +1002,7 @@ def supervise(
             time.sleep(POLL_SECONDS)
         if not stop_file.exists():
             problems.append(f"the server exited with code {server.returncode}; see {log}")
-    except (OSError, sqlite3.Error, RuntimeError) as error:
+    except (OSError, sqlite3.Error, RuntimeError, subprocess.TimeoutExpired) as error:
         problems.append(str(error))
     finally:
         if server is not None and server.poll() is None:
@@ -1038,6 +1060,7 @@ def start(
     config: Mapping[str, str] | None = None,
     *,
     registry: Sequence[Path] | None = None,
+    seed: bool = False,
 ) -> int:
     """Start a supervisor, wait until it says how the start went, and return.
 
@@ -1059,6 +1082,8 @@ def start(
         argv += ["--store-copy", str(source)]
         for found in registry or ():
             argv += ["--registry", str(found)]
+    if seed:
+        argv.append("--seed")
     if config is not None:
         settings = out / CONFIG
         settings.write_text(json.dumps(dict(config)), encoding="utf-8", newline="\n")
@@ -1447,7 +1472,9 @@ def _parser() -> argparse.ArgumentParser:
         help="run in a tree with uncommitted changes, whose record holds only for those changes",
     )
     serve_command = commands.add_parser("serve", help="start a server on a free port and return")
-    serve_command.add_argument(
+    serve_data = serve_command.add_mutually_exclusive_group()
+    serve_data.add_argument("--seed", action="store_true", help="populate an isolated demo store")
+    serve_data.add_argument(
         "--store-copy",
         nargs="?",
         const="",
@@ -1457,6 +1484,11 @@ def _parser() -> argparse.ArgumentParser:
             " only read, and the copy is written to and migrated like a real store"
         ),
     )
+    browser_command = commands.add_parser(
+        "browser-at", help="run committed browser specs against another revision"
+    )
+    browser_command.add_argument("--revision", required=True)
+    browser_command.add_argument("--specs", type=Path, required=True)
     profile_command = commands.add_parser(
         "profile", help="make a rehearsal profile with no server: a home and its environment"
     )
@@ -1477,7 +1509,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands.add_parser("stop", help="stop that server, or remove a profile, and its home")
     supervise_command = commands.add_parser(SUPERVISE)
-    supervise_command.add_argument("--store-copy")
+    supervise_data = supervise_command.add_mutually_exclusive_group()
+    supervise_data.add_argument("--store-copy")
+    supervise_data.add_argument("--seed", action="store_true")
     supervise_command.add_argument("--config", type=Path)
     supervise_command.add_argument("--registry", action="append", type=Path)
     for command in commands.choices.values():
@@ -1491,6 +1525,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         reconfigure(encoding="utf-8")
     options = _parser().parse_args(argv)
     out = options.out.resolve()
+    if options.command == "browser-at":
+        return subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "tests" / "browser_at.py"),
+                "--out",
+                str(out),
+                "--revision",
+                options.revision,
+                "--specs",
+                str(options.specs.resolve()),
+            ],
+            cwd=ROOT,
+            check=False,
+        ).returncode
     copy = getattr(options, "store_copy", None)
     # The one resolution of where the store is, asked here, in the caller's own
     # environment. Nothing else in this file names the live store.
@@ -1506,12 +1555,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.command == "stop":
         return stop(out)
     if options.command == SUPERVISE:
-        supervise(out, source, config=options.config, registry=options.registry)
+        supervise(out, source, config=options.config, registry=options.registry, seed=options.seed)
         return 0
     warning = bundle_warning(ROOT)
     if warning is not None:
         _say(warning)
-    return start(out, source, registry=registry_files())
+    return start(
+        out,
+        source,
+        registry=registry_files() if source is not None else (),
+        seed=options.seed,
+    )
 
 
 if __name__ == "__main__":

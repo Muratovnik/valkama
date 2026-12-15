@@ -503,6 +503,42 @@ class SpecTests(SuiteCase):
     """A browser run is weighed spec by spec: a change of a spec or of a helper it imports is
     an input of the specs that reach it, and anything else the run reads of every spec."""
 
+    def test_failed_specs_prints_only_the_named_failures_of_an_exact_browser_step(self) -> None:
+        run = self.record(
+            "failed-specs", [TYPOS, failed_suite(f"Specs not passed (2): {THREE}, {ONE}\n")]
+        )
+
+        def extracted(path: Path, step: str, *options: str) -> tuple[int, str, str]:
+            with (
+                contextlib.redirect_stdout(io.StringIO()) as out,
+                contextlib.redirect_stderr(io.StringIO()) as err,
+            ):
+                code = run_record.main(
+                    ["failed-specs", str(path), step, "--tree", str(self.repo), *options]
+                )
+            return code, out.getvalue(), err.getvalue()
+
+        self.assertEqual(
+            (run_record.PASSED, f"{ONE}\n{THREE}\n", ""), extracted(run.parent, WHOLE[0])
+        )
+        output = self.root / "failed-specs.txt"
+        self.assertEqual(
+            (run_record.PASSED, "", ""), extracted(run, WHOLE[0], "--out", str(output))
+        )
+        self.assertEqual(f"{ONE}\n{THREE}\n".encode(), output.read_bytes())
+        self.assertEqual(run_record.REFUSED, extracted(run, "typos")[0])
+        self.specs([THREE])
+        inconsistent: Step = (BROWSER[0], BROWSER[1], "web", 1, f"Specs not passed (1): {ONE}\n")
+        wrong = self.record("wrong-selection", [TYPOS, inconsistent])
+        for path, step in ((run, "absent"), (wrong, BROWSER[0])):
+            code, out, err = extracted(path, step)
+            self.assertEqual(run_record.REFUSED, code)
+            self.assertEqual("", out)
+            self.assertIn("refused:", err)
+
+        self.change("docs/rules.md")
+        self.assertEqual(run_record.REFUSED, extracted(run, WHOLE[0])[0])
+
     def test_a_helper_several_specs_import_needs_again_those_specs_and_no_other(self) -> None:
         full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
         made_at = self.change("web/tests/browser/cardPage.ts")

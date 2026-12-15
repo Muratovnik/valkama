@@ -168,6 +168,23 @@ the route, fixture or page helper they rely on, not by import. Run the full
 gate list above once on the head that goes to a pull request, an install or
 a release.
 
+For an Analytics or task-graph handoff, the browser pilot suggests specs for
+the changed areas and for test files that name a changed helper. Review the
+shared or unmatched paths in the comments and add relevant specs before
+running the list. Clipboard specs need their existing opt-in. The server
+project uses a separate run. Integration still takes its browser selection
+from the record chain.
+
+```powershell
+.venv/Scripts/python -m tests.browser_handoff "${base}..HEAD" |
+  Set-Content -Encoding utf8 tmp/browser-handoff.txt
+Get-Content tmp/browser-handoff.txt
+npm --prefix web run test:browser:allowed -- --specs=../tmp/browser-handoff.txt --list
+```
+
+The last command shows what would run. Use the reviewed list with the recorded
+browser command from `web/` when it is ready to run.
+
 ## Rules that will send a pull request back
 
 These are not style preferences. Each one is here because breaking it cost

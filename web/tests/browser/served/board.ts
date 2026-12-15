@@ -2,6 +2,7 @@
  * What the board specs' server answers: the space with the board's items in it, their
  * chain, and the item a move writes back.
  */
+import { installBackend } from '../backend.ts'
 import { serve } from '../boardBackend.ts'
 import { workItem } from '../planningFixtures.ts'
 import { cardRead, SPACE_READ } from '../servedAnswers.ts'
@@ -10,7 +11,10 @@ import type { DrivenRoutes } from '../servedRoutes.ts'
 export const routes: DrivenRoutes[] = [
   {
     name: 'boardBackend.ts serve() over boardFixtures.ts boardSpace()',
-    install: (page) => serve(page),
+    install: async (page) => {
+      await installBackend(page)
+      return serve(page)
+    },
     reads: [
       SPACE_READ,
       cardRead('MAIN-402'),
