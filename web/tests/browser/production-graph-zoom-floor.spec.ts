@@ -327,7 +327,19 @@ test('the limit follows a fold: it moves with the drawing, and comes back when t
   await expect(zoomOutButton(page)).toBeDisabled()
 })
 
-test('the whole view follows the window in both directions', async ({ page }) => {
+/** Drag the field's ground from near its bottom-right corner; the camera the drag leaves. */
+async function panField(page: Page) {
+  const box = await boxOf(page.locator('.graph-flow'))
+  await page.mouse.move(box.right - 40, box.bottom - 40)
+  await page.mouse.down()
+  await page.mouse.move(box.right - 100, box.bottom - 70, { steps: 6 })
+  await page.mouse.up()
+  return settledCamera(page)
+}
+
+test('the whole view follows the window in both directions, and a camera past the limit comes up to it', async ({
+  page,
+}) => {
   await openBroadField(page, 1500)
   await fitWhole(page)
   const wide = await settledCamera(page)
@@ -341,6 +353,17 @@ test('the whole view follows the window in both directions', async ({ page }) =>
 
   await page.setViewportSize({ width: 1500, height: 900 })
   await expect.poll(() => settledCamera(page)).toEqual(wide)
+  await expect(zoomOutButton(page)).toBeDisabled()
+
+  // Moved off the whole view, the camera keeps its own place, and the limit alone brings
+  // it up as the window grows.
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await expect.poll(() => settledCamera(page)).toEqual(narrow)
+  const panned = await panField(page)
+  expect(panned.zoom).toBe(narrow.zoom)
+  expect(Math.abs(panned.x - narrow.x)).toBeGreaterThan(10)
+  await page.setViewportSize({ width: 1500, height: 900 })
+  await expect.poll(() => settledZoom(page)).toBe(wide.zoom)
   await expect(zoomOutButton(page)).toBeDisabled()
 })
 
@@ -370,11 +393,7 @@ test('resizing keeps a pan made at the whole view zoom', async ({ page }) => {
   const before = await settledCamera(page)
   const field = page.locator('.graph-flow')
   const box = await boxOf(field)
-  await page.mouse.move(box.right - 40, box.bottom - 40)
-  await page.mouse.down()
-  await page.mouse.move(box.right - 100, box.bottom - 70, { steps: 6 })
-  await page.mouse.up()
-  const panned = await settledCamera(page)
+  const panned = await panField(page)
   expect(panned.zoom).toBe(before.zoom)
   expect(Math.abs(panned.x - before.x)).toBeGreaterThan(10)
 
