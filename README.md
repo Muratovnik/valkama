@@ -1,350 +1,182 @@
+<div align="center">
+
+<img src="web/public/favicon.svg" width="64" height="64" alt="">
+
 # Valkama
 
-**A local workspace for planning, executing, and reviewing agent work.**
+A local board for Claude Code and Codex that keeps decisions, sessions and commits with each task.
 
-Valkama connects projects, work items, agent executions, and results in one web
-and desktop workspace. Your agents file, claim, update and close work items
-through its MCP tools; you follow and steer the same items on a board, a list or
-a graph, and answer the questions agents ask you there. It works with Claude Code
-and Codex.
+[![CI](https://img.shields.io/github/actions/workflow/status/Muratovnik/valkama/ci.yml?branch=main&style=flat-square)](https://github.com/Muratovnik/valkama/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Muratovnik/valkama?style=flat-square)](https://github.com/Muratovnik/valkama/releases/latest)
+[![License](https://img.shields.io/badge/license-Apache_2.0_with_Commons_Clause-blue?style=flat-square)](LICENSE)
 
-It is built for one person: whoever runs a local development loop and is tired
-of the work living in three places at once. There is no account, no cloud and no
-service to keep alive. Durable state stays in local SQLite stores in your home
-directory, and the MCP server only exists while a client is talking to it.
+[Try the demo](#try-a-review-without-connecting-a-client) · [Install](#install) · [Quick start](#quick-start) · [Guides](#documentation)
+
+</div>
+
+## What you can do
+
+Send a change back for another pass in Claude Code and pick it up later in
+Codex. Both sessions can read the original request, the proposed change and
+your feedback on the same card.
+
+- **Find out why work stopped.** Follow a dependency on the [board or graph](docs/guides/planning.md)
+  to the task holding up a change. Open the author's name in the discussion to
+  [read the original session](docs/guides/planning.md#reading-a-session) when its journal is available.
+- **Reply from the board.** Answer a question in the [inbox](docs/guides/planning.md#questions-and-decisions)
+  or change the task's status. [Client hooks](docs/guides/client-hooks.md#telling-the-agent-what-a-person-did)
+  tell the agent working on it. Codex gets updates at the next prompt unless
+  you enable [idle notifications](docs/guides/client-hooks.md#idle-codex-notifications).
+- **Review the result.** Inspect [attached changes](docs/guides/planning.md#reading-attached-changes)
+  and accept the work or ask for another pass.
+
+Valkama runs on one computer, for one person. Use it in a browser or the
+Windows desktop app, in English or Russian. No account or hosted service is required.
+
+## Try a review without connecting a client
+
+With Python 3.14 or newer, run the [museum example](docs/guides/planning.md#review-exercise)
+from the root of a [Git clone](#1-get-the-source).
+
+```sh
+python -m tests.review_demo
+```
+
+The command prints four tasks as JSON and discards its temporary database.
+
+- **Why hasn't printing started?** `DEMO-2` lists `DEMO-1` under `waits_for`.
+  The museum still has to choose which language goes on the first line.
+- **Why did a task return to Ready?** The `feedback` field on `DEMO-4`
+  says “The narrow label cuts off the last letter.”
 
 ## Requirements
 
-| | Needed for | Version |
-| --- | --- | --- |
-| Python | the server, the MCP tools, the CLI | 3.14 or newer |
-| Git | cloning, and `launcher install` from a clone; not for a release's source archive | any |
-| Node.js | rebuilding the web UI or the desktop app | 22.22.2+ or 24.15+ (only if you build) |
+**Python 3.14+** is enough to run the server and the bundled web interface.
+You need Git to clone the repository or attach commits, and Node.js only to
+[rebuild the interface or desktop app](docs/guides/development.md).
 
-The server and launcher import **nothing outside the Python standard library** —
-no `pip install` step, no virtualenv. That is deliberate: your agent client
-launches Valkama with the selected system Python, and a missing dependency would
-otherwise appear only as a missing control surface.
-
-The built UI is committed to the repository, so a fresh clone serves Valkama
-without Node installed at all.
-
-**Platforms.** Developed and used on Windows 11. The service launcher is tested
-on Windows and Linux. The server's other platform-specific branches should run
-on macOS and Linux, but the tray icon, desktop installer and session-root lookup
-are Windows-only by design — see [Limitations](#limitations).
+Valkama is developed on Windows 11. The launcher is also tested on Linux.
+The desktop installer, tray icon and automatic project lookup by session
+directory are available only on Windows.
 
 ## Install
 
+Upgrading an existing installation? Check the [store upgrade guide](docs/guides/store-upgrades.md)
+first. Older databases may need a backup and a migration before this version can open them.
+
 ### 1. Get the source
 
-```bash
+**Release archive** · Download `valkama-<version>-source.zip` from the
+[latest release](https://github.com/Muratovnik/valkama/releases/latest).
+Unpack it into an empty folder and open a terminal there.
+
+**Git** · For the latest changes and the review demo, clone the repository.
+
+```sh
 git clone https://github.com/Muratovnik/valkama.git
 cd valkama
 ```
 
-Or download a release's `valkama-<version>-source.zip`: the Python service and
-the built web UI without Git history, so it needs neither Git nor Node.js.
-Unpack it whole into an empty directory and run the next step there. The archive
-records the commit it was built from, and `python valkama.py launcher install`
-pins that commit after checking every file against the record; a file changed
-or missing since is refused by name.
-
 ### 2. Install the stable launcher
 
-```bash
+```sh
 python valkama.py launcher install
 python valkama.py launcher status
 ```
 
-The status output is JSON. Its `command` field is the path agent clients should
-register:
+The `command` field in the status output gives you the installed launcher path.
+It runs a [pinned copy](docs/guides/installation.md#what-the-launcher-pins)
+of the release or commit, so local edits stay out of active sessions.
 
-- Windows: `%LOCALAPPDATA%\Valkama\bin\valkama.cmd`
-- macOS/Linux: `$XDG_BIN_HOME/valkama` or `~/.local/bin/valkama`
+**Windows desktop** · For a separate window, run `Valkama-Setup-<version>.exe`
+from the same release after installing the launcher. The
+[desktop installer](docs/guides/installation.md#the-desktop-app-windows)
+requires the Python service. For browser use, skip the installer.
 
-That command runs a pinned release, a copy of one commit (the clone's current
-one, or the archive's), so uncommitted work never reaches a client session. Run
-`launcher install` again to
-publish newer commits. [Installation and setup](docs/guides/installation.md#what-the-launcher-pins)
-explains releases, going back to one and moving the clone.
+### 3. Connect Claude Code or Codex
 
-This build opens stores at schema 34. For a Valkama 3.1 store (schema 30) or a
-schema-33 development store, rehearse the upgrade with `valkama migrate 3.2 --dry-run`.
-For a Valkama 3.0 store (schema 25), use `valkama migrate 3.1 --dry-run`.
-The [upgrade guide](docs/guides/store-upgrades.md) explains how to stop the clients,
-run the migration and restore the verified snapshot.
+Make sure your client's command-line tool (`claude` or `codex`) is on your
+PATH. Preview the setup plan without changing anything.
 
-This build also refuses the store Valkama 2.9 left,
-at schema 18, or 17 from a 2.9 build before 2.9.0, until you carry it over once with
-`valkama migrate work-model`, every session stopped at least three minutes
-before, since the migration refuses while a server may still hold the store. The
-migration also refuses to run on a Python whose SQLite is older than 3.47.1, or
-before `valkama projects upgrade` has carried the project registry Valkama 2.9 wrote
-to its new format.
-[Migrating a 2.9 store](docs/guides/store-upgrades.md#migrating-a-29-store) gives
-the order.
-
-### 3. Register it with your agent
-
-**Claude Code** — PowerShell example, user scope so every project gets it:
-
-```powershell
-$launcher = (python .\valkama.py launcher status | ConvertFrom-Json).command
-claude mcp add valkama --scope user --env VALKAMA_AUTHOR=claude --env PYTHONUTF8=1 --env PYTHONIOENCODING=utf-8 -- $launcher mcp
+```sh
+python valkama.py setup
 ```
 
-**Codex** — use the exact `command` returned by `launcher status` in
-`~/.codex/config.toml`:
+Follow the row for your client. [Registration](SERVICE.md#register-clients)
+connects the planning tools through the Model Context Protocol (MCP).
+The [skill](SERVICE.md#install-the-skill) teaches the agent how to claim a
+task and request review.
 
-```toml
-[mcp_servers.valkama]
-command = "C:/Users/<user>/AppData/Local/Valkama/bin/valkama.cmd"
-args = ["mcp"]
-env = { VALKAMA_AUTHOR = "codex", PYTHONUTF8 = "1", PYTHONIOENCODING = "utf-8" }
-```
+| Client | Run the commands under | Then install the skill |
+| --- | --- | --- |
+| Claude Code | **Claude Code registration** | `python valkama.py skill install --client claude` |
+| Codex | **Codex registration** | `python valkama.py skill install --client codex` |
 
-`VALKAMA_AUTHOR` is the name a client's claims and comments are signed with, so
-give each client a different one.
+### 4. Record sessions and link commits (optional)
 
-### 4. Install the skill
-
-Give the agents the procedure that goes with the tools — finding and claiming an
-item, keeping its checklist, merging duplicates, closing it:
-
-```bash
-python valkama.py skill install
-```
-
-It writes a copy where each client finds its user's skills, and edits no client
-configuration; see [`SERVICE.md`](SERVICE.md#install-the-skill).
-
-To have Valkama attach the commits an agent makes to the task it holds, install
-its Git hook too
-([details](docs/guides/client-hooks.md#the-git-commit-hook)):
-
-```bash
-python valkama.py git-hook install
-```
+- **Session history and updates.** In your client's hook settings, register the
+  [events for your client](docs/hook-contract.md#clients-and-events) with the
+  installed launcher. For example, on `SessionStart` run `valkama hook claude session-start`
+  or `valkama hook codex session-start`. The client passes event data on standard
+  input. [Client hooks](docs/guides/client-hooks.md) can also archive transcripts.
+- **Automatic commit links.** Run the command under **Git commit hook** in the
+  setup plan (`python valkama.py git-hook install`). This changes your global Git
+  configuration and requires [Git support for configured hooks](docs/guides/client-hooks.md#the-git-commit-hook).
+  When an agent commits in a registered project, Valkama links the commit to
+  the task its session holds.
 
 ## Quick start
 
-1. **Check the tools.** Restart the client, then ask it to list Planning spaces.
-   In Claude Code:
+1. **Open the board.** Start the Windows app or run the following command
+   from the source directory and open `http://127.0.0.1:8642/` in a browser.
 
-   ```
-   > use the valkama mcp server to list planning spaces
-   ```
-
-   You should get an empty list rather than an error. If the tools are missing,
-   `/mcp` shows the server's status; a server that failed to start needs a new
-   conversation, not a reconnect.
-
-2. **Open the workspace.** From the clone:
-
-   ```bash
+   ```sh
    python valkama.py serve
    ```
 
-   Open `http://127.0.0.1:8642/`. You should see Work, Analytics, Agent decisions,
-   Volumes and Settings navigation and the All spaces page with no spaces yet. Stop the server with `Ctrl+C` —
-   agents spawn their own copy and do not need this one running. On Windows the
-   [desktop app](docs/guides/installation.md#the-desktop-app-windows) starts the
-   server for you.
+2. **Add a project.** Under **All spaces**, select **Create a space**
+   (or **New space** if you already have one). Name the space, choose
+   **New project from folder…** and enter the full path to your project.
+   Select **Add to the space**, then **Create**.
+3. **Try a handoff.** Start a new client session in that project and ask the agent to do the following.
 
-3. **Connect your project.** Valkama keeps a local project inventory. Register an
-   existing directory, using your own lowercase project id, display name, and
-   absolute path. Replace the example values, including the path, with your
-   project's values:
+   > In Valkama, create a task to review the setup instructions in this
+   > project's README. Claim it, identify the first step a newcomer might
+   > get stuck on, and move it to Review. Ask me to check your suggested edit.
+   > Leave the files unchanged.
 
-   ```powershell
-   python valkama.py projects add my-project --name "My Project" --root "C:\path\to\my-project"
-   python valkama.py projects check
-   ```
-
-   The check reports `"ok": true` when Valkama's inventory and the projection
-   used by its modules agree. To connect the project to Planning, create a space
-   with the MCP `create_planning_space` tool, giving it a name no other space has
-   (a key is derived from the name unless you give one); a space holds no project
-   until one is bound to it. Then bind the project to the returned space key:
-
-   ```powershell
-   python valkama.py projects bind my-project --space MY
-   ```
-
-   Replace `MY` with the key returned for your Planning space. The first project
-   bound to a space becomes its default project; see
-   [Project registry](docs/guides/configuration.md#project-registry) for several
-   projects in one space. Run `python valkama.py projects list` to inspect the
-   result. The interface does the same from «All spaces»: «New space» creates a
-   space with its projects, registering a project from its folder if needed, and
-   each space's «Configure space» renames it, changes its projects and its default
-   project, and removes it while it has no work items.
-
-From here your agents file and work the items of that space, and the skill
-tells them how. If something is missing later, `python valkama.py setup` says
-what and prints the command for each gap; see
-[Checking an installation](docs/guides/installation.md#checking-an-installation).
-
-## What you can do
-
-### Plan work on a board, a list or a graph
-
-One column per workflow state, goals as lanes, checklists with stable ids, typed
-refs and a full activity trace. A claim is a lease on the agent session that
-took it, so work whose session is gone can be taken over; guards refuse a move
-the board could not honestly report. → [Kanban planning](docs/guides/planning.md)
-
-### Answer agents' questions
-
-Agents ask you typed questions and ask for decisions on a work item; you answer
-them in the card or in a shared inbox, in your own words if you prefer, and can change an
-answer while the task is open.
-→ [Questions and decisions](docs/guides/planning.md#questions-and-decisions)
-
-### Launch agents from a card
-
-A launch records a delivery contract, and its outcome is a typed result rather
-than an exit code; resume uses the client's own stored session identity. The
-card's Execution tab is off by default.
-→ [Launching agents from a card](docs/guides/launching-agents.md)
-
-### Project documents
-
-A path or a Markdown link in a work item's text opens: a Markdown file in
-Valkama's read-only viewer, anything else in your editor, as long as it lies
-inside a registered project. → [Project documents](docs/guides/project-documents.md)
-
-### Follow sessions through client hooks
-
-Claude Code and Codex hooks keep each session visible on the work it serves,
-record subscription quota through the status line or Valkama's Claude Code mod,
-tell a working agent what you did on its items, and archive transcripts locally.
-→ [Client hooks](docs/guides/client-hooks.md)
-
-In a [session transcript](docs/guides/planning.md#reading-a-session), select a
-subagent to read its conversation and return to your place. The **Agents** tab
-of a card also previews recent tool names and descriptions from local journals
-by default. Descriptions can contain private information. Turn off
-**Settings → General → Subagent tool activity** to stop automatic previews in
-that browser or desktop app. You can still open a conversation yourself.
-
-### Find and label work in the workspace
-
-A live local UI in English or Russian, a task finder on Ctrl/Cmd+K across mapped
-projects, colours for task types, names for billing accounts, and memory
-attached to a work item as a pointer rather than a copy.
-→ [The workspace](docs/guides/workspace.md)
-
-### Use it as a desktop app
-
-On Windows, Valkama runs in its own window, and a tray icon shows while an agent
-holds an MCP session. → [The desktop app and the tray](docs/guides/desktop-and-tray.md)
-
-### Windows notifications
-
-A Windows notification when an agent asks you something or moves work to review,
-and a warning before a subscription quota window runs out.
-→ [Windows notifications](docs/guides/windows-notifications.md)
-
-### Connect external adapters
-
-Check and declare a service written to answer Valkama's adapter contract over
-HTTP, as a process or as an MCP server. No module calls an installed adapter
-yet. → [External adapters](docs/guides/external-adapters.md)
-
-## Limitations
-
-Worth knowing before you adopt it:
-
-- **Single user, single machine.** There is no account system, multi-tenancy, or
-  remote access. Loopback HTTP uses local browser and installation credentials,
-  but malicious native code running as the same OS user remains trusted; see
-  [Local HTTP security](docs/guides/http-security.md).
-- **Windows is the exercised product platform.** The service launcher is tested
-  on Windows and Linux; the tray, installer and session-root registry lookup
-  remain Windows-only. The rest of the server should run on macOS and Linux,
-  but nobody has proven the full product there.
-- **No MCP prompts or resources.** Planning tools manage work; project context
-  belongs somewhere else.
-- **No hosted anything.** No sync between machines, no shared installation, no backup
-  other than the snapshots it takes locally.
-- **The MCP server is spawned by your client**, so it lives as long as the
-  session; nothing runs in the background between sessions. A running session
-  moves to the release `launcher install` pins
-  ([Pinned releases](SERVICE.md#pinned-releases)), and
-  [`docs/connection-contract.md`](docs/connection-contract.md) says how version
-  skew is made visible instead of silent.
-
-## Try a review without connecting a client
-
-Run `python -m tests.review_demo` from a checkout with the server prerequisites.
-The exercise creates a temporary database and prints the same four museum tasks
-on every run. It starts no listener and deletes its database on exit. Follow the
-[review exercise](docs/guides/planning.md#review-exercise) to trace a blocker,
-a question and a returned proof.
-
-## Local data and connections
-
-The [configuration guide](docs/guides/configuration.md) lists the store and paths.
-Planning text, answers, previous descriptions and attached files may contain
-private information. A local export or a backup can include that information.
-Use the exercise above for public examples. Connected clients can send tool
-results to their providers. Client hooks can collect session and usage records.
-Optional Claude quota polling uses the local Claude Code sign-in to contact
-the provider. See [client hooks](docs/guides/client-hooks.md) for registrations
-and [installation](docs/guides/installation.md) for removal. Keep database
-recovery and removal of client registrations separate.
+Open the card in **Review**. Read the suggestion, then accept it or send the
+task back with a reason. Look under **Agents** for the session that wrote it.
+If the agent can't find the board, run
+`python valkama.py doctor` and check the [installation report](docs/guides/installation.md#checking-an-installation).
 
 ## Documentation
 
-The guides, one topic each:
-
-| Guide | What it covers |
+| I want to… | Guide |
 | --- | --- |
-| [Installation and setup](docs/guides/installation.md) | what the launcher pins, client registration, checking an installation, the desktop app |
-| [Configuration](docs/guides/configuration.md) | `~/.valkama/config.json`, the settings and environment variables, the project registry |
-| [Command reference](docs/guides/commands.md) | every `valkama.py` command and its options |
-| [Kanban planning](docs/guides/planning.md) | the board, checklists, refs, claims, questions, links, guards and the order of work |
-| [Launching agents from a card](docs/guides/launching-agents.md) | the Execution tab, delivery contracts, outcomes, resume and session context |
-| [Upgrading the store and going back](docs/guides/store-upgrades.md) | schema upgrades, snapshots, restoring one, going back to an earlier build |
-| [Project documents](docs/guides/project-documents.md) | which paths open and where, and the document routes |
-| [Client hooks](docs/guides/client-hooks.md) | hook events, the status line, the quota mod, notices to agents, the transcript archive |
-| [The workspace](docs/guides/workspace.md) | the live UI, the task finder, task type colours, account names, memory |
-| [The desktop app and the tray](docs/guides/desktop-and-tray.md) | the Windows window and the tray icon |
-| [Windows notifications](docs/guides/windows-notifications.md) | what notifies you, what it needs, quota warnings |
-| [External adapters](docs/guides/external-adapters.md) | the adapter contract, its manifest, checking and installing an adapter |
-| [Local HTTP security](docs/guides/http-security.md) | what the listener serves and accepts, and what that boundary protects |
-| [Building and development](docs/guides/development.md) | running the web UI and the desktop app from source |
-| [How the repository is laid out](docs/guides/repository-layout.md) | what each top-level directory owns |
+| Connect more projects or change where data lives | [Configuration](docs/guides/configuration.md) · [Commands](docs/guides/commands.md) |
+| Start an agent from a card | [Enable the Execution tab](docs/guides/launching-agents.md) |
+| Find tasks, read reports or open project files | [Workspace](docs/guides/workspace.md) · [Project documents](docs/guides/project-documents.md) |
+| Get notified when a task needs attention | [Windows notifications](docs/guides/windows-notifications.md) · [Desktop and tray](docs/guides/desktop-and-tray.md) |
+| Update, roll back or remove Valkama | [Installation](docs/guides/installation.md) · [Service and launcher](SERVICE.md) · [Changelog](CHANGELOG.md) |
 
-The maintained product contracts are:
+## Local data and connections
 
-- [`SERVICE.md`](SERVICE.md) — launcher ownership, client registration and
-  relocation.
-- [`DESIGN.md`](DESIGN.md) — the design system, and the authority for every
-  visual decision.
-- [`docs/product-model.md`](docs/product-model.md) — the product vocabulary and
-  the distinctions between modules, views, adapters, and runtime records.
-- [`docs/platform-contract.md`](docs/platform-contract.md) — the two operating
-  levels, what each module means on them, and what an adapter may do.
-- [`docs/connection-contract.md`](docs/connection-contract.md) — what a client
-  learns on connect, and how the server refuses to answer from a stale build.
-- [`docs/hook-contract.md`](docs/hook-contract.md) — what `valkama hook` keeps
-  from a client hook, the spool, what each event does to a session, and the
-  transcript archive.
+Valkama stores work in local SQLite databases. There is no built-in sync between
+machines. [Client hooks](docs/guides/client-hooks.md) can archive transcripts
+and collect usage data. Your client can send tool results to its provider.
+Optional Claude quota checks contact the provider using your local sign-in.
 
-The superseded Improvements and session-event contracts remain in `docs/` as
-historical records; they do not describe supported endpoints. Released changes
-are recorded in [`CHANGELOG.md`](CHANGELOG.md).
+The **Agents** tab previews recent tool activity from local journals.
+To hide those previews, turn off **Settings → General → Subagent tool activity**
+in that browser or desktop app. See [local access](docs/guides/http-security.md)
+and [data storage](docs/guides/configuration.md) for details.
 
 ## Contributing
 
-Issues and pull requests are welcome — [`CONTRIBUTING.md`](CONTRIBUTING.md) has
-the setup, the gates every change runs, the commit convention, and the handful
-of architectural rules that would otherwise send a pull request back.
-[Building and development](docs/guides/development.md) covers running the web UI
-and the desktop app from source.
+See [Contributing](CONTRIBUTING.md) for the development setup and checks.
+The [repository map](docs/guides/repository-layout.md) and
+[product model](docs/product-model.md) explain how the pieces fit together.
 
 ## License
 
