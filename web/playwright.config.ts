@@ -52,6 +52,14 @@ const inEnglish = { ...devices['Desktop Chrome'], baseURL: app, locale: 'en-US' 
 // command line replaces both, as the suite runner's does.
 const reporter: ReporterDescription[] = [['line'], [join(specs, 'lockHolderReporter.ts')]]
 
+// A blocked action should report its locator while the test can still finish. A spec
+// that deliberately waits longer sets its own action timeout.
+const use = {
+  actionTimeout: 10_000,
+  trace: 'retain-on-failure',
+  screenshot: 'only-on-failure',
+} as const
+
 export default store
   ? defineConfig({
       testDir: specs,
@@ -62,7 +70,7 @@ export default store
       fullyParallel: false,
       retries: 0,
       reporter,
-      use: { trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+      use,
       projects: [
         {
           name: 'server',
@@ -91,10 +99,7 @@ export default store
       fullyParallel: false,
       retries: 0,
       reporter,
-      use: {
-        trace: 'retain-on-failure',
-        screenshot: 'only-on-failure',
-      },
+      use,
       projects: [
         {
           name: 'harness',

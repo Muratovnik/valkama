@@ -56,6 +56,8 @@ Each command below runs in `web/`:
   the run has already loaded, through the configuration or the global setup,
   fails. `web/tests/probeConfig.test.ts` lists such a probe through the
   configuration.
+- Browser specs and probes have a 10-second limit per Playwright action.
+  An action that deliberately waits longer sets its own `timeout`.
 - The whole suite, or a batch of it: `npm run test:browser:allowed`, never
   Playwright handed a list of names. Playwright given no spec runs every spec
   its configuration selects, and the list of the whole suite does not fit a

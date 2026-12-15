@@ -32,7 +32,10 @@ function probeSource(directory: string): string {
     '',
     // A helper the configuration itself imports, so the run has loaded it before the probe.
     `import { harnessPort } from '${suite}/browserRun.ts'`,
+    `import config from '${suite}/probe.config.ts'`,
     `import { test } from '${suite}/test.ts'`,
+    '',
+    'expect(config.use?.actionTimeout).toBe(10_000)',
     '',
     "test('outside probe', ({}, info: TestInfo) => {",
     '  expect(serializePlatformRoute).toBeInstanceOf(Function)',
