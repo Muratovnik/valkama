@@ -352,11 +352,12 @@ function openFrom(to: string, before?: () => void) {
 }
 
 const title = computed(() => item.value?.title || props.reference)
-// The window says which card is open, by the title the card read.
-useShownCardTitle(() =>
-  item.value ? { reference: props.reference, title: item.value.title } : null,
-)
 const target = computed(() => inspectorTarget(props))
+// The window says which card is open, by the title the card read.
+useShownCardTitle(() => {
+  const here = target.value
+  return here && item.value ? { ...here, title: item.value.title } : null
+})
 watch(
   () => {
     const request = reviewStep.value
