@@ -67,7 +67,12 @@ export function useStepAttention(
       .filter((edge) => !edge.contains(room))
       .reduce((sum, edge) => sum + edge.getBoundingClientRect().height, 0)
     const below = buttons.getBoundingClientRect().bottom - room.getBoundingClientRect().bottom
-    const free = scroller.clientHeight - stuck - below - CLEARANCE
+    // scrollIntoView leaves both insets below the buttons for their focus ring.
+    // Without that room, returning to the list scrolls the panel and cancels the confirmation.
+    const inset =
+      (Number.parseFloat(getComputedStyle(scroller).scrollPaddingBottom) || 0) +
+      (Number.parseFloat(getComputedStyle(buttons).scrollMarginBottom) || 0)
+    const free = scroller.clientHeight - stuck - below - inset - CLEARANCE
     room.style.setProperty('--step-room', `${Math.max(0, Math.floor(free))}px`)
   }
   let left = place()
