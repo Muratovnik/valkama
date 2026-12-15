@@ -11,17 +11,28 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import posixpath
 import re
 import sys
 import unittest
+import venv
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from unittest import mock
 
 import grimp
 
-from tests import affected, record_chain, run_record, test_run_record
+from tests import (
+    affected,
+    isolated,
+    record_chain,
+    run_record,
+    test_run_record,
+    unit_environment,
+    worktree,
+)
+from windows import release
 
 ROOT = Path(__file__).resolve().parents[1]
 #: The directories this module reads whole, as tests/affected.py takes them.
@@ -2016,6 +2027,194 @@ class UnitTests(ChainCase):
         unsaid: Step = (selected[0], selected[1], selected[2], selected[3], "tests.test_docs\n")
         code, said = self.judged(self.record("unsaid", [TYPOS, SUBJECTS, unsaid]), full)
         self.assertEqual(run_record.REFUSED, code, said)
+
+
+class LinkedEnvironmentTests(ChainCase):
+    def install_sample(self, directory: Path) -> Path:
+        builder = venv.EnvBuilder(symlinks=os.name != "nt", with_pip=False)
+        builder.create(directory)
+        packages = Path(builder.ensure_directories(str(directory)).lib_path)
+        (packages / "sample.py").write_bytes(b"value = 1\n")
+        metadata = packages / "sample-1.dist-info" / "METADATA"
+        metadata.parent.mkdir()
+        metadata.write_bytes(b"Name: sample\nVersion: 1\n")
+        return packages
+
+    def run_app(
+        self,
+        tree: Path,
+        label: str,
+        *,
+        gated: bool = False,
+        external: bool = False,
+        options: Sequence[str] = (),
+    ) -> Path:
+        python = release.environment_interpreter(tree / ".venv").executable
+        argv = [str(python), *options, "-m", "unittest", "tests.test_app"]
+        out = tree / "tmp" / label
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in {"PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE"}
+        }
+        if external:
+            environment["PYTHONPATH"] = str(self.root)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            if gated:
+                code = isolated.run_gates(
+                    [isolated.Run(label, argv, tree)],
+                    out,
+                    environment,
+                    record=run_record.begin(tree, {}),
+                )
+            else:
+                code = run_record.run(
+                    out, argv, cwd=tree, name=label, environment=environment, root=tree
+                )
+        self.assertEqual(0, code, output.getvalue())
+        record = out / run_record.NAME
+        self.assertEqual(1, json.loads(record.read_text(encoding="utf-8"))["steps"][0]["tests"])
+        return record
+
+    def test_a_gate_resolving_its_inner_python_on_path_cannot_clear_a_failure(self) -> None:
+        command = [
+            sys.executable,
+            "tests/heavy_gate.py",
+            "run",
+            "--kind",
+            "unittest-parallel",
+            "--",
+            "python",
+            "-m",
+            "unittest",
+            "tests.test_app",
+        ]
+
+        def recorded(name: str, code: int) -> Path:
+            out = self.repo / "tmp" / name
+            log = out / "logs" / "test.log"
+            log.parent.mkdir(parents=True)
+            log.write_bytes(b"")
+            with unit_environment.observe(command, self.repo, os.environ) as evidence:
+                entry = run_record.step("unit", command, self.repo, log, code)
+            entry.update(evidence)
+            return run_record.write(out, run_record.begin(self.repo, {}), [entry], code)
+
+        failed = recorded("failed", 1)
+        self.write("docs/rules.md", "new rules\n")
+        self.commit("docs: change the rules")
+        code, said = self.judged(recorded("pass", 0), failed)
+        self.assertEqual(run_record.FAILED, code, said)
+
+    def test_only_the_shared_environment_at_run_time_carries_a_touched_module(self) -> None:
+        self.write(".gitignore", "/tmp/\n/.venv\n__pycache__/\n")
+        self.write("tests/__init__.py", "")
+        self.write(
+            "tests/test_app.py",
+            "import unittest, sample\n"
+            "class Example(unittest.TestCase):\n"
+            "    def test_value(self):\n"
+            "        self.assertGreater(sample.value, 0)\n",
+        )
+        self.commit("test: read a dependency")
+        self.git("-C", str(self.other), "merge", "--ff-only", "main")
+        shared, private = self.root / "shared", self.root / "private"
+        packages = self.install_sample(shared)
+        self.install_sample(private)
+        earlier, current = self.other / ".venv", self.repo / ".venv"
+        for link in (earlier, current):
+            worktree.link_directory(link, shared)
+            self.addCleanup(worktree.unlink_directory, link)
+        old = self.run_app(self.other, "unittest", gated=True)
+        flags = ("-X", "utf8", "-B")
+        flagged = self.run_app(self.other, "with-options", options=flags)
+        python = release.environment_interpreter(earlier).executable
+        step: Step = ("unittest", [str(python), "-m", "unittest", "tests.test_app"], "", 0, "")
+        legacy = self.record("legacy", [step], tree=self.other)
+        self.write("server/app.py", "print('two')\n")
+        self.commit("fix: say two")
+        new = self.run_app(self.repo, "new")
+        with self.subTest("same environment at both launches"):
+            code, said = self.judged(new, old)
+            self.assertEqual(run_record.PASSED, code, said)
+
+        def refused(latest: Path, previous: Path = old) -> None:
+            code, said = self.judged(latest, previous)
+            self.assertEqual(run_record.REFUSED, code, said)
+            self.assertIn("step unittest ran tests.test_app", said)
+
+        def point(link: Path, target: Path) -> None:
+            worktree.unlink_directory(link)
+            worktree.link_directory(link, target)
+
+        with self.subTest("the interpreter options agree"):
+            code, said = self.judged(self.run_app(self.repo, "again", options=flags), flagged)
+            self.assertEqual(run_record.PASSED, code, said)
+
+        refused(new, legacy)
+        refused(self.run_app(self.repo, "external", external=True))
+        refused(self.run_app(self.repo, "isolated", options=("-O",)))
+        # A local edit need not change the distribution's version.
+        (packages / "sample.py").write_bytes(b"value = 22\n")
+        refused(self.run_app(self.repo, "changed"))
+        (packages / "sample.py").write_bytes(b"value = 1\n")
+        point(current, private)
+        other = self.run_app(self.repo, "private")
+        refused(other)
+        point(current, shared)
+        # Returning a link to its original target cannot repair a run on another one.
+        refused(other)
+        restored = self.run_app(self.repo, "restored")
+        code, said = self.judged(restored, old)
+        self.assertEqual(run_record.PASSED, code, said)
+        point(earlier, private)
+        refused(restored)
+        point(earlier, shared)
+        refused(restored)
+
+    def test_runner_options_need_not_reach_its_worker(self) -> None:
+        prefix = self.root / ".venv"
+        self.install_sample(prefix)
+        python = release.environment_interpreter(prefix).executable
+
+        def key(*command: str) -> str | None:
+            argv = [str(python), "-O", *command, "tests.test_app"]
+            with unit_environment.observe(argv, self.root, {}) as evidence:
+                self.assertTrue(python.is_file())
+            entry = {"argv": argv, **evidence}
+            return record_chain.place(entry, str(self.root), self.root).program
+
+        direct = key("-m", "unittest")
+        self.assertIsNotNone(direct)
+        self.assertNotEqual(direct, key("tests/parallel.py"))
+
+    def test_a_version_the_runner_cannot_confirm_yields_no_transferable_step(self) -> None:
+        prefix = self.root / ".venv"
+        self.install_sample(prefix)
+        python = release.environment_interpreter(prefix).executable
+        argv = [str(python), "-m", "unittest", "tests.test_app"]
+        with unit_environment.observe(argv, self.root, {}) as original:
+            self.assertTrue(python.is_file())
+        entry = {"argv": argv, **original}
+        self.assertIsNotNone(record_chain.place(entry, str(self.root), self.root).program)
+        config = prefix / "pyvenv.cfg"
+        # uv writes `version_info`, and a patch upgrade of the base Python in place
+        # leaves the one the environment was built on.
+        major, minor, micro = sys.version_info[:3]
+        lines = config.read_text(encoding="utf-8").splitlines()
+        kept = [line for line in lines if line.partition("=")[0].strip() != "version"]
+        built = f"version_info = {major}.{minor}.{micro + 1}"
+        config.write_text("\n".join([*kept, built, ""]), encoding="utf-8")
+        with unit_environment.observe(argv, self.root, {}) as patched:
+            self.assertTrue(python.is_file())
+        entry = {"argv": argv, **patched}
+        self.assertIsNotNone(record_chain.place(entry, str(self.root), self.root).program)
+        config.write_bytes(config.read_bytes() + b"\nversion = 0.0.0\n")
+        with unit_environment.observe(argv, self.root, {}) as changed:
+            self.assertTrue(python.is_file())
+        for evidence in (changed, original):
+            entry = {"argv": argv, **evidence}
+            self.assertIsNone(record_chain.place(entry, str(self.root), self.root).program)
 
 
 class MergeTests(ChainCase):

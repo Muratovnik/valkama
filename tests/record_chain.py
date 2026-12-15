@@ -80,7 +80,9 @@ program, and for the browser runner its words but the list file it read, whose
 specs `run` kept: the part of the suite it ran. A unittest run is the one step whose
 program counts too: runs on two interpreters are two pieces of evidence, so a
 run of the suite on one Python neither sets aside nor carries the touched tests
-of a run on another, and only a run of the same program does. An earlier record made on uncommitted changes counts with the paths
+of a run on another. Different launcher paths through linked .venv directories
+count together only with matching evidence from both runs and unchanged targets.
+An earlier record made on uncommitted changes counts with the paths
 it names with their content: a path differs since when its content now is not
 the one the run read. One that names none, as a record made before this check
 does, or whose run changed the tree itself, cannot be placed and is refused. The order the records are given in does not
@@ -106,7 +108,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from server import git_worktrees, processes
-from tests import affected, run_record
+from tests import affected, run_record, unit_environment
 
 #: What a step is, for what it reads.
 NEWEST = "newest"
@@ -415,8 +417,10 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(NEWEST)
     program = _word(argv[0]).lower().rsplit(".", 1)[0]
     arguments = argv[1:]
+    options: list[str] = []
     if program.startswith("python"):
         arguments = _after_interpreter_options(arguments)
+        options = argv[1 : len(argv) - len(arguments)]
         if arguments[:1] == ["-m"] and len(arguments) > 1:
             tool, arguments = arguments[1], arguments[2:]
         elif arguments:
@@ -462,7 +466,12 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(DESKTOP)
     if isinstance(units, bool):
         return Placement(NEWEST)
-    return Placement(UNITS, units, program=_unit_program(argv[0], entry.get("cwd"), worktree))
+    # A runner may start Python without its own flags. For instance, -O on
+    # parallel.py does not disable assertions in the worker as it does in unittest.
+    if options and tool in {"affected.py", "parallel.py"}:
+        options = [tool, *options]
+    launcher = _unit_program(argv[0], entry.get("cwd"), worktree)
+    return Placement(UNITS, units, program=unit_environment.program_key(launcher, entry, options))
 
 
 def _named_paths(tool: str, arguments: Sequence[str]) -> list[str]:

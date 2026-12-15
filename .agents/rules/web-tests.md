@@ -38,6 +38,9 @@ A check that can fail:
   dead use is fixed by selecting by a hook, never by a list entry.
 - An expected value comes from the fixture or the rule, written in the test, never
   from a production helper that computes the same thing.
+- A browser page helper that opens a list or a tree passes an explicit order when
+  a spec's fixture places rows by one. Otherwise a change of the default order
+  breaks assertions in other specs, which the unit suite does not run.
 - A guard over source files fails on a known-invalid control, fails both ways on
   its register, and refuses an empty domain.
 - A check of source text asserts a rule over it — something forbidden absent, a

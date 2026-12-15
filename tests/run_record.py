@@ -749,7 +749,7 @@ def run(
     """
 
     # Imported here, not at the top, for the reason `tests/isolated.py` gives `_refusal`.
-    from tests import heavy_gate, isolated, worktree
+    from tests import heavy_gate, isolated, unit_environment, worktree
 
     warning = placement_warning(root, out)
     if warning is not None:
@@ -774,7 +774,8 @@ def run(
     argv = _resolved(command)
     started = now("microseconds")
     given = {**environment, RECORD_VARIABLE: str(out)}
-    code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
+    with unit_environment.observe(argv, cwd, given) as evidence:
+        code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
     finished = now("microseconds")
     if (refusal := refused_before_start(code, running.read_bytes())) is not None:
         _say(
@@ -785,7 +786,7 @@ def run(
     try:
         with _locked(out / LOCK):
             label, written = _add_step(
-                out, root, tree, started, finished, words, argv, cwd, running, code, lists
+                out, root, tree, started, finished, words, argv, cwd, running, code, lists, evidence
             )
     except LockTimeoutError as error:
         _say(f"not recorded: {error}; the log is {running}")
@@ -861,6 +862,7 @@ def _add_step(
     running: Path,
     code: int,
     lists: Mapping[str, list[str] | None],
+    evidence: Mapping[str, object],
 ) -> tuple[str, Path]:
     """Add the step that ran on `tree` to the record in `out` as it is now: its name and the record.
 
@@ -882,7 +884,7 @@ def _add_step(
     log = running.with_name(f"{label}.log")
     os.replace(running, log)
     entry = step(label, argv, cwd, log, code)
-    entry.update(started=started, finished=finished)
+    entry.update(evidence, started=started, finished=finished)
     if "tests" not in entry and (counted := tests_said(log)) is not None:
         entry["tests"] = counted
     if lists:

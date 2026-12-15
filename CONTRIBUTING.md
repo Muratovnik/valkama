@@ -90,7 +90,9 @@ once and `./.github/relkit.ps1 audit --history --owner` before publication.
 `tests/isolated.py` runs that list in one call, in a throwaway profile, so a run
 cannot write test projects or a store into your own. Run it with the virtual
 environment built from `requirements-dev.txt`, and give it a result directory
-outside the tracked tree; it has no default. `gates` refuses a tree with
+outside the tracked tree. Each `gates` run needs its own directory. If it already
+contains `record.json`, choose a fresh `--out NEW` and check the two runs with
+`python tests/run_record.py check NEW OLD`. `gates` refuses a tree with
 uncommitted changes, untracked files among them, before the first step and
 naming the files, since the record it leaves holds only for those changes:
 commit first, or give `--allow-dirty`.

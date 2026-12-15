@@ -19,6 +19,7 @@ import contextlib
 import io
 import json
 import os
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -26,6 +27,7 @@ import sys
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +36,7 @@ sys.path.insert(0, ROOT)
 from server import store
 from server.hooks import ingest, light, spool, statusline
 from server.quota import samples
+from tests.test_processes import Held
 
 SESSION = "6f1c2a8e-0000-4000-8000-000000000001"
 #: 2025-02-01T16:00:00Z and 2025-02-06T16:00:00Z.
@@ -121,6 +124,76 @@ class ProcessTests(StoreCase):
         )
         self.assertEqual((0, b""), (done.returncode, done.stdout), done.stderr[:400])
         self.assertEqual(["five_hour", "week"], [row[4] for row in self.samples()])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows cancellation closes the receiver's job")
+    def test_cancelling_the_receiver_ends_the_previous_command_and_its_child(self) -> None:
+        bash = statusline._documented_shell(os.environ)
+        if statusline._kind(bash) != "bash":
+            self.skipTest("no Git Bash on this machine")
+        # The installed launcher invokes the base interpreter, without a venv redirector.
+        executable = Path(getattr(sys, "_base_executable", sys.executable))
+        witness = Path(self.home) / "previous-processes"
+        sleeper = [str(executable), "-I", "-S", "-c", "import time; time.sleep(20)"]
+        command = (
+            "import os, subprocess\n"
+            "from pathlib import Path\n"
+            f"child = subprocess.Popen({sleeper!r})\n"
+            f"witness = Path({str(witness)!r})\n"
+            "pending = witness.with_suffix('.tmp')\n"
+            "pending.write_text(f'{os.getpid()} {child.pid}', encoding='ascii')\n"
+            "pending.replace(witness)\n"
+            "child.wait()\n"
+        )
+        script = Path(self.home) / "previous.py"
+        script.write_text(command, encoding="utf-8")
+        chained_command = previous(
+            "exec " + shlex.join([executable.as_posix(), "-I", "-S", script.as_posix()])
+        )
+        with subprocess.Popen(
+            [
+                str(executable),
+                "-I",
+                "-S",
+                os.path.join(ROOT, "valkama.py"),
+                "statusline",
+                chained_command,
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            env={**os.environ, "CLAUDE_CODE_GIT_BASH_PATH": bash},
+        ) as receiver:
+            try:
+                deadline = time.monotonic() + 5.0
+                while (
+                    receiver.poll() is None
+                    and not witness.is_file()
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.025)
+                if not witness.is_file():
+                    assert receiver.stderr is not None
+                    diagnostic = receiver.stderr.read(400) if receiver.poll() is not None else b""
+                    self.fail(f"the previous command did not start: {diagnostic!r}")
+                held = []
+                for number in witness.read_text(encoding="ascii").split():
+                    process = Held(int(number))
+                    self.addCleanup(process.end)
+                    held.append(process)
+                self.assertEqual(2, len(held))
+                self.assertIsNone(receiver.poll(), "the receiver quit before it could be cancelled")
+                self.assertTrue(all(not process.gone_within(0) for process in held))
+
+                receiver.kill()
+                receiver.wait(timeout=5)
+
+                survivors = [process.pid for process in held if not process.gone_within(2.0)]
+                self.assertEqual(
+                    [], survivors, "the previous command left processes after cancellation"
+                )
+            finally:
+                if receiver.poll() is None:
+                    receiver.kill()
 
     def test_a_refresh_loads_no_store_module_no_surface_and_none_of_the_costly_imports(
         self,

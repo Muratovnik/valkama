@@ -201,6 +201,47 @@ LISTING_TEXT = (
 
 
 class ClaudeCompositionTests(unittest.TestCase):
+    def test_client_attachments_do_not_duplicate_system_text_or_invent_hook_context(self) -> None:
+        run = ClaudeLines()
+        run.attachment({"type": "date", "date": "2026-11-25"})
+        run.attachment({"type": "language", "language": "French"})
+        run.shape(["The session date is 2026-11-25. Reply in French."], [])
+        quiet_hook = {
+            "type": "async_hook_response",
+            "hookEvent": "Stop",
+            "hookName": "test observer",
+            "exitCode": 0,
+            "processId": "test-process",
+            "response": {},
+            "stdout": "",
+            "stderr": "an internal diagnostic",
+        }
+        run.attachment(quiet_hook)
+        reminder = {"type": "silent_turn_reminder", "text": "Remember the earlier request."}
+        run.attachment(reminder)
+        critical = {"type": "critical_system_reminder", "text": "An unverified reminder."}
+        run.attachment(critical)
+        unverified_hook = {**quiet_hook, "response": {"systemMessage": "Possible model context"}}
+        run.attachment(unverified_hook)
+        run.reply({"type": "text", "text": "done"})
+
+        sources = _sources(run.steps())
+        self.assertEqual(
+            _keys(sources),
+            [
+                (BASE, "system", "base"),
+                (REMINDER, "silent_turn_reminder", ATTACHMENT),
+                (UNATTRIBUTED, UNKNOWN_KIND, None),
+                (UNATTRIBUTED, UNKNOWN_KIND, None),
+                (OUTPUT, RESPONSE, RESPONSE),
+            ],
+        )
+        self.assertTrue(sources[1].estimated)
+        self.assertEqual(
+            [source.chars for source in sources[1:4]],
+            [_span(reminder), _span(critical), _span(unverified_hook)],
+        )
+
     def test_a_session_names_every_class_its_records_carry(self) -> None:
         run = ClaudeLines()
         run.shape(
@@ -368,7 +409,7 @@ class ClaudeCompositionTests(unittest.TestCase):
         run.attachment({"type": "environment", "snapshot": {}})
         run.attachment({"type": "task_status", "status": "running"})
         run.reply({"type": "text", "text": "hi"})
-        run.attachment({"type": "date", "date": "2030-03-04"})
+        run.attachment({"type": "future_client_setting", "setting": "new value"})
 
         memo = SourceMemo()
         steps = steps_of(run.lines, Target(SESSION, "", CLAUDE, "x"), {}, memo)

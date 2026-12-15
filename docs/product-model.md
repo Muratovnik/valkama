@@ -7,8 +7,8 @@ status: adopted
 Valkama is a local, single-user workspace for project work: plan an item, claim
 it, settle blockers, execute it, and record a result for review. The Work
 destination presents Planning through board, list, and graph views of one read
-model. Settings is the other navigation destination. Memory references and exact
-session context are part of a work item.
+model. The other destinations are Analytics, Agent decisions, Volumes, and
+Settings. Each work item can include memory references and exact session context.
 
 ## Vocabulary
 
@@ -87,20 +87,28 @@ opening with `POST /api/analytics/uses`. All five are described in
 pages, and APIs are retired, as are the flow-metrics Analytics dashboards and
 exports that an earlier build registered under the same id.
 
-`decisions` (Agent decisions) is the destination for the decisions agents took.
-It reads the `planning.decisions` model, served as `GET /api/planning/decisions`,
-at both operating levels: every space at Global, the exact space at Space. The shell opens `DecisionsView` for the decisions route and passes the
-selected space and project along with the route state.
+The `decisions` route (Agent decisions) opens `DecisionsView` with the route
+state, selected space, and project. It reads `planning.decisions` through
+`GET /api/planning/decisions`. At Global it lists decisions from all spaces
+in the store this service writes. At Space it lists decisions for the selected
+space in that store. The project filter matches items that name the project
+and goals or stages whose tasks name it.
 
-`volumes` (Volumes) is the destination for how much work stands in each state, what
-it took and what is left. It reads the `planning.volumes` model, served as
-`GET /api/planning/volumes`, at both operating levels: every space at Global, the
-exact space or one of its projects at Space. Its one action,
-`module.volumes.attach-commit`, attaches a commit with no item from the list the
-page counts. Planning declares `planning.goal-volumes` beside it, served as
-`GET /api/planning/goal-volumes`: what each goal or stage took, which its list and
-its card read. Both reads are described in `connection-contract.md`. The volumes route opens
-`VolumesView` with the current space and project selection.
+The `volumes` route (Volumes) opens `VolumesView` with the route state and
+current scope. It reads `planning.volumes` through `GET /api/planning/volumes`
+to show work by state, effort spent, and estimates of remaining work.
+
+At Global, `counts.categories` and `counts.waiting_owner` include attached
+stores the service can read. Stores with the old state categories contribute
+only questions. The `coverage` field identifies gaps. The other figures,
+including goals, flow, estimates, and unattached commits, cover only the store
+this service writes. At Space, select a space in that store or one of its
+projects. The API rejects an individual space from an attached store.
+
+The action `module.volumes.attach-commit` links an unattached commit to a
+work item. The list and card for a goal or stage read the effort spent through
+Planning's `planning.goal-volumes` model at `GET /api/planning/goal-volumes`.
+See [the connection contract](connection-contract.md) for both reads.
 
 A store does not record the list. Store schema 9 dropped the
 `platform_modules` rows an earlier build wrote, their audit in

@@ -821,6 +821,32 @@ class GateTests(Workspace):
                 self.assertFalse(started.exists(), "a step ran")
                 self.assertFalse((self.out / run_record.NAME).exists())
 
+    def test_gates_require_a_fresh_record_even_when_dirty_work_is_allowed(self) -> None:
+        code, said, _, started = self.gates_on_tree(self.tree())
+        self.assertEqual(0, code, said)
+        started.unlink()
+        log = self.out / isolated.LOGS / "mark.log"
+        log.write_bytes(b"the first run")
+        paths = [self.out / run_record.NAME, self.out / isolated.SUMMARY, log]
+        before = [path.read_bytes() for path in paths]
+
+        code, said, tools, _ = self.gates_on_tree(self.tree("server/app.py"), "--allow-dirty")
+        self.assertEqual(1, code, said)
+        self.assertIn("record.json", said)
+        self.assertIn("--out", said)
+        self.assertIn("run_record.py check", said)
+        self.assertIn("no gate step ran", said)
+        tools.assert_not_called()
+        self.assertFalse(started.exists())
+        self.assertEqual(before, [path.read_bytes() for path in paths])
+
+        self.out = self.root / "fresh"
+        code, said, _, started = self.gates_on_tree(self.tree())
+        self.assertEqual(0, code, said)
+        self.assertTrue(started.exists())
+        self.assertTrue((self.out / run_record.NAME).is_file())
+        self.assertEqual(before, [path.read_bytes() for path in paths])
+
     def test_gates_run_on_a_clean_tree_with_no_flag(self) -> None:
         clean = self.tree()
 
