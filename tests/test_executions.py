@@ -2461,6 +2461,29 @@ class ExecutionApiTests(LaunchHarness):
             self.assertEqual("unavailable", driver["health"])
             self.assertIn("PATH", driver["unavailable_reason"])
 
+    def test_a_client_path_inside_wsl_does_not_make_it_available_locally(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"VALKAMA_CLAUDE_BIN": "/usr/bin/claude"}),
+            mock.patch(
+                "shutil.which", side_effect=lambda name: "wsl.exe" if name == "wsl" else None
+            ),
+        ):
+            _, payload = execution_api.handle_get(self.conn, "/api/execution/capabilities", {})
+        driver = next(row for row in payload["drivers"] if row["client"] == "claude")
+        self.assertEqual("unavailable", driver["health"])
+        self.assertIn("VALKAMA_CLAUDE_BIN", driver["unavailable_reason"])
+        self.assertEqual({"health": "ready", "unavailable_reason": ""}, driver["wsl"])
+
+    def test_a_local_client_cannot_start_in_wsl_without_its_launcher(self) -> None:
+        with mock.patch(
+            "shutil.which", side_effect=lambda name: name if name == sys.executable else None
+        ):
+            _, payload = execution_api.handle_get(self.conn, "/api/execution/capabilities", {})
+        driver = next(row for row in payload["drivers"] if row["client"] == "claude")
+        self.assertEqual("ready", driver["health"])
+        self.assertEqual("unavailable", driver["wsl"]["health"])
+        self.assertIn("WSL", driver["wsl"]["unavailable_reason"])
+
     def test_repository_suggestion_uses_the_exact_space_resource_binding(self) -> None:
         reference = self.item("suggest repository")
         resource_ref = planning_space_entity(

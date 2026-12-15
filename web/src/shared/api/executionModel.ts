@@ -95,6 +95,11 @@ function blankSafe(max: number) {
   return z.union([z.literal(''), safeText(max)])
 }
 
+const driverHealth = {
+  health: enumField(DRIVER_HEALTH),
+  unavailable_reason: blank(400),
+}
+
 const driverSchema = strictObject({
   client: boundedText(NAME, 32),
   adapter_lineage_id: boundedText(NAME, 120),
@@ -105,8 +110,8 @@ const driverSchema = strictObject({
   mechanical_executor: z.boolean(),
   result_transport: enumField(RESULT_TRANSPORTS),
   telemetry_configuration: enumField(TELEMETRY_CONFIGURATIONS),
-  health: enumField(DRIVER_HEALTH),
-  unavailable_reason: blank(400),
+  ...driverHealth,
+  wsl: strictObject(driverHealth),
   added_dirs: enumField(ADDED_DIRS),
 })
 

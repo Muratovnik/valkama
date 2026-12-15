@@ -73,6 +73,14 @@ def handle_post(
     return 200, writer(conn, payload)
 
 
+def _client_health(client: str, environment: str) -> dict[str, str]:
+    try:
+        runner.client_binary(client, environment=environment)
+    except runner.LaunchError as error:
+        return {"health": "unavailable", "unavailable_reason": str(error)}
+    return {"health": "ready", "unavailable_reason": ""}
+
+
 def _capabilities(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     """What a launch may be asked for, answered by the drivers rather than assumed.
 
@@ -86,13 +94,8 @@ def _capabilities(conn: sqlite3.Connection, parameters: Mapping[str, list[str]])
     catalogue = []
     for capability in drivers.all_capabilities():
         record = capability.as_dict()
-        try:
-            runner.client_binary(capability.client)
-            record["health"] = "ready"
-            record["unavailable_reason"] = ""
-        except runner.LaunchError as error:
-            record["health"] = "unavailable"
-            record["unavailable_reason"] = str(error)
+        record.update(_client_health(capability.client, "workdir"))
+        record["wsl"] = _client_health(capability.client, "wsl")
         catalogue.append(record)
     return {
         "interface_version": EXECUTION_API_INTERFACE,

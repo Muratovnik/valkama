@@ -4005,7 +4005,10 @@ tab is off by default, and a switch in Settings turns it on. Keep execution
 history available on goals and stages without offering a new attempt.
 Keep pasted launch arguments intact and show length errors beside the field.
 Switching between a worktree and WSL keeps both drafts. Only the visible
-destination's argument goes into the attempt.
+destination's argument goes into the attempt. The client picker, the reason
+shown and the Start button use availability for the selected environment.
+For WSL, distinguish the host launcher from a path inside the distribution.
+Keep the submitted launch settings fixed until the request finishes or times out.
 An unanswered stop remains unresolved. Offer a status read before another
 attempt to stop that same execution. Keep the count on Agents local to the
 card. Show the other sessions counted by the whole tree in their own group.

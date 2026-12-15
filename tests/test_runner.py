@@ -144,9 +144,12 @@ class PacketTests(unittest.TestCase):
             mock.patch("shutil.which", return_value=None) as which,
         ):
             with self.assertRaisesRegex(runner.LaunchError, "WSL"):
-                runner.check_launch_client(packet)
+                runner.client_binary(packet.client, environment=packet.environment)
             which.side_effect = lambda name: sys.executable if name == "wsl" else None
-            runner.check_launch_client(packet)
+            self.assertEqual(
+                "/usr/bin/claude",
+                runner.client_binary(packet.client, environment=packet.environment),
+            )
 
 
 class ArgvTests(unittest.TestCase):
