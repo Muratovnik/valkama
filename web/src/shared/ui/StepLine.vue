@@ -125,7 +125,6 @@
  * the keyboard's focus belong to.
  */
 import { computed, nextTick, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useChartLayersStore } from '@/shared/stores/chartLayersStore.ts'
@@ -134,6 +133,7 @@ import { hintsWithNearby, readingHint } from '@/shared/ui/markHints.ts'
 import StepLineHead from '@/shared/ui/StepLineHead.vue'
 import { vHintPick, vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { FRAME_KEYS } from '@/shared/ui/useAxisFrame.ts'
+import type { ChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import { useStepAhead } from '@/shared/ui/useStepAhead.ts'
 import type { StepTargetPlace } from '@/shared/ui/useStepAhead.ts'
 import { useStepAim } from '@/shared/ui/useStepAim.ts'
@@ -202,6 +202,7 @@ const props = defineProps<{
    * line holds.
    */
   silent?: boolean
+  summaryLabels?: ChartSummaryLabels
   /** A moment as the axis names an end of a frame, or of a window whose words name none, «14:05». */
   moment: (at: number) => string
 }>()
@@ -383,7 +384,6 @@ const hover = ref<HTMLElement | null>(null)
 const { near, pickAt, placeAt } = useStepAim({ field, hover }, frame, () => walk.aims.value)
 /** Each place's hint, with the words of the places within a mark's reach of it. */
 const placeHints = computed(() => hintsWithNearby(places.value, near))
-const { t } = useI18n()
 const summaryPlaces = computed(() =>
   [
     ...readings.value.inside.map((reading, index) => ({
@@ -471,10 +471,10 @@ function stand(index: number) {
         @whole="takeBack"
       />
       <ChartTouchSummary
-        v-if="summaryPlaces.length"
+        v-if="summaryLabels && summaryPlaces.length"
+        :labels="summaryLabels"
         :options="summaryPlaces"
         :initial="summaryInitial"
-        :choice-label="t('chartSummary.moment')"
         :body-for="summaryBody"
       />
     </div>

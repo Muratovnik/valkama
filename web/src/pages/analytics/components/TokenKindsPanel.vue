@@ -45,12 +45,14 @@ import RankedBars from '@/shared/ui/RankedBars.vue'
 import RankedBarsTable from '@/shared/ui/RankedBarsTable.vue'
 import SmallMultiples from '@/shared/ui/SmallMultiples.vue'
 import SmallMultiplesTable from '@/shared/ui/SmallMultiplesTable.vue'
+import { useChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 
 const props = defineProps<{ usage: Usage }>()
 /** Read the answer again, its period before with it. */
 const emit = defineEmits<{ retry: [] }>()
 
 const { t } = useI18n()
+const summaryLabels = useChartSummaryLabels()
 const caveats = useSectionCaveats()
 /** What the tokens count, and of minutes their estimate, which the heading's «ⓘ» says. */
 const about = computed(() => caveats.kinds(props.usage))
@@ -190,6 +192,7 @@ const formatValue = (amount: number) => words.scale('tokens', amount)
         >
           <template #chart>
             <SmallMultiples
+              :summary-labels="summaryLabels"
               :label="multiplesTitle"
               :multiples="multiples"
               :periods="periods"

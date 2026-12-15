@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 
 import { useMediaQuery } from '@vueuse/core'
 
@@ -8,16 +7,16 @@ import type { ChoiceOption } from '@/shared/ui/choiceControls'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import type { TooltipBody as SummaryBody } from '@/shared/ui/tooltipAnchors.ts'
 import TooltipBody from '@/shared/ui/TooltipBody.vue'
+import type { ChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{
   initial: string
+  labels: ChartSummaryLabels
   options: readonly ChoiceOption[]
-  choiceLabel?: string
   bodyFor: (key: string) => SummaryBody | undefined
 }>()
 
-const { t } = useI18n()
 const touch = useMediaQuery('(any-pointer: coarse)')
 const open = ref(false)
 const requested = ref('')
@@ -34,7 +33,7 @@ const body = computed(() => (open.value ? props.bodyFor(selected.value) : undefi
     v-model:open="open"
     class="reach-grow"
   >
-    <template #summary>{{ t('chartSummary.label') }}</template>
+    <template #summary>{{ labels.summary }}</template>
     <div
       v-if="open"
       class="chart-touch-summary-body"
@@ -43,7 +42,7 @@ const body = computed(() => (open.value ? props.bodyFor(selected.value) : undefi
         v-if="options.length > 1"
         :model-value="selected"
         :options="options"
-        :label="choiceLabel ?? t('chartSummary.period')"
+        :label="labels.choice"
         @update:model-value="requested = $event"
       />
       <TooltipBody

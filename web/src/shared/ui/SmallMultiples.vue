@@ -47,6 +47,7 @@ import type {
 import PairName from '@/shared/ui/PairName.vue'
 import type { TooltipBody } from '@/shared/ui/tooltipAnchors.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import type { ChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 
 const props = defineProps<{
@@ -56,6 +57,7 @@ const props = defineProps<{
   words: MultiplesWords
   /** The periods in column order, for the time axis and each column's hint. */
   periods?: readonly MultiplePeriod[]
+  summaryLabels?: ChartSummaryLabels
   /** The scale, where its top is other than a round step said as `formatValue` says it. */
   valueAxis?: ValueAxis
   /**
@@ -215,7 +217,8 @@ const periodAttrs = (one: PlacedMultiple, index: number) =>
     />
     <template v-else>
       <ChartTouchSummary
-        v-if="summaryPeriods.length && placed.shared.length"
+        v-if="summaryLabels && summaryPeriods.length && placed.shared.length"
+        :labels="summaryLabels"
         :options="summaryPeriods"
         :initial="summaryInitial"
         :body-for="summaryBody"

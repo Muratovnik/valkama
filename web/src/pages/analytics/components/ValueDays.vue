@@ -30,6 +30,7 @@ import type { PeriodChartProps } from '@/shared/ui/chartGeometry.ts'
 import PeriodColumns from '@/shared/ui/PeriodColumns.vue'
 import PeriodColumnsTable from '@/shared/ui/PeriodColumnsTable.vue'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
+import { useChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 
 const props = defineProps<{
   /** The steps of the period before, to mark over each column; null when not read. */
@@ -52,6 +53,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const summaryLabels = useChartSummaryLabels()
 const words = useSpendingWords()
 const dayWords = useDayWords()
 
@@ -103,6 +105,7 @@ const chart = computed<PeriodChartProps>(() => {
   >
     <template #chart>
       <PeriodColumns
+        :summary-labels="summaryLabels"
         v-bind="chart"
         :live="live"
       />

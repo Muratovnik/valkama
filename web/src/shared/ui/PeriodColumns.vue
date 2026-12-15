@@ -111,6 +111,7 @@ import { periodHint, seriesHint } from '@/shared/ui/markHints.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { FRAME_KEYS } from '@/shared/ui/useAxisFrame.ts'
 import { cellId, useChartCursor } from '@/shared/ui/useChartCursor.ts'
+import type { ChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import { usePeriodFrame } from '@/shared/ui/usePeriodFrame.ts'
 import { usePeriodLayers } from '@/shared/ui/usePeriodLayers.ts'
 import { usePlotFrame } from '@/shared/ui/usePlotFrame.ts'
@@ -127,6 +128,7 @@ const props = withDefaults(
        * (`incomplete`), its last where none is, rather than on its first.
        */
       live?: boolean
+      summaryLabels?: ChartSummaryLabels
     }
   >(),
   {
@@ -357,6 +359,8 @@ function focus(event: FocusEvent, index: number, at: number | null) {
         @select="(key) => emit('series', key)"
       />
       <ChartTouchSummary
+        v-if="summaryLabels"
+        :labels="summaryLabels"
         :options="summaryPeriods"
         :initial="summaryInitial"
         :body-for="summaryBody"
