@@ -569,10 +569,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   min-height: 0;
 }
 
-/* In a short window the middle can scroll past the fixed brand and footer. */
+/* In a short window the middle can scroll past the fixed brand and footer. It is the
+   containing block of what it positions, a visually hidden label among them, so its
+   scroll clips those too: placed against the rail, they ran past the window's floor and
+   scrolled the whole page. */
 .app-nav {
   --nav-section-icon-width: 22px;
 
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
