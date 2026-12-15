@@ -59,6 +59,7 @@ import { workItemUsageMessages } from '@/shared/i18n/workItemUsageMessages.ts'
 import { workItemWatchMessages } from '@/shared/i18n/workItemWatchMessages.ts'
 
 export const ru = {
+  chartSummary: { label: 'Сводка графика', period: 'Период', moment: 'Момент' },
   choiceStrip: { before: 'Показать вкладки слева', after: 'Показать вкладки справа' },
   dialogWrite: {
     waiting: 'Ожидаем подтверждения…',
@@ -680,7 +681,7 @@ export const ru = {
     agents: workItemAgentMessages.ru.agents,
     executorQuestions: workItemAgentMessages.ru.executorQuestions,
     closeActions: workItemClosingMessages.ru.closeActions,
-    dividing: workItemDividingMessages.ru.dividing,
+    ...workItemDividingMessages.ru,
     usage: workItemUsageMessages.ru.usage,
     preview: workItemPreviewMessages.ru.preview,
     addDescription: 'Добавить описание',

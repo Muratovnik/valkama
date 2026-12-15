@@ -103,6 +103,7 @@ import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import StepLine from '@/shared/ui/StepLine.vue'
 import StepLineTable from '@/shared/ui/StepLineTable.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import WindowBar from '@/shared/ui/WindowBar.vue'
 import type { StepAhead } from '@/shared/ui/windowGeometry.ts'
@@ -127,6 +128,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const summaryLabels = useChartSummaryLabels('moment')
 const words = useQuotaWords()
 
 const name = computed(() => words.windowName(props.window))
@@ -422,6 +424,7 @@ const readingsCaption = computed(() =>
       <StepLine
         v-if="!unread && shown === 'chart'"
         class="quota-window-readings quota-window-line"
+        :summary-labels="summaryLabels"
         :label="readingsLabel"
         :from="span.from"
         :to="span.to"

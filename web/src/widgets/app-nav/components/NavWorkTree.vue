@@ -571,5 +571,11 @@ function escape(event: KeyboardEvent) {
   .nav-tree-fold {
     min-block-size: var(--size-control-target);
   }
+
+  .nav-tree-space-link {
+    align-content: center;
+    align-self: stretch;
+    min-inline-size: var(--size-control-target);
+  }
 }
 </style>

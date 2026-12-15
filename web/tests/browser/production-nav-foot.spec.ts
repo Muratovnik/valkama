@@ -85,3 +85,34 @@ for (const { name, viewport, chosen, rail } of widths) {
     await expect(page.locator('.nav-utility .nav-item.module-settings')).toBeVisible()
   })
 }
+
+test('a short window can scroll to a lower destination without moving Settings', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 340 })
+  await installBackend(page)
+  const streams = await installLiveStreams(page)
+  await page.goto(SETTINGS)
+  await expect.poll(() => streams.open()).toHaveLength(1)
+  await streams.live(longFrame())
+  await expect(page.locator('.nav-row').first()).toBeAttached()
+
+  const nav = page.getByRole('navigation')
+  const work = nav.locator('.module-planning')
+  const volumes = nav.locator('.module-volumes')
+  const settings = nav.locator('.module-settings')
+  const fixed = await settingsBox(page)
+  await expect(work).toBeInViewport({ ratio: 0.99 })
+  await expect(settings).toBeInViewport({ ratio: 0.99 })
+
+  await volumes.scrollIntoViewIfNeeded()
+  await expect(volumes).toBeInViewport({ ratio: 0.99 })
+  await volumes.click({ trial: true })
+  expect(await settingsBox(page)).toEqual(fixed)
+  expect(
+    await page.evaluate(() => {
+      const root = document.documentElement
+      return { x: root.scrollWidth - root.clientWidth, y: root.scrollHeight - root.clientHeight }
+    }),
+  ).toEqual({ x: 0, y: 0 })
+})

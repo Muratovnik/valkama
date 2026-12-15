@@ -80,6 +80,7 @@ import type { Usage, UsageDimension } from '@/shared/api/analyticsApi.ts'
 import type { PeriodChartProps, PeriodLayer } from '@/shared/ui/chartGeometry.ts'
 import PeriodColumns from '@/shared/ui/PeriodColumns.vue'
 import PeriodColumnsTable from '@/shared/ui/PeriodColumnsTable.vue'
+import { useChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 
 const props = defineProps<{
   /** The period by account behind the answer, for the account marks; none until it lands. */
@@ -111,6 +112,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const summaryLabels = useChartSummaryLabels()
 const words = useSpendingWords()
 const dayWords = useDayWords()
 
@@ -275,6 +277,7 @@ function frame(firstKey: string, lastKey: string) {
   >
     <template #chart>
       <PeriodColumns
+        :summary-labels="summaryLabels"
         v-bind="chart"
         :fill="fill"
         :live="live"

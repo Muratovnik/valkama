@@ -1622,8 +1622,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   it. A ring's legend entry pointed at or focused lifts its sector. The hint lies over the page, so pointing and leaving move nothing. Pressing a mark does what its entity
   does, the same as its row of the table: a task opens its card, any other value narrows the
   view to itself and a period narrows it to that period. The folded tail, unknown work and a
-  period that only shows lead nowhere: their marks show a hint and do nothing when pressed. A
-  frame dragged along a time axis, or stretched from the
+  period that only shows lead nowhere: their marks show a hint and do nothing when pressed.
+  On a touch screen, **Chart summary** opens the figures for a selected period in a period
+  chart or a small-multiples chart, or for a selected moment on a quota line. A tap on a mark
+  still performs its usual action.
+  A frame dragged along a time axis, or stretched from the
   focused period with Shift and an arrow, becomes the page's own period, bounded by the moments
   it covers and not only by whole days, and every chart and table of the page follows it; it is
   a step of the history, so Back returns the period before. No line stands over the plot. A
@@ -3469,9 +3472,9 @@ itself where it has to, the one shown and the one focused brought into it, and w
 is scrolled into view comes to rest under them. The bar answers with two fades on the
 surface motion tokens, at once under reduced motion, and moves nothing: the title takes
 the identity's place once the big title has passed under the bar, and the action fades
-in beside Close once its own place has. Each has its room from the start, so its arrival
-cuts no word and shifts no neighbour; a reason goes with the facts and leaves the title
-its room. A control the keyboard holds in the bar stays until the keyboard moves on, and
+in beside Close as the scroller starts to clip its place among the facts. Each has its
+room from the start, so its arrival cuts no word and shifts no neighbour; a reason goes
+with the facts and leaves the title its room. A control the keyboard holds in the bar stays until the keyboard moves on, and
 one a press went down on until the press ends; what has begun to fade takes no press, and
 what is fading in takes one once it is half there.
 Pinned, the bar and the tabs are no taller than the title and tabs of 2.1.0, and they say
@@ -3548,6 +3551,13 @@ MAIN-12 из MAIN-3?» names the triage state it lands in at the top level and a
 field first, the caret in it, since the goal keeps that reason. After each the card reads its item
 again. A task that conditions left says where they went in «Связи», under «Условия ушли в»: each
 card that took some, by its number, with how many, a press opening it.
+
+The same menu moves an item directly to another open goal or stage in its
+space. The chooser searches the name, reference and path, leaving out the
+current parent, the item and descendants. It writes the new parent at the
+revision the dialog read. A refusal keeps the chosen destination, and a
+newer revision requires reopening the dialog before a second move.
+
 Overview opens with the next condition, when there is one: a quiet line, «Следующее условие
 · 3 из 9», whose number is the condition's place in the list and not how many are done, then
 its words as a description reads, with no heading over one sentence. «Все условия» at the end
