@@ -37,7 +37,7 @@ if (import.meta.main) {
       process.platform,
       process.arch,
       process.env.NODE_ENV,
-      Object.entries(config.env).sort(),
+      Object.entries(config.env).sort(([left], [right]) => left.localeCompare(right)),
     ])
   }
   const prepared = await browserBundle(web, fingerprint, (outDir) =>
