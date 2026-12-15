@@ -1,7 +1,9 @@
 /**
  * What a period bar's line gives up, in turn, while it has no room for all it holds: each
  * part is given up only once the line, with every part before it given up, still runs past its
- * end. The line is laid out with nothing given up first and given up part by part until it fits,
+ * end. A spare part (`spare`) is room the line keeps only where it costs nothing else: the line is
+ * fitted without it, and it is taken back once the line fits wherever the line still fits with it.
+ * The line is laid out with no other part given up first and given up part by part until it fits,
  * whenever its room or what it holds changes, so a part comes back as soon as there is room for it.
  * That happens between two frames, so no frame shows a line that runs past its end.
  *
@@ -42,12 +44,21 @@ export function useBarRoom(options: {
    * narrow gap (`gaps`) and the whole of a span's name (`span`), and its page names its own.
    */
   order: () => readonly string[]
+  /**
+   * The parts given up before all of `order` and taken back wherever the fitted line holds them,
+   * by the names their host gives them; none unless the page names its own.
+   */
+  spare?: () => readonly string[]
   /** Whether words that may wrap on the line, short of room, took a second line to stand in. */
   wrapped?: () => boolean
 }) {
   /** How many parts of `order` are given up. */
   const given = ref(0)
-  const yielded = computed(() => new Set(options.order().slice(0, given.value)))
+  /** The spare parts given up. */
+  const spared = ref<ReadonlySet<string>>(new Set())
+  const yielded = computed(
+    () => new Set([...options.order().slice(0, given.value), ...spared.value]),
+  )
   /** Whether the line gave itself up for two rows. */
   const rows = ref(false)
   /** Whether the line is being fitted, the news it may come to say holding its room. */
@@ -65,15 +76,26 @@ export function useBarRoom(options: {
   let asked = 0
 
   /**
-   * Lays the line out on two rows or one with nothing given up, then gives parts up until it
-   * fits; whether it still runs past its end with all of them given up.
+   * Lays the line out on two rows or one with nothing but the spare parts given up, gives parts up
+   * until it fits, then takes back each spare part it still fits with; whether it still runs past
+   * its end with all of them given up.
    */
   async function giveWay(run: number, wrapped: boolean) {
+    const spare = options.spare?.() ?? []
     rows.value = wrapped
     given.value = 0
+    spared.value = new Set(spare)
     await nextTick()
     while (run === asked && given.value < options.order().length && overruns()) {
       given.value += 1
+      await nextTick()
+    }
+    for (const part of spare) {
+      if (run !== asked || overruns()) break
+      spared.value = new Set([...spared.value].filter((other) => other !== part))
+      await nextTick()
+      if (run !== asked || !overruns()) continue
+      spared.value = new Set([...spared.value, part])
       await nextTick()
     }
     return run === asked && overruns()
