@@ -12,7 +12,7 @@ export const decisionsView = lazyView(() => import('@/pages/decisions/DecisionsV
 export const volumesView = lazyView(() => import('@/pages/volumes/VolumesView.vue'))
 
 /** Reports that can address an individual space only in the main store. */
-export function reportModule(module: ModuleId) {
+export function reportModule(module: string) {
   return module === 'analytics' || module === 'decisions' || module === 'volumes' ? module : null
 }
 
