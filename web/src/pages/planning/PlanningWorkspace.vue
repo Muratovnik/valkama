@@ -195,6 +195,7 @@ const census = usePlanningCensus(() => ({
   grouping: boardGrouping.value,
   space: props.model.work_items,
   view: stageView.value,
+  workflow: props.model.workflow,
 }))
 const {
   counted: countedItems,
@@ -340,9 +341,8 @@ const barExclusion = computed(() => census.exclusion.value)
 /** Matches outside local columns: foreign states and containers not named by a lane. */
 const boardMatches = computed(() => {
   if (stageView.value !== 'kanban') return []
+  if (!filtered.value) return matchedItems.value.filter((item) => census.aboveBoard(item))
   const grouping = boardGrouping.value
-  const states = new Set(props.model.workflow?.states.map((state) => state.state_id))
-  const tiles = matchedItems.value.filter(standsAsTile)
   const lanes =
     grouping === 'none'
       ? []
@@ -352,13 +352,11 @@ const boardMatches = computed(() => {
           projects: props.model.planning_space?.projects,
           scope: scopeItems.value,
           space: props.model.work_items,
-          visible: tiles,
+          visible: visibleItems.value.filter(standsAsTile),
         })
   const heads = new Set(lanes.map((lane) => lane.goal?.work_item_id))
   return matchedItems.value.filter(
-    (item) =>
-      (item.other_space && (!item.state || !states.has(item.state.state_id))) ||
-      (filtered.value && !standsAsTile(item) && !heads.has(item.work_item_id)),
+    (item) => census.aboveBoard(item) || (!standsAsTile(item) && !heads.has(item.work_item_id)),
   )
 })
 

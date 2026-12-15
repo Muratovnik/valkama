@@ -2447,7 +2447,8 @@ If closed matches are hidden, account for them even when open items also match.
 The board's count follows its tiles in the selected grouping. Name goals and stages
 outside the columns separately, with both their total and their open count. Cards
 from another space whose native state has no column remain reachable above the
-board, named with that space and state. Open them in their own space in the same
+board, named with that space and state. Count them there only. They neither create
+an empty lane nor add to a project's lane total. Open them in their own space in the same
 store and preserve the source tab's filter. A column's live count says how many tasks agents are
 working on; several agents on one task still count as one task.
 A goal's progress, lane state, and active work share the same semantic palette.

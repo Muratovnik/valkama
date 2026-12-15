@@ -223,6 +223,7 @@ describe('one population above the stage', () => {
         expect(reference.isVisible()).toBe(true)
         expect(reference.text()).toContain('From Side')
         expect(countsLine(wrapper)).toContain('1 from other spaces')
+        expect(wrapper.find('[data-lane="space:SIDE"]').exists()).toBe(false)
         await wrapper.get('input[role="combobox"]').setValue('SIDE-73')
         expect(reference.isVisible()).toBe(true)
         expect(wrapper.findAll('[data-reference="SIDE-73"]')).toHaveLength(1)

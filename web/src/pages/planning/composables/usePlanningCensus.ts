@@ -12,7 +12,7 @@ import {
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type { PlanningWorkflow, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 /** What the workspace is showing, read fresh on every change. */
 type CensusInput = () => {
@@ -22,6 +22,7 @@ type CensusInput = () => {
   grouping: BoardGrouping
   space: WorkItemBrief[]
   view: 'graph' | 'kanban' | 'list'
+  workflow: PlanningWorkflow | null
 }
 
 const isOpen = (item: WorkItemBrief) => item.open
@@ -50,22 +51,29 @@ export function usePlanningCensus(input: CensusInput) {
     const members = new Set([chain.root.work_item_id, ...chain.members.map((m) => m.work_item_id)])
     return space.filter((item) => members.has(item.work_item_id))
   })
-  /**
-   * What the board or the list works over: the counted population. The graph
-   * scopes itself and always takes the whole space, because its frontier and its
-   * blockers reach outside the chain.
-   */
-  const scope = computed(() => (input().view === 'graph' ? input().space : counted.value))
+  const columns = computed(() => new Set(input().workflow?.states.map((state) => state.state_id)))
+  /** Foreign cards with no local column stand above the board, outside every lane's totals. */
+  const aboveBoard = (item: WorkItemBrief) =>
+    isElsewhere(item) && (!item.state || !columns.value.has(item.state.state_id))
+  const scope = computed(() => {
+    const { space, view } = input()
+    // The graph's frontier and blockers reach outside the chain.
+    if (view === 'graph') return space
+    return view === 'kanban' ? counted.value.filter((item) => !aboveBoard(item)) : counted.value
+  })
   const filtered = computed(() => !isWorkFilterEmpty(input().filter))
 
   /** «Goal or stage» reads an item's goal and stages over the whole space, a chain's root's too. */
   const lineage = computed(() => lineageIn(input().space))
   const matches = (item: WorkItemBrief) => matchesWorkFilter(item, input().filter, lineage.value)
-  const visible = computed(() => scope.value.filter((item) => matches(item)))
   /** The counted items the filter lets through. */
-  const matched = computed(() =>
-    scope.value === counted.value ? visible.value : counted.value.filter((item) => matches(item)),
-  )
+  const matched = computed(() => counted.value.filter((item) => matches(item)))
+  const visible = computed(() => {
+    if (input().view === 'kanban') return matched.value.filter((item) => !aboveBoard(item))
+    return scope.value === counted.value
+      ? matched.value
+      : scope.value.filter((item) => matches(item))
+  })
 
   /**
    * The numbers above the stage. Unfiltered they say how much of the space's own work is
@@ -110,7 +118,7 @@ export function usePlanningCensus(input: CensusInput) {
           : boardLanes({
               filtered: filtered.value,
               grouping,
-              scope: counted.value,
+              scope: scope.value,
               space,
               visible: candidates,
             }).flatMap((lane) => lane.items)
@@ -127,5 +135,5 @@ export function usePlanningCensus(input: CensusInput) {
     return null
   })
 
-  return { counted, counts, exclusion, filtered, matched, matches, scope, visible }
+  return { aboveBoard, counted, counts, exclusion, filtered, matched, matches, scope, visible }
 }
