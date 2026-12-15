@@ -179,7 +179,21 @@ test('a launch waits for confirmation and keeps the packet after an unreadable a
   const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })
   const name = 'm'.repeat(120)
   const prompt = '- inspect\n\tif ready:\n    return "готово"\n'
+  await task.fill('first\nsecond')
+  await task.press('Control+a')
+  await task.press('Control+c')
   await task.fill(prompt)
+  await model.fill('my-model')
+  await model.press('Control+a')
+  await model.press('Control+v')
+  await expect(model).toHaveValue('my-model')
+  await expect(model).toHaveAccessibleDescription(/single line/u)
+  await expect(start).toBeDisabled()
+  await model.fill('')
+  await model.press('Control+v')
+  await expect(start).toBeDisabled()
+  await model.press('Backspace')
+  await expect(start).toBeEnabled()
   await model.click()
   await page.keyboard.insertText(`${name}x`)
   await expect(model).toHaveValue(`${name}x`)
@@ -188,6 +202,35 @@ test('a launch waits for confirmation and keeps the packet after an unreadable a
   await expect(dialog.getByText('Shorten the text to 120 characters.')).toBeVisible()
   await expect(start).toBeDisabled()
   await model.fill(name)
+  const repo = dialog.getByLabel('Repository', { exact: true })
+  const folder = `C:/${'r'.repeat(508)}🟢`
+  await repo.fill(`${folder}x`)
+  await expect(repo).toHaveValue(`${folder}x`)
+  await expect(repo).toHaveAccessibleDescription(/512 characters/u)
+  await expect(start).toBeDisabled()
+  await repo.press('Backspace')
+  await expect(repo).toHaveValue(folder)
+  await expect(start).toBeEnabled()
+  const where = dialog.getByRole('combobox', { name: 'Where it runs' })
+  await where.click()
+  await page.getByRole('option', { name: 'Git worktree', exact: true }).click()
+  const branch = dialog.getByLabel('Branch', { exact: true })
+  const head = `${'a'.repeat(119)}🟢`
+  await branch.fill(`${head}b`)
+  await expect(branch).toHaveValue(`${head}b`)
+  await expect(branch).toHaveAttribute('aria-invalid', 'true')
+  await expect(start).toBeDisabled()
+  await where.click()
+  await page.getByRole('option', { name: 'WSL', exact: true }).click()
+  const distro = dialog.getByLabel('Distribution', { exact: true })
+  await distro.fill('w'.repeat(65))
+  await expect(distro).toHaveValue('w'.repeat(65))
+  await expect(distro).toHaveAttribute('aria-invalid', 'true')
+  await expect(start).toBeDisabled()
+  await where.click()
+  await page.getByRole('option', { name: 'Git worktree', exact: true }).click()
+  await expect(branch).toHaveValue(`${head}b`)
+  await branch.fill(head)
   await expect(start).toBeEnabled()
   await start.click()
 
@@ -198,7 +241,13 @@ test('a launch waits for confirmation and keeps the packet after an unreadable a
   await expect(dialog).toBeVisible()
   await expect.poll(() => write.sent.length).toBe(1)
   write.release()
-  expect(write.sent[0]).toMatchObject({ model: name, prompt })
+  expect(write.sent[0]).toMatchObject({
+    model: name,
+    prompt,
+    branch: head,
+    repo: folder,
+    distro: '',
+  })
   expect(write.sent[0]).not.toHaveProperty('resume', true)
 
   await expect(dialog.getByRole('alert')).toContainText('The result is unknown.')

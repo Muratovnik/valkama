@@ -16,7 +16,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { MAX_MODEL_CHARS } from '@/shared/api/executionModel.ts'
+import { MAX_MODEL_CHARS, MAX_REPO_CHARS } from '@/shared/api/executionModel.ts'
 import type { ExecutionCapabilities, ExecutionDriver } from '@/shared/api/executionModel.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
 import type { LaunchPacket } from '@/shared/types/launch.ts'
@@ -65,6 +65,26 @@ const effort = ref('')
 const expectedEffect = ref('change_required')
 const reviewMode = ref('')
 const prompt = ref('')
+type SingleLine = 'branch' | 'distro' | 'model' | 'repo'
+const refusedLines = ref(new Set<SingleLine>())
+
+// A single-line input replaces pasted line breaks before the input event.
+// Refuse that replacement while the original text is still available.
+function singleLine(field: SingleLine) {
+  const clear = () => refusedLines.value.delete(field)
+  function receive(event: ClipboardEvent | DragEvent) {
+    const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
+    if (!/[\r\n]/u.test(data?.getData('text/plain') ?? '')) return
+    event.preventDefault()
+    refusedLines.value.add(field)
+  }
+  // An optional field can already be empty, so clearing it need not send an input event.
+  function keydown(event: KeyboardEvent) {
+    if (event.key !== 'Backspace' && event.key !== 'Delete') return
+    if (event.target instanceof HTMLInputElement && !event.target.value) clear()
+  }
+  return { paste: receive, drop: receive, input: clear, keydown }
+}
 
 const drivers = computed<readonly ExecutionDriver[]>(() => props.capabilities?.drivers ?? [])
 
@@ -76,6 +96,7 @@ watch(
   [() => props.open, () => props.reference],
   ([isOpen]) => {
     if (!isOpen) return
+    refusedLines.value.clear()
     client.value = ''
     role.value = ''
     environment.value = ''
@@ -111,6 +132,7 @@ watch(
 )
 
 function selectClient(next: string) {
+  refusedLines.value.delete('model')
   client.value = next
   effort.value = ''
   model.value = ''
@@ -194,11 +216,23 @@ function argumentError(value: string, limit: number, multiline: boolean) {
   return ''
 }
 
-const modelError = computed(() =>
-  model.value.startsWith('-') || model.value !== model.value.trim()
-    ? t('launch.invalidModel')
-    : argumentError(model.value, MAX_MODEL_CHARS, false),
+function fieldError(field: SingleLine, value: string, limit: number) {
+  if (refusedLines.value.has(field)) return t('launch.singleLine')
+  if (field === 'model' && (value.startsWith('-') || value !== value.trim()))
+    return t('launch.invalidModel')
+  return argumentError(value, limit, false)
+}
+// Keep a draft for each destination, but only validate and send the visible one.
+const chosenBranch = computed(() => (environment.value === 'worktree' ? branch.value : null))
+const chosenDistro = computed(() => (environment.value === 'wsl' ? distro.value : null))
+const repoError = computed(() => fieldError('repo', repo.value, MAX_REPO_CHARS))
+const branchError = computed(() =>
+  chosenBranch.value === null ? '' : fieldError('branch', chosenBranch.value, 120),
 )
+const distroError = computed(() =>
+  chosenDistro.value === null ? '' : fieldError('distro', chosenDistro.value, 64),
+)
+const modelError = computed(() => fieldError('model', model.value, MAX_MODEL_CHARS))
 const promptError = computed(() =>
   argumentError(prompt.value, props.capabilities?.max_prompt_chars ?? 8000, true),
 )
@@ -209,6 +243,9 @@ const submittable = computed(
     !props.writeUnconfirmed &&
     driver.value?.health === 'ready' &&
     repo.value.trim().length > 0 &&
+    !repoError.value &&
+    !branchError.value &&
+    !distroError.value &&
     !modelError.value &&
     !promptError.value,
 )
@@ -221,8 +258,8 @@ function submit() {
     role: role.value as LaunchPacket['role'],
     environment: environment.value as LaunchPacket['environment'],
     repo: repo.value.trim(),
-    branch: branch.value.trim(),
-    distro: distro.value.trim(),
+    branch: chosenBranch.value?.trim() ?? '',
+    distro: chosenDistro.value?.trim() ?? '',
     model: model.value,
     effort: effort.value,
     expected_effect: expectedEffect.value as LaunchPacket['expected_effect'],
@@ -300,6 +337,7 @@ function submit() {
           :list="modelListMark"
           :error="modelError"
           :placeholder="t('launch.clientDefault')"
+          v-on="singleLine('model')"
         />
         <datalist
           v-if="driver?.models.length"
@@ -339,14 +377,16 @@ function submit() {
         v-model="branch"
         :label="t('launch.branch')"
         :hint="t('launch.branchHint')"
-        :maxlength="120"
+        :error="branchError"
+        v-on="singleLine('branch')"
       />
       <VTextInput
         v-if="environment === 'wsl'"
         v-model="distro"
         :label="t('launch.distro')"
         :hint="t('launch.distroHint')"
-        :maxlength="64"
+        :error="distroError"
+        v-on="singleLine('distro')"
       />
     </div>
 
@@ -355,7 +395,8 @@ function submit() {
       class="launch-wide"
       :label="t('launch.repo')"
       :hint="t('launch.repoHint')"
-      :maxlength="512"
+      :error="repoError"
+      v-on="singleLine('repo')"
     />
     <VTextInput
       v-model="prompt"

@@ -69,6 +69,7 @@ const LAUNCH_ROOT_STATUSES = [
 /** Roots beside the working one: a space's projects and an item's, at most. */
 const MAX_ADDED_ROOTS = 100
 export const MAX_MODEL_CHARS = 120
+export const MAX_REPO_CHARS = 512
 
 const NAME = /^[\w.@:+-]{1,120}$/u
 
@@ -78,6 +79,11 @@ function blank(max: number) {
     .string()
     .max(max)
     .refine((value) => !/\u{0}/u.test(value), { message: 'expected bounded string' })
+}
+
+/** A launch argument counts Unicode code points, including in the attempt's history. */
+function argument(max: number) {
+  return blank(2 * max).refine((value) => Array.from(value).length <= max)
 }
 
 /**
@@ -107,7 +113,7 @@ const driverSchema = strictObject({
 /** A root beside the one a launch runs in, by its project. */
 const addedRootShape = {
   project_id: boundedText(PROJECT_ID, 160),
-  root: blank(512),
+  root: argument(MAX_REPO_CHARS),
 }
 
 const capabilitiesSchema = strictObject({
@@ -124,7 +130,7 @@ const capabilitiesSchema = strictObject({
   // Where a launch for the named item would run: the root its space's launch
   // place chooses, as the registry maps it. The status travels with it so a blank
   // field can say why; the project and the launch place are null with no item.
-  repository: blank(512),
+  repository: argument(MAX_REPO_CHARS),
   repository_status: enumField(LAUNCH_ROOT_STATUSES),
   repository_project: boundedText(PROJECT_ID, 160).nullable(),
   launch_place: enumField(LAUNCH_PLACES).nullable(),
@@ -156,16 +162,16 @@ const resultSchema = strictObject({
 })
 
 const baseReading = {
-  repository: blank(512),
+  repository: argument(MAX_REPO_CHARS),
   head: blank(64),
-  branch: blank(200),
+  branch: argument(200),
   dirty: z.boolean().nullable(),
   quality: enumField(QUALITIES),
 }
 
 const finalReading = {
   head: blank(64),
-  branch: blank(200),
+  branch: argument(200),
   dirty: z.boolean().nullable(),
   changed_files: positiveInt(true).nullable(),
   insertions: positiveInt(true).nullable(),
@@ -178,7 +184,7 @@ const finalReading = {
 // same way, so a change made only there is evidence too.
 const baseArtifactSchema = strictObject({
   ...baseReading,
-  worktree: blank(512),
+  worktree: argument(MAX_REPO_CHARS),
   added: boundedList(strictObject({ ...addedRootShape, ...baseReading }), MAX_ADDED_ROOTS),
 })
 
@@ -204,7 +210,7 @@ const executionSchema = strictObject({
   role: blank(32),
   environment: blank(32),
   // The runner counts Unicode code points. A single one can take two UTF-16 units.
-  model: blank(2 * MAX_MODEL_CHARS).refine((value) => Array.from(value).length <= MAX_MODEL_CHARS),
+  model: argument(MAX_MODEL_CHARS),
   effort: blank(32),
   expected_effect: blank(40),
   review_mode: blank(40),
@@ -212,7 +218,7 @@ const executionSchema = strictObject({
   presence: enumField(PRESENCES),
   outcome: blank(64),
   launch_id: blank(64),
-  cwd: blank(512),
+  cwd: argument(MAX_REPO_CHARS),
   resumed_from: blank(128),
   exit_code: z.number().int().nullable(),
   result: resultSchema.nullable(),
