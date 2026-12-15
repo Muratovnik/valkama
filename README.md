@@ -20,12 +20,15 @@ Send a change back for another pass in Claude Code and pick it up later in
 Codex. Both sessions can read the original request, the proposed change and
 your feedback on the same card.
 
-- **Plan across projects.** Follow tasks on a [board, list or graph](docs/guides/planning.md)
-  and see which ones are waiting on a decision or another task.
-- **Answer once.** Reply to an agent in the [inbox](docs/guides/planning.md#questions-and-decisions)
-  or on the card. The answer stays with the work.
-- **Review the result.** Inspect [attached changes](docs/guides/planning.md#reading-attached-changes),
-  read the [session](docs/guides/planning.md#reading-a-session) or ask for another pass.
+- **Find out why work stopped.** Follow a dependency on the [board or graph](docs/guides/planning.md)
+  to the task holding up a change. Open the author's name in the discussion to
+  [read the original session](docs/guides/planning.md#reading-a-session) when its journal is available.
+- **Reply from the board.** Answer a question in the [inbox](docs/guides/planning.md#questions-and-decisions)
+  or change the task's status. [Client hooks](docs/guides/client-hooks.md#telling-the-agent-what-a-person-did)
+  tell the agent working on it. Codex gets updates at the next prompt unless
+  you enable [idle notifications](docs/guides/client-hooks.md#idle-codex-notifications).
+- **Review the result.** Inspect [attached changes](docs/guides/planning.md#reading-attached-changes)
+  and accept the work or ask for another pass.
 
 Valkama runs on one computer, for one person. Use it in a browser or the
 Windows desktop app, in English or Russian. No account or hosted service is required.
@@ -92,24 +95,35 @@ requires the Python service. For browser use, skip the installer.
 
 ### 3. Connect Claude Code or Codex
 
-Valkama gives each client planning tools through the Model Context Protocol (MCP).
-Preview the commands for the clients on your machine.
+Make sure your client's command-line tool (`claude` or `codex`) is on your
+PATH. Preview the setup plan without changing anything.
 
 ```sh
 python valkama.py setup
 ```
 
-Run the commands shown under **Claude Code registration** or **Codex registration**
-for the client you use. To apply the entire plan, including any proposed changes
-to global Git hooks, run `python valkama.py setup --apply` instead.
-[Manual registration](SERVICE.md#register-clients) covers both clients.
+Follow the row for your client. [Registration](SERVICE.md#register-clients)
+connects the planning tools through the Model Context Protocol (MCP).
+The [skill](SERVICE.md#install-the-skill) teaches the agent how to claim a
+task and request review.
 
-Install the skill that tells agents how to claim tasks, record progress and
-request a review, then start a new client session.
+| Client | Run the commands under | Then install the skill |
+| --- | --- | --- |
+| Claude Code | **Claude Code registration** | `python valkama.py skill install --client claude` |
+| Codex | **Codex registration** | `python valkama.py skill install --client codex` |
 
-```sh
-python valkama.py skill install
-```
+### 4. Record sessions and link commits (optional)
+
+- **Session history and updates.** In your client's hook settings, register the
+  [events for your client](docs/hook-contract.md#clients-and-events) with the
+  installed launcher. For example, on `SessionStart` run `valkama hook claude session-start`
+  or `valkama hook codex session-start`. The client passes event data on standard
+  input. [Client hooks](docs/guides/client-hooks.md) can also archive transcripts.
+- **Automatic commit links.** Run the command under **Git commit hook** in the
+  setup plan (`python valkama.py git-hook install`). This changes your global Git
+  configuration and requires [Git support for configured hooks](docs/guides/client-hooks.md#the-git-commit-hook).
+  When an agent commits in a registered project, Valkama links the commit to
+  the task its session holds.
 
 ## Quick start
 
@@ -124,15 +138,16 @@ python valkama.py skill install
    (or **New space** if you already have one). Name the space, choose
    **New project from folder…** and enter the full path to your project.
    Select **Add to the space**, then **Create**.
-3. **Try a handoff.** Open your agent in that project and ask it to do the following.
+3. **Try a handoff.** Start a new client session in that project and ask the agent to do the following.
 
    > In Valkama, create a task to review the setup instructions in this
    > project's README. Claim it, identify the first step a newcomer might
    > get stuck on, and move it to Review. Ask me to check your suggested edit.
    > Leave the files unchanged.
 
-Open the card in **Review**. You can accept the suggestion or send the task
-back with a reason. If the agent can't find the board, run
+Open the card in **Review**. Read the suggestion, then accept it or send the
+task back with a reason. Look under **Agents** for the session that wrote it.
+If the agent can't find the board, run
 `python valkama.py doctor` and check the [installation report](docs/guides/installation.md#checking-an-installation).
 
 ## Documentation
@@ -140,7 +155,6 @@ back with a reason. If the agent can't find the board, run
 | I want to… | Guide |
 | --- | --- |
 | Connect more projects or change where data lives | [Configuration](docs/guides/configuration.md) · [Commands](docs/guides/commands.md) |
-| Attach commits and follow sessions | [Git hook](docs/guides/client-hooks.md#the-git-commit-hook) · [Client hooks](docs/guides/client-hooks.md) |
 | Start an agent from a card | [Enable the Execution tab](docs/guides/launching-agents.md) |
 | Find tasks, read reports or open project files | [Workspace](docs/guides/workspace.md) · [Project documents](docs/guides/project-documents.md) |
 | Get notified when a task needs attention | [Windows notifications](docs/guides/windows-notifications.md) · [Desktop and tray](docs/guides/desktop-and-tray.md) |
