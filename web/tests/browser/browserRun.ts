@@ -4,8 +4,10 @@
  * tracked `dist/` alone and two runs on different ports never share a file.
  */
 
+import { harnessPortFor } from './browserPorts.ts'
+
 /** The harness port VALKAMA_BROWSER_PORT names; the built app takes the next one. */
-export const harnessPort = Number(process.env.VALKAMA_BROWSER_PORT ?? 4174)
+export const harnessPort = harnessPortFor(process.env)
 
 /** The port the built app is served on. */
 export const appPort = harnessPort + 1
