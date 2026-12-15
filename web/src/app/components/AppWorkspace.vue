@@ -69,6 +69,14 @@ const index = computed(() => props.tabs.findIndex((tab) => tab.key === props.act
 const selected = computed(() => props.tabs[index.value])
 const closable = computed(() => props.tabs.length > 1 || selected.value?.kind !== 'module')
 
+// Only the strip follows the user's order. Even a keyed DOM move can reset
+// scroll positions inside the moved panel. The grid already places each side.
+const panels = computed<readonly T[]>((mounted = []) => {
+  const order = new Map(mounted.map((tab, position) => [tab.key, position]))
+  const rank = (tab: T) => order.get(tab.key) ?? mounted.length
+  return [...props.tabs].sort((a, b) => rank(a) - rank(b))
+})
+
 // Shrink a shared beginning first. Keep the distinguishing word in view even
 // when the rest of the name is longer than the entire strip.
 function splitLabel(label: string) {
@@ -434,7 +442,7 @@ function drag(event: PointerEvent) {
       data-workspace-panes
     >
       <AppWorkspacePanel
-        v-for="entry in tabs"
+        v-for="entry in panels"
         :key="entry.key"
         class="workspace-panel"
         :tabindex="paneTabindex"
@@ -489,7 +497,11 @@ function drag(event: PointerEvent) {
       :side="sideLabel(carried.key)"
       :data-workspace-ghost="carried.key"
       :class="{ closable }"
-      :style="dragging.style"
+      :style="{
+        width: `${dragging.width}px`,
+        height: `${dragging.height}px`,
+        transform: `translate(${dragging.x}px, ${dragging.y}px)`,
+      }"
       inert
     />
   </div>

@@ -138,6 +138,28 @@ for (const { group, width, enter } of [
     await expect(button).toHaveAttribute('aria-current', 'true')
     await expect(tile.getByText('Open in next pane')).toBeInViewport({ ratio: 1 })
     await expect(tile).toBeInViewport({ ratio: 0.99 })
+    // Both panes are scrolled. Moving just the tab must leave each reader in place.
+    const draft = card.locator('.discussion-form').getByRole('textbox')
+    await draft.fill('Keep this part of the task in sight')
+    await draft.scrollIntoViewIfNeeded()
+    await expect(draft).toBeInViewport({ ratio: 0.99 })
+    const tabs = page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab')
+    const tab = tabs.filter({ hasText: workItem.reference })
+    const first = await bounds(tabs.first())
+    const positions = async () => {
+      const [item, editor] = await Promise.all([bounds(tile), bounds(draft)])
+      return { tile: item.x, draft: editor.y }
+    }
+    const reading = await positions()
+    await startDrag(tab, first.x + first.width / 2 - 2, first.y + first.height / 2, 'order')
+    await page.mouse.up()
+    await expect(tabs.first()).toContainText(workItem.reference)
+    await expect(tab).toBeFocused()
+    expect(await positions()).toEqual(reading)
+    await tab.press('Alt+Shift+ArrowRight')
+    await expect(tabs.last()).toContainText(workItem.reference)
+    await expect(tab).toBeFocused()
+    expect(await positions()).toEqual(reading)
     // A deliberate scroll to an empty drop target after the split is the reader's.
     const board = page.locator('[data-board-columns]')
     await board.hover()

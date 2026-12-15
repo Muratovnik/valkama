@@ -1,5 +1,5 @@
 import { onScopeDispose, shallowRef } from 'vue'
-import type { CSSProperties, Ref } from 'vue'
+import type { Ref } from 'vue'
 
 import { useEventListener } from '@vueuse/core'
 
@@ -23,11 +23,11 @@ const SCROLL_EDGE = 32
 
 // Keep the initial grab point even when the real strip scrolls underneath.
 // Only the copy stops at the viewport edge. Drop tests use the pointer itself.
-function carry(press: Press, event: PointerEvent): CSSProperties {
+function carry(press: Press, event: PointerEvent) {
   const { left, top, width, height } = press.box
   const x = Math.max(0, Math.min(left + event.clientX - press.x, window.innerWidth - width))
   const y = Math.max(0, Math.min(top + event.clientY - press.y, window.innerHeight - height))
-  return { width: `${width}px`, height: `${height}px`, transform: `translate(${x}px, ${y}px)` }
+  return { key: press.key, width, height, x, y }
 }
 
 function buttons(frame: HTMLElement) {
@@ -80,7 +80,7 @@ export function useWorkspaceDrag(
   canJoin: (key: string) => boolean,
   accept: (key: string, drop: Drop) => void,
 ) {
-  const dragging = shallowRef<{ key: string; style: CSSProperties } | null>(null)
+  const dragging = shallowRef<ReturnType<typeof carry> | null>(null)
   const preview = shallowRef<Drop | null>(null)
   let press: Press | null = null
   let stopClick = false
@@ -106,7 +106,7 @@ export function useWorkspaceDrag(
       return
     }
     const bounds = strip.getBoundingClientRect()
-    dragging.value = { key: press.key, style: carry(press, event) }
+    dragging.value = carry(press, event)
     const { clientX: x, clientY: y } = event
     if (y >= bounds.top && y <= bounds.bottom && x >= bounds.left && x <= bounds.right) {
       preview.value = insertion(strip, press, x, host.getBoundingClientRect().left)

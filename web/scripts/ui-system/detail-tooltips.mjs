@@ -19,6 +19,10 @@
 /** `file <tag> v-tooltip.detail="…"` or `file script [vTooltip, …]` → what it says that the screen does not. */
 export const DETAIL_TOOLTIPS = new Map([
   [
+    `pages/planning/PlanningViewMenu.vue <VButton> v-tooltip.detail="t('workItem.viewMenu.hint')"`,
+    'that the current view also opens its settings and the choice of other views',
+  ],
+  [
     'pages/planning/PlanningWorkspaceBar.vue <VButton> v-tooltip.detail="createHint"',
     'the key that opens the composer while a task has focus',
   ],
