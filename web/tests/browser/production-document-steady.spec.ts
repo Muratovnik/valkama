@@ -25,8 +25,12 @@ const STILL = 0.25
 /** Enough frames to have seen the fade under way, of the sixteen or so it takes at 60 a second. */
 const FEWEST_FRAMES = 4
 
-/** The mean luminance of the window's left `strip` pixels in each of these PNG images. */
-async function brightness(page: Page, images: readonly string[], strip: number) {
+// A rail which moves above the workspace only shares the top corner
+// with its former position. Read the full strip for a stationary rail.
+type Strip = number | { height: number; width: number }
+
+/** Mean luminance of the same exposed part of the window in each frame. */
+async function brightness(page: Page, images: readonly string[], strip: Strip) {
   const reader = await page.context().newPage()
   const lit = await reader.evaluate(
     async (given) => {
@@ -39,7 +43,11 @@ async function brightness(page: Page, images: readonly string[], strip: number) 
         canvas.width = bitmap.width
         canvas.height = bitmap.height
         context?.drawImage(bitmap, 0, 0)
-        const { data } = context?.getImageData(0, 0, given.strip, bitmap.height) ?? { data: [] }
+        const area =
+          typeof given.strip === 'number'
+            ? { width: given.strip, height: bitmap.height }
+            : given.strip
+        const { data } = context?.getImageData(0, 0, area.width, area.height) ?? { data: [] }
         let sum = 0
         for (let at = 0; at < data.length; at += 4)
           sum +=
@@ -55,7 +63,7 @@ async function brightness(page: Page, images: readonly string[], strip: number) 
 }
 
 /** The strip as it stands, with nothing moving. */
-async function still(page: Page, strip: number) {
+async function still(page: Page, strip: Strip) {
   await page.waitForFunction(() =>
     document.getAnimations().every(({ playState }) => playState !== 'running'),
   )
@@ -65,7 +73,7 @@ async function still(page: Page, strip: number) {
 }
 
 /** Each frame of `action`, oldest first, as the mean luminance of the strip it shows. */
-async function filmed(page: Page, strip: number, action: () => Promise<unknown>) {
+async function filmed(page: Page, strip: Strip, action: () => Promise<unknown>) {
   const session = await page.context().newCDPSession(page)
   const frames: { at: number; data: string }[] = []
   session.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
@@ -178,18 +186,46 @@ async function openAndCloseSteadily(page: Page, link: Locator) {
   }
 }
 
-for (const width of [800, 1000, 1280]) {
-  test(`at ${width}, from a card: the rail never dims and the same card comes back`, async ({
+/** A card opened beside the board at `width`, the rail folded to its icons first if asked. */
+async function cardBesideBoard(page: Page, width: number, folded: boolean) {
+  // The rail folds from its own edge, which a wide window shows beside the pair.
+  await page.setViewportSize({ width: folded ? 1280 : width, height: 800 })
+  const opened = await aCardAsking(page, `Read \`${LINK}\` first.`)
+  if (folded) {
+    await page.getByRole('separator', { name: 'Navigation width' }).press('Enter')
+    await page.setViewportSize({ width, height: 800 })
+  }
+  return opened
+}
+
+for (const { width, folded } of [
+  { width: 800, folded: false },
+  { width: 800, folded: true },
+  { width: 1000, folded: false },
+  { width: 1280, folded: false },
+]) {
+  // At 800 an open rail leaves two panes too little: the navigation stands on top while the
+  // card has the board or the document beside it, and returns to the side with the card
+  // alone. Folded to its icons it fits beside them and stays.
+  const moves = width === 800 && !folded
+  const rail = '[data-navigation="side"]'
+  // The current navigation entry may change. The gutter to its left never does; where the
+  // navigation moves, only the corner it has in both places is read.
+  const strip = moves ? { width: 8, height: 48 } : 8
+  const standing = moves
+    ? { stage: '.app-shell', shell: '.app-brand' }
+    : { stage: rail, shell: rail }
+  const paired = moves ? 'top' : 'side'
+  const mode = folded ? 'folded' : 'expanded'
+
+  test(`at ${width} with navigation ${mode}, from a card: the screen never dims and the same card comes back`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 800 })
-    const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
+    const { drawer } = await cardBesideBoard(page, width, folded)
     const link = linkIn(drawer, LINK)
     const { pane, target } = paneOf(page)
-    const rail = '[data-navigation="side"]'
-    await expect(page.locator(rail)).toBeVisible()
-    // The current navigation entry may change. The gutter to its left never does.
-    const strip = 8
+    const navigation = page.locator('[data-navigation]')
+    await expect(navigation).toHaveAttribute('data-navigation', paired)
     await link.scrollIntoViewIfNeeded()
     await drawer.evaluate((card: HTMLElement) => {
       card.dataset.heldCard = ''
@@ -202,14 +238,16 @@ for (const width of [800, 1000, 1280]) {
           const arriving = await filmed(page, strip, async () => {
             await link.click()
             await expect(target).toBeFocused()
-            await expect(drawer).toBeVisible({ visible: width >= 1000 })
-            await expect(page.locator('.workspace-grip')).toBeVisible({ visible: width >= 1000 })
+            await expect(navigation).toHaveAttribute('data-navigation', paired)
+            await expect(drawer).toBeVisible()
+            await expect(page.locator('.workspace-grip')).toBeVisible()
           })
           const open = await still(page, strip)
           const leaving = await filmed(page, strip, async () => {
             await page.keyboard.press('Escape')
             await expect(pane).toHaveCount(0)
             await expect(link).toBeFocused()
+            await expect(page.locator(rail)).toBeVisible()
           })
           await expect(drawer).toHaveAttribute('data-held-card', '')
           // Switching tabs has no fade. Even a single painted frame must match both endpoints.
@@ -218,7 +256,7 @@ for (const width of [800, 1000, 1280]) {
           const film = [...arriving, open, ...leaving, await still(page, strip)]
           expect(film.filter((lit) => Math.abs(lit - before) > STILL)).toEqual([])
         },
-        { stage: rail, shell: rail },
+        standing,
       )
     }
   })

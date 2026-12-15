@@ -1050,7 +1050,12 @@ button at the foot toggles that icon strip. Remember both the folded state
 and the last expanded width across reloads, including the startup screen. A
 name the rail still cuts short says itself whole over its own place, reading on past the
 rail's edge from where it stands (Hints). At 760px and narrower the top bar
-leaves the workspace its full width. Its two labelled controls open the
+leaves the workspace its full width. With two panes, keep navigation on top
+until both 360px panes, the 12px divider and the rail can fit together.
+Allow 64px for the folded rail or the reader's chosen width for the open
+rail. Dragging its edge stops where the pair needs the remaining width.
+Return the rail when space permits or the reader joins the panes.
+The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
 On the narrow Work bar the current view keeps its name. The task actions
@@ -1144,7 +1149,7 @@ rows of one line and of two and inside the folds. The shape says the state where
 is lost, the second line and the hint say it in words, and the ring stops turning under
 reduced motion.
 
-In the Work list's phone panel (the navigation at most 760px wide), a closed item with
+In the Work list opened from the top bar, a closed item with
 no sign loses its lead column, so its title takes that room; an item with a sign keeps
 it. There only a pinned row has a pin, and «Открыть сессию» is a finger wide.
 
