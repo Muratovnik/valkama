@@ -8,7 +8,8 @@
  * third space stand in a frame of their space, after this space's frames, named as the
  * list's group of that space is; the links to them are drawn to them. A link whose source
  * the read could not read is not drawn, and the graph's key says the links with its space
- * were not read. The camera goes no further out than the whole field.
+ * were not read. The camera goes no further out than its framing control takes it: the whole
+ * field on a desktop, and on a phone, where the field does not fit at the floor, its start.
  *
  * The counts line says another space's cards apart, «и 2 из других пространств»: they are not
  * this space's work, and the far end of a link is not counted at all. «≠ Из другого
@@ -97,7 +98,6 @@ const russianWords = {
   beta: 'Пространство BETA · Beta',
   unread: 'Связи с GAMMA не прочитаны',
   options: 'Параметры и легенда графа',
-  fit: 'Весь граф',
   zoomOut: 'Отдалить',
   elsewhere: 'и 2 из других пространств',
   local: '8 открытых из 9',
@@ -109,20 +109,23 @@ const russianWords = {
   queueBasis: '(доступно в очереди)',
 }
 
-for (const { width, locale, words } of [
+for (const { width, locale, fit, words } of [
   {
     width: 1280,
     locale: 'ru-RU',
+    fit: 'Весь граф',
     words: russianWords,
   },
   {
     width: 390,
     locale: 'ru-RU',
+    fit: 'К началу графа',
     words: russianWords,
   },
   {
     width: 390,
     locale: 'en-US',
+    fit: 'Go to graph start',
     words: {
       awaiting: 'Awaiting confirmation',
       noGoal: 'No goal',
@@ -130,7 +133,6 @@ for (const { width, locale, words } of [
       beta: 'Space BETA · Beta',
       unread: 'Links with GAMMA were not read',
       options: 'Graph options and key',
-      fit: 'Fit whole graph',
       zoomOut: 'Zoom out',
       elsewhere: 'and 2 from other spaces',
       local: '8 open of 9',
@@ -302,9 +304,9 @@ for (const { width, locale, words } of [
       await shoot(page, info, `graph-${width}-not-elsewhere-${locale}`)
     })
 
-    test('goes no further out than the whole field', async ({ page }) => {
+    test('goes no further out than its framing control', async ({ page }) => {
       await openField(page, width)
-      await page.getByRole('button', { name: words.fit, exact: true }).click()
+      await page.getByRole('button', { name: fit, exact: true }).click()
       const whole = await settledZoom(page)
       await expect(page.getByRole('button', { name: words.zoomOut, exact: true })).toBeDisabled()
       const flow = await page.locator('.graph-flow').boundingBox()

@@ -11,8 +11,9 @@
  * the field's camera knows the whole view, which is also that limit.
  *
  * On a phone-wide field that view goes no further out than the cards read: where that
- * floor is the limit (`floored`), the fit shows the drawing's beginning, «Zoom out» turns off there as at any limit, and
- * «Fit whole graph» stays pressable. The nearby message explains what the fit can show
+ * floor is the limit (`partial`), the fit shows the drawing's beginning, so the control is
+ * named for it, «Go to graph start», and takes the camera back there after a pan; «Zoom out»
+ * turns off there as at any limit. The nearby message explains what the fit can show
  * and describes the control. A readable destination is available here and in the overview.
  *
  * The zoom glyphs carry accessible names; camera destinations have visible labels.
@@ -43,6 +44,8 @@ const fitDescription = computed(() => {
   return overview ? t('graph.zoomOverview') : ''
 })
 const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : undefined))
+/** Where the framing control takes the camera: the whole drawing, or its beginning at the floor. */
+const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset'))
 </script>
 
 <template>
@@ -82,7 +85,7 @@ const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : 
           :aria-describedby="fitDescriptionId"
           @click="emit('fit')"
         >
-          {{ t('graph.zoomReset') }}
+          {{ fitLabel }}
         </ControlButton>
       </div>
       <VButton
