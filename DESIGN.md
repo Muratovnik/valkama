@@ -3459,9 +3459,9 @@ itself where it has to, the one shown and the one focused brought into it, and w
 is scrolled into view comes to rest under them. The bar answers with two fades on the
 surface motion tokens, at once under reduced motion, and moves nothing: the title takes
 the identity's place once the big title has passed under the bar, and the action fades
-in beside Close once its own place has. Each has its room from the start, so its arrival
-cuts no word and shifts no neighbour; a reason goes with the facts and leaves the title
-its room. A control the keyboard holds in the bar stays until the keyboard moves on, and
+in beside Close as the scroller starts to clip its place among the facts. Each has its
+room from the start, so its arrival cuts no word and shifts no neighbour; a reason goes
+with the facts and leaves the title its room. A control the keyboard holds in the bar stays until the keyboard moves on, and
 one a press went down on until the press ends; what has begun to fade takes no press, and
 what is fading in takes one once it is half there.
 Pinned, the bar and the tabs are no taller than the title and tabs of 2.1.0, and they say
