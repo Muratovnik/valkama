@@ -1,12 +1,15 @@
 """Make, link and remove a worktree that shares npm modules and Python environments.
 
-    python tests/worktree.py add [-b BRANCH | --detach] PATH [COMMIT]
+    python tests/worktree.py add [--worker] [-b BRANCH | --detach] PATH [COMMIT]
     python tests/worktree.py link PATH
     python tests/worktree.py remove PATH
 
 A development tool and not part of the product: `valkama` has no such command,
 and nothing under `server/` imports this file. Run it from any checkout of the
 repository; the main checkout is the one Git names as the repository's own.
+Create an implementer's worktree with `add --worker`. The marker is in the new
+worktree's Git directory, where the heavy-process hook uses it to point a worker
+who asks for a full run to the handoff checks.
 
 A fresh worktree has no `node_modules` in `web/` or `desktop/`, and `npm ci` in
 each copies tens of thousands of files there. When the lockfiles match byte for
@@ -67,6 +70,8 @@ if TYPE_CHECKING or __package__:
 else:
     # Importing the tests package would move Git to a different home.
     import isolated
+
+WORKER_WORKTREE_MARKER = "heavy-gate-worker"
 
 
 class RefusalError(Exception):
@@ -269,10 +274,31 @@ def defects(root: Path) -> list[str]:
     return said
 
 
+def _mark_worker(worktree: Path) -> str:
+    found = git_worktrees.git_text(str(worktree), "rev-parse", "--absolute-git-dir")
+    if found.returncode:
+        raise RefusalError(f"cannot find the Git directory of {worktree}: {found.stderr.strip()}")
+    gitdir = Path(found.stdout.strip())
+    if not gitdir.is_absolute() or not (gitdir / "commondir").is_file():
+        raise RefusalError(f"cannot mark {worktree}: it has no linked Git directory")
+    try:
+        (gitdir / WORKER_WORKTREE_MARKER).touch()
+    except OSError as error:
+        raise RefusalError(f"cannot mark {worktree} for handoff checks: {error}") from error
+    return f"marked {worktree} for handoff checks"
+
+
 def add(
-    main: Path, worktree: Path, *, branch: str | None, detach: bool, commit: str | None
+    main: Path,
+    worktree: Path,
+    *,
+    branch: str | None,
+    detach: bool,
+    commit: str | None,
+    worker: bool = False,
 ) -> list[str]:
-    """`git worktree add`, then the links `link_dependencies` makes."""
+    """`git worktree add`, the worker marker if requested, then the links
+    `link_dependencies` makes."""
 
     # Quiet, because Git writes its checkout progress even to a pipe.
     arguments = ["worktree", "add", "--quiet"]
@@ -298,7 +324,11 @@ def add(
     added = git_worktrees.git_text(str(main), *arguments)
     if added.returncode:
         raise RefusalError(f"git worktree add refused: {added.stderr.strip()}")
-    return [f"added {worktree}", *link_dependencies(main, worktree)]
+    said = [f"added {worktree}"]
+    if worker:
+        said.append(_mark_worker(worktree))
+    said.extend(link_dependencies(main, worktree))
+    return said
 
 
 def _through_link(directory: Path, stop: Path) -> bool:
@@ -411,6 +441,9 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     adding = commands.add_parser("add", help="make a worktree and link its dependencies")
     adding.add_argument("path", type=Path)
+    adding.add_argument(
+        "--worker", action="store_true", help="mark this worktree for handoff checks"
+    )
     starts = adding.add_mutually_exclusive_group()
     starts.add_argument("-b", "--branch", help="the new branch the worktree checks out")
     starts.add_argument("--detach", action="store_true", help="check the commit out detached")
@@ -436,6 +469,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT) -> int:
                 branch=options.branch,
                 detach=options.detach,
                 commit=options.commit,
+                worker=options.worker,
             )
         elif options.command == "link":
             said = link_dependencies(checkout, worktree)

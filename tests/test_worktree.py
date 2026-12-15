@@ -93,6 +93,21 @@ class AddTests(WorktreeCase):
                 self.assert_main_modules_intact()
                 hidden.write_bytes(lock)
 
+    def test_worker_marker_belongs_only_to_the_requested_linked_tree(self) -> None:
+        worker = self.base / "worker"
+        integrator = self.base / "integrator"
+
+        code, out, err = self.run_tool("add", "--worker", "-b", "worker", str(worker))
+        self.assertEqual(0, code, err)
+        self.assertIn(f"marked {worker} for handoff checks", out)
+        code, _out, err = self.run_tool("add", "--detach", str(integrator))
+        self.assertEqual(0, code, err)
+
+        for root, marked in ((worker, True), (integrator, False), (self.main, False)):
+            gitdir = Path(self.git(root, "rev-parse", "--absolute-git-dir").strip())
+            self.assertEqual(marked, (gitdir / "heavy-gate-worker").is_file())
+            self.assertEqual("", self.git(root, "status", "--porcelain"))
+
     def test_a_package_with_the_main_lockfile_is_linked_and_one_with_another_is_not(self) -> None:
         self.git(self.main, "switch", "-q", "-c", "side")
         (self.main / "desktop" / "package-lock.json").write_bytes(DESKTOP_LOCK.replace(b"3", b"4"))
