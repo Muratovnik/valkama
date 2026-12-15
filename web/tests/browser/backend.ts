@@ -17,7 +17,7 @@ import { noSessionUsage, noUsage, usageAnswer } from '../fixtures/usage.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
 import { ALERT_SETTINGS, ALERT_STATUS_READY, TRIAL_SHOWN } from './alertsFixtures.ts'
-import { installBrowserDoubles } from './browserDoubles.ts'
+import { installBrowserDoubles, markBackendInstalled } from './browserDoubles.ts'
 import { doctorReport } from './doctorFixtures.ts'
 import {
   executionCapabilities,
@@ -201,8 +201,7 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         '/api/planning': () => {
           platformReads.push(`${path}?${url.searchParams.toString()}`)
           const response = planningReadFor(url.searchParams, options.includeAttachedDuplicate)
-          const answer = options.space?.(response.body) ?? response.body
-          return fulfill(answer, response.status)
+          return fulfill(options.space?.(response.body) ?? response.body, response.status)
         },
         // Every card asks for its chain; these items head none.
         '/api/planning/work-item/chain': () =>
@@ -448,6 +447,7 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
       return handler()
     },
   )
+  markBackendInstalled(page)
   return {
     accountNames,
     accountNameWrites,

@@ -15,6 +15,7 @@ import { quotaAnswer, quotaAt } from '../fixtures/quota.ts'
 import { servedOver } from '../fixtures/quotaHistory.ts'
 import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
+import { requireBackend } from './browserDoubles.ts'
 import { globalScope, spaceRef, workItem, workItemRef } from './planningFixtures.ts'
 import { NOW, WORLD } from './served/analyticsWorld.ts'
 export {
@@ -169,6 +170,7 @@ export const TASK_REPORT = pageAt({ by: 'work_item' })
  * reader would.
  */
 export async function openPanel(page: Page, address: string) {
+  requireBackend(page, 'openPanel')
   await page.goto(address)
   const analytics = page.locator('.analytics-page')
   await analytics.locator('.analytics-rail:visible, .analytics-panel:visible').first().waitFor()
