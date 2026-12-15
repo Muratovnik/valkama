@@ -71,7 +71,13 @@ export const openChecklist: BackendOptions = {
   card: (read) => ({ ...read, links: [], checklist: nineSteps() }),
 }
 
+export const EVIDENCE_REFS = [
+  { kind: 'url', value: 'https://evidence.example.test/run/42', label: 'Build receipt' },
+  { kind: 'url', value: 'https://evidence.example.test/run/43', label: '' },
+  { kind: 'url', value: 'data:text/plain,not-a-link', label: 'Unsupported address' },
+].map((ref) => ({ ...ref, author: 'operator', at: now }))
 export const routes: DrivenRoutes[] = [
+  backendRoutes('EVIDENCE_REFS', { card: (card) => ({ ...card, refs: EVIDENCE_REFS }) }),
   backendRoutes('LINKS', { card: (card) => ({ ...card, links: LINKS }) }),
   backendRoutes('sixtyEvents()', { events: sixtyEvents(), longRead: true }),
   backendRoutes('thirtyRemarks()', { comments: thirtyRemarks() }),
