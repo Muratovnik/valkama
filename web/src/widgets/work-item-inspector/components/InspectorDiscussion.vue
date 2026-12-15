@@ -383,13 +383,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       >
         <template #actions>
           <VButton
-            v-if="recovering"
-            :disabled="pending"
-            @click="editComment"
-            >{{ t('workItem.intent.edit') }}</VButton
-          >
-          <VButton
-            v-else-if="error"
+            v-if="error && !recovering"
             :disabled="pending"
             @click="emit('refresh')"
             >{{ t('workItem.refreshDraft') }}</VButton
@@ -399,6 +393,12 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
             variant="primary"
             :disabled="pending || !canSend"
             >{{ submitLabel }}</VButton
+          >
+          <VButton
+            v-if="recovering"
+            :disabled="pending"
+            @click="editComment"
+            >{{ t('workItem.intent.edit') }}</VButton
           >
         </template>
       </MarkdownEditor>

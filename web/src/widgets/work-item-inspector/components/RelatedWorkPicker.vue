@@ -354,13 +354,6 @@ function close() {
     </template>
     <template #footer>
       <VButton
-        v-if="recovering"
-        :disabled="busy"
-        @click="editTask"
-      >
-        {{ t('workItem.intent.edit') }}
-      </VButton>
-      <VButton
         :disabled="busy"
         @click="close"
         >{{ t('workItem.cancel') }}</VButton
@@ -371,6 +364,13 @@ function close() {
         :disabled="!ready"
         >{{ submitLabel }}</VButton
       >
+      <VButton
+        v-if="recovering"
+        :disabled="busy"
+        @click="editTask"
+      >
+        {{ t('workItem.intent.edit') }}
+      </VButton>
     </template>
   </DialogFrame>
 </template>
