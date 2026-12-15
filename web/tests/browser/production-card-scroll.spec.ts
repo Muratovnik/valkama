@@ -333,61 +333,64 @@ const crossing = (target: Locator, edge: 'top' | 'bottom') =>
     )
   }, edge)
 
-test('a card always has a reachable Claim as the one in its facts starts to scroll out', async ({
-  page,
-}) => {
-  const drawer = await openLongCard(page, 1280)
-  const body = drawer.locator('.drawer-frame-body')
-  const bar = inBar(drawer)
-  const identity = bar.locator('.card-identity')
-  const title = bar.locator('.drawer-frame-pinned-title')
-  const action = bar.locator('.drawer-frame-action').getByRole('button')
-  await expect(identity).toBeVisible()
-  await expect(title).toBeHidden()
-  await expect(action).toBeHidden()
+for (const width of [1280, 1024]) {
+  test(`a card always has its action within reach as the one in its facts starts to scroll out at ${width}`, async ({
+    page,
+  }) => {
+    const drawer = await openLongCard(page, width)
+    const body = drawer.locator('.drawer-frame-body')
+    const bar = inBar(drawer)
+    const identity = bar.locator('.card-identity')
+    const title = bar.locator('.drawer-frame-pinned-title')
+    const action = bar.locator('.drawer-frame-action').getByRole('button', { name: 'Отпустить' })
+    await expect(identity).toBeVisible()
+    await expect(title).toBeHidden()
+    await expect(action).toBeHidden()
 
-  const titleGone = await crossing(drawer.locator('.drawer-frame-name'), 'bottom')
-  const claimInFacts = body.getByRole('button', { name: 'Забрать себе', exact: true })
-  const actionClips = await crossing(claimInFacts, 'top')
-  const actionGone = await crossing(claimInFacts, 'bottom')
-  const actionHalfGone = Math.ceil((actionGone + actionClips) / 2) + 1
-  expect(actionClips).toBeGreaterThan(titleGone)
-  expect(actionHalfGone).toBeLessThan(actionGone)
+    const titleGone = await crossing(drawer.locator('.drawer-frame-name'), 'bottom')
+    // The card is the person's own, so its action is Release; Claim stands in the same cell.
+    const actionInFacts = body.getByRole('button', { name: 'Отпустить', exact: true })
+    const actionClips = await crossing(actionInFacts, 'top')
+    const actionGone = await crossing(actionInFacts, 'bottom')
+    const actionHalfGone = Math.ceil((actionGone + actionClips) / 2) + 1
+    expect(actionClips).toBeGreaterThan(titleGone)
+    expect(actionHalfGone).toBeLessThan(actionGone)
 
-  await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.floor(titleGone) - 2)
-  await settled(body)
-  await expect(identity).toBeVisible()
-  await expect(title).toBeHidden()
+    await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.floor(titleGone) - 2)
+    await settled(body)
+    await expect(identity).toBeVisible()
+    await expect(title).toBeHidden()
 
-  await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.ceil(titleGone) + 1)
-  await expect(title).toBeVisible()
-  await expect(identity).toBeHidden()
-  await expect(action).toBeHidden()
+    await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.ceil(titleGone) + 1)
+    await expect(title).toBeVisible()
+    await expect(identity).toBeHidden()
+    await expect(action).toBeHidden()
 
-  // The text and the center of the original control are already clipped here.
-  // Read the hit target without scrolling the button into view.
-  await body.evaluate((node, at) => node.scrollTo({ top: at }), actionHalfGone)
-  await expect(action).toBeVisible()
-  await expect
-    .poll(() =>
-      action.evaluate((button) => {
-        const { x, y, width, height } = button.getBoundingClientRect()
-        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
-      }),
-    )
-    .toBe(true)
-  await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.ceil(actionGone) + 1)
-  await expect(action).toBeVisible()
+    // The text and the center of the original control are already clipped here.
+    // Read the hit target without scrolling the button into view.
+    await body.evaluate((node, at) => node.scrollTo({ top: at }), actionHalfGone)
+    await expect(action).toBeVisible()
+    await expect
+      .poll(() =>
+        action.evaluate((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect()
+          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+        }),
+      )
+      .toBe(true)
+    await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.ceil(actionGone) + 1)
+    await expect(action).toBeVisible()
 
-  // Coming back gives each its place again, in the other order.
-  await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.floor(actionClips) - 2)
-  await expect(action).toBeHidden()
-  await expect(claimInFacts).toBeInViewport({ ratio: 0.99 })
-  await expect(title).toBeVisible()
-  await body.evaluate((node) => node.scrollTo({ top: 0 }))
-  await expect(title).toBeHidden()
-  await expect(identity).toBeVisible()
-})
+    // Coming back gives each its place again, in the other order.
+    await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.floor(actionClips) - 2)
+    await expect(action).toBeHidden()
+    await expect(actionInFacts).toBeInViewport({ ratio: 0.99 })
+    await expect(title).toBeVisible()
+    await body.evaluate((node) => node.scrollTo({ top: 0 }))
+    await expect(title).toBeHidden()
+    await expect(identity).toBeVisible()
+  })
+}
 
 const fadeOf = (drawer: Locator) =>
   inBar(drawer)
