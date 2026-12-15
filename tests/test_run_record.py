@@ -21,7 +21,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import git_worktrees, processes, store_lock
-from tests import heavy_gate, isolated, legacy_lock, run_record
+from tests import heavy_gate, isolated, legacy_lock, run_record, run_record_wait
 from windows import release
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -843,6 +843,44 @@ class RunTests(TreeCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             run_record.main(["run", "--out", str(self.root / "cli"), "--"])
 
+    def test_wait_returns_the_selected_steps_exit_and_its_record(self) -> None:
+        out = self.root / "watched"
+        with contextlib.redirect_stdout(io.StringIO()):
+            for key, code in (("first", 0), ("second", 4)):
+                command = [
+                    "run",
+                    "--out",
+                    str(out),
+                    "--allow-dirty",
+                    "--watch",
+                    key,
+                    "--name",
+                    "unit",
+                    "--",
+                    "python",
+                    "-c",
+                    f"raise SystemExit({code})",
+                ]
+                self.assertEqual(code, run_record.main(command))
+            self.assertEqual(run_record.REFUSED, run_record.main(command))
+
+        for key, code, step in (("first", 0, "unit"), ("second", 4, "unit-2")):
+            with contextlib.redirect_stdout(io.StringIO()) as summary:
+                self.assertEqual(code, run_record.main(["wait", "--out", str(out), key]))
+            self.assertEqual(
+                [f"finished: exit={code}, step {step}", f"record: {out / run_record.NAME}"],
+                summary.getvalue().splitlines(),
+            )
+
+        record_path = out / run_record.NAME
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        record["tree"]["head"] = "another revision used the same result directory"
+        record_path.write_text(json.dumps(record), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as summary:
+            self.assertEqual(0, run_record.main(["wait", "--out", str(out), "first"]))
+        self.assertIn("no record for this run", summary.getvalue())
+        self.assertNotIn(f"record: {record_path}", summary.getvalue())
+
     def test_a_step_keeps_the_list_it_was_started_on_though_the_list_changes_as_it_runs(
         self,
     ) -> None:
@@ -859,6 +897,69 @@ class RunTests(TreeCase):
             [{"tmp/specs.txt": ["a.spec.ts"]}],
             [entry["lists"] for entry in self.recorded()["steps"]],
         )
+
+
+class WaitTests(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.out = Path(folder.name)
+        self.status = run_record_wait.RunStatus.create(self.out, "one")
+        self.messages: list[str] = []
+
+    def test_queue_returns_without_waiting_and_admission_clears_the_queue(self) -> None:
+        log = self.out / "check.log"
+        self.status.log = log
+        self.status.write()
+        for waiting, admitted in (
+            (
+                b"heavy-gate: waiting for room for valkama:unittest (2 s so far): memory\n",
+                b"heavy-gate: admitted valkama:unittest after 2 s: no profile yet\n",
+            ),
+            (
+                b"waiting for the earlier branches' heavy-test lock FILE: held\n",
+                b"took the earlier branches' heavy-test lock FILE after 2 s: shared, counting 2 CPUs\n",
+            ),
+        ):
+            with (
+                self.subTest(waiting=waiting),
+                mock.patch.object(run_record_wait.time, "sleep") as sleep,
+            ):
+                log.write_bytes(waiting)
+                self.assertEqual(
+                    heavy_gate.EXIT_NO_ROOM,
+                    run_record_wait.wait(self.out, "one", 0, self.messages.append),
+                )
+                self.assertIn(str(self.status.path), self.messages[-1])
+                log.write_bytes(waiting + admitted)
+                self.assertEqual(
+                    run_record_wait.WAIT_EXPIRED,
+                    run_record_wait.wait(self.out, "one", 1800, self.messages.append),
+                )
+                sleep.assert_not_called()
+
+    def test_a_wait_uses_one_chunk_and_respects_the_remaining_budget(self) -> None:
+        def check_wait(waited: int, duration: int) -> None:
+            clock = 0.0
+
+            def sleep(seconds: float) -> None:
+                nonlocal clock
+                self.assertLessEqual(seconds, 5)
+                clock += seconds
+
+            with (
+                mock.patch.object(run_record_wait.time, "monotonic", side_effect=lambda: clock),
+                mock.patch.object(run_record_wait.time, "sleep", side_effect=sleep),
+            ):
+                self.assertEqual(
+                    run_record_wait.WAIT_EXPIRED,
+                    run_record_wait.wait(self.out, "one", waited, self.messages.append),
+                )
+            self.assertEqual(duration, clock)
+            self.assertIn(f"waited {waited + duration} s", self.messages[-1])
+
+        check_wait(0, 170)
+        check_wait(1799, 1)
 
 
 class WorktreeDefectTests(TreeCase):

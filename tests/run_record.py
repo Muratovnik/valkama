@@ -64,6 +64,7 @@ import time
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -71,6 +72,9 @@ sys.path.insert(0, str(ROOT))
 from server import git_worktrees, processes, store_lock
 from server.executions import artifacts
 from windows import release
+
+if TYPE_CHECKING:
+    from tests.run_record_wait import RunStatus
 
 NAME = "record.json"
 #: 2 judges uncommitted changes by the files' content, which 1 did by Git's status.
@@ -694,6 +698,7 @@ def run(
     environment: Mapping[str, str],
     root: Path = ROOT,
     allow_dirty: bool = False,
+    status: RunStatus | None = None,
 ) -> int:
     """Run `command` in `cwd` as `gates` runs a step, record it in `out`, and return its exit code.
 
@@ -743,6 +748,9 @@ def run(
     lists = named_lists(command, cwd)  # as the step reads them, before it can change them
     # A step's name never starts with a dot, so no step's log has this name.
     running = logs / f".{_step_name(words, ())}.{os.getpid()}.log"
+    if status is not None:
+        status.log = running
+        status.write()
     argv = _resolved(command)
     started = now("microseconds")
     given = {**environment, RECORD_VARIABLE: str(out)}
@@ -763,6 +771,11 @@ def run(
         _say(f"not recorded: {error}; the log is {running}")
         return REFUSED
     log = logs / f"{label}.log"
+    if status is not None:
+        status.log = log
+        status.record = written
+        status.step = label
+        status.tree = tree
     _say(f"{label:<14} exit={code}  {isolated._tail(log)}")
     note = heavy_gate.load_note() if code != 0 else None
     if note is not None:
@@ -884,6 +897,18 @@ def _say(line: str) -> None:
     sys.stdout.flush()
 
 
+def _watch_key(value: str) -> str:
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", value):
+        raise argparse.ArgumentTypeError("use 1 to 64 letters, digits, underscores or hyphens")
+    return value
+
+
+def _waited(value: str) -> int:
+    if not value.isascii() or not value.isdecimal() or len(value) > 4:
+        raise argparse.ArgumentTypeError("use the whole number of seconds from the previous wait")
+    return int(value)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     # Read before anything imports the `tests` package, which changes it for the suite.
     environment = dict(os.environ)
@@ -899,6 +924,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     running.add_argument("--out", type=Path, required=True, help="where the record and logs go")
     running.add_argument("--name", help="the step's name in the record; by default its words")
+    running.add_argument("--watch", type=_watch_key, metavar="KEY", help="enable wait for this run")
     running.add_argument(
         "--cwd", type=Path, default=Path.cwd(), help="where COMMAND runs; by default here"
     )
@@ -908,6 +934,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="run in a tree with uncommitted changes, whose record holds only for those changes",
     )
     running.add_argument("argv", nargs=argparse.REMAINDER, metavar="-- COMMAND ...")
+    waiting = commands.add_parser(
+        "wait",
+        help="wait for a run started with --watch and find its record",
+        epilog=(
+            "Wait up to 170 seconds per call and 30 minutes total. When still running, repeat "
+            "with the elapsed seconds it prints. If queued or at the total limit, hand over the "
+            "status file it prints. This command neither starts nor stops the check."
+        ),
+    )
+    waiting.add_argument("--out", type=Path, required=True)
+    waiting.add_argument("key", type=_watch_key)
+    waiting.add_argument("--waited", type=_waited, default=0, metavar="SECONDS")
     checking = commands.add_parser(
         "check",
         help="accept a record made in this tree as it is now",
@@ -941,14 +979,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         command = options.argv[1:] if options.argv[:1] == ["--"] else options.argv
         if not command:
             parser.error("name the command to run after --")
-        return run(
-            options.out.resolve(),
+        out = options.out.resolve()
+        status = None
+        if options.watch is not None:
+            from tests.run_record_wait import RunStatus
+
+            try:
+                status = RunStatus.create(out, options.watch)
+            except FileExistsError:
+                _say(f"watch key already used in {out}: {options.watch}; choose a new key")
+                return REFUSED
+        code = run(
+            out,
             command,
             cwd=options.cwd.resolve(),
             name=options.name,
             environment=environment,
             allow_dirty=options.allow_dirty,
+            status=status,
         )
+        if status is not None:
+            status.write(code)
+        return code
+    if options.command == "wait":
+        from tests import run_record_wait
+
+        return run_record_wait.wait(options.out.resolve(), options.key, options.waited, _say)
     code, said = check_records(options.record, options.tree, options.require, options.specs_out)
     _say(said)
     return code
