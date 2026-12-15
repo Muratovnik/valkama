@@ -2886,8 +2886,10 @@ opens on its root and an open card on its item, and no opening frame leaves
 empty ground beside work it cuts. Over the whole space the first screen holds open
 work: when the field's beginning shows none, the camera begins at its first open
 work as it is read instead (see the frames below). The camera is the operator's. A data refresh
-and any change of queue, search or switch never moves or zooms it; it moves
-only when a different scope opens — another project, another chain, a branch
+keeps the camera in place. Switching between «Open» and «All» keeps the last visible header or
+card the operator pointed at or focused in the same position if it survives. If it disappears,
+the camera follows a nearby target that was visible and survives. A pan or zoom made while the
+layout is changing takes precedence. The camera also moves when a different scope opens — another project, another chain, a branch
 from a card's «Show on graph» — by the opening frame above, on the explicit
 «Fit whole graph», when the operator folds or opens a frame (`toggled`, below),
 and when after a narrowing not one drawn node is left in
