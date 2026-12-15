@@ -54,7 +54,8 @@ const root = ref<HTMLElement | null>(null)
 /**
  * A removal disables every remove while it waits, the one pressed among them, and the browser
  * drops focus from it to the page: a refused removal left the reader there. It takes focus back
- * once the wait is over (`useFocusThroughWait`); a row the removal took away takes nothing.
+ * once the wait is over (`useFocusThroughWait`); a removal that takes the row moves focus
+ * to the section's title.
  * A removal that went through waits on until the card is read again: its row stands until
  * then, and its remove, enabled, sent the same removal a second time.
  */
@@ -140,6 +141,7 @@ async function remove(link: Link) {
   <div
     ref="root"
     class="relations"
+    data-focus-return-section
   >
     <section class="relation-section">
       <SectionHeader

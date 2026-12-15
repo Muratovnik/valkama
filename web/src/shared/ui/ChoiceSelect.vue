@@ -132,14 +132,24 @@ function optionToken(value: string): string {
   return token
 }
 
+let focusSearchOnOpen = false
+
+function focusSearch() {
+  if (!focusSearchOnOpen || !searchInput.value) return
+  focusSearchOnOpen = false
+  placeFocus(searchInput.value)
+}
+
 function updateOpen(value: boolean) {
   if (value && props.disabled) return
   open.value = value
+  focusSearchOnOpen = value && props.searchable
   if (!value) {
     query.value = ''
     return
   }
-  if (props.searchable) void nextTick(() => placeFocus(searchInput.value))
+  // The list focuses its selected option after placement. An empty list has no option to focus.
+  if (focusSearchOnOpen && !filtered.value.length) void nextTick(focusSearch)
 }
 
 dismissOnSuspension(
@@ -227,6 +237,7 @@ defineExpose({
           :hide-when-detached="true"
           :body-lock="false"
           @close-auto-focus="keepMovedFocus"
+          @focusin="focusSearch"
         >
           <label
             v-if="searchable"
