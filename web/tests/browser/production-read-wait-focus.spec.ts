@@ -175,37 +175,57 @@ for (const width of [1440, 1024] as const)
         })
     })
 
-test('the narrow rail’s Refresh pressed with Enter gives the focus to its dot once it fails', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  const rail = await lostConnection(page)
-  await rail.click()
-  const refresh = page.locator('.nav-tip-action')
-  await expect(refresh).toBeVisible()
-  const { release, sent } = await heldWrites(page, '/api/modules', failRead, true)
-  // The panel's last control: a Tab from it leaves the panel, so the press is made here alone.
-  await refresh.focus()
-  await page.keyboard.press('Enter')
-  // Disabled under focus, which fell to the page: focus leaving the panel closes it.
-  await expect(refresh).toHaveCount(0)
-  await expect(rail).toBeDisabled()
-  await onThePage(page)
-  await page.keyboard.press('Enter')
-  expect(sent).toHaveLength(1)
-
-  release()
-  // The dot that opened the panel has the focus, as after Escape.
-  await frames(rail)
-  await focusedByKey(rail)
-  await expect(rail).toBeEnabled()
-  expect(sent).toHaveLength(1)
-})
-
 for (const width of [390, 320] as const)
   for (const lang of ['en', 'ru'] as const)
     test.describe(`the narrow rail at ${String(width)} in ${lang}`, () => {
       test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
+
+      test('its Refresh pressed with Enter has a clear focus ring beside the refusal', async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 844 })
+        const rail = await lostConnection(page)
+        await rail.click()
+        const refresh = page.locator('.nav-tip-action')
+        await expect(refresh).toBeVisible()
+        const { release, sent } = await heldWrites(page, '/api/modules', failRead, true)
+        // The panel's last control: a Tab from it leaves the panel, so the press is made here alone.
+        await refresh.focus()
+        await page.keyboard.press('Enter')
+        // Disabled under focus, which fell to the page: focus leaving the panel closes it.
+        await expect(refresh).toHaveCount(0)
+        await expect(rail).toBeDisabled()
+        await onThePage(page)
+        await page.keyboard.press('Enter')
+        expect(sent).toHaveLength(1)
+
+        release()
+        // The dot that opened the panel has the focus, as after Escape.
+        await frames(rail)
+        await focusedByKey(rail)
+        await expect(rail).toBeEnabled()
+        expect(sent).toHaveLength(1)
+        const notice = page.locator('.notice')
+        await expect(notice).toBeVisible()
+        const overlap = await rail.evaluate((node) => {
+          const notice = document.querySelector('.notice')
+          if (!notice) throw new Error('The refresh refusal must be visible.')
+          const control = node.getBoundingClientRect()
+          const box = notice.getBoundingClientRect()
+          const { outlineWidth, outlineOffset } = getComputedStyle(node)
+          const extent = Math.max(
+            0,
+            Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset),
+          )
+          const x =
+            Math.min(control.right + extent, box.right) - Math.max(control.left - extent, box.left)
+          const y =
+            Math.min(control.bottom + extent, box.bottom) - Math.max(control.top - extent, box.top)
+          return { x, y, outlineWidth: Number.parseFloat(outlineWidth) }
+        })
+        expect(overlap.outlineWidth).toBeGreaterThan(0)
+        expect(Math.min(overlap.x, overlap.y), JSON.stringify(overlap)).toBeLessThanOrEqual(0)
+      })
 
       test('its Refresh that brings the connection back gives focus to the sections menu', async ({
         page,
