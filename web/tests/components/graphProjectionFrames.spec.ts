@@ -245,12 +245,17 @@ describe('a frame that changes no structure', () => {
 })
 
 /** A field whose items a filter narrowed, with the whole space beside them. */
-function filtered(nodes: (all: WorkItemBrief[]) => WorkItemBrief[], extra: WorkItemBrief[] = []) {
+function filtered(
+  nodes: (all: WorkItemBrief[]) => WorkItemBrief[],
+  extra: WorkItemBrief[] = [],
+  active = false,
+) {
   const scope = effectScope()
   scopes.push(scope)
   const all = [...space(), ...extra]
   const input = reactive({
     nodes: nodes(all),
+    filtered: active,
     spaceItems: all,
     edges: links,
     scopeRootId: null,
@@ -275,6 +280,15 @@ describe('a filter beside the whole space', () => {
     const { scope } = filtered((all) => [...all], [item('goal-2', 5)])
     await settle()
     expect(leaves(runs[0].graph)).toEqual(['a', 'b', 'c', 'goal-2'])
+    scope.stop()
+  })
+
+  it('counts matches when a named filter lets every item through', async () => {
+    const { projection, scope } = filtered((all) => [...all], [], true)
+    await finish()
+    const goal = projection.frames.value.find((frame) => frame.id === 'goal-1')
+    expect(goal?.matches).toBe(3)
+    expect(goal?.progress.total).toBe(2)
     scope.stop()
   })
 

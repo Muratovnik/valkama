@@ -3013,7 +3013,9 @@ whose parent is not of the chain — work found on the way, filed under another 
 under none, and a goal found on the way with all it holds — stands in a band of its own
 after the root, «Найдено в цепочке» (`found`), and not under «Без цели», since some of
 it has a goal; its cards keep the chip that names that goal. The root's header carries the mark its card had,
-«корень», and its accessible name says «корень цепочки». A chain reads no other space,
+«корень», and its accessible name says «корень цепочки». The closed switch counts
+the members it adds, including closed stages with no open work. It excludes the
+root and any frame already visible around open work. A chain reads no other space,
 so its key never says a link was not read. Beside the groups its cards are marked by,
 a framed chain's key names the parts the frames' edges draw of what is finished, under
 review, under way or blocked; a frame's «ahead» is ready, untriaged and deferred work
@@ -3114,8 +3116,8 @@ share, in the board's hues, and a part too short to see still a dot. The progres
 counts tasks under the frame, including those in nested stages, open and closed,
 whatever is drawn or a filter lets through. A frame for another space counts its
 cards, including goals, and labels that population as «Карточки» instead.
-With a filter, show «По фильтру: N» separately: matching tasks and containers,
-including closed matches. The expand button counts only what it would reveal
+With a filter, show «По фильтру: N» separately for matching tasks and containers,
+including closed matches, even when everything matches. The expand button counts only what it would reveal
 under the current filter and closed-work switch. Over the whole
 space the key names the parts the frames' edges draw, «Впереди» for all that is
 ahead together, and finished work by the board's word, «Выполнено», which the

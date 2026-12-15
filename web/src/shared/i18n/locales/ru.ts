@@ -272,7 +272,7 @@ export const ru = {
     chainStale: 'Не удалось обновить цепочку {reference}. Показана последняя загруженная версия.',
     chainDismiss: 'Закрыть',
     closed: 'Закрытые · {count}',
-    closedToggle: 'Показывать закрытые задачи цепочки',
+    closedToggle: 'Показывать закрытые карточки цепочки',
     frame: graphFrameMessages.ru.frame,
     edgeLabel: graphEdgeLabelMessages.ru.edgeLabel,
     live: {
