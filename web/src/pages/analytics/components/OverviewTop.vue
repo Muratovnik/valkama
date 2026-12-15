@@ -130,7 +130,7 @@ const barWords = computed(() => ({
   >
     <component
       :is="headingAs"
-      class="overview-top-head"
+      class="overview-top-head heading-block"
     >
       <button
         type="button"
@@ -171,6 +171,9 @@ const barWords = computed(() => ({
   </section>
 </template>
 
+<!-- The heading is a block's, in the type the scale gives that level, as the chart's is. -->
+<style scoped src="@/shared/ui/headingLevels.css"></style>
+
 <style scoped>
 .overview-top {
   display: grid;
@@ -182,7 +185,6 @@ const barWords = computed(() => ({
 
 .overview-top-head {
   margin: 0;
-  font: var(--font-field-label);
 }
 
 /* The first read's wait, one quiet line in the card's place: it keeps that place while held. */

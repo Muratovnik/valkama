@@ -20,7 +20,15 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { quotaOfSix } from '../fixtures/quota.ts'
-import { NOW, openReport, pageAt, record, serve, serveWithQuota } from './analyticsPage.ts'
+import {
+  LONG_FIGURES,
+  NOW,
+  openReport,
+  pageAt,
+  record,
+  serve,
+  serveWithQuota,
+} from './analyticsPage.ts'
 import { test } from './test.ts'
 
 /**
@@ -106,6 +114,45 @@ test('at 1440×900 the overview keeps the air of its groups and its cards', asyn
   expect(seen.groups, 'the figures, the chart and the cards').toEqual([24, 24])
   expect(seen.cards, 'two cards side by side').toBe(16)
 })
+
+// The overview's cards are blocks of its group, as its chart is, so each card's heading is a
+// block's: 14px, in the type the chart's heading takes. They stood at 13px, the size of a label
+// over a block's lines. Read for the week and for «Now», whose hour only the long figures fill, each
+// the chart's heading, «What changed» and the three cards of the tasks, the models and the projects.
+for (const period of ['week', 'now'])
+  test(`at 1440×900 the overview of the ${period} heads its cards as blocks, as its chart`, async ({
+    page,
+  }, info) => {
+    await serve(page, period === 'now' ? LONG_FIGURES : undefined)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(pageAt({ period }))
+    await expect(page.locator('.overview-panel .period-field')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const headings = page.locator('.overview-panel').getByRole('heading', { level: 3 })
+    await expect(headings).toHaveCount(5)
+    const types = await headings.evaluateAll((all) =>
+      all.map((heading) => {
+        const { fontSize, fontWeight, lineHeight, fontFamily } = getComputedStyle(heading)
+        return {
+          text: (heading.textContent ?? '').trim(),
+          fontSize,
+          fontWeight,
+          lineHeight,
+          fontFamily,
+        }
+      }),
+    )
+    await record(info, `levels overview ${period} card headings`, types)
+    const [chart] = types
+    expect(chart?.fontSize, 'the chart’s heading').toBe('14px')
+    for (const { text, ...type } of types)
+      expect.soft(type, `«${text}» in the type of a block’s heading`).toEqual({
+        fontSize: chart?.fontSize,
+        fontWeight: chart?.fontWeight,
+        lineHeight: chart?.lineHeight,
+        fontFamily: chart?.fontFamily,
+      })
+  })
 
 /** The widths the quota is measured at, and how tall its six accounts may stand at each. */
 const QUOTA_SIZES = [

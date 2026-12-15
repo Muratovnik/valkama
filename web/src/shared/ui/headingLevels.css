@@ -6,7 +6,8 @@
  * a block's lines belongs to the block that writes it.
  *
  * `SectionHeading` heads a section or a group anywhere, and the Analytics panel's `PanelLevel`
- * heads all three and draws its «ⓘ» in the same font, so the mark stands on the heading's line.
+ * heads all three and draws its «ⓘ» in the same font, so the mark stands on the heading's line;
+ * the overview's cards are blocks beside its chart and head themselves at the block's step.
  * Each chose its sizes on its own, and two answers to "how large is a group's heading" can drift
  * apart without either saying so.
  */
