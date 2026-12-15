@@ -3634,8 +3634,9 @@ task it is and the way there. There each request is a block of questions under a
 project, the task's number, which is the way to the task, and the title, that stays at the top of
 the list while any of the block is in view, over the block's own ground to its edges, and leaves
 with the block's end; what else sticks there, a review's count, stands under it, and focus never
-stays under either. The title occupies a line of text. The comment control beside a field label
-reaches into the surrounding gap for a finger without pushing the label away from the prompt.
+stays under either. In the head, leave 8px between the task number, title and author.
+Let long titles wrap. Leave 12px between the head, prompt, fields and actions. The comment
+control beside a field label reaches into the gap without pushing the label away from the prompt.
 
 Refresh stays beside Close above all three sections. Its hint names the data it reads.
 Questions and Findings share a read. Results reads the primary store and includes the space's
@@ -3721,8 +3722,8 @@ change of answer and unsent words, and puts its kind's content where the fields 
 kind's answers where Don't answer and Send do: a row of buttons, each writing at one press what it
 says, through the same write as Send. Nobody declines such a question. An answer that cannot be
 taken back asks first, as Don't answer does: its own box says Back, the box beside it says the
-answer in the danger's ink, the asking stands where Don't answer's does, and every box holds room
-for each word it can come to say; «Cancel» and «Don't do» are such answers. «Later…» opens in
+answer in the danger's ink. Reserve room above these buttons to explain the consequences of
+«Cancel» or «Don't do». Each button fits either label. «Later…» opens in
 place the choice «Отложить» asks of when work comes back (**Closing work from its card**), with
 the card searched among the open cards of the question's own space: «Until a day», «New comments»,
 both, whichever comes first, or «Until a card closes». Its fields stand on a line, the card beside
@@ -3855,8 +3856,8 @@ press. Direct answers and irreversible actions follow their own rules above.
 Controls can rise under a pointer at rest, as when an agent answers the question
 above or asks a new one, and no watch on the pointer catches every way that happens, so the
 form is built for it. Don't answer alone could write at one press and cannot be taken back,
-so it takes two steps: the first writes nothing and asks on the spot what going on means. The
-way back stands in the very box of that press and the way on in the box of Send, each button
+so it takes two steps. The first writes nothing. Back takes the place of Don't answer and
+Don't answer takes the place of Send in the danger color, each button
 holding room for its other word, so that nothing moves and pressing again without moving only
 goes back. Focus stands on the way back, and with focus inside the question Escape answers the
 same without closing the card or the list. Choosing or writing anything takes the step back too,
@@ -3868,14 +3869,12 @@ screen's, not the person's: the list a refused answer brings stands over its but
 asking stands again, and on a phone it pushed them past the fold, so the scroll to them ended the
 step meant to confirm it. The step therefore brings its buttons into view, by no more than it
 takes, before it takes their place, and a scroll the person makes after that ends it as any
-other. What is asked lies on nothing, so that a
-person refuses seeing the end of what will not go, and moves nothing: it takes the place of
-Check status, since a press on it would end the step anyway, and that
-place is kept as wide as the asking needs on two lines beside the answers. On a row as narrow as
-a phone's it is the line above them. Check status holds it where offered. Otherwise the line
-keeps room for the warning, with half the normal button gap on each side. Once sent, the
-answer uses that same line to say the server has yet to reply, including on reopening. Checking
-a previous answer and failure to check it are distinct from a write in progress.
+other. The two labels are enough to confirm a refusal. Leave no line for a warning.
+When a decision cancels related work, keep its explanation in the space shared with
+Check status. It stands beside the answers where it fits, above them on a phone.
+During a write, keep the buttons in place and disabled. Center one spinner over
+their group, with the waiting message available to assistive technology. Show a still
+indicator when reduced motion is requested. Keep a failed check and its retry visible.
 The way to the task is the number in the head of
 the block, not a button here. In the row under a list an agent put under its comment, the
 comment's press stands on the buttons' line
@@ -3950,9 +3949,9 @@ from the answer in view, marked as unsent. Show a person's confirmed choice once
 If an agent picked the same option, the person's choice remains unsent.
 While checking a change announced by another window or reopening a cached
 queue, hold submission until the latest answer is available. A pending write stays
-with its question across views, leaving the other questions available. Show
-«Waiting for confirmation…» by the actions for that question. A slow check
-instead shows «Answer status · Loading». A failed check explains how to
+with its question across views, leaving the other questions available. Restore the
+spinner on the same question when the list opens again. A slow check shows
+«Answer status · Loading». A failed check explains how to
 retry, including under a list of marks in a comment.
 While a question waits, the card's
 facts carry a mark that brings it into view under the tabs from any section.

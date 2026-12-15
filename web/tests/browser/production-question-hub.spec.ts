@@ -9,6 +9,7 @@ import type { Page } from '@playwright/test'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
+import { heldWrites } from './heldWrite.ts'
 import { asked, question, routeField, send, wordsField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
@@ -206,6 +207,42 @@ test('a question answered elsewhere while this window wrote in it stays, saying 
   // It stays across the next read too, until the person removes it.
   await page.clock.runFor(POLL)
   await expect(touched).toHaveCount(1)
+})
+
+test('a pending answer covers just its buttons and keeps the next question in place', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { card, requests } = await openList(page, [
+    listed(TOUCHED, 'Client colors', '2026-10-24T10:02:00Z'),
+    listed(UNTOUCHED, 'Transport labels', '2026-10-24T10:01:00Z'),
+  ])
+  const first = card('Client colors')
+  const next = card('Transport labels')
+  await first.getByRole('radio', { name: 'Keep the comments', exact: true }).check()
+  const buttons = first.locator('.request-pair')
+  const submit = first.getByRole('button', { name: 'Send', exact: true })
+  const row = await buttons.boundingBox()
+  const below = await next.boundingBox()
+  const waiting = await heldWrites(page, '/api/modules/planning/request/answer', (route) =>
+    route.fallback(),
+  )
+  try {
+    await submit.click()
+    const indicator = buttons.getByRole('status')
+    await expect(indicator).toContainText('Waiting for the server')
+    await expect(indicator.locator('svg')).toBeVisible()
+    await expect(indicator.locator('svg')).toHaveCSS('animation-name', 'none')
+    expect(await indicator.boundingBox()).toEqual(row)
+    expect(await next.boundingBox()).toEqual(below)
+    await expect(submit).toBeDisabled()
+    await expect(next.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+  } finally {
+    waiting.release()
+  }
+  await expect(first.locator('.request-state')).toContainText('You answered')
+  expect(requests.writes).toHaveLength(1)
 })
 
 test('a choice made here and never sent is said when the question closes elsewhere', async ({

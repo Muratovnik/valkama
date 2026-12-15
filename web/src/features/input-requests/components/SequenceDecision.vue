@@ -3,6 +3,7 @@
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import RequestButtons from '@/features/input-requests/components/RequestButtons.vue'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 
@@ -17,6 +18,7 @@ const props = defineProps<{
   entry: InputRequestEntry
   laterOpen: boolean
   refreshable: boolean
+  sending: boolean
 }>()
 const emit = defineEmits<{ answer: [index: number, confirmed: boolean]; refresh: [] }>()
 const { t, te } = useI18n()
@@ -84,14 +86,18 @@ function send() {
     >
       {{ effect }}
     </p>
-    <VButton
+    <RequestButtons
       v-if="!choice?.later"
-      variant="primary"
-      :disabled="disabled || busy || !choice || !!choice.blocked"
-      @click="send"
+      :sending="sending"
     >
-      {{ t('requests.answer') }}
-    </VButton>
+      <VButton
+        variant="primary"
+        :disabled="disabled || busy || !choice || !!choice.blocked"
+        @click="send"
+      >
+        {{ t('requests.answer') }}
+      </VButton>
+    </RequestButtons>
     <VButton
       v-if="refreshable"
       :disabled="busy"

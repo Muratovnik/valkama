@@ -33,8 +33,6 @@ import {
 } from './questionPress.ts'
 import { test } from './test.ts'
 
-const ASKED = 'The agent gets a refusal; no undo.'
-
 const back = (scope: Locator) => scope.getByRole('button', { name: 'Back', exact: true })
 
 test('a question rising under a pointer at rest takes nothing from the press that follows', async ({
@@ -50,7 +48,8 @@ test('a question rising under a pointer at rest takes nothing from the press tha
   await settledWrites(page)
   expect(writesTo(requests)).toEqual([])
   await expect(back(next)).toBeFocused()
-  await expect(next.getByText(ASKED, { exact: true })).toBeVisible()
+  await expect(next.getByRole('alert')).toHaveCount(0)
+  await expect(decline(next)).toBeVisible()
   // Whatever came there, a second press only goes back.
   await press(page, at, 2)
   await expect(decline(next)).toBeFocused()
@@ -192,7 +191,7 @@ for (const gap of [180, 350]) {
     await settledWrites(page)
     expect(writesTo(requests)).toEqual([])
     await expect(decline(top)).toBeFocused()
-    await expect(top.getByText(ASKED, { exact: true })).toHaveCount(0)
+    await expect(back(top)).toHaveCount(0)
     await expect(top.getByRole('radio')).toHaveCount(5)
   })
 }
@@ -219,7 +218,8 @@ test('the keys take the same two steps, and Escape goes back without closing the
   await decline(top).focus()
   await page.keyboard.press('Enter')
   await expect(back(top)).toBeFocused()
-  await expect(top.getByRole('alert')).toHaveText(ASKED)
+  await expect(top.getByRole('alert')).toHaveCount(0)
+  await expect(decline(top)).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(decline(top)).toBeFocused()
   await page.keyboard.press('Enter')
@@ -230,7 +230,7 @@ test('the keys take the same two steps, and Escape goes back without closing the
   await page.keyboard.press('Tab')
   await expect(decline(top)).toBeFocused()
   await page.keyboard.press('Escape')
-  await expect(top.getByText(ASKED, { exact: true })).toHaveCount(0)
+  await expect(back(top)).toHaveCount(0)
   await expect(decline(top)).toBeFocused()
   await expect(drawer).toBeVisible()
   expect(writesTo(requests)).toEqual([])
@@ -341,7 +341,8 @@ for (const [width, height] of [
       const before = await boxes(inDrawer)
       await wayOut.click()
       // At the foot of the view too, since it takes no room to stand in.
-      await expect(inDrawer.getByRole('alert')).toBeInViewport({ ratio: 1 })
+      await expect(inDrawer.getByRole('alert')).toHaveCount(0)
+      await expect(slots(inDrawer)[1]).toBeInViewport({ ratio: 1 })
       expect(await boxes(inDrawer)).toEqual(before)
       await page.keyboard.press('Escape')
       expect(await boxes(inDrawer)).toEqual(before)
@@ -351,7 +352,8 @@ for (const [width, height] of [
       await inReach(inList)
       const listed = await boxes(top)
       await inList.click()
-      await expect(top.getByRole('alert')).toBeInViewport({ ratio: 1 })
+      await expect(top.getByRole('alert')).toHaveCount(0)
+      await expect(slots(top)[1]).toBeInViewport({ ratio: 1 })
       expect(await boxes(top)).toEqual(listed)
     })
   }

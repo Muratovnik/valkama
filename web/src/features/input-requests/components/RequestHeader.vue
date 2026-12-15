@@ -146,10 +146,10 @@ defineExpose({ height })
   inset-block-start: var(--size-stuck-top, 0);
   z-index: 2;
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
   padding: calc(var(--request-sheet-inset));
-  padding-block-end: var(--space-1);
+  padding-block-end: var(--space-2);
   margin-block: calc(-1 * var(--request-sheet-inset)) calc(-1 * var(--space-3));
   margin-inline: calc(-1 * var(--request-sheet-inset));
   background: var(--color-surface-sheet);

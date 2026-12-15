@@ -185,7 +185,10 @@ describe('answering while the list is read again', () => {
     ).toBeUndefined()
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
     const waiting = 'Waiting for the server…'
-    expect(cardOf(wrapper, 'First question').text()).toContain(waiting)
+    const buttons = cardOf(wrapper, 'First question').get('.request-pair')
+    expect(buttons.attributes('aria-busy')).toBe('true')
+    expect(buttons.get('[role="status"] .visually-hidden').text()).toBe(waiting)
+    expect(buttons.get('[role="status"] svg').attributes('aria-hidden')).toBe('true')
     expect(cardOf(wrapper, 'Second question').text()).not.toContain(waiting)
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))
     vi.mocked(fetchInputRequest).mockResolvedValueOnce(answered(first))

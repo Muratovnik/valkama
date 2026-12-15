@@ -83,19 +83,15 @@ test('a short question reads continuously from its title to the answer on a phon
   )
   const card = block(dialog, 'Client colors')
   const title = card.getByRole('heading', { name: 'Client colors' })
-  expect
-    .soft(await gap(title.locator('span').first(), card.locator('.request-meta')))
-    .toBeLessThanOrEqual(9)
-  expect
-    .soft(await gap(card.locator('.request-prompt'), card.locator('.request-legend-words')))
-    .toBeLessThanOrEqual(15)
-  // Keep the one line the irreversible refusal needs, with a small inset on each side.
-  expect(
-    await gap(
-      card.locator('.request-fields'),
-      card.getByRole('button', { name: 'Send', exact: true }),
-    ),
-  ).toBeLessThanOrEqual(26)
+  const author = card.locator('.request-meta')
+  const prompt = card.locator('.request-prompt')
+  const fields = card.locator('.request-fields')
+  const send = card.getByRole('button', { name: 'Send', exact: true })
+  expect.soft(Math.round(await gap(card.locator('.request-context'), title))).toBe(8)
+  expect.soft(Math.round(await gap(title, author))).toBe(8)
+  expect.soft(Math.round(await gap(author, prompt))).toBe(12)
+  expect.soft(Math.round(await gap(prompt, fields))).toBe(12)
+  expect(Math.round(await gap(fields, send))).toBe(12)
 })
 
 /** Measure inside the dialog so its entrance does not count as a list moving. */

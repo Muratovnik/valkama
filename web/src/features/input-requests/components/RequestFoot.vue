@@ -106,7 +106,16 @@ const blockedId = useId()
 const sequenceDecision = computed(() =>
   Boolean(props.sequenceEntry && props.waiting && props.answers.length),
 )
-const actionProgress = computed(() => (props.askingCancel ? undefined : props.progress))
+const sending = computed(
+  () =>
+    (props.progress === 'writing' || props.progress === 'postponing') &&
+    !props.askingCancel &&
+    (props.waiting || props.changing),
+)
+const sendingLater = computed(
+  () => sending.value && props.progress === 'postponing' && Boolean(props.later?.open),
+)
+const sendingAnswer = computed(() => sending.value && !sendingLater.value)
 /** Which edge of the scrolling panel it keeps to, for what moves focus clear of it. */
 const edge = computed(() => (props.stuck ? 'end' : undefined))
 const actions = ref<InstanceType<typeof RequestActions> | null>(null)
@@ -153,6 +162,7 @@ defineExpose({
       :blocked-id="blockedId"
       :entry="later.entry"
       :panel-id="later.controls"
+      :sending="sendingLater"
       :value="later.value"
       @put-off="emit('put-off')"
       @update:value="emit('day', $event)"
@@ -166,6 +176,7 @@ defineExpose({
       v-if="sequenceDecision && sequenceEntry"
       v-model="sequenceChoice"
       :entry="sequenceEntry"
+      :sending="sendingAnswer"
       :answers="answers"
       :disabled="disabled"
       :busy="busy"
@@ -194,7 +205,7 @@ defineExpose({
       :disabled="disabled"
       :dismissable="dismissable"
       :later="later"
-      :progress="actionProgress"
+      :sending="sendingAnswer"
       :refreshable="refreshable"
       :send-word="sendWord"
       :waiting="waiting"
@@ -215,7 +226,7 @@ defineExpose({
       />
     </RequestActions>
     <RequestProgress
-      v-if="sequenceDecision || askingCancel"
+      v-if="!sending"
       :progress="progress"
     />
     <p

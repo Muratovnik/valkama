@@ -44,9 +44,11 @@ import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 const SUPPORTED_FIELDS = new Set(['boolean', 'choice', 'multi_choice', 'text', 'verdict'])
 
 // A write belongs to the question, even when its form closes and opens elsewhere.
-const writing = shallowReactive(new Set<string>())
+// The open date picker alone cannot tell which of the two button groups sent it.
+type PendingWrite = 'writing' | 'postponing'
+const writing = shallowReactive(new Map<string, PendingWrite>())
 
-export type AnswerProgress = 'writing' | AnswerRead
+export type AnswerProgress = PendingWrite | AnswerRead
 
 type Action = 'answer' | 'change' | 'decline'
 type Checked = ReturnType<typeof checkAnswers>
@@ -120,8 +122,8 @@ export function useRequestWrites(host: {
 }) {
   const local = ref(host.entry())
   const busyHere = ref(false)
-  const sending = computed(() => writing.has(requestIdentity(local.value)))
-  const busy = computed(() => busyHere.value || sending.value)
+  const sending = computed(() => writing.get(requestIdentity(local.value)))
+  const busy = computed(() => busyHere.value || Boolean(sending.value))
   // A read can hold Send while leaving the draft editable. A write holds the
   // fields too, even on a form reopened before that write returned.
   const checking = useLoadingPresence(
@@ -130,7 +132,7 @@ export function useRequestWrites(host: {
   const answerBlocked = computed(() => checking.held.value || Boolean(host.answerRead()))
   const busyMark = computed(() => busy.value || checking.held.value || undefined)
   const progress = computed<AnswerProgress | undefined>(() => {
-    if (sending.value) return 'writing'
+    if (sending.value) return sending.value
     if (checking.shown.value) return 'checking'
     return host.answerRead() === 'failed' ? 'failed' : undefined
   })
@@ -369,7 +371,10 @@ export function useRequestWrites(host: {
     const identity = requestIdentity(local.value)
     const current = ++generation
     busyHere.value = true
-    writing.add(identity)
+    writing.set(
+      identity,
+      action === 'answer' && checked?.values.answer === 'later' ? 'postponing' : 'writing',
+    )
     detail.value = ''
     error.value = ''
     listed.value = null

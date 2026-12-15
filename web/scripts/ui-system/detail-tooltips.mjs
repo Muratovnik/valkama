@@ -27,6 +27,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'that a press copies the number, which reads as a number and not as a control',
   ],
   [
+    'features/input-requests/components/InputRequestsHub.vue <VButton> v-tooltip.detail="refreshHint"',
+    'which lists share the refresh and when the control reads the separate results source',
+  ],
+  [
     `features/input-requests/components/RequestNavigator.vue <VButton> v-tooltip.detail="t('requests.hub.toAnswer')"`,
     'where a press on the count goes: to the answer of the question it counts',
   ],
