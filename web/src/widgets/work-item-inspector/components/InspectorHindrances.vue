@@ -93,9 +93,11 @@ const blockerTone = semanticStatePresentation({
 .blockers {
   display: grid;
   grid-column: 2 / -1;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
-  padding: 0;
+
+  /* With the grid's 4px gap, keep 8px to the state and 12px to the next fact. */
+  padding: var(--space-1) 0 var(--space-2);
   margin: 0;
   list-style: none;
 }

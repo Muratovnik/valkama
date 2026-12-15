@@ -11,6 +11,7 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { boardRoute } from './boardPage.ts'
 import { tokenInk } from './contrast.ts'
 import { finishedCard, heldCard, openPlanFor, shortHolderCard } from './openSessionFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -18,6 +19,7 @@ import { blockedWorkItem, spaceScope, workItem, workItemRef } from './planningFi
 import { asked, installQuestions } from './questionBackend.ts'
 import { heldBy } from './served/cards.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -122,6 +124,33 @@ const wordsOf = (name: Locator) =>
     return { left, right, top, bottom, middle: (top + bottom) / 2 }
   })
 
+async function expectWaitSpacing(drawer: Locator) {
+  const reason = await box(drawer.locator('[data-hindrance="link"]'))
+  const state = await box(row(drawer, 'Состояние').value)
+  const holder = await box(row(drawer, 'Ответственный').value)
+  expect(reason.y - state.bottom).toBeCloseTo(8, 0)
+  expect(holder.y - reason.bottom).toBeCloseTo(12, 0)
+  expect(reason.x).toBeCloseTo(state.x, 0)
+  return reason.height
+}
+
+test('a wait belongs to the state even when its title wraps beside the board', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await installBackend(page, { card: shortHolderCard })
+  await page.goto(boardRoute())
+  await page.locator(`li[data-reference="${workItem.reference}"]`).click()
+  const drawer = visibleCard(page)
+  await expect(drawer.locator('[data-hindrance="link"]')).toContainText(blockedWorkItem.title)
+  const oneLine = await expectWaitSpacing(drawer)
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await expect(page.locator('[data-workspace-side="left"]')).toBeVisible()
+  await expect.poll(() => box(drawer).then((area) => area.width)).toBeLessThan(450)
+  expect(await expectWaitSpacing(drawer)).toBeGreaterThan(oneLine)
+  await expect(drawer.getByText(workItem.description, { exact: true })).toBeInViewport()
+  await expectNoSilentClipping(page, 'a wrapped wait beside the board')
+})
+
 for (const width of [WIDE, PHONE]) {
   test(`a blocked card leads with the reason and the responsible person at ${width}px`, async ({
     page,
@@ -140,6 +169,7 @@ for (const width of [WIDE, PHONE]) {
     await expect(reason).toContainText(`Ждёт ${blockedWorkItem.reference}`)
     await expect(reason).toContainText(blockedWorkItem.title)
     await expect(reason).toBeInViewport({ ratio: 1 })
+    await expectWaitSpacing(drawer)
     await expect(row(drawer, 'Ответственный').value).toBeInViewport()
     const priority = await box(row(drawer, 'Приоритет').label)
     expect(await bottomOf(reason)).toBeLessThanOrEqual(priority.y)

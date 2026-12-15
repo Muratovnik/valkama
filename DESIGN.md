@@ -3483,7 +3483,9 @@ What has to be answered or read wherever the reader is — a refusal in the serv
 a failed write, the question before a takeover or before a draft is lost — stands in a
 band between the bar and the scroller, at full width, however far down the write was made.
 Its height follows what it says and never the scroller. Overview names each
-open blocker, for example «Ждёт MAIN-12». On deferred work a pause icon next
+open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
+8px between the state and its reasons and 12px before the next fact, including
+in a split pane and when a reason wraps. On deferred work a pause icon next
 to the state shows the condition for returning and the reason for the wait.
 Hover or press to read them and use Escape to dismiss them.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
