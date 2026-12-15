@@ -92,7 +92,12 @@ useIntersectionObserver(
     :data-category="props.state.category"
   >
     <header class="column-head">
-      <div class="column-title">
+      <ColumnActivity
+        class="column-title"
+        :category="props.state.category"
+        :items="props.items"
+        :live="props.live"
+      >
         <h2 class="column-name">
           <SemanticState
             aria-hidden="true"
@@ -102,12 +107,7 @@ useIntersectionObserver(
           />
           <span class="visually-hidden">{{ name }}</span>
         </h2>
-        <ColumnActivity
-          :category="props.state.category"
-          :items="props.items"
-          :live="props.live"
-        />
-      </div>
+      </ColumnActivity>
       <VButton
         v-if="props.foldable"
         v-tooltip.name="foldLabel"
@@ -198,14 +198,8 @@ useIntersectionObserver(
     padding: 0 var(--space-1) var(--space-2) 0;
   }
 
-  .column-title {
-    display: flex;
-    gap: var(--space-2);
-    align-items: center;
-    min-width: 0;
-  }
-
   .column-name {
+    display: flex;
     min-width: 0;
     margin: 0;
   }

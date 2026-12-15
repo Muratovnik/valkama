@@ -3247,7 +3247,9 @@ Work outside the visible chain or filter contributes no mark.
 
 An active column on the board counts all matching cards at that stage, including
 those beyond the first page. Beside that total it shows how many carry a current
-`working` signal. The same count spans the lanes on a grouped board. One session
+`working` signal. Keep the state and total on one line. When the activity label
+would crowd the state or spill into the next column, move it below the total.
+The same count spans the lanes on a grouped board. One session
 can hold several cards. One card can have several contributors. No signal means
 there is no current evidence of work. Only an explicit request calls for an answer.
 
