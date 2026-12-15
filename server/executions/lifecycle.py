@@ -49,6 +49,7 @@ def launch_work_item(conn: sqlite3.Connection, payload: dict) -> dict:
     packet = runner.validate_packet(payload)
     space_key, number = planning_model.parse_human_id(payload.get("work_item"))
     reference = planning_model.human_id(space_key, number)
+    runner.check_launch_client(packet)
     launcher = runner.RUNNER
     with launcher.reserve(reference) as reservation:
         return _launch_reserved(conn, payload, reference, space_key, packet, launcher, reservation)

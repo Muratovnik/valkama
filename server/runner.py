@@ -128,6 +128,19 @@ def client_binary(client: str) -> str:
     return found
 
 
+def check_launch_client(packet: LaunchPacket) -> None:
+    """Recheck the chosen environment before a claim, without starting a client."""
+
+    binary = client_binary(packet.client)
+    if packet.environment == "wsl":
+        # An explicit client path may exist only inside the distribution.
+        _wsl()
+    elif not shutil.which(binary):
+        raise LaunchError(
+            f"cannot run {packet.client}; check VALKAMA_{packet.client.upper()}_BIN or PATH"
+        )
+
+
 def _text(payload: dict, key: str, limit: int) -> str:
     """Refuse an invalid argument before a claim. A prompt keeps its layout."""
 

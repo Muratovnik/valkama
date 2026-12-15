@@ -129,10 +129,24 @@ class PacketTests(unittest.TestCase):
             ("model", "a\tb"),
             ("model", " name"),
             ("model", "--option"),
+            ("branch", "x" * 121),
+            ("distro", "x" * 65),
+            ("repo", "x" * 513),
         ):
             with self.subTest(field=field, value=value[:12]):
                 with self.assertRaisesRegex(runner.LaunchError, field):
                     runner.validate_packet(self.packet(**{field: value}))
+
+    def test_wsl_preflight_requires_the_host_launcher_not_a_local_copy_of_the_client(self) -> None:
+        packet = runner.validate_packet(self.packet(environment="wsl", distro="Linux"))
+        with (
+            mock.patch.dict(os.environ, {"VALKAMA_CLAUDE_BIN": "/usr/bin/claude"}),
+            mock.patch("shutil.which", return_value=None) as which,
+        ):
+            with self.assertRaisesRegex(runner.LaunchError, "WSL"):
+                runner.check_launch_client(packet)
+            which.side_effect = lambda name: sys.executable if name == "wsl" else None
+            runner.check_launch_client(packet)
 
 
 class ArgvTests(unittest.TestCase):

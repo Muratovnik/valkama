@@ -883,6 +883,24 @@ class ExecutionRecordTests(LaunchHarness):
             executions.launch_work_item(self.conn, self.packet(reference, effort="minimal"))
         self.assertEqual([], self.attempts(reference))
 
+    def test_a_client_lost_since_opening_the_form_is_refused_before_the_claim(self) -> None:
+        reference = self.item("client removed")
+        before = planning.get_work_item(self.conn, reference)
+        for path in ("", os.path.join(self.repo, "removed.exe")):
+            with (
+                self.subTest(path=path),
+                mock.patch.dict(os.environ, {"VALKAMA_CLAUDE_BIN": path}),
+                mock.patch("shutil.which", return_value=None),
+                self.assertRaisesRegex(runner.LaunchError, "VALKAMA_CLAUDE_BIN"),
+            ):
+                executions.launch_work_item(self.conn, self.packet(reference))
+        self.assertEqual([], self.attempts(reference))
+        item = planning.get_work_item(self.conn, reference)
+        self.assertEqual(before["revision"], item["revision"])
+        self.assertEqual("", item["claim_ref"])
+        self.assertEqual("ready", item["state"]["key"])
+        self.assertEqual([], self.spawned)
+
     def test_a_launch_that_never_started_closes_its_attempt_as_failed(self) -> None:
         reference = self.item("cannot spawn")
 
