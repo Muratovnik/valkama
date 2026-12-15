@@ -32,7 +32,8 @@ import {
 import type { Point } from './questionPress.ts'
 import { test } from './test.ts'
 
-const asking = (scope: Locator | Page) => scope.locator('.request-asked')
+const asking = (scope: Locator | Page) =>
+  scope.locator('.request-pair').getByRole('button', { name: /^(?:Back|Назад)$/u })
 const onward = (scope: Locator) => scope.locator('.request-onward')
 const wayOut = (scope: Locator) => scope.locator('.request-way-out')
 
@@ -422,10 +423,10 @@ for (const [width, height] of [
       const asked = await asking(lower).boundingBox()
       expect(await layout(lower)).toEqual(before)
       expect(asked?.y).toBeGreaterThanOrEqual((before.own?.y ?? 0) + (before.own?.height ?? 0))
-      // Beside the buttons where their row has room, above them where it has none: on neither.
-      expect(overlap(asked, before.wayOut)).toBe(false)
+      expect(asked).toEqual(before.wayOut)
       expect(overlap(asked, before.onward)).toBe(false)
       await expect(asking(lower)).toBeInViewport({ ratio: 1 })
+      await expect(lower.getByRole('alert')).toHaveCount(0)
       await page.keyboard.press('Escape')
       expect(await layout(lower)).toEqual(before)
     })

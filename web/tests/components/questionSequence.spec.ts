@@ -114,6 +114,7 @@ it('requires a separate send, shows the chosen effect and forgets the choice on 
       disabled: false,
       laterOpen: false,
       refreshable: false,
+      sending: false,
     },
     global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
   })
@@ -131,7 +132,17 @@ it('requires a separate send, shows the chosen effect and forgets the choice on 
   const send = () => present(wrapper.findAll('button').at(-1), 'confirmation')
   await send().trigger('click')
   expect(wrapper.emitted('answer')).toEqual([[0, true]])
-  await wrapper.setProps({ entry: { ...entry, request: { ...entry.request, revision: 2 } } })
+  await wrapper.setProps({ busy: true, sending: true })
+  expect(send().element.disabled).toBe(true)
+  expect(wrapper.get('.request-buttons [role="status"] svg').attributes('aria-hidden')).toBe('true')
+  expect(wrapper.text()).toContain('Return TASK-7 to work')
+  await send().trigger('click')
+  expect(wrapper.emitted('answer')).toEqual([[0, true]])
+  await wrapper.setProps({
+    entry: { ...entry, request: { ...entry.request, revision: 2 } },
+    busy: false,
+    sending: false,
+  })
   expect(wrapper.find('[role="status"]').exists()).toBe(false)
   expect(send().element.disabled).toBe(true)
   wrapper.unmount()

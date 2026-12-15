@@ -22,7 +22,9 @@ import RequestActions from '@/features/input-requests/components/RequestActions.
 import RequestCancelList from '@/features/input-requests/components/RequestCancelList.vue'
 import RequestLater from '@/features/input-requests/components/RequestLater.vue'
 import RequestNoteToggle from '@/features/input-requests/components/RequestNoteToggle.vue'
+import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
 import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
+import type { AnswerProgress } from '@/features/input-requests/composables/useRequestWrites.ts'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
@@ -41,6 +43,7 @@ const props = withDefaults(
     dismissable: boolean
     /** Why the last write did not go through; empty while nothing failed. */
     error: string
+    progress: AnswerProgress | undefined
     refreshable: boolean
     /** The form is long enough to keep this in sight while it scrolls. */
     stuck: boolean
@@ -100,6 +103,19 @@ const { t } = useI18n()
 const laterBlocked = computed(() => props.answers.find((answer) => answer.later)?.blocked)
 /** Where that reason stands, under the answers or under the open choice, which they name. */
 const blockedId = useId()
+const sequenceDecision = computed(() =>
+  Boolean(props.sequenceEntry && props.waiting && props.answers.length),
+)
+const sending = computed(
+  () =>
+    (props.progress === 'writing' || props.progress === 'postponing') &&
+    !props.askingCancel &&
+    (props.waiting || props.changing),
+)
+const sendingLater = computed(
+  () => sending.value && props.progress === 'postponing' && Boolean(props.later?.open),
+)
+const sendingAnswer = computed(() => sending.value && !sendingLater.value)
 /** Which edge of the scrolling panel it keeps to, for what moves focus clear of it. */
 const edge = computed(() => (props.stuck ? 'end' : undefined))
 const actions = ref<InstanceType<typeof RequestActions> | null>(null)
@@ -146,6 +162,7 @@ defineExpose({
       :blocked-id="blockedId"
       :entry="later.entry"
       :panel-id="later.controls"
+      :sending="sendingLater"
       :value="later.value"
       @put-off="emit('put-off')"
       @update:value="emit('day', $event)"
@@ -156,9 +173,10 @@ defineExpose({
       :list="listed"
     />
     <SequenceDecision
-      v-if="sequenceEntry && waiting && answers.length"
+      v-if="sequenceDecision && sequenceEntry"
       v-model="sequenceChoice"
       :entry="sequenceEntry"
+      :sending="sendingAnswer"
       :answers="answers"
       :disabled="disabled"
       :busy="busy"
@@ -174,7 +192,7 @@ defineExpose({
       {{ t('requests.kinds.effects.record') }}
     </p>
     <RequestActions
-      v-if="!(sequenceEntry && waiting && answers.length)"
+      v-if="!sequenceDecision"
       v-show="!askingCancel"
       ref="actions"
       :answers="answers"
@@ -187,6 +205,7 @@ defineExpose({
       :disabled="disabled"
       :dismissable="dismissable"
       :later="later"
+      :sending="sendingAnswer"
       :refreshable="refreshable"
       :send-word="sendWord"
       :waiting="waiting"
@@ -206,6 +225,10 @@ defineExpose({
         @press="emit('note')"
       />
     </RequestActions>
+    <RequestProgress
+      v-if="!sending"
+      :progress="progress"
+    />
     <p
       v-if="error"
       ref="errorLine"

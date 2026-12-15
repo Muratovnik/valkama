@@ -67,7 +67,75 @@ const block = (dialog: Locator, title: string) =>
 const question = (scope: Locator, label: string) =>
   scope.locator('.request-field').filter({ hasText: label })
 
+async function gap(before: Locator, after: Locator) {
+  const start = await box(before)
+  const end = await box(after)
+  return end.y - start.y - start.height
+}
+
+test('a short question reads continuously from its title to the answer on a phone', async ({
+  page,
+}) => {
+  const { dialog } = await openList(
+    page,
+    [asked({ title: 'Client colors', prompt: 'Needs decision', fields: [routeField] })],
+    390,
+  )
+  const card = block(dialog, 'Client colors')
+  const title = card.getByRole('heading', { name: 'Client colors' })
+  const author = card.locator('.request-meta')
+  const prompt = card.locator('.request-prompt')
+  const fields = card.locator('.request-fields')
+  const send = card.getByRole('button', { name: 'Send', exact: true })
+  expect.soft(Math.round(await gap(card.locator('.request-context'), title))).toBe(8)
+  expect.soft(Math.round(await gap(title, author))).toBe(8)
+  expect.soft(Math.round(await gap(author, prompt))).toBe(12)
+  expect.soft(Math.round(await gap(prompt, fields))).toBe(12)
+  expect(Math.round(await gap(fields, send))).toBe(12)
+})
+
+/** Measure inside the dialog so its entrance does not count as a list moving. */
+async function watchListTop(page: Page) {
+  await page.addInitScript(() => {
+    const tops: number[] = []
+    ;(window as unknown as { listTops: number[] }).listTops = tops
+    const frame = () => {
+      const body = document.querySelector<HTMLElement>('[role="dialog"] [data-part="dialog-body"]')
+      if (body?.querySelector('[data-request-waiting]')) tops.push(body.offsetTop)
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  })
+  return () =>
+    page.evaluate(async () => {
+      await new Promise(requestAnimationFrame)
+      return (window as unknown as { listTops: number[] }).listTops
+    })
+}
+
+async function lateList(page: Page) {
+  await page.route(/\/assets\/RequestList-[\w-]+\.js$/u, async (route) => {
+    await page.locator('[role="dialog"] .platform-state-panel[aria-busy="true"]').waitFor()
+    await route.continue()
+  })
+}
+
 for (const width of [1280, 390] as const) {
+  for (const [when, prepare] of [
+    ['on first paint', async () => {}],
+    ['after a delayed download', lateList],
+  ] as const) {
+    test(`navigation leaves the list in place ${when} at ${width}`, async ({ page }) => {
+      const tops = await watchListTop(page)
+      await prepare(page)
+      const { dialog } = await openList(page, blocks(), width)
+      await expect(dialog.getByRole('button', { name: 'Question 1 of 3' })).toBeVisible()
+      const positions = await tops()
+      expect(positions.length).toBeGreaterThan(0)
+      expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(1)
+    })
+  }
+
   test(`a block's head stays at the top while its questions scroll, with its comment, at ${width}`, async ({
     page,
   }) => {

@@ -20,6 +20,8 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import RequestButtons from '@/features/input-requests/components/RequestButtons.vue'
+
 import UntilChoice, { untilProblem } from '@/entities/work-item/components/UntilChoice.vue'
 import UntilReason from '@/entities/work-item/components/UntilReason.vue'
 
@@ -36,6 +38,7 @@ const props = defineProps<{
   entry: InputRequestEntry
   /** The id the answer that opened it names as what it controls. */
   panelId: string
+  sending: boolean
   /** The day, the count, both, or the card's number chosen, as the field holds it; else empty. */
   value: string
   /** Why the answer that opened it cannot be sent now, which keeps the press unavailable too. */
@@ -90,14 +93,16 @@ defineExpose({
       @update:value="(chosen) => emit('update:value', chosen)"
     />
     <div class="request-later-press">
-      <VButton
-        variant="primary"
-        :aria-describedby="reasonRef"
-        :aria-disabled="busyMark"
-        :disabled="pressDisabled"
-        @click="emit('put-off')"
-        >{{ t('requests.record.putOff') }}</VButton
-      >
+      <RequestButtons :sending="sending">
+        <VButton
+          variant="primary"
+          :aria-describedby="reasonRef"
+          :aria-disabled="busyMark"
+          :disabled="pressDisabled"
+          @click="emit('put-off')"
+          >{{ t('requests.record.putOff') }}</VButton
+        >
+      </RequestButtons>
       <UntilReason
         :id="shownId"
         :reason="reason"

@@ -106,6 +106,12 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
         <slot name="actions" />
       </div>
     </div>
+    <div
+      v-if="$slots.tools"
+      class="overlay-header-tools"
+    >
+      <slot name="tools" />
+    </div>
     <VButton
       v-if="closeLabel"
       class="overlay-header-close"
@@ -140,6 +146,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
    head's inset instead of making the row taller. Laid out at their own height, the way out stood
    10px under the middle of a one-line title and left 21px more under the title than over it. */
 .overlay-header-start,
+.overlay-header-tools,
 .overlay-header-actions,
 .overlay-header-close {
   /* The row owns the visible button size. In content the same copy or menu
@@ -149,11 +156,22 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
   margin-block: calc(-1 * var(--overlay-header-reach));
 }
 
-.overlay-header-start {
+.overlay-header-start,
+.overlay-header-tools {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   min-height: var(--size-control-target);
+}
+
+/* A command for the whole dialog stays beside Close even when the current panel's
+   navigation takes the next line. Both lines still have their full touch targets. */
+.overlay-header-tools {
+  margin-inline-end: calc(var(--space-1) - var(--space-4));
+
+  &:empty {
+    display: none;
+  }
 }
 
 .overlay-header-main {
@@ -227,6 +245,10 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
   .overlay-header.has-actions:not(:has(.overlay-header-actions [data-header-inline])) {
     flex-wrap: wrap;
     row-gap: var(--space-3);
+
+    &:has(.overlay-header-tools):has(.overlay-header-actions:not(:empty)) {
+      padding-block-end: var(--space-1);
+    }
 
     /* From nothing, so that a path longer than the row does not push the way out to a row
        of its own: the title takes what the first row leaves and gives up its words. */

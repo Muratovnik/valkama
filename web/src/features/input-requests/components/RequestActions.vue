@@ -6,15 +6,8 @@
  * the pointer. Don't answer alone could write at one press, so it first asks whether it is
  * meant. Its two answers take the two buttons in their places, each holding room for its
  * other word, so that nothing moves: the way back stands in the very box of the press, and
- * pressing again without moving only goes back. The asking moves nothing and lies on nothing,
- * since nobody should refuse without seeing the end of what will not go: it takes the place of
- * the read of its status, which a press would end the step on anyway,
- * and that place is kept as wide as the asking needs on two lines. On a row as narrow as a
- * phone's that place is the line above the buttons, which those two hold, and which stays the
- * asking's alone only where neither is offered. Under them it fell out of the window
- * with a foot at the window's edge, and no scroll can bring it back without ending the step.
- * Kept beside the controls as a room of its own, it sent the two to the next line where
- * everything else fitted.
+ * pressing again without moving only goes back. These two labels complete the
+ * confirmation without an extra line above the pair.
  *
  * The same buttons stay under the keyboard for the same reason, so focus has nowhere to fall.
  *
@@ -35,8 +28,6 @@
  * on the place's line instead, and the place takes the rest of that line, its controls
  * wrapping inside it: kept on the buttons' line there it took a line alone between the place
  * and the buttons.
- * Led by the press at every phone's width, the place left the press alone over the buttons
- * where it held nothing but the asking's room, and put «Проверить статус» on a line of its own.
  *
  * In the list of everything waiting, a question that no longer waits stays until it is
  * removed, so it offers that, last, where the next step of a question stands.
@@ -54,8 +45,8 @@
  * Russian, its last answer out of the window. Nobody
  * declines it, but an answer that cannot be taken back asks first, as Don't answer does, and
  * in the same way: its own box says Back, so a second press without moving only goes back, the
- * box beside it says the answer in the danger's ink, and the asking, in its own words, takes the
- * same place. Every box holds room for each word it can come to say, so nothing moves. The
+ * box beside it says the answer in the danger's ink, and the question names the action
+ * whose consequences need confirmation. Every box holds room for each word it can come to say, so nothing moves. The
  * answer that puts the question off opens its choice of a day in place (`later`), and says so.
  *
  * An answer that cannot be sent yet (`blocked`), as a group's Do and Later… with no finding
@@ -71,6 +62,7 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import RequestButtons from '@/features/input-requests/components/RequestButtons.vue'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 
 import VButton from '@/shared/ui/VButton.vue'
@@ -86,6 +78,7 @@ const props = withDefaults(
     /** It stopped waiting, in a list it can be taken out of. */
     dismissable: boolean
     refreshable: boolean
+    sending: boolean
     waiting: boolean
     /** A kind's own answers, in place of the two; none for a choice. */
     answers?: readonly KindAnswer[]
@@ -124,7 +117,7 @@ const root = ref<HTMLElement | null>(null)
 /** Absent rather than false, because `aria-disabled="false"` is a claim and not a default. */
 const busyMark = computed(() => props.busy || undefined)
 const asksTwo = computed(() => props.waiting || props.changing)
-/** It waits and can be refused, so the step of declining may come and needs its place. */
+/** The two buttons can switch to Back and the final refusal. */
 const declines = computed(() => props.waiting && props.declinable)
 const offersWayOut = computed(() => props.changing || props.declinable)
 /** It waits for one of its kind's answers rather than for its form. */
@@ -145,19 +138,12 @@ const blockedHere = computed(() => Boolean(blockedWhy.value) && !props.later?.op
 const confirmAt = (index: number) => (index + 1 < props.answers.length ? index + 1 : index - 1)
 const askedWords = (index: number) =>
   t('requests.record.asked', { answer: props.answers[index]?.label ?? '' })
-/**
- * What the step asks, where one may come: declining, or an answer of a kind that asks first.
- * While none stands, the words of the first that would, which keep the place.
- */
+/** Only a decision with its own consequences needs a message above its buttons. */
 const stepWords = computed(() => {
-  if (byAnswers.value) {
-    const step = props.asking ?? props.answers.findIndex((answer) => answer.twoStep)
-    return step >= 0 ? askedWords(step) : undefined
-  }
-  return declines.value ? t('requests.declineAsked') : undefined
+  if (!byAnswers.value) return ''
+  const step = props.asking ?? props.answers.findIndex((answer) => answer.twoStep)
+  return step >= 0 ? askedWords(step) : ''
 })
-/** Something stands before the two answers, or their asking needs the place. */
-const leads = computed(() => Boolean(stepWords.value) || props.refreshable)
 /**
  * What a kind's answer says now and in which ink, every other word its box may come to say, and,
  * for the answer that puts off, the choice of a day it opens.
@@ -241,7 +227,7 @@ defineExpose({ focusWayOut })
     <slot />
     <!-- What comes before the two answers, and the place their asking takes. -->
     <div
-      v-if="leads"
+      v-if="stepWords || refreshable"
       class="request-lead"
       :class="{ 'is-room': Boolean(stepWords), 'is-asking': declining }"
       :data-room="stepWords"
@@ -255,16 +241,17 @@ defineExpose({ focusWayOut })
         >
       </div>
       <p
-        v-if="declining"
+        v-if="declining && stepWords && !sending"
         class="request-asked"
         role="alert"
       >
         {{ stepWords }}
       </p>
     </div>
-    <div
+    <RequestButtons
       v-if="byAnswers"
       class="request-pair is-answers"
+      :sending="sending"
       data-request-answers
     >
       <VButton
@@ -290,10 +277,11 @@ defineExpose({ focusWayOut })
         @click="emit('answer', asking ?? -1, true)"
         >{{ loneStep.label }}</VButton
       >
-    </div>
-    <div
+    </RequestButtons>
+    <RequestButtons
       v-else-if="asksTwo"
       class="request-pair"
+      :sending="sending"
     >
       <VButton
         v-if="offersWayOut"
@@ -314,7 +302,7 @@ defineExpose({ focusWayOut })
         @click="emit('onward')"
         >{{ onward.word }}</VButton
       >
-    </div>
+    </RequestButtons>
     <div
       v-if="blockedRoom || blockedWhy"
       class="request-blocked-place"
@@ -346,10 +334,12 @@ defineExpose({ focusWayOut })
   justify-content: flex-end;
   align-items: center;
 
-  /* Leave room for the ring before the step records its position. Otherwise Tab
-     scrolls the next answer into view and the movement cancels the step. */
-  &:has(:focus-visible) {
-    scroll-margin-block: var(--size-focus-margin, 0);
+  /* Scrolling to either the row or a button must leave the same clearance.
+     Rounding at the scroll edge can clip a button, and a second scroll for
+     its focus ring would cancel the confirmation. */
+  &,
+  .request-held {
+    scroll-margin-block: var(--size-ring-room);
   }
 }
 

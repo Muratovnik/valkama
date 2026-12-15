@@ -3,23 +3,17 @@
  * in both languages, at a laptop's width and four phones': waiting, after a send that failed,
  * after the deadline, in the list of everything waiting, and while an answer is changed.
  *
- * Every line of the row holds a control, but for the one place the step of declining needs
- * where nothing else can give it: on a phone in the card, where nothing stands before the
- * buttons (DESIGN.md). That band is the one empty band a row may show,
- * kept for the step's words unseen, and it is one line of them and the row's gap, in both
- * languages; its words, once drawn, take one line. The two answers are one pair at the row's end;
- * what comes before them
- * keeps the row's start at every width; the row is one line wherever its controls and the
- * asking fit on one; and the step moves nothing, its words drawn where Check status stood, on one
- * line where that place allows. The comment on a question's block is in the block's head, never
- * in this row; the row of a list under a comment, which keeps its glyph, is held by
- * `production-comment-list-row.spec.ts`.
+ * Every line must contain a control, including during confirmation. The pair stays
+ * together on the right, and Check status is on the left when offered. A comment
+ * list has its own check of the same row in `production-comment-list-row.spec.ts`.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { expectStripOnColumn } from './confirmStrip.ts'
+import { heldWrites } from './heldWrite.ts'
 import { asked } from './questionBackend.ts'
+import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { openQuestion } from './questionPage.ts'
 import { centre, expectRow, expectStep, near } from './requestRow.ts'
 import { test } from './test.ts'
@@ -65,6 +59,34 @@ const answered = asked({
   revision: 2,
   answer_version: 1,
 })
+
+for (const name of ['Do', 'Put off']) {
+  test(`with a date chosen, only the buttons used to send «${name}» show progress`, async ({
+    page,
+  }) => {
+    const { record, requests } = await openKinds(page, [ofPurpose('return')], 390)
+    const day = record('The return question')
+    await day.getByRole('button', { name: 'Later…', exact: true }).click()
+    await day.getByLabel('Until a day').fill('2099-03-01')
+    const submit = day.getByRole('button', { name, exact: true })
+    const buttons = day
+      .locator('.request-buttons')
+      .filter({ has: page.getByRole('button', { name, exact: true }) })
+    const before = await buttons.boundingBox()
+    const waiting = await heldWrites(page, '/api/modules/planning/request/answer', (route) =>
+      route.fallback(),
+    )
+    try {
+      await submit.click()
+      const progress = day.getByRole('status').filter({ hasText: 'Waiting for the server' })
+      await expect(progress.locator('svg')).toBeVisible()
+      expect(await progress.boundingBox()).toEqual(before)
+    } finally {
+      waiting.release()
+    }
+    await expect.poll(() => requests.writes.length).toBe(1)
+  })
+}
 
 for (const locale of LOCALES)
   for (const width of WIDTHS) {

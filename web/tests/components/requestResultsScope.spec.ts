@@ -9,7 +9,7 @@ import { requestListView } from '@/features/input-requests/utils/requestListView
 
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
-import { fetchTurnResults } from '@/shared/api/turnResultApi.ts'
+import { fetchSpaceChanges, fetchTurnResults } from '@/shared/api/turnResultApi.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
@@ -23,6 +23,7 @@ vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
 }))
 vi.mock('@/shared/api/turnResultApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/turnResultApi.ts')>()),
+  fetchSpaceChanges: vi.fn(),
   fetchTurnResults: vi.fn(),
 }))
 
@@ -55,6 +56,50 @@ async function open(primaryScopeId: string) {
 }
 
 describe('inbox results scope', () => {
+  it('refreshes only the visible section, including changes only while expanded', async () => {
+    vi.mocked(fetchSpaceChanges).mockResolvedValue({
+      items: [],
+      cursor: 5,
+      anchor: 'a'.repeat(64),
+      reset: false,
+      has_more: false,
+    })
+    const wrapper = await open(space.data_scope_id)
+    const refresh = wrapper.get('button[aria-label="Refresh"]')
+    const again = async () => {
+      vi.clearAllMocks()
+      await refresh.trigger('click')
+      await flushPromises()
+    }
+    await again()
+    expect(fetchInputRequests).not.toHaveBeenCalled()
+    expect(fetchTurnResults).toHaveBeenCalledExactlyOnceWith(filters, expect.any(AbortSignal))
+    expect(fetchSpaceChanges).not.toHaveBeenCalled()
+    await present(
+      wrapper.findAll('button').find((button) => button.text() === 'Changes in this space'),
+      'Changes',
+    ).trigger('click')
+    await flushPromises()
+    await again()
+    expect(fetchTurnResults).toHaveBeenCalledTimes(1)
+    expect(fetchSpaceChanges).toHaveBeenCalledExactlyOnceWith(
+      filters,
+      null,
+      expect.any(AbortSignal),
+      undefined,
+    )
+    for (const section of ['Findings', 'Questions']) {
+      await present(
+        wrapper.findAll('[role="tab"]').find((tab) => tab.text() === section),
+        section,
+      ).trigger('click')
+      await again()
+      expect(fetchInputRequests).toHaveBeenCalledTimes(1)
+      expect(fetchTurnResults).not.toHaveBeenCalled()
+      expect(fetchSpaceChanges).not.toHaveBeenCalled()
+    }
+  })
+
   it('keeps the first scoped read on opening and replaces it when the source changes', async () => {
     const wrapper = mount(AppRequestsHub, {
       props: { open: false, scope: null, primaryScopeId: space.data_scope_id },
@@ -126,6 +171,7 @@ describe('inbox results scope', () => {
     const wrapper = await open('22222222-2222-4222-8222-222222222222')
     expect(fetchTurnResults).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('Results are only available for the primary store.')
+    expect(wrapper.find('button[aria-label="Refresh"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('No unopened turn results.')
     const chip = wrapper.get('[data-part="scope"]')
     expect(chip.text()).toBe('TASK')

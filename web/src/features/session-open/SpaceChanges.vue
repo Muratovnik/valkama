@@ -99,6 +99,11 @@ const links = computed(() => {
 })
 watch(address, close, { flush: 'sync' })
 onBeforeUnmount(close)
+defineExpose({
+  refresh() {
+    if (visible.value && !pending.value) void load()
+  },
+})
 </script>
 
 <template>

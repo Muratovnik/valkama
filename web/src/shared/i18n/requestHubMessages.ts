@@ -8,6 +8,8 @@ export const requestHubMessages = {
   en: {
     hub: {
       nav: 'Question navigation',
+      refreshLists: 'Refresh questions and findings',
+      refreshResults: 'Refresh results',
       place: 'Question {n} of {m}',
       toAnswer: 'Go to its answer',
       previous: 'Previous question',
@@ -65,6 +67,8 @@ export const requestHubMessages = {
   ru: {
     hub: {
       nav: 'Навигация по вопросам',
+      refreshLists: 'Обновить вопросы и находки',
+      refreshResults: 'Обновить результаты',
       place: 'Вопрос {n} из {m}',
       toAnswer: 'Перейти к ответу',
       previous: 'Предыдущий вопрос',

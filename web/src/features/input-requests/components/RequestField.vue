@@ -397,5 +397,13 @@ defineExpose({ takeFocus })
   inset-inline-end: calc(
     var(--space-half) + (var(--size-control-height-compact) - var(--size-control-inline)) / 2
   );
+
+  /* The touch target can occupy the label's inset on each side. Where the
+     choices are flush with the label there is no inset to borrow. */
+  margin-block: clamp(
+    -1 * var(--space-label-value),
+    var(--size-control-height-compact) - var(--size-control-inline),
+    0px
+  );
 }
 </style>

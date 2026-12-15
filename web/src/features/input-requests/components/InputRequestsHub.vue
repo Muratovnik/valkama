@@ -27,6 +27,7 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
 import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -39,7 +40,9 @@ import SourceCoverageNotes from '@/shared/ui/SourceCoverageNotes.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
 import TabStrip from '@/shared/ui/TabStrip.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   open: boolean
@@ -57,6 +60,7 @@ const emit = defineEmits<{
   'open': [route: PlatformRoute]
   'pane-close': []
   'pane-fit': [fit: PaneFit | null]
+  'refresh-results': []
   'select': [target: PlanningTarget]
 }>()
 const { t } = useI18n()
@@ -130,14 +134,8 @@ const findingsLoading = computed(() => (findingWait.value ? t('platform.states.l
 const noFindings = computed(() =>
   t(shown.value.partial ? 'requests.hub.noFindingsChecked' : 'requests.hub.noFindings'),
 )
-/** The navigator counts rendered blocks. A first screen alone would give the wrong total. */
-const canNavigate = computed(
-  () =>
-    section.value === 'questions' &&
-    !sequence.value &&
-    waiting.value.size > 1 &&
-    list.value !== null &&
-    !list.value.staging,
+const navigationCount = computed(() =>
+  section.value === 'questions' ? (list.value?.navigationCount ?? 0) : 0,
 )
 const due = computed(() => shown.value.result?.triage_due ?? [])
 const sections = computed(() => {
@@ -165,6 +163,22 @@ const words = computed(() =>
   }),
 )
 const hasVisibleAnswer = () => shown.value.entries.some((entry) => seesAnswer(entry))
+const refreshButton = ref<InstanceType<typeof VButton> | null>(null)
+const refreshHint = computed(() =>
+  section.value === 'results' ? t('requests.hub.refreshResults') : t('requests.hub.refreshLists'),
+)
+function focusRefresh() {
+  moveFocus(refreshButton.value?.$el as HTMLElement | undefined)
+}
+/** Questions and findings share a read. Results belong to the primary store. */
+function refreshSection() {
+  if (section.value === 'results') {
+    emit('refresh-results')
+    return
+  }
+  if (section.value === 'questions') list.value?.expectRefresh?.()
+  refresh()
+}
 function refresh() {
   if (shown.value.loading && hasVisibleAnswer()) {
     shown.value.readAgain()
@@ -216,112 +230,123 @@ watch(
     @pane-close="emit('pane-close')"
     @pane-fit="(fit) => emit('pane-fit', fit)"
   >
-    <ScopeChip
-      v-if="words.chip"
-      class="requests-scope"
-      data-part="scope"
-      :label="words.chip"
-      :exit-label="words.exit"
-      @exit="emit('all')"
-    />
-    <div class="hub-sections">
-      <TabStrip
-        v-model="section"
-        :label="t('requests.hub.sections')"
-        :sections="sections"
-        :tabs="tabs"
+    <div class="hub">
+      <ScopeChip
+        v-if="words.chip"
+        class="requests-scope"
+        data-part="scope"
+        :label="words.chip"
+        :exit-label="words.exit"
+        @exit="emit('all')"
       />
-    </div>
-    <TabPanel
-      v-show="section === 'questions'"
-      class="hub-panel"
-      value="questions"
-      :tabs="tabs"
-    >
-      <RequestList
-        ref="list"
-        v-model:kind-tab="kindTab"
-        v-model:pinned-request="pinnedRequest"
-        :sequence="sequence"
-        :entries="inPlace"
-        :answered="answered"
-        :answer-reads="shown.answerReads"
-        :waiting="waiting"
-        :result="shown.result"
-        :loading="shown.loading"
-        :failed="shown.failed"
-        :partial="shown.partial"
-        :drafts="drafts"
-        recommend-all
-        @refresh="refresh"
-        @updated="changed"
-        @dismiss="remove"
-        @draft="(key, value) => (drafts[key] = value)"
-        @select="emit('select', $event)"
-      >
-        <template #mode="{ multiple }">
-          <SegmentedControl
-            v-if="multiple"
-            size="compact"
-            :label="t('requests.kinds.view')"
-            :model-value="view"
-            :options="modes"
-            @update:model-value="sequence = $event === 'single'"
-          />
-        </template>
-      </RequestList>
-    </TabPanel>
-    <TabPanel
-      v-show="section === 'findings'"
-      class="hub-panel"
-      value="findings"
-      :tabs="tabs"
-    >
-      <span
-        v-if="findingHeld"
-        role="status"
-        >{{ findingsLoading }}</span
-      >
-      <div
-        v-else-if="shown.failed || shown.partial"
-        role="status"
-      >
-        <span v-if="shown.failed">{{ t('requests.hub.findingsFailed') }}</span>
-        <SourceCoverageNotes
-          v-if="section === 'findings'"
-          :coverage="shown.result?.coverage ?? []"
+      <div class="hub-sections">
+        <TabStrip
+          v-model="section"
+          :label="t('requests.hub.sections')"
+          :sections="sections"
+          :tabs="tabs"
         />
-        <VButton
-          size="compact"
-          :disabled="shown.loading"
-          @click="refresh"
-          >{{ t('requests.refresh') }}</VButton
-        >
       </div>
-      <RequestTriageDue
-        v-if="!findingHeld && due.length"
-        :lines="due"
-        @open="emit('open', $event)"
-      />
-      <DataEmptyState
-        v-else-if="!findingHeld && shown.result && !shown.failed"
-        :title="noFindings"
-        compact
-      />
-    </TabPanel>
-    <TabPanel
-      v-if="$slots.results"
-      v-show="section === 'results'"
-      class="hub-panel"
-      value="results"
-      :tabs="tabs"
-    >
-      <slot name="results" />
-    </TabPanel>
+      <TabPanel
+        v-show="section === 'questions'"
+        class="hub-panel"
+        value="questions"
+        :tabs="tabs"
+      >
+        <RequestList
+          ref="list"
+          v-model:kind-tab="kindTab"
+          v-model:pinned-request="pinnedRequest"
+          :sequence="sequence"
+          :entries="inPlace"
+          :answered="answered"
+          :answer-reads="shown.answerReads"
+          :waiting="waiting"
+          :result="shown.result"
+          :loading="shown.loading"
+          :failed="shown.failed"
+          :partial="shown.partial"
+          :drafts="drafts"
+          recommend-all
+          @empty="focusRefresh"
+          @refresh="refresh"
+          @updated="changed"
+          @dismiss="remove"
+          @draft="(key, value) => (drafts[key] = value)"
+          @select="emit('select', $event)"
+        >
+          <template #mode="{ multiple }">
+            <SegmentedControl
+              v-if="multiple"
+              size="compact"
+              :label="t('requests.kinds.view')"
+              :model-value="view"
+              :options="modes"
+              @update:model-value="sequence = $event === 'single'"
+            />
+          </template>
+        </RequestList>
+      </TabPanel>
+      <TabPanel
+        v-show="section === 'findings'"
+        class="hub-panel"
+        value="findings"
+        :tabs="tabs"
+      >
+        <span
+          v-if="findingHeld"
+          role="status"
+          >{{ findingsLoading }}</span
+        >
+        <div
+          v-else-if="shown.failed || shown.partial"
+          role="status"
+        >
+          <span v-if="shown.failed">{{ t('requests.hub.findingsFailed') }}</span>
+          <SourceCoverageNotes
+            v-if="section === 'findings'"
+            :coverage="shown.result?.coverage ?? []"
+          />
+        </div>
+        <RequestTriageDue
+          v-if="!findingHeld && due.length"
+          :lines="due"
+          @open="emit('open', $event)"
+        />
+        <DataEmptyState
+          v-else-if="!findingHeld && shown.result && !shown.failed"
+          :title="noFindings"
+          compact
+        />
+      </TabPanel>
+      <TabPanel
+        v-if="$slots.results"
+        v-show="section === 'results'"
+        class="hub-panel"
+        value="results"
+        :tabs="tabs"
+      >
+        <slot name="results" />
+      </TabPanel>
+    </div>
+    <template #tools>
+      <VButton
+        v-if="section !== 'results' || !resultsOutside"
+        ref="refreshButton"
+        v-tooltip.detail="refreshHint"
+        variant="ghost"
+        :aria-label="t('requests.refresh')"
+        icon
+        @click="refreshSection"
+      >
+        <VIcon name="refresh" />
+      </VButton>
+    </template>
     <template #actions="{ scroller }">
       <RequestNavigator
-        v-if="canNavigate"
+        v-if="navigationCount > 1"
         :scroller="scroller"
+        :total="navigationCount"
       />
     </template>
     <template #pane>
@@ -338,6 +363,7 @@ watch(
   min-width: 0;
 }
 
+.hub,
 .hub-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

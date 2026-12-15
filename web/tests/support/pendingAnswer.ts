@@ -1,14 +1,23 @@
 import { flushPromises } from '@vue/test-utils'
 import { onTestFinished } from 'vitest'
 
+import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+
 import { deferred } from '../fixtures/workItem.ts'
 
-/** Leave the write out for every assertion, then release the question for the next test. */
+/** Release a question even when an assertion fails before its reply is delivered. */
+export function heldAnswer() {
+  const write = deferred<InputRequestEntry>()
+  function reply() {
+    onTestFinished(async () => {
+      write.reject(new Error('The reply never arrived'))
+      await flushPromises()
+    })
+    return write.promise
+  }
+  return { reply, resolve: write.resolve }
+}
+
 export function pendingAnswer() {
-  const write = deferred<never>()
-  onTestFinished(async () => {
-    write.reject(new Error('The reply never arrived'))
-    await flushPromises()
-  })
-  return write.promise
+  return heldAnswer().reply()
 }
