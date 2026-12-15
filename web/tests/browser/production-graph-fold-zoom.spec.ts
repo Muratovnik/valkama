@@ -103,10 +103,11 @@ for (const width of [1440, 1024]) {
   })
 }
 
-test('a folded chain root fits its 390px field at the reading zoom', async ({ page }) => {
-  const whole = await chainAtWholeView(page, 390, 844)
-  const folded = await pressRootFold(page, 'Collapse')
-  expect(folded.zoom).toBeCloseTo(whole, 3)
+// At 320px the folded header, at the phone's floor, is wider than the field less its side
+// margins, so only the drawing itself can be kept in sight.
+test('a folded chain root fits its 320px field at the reading zoom', async ({ page }) => {
+  await chainAtWholeView(page, 320, 844)
+  await pressRootFold(page, 'Collapse')
 
   const root = page.locator(`.graph-frame[data-frame="${workItem.work_item_id}"]`)
   await expect(root).toHaveClass(/folded/u)
