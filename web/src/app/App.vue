@@ -56,6 +56,7 @@ import { failureMessage } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { cardNaming } from '@/shared/lib/shownCardTitle.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
 import { overlayTop } from '@/shared/ui/overlayStack.ts'
 import ReferencePreview from '@/shared/ui/ReferencePreview.vue'
@@ -341,7 +342,7 @@ watch(
   () => {
     if (documentPage.value !== null) return null
     const title = current.value?.kind === 'conversation' ? current.value.title : contextTitle.value
-    return requestWindowTitle(pendingRequestCount.value, selectedItem.value?.reference ?? title)
+    return requestWindowTitle(pendingRequestCount.value, cardNaming(selectedItem.value) ?? title)
   },
   (title) => {
     if (title !== null) document.title = title
