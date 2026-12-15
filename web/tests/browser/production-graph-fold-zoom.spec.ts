@@ -9,7 +9,7 @@ import type { Page } from '@playwright/test'
 import { chainResponse } from '../fixtures/chain.ts'
 import { installBackend } from './backend.ts'
 import { graphRoute, smallChain } from './chainFixtures.ts'
-import { fitWhole, settledCamera, settledZoom } from './graphFieldCamera.ts'
+import { settledCamera, settledZoom } from './graphFieldCamera.ts'
 import { workItem } from './planningFixtures.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -57,8 +57,15 @@ async function serveGoalChain(page: Page) {
 /**
  * The goal's chain on the graph, its camera at the whole view. The window is low enough
  * that the open frame fits only below full size, and high enough that its folds still show.
+ * A phone's field that cannot fit the chain at its floor names the control for the start it
+ * goes to instead, `framing`.
  */
-async function chainAtWholeView(page: Page, width: number, height = 700) {
+async function chainAtWholeView(
+  page: Page,
+  width: number,
+  height = 700,
+  framing = 'Fit whole graph',
+) {
   await page.setViewportSize({ width, height })
   await installBackend(page)
   await serveGoalChain(page)
@@ -68,7 +75,7 @@ async function chainAtWholeView(page: Page, width: number, height = 700) {
     page.getByRole('button', { name: 'Leave chain MAIN-264 and show the whole space' }),
   ).toBeVisible()
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-  await fitWhole(page)
+  await page.getByRole('button', { name: framing, exact: true }).click()
   return settledZoom(page)
 }
 
@@ -106,7 +113,7 @@ for (const width of [1440, 1024]) {
 // At 320px the folded header, at the phone's floor, is wider than the field less its side
 // margins, so only the drawing itself can be kept in sight.
 test('a folded chain root fits its 320px field at the reading zoom', async ({ page }) => {
-  await chainAtWholeView(page, 320, 844)
+  await chainAtWholeView(page, 320, 844, 'Go to graph start')
   await pressRootFold(page, 'Collapse')
 
   const root = page.locator(`.graph-frame[data-frame="${workItem.work_item_id}"]`)
