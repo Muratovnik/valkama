@@ -23,6 +23,7 @@ import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
+import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
@@ -244,15 +245,7 @@ export const ru = {
       held: 'у сессии, по задаче нет признаков работы',
       quiet: 'молчит больше суток',
     },
-    zoom: 'Масштаб графа',
-    zoomIn: 'Приблизить',
-    zoomOut: 'Отдалить',
-    zoomReset: 'Весь граф',
-    zoomStart: 'К началу графа',
-    zoomFloor:
-      'Целиком граф не помещается на экране при читаемых карточках. Перетащите граф, чтобы увидеть остальное.',
-    zoomOverview: 'В общем виде текст карточек мельче. Приблизьте, чтобы прочитать названия.',
-    readNode: 'Перейти к узлу',
+    ...graphZoomMessages.ru,
     options: 'Параметры и легенда графа',
     chainChip: 'Цепочка {reference} · {count}',
     returnView: 'Вернуться · {view}',

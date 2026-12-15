@@ -23,6 +23,7 @@ import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
+import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
@@ -244,14 +245,7 @@ export const en = {
       held: 'held, no work detected on this item',
       quiet: 'silent for over a day',
     },
-    zoom: 'Graph zoom',
-    zoomIn: 'Zoom in',
-    zoomOut: 'Zoom out',
-    zoomReset: 'Fit whole graph',
-    zoomStart: 'Go to graph start',
-    zoomFloor: 'The whole graph is too large to show with readable cards. Drag to see the rest.',
-    zoomOverview: 'Fitting the whole graph shrinks card text. Zoom in to read titles.',
-    readNode: 'Go to a node',
+    ...graphZoomMessages.en,
     options: 'Graph options and key',
     chainChip: 'Chain {reference} · {count}',
     returnView: 'Back to {view}',
