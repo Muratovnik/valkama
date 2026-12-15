@@ -1,10 +1,16 @@
 /**
- * What a card says while it changes what work is part of: the «…» menu's actions, the window
- * that splits a part off a task, the questions asked in place before work is converted or moved
- * out of its goal, and where the conditions that left a task went.
+ * What a card says while it changes what work is part of: the «…» menu's actions, the dialog
+ * that renames the item, the window that splits a part off a task, the questions asked in
+ * place before work is converted or moved out of its goal, and where the conditions that left
+ * a task went.
  */
 export const workItemDividingMessages = {
   en: {
+    rename: {
+      title: 'Rename work item',
+      save: 'Save',
+      stale: 'This card changed. Its current title is “{title}”. Reopen the editor to rename it.',
+    },
     dividing: {
       action: {
         split: 'Split off a part…',
@@ -57,6 +63,11 @@ export const workItemDividingMessages = {
     },
   },
   ru: {
+    rename: {
+      title: 'Переименовать задачу',
+      save: 'Сохранить',
+      stale: 'Карточка изменилась. Сейчас она называется «{title}». Откройте редактор заново.',
+    },
     dividing: {
       action: {
         split: 'Отделить часть…',

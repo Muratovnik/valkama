@@ -467,7 +467,7 @@ export async function updateWorkItemDescription(input: {
 }
 
 /**
- * The facts a card changes in place: its priority, or its whole list of labels. The labels
+ * The facts a card can change: its title, priority or whole list of labels. The labels
  * go with the revision they were read at, so one attached elsewhere in between is not lost.
  */
 export async function updateWorkItemFacts(input: {
@@ -475,6 +475,7 @@ export async function updateWorkItemFacts(input: {
   expected_revision?: number
   labels?: readonly string[]
   priority?: string
+  title?: string
 }): Promise<WorkItem> {
   return validateWorkItemRecord(await write('/api/planning/work-item/update', { ...input }))
 }
