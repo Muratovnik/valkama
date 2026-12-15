@@ -37,7 +37,7 @@ for (const { width, locale } of CASES) {
   test(`at ${width}px in ${locale} a group's findings stand ticked, and Do sends only those left ticked`, async ({
     page,
   }) => {
-    const { group, requests } = await openGroups(page, locale, width, ['The group'])
+    const { group, requests } = await openGroups(page, { locale, width }, ['The group'])
     const { one, findings, answer } = group('The group')
     await one.scrollIntoViewIfNeeded()
     // The proposed goal with its conditions, and a box for each finding, every one ticked.
@@ -64,7 +64,7 @@ for (const { width, locale } of CASES) {
   test(`at ${width}px in ${locale} with no finding ticked Do and «Later…» are unavailable, the reason under them`, async ({
     page,
   }) => {
-    const { group, requests } = await openGroups(page, locale, width, ['The group'])
+    const { group, requests } = await openGroups(page, { locale, width }, ['The group'])
     const { one, findings, answer } = group('The group')
     await one.scrollIntoViewIfNeeded()
     await expect(findings).toHaveCount(3)
@@ -96,7 +96,7 @@ for (const { width, locale } of CASES) {
   test(`at ${width}px in ${locale} «Later…» puts the whole group off to a day or until a card closes`, async ({
     page,
   }) => {
-    const { group, requests } = await openGroups(page, locale, width, ['By a day', 'By a card'])
+    const { group, requests } = await openGroups(page, { locale, width }, ['By a day', 'By a card'])
     const byDay = group('By a day')
     await byDay.one.scrollIntoViewIfNeeded()
     await byDay.answer(words.later).click()
@@ -202,11 +202,17 @@ const LONG = {
   },
 }
 
+const LONG_TITLE =
+  'Проверка экспорта карточек в таблицу, включая длинные названия задач, комментарии, вложения и все статусы проектов. Протокол повторного запуска после перерыва, отмены и закрытия карточки с правками'
+
 for (const size of [
   { locale: 'en', width: 390, height: 900 },
-  { locale: 'ru', width: 320, height: 480 },
+  { locale: 'ru', width: 320, height: 480, title: LONG_TITLE },
+  // The list's scrollbar costs the warning one more line at this width.
+  { locale: 'ru', width: 320, height: 556, title: LONG_TITLE },
+  { locale: 'ru', width: 640, height: 360, title: LONG_TITLE },
 ] as const) {
-  test(`at ${size.width}px in ${size.locale} a long refusal keeps its first line clear of the head and its answers in place while the list scrolls`, async ({
+  test(`at ${size.width}×${size.height} in ${size.locale} a long refusal keeps its first line clear of the head and its answers in place while the list scrolls`, async ({
     page,
   }, testInfo) => {
     const words = WORDS[size.locale]
@@ -230,6 +236,9 @@ for (const size of [
     )
     // The list keeps the compact gap even when scrolling rounds to a whole pixel.
     expect(first.y - head.y - head.height).toBeGreaterThanOrEqual(8 - 1)
+    await expect(one.getByRole('link', { name: 'MAIN-264' })).toBeInViewport()
+    await expect(lead).toBeInViewport({ ratio: 0.99 })
+    await expect(listed.getByText('MAIN-400', { exact: true })).toBeInViewport({ ratio: 0.99 })
     expect(answer.y + answer.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5)
     expect(await listed.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
       true,
@@ -254,5 +263,9 @@ for (const size of [
     await page.mouse.wheel(0, -60)
     await expect(asked).toHaveCount(0)
     expect(requests.writes).toHaveLength(0)
+    await scroller.evaluate((element) => {
+      element.scrollTop = 0
+    })
+    await expect(one.locator('.request-title')).toBeInViewport()
   })
 }

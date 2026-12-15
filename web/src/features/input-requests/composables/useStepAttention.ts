@@ -10,6 +10,24 @@ import { strayThisPress } from '@/shared/ui/strayPress.ts'
 /** The air kept between what sticks over the top of the panel and what stands under it. */
 const CLEARANCE = 8
 
+/** Leave the warning and the first affected task's number above the answers. On a short
+ * screen let the title scroll behind the reference, then the whole head if even the
+ * reference row leaves no room. The full title stays at the start of the question. */
+function releaseTitle(root: HTMLElement, room: HTMLElement, free: number) {
+  const first = room.querySelector('.request-cancel-ref')
+  const head = root.querySelector<HTMLElement>('.request-header')
+  const line = head?.querySelector('.request-header-line')
+  if (!first || !head || !line) return null
+  const needed =
+    first.getBoundingClientRect().bottom - room.getBoundingClientRect().top + room.scrollTop
+  if (Math.floor(free) >= needed) return null
+  const height = head.getBoundingClientRect().height
+  const title = height - line.getBoundingClientRect().height
+  const released = Math.floor(free + title) >= needed ? title : height
+  head.style.setProperty('--step-title-scroll', `${released}px`)
+  return { released, reset: () => head.style.removeProperty('--step-title-scroll') }
+}
+
 /**
  * How long the step of declining stands.
  *
@@ -59,11 +77,12 @@ export function useStepAttention(
   const actions = () => question.value?.querySelector('.request-actions')
   const place = () => actions()?.getBoundingClientRect()
   function fitRoom() {
-    const room = question.value?.querySelector<HTMLElement>('[data-step-room]')
+    const root = question.value
+    const room = root?.querySelector<HTMLElement>('[data-step-room]')
     const buttons = actions()
     const scroller = room ? scrollerOf(room) : null
-    if (!room || !buttons || !scroller) return
-    const stuck = [...(question.value?.querySelectorAll('[data-stuck-edge="start"]') ?? [])]
+    if (!root || !room || !buttons || !scroller) return null
+    const stuck = [...root.querySelectorAll('[data-stuck-edge="start"]')]
       .filter((edge) => !edge.contains(room))
       .reduce((sum, edge) => sum + edge.getBoundingClientRect().height, 0)
     const below = buttons.getBoundingClientRect().bottom - room.getBoundingClientRect().bottom
@@ -73,7 +92,15 @@ export function useStepAttention(
       (Number.parseFloat(getComputedStyle(scroller).scrollPaddingBottom) || 0) +
       (Number.parseFloat(getComputedStyle(buttons).scrollMarginBottom) || 0)
     const free = scroller.clientHeight - stuck - below - inset - CLEARANCE
-    room.style.setProperty('--step-room', `${Math.max(0, Math.floor(free))}px`)
+    // Measure the first reference at the final text width. Adding a scrollbar can wrap
+    // the warning onto another line even on a list that only just misses fitting it.
+    const fit = (height: number) =>
+      room.style.setProperty('--step-room', `${Math.max(0, Math.floor(height))}px`)
+    fit(free)
+    const title = releaseTitle(root, room, free)
+    if (!title) return null
+    fit(free + title.released)
+    return title.reset
   }
   let left = place()
   const moved = () => {
@@ -98,9 +125,10 @@ export function useStepAttention(
   )
   watch(
     standing,
-    (up) => {
+    (up, _, onCleanup) => {
       if (up) {
-        fitRoom()
+        const restore = fitRoom()
+        if (restore) onCleanup(restore)
         actions()?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
         left = place()
         resume()

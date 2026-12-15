@@ -73,15 +73,17 @@ export const WORDS = {
   },
 } as const
 
+type GroupScreen = { locale: 'en' | 'ru'; width: number; height?: number; title?: string }
+
 export async function openGroups(
   page: Page,
-  locale: 'en' | 'ru',
-  width: number,
+  { locale, width, height, title }: GroupScreen,
   prompts: string[],
 ) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-  const entries = prompts.map((prompt) => ofPurpose('triage', { prompt }))
+  const entries = prompts.map((prompt) => ofPurpose('triage', { prompt, ...(title && { title }) }))
   const opened = await openKinds(page, entries, width)
+  if (height !== undefined) await page.setViewportSize({ width, height })
   const group = (prompt: string) => {
     const one = opened.record(prompt)
     const findings = one.locator('[data-findings]').getByRole('checkbox')
@@ -93,16 +95,12 @@ export async function openGroups(
 
 /**
  * The group's «Don't do» confirmed once, which the server refuses with this list; every later
- * write goes to the questions' server. `height` gives the screen a height of its own.
+ * write goes to the questions' server. A short screen and a long title can compete for room
+ * with the refusal, so the caller may set both.
  */
-export async function refuse(
-  page: Page,
-  { locale, width, height }: { locale: 'en' | 'ru'; width: number; height?: number },
-  refusal: typeof REFUSED,
-) {
-  const words = WORDS[locale]
-  const { group, requests } = await openGroups(page, locale, width, ['The group'])
-  if (height !== undefined) await page.setViewportSize({ width, height })
+export async function refuse(page: Page, size: GroupScreen, refusal: typeof REFUSED) {
+  const words = WORDS[size.locale]
+  const { group, requests } = await openGroups(page, size, ['The group'])
   const refused: unknown[] = []
   await page.route('**/api/modules/planning/request/answer', async (route) => {
     if (refused.length) return route.fallback()
