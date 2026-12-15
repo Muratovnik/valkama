@@ -14,7 +14,7 @@ is complete on its own.
 - Read `README.md`, and the guide in `docs/guides/` for the tool, before
   changing a tool. `CONTRIBUTING.md` states the same gates for a human
   contributor.
-- `DESIGN.md` is about 100 KB: find the passage by its component, token or
+- `DESIGN.md` is over 400 KB: find the passage by its component, token or
   `**Label:**` and read that passage; read a whole section of it only when your
   change is to that section's rules.
 - `server/skill/valkama` is the skill clients install to work the planning
