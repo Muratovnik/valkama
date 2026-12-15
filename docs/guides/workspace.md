@@ -112,8 +112,9 @@ before you choose it. Switching back to **Tasks** restores the search.
 
 If the form loses the response, check the destination for the new item.
 Retrying the same draft in the same form retrieves an earlier success or
-creates the item once. Opening a new form starts a separate submission, even
-when the words match.
+creates the item once. If you edit the form after an earlier version was
+saved, copy your edits before closing the form and apply them to the existing
+card. Opening a new form starts a separate submission, even when the words match.
 
 ## Colours for task types
 

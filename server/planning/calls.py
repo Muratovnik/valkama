@@ -567,13 +567,16 @@ def browser_intent(
     saved = found["event_uid"]
     exact = saved == uid or saved.startswith(uid + ":draft:")
     if (
-        (not exact and not saved.endswith(":draft:" + digest))
-        or found["tool"] != path
+        found["tool"] != path
         or found["kind"] != KIND
         or found["identity_source"] != BROWSER
         or not found["work_item_id"]
     ):
         raise model.PlanningError("intent_id already belongs to a different write")
+    if not exact and not saved.endswith(":draft:" + digest):
+        raise model.PlanningError(
+            "[intent_saved] An earlier version was saved. These changes were not applied."
+        )
     return BrowserReceipt(int(found["id"]), str(found["work_item_id"]), exact)
 
 

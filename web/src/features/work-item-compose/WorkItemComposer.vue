@@ -291,10 +291,10 @@ async function submit() {
       }),
     (created) => emit('created', created.reference),
     (failure) => {
-      error.value =
-        planningRefusal(failure)?.code === 'intent_changed'
-          ? t('workItem.intent.changed')
-          : t('compose.refused', { reason: writeFailure(failure, t) })
+      const refusal = planningRefusal(failure)
+      if (refusal?.code === 'intent_changed') error.value = t('workItem.intent.changed')
+      else if (refusal?.guards.includes('intent_saved')) error.value = t('compose.savedEarlier')
+      else error.value = t('compose.refused', { reason: writeFailure(failure, t) })
     },
   )
 }
@@ -332,6 +332,7 @@ async function submit() {
       <VTextInput
         v-model="title"
         :label="t('workItem.title')"
+        :disabled="busy"
         :describedby="titleDescription"
         :maxlength="200"
         focus-on-open
@@ -354,6 +355,7 @@ async function submit() {
             <ChoiceSelect
               v-model="choiceFields[facet].model.value"
               :label="t(choiceFields[facet].label)"
+              :disabled="busy"
               :options="choiceFields[facet].options.value"
             >
               <template #value="{ selected }">

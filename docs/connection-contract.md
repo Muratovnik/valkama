@@ -3999,7 +3999,9 @@ A saved submission returns the current task or the original comment ID and
 its thread parent, with the current comment count. A retry of the same write
 returns that result too, without adding another item, comment or notification.
 The order of object fields does not matter. Reusing a saved ID for a different
-path or different fields gives `400 invalid_request`.
+path or different fields gives `400 invalid_request`. On the same path the
+`[intent_saved]` guard tells the form that an earlier version was saved and
+the new fields were not applied.
 
 A reply restored after a tab reload keeps its text and ID, without the earlier
 notification choices or a request to resolve the thread. Its read-only check

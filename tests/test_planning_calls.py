@@ -443,6 +443,10 @@ class BrowserWriteTests(unittest.TestCase):
         status, checked = self.post(path, {"check_intent": payload})
         self.assertEqual(200, status, checked)
         self.assertEqual(first[1]["work_item_id"], checked["work_item_id"])
+        status, edited = self.post(path, {**payload, "description": "More detail"})
+        self.assertEqual(400, status)
+        self.assertEqual("invalid_request", edited["error"]["code"])
+        self.assertIn("[intent_saved]", edited["error"]["message"])
         self.assertEqual(1, len(self.rows()))
 
     def test_a_deleted_or_merged_result_cannot_be_created_again_or_linked_by_a_retry(self) -> None:

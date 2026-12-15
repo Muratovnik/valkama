@@ -309,6 +309,9 @@ test('a pending create keeps the same draft through every way of dismissing the 
   await expect(create).toBeDisabled()
   await expect(cancel.first()).toBeDisabled()
   await expect(cancel.last()).toBeDisabled()
+  await expect(title).toBeDisabled()
+  await expect(dialog.getByRole('combobox', { name: words.kind, exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('combobox', { name: 'Priority', exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeVisible()
   await page.locator('[data-overlay-scrim]').click({ position: { x: 4, y: 4 } })
@@ -370,4 +373,30 @@ test('a dropped answer keeps the draft and asks for a check before another write
   await expect(dialog.getByRole('alert')).toContainText('Saved earlier')
   expect(changed.sent).toEqual(write.sent)
   await expect(description).toHaveValue('Keep this draft.')
+})
+
+test('a saved first submission and an edited retry keep their own outcomes', async ({ page }) => {
+  const { dialog, words } = await openWindow(page, 390, 'en-US')
+  const first = await heldWrites(page, '/api/planning/work-items', (route) => route.abort())
+  first.release()
+  const title = dialog.getByRole('textbox', { name: words.title, exact: true })
+  const description = dialog.getByRole('textbox', { name: 'Description', exact: true })
+  await title.fill('Initial request')
+  await description.fill('First version')
+  await description.press('Control+Enter')
+  await expect(dialog.getByRole('alert')).toHaveText(words.noAnswer)
+  await description.fill('Additional steps')
+  await dialog.getByRole('button', { name: 'I checked, allow retry' }).click()
+  const retry = await heldWrites(page, '/api/planning/work-items', (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: { code: 'invalid_request', message: '[intent_saved] Earlier write saved' } },
+    }),
+  )
+  retry.release()
+  await description.press('Control+Enter')
+  await expect(dialog.getByRole('alert')).toContainText('An earlier version was saved')
+  await expect(description).toHaveValue('Additional steps')
+  await expect(title).toHaveValue('Initial request')
+  expect(retry.sent).toEqual([{ ...first.sent[0], description: 'Additional steps' }])
 })
