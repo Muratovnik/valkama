@@ -19,6 +19,7 @@ import PlanningPortfolio from '@/pages/planning/PlanningPortfolio.vue'
 import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 import UnplacedProjects from '@/features/space-window/UnplacedProjects.vue'
 
+import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
 import { uiUnavailable } from '@/shared/api/platformUiState.ts'
@@ -31,7 +32,11 @@ const props = defineProps<{
   /** The key of the space the address named and this workstation does not have. */
   missingSpace?: string | null
 }>()
-const emit = defineEmits<{ 'open-space': [space: PlanningSpaceRef]; 'retry': [] }>()
+const emit = defineEmits<{
+  'open-space': [space: PlanningSpaceRef]
+  'requests': [scope: QuestionScope | null, section?: 'results']
+  'retry': []
+}>()
 const { t } = useI18n()
 const spaceWindow = useSpaceWindow()
 /** With no space at all, the empty state offers the first one where the main store is writable. */
@@ -80,11 +85,19 @@ const missingState = computed(() =>
             @click="newSpace"
             >{{ t('spaceWindow.createFirst') }}</VButton
           >
+          <VButton
+            variant="text"
+            data-part="primary-results"
+            flush
+            @click="emit('requests', null, 'results')"
+            >{{ t('platform.planning.results') }}</VButton
+          >
           <UnplacedProjects :hint="false" />
         </template>
         <template #default="{ payload }">
           <PlanningPortfolio
             :spaces="payload.spaces"
+            @requests="(asked, section) => emit('requests', asked, section)"
             @open-space="(space) => emit('open-space', space)"
           />
         </template>

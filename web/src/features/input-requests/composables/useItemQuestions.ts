@@ -17,9 +17,8 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
  * and stands in its comment; nobody waits on it, so it never makes the card wait.
  */
 export function useItemQuestions(target: () => PlanningTarget | undefined, stream: () => unknown) {
-  const { entries, failed, loading, partial, refresh, result, changed } = useInputRequests(
-    () => target() ?? null,
-  )
+  const { entries, failed, loading, partial, refresh, readAgain, result, changed } =
+    useInputRequests(() => target() ?? null)
   const waiting = computed(() =>
     entries.value.some((entry) => entry.request.status === 'pending' && !isCommentList(entry)),
   )
@@ -29,15 +28,24 @@ export function useItemQuestions(target: () => PlanningTarget | undefined, strea
   const cut = computed(() => result.value?.has_more ?? false)
   watch(stream, () => void refresh())
   /**
-   * Whether a question waits, as the read that answers next says. One already on its way
-   * is that read; a window out of sight reads once it is back, as it does anyway.
+   * For an exact notification, a read started before the click may miss the new
+   * question or still list one that has since closed. Supersede it before revealing.
    */
-  async function readNow() {
-    await refresh()
+  async function readNow(id?: string) {
+    if (id !== undefined && loading.value) readAgain()
+    else await refresh()
     await until(
       () => !loading.value && (target() === undefined || result.value !== null || failed.value),
     ).toBe(true)
-    return waiting.value
+    if (failed.value) return false
+    return id === undefined
+      ? waiting.value
+      : entries.value.some(
+          (entry) =>
+            entry.request.request_id === id &&
+            entry.request.status === 'pending' &&
+            !isCommentList(entry),
+        )
   }
   return { changed, cut, entries, readNow, refresh, unread, waiting }
 }

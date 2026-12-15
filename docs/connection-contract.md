@@ -904,6 +904,7 @@ only `registry_owner` writes, here as for `valkama projects`:
 ```json
 {"space": {"data_scope_id": "6f1c2a8e-0000-4000-8000-000000000001", "space_key": "MAIN"},
  "name": "Main work", "key": "MAIN",
+ "expected_space": {"planning_space_id": "01bb49c8-0000-4000-8000-000000000001", "name": "Main"},
  "expected_registry": {"app": {"space": {"data_scope_id": "6f1c2a8e-0000-4000-8000-000000000001", "space_key": "MAIN"}, "default": true}},
  "projects": [{"project_id": "app", "default": true}, {"project_id": "docs", "default": false}],
  "new_projects": [{"project_id": "docs", "display_name": "Docs", "canonical_root": "D:/code/docs"}]}
@@ -917,7 +918,16 @@ edit changes the key only while the space has issued no number. `{"space": …,
 "remove": true}` removes a space that holds no work item; its projects stay
 registered, with no space.
 
-A rename sends just `space` and `name`. Omitting `projects` on an edit keeps the
+For edits and removals the window sends `expected_space`, the original
+`planning_space_id` and `name` read with `GET /api/planning/space/form?space=KEY&identity=1`.
+The form without `identity=1` keeps its original shape. Under the store's write
+lock a reused key or a different name returns `space_changed` (409), before
+either write. Reopen the space to check its name and projects. When the store
+accepted a creation or rename but the registry refused, the next edit uses
+the identity and name returned in `space`. Older callers that omit
+`expected_space` address the current holder of the key without this check.
+
+A rename omits the project list. Omitting `projects` on an edit keeps the
 bindings. Sending `"projects": []` removes them all, including the last one.
 For a change that can affect bindings, including removal, the window sends
 `expected_registry`. It maps each original member and each registered project
@@ -961,7 +971,7 @@ lists it with its `space_ref` (both `null` once removed), and `registry`, whose 
 
 A refusal changes nothing and carries a `code`: `name_taken`, `key_taken`,
 `key_invalid`, `key_underivable` (a name with no Latin letter), `key_issued`,
-`space_not_empty`, `space_missing`, `not_main_store` (an attached store is
+`space_not_empty`, `space_missing`, `space_changed`, `not_main_store` (an attached store is
 read-only), `invalid_request`, and `registry` with the registry's own `reason`:
 `busy` while another command writes it, `root_missing`, `root_taken`,
 `project_taken`, `project_id_invalid`, `default_leaving` (the default project of a
@@ -1897,17 +1907,20 @@ stack, and the line links to the space's board, not to one project of it.
 
 ### The card's waiting question
 
-`/open/<reference>?reveal=question` leads to the card as the plain address does, under the
-same conditions, and asks it to go on to the question still waiting there. The route gets
-`&reveal=question`, written by the server and never copied from the request. Any other value
-or a repeated key is dropped and the card opens as usual; the rest of the query never reaches
-the route, and `/open/questions` ignores the parameter.
+`/open/<reference>?reveal=question&request_id=<uuid>` opens the card under the same
+conditions as its plain address and asks for that exact pending question on this card.
+The listener writes both parameters to the route after checking them. The ID is a
+lowercase UUID. An invalid or repeated ID, a repeated order or another value of
+`reveal` leaves the card opening as usual. Other query parameters stay off the route.
+`/open/questions` ignores the order. The older `?reveal=question` address, with no
+ID, still asks for the newest pending question.
 
 This is an order to the page too. The page takes it out of the address before it obeys, so a
 reload or Back opens the card without moving. It obeys once the card, its chain and a fresh
 read of its questions have answered: the question comes into view under the tabs with the
 keyboard on its first field, whichever section the card showed. A question answered or closed
-by then leaves the card simply opened. A window already on this card obeys though its address
+by then leaves the card simply opened, even if a different question still waits.
+A window already on this card obeys though its address
 does not change, and a window on another card asks about a draft first and drops the order if
 the draft is kept.
 
@@ -1922,12 +1935,13 @@ after the process that showed the notification has exited and with nothing liste
 the port: the app starts the server itself. Without the app there are no notifications,
 so there is no fallback through a browser.
 
-The app takes three addresses and treats a page calling the scheme like any other caller:
+The app accepts these addresses from a page or any other caller.
 
 | Address | What the window does |
 | --- | --- |
 | `valkama://open/<REFERENCE>` | opens the card; the reference is in upper case, as Valkama writes it |
-| `valkama://open/<REFERENCE>?reveal=question` | opens the card at its waiting question; a notification about a question opens this |
+| `valkama://open/<REFERENCE>?reveal=question&request_id=<uuid>` | a notification opens the card at the question it names |
+| `valkama://open/<REFERENCE>?reveal=question` | an older link opens the card at the newest pending question |
 | `valkama://open/questions` | opens the panel of open questions |
 
 Anything else is refused: another host, an extra path, any other query, a fragment, a percent
@@ -1935,9 +1949,8 @@ escape, a lower-case reference, or a command line holding a second address. The 
 exits without a window and does not raise a running one. Windows starts the app before
 anything can read the address, so a refused launch still starts a process briefly.
 
-The app knows only the number, so it reads the card's route from
-`/open/<REFERENCE>?in=browser`, with `&reveal=question` when the address asked for it, which
-starts nothing. At first start the window loads
+The app reads the card's route from `/open/<REFERENCE>?in=browser`, preserving a valid
+question order and its ID when supplied. This starts nothing. At first start the window loads
 that address. A page already up asks for it and moves with its own router, as it does
 for a route the listener hands over; a number that leads nowhere is shown by the app page
 at that address.

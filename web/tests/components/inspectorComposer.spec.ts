@@ -6,23 +6,26 @@
  */
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
 
 import { commentWorkItem, publishWorkItemReport } from '@/shared/api/planningApi.ts'
+import { UUID } from '@/shared/api/platformApiGuards.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { getButton, workItemFixture as record, value } from '../fixtures/workItem.ts'
+import { withSecurityBootstrap } from '../support/request.ts'
 
 /** The card read again after a write. */
 const reread = () => Promise.resolve()
 
-vi.mock('@/shared/api/planningApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
-  commentWorkItem: vi.fn(),
-  publishWorkItemReport: vi.fn(),
-}))
+vi.mock('@/shared/api/planningApi.ts', async (load) => {
+  const api = await load<typeof import('@/shared/api/planningApi.ts')>()
+  return { ...api, commentWorkItem: vi.fn(api.commentWorkItem), publishWorkItemReport: vi.fn() }
+})
+
+afterEach(() => vi.unstubAllGlobals())
 
 function mountComposer() {
   return mount(InspectorDiscussion, {
@@ -73,6 +76,7 @@ describe('the card composer', () => {
     await flushPromises()
     expect(commentWorkItem).toHaveBeenCalledExactlyOnceWith({
       id: '00000000-0000-4000-8000-000000000320',
+      intent_id: expect.stringMatching(UUID),
       body: '    indented\nLooks right\n',
     })
     expect(publishWorkItemReport).not.toHaveBeenCalled()
@@ -90,8 +94,16 @@ describe('the card composer', () => {
   it('puts a refused comment’s reason and the way to recover in the editor’s foot', async () => {
     const wrapper = mountComposer()
     await wrapper.get('textarea').setValue('A draft')
-    vi.mocked(commentWorkItem).mockRejectedValueOnce(
-      Object.assign(new Error('conflict'), { status: 409 }),
+    // A typed server refusal permits editing. A bare HTTP status is an unknown result.
+    vi.mocked(commentWorkItem).mockReset()
+    vi.stubGlobal(
+      'fetch',
+      withSecurityBootstrap(async () =>
+        Response.json(
+          { error: { code: 'revision_conflict', message: 'conflict' } },
+          { status: 409 },
+        ),
+      ),
     )
     await wrapper.get('form').trigger('submit')
     await flushPromises()

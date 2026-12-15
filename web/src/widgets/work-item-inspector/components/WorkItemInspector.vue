@@ -127,7 +127,7 @@ const props = defineProps<{
   /** The parent, which the record names only by id; the host's model knows it. */
   parent?: Pick<WorkItemBrief, 'kind' | 'reference'> | null
   /** An address asked this card to go to its waiting question. */
-  questionAsked?: boolean
+  questionAsked?: boolean | string
   /** Where this card was left, when Back is what opened it again. */
   returnTo?: InspectorReturn | null
   /**
@@ -135,6 +135,7 @@ const props = defineProps<{
    * parent, comes in afterwards into places the facts already hold for it.
    */
   spaceReading?: boolean
+  suspended?: boolean
   timing?: WorkItemBrief['timing']
   transitionRequest?: string | null
   triageFocus?: boolean
@@ -402,7 +403,7 @@ watch(
   { immediate: true },
 )
 const { revealQuestion } = useQuestionReveal({
-  asked: () => Boolean(props.questionAsked),
+  asked: () => props.questionAsked ?? false,
   overview,
   section,
   settled,
@@ -636,7 +637,7 @@ defineExpose({ close, openFrom, dirty })
                 />
               </template>
             </InspectorOverview>
-            <!-- A branch selection and a document search belong to this card across tab changes. -->
+            <!-- Keep a branch, a document search and the receipt of a related task with this card. -->
             <KeepAlive :key="`${resourceRef.resource_id}:${payload.work_item_id}:${projectId}`">
               <InspectorChain
                 v-if="section === 'chain'"
@@ -662,18 +663,18 @@ defineExpose({ close, openFrom, dirty })
                 @attach="attachMemory"
                 @relations="section = 'relations'"
               />
+              <InspectorRelations
+                v-else-if="section === 'relations' && !suspended"
+                v-model:opened="relationsOpened"
+                :space="resourceRef.resource_id"
+                :item="payload"
+                :reread="reloaded"
+                :writable="writable && !busy"
+                @open="openFrom"
+              />
             </KeepAlive>
-            <InspectorRelations
-              v-if="section === 'relations'"
-              v-model:opened="relationsOpened"
-              :space="resourceRef.resource_id"
-              :item="payload"
-              :reread="reloaded"
-              :writable="writable && !busy"
-              @open="openFrom"
-            />
             <InspectorAgents
-              v-else-if="section === 'agents'"
+              v-if="section === 'agents'"
               :agents="payload.agents ?? []"
             />
             <InspectorExecution

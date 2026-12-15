@@ -87,22 +87,19 @@ const { pending, error, submit } = useInspectorMutation(
 const editorError = computed(
   () => error.value || (cancelFailed.value ? t('workItem.versions.storageError') : ''),
 )
-// An open editor whose text differs from what is saved is work a close would lose.
-useDraftSource(
-  'description',
-  () => editing.value && (uploading.value || draft.value !== props.item.description),
-  {
-    save: () => {
-      const value = { text: draft.value, revision: compared.value }
-      if (editSource.value !== 'published') return saved.write(value)
-      const written = saved.writeTracked(value, recoveryWrite)
-      if (!written) return false
-      recoveryWrite = written
-      return true
-    },
-    forget,
+// The tab can keep text. An upload still belongs to this editor until its link lands.
+useDraftSource('description', () => uploading.value)
+useDraftSource('description', () => editing.value && draft.value !== props.item.description, {
+  save: () => {
+    const value = { text: draft.value, revision: compared.value }
+    if (editSource.value !== 'published') return saved.write(value)
+    const written = saved.writeTracked(value, recoveryWrite)
+    if (!written) return false
+    recoveryWrite = written
+    return true
   },
-)
+  forget,
+})
 const editLabel = computed(() =>
   t(props.item.description ? 'workItem.editDescription' : 'workItem.addDescription'),
 )
@@ -216,7 +213,8 @@ const draftTitle = computed(() =>
       :reread="reread"
     />
     <form
-      v-if="editing && writable"
+      v-if="editing"
+      v-show="writable"
       class="description-form"
       @submit.prevent="save"
     >

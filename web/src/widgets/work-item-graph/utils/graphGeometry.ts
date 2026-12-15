@@ -71,15 +71,15 @@ export interface PlacedFrame {
   /** The frame a nested one stands in. */
   parentId: string | null
   progress: FrameProgress
-  /** Cards the current view can draw when unfolded; absent on a standalone header. */
-  visible?: Pick<FrameProgress, 'total' | 'done'>
-  /** Matching cards and containers, including the frame itself; absent without a filter. */
-  matches?: number
   width: number
   x: number
   y: number
+  /** Matching cards and containers, including the frame itself; absent without a filter. */
+  matches?: number
   /** The other space whose work it holds; null for a frame of this space. */
   space?: FrameSpace | null
+  /** Cards the current view can draw when unfolded; absent on a standalone header. */
+  visible?: Pick<FrameProgress, 'total' | 'done'>
 }
 
 /** What a frame's header shows, wherever the frame stands. */

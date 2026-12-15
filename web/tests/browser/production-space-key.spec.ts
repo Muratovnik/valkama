@@ -1,6 +1,7 @@
 /** Directory hints and write-time key collisions leave the same space draft editable. */
 import { expect } from '@playwright/test'
 
+import { identity } from './planningFixtures.ts'
 import { installSpaceWindowBackend, spaceWindowWorld as world } from './spaceWindowBackend.ts'
 import { openPortfolio, SIZES, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
@@ -37,7 +38,13 @@ for (const size of SIZES) {
       await expect(create).toBeEnabled()
       await expect(chosen).toBeChecked()
       // Another writer claims the key between the directory read and our save.
-      state.spaces.push({ key: 'NW2', name: 'Another reader', issued: false, items: 0 })
+      state.spaces.push({
+        id: identity(804),
+        key: 'NW2',
+        name: 'Another reader',
+        issued: false,
+        items: 0,
+      })
       await create.click()
       await expect(dialog.getByRole('alert')).toHaveText(words.keyTaken)
       await expect(key).toHaveAccessibleDescription(words.replaceKey)

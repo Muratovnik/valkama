@@ -142,9 +142,9 @@ const stepHolder = (step: WorkItem['checklist'][number]) =>
 const stepHolderKey = (step: WorkItem['checklist'][number]) =>
   step.done ? 'workItem.stepDoneBy' : 'workItem.stepHeldBy'
 /** After the flush: pressed from another section, Overview has not been shown yet. */
-async function revealQuestion() {
+async function revealQuestion(id?: string) {
   await nextTick()
-  discussion.value?.revealQuestion()
+  discussion.value?.revealQuestion(id)
 }
 
 async function revealStep(id: string) {
@@ -336,6 +336,7 @@ defineExpose({
       :reread="reread"
       :writable="writable"
       @answered="answered"
+      @condition="revealStep"
       @read-questions="readQuestions"
       @refresh="emit('refresh')"
       @resume="(move) => emit('resume', move)"

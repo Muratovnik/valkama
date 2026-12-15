@@ -159,6 +159,7 @@ def _question(
             settings=settings,
             kind=str(request["kind"]),
             open_questions=len(open_rows),
+            request_id=request_id,
             prompt=str(request["prompt"]),
             expires_at=request["expires_at"],
             tag=tag,

@@ -2,6 +2,8 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
+
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
 
@@ -47,6 +49,9 @@ const created = ref<WorkItem | null>(null)
 const found = ref(false)
 const linkUnknown = ref(false)
 const creation = usePlanningIntent(() => props.item.work_item_id, createWorkItem)
+// Leaving this card discards the only safe way to finish the original request.
+useDraftSource('relatedCreation', () => Boolean(creation.token('')))
+useDraftSource('relatedLink', () => created.value !== null)
 let generation = 0
 watch(
   () => props.item.work_item_id,
@@ -199,7 +204,11 @@ async function submit() {
   try {
     if (mode.value === 'new' && !created.value && !(await createForLink(here))) return
     const otherId = created.value?.work_item_id ?? selected.value?.work_item_id
-    if (!otherId || !props.writable || !props.open) return
+    if (!otherId || !props.writable || !props.open) {
+      // A hidden card stopped before linking. Nothing refused the link.
+      found.value = Boolean(created.value)
+      return
+    }
     found.value = false
     linkUnknown.value = false
     await linkWorkItems({

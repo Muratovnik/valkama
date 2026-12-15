@@ -98,6 +98,7 @@ const stop = computed(() => {
 
 const waitingOn = (item: WorkItemBrief) => props.waiting.get(item.work_item_id) ?? null
 const stageOf = (item: WorkItemBrief) => props.stages?.get(item.work_item_id) ?? null
+const openedBeside = (item: WorkItemBrief) => item.work_item_id === props.selectedId
 
 /**
  * The stack a drop ended in, with the dragged element standing in its place there.
@@ -288,7 +289,7 @@ defineExpose({ focusAt, walkFrom })
     >
       <WorkItemTile
         :item="item"
-        :opened="item.work_item_id === props.selectedId"
+        :opened="openedBeside(item)"
         :stage="stageOf(item)"
         :waiting-on="waitingOn(item)"
         :live="props.live[item.work_item_id] ?? null"

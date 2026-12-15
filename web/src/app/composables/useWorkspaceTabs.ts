@@ -17,7 +17,12 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 
-type Card = { readonly dirty: boolean; readonly selectedId: string | null; close: () => void }
+type Card = {
+  readonly dirty: boolean
+  readonly selectedId: string | null
+  readonly suspendedDialog?: boolean
+  close: () => void
+}
 
 /**
  * The address names the last routed surface. Private conversations and document paths
@@ -26,6 +31,7 @@ type Card = { readonly dirty: boolean; readonly selectedId: string | null; close
 export function useWorkspaceTabs({
   route,
   manifest,
+  moduleHoldsDialog,
   ready,
   onLocalSelection,
   write,
@@ -34,6 +40,7 @@ export function useWorkspaceTabs({
   manifest: Readonly<Ref<ModuleManifest | undefined>>
   ready: Readonly<Ref<boolean>>
   route: Ref<PlatformRoute>
+  moduleHoldsDialog?: (key: string) => boolean
   onLocalSelection?: () => void
   translate: (manifest: ModuleManifest) => string
   write: (route: PlatformRoute, mode?: 'push' | 'replace') => void
@@ -383,13 +390,14 @@ export function useWorkspaceTabs({
 
   function close(key: string) {
     const view = cards.get(key)
-    if (!view?.dirty) {
+    const held = view?.suspendedDialog || moduleHoldsDialog?.(key)
+    if (!held && !view?.dirty) {
       remove(key)
       return
     }
-    // A hidden editor cannot answer the discard question.
+    // Return to an open dialog before asking about the editor underneath it.
     select(key)
-    view.close()
+    if (!held) view?.close()
   }
 
   function registerCard(key: string, value: Card | null) {

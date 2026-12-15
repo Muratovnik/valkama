@@ -426,14 +426,22 @@ _QUESTIONS_ROUTE = "/modules/planning/global?panel=questions"
 _CARD_ROUTE = re.compile(
     r"(?:/modules/planning/space/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
     r"/[A-Z][A-Z0-9]{1,7}\?entity=[A-Za-z0-9_-]+"
-    r"(?:&reveal=question)?"
+    rf"(?:&reveal=question(?:&request_id={desktop_app.QUESTION_ID})?)?"
     r"|/modules/planning/global\?panel=questions)"
 )
 
 
-def _asks_for_question(query: str) -> bool:
+def _question_order(query: str) -> tuple[bool, str | None]:
     name, _, value = desktop_app.REVEAL_QUESTION.partition("=")
-    return parse_qs(query, keep_blank_values=True).get(name) == [value]
+    fields = parse_qs(query, keep_blank_values=True)
+    if fields.get(name) != [value]:
+        return False, None
+    identities = fields.get("request_id")
+    if identities is None:
+        return True, None
+    if len(identities) != 1 or not re.fullmatch(desktop_app.QUESTION_ID, identities[0]):
+        return False, None
+    return True, identities[0]
 
 
 def _is_page_path(path: str) -> bool:
@@ -1400,10 +1408,12 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if not desktop_app.open_card(location, port=self.server.server_port):
             return False
+        reveal, request_id = _question_order(urlparse(location).query)
         page, policy = desktop_app.handoff_page(
             reference,
             self.headers.get("Accept-Language"),
-            reveal_question=location.endswith(f"&{desktop_app.REVEAL_QUESTION}"),
+            reveal_question=reveal,
+            request_id=request_id,
         )
         self._send(
             200,
@@ -1449,8 +1459,9 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # the shell's own read reports what went wrong
             self._send_index(503)
             return
-        if location is not None and _asks_for_question(query):
-            location = f"{location}&{desktop_app.REVEAL_QUESTION}"
+        reveal, request_id = _question_order(query)
+        if location is not None and reveal:
+            location = f"{location}&{desktop_app.question_order(request_id)}"
         if location is None or _CARD_ROUTE.fullmatch(location) is None:
             self._send_index(404)
             return

@@ -161,7 +161,11 @@ class OneQuestionTests(EmitHarness):
         self.assertEqual(self.request_tags(), [message["tag"]])
         self.assertEqual(messages.GROUP, message["group"])
         self.assertEqual("2099-01-01T09:30:00Z", message["expires_at"])
-        self.assertIn(f'"valkama://open/{self.ref}?reveal=question"', message["xml"])
+        identity = message["tag"].removeprefix("owner:")
+        self.assertIn(
+            f'"valkama://open/{self.ref}?reveal=question&amp;request_id={identity}"',
+            message["xml"],
+        )
         self.assertIn("Rollout order", message["xml"])
         reader = store.connect()
         self.addCleanup(reader.close)
@@ -234,7 +238,14 @@ class BatchQuestionTests(EmitHarness):
         alone, batched = self.shown
         self.assertEqual(self.request_tags(), [alone["tag"], batched["tag"]])
         self.assertEqual(alone["expires_at"], batched["expires_at"])
-        self.assertEqual(alone["xml"].replace(twin, self.ref), batched["xml"])
+        alone_id = alone["tag"].removeprefix("owner:")
+        batch_id = batched["tag"].removeprefix("owner:")
+        self.assertNotEqual(alone_id, batch_id)
+        self.assertIn(f"&amp;request_id={alone_id}", alone["xml"])
+        self.assertIn(f"&amp;request_id={batch_id}", batched["xml"])
+        self.assertEqual(
+            alone["xml"].replace(twin, self.ref).replace(alone_id, batch_id), batched["xml"]
+        )
         self.assertEqual([(self.work_item_id(self.ref), True)], self.asked[1:])
 
     def test_each_question_in_one_batch_has_its_own_toast(self) -> None:
@@ -443,6 +454,12 @@ class CoalescingTests(EmitHarness):
 
         self.assertEqual(self.request_tags(), [message["tag"] for message in self.shown])
         self.assertEqual(2, len(set(self.request_tags())))
+        for message in self.shown:
+            identity = message["tag"].removeprefix("owner:")
+            self.assertIn(
+                f'"valkama://open/{self.ref}?reveal=question&amp;request_id={identity}"',
+                message["xml"],
+            )
 
     def test_replaying_one_request_does_not_hide_a_second_or_resurrect_a_closed_one(self) -> None:
         with mock.patch.object(emit, "send") as held:

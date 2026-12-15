@@ -24,13 +24,14 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 export function useGlobalWorkActions(
   writeRoute: (route: PlatformRoute) => void,
   questionsAsked: Readonly<Ref<number>>,
-  cardQuestionAsked: Readonly<Ref<boolean>>,
+  cardQuestionAsked: Readonly<Ref<boolean | string>>,
   inPlace: (target: PlanningTarget) => PlatformRoute | null,
 ) {
   const finderOpen = ref(false)
   /** What the finder opens searching for; blank opens it on the search it last held. */
   const finderText = ref('')
   const requestsOpen = ref(false)
+  const requestsSection = ref<'questions' | 'results'>('questions')
   /** The scope the questions window is narrowed to, or none for every space's. */
   const requestsScope = ref<QuestionScope | null>(null)
   const pendingRequestCount = ref<PendingCount | null>(null)
@@ -43,7 +44,11 @@ export function useGlobalWorkActions(
   }
 
   /** The questions window, narrowed to a scope when a place in that scope opens it. */
-  function openRequests(scope: QuestionScope | null = null) {
+  function openRequests(
+    scope: QuestionScope | null = null,
+    section: 'questions' | 'results' = 'questions',
+  ) {
+    requestsSection.value = section
     requestsScope.value = scope
     requestsOpen.value = true
   }
@@ -107,6 +112,7 @@ export function useGlobalWorkActions(
     finderText,
     findText,
     requestsOpen,
+    requestsSection,
     requestsScope,
     openRequests,
     pendingRequestCount,

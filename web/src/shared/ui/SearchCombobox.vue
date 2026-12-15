@@ -46,6 +46,7 @@ import {
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
+import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { choiceToken, freshToken, searchChoices, tokenValue } from '@/shared/ui/searchChoices.ts'
 import SearchComboboxChips from '@/shared/ui/SearchComboboxChips.vue'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
@@ -196,6 +197,11 @@ function opened(value: boolean) {
   search.value = ''
   if (value) emit('search', '')
 }
+
+dismissOnSuspension(
+  () => open.value,
+  () => opened(false),
+)
 
 function typed(event: Event) {
   search.value = (event.target as HTMLInputElement).value

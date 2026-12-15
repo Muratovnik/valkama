@@ -20,8 +20,8 @@ const {
   includesContainers = false,
 } = defineProps<{
   progress: FrameProgress
-  matches?: number
   includesContainers?: boolean
+  matches?: number
 }>()
 const { t } = useI18n()
 
@@ -29,6 +29,9 @@ const { t } = useI18n()
 const WHOLE = Number.MAX_SAFE_INTEGER
 
 const groups = computed(() => countedGroups(progress))
+const progressKey = computed(() =>
+  includesContainers ? 'graph.frame.cardsDoneOf' : 'graph.frame.doneOf',
+)
 
 /**
  * A count's word, after a space: the gap beside the number is drawn, and the
@@ -55,9 +58,9 @@ function word(group: (typeof groups.value)[number]['group'], count: number): str
     <Translation
       v-else
       class="graph-frame-count"
-      :keypath="includesContainers ? 'graph.frame.cardsDoneOf' : 'graph.frame.doneOf'"
       scope="global"
       tag="span"
+      :keypath="progressKey"
     >
       <template #done>
         <CountBadge

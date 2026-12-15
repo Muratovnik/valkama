@@ -1,8 +1,8 @@
 import { computed } from 'vue'
 
+import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardGrouping } from '@/widgets/work-item-views/utils/boardLanes.ts'
-import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
 
 import {
   isWorkFilterEmpty,
@@ -117,7 +117,11 @@ export function usePlanningCensus(input: CensusInput) {
       const shown = new Set(tiles.map((item) => item.work_item_id))
       const heads = items.filter((item) => !shown.has(item.work_item_id))
       return heads.length
-        ? { kind: 'containers', count: heads.length, open: heads.filter(isOpen).length }
+        ? {
+            kind: 'containers',
+            count: heads.length,
+            open: heads.filter((item) => isOpen(item)).length,
+          }
         : null
     }
     return null

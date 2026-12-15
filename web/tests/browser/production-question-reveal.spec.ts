@@ -58,9 +58,11 @@ async function installLongCard(page: Page, entries: InputRequestEntry[]) {
       const url = new URL(route.request().url())
       const reference = url.pathname.slice('/open/'.length)
       const asks = url.searchParams.getAll('reveal').join(',') === 'question'
+      const order = url.searchParams.get('request_id')
+      const exact = order ? `&request_id=${order}` : ''
       return route.fulfill({
         status: 302,
-        headers: { Location: asks ? askingRoute(reference) : cardRoute(reference) },
+        headers: { Location: asks ? askingRoute(reference) + exact : cardRoute(reference) },
       })
     },
   )
@@ -349,6 +351,50 @@ test('while the card is still loading the order waits, and lands once all of it 
 
   chain.resolve?.()
   await expectBroughtToQuestion(page)
+})
+
+test('notifications for the same card focus their own questions, including a second click in the desktop', async ({
+  page,
+}) => {
+  const app = await asDesktop(page)
+  const older = asked({
+    request_id: identity(301),
+    prompt: 'Older choice',
+    created_at: '2026-10-01T01:00:00Z',
+  })
+  const newer = asked({
+    request_id: identity(302),
+    prompt: 'Newer choice',
+    created_at: '2026-10-01T02:00:00Z',
+  })
+  await installLongCard(page, [newer, older])
+  const link = (entry: InputRequestEntry) =>
+    `${toastAddress(ASKED)}&request_id=${entry.request.request_id}`
+  await page.goto(link(older))
+  const option = (text: string) => cardOf(page).filter({ hasText: text }).getByRole('radio').first()
+  await expect(option('Older choice')).toBeFocused()
+  await expect(page).toHaveURL(cardRoute(ASKED))
+  const count = app.documents.length
+  await app.handOver(link(newer))
+  await expect(option('Newer choice')).toBeFocused()
+  await app.handOver(link(older))
+  await expect(option('Older choice')).toBeFocused()
+  expect(app.documents).toHaveLength(count)
+})
+
+test('an exact question that has closed never redirects the reader to a different pending one', async ({
+  page,
+}) => {
+  await installLongCard(page, [
+    asked(),
+    asked({ request_id: identity(302), status: 'answered', answers: { route: 'keep' } }),
+  ])
+  await page.goto(`${toastAddress(ASKED)}&request_id=${identity(302)}`)
+  await expect(page).toHaveURL(cardRoute(ASKED))
+  await expect(cardOf(page)).toHaveCount(2)
+  await afterPaint(page)
+  expect(await scrolled(page)).toBe(0)
+  await expect(cardOf(page).getByRole('radio').first()).not.toBeFocused()
 })
 
 test.describe('a question that no longer waits', () => {

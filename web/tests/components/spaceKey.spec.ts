@@ -55,7 +55,13 @@ it('allows its own unchanged key and protects an edit from borrowing another spa
   const { form } = openForm()
   const current = draftOf(
     main,
-    { key: 'MAIN', name: 'Owner', key_locked: false, work_items: 0 },
+    {
+      planning_space_id: '11111111-1111-4111-8111-111111111111',
+      key: 'MAIN',
+      name: 'Owner',
+      key_locked: false,
+      work_items: 0,
+    },
     [],
   )
   form.origin = current.origin

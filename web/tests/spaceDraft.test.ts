@@ -51,7 +51,8 @@ const REGISTERED = [
   project('nw-tools', NW),
 ]
 
-const FORM = { name: 'Atlas', key: 'ATL', key_locked: true, work_items: 214 }
+const EXPECTED = { planning_space_id: '22222222-2222-4222-8222-222222222222', name: 'Atlas' }
+const FORM = { ...EXPECTED, key: 'ATL', key_locked: true, work_items: 214 }
 const row = (id: string) => ({
   project_id: id,
   display_name: id,
@@ -97,6 +98,7 @@ describe('the draft of an edited space', () => {
     const save = saveOf(changed, origin, REGISTERED)
     assert.deepEqual(save, {
       space: ATL,
+      expected_space: EXPECTED,
       name: 'Atlas',
       key: 'ATL',
       expected_registry: {
@@ -116,10 +118,15 @@ describe('the draft of an edited space', () => {
   test('renaming carries no project list, while removing the last project sends an empty one', () => {
     const { origin, draft } = draftOf(ATL, FORM, REGISTERED)
     const renamed = { ...draft, name: 'Another name' }
-    assert.deepEqual(saveOf(renamed, origin, REGISTERED), { space: ATL, name: 'Another name' })
+    assert.deepEqual(saveOf(renamed, origin, REGISTERED), {
+      space: ATL,
+      expected_space: EXPECTED,
+      name: 'Another name',
+    })
     const cleared = withoutProject(withoutProject(renamed, 'atlas-api'), 'atlas-web')
     assert.deepEqual(saveOf(cleared, origin, REGISTERED), {
       space: ATL,
+      expected_space: EXPECTED,
       name: 'Another name',
       key: 'ATL',
       projects: [],

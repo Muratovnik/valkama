@@ -15,13 +15,12 @@ A click opens the item through `valkama://open/<REF>`, the scheme the desktop
 app registers, as a protocol activation: it works after the process that showed
 the toast has exited, which is the usual case, since that process is an agent's
 session or a short-lived reaper pass. A toast about a question asks for the question
-too, `valkama://open/<REF>?reveal=question`, which is what it was shown for. A toast
+too, `valkama://open/<REF>?reveal=question&request_id=<UUID>`. A toast
 that stands for several questions, and the trial, open `valkama://open/questions`, the
 panel that lists them.
 
-`Tag` is the item's reference and `Group` is `valkama`, so a newer toast about
-the same item replaces the older one in the action centre and either can be
-removed by the pair.
+An individual question's tag names that request, so two questions on one item
+can be addressed and removed independently. Other item alerts use its reference.
 
 A toast about the quota (`quota`) is about no item, and the desktop app takes no
 address of a quota screen, so it carries no click: what to do is in its text. Its tag
@@ -38,6 +37,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import TypedDict
 
+from ..ops import desktop_app
 from ..ops.toast import AUMID
 
 GROUP = "valkama"
@@ -47,10 +47,8 @@ SUMMARY_TAG = "summary"
 #: header a summary carries. `desktop/open_path.js` takes it and no reference can be
 #: spelled this way, because every reference ends in `-<number>`.
 QUESTIONS = "questions"
-#: What a click on a toast about a question adds to the item's address: the card opens
-#: at the question still waiting. The toast does not name which: the card reads that as
-#: it stands by then, and an answered one leaves the card simply opened.
-REVEAL_QUESTION = "reveal=question"
+#: Older toasts without a request id still ask for the newest waiting question.
+REVEAL_QUESTION = desktop_app.REVEAL_QUESTION
 #: The tag of the toast the settings screen sends to try the channel.
 TRIAL_TAG = "trial"
 TITLE_LIMIT = 80
@@ -156,10 +154,12 @@ class Message(TypedDict):
     expires_at: str | None
 
 
-def launch_uri(reference: str, *, reveal_question: bool = False) -> str:
+def launch_uri(
+    reference: str, *, reveal_question: bool = False, request_id: str | None = None
+) -> str:
     """The address a click on an item's toast opens."""
 
-    order = f"?{REVEAL_QUESTION}" if reveal_question else ""
+    order = f"?{desktop_app.question_order(request_id)}" if reveal_question else ""
     return f"valkama://open/{reference}{order}"
 
 
@@ -230,6 +230,7 @@ def build(
     settings: Mapping[str, object],
     kind: str | None = "question",
     open_questions: int = 1,
+    request_id: str | None = None,
     tag: str | None = None,
     prompt: str = "",
     expires_at: str | None = None,
@@ -268,7 +269,11 @@ def build(
         "aumid": AUMID,
         "tag": tag or reference,
         "group": GROUP,
-        "xml": _toast(launch_uri(reference, reveal_question=event == "question"), lines, logo),
+        "xml": _toast(
+            launch_uri(reference, reveal_question=event == "question", request_id=request_id),
+            lines,
+            logo,
+        ),
         "expires_at": _expiry(expires_at),
     }
 

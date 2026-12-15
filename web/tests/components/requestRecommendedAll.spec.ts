@@ -12,7 +12,11 @@ import RequestList from '@/features/input-requests/components/RequestList.vue'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
-import { answerInputRequest, InputRequestError } from '@/shared/api/inputRequestApi.ts'
+import {
+  answerInputRequest,
+  fetchInputRequest,
+  InputRequestError,
+} from '@/shared/api/inputRequestApi.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
@@ -26,6 +30,7 @@ import { reviewRecommendations } from '../support/reviewRecommendations.ts'
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
   answerInputRequest: vi.fn(),
+  fetchInputRequest: vi.fn(),
 }))
 
 type Wrapper = VueWrapper
@@ -242,9 +247,39 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(checkedLabels(failed)).toEqual(['Merge'])
     expect(checkedLabels(cardOf(wrapper, 'Third question'))).toEqual([])
     const result = wrapper.get('.request-recommended-result')
-    expect(result.text()).toBe('Sent: 1 of 2. Not sent: 1; the reason is in each question.')
+    expect(result.text()).toBe(
+      'The server confirmed 1 of 2 on submission. Not confirmed — 1. Check each question for the latest status.',
+    )
     expect(document.activeElement).toBe(result.element)
     expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
+  })
+
+  it('checks a lost response after a successful write without sending that answer again', async () => {
+    const saved = new Map<string, InputRequestEntry>()
+    vi.mocked(answerInputRequest).mockImplementation(async (entry) => {
+      const result = answered(entry)
+      saved.set(entry.request.request_id, result)
+      if (entry.request.request_id === second.request.request_id)
+        throw new TypeError('Connection lost after the server saved the answer')
+      return result
+    })
+    vi.mocked(fetchInputRequest).mockImplementation(async (_, id) =>
+      present(saved.get(id), 'saved answer'),
+    )
+    const wrapper = list()
+    await reviewRecommendations(wrapper)
+    await press(wrapper, 'Accept 2')
+    const uncertain = cardOf(wrapper, 'Second question')
+    expect(uncertain.get('.request-foot [role="alert"]').text()).toContain('could not be confirmed')
+    expect(checkedLabels(uncertain)).toEqual(['Merge'])
+    expect(wrapper.get('.request-recommended-result').text()).toContain('Not confirmed — 1')
+    await press(wrapper, 'Check status')
+    expect(fetchInputRequest).toHaveBeenCalledExactlyOnceWith(
+      second.target,
+      second.request.request_id,
+    )
+    expect(uncertain.get('.request-state').text()).toContain('You answered')
+    expect(answerInputRequest).toHaveBeenCalledTimes(2)
   })
 
   it('says all went when they did', async () => {

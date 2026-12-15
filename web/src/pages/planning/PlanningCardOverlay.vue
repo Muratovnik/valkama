@@ -57,6 +57,7 @@ import {
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
+import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 
 const props = defineProps<{
   context: PlatformContextReady | null
@@ -74,7 +75,7 @@ const props = defineProps<{
   /** The section a card the page opened shows first; null for the card's own first. */
   opensOn?: InspectorSection | null
   /** An address asked the open card to go to its waiting question. */
-  questionAsked?: boolean
+  questionAsked?: boolean | string
   retained?: boolean
   suspended?: boolean
 }>()
@@ -91,6 +92,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 if (props.retained) provideRetainedCard()
+// A card embedded in a module already shares that module’s dialog scope.
+const suspendedDialog = props.retained
+  ? provideOverlayScope(() => Boolean(props.suspended))
+  : undefined
 
 /**
  * The card the entity names, and the project its Memory is asked in: the page's own where the
@@ -268,13 +273,14 @@ const shownCard = computed((): PlanningCardProps | null =>
 
 const dirty = computed(() => panel.value?.dirty ?? false)
 const close = () => panel.value?.close()
-defineExpose({ selectedId, dirty, close })
+defineExpose({ selectedId, dirty, close, suspendedDialog })
 </script>
 
 <template>
   <PlanningCardPanel
     ref="panel"
     :embedded="embedded"
+    :suspended="suspended"
     :move="board?.move"
     :identity="identity"
     :label="openRecord?.title || open || ''"

@@ -75,12 +75,12 @@ const props = withDefaults(
     projects?: readonly { display_name: string; project_id: string }[] | null
     /** The items the board is scoped to before any filter; `items` when absent. */
     scopeItems?: WorkItemBrief[]
+    selectedId?: string | null
     /** The order inside each column; the queue's unless it says. */
     sort?: ViewSort
     /** The planning space, which names goals outside the scope and owns the folded lanes. */
     spaceId?: string
     spaceItems?: WorkItemBrief[]
-    selectedId?: string | null
     visible?: boolean
     writable?: boolean
   }>(),
@@ -350,6 +350,7 @@ defineExpose({ columnChoices, showColumn })
     v-show="props.visible"
     ref="root"
     class="work-item-board"
+    :inert="!props.visible"
     :class="{ dragging, grouped }"
     :data-board-row="boardRow"
     :style="{

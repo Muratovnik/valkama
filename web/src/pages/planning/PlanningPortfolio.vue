@@ -17,21 +17,27 @@
  * projects in no space are named (`UnplacedProjects`). The ways in are `data-part`
  * `new-space`, `configure` and `open-space`.
  */
-import { computed } from 'vue'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 import UnplacedProjects from '@/features/space-window/UnplacedProjects.vue'
 
+import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
-const emit = defineEmits<{ 'open-space': [space: PlanningSpaceRef] }>()
+const emit = defineEmits<{
+  'open-space': [space: PlanningSpaceRef]
+  'requests': [scope: QuestionScope | null, section?: 'results']
+}>()
 const spaceRefs = computed(() => props.spaces.map((space) => space.space_ref))
 const { t } = useI18n()
 const spaceWindow = useSpaceWindow()
@@ -45,8 +51,52 @@ const configure = (space: PortfolioSpace) => spaceWindow?.edit(space.space_ref)
 const configureName = (space: PortfolioSpace) =>
   t('spaceWindow.configureNamed', { key: space.space_ref.space_key })
 
+const keyOf = (space: PortfolioSpace) => spaceKeyLabel(spaceRefs.value, space.space_ref)
+const inProgress = (space: PortfolioSpace) => Boolean(space.numbers?.active)
+const openLabel = (space: PortfolioSpace) =>
+  t(inProgress(space) ? 'platform.planning.continue' : 'platform.planning.open')
 const openName = (space: PortfolioSpace) =>
-  t('workItemLink.openSpace', { space: spaceKeyLabel(spaceRefs.value, space.space_ref) })
+  t(inProgress(space) ? 'platform.planning.continueNamed' : 'workItemLink.openSpace', {
+    space: keyOf(space),
+  })
+const waitingLabel = (space: PortfolioSpace) =>
+  t('platform.planning.waitingQuestions', { count: space.numbers?.waiting_owner })
+const waitingName = (space: PortfolioSpace) => [waitingLabel(space), keyOf(space)].join(' · ')
+
+// Keep the directory order within each group. Linked projects can put one
+// question in two spaces, so the portfolio never sums their counts.
+function rank(space: PortfolioSpace) {
+  if (space.numbers?.waiting_owner) return 0
+  return inProgress(space) ? 1 : 2
+}
+const ordered = computed(() => [...props.spaces].sort((a, b) => rank(a) - rank(b)))
+function questions(space: PortfolioSpace) {
+  emit('requests', { space: space.space_ref, project: null, labels: [], kinds: [] })
+}
+// A space with no local work may still have work from a linked project.
+// Missing figures must keep the reason and their dashes.
+function showNumbers(space: PortfolioSpace) {
+  return (
+    space.numbers === null ||
+    space.work_item_count !== 0 ||
+    Object.values(space.numbers).some((n) => n !== 0)
+  )
+}
+
+const grid = useTemplateRef<HTMLElement>('grid')
+// A completed answer removes its button. If the keyboard was still there,
+// continue on the same space rather than losing it to the page.
+watch(
+  () => props.spaces,
+  async () => {
+    const active = document.activeElement
+    if (!active || !grid.value?.contains(active) || !active.matches('[data-part="waiting"]')) return
+    const next = active.closest('article')?.querySelector<HTMLElement>('[data-part="open-space"]')
+    await nextTick()
+    if (!focusOnNothing() || !next?.isConnected) return
+    placeFocus(active instanceof HTMLElement && active.isConnected ? active : next)
+  },
+)
 
 type PortfolioSpace = PlatformPlanningReady['spaces'][number]
 
@@ -75,11 +125,16 @@ function projectsLine(space: PortfolioSpace): string {
 </script>
 
 <template>
-  <div
-    v-if="creatable"
-    class="portfolio-head"
-  >
+  <div class="portfolio-head">
     <VButton
+      variant="text"
+      data-part="primary-results"
+      flush
+      @click="emit('requests', null, 'results')"
+      >{{ t('platform.planning.results') }}</VButton
+    >
+    <VButton
+      v-if="creatable"
       data-part="new-space"
       @click="newSpace"
       ><VIcon
@@ -88,15 +143,18 @@ function projectsLine(space: PortfolioSpace): string {
       />{{ t('spaceWindow.create') }}</VButton
     >
   </div>
-  <section class="portfolio-grid">
+  <section
+    ref="grid"
+    class="portfolio-grid"
+  >
     <article
-      v-for="space in spaces"
+      v-for="space in ordered"
       :key="`${space.space_ref.data_scope_id}:${space.space_ref.space_key}`"
       class="portfolio-space"
     >
       <header class="space-head">
         <strong class="space-title">{{ space.title }}</strong>
-        <small class="space-key">{{ spaceKeyLabel(spaceRefs, space.space_ref) }}</small>
+        <small class="space-key">{{ keyOf(space) }}</small>
         <VButton
           v-if="configurable(space)"
           v-tooltip.name="configureName(space)"
@@ -113,7 +171,16 @@ function projectsLine(space: PortfolioSpace): string {
           />
         </VButton>
       </header>
+      <VButton
+        v-if="space.numbers?.waiting_owner"
+        class="space-waiting"
+        data-part="waiting"
+        :aria-label="waitingName(space)"
+        @click="questions(space)"
+        >{{ waitingLabel(space) }}</VButton
+      >
       <dl
+        v-if="showNumbers(space)"
         class="space-numbers metric-group"
         :aria-label="t('platform.planning.numbers')"
       >
@@ -138,13 +205,6 @@ function projectsLine(space: PortfolioSpace): string {
         </div>
       </dl>
       <p
-        v-if="space.numbers"
-        class="space-waiting"
-        data-part="waiting"
-      >
-        {{ t('platform.planning.waitingQuestions', { count: space.numbers.waiting_owner }) }}
-      </p>
-      <p
         v-if="space.numbers_absent"
         class="numbers-absent"
         data-part="absent"
@@ -162,17 +222,16 @@ function projectsLine(space: PortfolioSpace): string {
         <span class="projects-names">{{ projectsLine(space) }}</span>
       </div>
       <VButton
-        v-tooltip.name="openName(space)"
         class="open-space"
-        variant="ghost"
+        variant="text"
         data-part="open-space"
         :aria-label="openName(space)"
-        icon
         @click="emit('open-space', space.space_ref)"
       >
+        {{ openLabel(space) }}
         <VIcon
           name="arrow-right"
-          :size="20"
+          :size="15"
         />
       </VButton>
     </article>
@@ -250,8 +309,7 @@ function projectsLine(space: PortfolioSpace): string {
 }
 
 .space-waiting {
-  margin: 0;
-  font: var(--font-detail);
+  white-space: normal;
 }
 
 .space-projects {
@@ -265,10 +323,12 @@ function projectsLine(space: PortfolioSpace): string {
   font-size: var(--font-size-meta);
 }
 
-/* «New space» stands over the cards at their end edge, where a page's own action stands. */
 .portfolio-head {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: center;
 }
 
 .open-space {

@@ -53,6 +53,7 @@ import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
+import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -73,6 +74,7 @@ const props = withDefaults(
     project?: string
     /** The space's projects, its default marked; none, or null when unread, draws no field. */
     projects?: readonly { default: boolean; display_name: string; project_id: string }[] | null
+    suspended?: boolean
     /** The workflow's one triage state, or null where it has none to offer. */
     triage?: WorkflowState | null
   }>(),
@@ -88,6 +90,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'close': []; 'created': [reference: string]; 'retry-context': [] }>()
 
+// The finder can open just this form over a card while the board stays hidden.
+provideOverlayScope(() => Boolean(props.suspended))
 const { t } = useI18n()
 
 const title = ref('')

@@ -217,6 +217,38 @@ describe('WorkItemInspector resource state', () => {
     wrapper.unmount()
   })
 
+  it.each([true, false])(
+    'keeps the initial read when the board registers and refreshes for agent news (writable %s)',
+    async (writable) => {
+      const first = deferred<WorkItem>()
+      vi.mocked(fetchWorkItem)
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValueOnce(record('Changed by an agent', 5))
+      const wrapper = mountInspector(writable)
+      const head = () => wrapper.get('.frame-head').text()
+      try {
+        await flushPromises()
+        expect(fetchWorkItem).toHaveBeenCalledOnce()
+        await wrapper.setProps({ agentsToken: 0 })
+        await flushPromises()
+        expect(fetchWorkItem).toHaveBeenCalledOnce()
+        first.resolve(record('Opened from another space', 4))
+        await flushPromises()
+        expect(head()).toContain('Opened from another space')
+        await wrapper.setProps({ agentsToken: 1 })
+        await flushPromises()
+        expect(fetchWorkItem).toHaveBeenCalledTimes(2)
+        expect(head()).toContain('Changed by an agent')
+        expect(head()).not.toContain('Opened from another space')
+        await wrapper.setProps({ agentsToken: 1 })
+        await flushPromises()
+        expect(fetchWorkItem).toHaveBeenCalledTimes(2)
+      } finally {
+        wrapper.unmount()
+      }
+    },
+  )
+
   it('reads the record again when an agent changed, and nothing else', async () => {
     vi.mocked(fetchWorkItem)
       .mockResolvedValueOnce(record('Found', 1))

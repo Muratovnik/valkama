@@ -43,26 +43,24 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { whenever } from '@vueuse/core'
+
 import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import RequestKindSubject from '@/features/input-requests/components/RequestKindSubject.vue'
 import RequestListNotes from '@/features/input-requests/components/RequestListNotes.vue'
 import RequestRecommendedAll from '@/features/input-requests/components/RequestRecommendedAll.vue'
+import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useKindTabs } from '@/features/input-requests/composables/useKindTabs.ts'
+import { useQuestionRecords } from '@/features/input-requests/composables/useQuestionRecords.ts'
 import { useQuestionSequence } from '@/features/input-requests/composables/useQuestionSequence.ts'
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { useUnderReader } from '@/features/input-requests/composables/useUnderReader.ts'
 import { holdsDraft } from '@/features/input-requests/utils/answerChange.ts'
-import { kindRecord } from '@/features/input-requests/utils/questionKinds.ts'
-import { answersOver } from '@/features/input-requests/utils/questionRecord.ts'
 import type {
   QuestionRecord,
   RecommendedAnswer,
 } from '@/features/input-requests/utils/questionRecord.ts'
-import {
-  isCommentList,
-  requestIdentity,
-  targetIdentity,
-} from '@/features/input-requests/utils/requestIdentity.ts'
+import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -77,6 +75,7 @@ import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
 import TabStrip from '@/shared/ui/TabStrip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useStagedRows } from '@/shared/ui/useStagedRows.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -95,6 +94,7 @@ const props = withDefaults(
     result: InputRequestList | null
     /** The identities of the questions still waiting. */
     waiting: ReadonlySet<string>
+    answerReads?: Readonly<Record<string, AnswerRead>>
     recommendAll?: boolean
     /** It offers to accept what is recommended in all the blocks that wait. */
     sequence?: boolean
@@ -111,7 +111,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const kindTab = defineModel<string>('kindTab', { default: 'all' })
 const pinnedRequest = defineModel<string>('pinnedRequest', { default: '' })
-const busyMark = computed(() => props.loading || undefined)
 // A poll runs every half minute. Once there is an answer it stays on screen
 // while the next one is read, so neither the empty message nor a "checking"
 // line blinks in and out of the layout on every poll; `aria-busy` says it.
@@ -140,18 +139,7 @@ const drafted = computed(() =>
 const { shown: firstShown, held: firstHeld } = useLoadingPresence(
   () => props.loading && !props.result,
 )
-/** Each question as the record of its kind, its answers in the person's words. */
-const records = computed(
-  () =>
-    new Map(
-      all.value.map((entry) => [
-        requestIdentity(entry),
-        kindRecord(entry, (option) => t(`requests.kinds.answers.${option}`)),
-      ]),
-    ),
-)
-const recordOf = (entry: InputRequestEntry) =>
-  records.value.get(requestIdentity(entry)) ?? kindRecord(entry, String)
+const { recordOf, answersOf, relatedQuestions } = useQuestionRecords(() => all.value, draftFor)
 const tabIds = useTabIds()
 const kinds = useKindTabs(
   () => props.entries.map((entry) => recordOf(entry)),
@@ -175,8 +163,23 @@ const {
   multiple,
   sequenceActive,
 } = useQuestionSequence(shown, props, pinnedRequest)
-// Hide the form, but keep the owner of the write mounted until the question leaves the list.
-const visibleEntries = computed(() => new Set(visible.value))
+// Draw the forms that fill the first screen before those below the fold.
+// Every card owns its writes and its draft until the question leaves the list.
+const root = ref<HTMLElement | null>(null)
+const opening = useStagedRows({
+  columns: [],
+  root: () => document.documentElement,
+  rows: () => visible.value,
+  visible: () => root.value?.checkVisibility?.({ opacityProperty: true }) !== false,
+})
+// The list can open before its first read arrives. A later poll never stages it again.
+whenever(() => !firstHeld.value && visible.value.length > 0, opening.stage, {
+  immediate: true,
+  once: true,
+})
+const staging = computed(() => opening.rows.value.length < visible.value.length)
+const busyMark = computed(() => props.loading || staging.value || undefined)
+const visibleEntries = computed(() => new Set(opening.rows.value))
 const isVisible = (entry: InputRequestEntry) => visibleEntries.value.has(entry)
 async function step(by: number) {
   const next = queue.value[index.value + by]
@@ -196,15 +199,8 @@ type CardHandle = {
   send: (draft: RequestDraft, right: FocusRight) => Promise<Outcome>
   takeFocus: () => void
 }
-const otherPending = (current: InputRequestEntry) =>
-  props.entries.filter(
-    (entry) =>
-      entry.request.status === 'pending' &&
-      !isCommentList(entry) &&
-      targetIdentity(entry.target) === targetIdentity(current.target) &&
-      entry.request.request_id !== current.request.request_id,
-  )
 async function showRelated(entry: InputRequestEntry) {
+  opening.showAll()
   if (!inTab(entry)) kinds.chosen.value = 'all'
   if (sequenceActive.value) pinned.value = requestIdentity(entry)
   await nextTick()
@@ -244,7 +240,6 @@ async function dismiss(entry: InputRequestEntry) {
 function holdsFocus(entry: InputRequestEntry) {
   return cards[requestIdentity(entry)]?.holdsFocus() ?? false
 }
-const root = ref<HTMLElement | null>(null)
 const movesUnderReader = useUnderReader(root)
 /** Whether putting this question aside now would move something from under the reader. */
 function holdsReader(entry: InputRequestEntry) {
@@ -253,17 +248,23 @@ function holdsReader(entry: InputRequestEntry) {
 }
 /** Folded until opened, and then open as the person left it while more is put aside. */
 const answeredOpen = ref(false)
+const visibleAnswers = computed(() => {
+  const folded = answeredOpen.value && !sequenceActive.value ? shownAnswered.value : []
+  return new Set(
+    [...visible.value, ...folded]
+      .filter((entry) => entry.request.status === 'answered')
+      .map((entry) => requestIdentity(entry)),
+  )
+})
+function seesAnswer(entry: InputRequestEntry) {
+  return visibleAnswers.value.has(requestIdentity(entry))
+}
+watch([answeredOpen, kindTab, sequenceActive], () => {
+  if (visibleAnswers.value.size) emit('refresh')
+})
 function draftFor(entry: InputRequestEntry) {
   return props.drafts[requestIdentity(entry)] ?? EMPTY_DRAFT
 }
-/** A question's answers as its buttons say them over what its form holds now. */
-const answersOf = (entry: InputRequestEntry) =>
-  answersOver(
-    recordOf(entry).answers,
-    draftFor(entry),
-    (answer, n) => t('requests.kinds.counted', { answer, n }),
-    t('requests.kinds.tickFirst', { drop: t('requests.kinds.answers.drop') }),
-  )
 /** The blocks that wait in the tab shown, as the records of their kinds. */
 const waitingRecords = computed(() => shownWaiting.value.map((entry) => recordOf(entry)))
 const recordDraft = (record: QuestionRecord) => draftFor(record.entry)
@@ -332,9 +333,7 @@ async function updated(entry: InputRequestEntry, right: FocusRight) {
 }
 const firstQuestion = computed(() => index.value === 0)
 const lastQuestion = computed(() => index.value + 1 >= queue.value.length)
-const relatedQuestions = (entry: InputRequestEntry) =>
-  recordOf(entry).kind === 'review' ? otherPending(entry) : undefined
-defineExpose({ holdsFocus, holdsReader })
+defineExpose({ holdsFocus, holdsReader, seesAnswer, staging })
 </script>
 
 <template>
@@ -453,6 +452,7 @@ defineExpose({ holdsFocus, holdsReader })
           :key="requestIdentity(entry)"
           :ref="(card) => (cards[requestIdentity(entry)] = card as CardHandle | null)"
           :shown="isVisible(entry)"
+          :answer-read="answerReads?.[requestIdentity(entry)]"
           :sequence="sequenceActive && isVisible(entry)"
           :entry="entry"
           :draft="draftFor(entry)"
@@ -491,6 +491,7 @@ defineExpose({ holdsFocus, holdsReader })
               :key="requestIdentity(entry)"
               :ref="(card) => (cards[requestIdentity(entry)] = card as CardHandle | null)"
               :shown="!sequenceActive && inTab(entry)"
+              :answer-read="answerReads?.[requestIdentity(entry)]"
               :entry="entry"
               :draft="draftFor(entry)"
               standalone

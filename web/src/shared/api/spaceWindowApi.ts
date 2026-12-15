@@ -62,6 +62,7 @@ const keySchema = strictObject({
 
 const formSchema = strictObject({
   space: strictObject({
+    planning_space_id: boundedText(UUID, 36),
     name: boundedText(TITLE, 200),
     key: boundedText(SPACE_KEY, 8),
     /** The space has issued a number, so its key is in them and does not change. */
@@ -114,14 +115,18 @@ interface SpaceEdit {
   name: string
   new_projects: NewProject[]
   projects: { default: boolean; project_id: string }[]
-  space?: PlanningSpaceRef
+}
+
+interface EditedSpace {
+  expected_space: Pick<NonNullable<SpaceForm['space']>, 'name' | 'planning_space_id'>
+  space: PlanningSpaceRef
 }
 
 /** A rename omits the membership entirely. Sending an empty project list would clear it. */
 export type SpaceSave =
   | SpaceEdit
-  | { name: string; space: PlanningSpaceRef }
-  | { expected_registry: ExpectedBindings; remove: true; space: PlanningSpaceRef }
+  | (EditedSpace &
+      (SpaceEdit | { name: string } | { expected_registry: ExpectedBindings; remove: true }))
 
 /** The server refused the save, or an answer broke the contract. */
 class SpaceWindowError extends Error {
@@ -185,7 +190,7 @@ export async function fetchDerivedKey(name: string, signal?: AbortSignal): Promi
 
 /** A space's name, key and whether they may change; with no key, a new space's workflow. */
 export async function fetchSpaceForm(key: string | null): Promise<SpaceForm> {
-  const query = key === null ? '' : `?${new URLSearchParams({ space: key })}`
+  const query = key === null ? '' : `?${new URLSearchParams({ space: key, identity: '1' })}`
   const answer = await request(`/api/planning/space/form${query}`)
   return parseContract(formSchema, answer, 'form', invalid)
 }

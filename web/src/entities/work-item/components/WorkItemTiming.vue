@@ -22,15 +22,22 @@ const { t, d } = useI18n()
 const wordsOf = useWorkTimingWords()
 const words = computed(() => wordsOf(props.timing))
 const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), 'activity'))
+const stateSince = computed(() =>
+  props.timing.state_since
+    ? t('workTiming.stateSince', { date: d(new Date(props.timing.state_since), 'activity') })
+    : '',
+)
 const label = computed(() => t('workTiming.activity', { age: words.value.age }))
 const statePrimary = computed(() => props.stateFirst && Boolean(props.timing.state_since))
 const primary = computed(() => (statePrimary.value ? words.value.state : words.value.age))
 const primaryLabel = computed(() => (statePrimary.value ? words.value.state : label.value))
-const primaryAt = computed(() =>
-  statePrimary.value ? props.timing.state_since : props.timing.last_activity_at,
+const primaryAt = computed(
+  () =>
+    // An absent date must not produce a misleading datetime attribute.
+    (statePrimary.value ? props.timing.state_since : props.timing.last_activity_at) ?? undefined,
 )
 const detail = computed(() =>
-  [t('workTiming.activityAt', { date: lastActivity.value }), words.value.state]
+  [t('workTiming.activityAt', { date: lastActivity.value }), stateSince.value, words.value.state]
     .filter(Boolean)
     .join('\n'),
 )
@@ -44,13 +51,14 @@ const detail = computed(() =>
       :label="label"
       :age="words.age"
       :date="lastActivity"
+      :state-since="stateSince"
       :state="words.state"
     />
     <time
       v-else
       v-tooltip.detail="detail"
       class="activity-age"
-      :datetime="primaryAt ?? undefined"
+      :datetime="primaryAt"
       :tabindex="tabStop"
     >
       <VIcon

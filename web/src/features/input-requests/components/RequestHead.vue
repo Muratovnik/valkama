@@ -36,6 +36,7 @@ const props = defineProps<{
   standalone: boolean
   /** The id of the title, which names the question in the list. */
   titleId: string
+  answerBlocked?: boolean
 }>()
 const emit = defineEmits<{
   'change-answer': []
@@ -110,6 +111,7 @@ defineExpose({ height })
         v-else-if="changeable || changing"
         class="request-change"
         icon="edit"
+        :disabled="answerBlocked"
         :class="{ 'is-away': changing }"
         :label="t('requests.changeAnswer')"
         @click="emit('change-answer')"

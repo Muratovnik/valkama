@@ -49,10 +49,14 @@ export function useGraphFrameWords(input: FrameWordsInput) {
    * neither a filter nor hidden closed work may inflate the promise of the fold.
    */
   const inside = computed(() => {
-    const { folded, foldable, progress, visible } = input.frame()
-    if (!folded || !foldable) return null
-    const drawn = visible ?? progress
+    const frame = input.frame()
+    if (!frame.folded || !frame.foldable) return null
+    const drawn = frame.visible ?? frame.progress
     const open = drawn.total - drawn.done
+    // In All, even the shortest label (+N) must cover both kinds. A header
+    // without a projection only knows the group's progress, not what was drawn.
+    if (frame.visible && open > 0 && drawn.done > 0)
+      return { count: drawn.total, words: t('graph.frame.inside') }
     if (open > 0) return { count: open, words: t('graph.frame.openInside', open) }
     if (drawn.done === 0) return null
     return { count: drawn.done, words: t('graph.frame.closedInside', drawn.done) }
@@ -100,9 +104,8 @@ export function useGraphFrameWords(input: FrameWordsInput) {
     const head = named.value ? t(`graph.frame.${kind}`, named.value) : name.value
     const root = named.value && input.root?.() ? [t('graph.rootLabel')] : []
     const { done, total } = progress
-    const standing = total
-      ? t(space ? 'graph.frame.cardsDoneOf' : 'graph.frame.doneOf', { done, total })
-      : t('graph.frame.noTasks')
+    const progressLabel = space ? 'graph.frame.cardsDoneOf' : 'graph.frame.doneOf'
+    const standing = total ? t(progressLabel, { done, total }) : t('graph.frame.noTasks')
     const matched = matches === undefined ? [] : [t('graph.frame.matches', { count: matches })]
     const groups = countedGroups(progress).map(({ group, count }) => {
       const word = t(`graph.frame.${group}`, count)

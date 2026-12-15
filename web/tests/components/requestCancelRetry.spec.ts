@@ -25,6 +25,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import proposed from '../fixtures/server/request-proposed-goal.json'
 import { firstAnswer, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
+import { card, open, unmountAll } from '../support/threadCard.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
@@ -137,6 +138,7 @@ beforeEach(() => {
   vi.resetAllMocks()
 })
 afterEach(() => {
+  unmountAll()
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
 })
 
@@ -167,27 +169,31 @@ describe.each(KINDS)('the $kind question’s $word over work it did not ask abou
     expect(wrapper.find('.request-state').text()).toContain('You answered')
   })
 
-  it('asks again over a list that changed meanwhile, and confirms it by its own token', async () => {
-    const entry = ofKind(one.kind)
-    vi.mocked(answerInputRequest)
-      .mockRejectedValueOnce(refusal(listed('first-token', ['MAIN-31'])))
-      .mockRejectedValueOnce(refusal(listed('second-token', ['MAIN-31', 'MAIN-32'])))
-      .mockResolvedValueOnce(answered(entry, { answer: one.option }))
-    const wrapper = list(entry)
-    await press(wrapper, one.word)
-    await press(wrapper, one.word)
-    await press(wrapper, one.word)
-    expect(closes(wrapper)).toContain('MAIN-32')
-    expect(wrapper.text()).toContain(`«${one.word}» — are you sure?`)
+  it.each(['queue', 'discussion'])(
+    'asks again over changed work in the %s, using its latest token',
+    async (surface) => {
+      const entry = ofKind(one.kind)
+      vi.mocked(answerInputRequest)
+        .mockRejectedValueOnce(refusal(listed('first-token', ['MAIN-31'])))
+        .mockRejectedValueOnce(refusal(listed('second-token', ['MAIN-31', 'MAIN-32'])))
+        .mockResolvedValueOnce(answered(entry, { answer: one.option }))
+      const wrapper = surface === 'queue' ? list(entry) : open(card([]), { questions: [entry] })
+      expect(wrapper.text()).not.toContain('Decline')
+      await press(wrapper, one.word)
+      await press(wrapper, one.word)
+      await press(wrapper, one.word)
+      expect(closes(wrapper)).toContain('MAIN-32')
+      expect(wrapper.text()).toContain(`«${one.word}» — are you sure?`)
 
-    await press(wrapper, one.word)
-    expect(sent().map((values) => values.cancels)).toEqual([
-      undefined,
-      'first-token',
-      'second-token',
-    ])
-    expect(wrapper.find('[data-cancel-list]').exists()).toBe(false)
-  })
+      await press(wrapper, one.word)
+      expect(sent().map((values) => values.cancels)).toEqual([
+        undefined,
+        'first-token',
+        'second-token',
+      ])
+      expect(wrapper.find('[data-cancel-list]').exists()).toBe(false)
+    },
+  )
 })
 
 describe('a row of the list that waits on work the answer cancels', () => {

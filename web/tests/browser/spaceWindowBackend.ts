@@ -7,10 +7,17 @@
 import type { Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
-import { dataScopeId, globalScope } from './planningFixtures.ts'
+import {
+  dataScopeId,
+  globalScope,
+  identity,
+  planningReadModel,
+  planningSpace,
+} from './planningFixtures.ts'
 import { emptyBoardFor } from './planningReadFixture.ts'
 
 interface DoubleSpace {
+  id: string
   /** It has issued a number, so its key is locked. */
   issued: boolean
   items: number
@@ -40,10 +47,11 @@ const project = (id: string, space: string | null, isDefault = false): DoublePro
 /** The spaces and the registry as the double holds them, and every save it was sent. */
 export function spaceWindowWorld() {
   return {
+    next: 810,
     spaces: [
-      { key: 'ATL', name: 'Atlas', issued: true, items: 214 },
-      { key: 'NW', name: 'Northwind', issued: true, items: 58 },
-      { key: 'DRF', name: 'Drafts', issued: false, items: 0 },
+      { id: identity(801), key: 'ATL', name: 'Atlas', issued: true, items: 214 },
+      { id: identity(802), key: 'NW', name: 'Northwind', issued: true, items: 58 },
+      { id: identity(803), key: 'DRF', name: 'Drafts', issued: false, items: 0 },
     ] as DoubleSpace[],
     projects: [
       project('atlas-web', 'ATL', true),
@@ -97,7 +105,13 @@ export const longFolderOf = (name: string) => name.split(' ')[0]?.toLowerCase() 
  */
 export function longSpaceWorld() {
   const state = spaceWindowWorld()
-  state.spaces.push({ key: 'LNG', name: 'Long-running client programme', issued: false, items: 0 })
+  state.spaces.push({
+    id: identity(804),
+    key: 'LNG',
+    name: 'Long-running client programme',
+    issued: false,
+    items: 0,
+  })
   // Registered in the reverse of their names' order, as projects join a space in any order.
   const members = LONG_SPACE_NAMES.map((name, index) => ({
     project_id: `long-${String(index + 1)}`,
@@ -152,8 +166,18 @@ const refusal = (code: string, status = 409): Answer => ({
   status,
   json: { error: { code, message: code } },
 })
-const saved = (operation: string, key: string | null, registry: object): Answer =>
-  ok({ operation, space: null, space_ref: key === null ? null : spaceRefOf(key), registry })
+function saved(operation: string, item: DoubleSpace | null, registry: object): Answer {
+  const space = item && {
+    ...planningSpace,
+    key: item.key,
+    name: item.name,
+    planning_space_id: item.id,
+    workflow: planningReadModel.workflow,
+    projects: [],
+    default_project: null,
+  }
+  return ok({ operation, space, space_ref: item && spaceRefOf(item.key), registry })
+}
 
 function readyState(payload: object) {
   return { interface_version: 'valkama-ui-state', status: 'ready', payload }
@@ -232,13 +256,19 @@ function derivedKey(name: string) {
     : { key: null, refusal: { code: 'key_underivable', message: 'no key' } }
 }
 
-function form(state: World, key: string | null) {
+function form(state: World, key: string | null, withIdentity: boolean) {
   const space = state.spaces.find((one) => one.key === key)
   return {
     space:
       space === undefined
         ? null
-        : { name: space.name, key: space.key, key_locked: space.issued, work_items: space.items },
+        : {
+            ...(withIdentity ? { planning_space_id: space.id } : {}),
+            name: space.name,
+            key: space.key,
+            key_locked: space.issued,
+            work_items: space.items,
+          },
     workflow: { name: 'Delivery', states: 9 },
   }
 }
@@ -275,15 +305,22 @@ function save(state: World, body: Body): Answer {
   const edited = body.space as { space_key: string } | undefined
   const space = edited && state.spaces.find((one) => one.key === edited.space_key)
   if (edited && !space) return refusal('space_missing', 404)
+  const expected = body.expected_space as { name: string; planning_space_id: string } | undefined
+  if (
+    space &&
+    expected &&
+    (expected.planning_space_id !== space.id || expected.name !== space.name)
+  )
+    return refusal('space_changed')
   if (body.remove === true && space) return removeSpace(state, space)
   if (space && !('projects' in body)) {
     space.name = String(body.name)
-    return saved('edited', space.key, { status: 'unchanged' })
+    return saved('edited', space, { status: 'unchanged' })
   }
   const key = String(body.key)
   if (state.spaces.some((one) => one.key === key && one !== space)) return refusal('key_taken')
   const operation = space ? 'edited' : 'created'
-  const target = space || { key, name: '', issued: false, items: 0 }
+  const target = space || { id: identity(state.next++), key, name: '', issued: false, items: 0 }
   if (!space) state.spaces.push(target)
   target.name = String(body.name)
   for (const one of membersOf(state, target.key)) one.space = key
@@ -291,9 +328,13 @@ function save(state: World, body: Body): Answer {
   const refused = state.registryRefuses
   state.registryRefuses = null
   if (refused)
-    return saved(operation, key, { status: 'refused', reason: refused, message: 'another writer' })
+    return saved(operation, target, {
+      status: 'refused',
+      reason: refused,
+      message: 'another writer',
+    })
   bind(state, key, body)
-  return saved(operation, key, { status: 'written' })
+  return saved(operation, target, { status: 'written' })
 }
 
 const query = (url: string, name: string) => new URL(url).searchParams.get(name)
@@ -327,7 +368,15 @@ export async function installSpaceWindowBackend(page: Page, state: World) {
     route.fulfill(ok(derivedKey(query(route.request().url(), 'name') ?? ''))),
   )
   await page.route('**/api/planning/space/form*', (route) =>
-    route.fulfill(ok(form(state, query(route.request().url(), 'space')))),
+    route.fulfill(
+      ok(
+        form(
+          state,
+          query(route.request().url(), 'space'),
+          query(route.request().url(), 'identity') === '1',
+        ),
+      ),
+    ),
   )
   await page.route('**/api/planning/space/save', (route) => {
     const body = route.request().postDataJSON() as Body

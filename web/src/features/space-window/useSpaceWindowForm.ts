@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 import {
   draftGap,
   draftOf,
+  editedSpace,
   emptyDraft,
   expectedBindings,
   saveOf,
@@ -216,7 +217,12 @@ export function useSpaceWindowForm(
     try {
       const saved = await saveSpace(save)
       const refused = saved.registry.status === 'refused'
-      if (refused && saved.space_ref !== null && 'name' in save) {
+      if (refused) {
+        if (!saved.space_ref || !saved.space) {
+          needsReview.value = true
+          error.value = t('spaceWindow.unconfirmed')
+          return
+        }
         notice.value = t(
           before === null ? 'spaceWindow.bindRefused' : 'spaceWindow.editBindRefused',
           {
@@ -226,7 +232,8 @@ export function useSpaceWindowForm(
         )
         origin.value = {
           ref: saved.space_ref,
-          name: save.name,
+          id: saved.space.planning_space_id,
+          name: saved.space.name,
           key: saved.space_ref.space_key,
           keyLocked: origin.value?.keyLocked ?? false,
           workItems: origin.value?.workItems ?? 0,
@@ -258,7 +265,10 @@ export function useSpaceWindowForm(
     } else {
       if (refusal.code === 'key_taken' && 'key' in save) rejectedKey.value = save.key
       needsReview.value =
-        refusal.code === 'registry_changed' || refusal.reason === 'registry_incomplete'
+        refusal.code === 'registry_changed' ||
+        refusal.reason === 'registry_incomplete' ||
+        refusal.code === 'space_changed' ||
+        refusal.code === 'space_missing'
       error.value = t('spaceWindow.refused', { reason: reasonOf(error_) })
     }
     if (needsReview.value) notice.value = ''
@@ -281,7 +291,7 @@ export function useSpaceWindowForm(
     const edited = origin.value
     if (!registryKnown.value || edited === null || edited.workItems !== 0) return
     const expected = expectedBindings(registered.value, edited)
-    void send({ space: edited.ref, remove: true, expected_registry: expected }, edited.ref)
+    void send({ ...editedSpace(edited), remove: true, expected_registry: expected }, edited.ref)
   }
 
   function retry() {

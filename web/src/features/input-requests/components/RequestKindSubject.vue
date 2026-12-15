@@ -37,6 +37,7 @@ import ReviewNoteDrafts from '@/entities/work-item/components/ReviewNoteDrafts.v
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import RichText from '@/shared/ui/RichText.vue'
@@ -51,6 +52,8 @@ const props = withDefaults(
     draft?: RequestDraft
     partial?: boolean
     related?: readonly InputRequestEntry[]
+    /** A discussion already has the card its queue counterpart must read. */
+    sourceItem?: WorkItem
   }>(),
   { disabled: false, draft: () => EMPTY_DRAFT, related: () => [], partial: false },
 )
@@ -69,12 +72,13 @@ const ticks = computed(() => {
 })
 const root = ref<HTMLElement | null>(null)
 const readsCard = computed(() => ['goal', 'review', 'task'].includes(props.kind))
-const { item, failed } = useQuestionItem(
+const { item: readItem, failed } = useQuestionItem(
   () => props.entry,
-  () => readsCard.value,
+  () => !props.sourceItem && readsCard.value,
   root,
   () => props.kind === 'review',
 )
+const item = computed(() => props.sourceItem ?? readItem.value)
 const goal = useQuestionGoal(
   () => props.entry,
   item,

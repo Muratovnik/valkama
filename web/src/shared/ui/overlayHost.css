@@ -3,6 +3,11 @@
   inset: 0;
 }
 
+/* The dialog's author-level grid otherwise overrides the native hidden rule. */
+.overlay-host[hidden] {
+  display: none;
+}
+
 .overlay-layer-drawer {
   z-index: 90;
 

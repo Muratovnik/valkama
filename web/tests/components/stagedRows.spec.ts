@@ -22,7 +22,7 @@ const makeRows = (count: number): Row[] =>
 const drawNothing = () => h('div')
 
 /** A list of `height` pixels, `rows` long, staged as it mounts. */
-function staged(all: ShallowRef<readonly Row[]>, height: number) {
+function staged(all: ShallowRef<readonly Row[]>, height: number, visible?: () => boolean) {
   const root = { clientHeight: height } as HTMLElement
   let list!: ReturnType<typeof useStagedRows<Row>>
   const wrapper = mount(
@@ -32,6 +32,7 @@ function staged(all: ShallowRef<readonly Row[]>, height: number) {
           columns: [{ font: '--font-line', word: (row) => row.name }],
           root: () => root,
           rows: () => all.value,
+          visible,
         })
         list.stage()
         return drawNothing
@@ -106,6 +107,25 @@ describe('a long list drawn in two steps', () => {
     const all = shallowRef(makeRows(500))
     const { list } = staged(all, 0)
     expect(list.rows.value).toHaveLength(500)
+  })
+
+  it('paints the first rows in an entering dialog before it draws the rest', () => {
+    let visible = false
+    const all = shallowRef(makeRows(500))
+    const { list } = staged(all, 720, () => visible)
+    nextFrame()
+    expect(list.rows.value).toHaveLength(32)
+    visible = true
+    nextFrame()
+    expect(list.rows.value).toEqual(all.value)
+  })
+
+  it('can move beyond the first rows before the dialog has entered', () => {
+    const all = shallowRef(makeRows(500))
+    const { list } = staged(all, 720, () => false)
+    list.showAll()
+    expect(list.rows.value).toEqual(all.value)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('draws the rest in a window with no frames', () => {

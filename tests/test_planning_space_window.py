@@ -322,6 +322,50 @@ class SpaceWindowTests(unittest.TestCase):
         self.assertEqual(before, self.registry_bytes())
         self.assertEqual(("MAIN", False), self.bindings()["docs"])
 
+    def test_a_binding_edit_cannot_restore_the_name_another_window_replaced(self) -> None:
+        record = self.create_main()["space"]
+        space = self.ref("MAIN")
+        seen = {"planning_space_id": record["planning_space_id"], "name": record["name"]}
+        form = window.form_read(self.conn, {"space": ["MAIN"], "identity": ["1"]})["space"]
+        self.assertEqual(seen, {key: form[key] for key in seen})
+        binding = {
+            "app": {"space": space, "default": True},
+            "lib": {"space": space, "default": False},
+        }
+        self.save(space=space, expected_space=seen, name="Atlas 2")
+        old = self.registry_bytes()
+        self.refused(
+            "space_changed",
+            space=space,
+            expected_space=seen,
+            expected_registry=binding,
+            name=seen["name"],
+            projects=[
+                {"project_id": "app", "default": False},
+                {"project_id": "lib", "default": True},
+            ],
+        )
+        self.assertEqual("Atlas 2", self.spaces()["MAIN"])
+        self.assertEqual(old, self.registry_bytes())
+
+    def test_reusing_a_key_and_name_does_not_retarget_an_old_edit_or_removal(self) -> None:
+        space = self.ref("MAIN")
+        original = self.save(name="Atlas", key="MAIN")["space"]
+        seen = {"planning_space_id": original["planning_space_id"], "name": "Atlas"}
+        self.save(space=space, expected_space=seen, expected_registry={}, remove=True)
+        current = self.save(name="Atlas", key="MAIN")["space"]
+        self.assertNotEqual(original["planning_space_id"], current["planning_space_id"])
+        old = self.registry_bytes()
+        for edit in ({"name": "Another"}, {"name": "Atlas", "key": "NEXT"}, {"remove": True}):
+            with self.subTest(edit=edit):
+                self.refused(
+                    "space_changed", space=space, expected_space=seen, expected_registry={}, **edit
+                )
+        self.assertEqual({"MAIN": "Atlas"}, self.spaces())
+        self.assertEqual(old, self.registry_bytes())
+        self.refused("invalid_request", space=space, expected_space={}, remove=True)
+        self.refused("invalid_request", name="New", key="NEW", expected_space=seen)
+
     def test_a_stale_edit_rekey_or_removal_cannot_drop_a_new_binding(self) -> None:
         self.create_main()
         space = self.ref("MAIN")

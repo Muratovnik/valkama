@@ -106,6 +106,48 @@ for (const locale of ['en', 'ru'] as const) {
 
 const activeTag = (page: Page) => page.evaluate(() => document.activeElement?.tagName ?? '')
 
+test('Answered reads the other window’s choice before editing and holds a newer conflict for review', async ({
+  page,
+}) => {
+  const { card, dialog, requests } = await openList(page, [
+    listed(TOUCHED, 'Earlier decision', '2026-10-24T10:03:00Z'),
+    listed(NEIGHBOUR, 'Still waiting', '2026-10-24T10:02:00Z'),
+  ])
+  const here = card('Earlier decision')
+  await here.getByRole('radio', { name: 'Keep the comments', exact: true }).check()
+  await send(here).click()
+  await expect(here.locator('.request-state')).toContainText('You answered')
+  const refresh = dialog.getByRole('button', { name: 'Refresh', exact: true })
+  await refresh.click()
+  const fold = dialog.getByRole('button', { name: 'Answered (1)', exact: true })
+  await expect(fold).toBeVisible()
+  requests.changeAnswer(TOUCHED, { route: 'move' }, 'Made in another window')
+  await fold.click()
+  await expect(here.locator('.request-option.is-chosen')).toContainText('Move them')
+  await here.getByRole('button', { name: 'Change answer', exact: true }).click()
+  await expect(here.getByRole('radio', { name: 'Move them', exact: true })).toBeChecked()
+  await here.getByRole('radio', { name: 'Drop them', exact: true }).check()
+  requests.changeAnswer(TOUCHED, { route: 'keep' }, 'Changed again')
+  await refresh.click()
+  const current = here.locator('[data-current-answer]')
+  await expect(current).toContainText('version 3')
+  await expect(current).toContainText('Changed again')
+  await expect(current).toContainText('Keep the comments')
+  await expect(here.getByRole('alert')).toContainText('your draft is kept')
+  const save = here.getByRole('button', { name: 'Save change', exact: true })
+  await expect(save).toBeDisabled()
+  expect(requests.writes).toHaveLength(1)
+  await here.getByRole('button', { name: 'Check status', exact: true }).click()
+  await expect(here.getByRole('radio', { name: 'Drop them', exact: true })).toBeChecked()
+  await expect(current).toContainText('Changed again')
+  await save.click()
+  await expect(here.locator('.request-option.is-chosen')).toContainText('Drop them')
+  expect(requests.writes.at(-1)?.body.expected_revision).toBe(4)
+  await fold.click()
+  await expect(card('Still waiting').getByRole('radio').first()).toBeVisible()
+  await expect(dialog.locator('.request-status')).toHaveText('Waiting for an answer: 1')
+})
+
 test('a question answered elsewhere while this window wrote in it stays, saying how it ended', async ({
   page,
 }) => {

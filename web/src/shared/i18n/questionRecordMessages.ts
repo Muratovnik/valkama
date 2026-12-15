@@ -23,7 +23,8 @@ export const questionRecordMessages = {
       acceptN: 'Accept {n}',
       left: 'No matching recommendation for {n}\u{A0}more.',
       sent: 'Sent: {sent} of {total}.',
-      sentPart: 'Sent: {sent} of {total}. Not sent: {failed}; the reason is in each question.',
+      sentPart:
+        'The server confirmed {sent} of {total} on submission. Not confirmed — {failed}. Check each question for the latest status.',
     },
   },
   ru: {
@@ -45,7 +46,8 @@ export const questionRecordMessages = {
       acceptN: 'Принять {n}',
       left: 'Без подходящей рекомендации\u{A0}—\u{A0}{n}.',
       sent: 'Отправлено: {sent} из {total}.',
-      sentPart: 'Отправлено: {sent} из {total}. Не ушло: {failed}; причина — в каждом вопросе.',
+      sentPart:
+        'При отправке сервер подтвердил {sent} из {total}. Не подтверждено — {failed}. Текущий статус указан в каждом вопросе.',
     },
   },
 }

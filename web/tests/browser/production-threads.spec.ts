@@ -273,7 +273,9 @@ test('a reply whose mark failed stands, and the mark can be tried again', async 
   backend.failNextMark()
   await thread.getByRole('button', { name: 'Send', exact: true }).click()
   const failed = thread.getByRole('alert')
-  await expect(failed).toContainText('The reply was sent, but the thread could not be marked.')
+  await expect(failed).toContainText(
+    'The reply was sent. The resolution is unconfirmed. Check the thread before marking it again.',
+  )
   await expect(thread.locator('.reply').filter({ hasText: 'Settled here' })).toBeFocused()
   await failed.getByRole('button', { name: 'Mark again', exact: true }).click()
   await expect(failed).toBeHidden()

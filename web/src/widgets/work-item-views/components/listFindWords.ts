@@ -33,8 +33,8 @@ interface FindList {
     ListWords,
     'goalCellOf' | 'goalOf' | 'projectCellOf' | 'projectOf' | 'updatedFactOf' | 'updatedOf'
   >
-  showsTiming: () => boolean
   opened: (item: WorkItemBrief) => string
+  showsTiming: () => boolean
 }
 
 /** Says a row's words for the find of a list drawn as these say. */

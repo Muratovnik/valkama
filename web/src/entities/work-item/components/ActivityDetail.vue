@@ -16,6 +16,7 @@ const props = defineProps<{
   date: string
   label: string
   state: string
+  stateSince: string
   timing: NonNullable<WorkItemBrief['timing']>
 }>()
 
@@ -110,7 +111,7 @@ useEventListener(
       <time
         v-if="timing.state_since"
         :datetime="timing.state_since"
-        >{{ state }}</time
+        >{{ stateSince }} · {{ state }}</time
       >
     </span>
   </InfoTip>

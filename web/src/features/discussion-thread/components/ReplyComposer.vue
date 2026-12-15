@@ -71,7 +71,7 @@ onMounted(() => editor.value?.focusAtTop())
 function send() {
   if (canSend.value) emit('submit')
 }
-defineExpose({ takeFocus: () => editor.value?.focusAtTop() })
+defineExpose({ uploading, takeFocus: () => editor.value?.focusAtTop() })
 </script>
 
 <template>

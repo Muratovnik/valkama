@@ -161,8 +161,11 @@ describe('the router leave guard', () => {
     },
   )
 
+  const id = '00112233-4455-4677-8899-aabbccddeeff'
   it.each([
     { order: '&reveal=question', ask: true },
+    { order: `&reveal=question&request_id=${id}`, ask: id },
+    { order: '&reveal=question&request_id=bad', ask: false },
     { order: '&reveal=question&reveal=question', ask: false },
   ])(
     'passes a single question order to the card after fallback ($order)',

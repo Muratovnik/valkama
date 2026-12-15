@@ -867,14 +867,18 @@ same way, not a record that could not be loaded.
 The board opens both scope choices from one button beside its filter. Other views
 keep them at the end of the context bar. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
-every space with its work count and its projects, each card opening the whole space. A card
-shows four numbers under the space's name, counted as the space's Volumes page counts them:
-its cards in triage, its tasks ready and in progress, and the questions waiting for the owner.
-The three state counts share a row. The count of questions stands separately.
+every space with its work count and projects. Put spaces awaiting an answer
+first, then the remaining spaces with work in progress. Keep directory order
+within each group. The question count opens that space's questions, including
+linked projects. The same question can belong to two spaces, so their counts
+are never added together. After the last answer, move focus from the removed
+question button to the way into that space.
+Triage, ready and in progress share a row, counted as on the space's Volumes
+page. Omit that row only when the total and all four counts are zero.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
-The arrow at the bottom right opens the whole space. Its hint and accessible
-name include the space key. Cards in a row share a height so the arrows line up
+The arrow at the bottom right opens the board or resumes its existing tab.
+Its accessible name includes the space key. Cards in a row share a height so the arrows line up
 even when the project names wrap. The second choice in the bar appears only in
 a space with more than one project to choose, and an address that
 narrows to a project keeps it on show: «All projects» names the current space on its second line. Local projects
@@ -997,6 +1001,14 @@ and return path. A separate dialog keeps its own title and close button.
 A card keeps its draft across switches and asks before closing with unsaved edits.
 Escape closes the card when no popup or dialog has taken the key. A conversation
 and its documents keep their paths and session identifiers out of the address.
+
+When a tab leaves both panes, hide its dialogs, release the keyboard and scrolling,
+and dismiss open menus and option lists. Preserve the form and return focus to the
+previous field if it is still usable. Closing that tab first brings its form back
+for an explicit choice. A card can use its board's data while the board is hidden.
+Only an explicit **New work item** command in the finder brings the board's form
+over that card. A confirmed creation on a hidden board reports the new reference
+without moving the reader. Refresh the destination board when it returns.
 
 Opening a Kanban card pairs it with its source board. When that board already
 has one of its cards beside it, show the new card there and keep both tabs.
@@ -2353,15 +2365,17 @@ in both directions. «Direction» names what comes first for the selected order.
 Sorting the list from a column header also selects that column in the dialog. The
 address records the order in `sort` and `desc`, omitting both for the default.
 A tile shows one age beside a clock, measured from the last recorded activity.
-Its hint names the event date and time and, where recorded, the duration in the
-current state. In the inspector hovering over the age reveals the same details.
+Its hint names the event date and time and, where recorded, the exact state entry
+date and duration in that state. In the inspector hovering over the age reveals the same details.
 A press keeps that
 same panel in place. Escape dismisses it. A list sorted by «Time in state»
 shows that duration beside the task, falling back to the activity age for an
 item without an entry time.
 
-«Task actions» offers bulk editing where available and opens the keyboard
-guide for the current view, including the graph. The view menu keeps layout,
+When bulk editing is available, «Task actions» groups it with the keyboard
+guide. Otherwise a direct «Keyboard shortcuts» button shows the guide for the
+current view. On narrow screens the question mark identifies that button.
+The view menu keeps layout,
 ordering and saved views. On the board, «Go to column» names every state with its
 visible count and reveals the chosen column.
 Pressing `?` while a task has focus opens the same guide.
@@ -2895,7 +2909,21 @@ available. A drawing that fits at that zoom is fitted whole, as anywhere, and a
 wider workspace keeps the rule above unchanged. The
 2.1.0 rule that framed the field afresh on every new queue or search was
 withdrawn by the owner after use: each narrowing cost the operator their place
-and their zoom. The keys to the chain list its
+and their zoom.
+
+When an existing view gives way to a chain graph, offer one return in the
+workspace bar. Name the source view and say when the action restores an
+earlier filter. Keep that return reachable with no matches and during the
+chain read. It restores the saved filter, grouping and order in the same tab.
+Retain the original board or list while hidden and inert so its scroll
+positions and expanded groups survive, including a fresh read of the
+original chain scope. A temporary chain uses its own camera even when opened
+from a list or board. Restore focus to the original control if it remains,
+otherwise to the filter, unless the operator moved elsewhere during the
+read. The chain chip still widens the current view. A direct link, reload
+or different space has no local return.
+
+The keys to the chain list its
 groups as a lane runs, finished first, while the card's member list runs as work
 is taken, what is under way first. «Show on graph» from a card
 whose map has a branch chosen opens the
@@ -3612,7 +3640,12 @@ more bars than the list said were waiting. A block answered while the list is op
 stands; it goes under «Answered (N)», after those waiting and opening in place, at a later read than
 the one its own answer started, and only once it holds no typed or chosen words, no open change and
 no focus, and neither the pointer nor focus stands in it or after it in the list, which its leaving
-would move from under them. In ordinary choice forms selecting an option
+would move from under them. Opening «Answered» checks the answers in view.
+Refresh and changes announced by another window check them again. While the check
+is pending or has failed, the last confirmed answer stays visible and cannot be
+changed. Refresh retries a failed check.
+
+In ordinary choice forms selecting an option
 changes the draft. Send submits it. Accepting a recommendation is an explicit
 choice in one review block or across outstanding choice blocks. It fills
 only what the person has not chosen and sends nothing by itself. In «Needs my answer»,
@@ -3735,7 +3768,9 @@ that line, and while it scrolls it is a stop of the keyboard. A scroll of the pa
 makes still moves the answers and ends the asking. Confirming it
 sends that list's token, never the one the question was asked with, which listed the findings the
 answer cancels first; a list that changed meanwhile is refused and shown again the same way.
-«Needs my answer» opens on Questions. Its chip and subtitle describe the active
+«Needs my answer» opens on Questions. «Agent results · primary store» above
+the space cards opens the same dialog on Results. The choice applies only on
+opening. Its chip and subtitle describe the active
 section. Questions keep the board, project, kind and label filters. Findings
 cover a space's whole stack even when opened from a filtered report. The chip
 there names only the space, and the subtitle explains which filters were set
@@ -3881,15 +3916,21 @@ through this interface, because a name is only what the caller signed. An option
 the text it was in the form, while words written in a field or a note are markdown.
 An answer can be changed while its task is open, from an icon on the question's first line, which
 keeps its room while the form stands so the time beside it does not move. The same form opens on
-the answer in force, and Save stays off until the form says something else. Cancel closes at once if nothing changed and otherwise asks first, with
+the answer in force. Its current version, decision and notes stay above the draft.
+Save stays off until the form says something else. Cancel closes at once if nothing changed and otherwise asks first, with
 focus on going on, and Escape from inside is that same Cancel. The change is written against the
-revision the form opened on, so an answer that moved on under it is a conflict to read, with the
-draft kept, and not something overwritten. The line of the reply then says it was changed and
+revision the form opened on. If another window changes that answer, keep the draft,
+show the conflict and hold Save until «Check status» reads the latest decision.
+Only a separate Save can replace it. The line of the reply then says it was changed and
 when, and «Previous answers» opens what it replaced, newest first, as plain words with who said
 them. A closed task says to reopen it instead of offering the icon. An
 answer arriving from elsewhere folds it the same way, and a note still in the form stays in
 view, saying it was not sent, until the person leaves. While a question waits, the card's
 facts carry a mark that brings it into view under the tabs from any section.
+A question notification opens the question it names, even when a newer one waits
+on the same card. The discussion offers the same decisions as the queue. If the work
+that would close has changed, show that list and ask for confirmation again.
+The form sends the current list token without asking the person to enter it.
 A card's agents have a tab of their own, right after «Overview», which names and counts
 them («Agents 44») and which the card offers only while it has some; a card that stops
 offering it steps to Overview on the read that says so, a card opened from it opens on

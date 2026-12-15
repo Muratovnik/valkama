@@ -6,7 +6,8 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { chainResponse } from '../fixtures/chain.ts'
 import { installBackend } from './backend.ts'
-import { showChain, smallChain } from './chainFixtures.ts'
+import { shot } from './boardPage.ts'
+import { routeState, serve, showChain, smallChain } from './chainFixtures.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -81,13 +82,16 @@ function contents() {
 }
 
 /** Answer each chain read by its scope, and record the scopes asked. */
-async function serveBoth(page: Page) {
+async function serveBoth(
+  page: Page,
+  tree: ReturnType<typeof contents> | ReturnType<typeof smallTree> = contents(),
+) {
   const asked: string[] = []
   await page.route('**/api/planning/work-item/chain?*', (route) => {
     const scope = new URL(route.request().url()).searchParams.get('scope') ?? ''
     asked.push(scope)
     return route.fulfill({
-      json: chainResponse((scope === 'tree' ? contents() : smallChain().chain) as never),
+      json: chainResponse((scope === 'tree' ? tree : smallChain().chain) as never),
     })
   })
   return asked
@@ -182,5 +186,63 @@ for (const width of [1280, 390]) {
     await section.getByRole('radio', { name: 'Contents' }).click()
     await expect(tree).toBeVisible()
     expect(asked).toEqual(['tree', 'chain', 'tree'])
+  })
+}
+
+// The list must resolve every tree member against the same space as the discoveries graph.
+function smallTree(chain: ReturnType<typeof smallChain>['chain']) {
+  const members = chain.members.filter((item) => item.parent_reference === ROOT)
+  const closed = members.filter((item) => !item.open).length
+  return {
+    ...chain,
+    scope: 'tree',
+    members,
+    total: members.length,
+    open: members.length - closed,
+    closed,
+    workable: members.filter((item) => item.workable).length,
+    edges: [],
+    origins: chain.origins.filter((origin) => origin.parent_reference === ROOT),
+    series: [],
+    recent: { days: 7, created: 0, closed: 0, trend: 'steady' },
+  }
+}
+
+for (const width of [1440, 390]) {
+  test(`returning from discoveries restores the contents list at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 })
+    await installBackend(page)
+    const { chain, items, edges } = smallChain()
+    await serve(page, chain, items, edges)
+    const asked = await serveBoth(page, smallTree(chain))
+    const state = { view: 'list', query: ROOT, chain: ROOT, chain_scope: 'tree', closed: true }
+    await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope, state }))
+    const row = page.locator(`.list-open[data-reference="${ROOT}"]`)
+    const chip = page.locator('.workspace-chip')
+    const counts = page.locator('.workspace-figures')
+    await expect(chip).toHaveText('Chain MAIN-264 · 7')
+    await expect(counts).toContainText('1 of 3 open')
+    await row.press('Enter')
+    await showChain(page)
+    const section = page.locator('.drawer section.chain')
+    await section.getByRole('radio', { name: 'With discoveries' }).click()
+    await section.getByRole('button', { name: 'Show on graph' }).click()
+    await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+    expect(routeState(page).chain_scope).toBe('chain')
+    await expect(page.locator('.graph-chip')).toHaveText('Chain MAIN-264 · 17')
+    await expect(counts).toContainText('1 of 10 open')
+    const back = page.locator('.workspace-return')
+    await expect(back).toBeInViewport({ ratio: 1 })
+    await page.screenshot(shot(info, `discoveries-${width}.png`))
+    const before = asked.length
+    await back.click()
+    await expect.poll(() => routeState(page)).toEqual(state)
+    await expect(row).toBeFocused()
+    await expect(chip).toHaveText('Chain MAIN-264 · 7')
+    await expect(counts).toContainText('1 of 3 open')
+    expect(asked.slice(before)).toContain('tree')
+    await page.screenshot(shot(info, `contents-restored-${width}.png`))
   })
 }

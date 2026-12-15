@@ -147,23 +147,24 @@ function query(parameters: Record<string, string | number | undefined>): string 
   return text ? `?${text}` : ''
 }
 
+type WriteBody = Record<string, unknown>
+type WriteOptions = Pick<JsonRequestInit, 'boundedWrite'>
+
 /** Every write names the client's author unless the caller names another one. */
-export async function write(path: string, body: Record<string, unknown>): Promise<unknown> {
+export async function write(path: string, body: WriteBody, options?: WriteOptions) {
   return request(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ author: WEB_AUTHOR, ...body }),
-    boundedWrite:
-      path === '/api/planning/work-item/link' || 'intent_id' in body || 'check_intent' in body
-        ? true
-        : undefined,
+    boundedWrite: options?.boundedWrite,
   })
 }
 
 /** A receipt check has no top-level title, comment text or target, so even a
  * server predating the check cannot mistake the request for a new write. */
-function submitIntent(path: string, body: Record<string, unknown>, check?: 'check') {
-  return write(path, check ? { check_intent: { author: WEB_AUTHOR, ...body } } : body)
+function submitIntent(path: string, body: WriteBody, check?: 'check') {
+  const payload = check ? { check_intent: { author: WEB_AUTHOR, ...body } } : body
+  return write(path, payload, check || 'intent_id' in body ? { boundedWrite: true } : undefined)
 }
 
 // -- reads -------------------------------------------------------------------
@@ -407,7 +408,8 @@ export async function setWorkItemChecklist(input: {
 }
 
 export async function linkWorkItems(input: SetLink): Promise<void> {
-  validateLinkReceipt(await write('/api/planning/work-item/link', { ...input }), input)
+  const receipt = await write('/api/planning/work-item/link', { ...input }, { boundedWrite: true })
+  validateLinkReceipt(receipt, input)
 }
 
 /**
@@ -449,9 +451,10 @@ export async function resolveThread(
   input: { comment_id: number; id: string; author?: string } & (
     { reopen: true } | { resolution: string }
   ),
+  options?: WriteOptions,
 ): Promise<CommentResolved> {
   return validateCommentResolved(
-    await write('/api/planning/work-item/comment/resolve', { ...input }),
+    await write('/api/planning/work-item/comment/resolve', { ...input }, options),
   )
 }
 

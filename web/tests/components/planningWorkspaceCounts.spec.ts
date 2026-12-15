@@ -147,6 +147,61 @@ afterEach(() => {
 })
 
 describe('one population above the stage', () => {
+  it.each(['kanban', 'list'] as const)(
+    'preserves the source %s through an empty chain and restores the exact filter and grouping',
+    async (view) => {
+      const routeState = { view, group: 'goal', query: 'MAIN-12' }
+      const wrapper = workspace({ view, routeState, grouping: 'goal', onState: vi.fn() })
+      const source = () => wrapper.get(view === 'kanban' ? '.work-item-board' : '.work-item-list')
+      const held = source().element
+      await wrapper.setProps({
+        view: 'graph',
+        routeState: { view: 'graph', chain: 'MAIN-1', query: 'missing' },
+        chainPending: true,
+      })
+      await wrapper.setProps({ chainPending: false, chain: chain() })
+      expect(source().element).toBe(held)
+      expect(source().isVisible()).toBe(false)
+      expect(wrapper.get('.workspace-return').text()).toMatch(/filter/iu)
+      await wrapper.get('.workspace-return').trigger('click')
+      expect(wrapper.emitted('state')?.at(-1)).toEqual([routeState])
+      await wrapper.setProps({ view, routeState, chain: null })
+      expect(source().element).toBe(held)
+      expect(source().isVisible()).toBe(true)
+      expect(wrapper.find('.workspace-return').exists()).toBe(false)
+    },
+  )
+
+  it('leaves a chain on the graph without restoring the previous filter or the board', async () => {
+    const wrapper = workspace({ routeState: { query: 'MAIN-12' } })
+    await wrapper.setProps({
+      view: 'graph',
+      routeState: { view: 'graph', chain: 'MAIN-1' },
+      chain: chain(),
+    })
+    expect(wrapper.get('.workspace-return').text()).toMatch(/filter/iu)
+    await wrapper.setProps({ routeState: { view: 'graph' }, chain: null })
+    expect(wrapper.find('.workspace-return').exists()).toBe(false)
+    expect(wrapper.find('.work-item-board').exists()).toBe(false)
+    expect(wrapper.get('.graph-double').isVisible()).toBe(true)
+    expect(wrapper.get('input[role="combobox"]').element).toHaveProperty('value', '')
+    expect(wrapper.emitted('state')).toBeUndefined()
+  })
+
+  it('offers no invented return on a direct graph link or after changing spaces', async () => {
+    const linked = {
+      view: 'graph' as const,
+      routeState: { view: 'graph', chain: 'MAIN-1' },
+      chain: chain(),
+    }
+    expect(workspace(linked).find('.workspace-return').exists()).toBe(false)
+    const wrapper = workspace({ view: 'graph', routeState: { view: 'graph', query: 'MAIN-1' } })
+    await wrapper.setProps(linked)
+    expect(wrapper.get('.workspace-return').text()).toMatch(/filter/iu)
+    await wrapper.setProps({ viewPlace: 'scope:SIDE' })
+    expect(wrapper.find('.workspace-return').exists()).toBe(false)
+  })
+
   it.each(['none', 'goal', 'stage', 'project'] as const)(
     'keeps a foreign native state reachable in the %s board, with and without a filter',
     async (grouping) => {
@@ -208,7 +263,7 @@ describe('one population above the stage', () => {
       messages.en.workBrief.hidden.replace('{count}', String(space.length)),
     )
     const reset = hidden
-      .findAll('.workspace-stage button')
+      .findAll<HTMLButtonElement>('.workspace-stage button')
       .find((button) => button.text() === messages.en.workItem.filter.resetAll)
     present(reset, 'reset button').element.focus()
     await present(reset, 'reset button').trigger('click')

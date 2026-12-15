@@ -88,6 +88,7 @@ const props = defineProps<{
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
   reading?: boolean
+  returnLabel?: string
   /** The order the view on the stage draws in; null for a view with none. */
   sort?: ViewSort | null
 }>()
@@ -101,6 +102,7 @@ const emit = defineEmits<{
   'find': [text: string]
   'group': [grouping: ViewGrouping]
   'help': []
+  'return': []
   'sort': [sort: ViewSort]
   /** A saved view chosen, with its layout and full filter. */
   'state': [state: Record<string, string | number | boolean>]
@@ -114,22 +116,20 @@ const { t } = useI18n()
 const createHint = computed(() =>
   t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
 )
+const helpLabel = computed(() => t(WORK_COMMANDS.help.label))
+const helpKey = WORK_COMMANDS.help.keys[0]
 const commands = computed<MenuEntry[]>(() => [
-  ...(props.bulk
-    ? [
-        {
-          kind: 'action' as const,
-          key: 'bulk',
-          label: t('workItem.bulk.open'),
-          opens: true,
-          select: () => emit('bulk'),
-        },
-      ]
-    : []),
+  {
+    kind: 'action',
+    key: 'bulk',
+    label: t('workItem.bulk.open'),
+    opens: true,
+    select: () => emit('bulk'),
+  },
   {
     kind: 'action',
     key: 'help',
-    label: `${t(WORK_COMMANDS.help.label)} · ${WORK_COMMANDS.help.keys[0]}`,
+    label: `${helpLabel.value} · ${helpKey}`,
     opens: true,
     select: () => emit('help'),
   },
@@ -152,7 +152,7 @@ const commandMenus = computed(() =>
     {
       label: t('workItem.viewMenu.commands'),
       icon: 'more',
-      entries: commands.value,
+      entries: props.bulk ? commands.value : [],
     },
   ].filter(({ entries }) => entries.length > 0),
 )
@@ -288,6 +288,14 @@ defineExpose({ focusField, scopeTarget })
       </VButton>
     </div>
     <div class="workspace-status">
+      <VButton
+        v-if="returnLabel"
+        class="workspace-return"
+        size="compact"
+        variant="ghost"
+        @click="emit('return')"
+        >{{ returnLabel }}</VButton
+      >
       <ScopeChip
         v-if="chain"
         class="workspace-chip"
@@ -361,6 +369,19 @@ defineExpose({ focusField, scopeTarget })
             </VButton>
           </template>
         </VMenu>
+        <VButton
+          v-if="!bulk"
+          v-tooltip.name="{ text: helpLabel, clipped: true }"
+          class="workspace-command"
+          size="compact"
+          variant="text"
+          :aria-label="helpLabel"
+          :aria-keyshortcuts="helpKey"
+          @click="emit('help')"
+        >
+          <span aria-hidden="true">{{ helpKey }}</span>
+          <span class="workspace-command-label">{{ helpLabel }}</span>
+        </VButton>
       </div>
       <p
         v-if="!stored"

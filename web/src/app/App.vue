@@ -110,6 +110,7 @@ const {
   finderText,
   findText,
   requestsOpen,
+  requestsSection,
   requestsScope,
   openRequests,
   pendingRequestCount,
@@ -228,6 +229,7 @@ const {
   manifest: activeManifest,
   ready: workspaceReady,
   onLocalSelection: stayOnRoute,
+  moduleHoldsDialog: (key) => moduleViews.get(key)?.suspendedDialog ?? false,
   write: writeRoute,
   translate: moduleName,
 })
@@ -613,7 +615,7 @@ usePlatformEntryRestore({
                 :title="moduleName(tab.manifest)"
                 :scope="tab.route.scope"
                 :inline-target="inlineTarget(tab.key)"
-                :suspended="!visible"
+                :suspended="!visible || !workspaceReady"
                 :hide-scopes="hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
                 :primary-only="primaryReport(tab.route.module_id, contextReady)"
@@ -626,6 +628,9 @@ usePlatformEntryRestore({
                   :active-module="tab.route.module_id"
                   :open-card="openCard(tab.key)"
                   :suspended="!boardVisible(tab.key)"
+                  :dialogs-suspended="!visible || !workspaceReady"
+                  :active-tab="active"
+                  :requests-open="requestsOpen"
                   :question-asked="false"
                   :module-title="moduleName(tab.manifest)"
                   :scope="tab.route.scope"
@@ -639,7 +644,7 @@ usePlatformEntryRestore({
                   @entity="(entity) => openEntity(tab.route, entity, tab.key)"
                   @find="findText"
                   @go="(next) => writeRoute(next)"
-                  @notice="(message) => say(message, 'refused')"
+                  @notice="(message, kind) => say(message, kind ?? 'refused')"
                   @open-space="
                     (space) =>
                       resume(inScope('planning', { kind: 'space', space_ref: space }, tab.route))
@@ -670,7 +675,7 @@ usePlatformEntryRestore({
                 :primary-write-scope-id="primaryWriteScopeId"
                 :question-asked="askedFor(tab.key)"
                 :board="boardFor(tab.boardKey, tab.reference)"
-                :suspended="!visible"
+                :suspended="!visible || !workspaceReady"
                 embedded
                 retained
                 @entity="(entity) => followCard(tab.key, tab.route, entity)"
@@ -735,6 +740,7 @@ usePlatformEntryRestore({
   <AppRequestsHub
     v-if="documentPage === null"
     :open="requestsOpen"
+    :initial-section="requestsSection"
     :primary-scope-id="contextReady?.primary.data_scope_id"
     :scope="requestsScope"
     @all="requestsScope = null"

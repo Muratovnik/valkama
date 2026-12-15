@@ -42,7 +42,17 @@ WRITE_PATH = "/api/planning/space/save"
 WRITE_PATHS = (WRITE_PATH,)
 
 _FIELDS = frozenset(
-    {"space", "name", "key", "projects", "new_projects", "expected_registry", "remove", "author"}
+    {
+        "space",
+        "name",
+        "key",
+        "projects",
+        "new_projects",
+        "expected_registry",
+        "expected_space",
+        "remove",
+        "author",
+    }
 )
 _NEW_PROJECT_FIELDS = frozenset({"project_id", "display_name", "canonical_root"})
 #: How many projects one save may name: far above any space's, low enough to bound a write.
@@ -158,6 +168,24 @@ def _edited(conn: sqlite3.Connection, scope: str, value: object) -> sqlite3.Row 
             404, "space_missing", f"planning space {value['space_key']} does not exist"
         )
     return row
+
+
+def _check_space(edited: sqlite3.Row | None, expected: object) -> None:
+    """A removed or rekeyed space can leave its old key to a different space.
+
+    An edit of projects also carries the name its window read. Check both facts
+    under the store's write lock before changing the space or its bindings.
+    """
+
+    if (
+        edited is None
+        or not isinstance(expected, Mapping)
+        or set(expected) != {"planning_space_id", "name"}
+        or not all(isinstance(value, str) and value for value in expected.values())
+    ):
+        raise _invalid("expected_space on an edit must be {planning_space_id, name}")
+    if any(edited[key] != value for key, value in expected.items()):
+        raise SpaceWindowError(409, "space_changed", "the space or its name changed; read again")
 
 
 # -- the registry's changes ---------------------------------------------------
@@ -406,7 +434,8 @@ def save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         raise model.OwnerOnlyError("only the owner's interface edits a space here")
     if not isinstance(payload, Mapping) or not set(payload) <= _FIELDS:
         raise _invalid(
-            "the save takes space, name, key, projects, new_projects, expected_registry and remove"
+            "the save takes space, name, key, projects, new_projects, expected_space,"
+            " expected_registry and remove"
         )
     try:
         with registry_owner.binding_guard(registry_owner.projection_path()):
@@ -425,6 +454,8 @@ def _save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     # Resolve the caller's key under the same write lock that changes that space.
     scope = str(read_store_metadata(conn)["data_scope_id"])
     edited = _edited(conn, scope, payload.get("space"))
+    if "expected_space" in payload:
+        _check_space(edited, payload["expected_space"])
     remove = payload.get("remove", False)
     if type(remove) is not bool:
         raise _invalid("remove must be true or false")
@@ -545,13 +576,16 @@ def form_read(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> 
     items = conn.execute(
         "SELECT COUNT(*) FROM work_items WHERE planning_space_id = ?", (identity,)
     ).fetchone()[0]
+    form = {
+        "name": str(row["name"]),
+        "key": str(row["key"]),
+        "key_locked": int(row["next_number"]) != 1,
+        "work_items": int(items),
+    }
+    if _parameter(parameters, "identity") == "1":
+        form["planning_space_id"] = identity
     return {
-        "space": {
-            "name": str(row["name"]),
-            "key": str(row["key"]),
-            "key_locked": int(row["next_number"]) != 1,
-            "work_items": int(items),
-        },
+        "space": form,
         "workflow": {
             "name": str(found["name"]),
             "states": len(store.states_for_workflow(conn, str(found["workflow_id"]))),

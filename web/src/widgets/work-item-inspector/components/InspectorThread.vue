@@ -33,7 +33,7 @@
  * heading and the filter do not count it and the unresolved view has nothing to keep of it.
  * Older records than the read brings are said in one line under the list.
  */
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorCommentThread from '@/widgets/work-item-inspector/components/InspectorCommentThread.vue'
@@ -55,6 +55,7 @@ import type {
   ThreadRow,
 } from '@/widgets/work-item-inspector/utils/threadRows.ts'
 import { useAnswerDrafts } from '@/widgets/work-item-inspector/utils/useAnswerDrafts.ts'
+import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import {
   anchored,
   entryAnchor,
@@ -65,6 +66,8 @@ import {
 
 import CommentList from '@/features/input-requests/components/CommentList.vue'
 import RequestCard from '@/features/input-requests/components/RequestCard.vue'
+import RequestKindSubject from '@/features/input-requests/components/RequestKindSubject.vue'
+import { useQuestionRecords } from '@/features/input-requests/composables/useQuestionRecords.ts'
 import { isCommentList } from '@/features/input-requests/utils/requestIdentity.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
@@ -83,6 +86,7 @@ const props = withDefaults(
     suggest: InstanceType<typeof RequestCard>['$props']['suggest']
     writable: boolean
     filter?: ThreadFilter
+    questionsPartial?: boolean
     /** Reads the card again after a write, done once what it shows is the write's. */
     reread: () => Promise<unknown>
   }>(),
@@ -90,6 +94,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   'answered': [entry: InputRequestEntry]
+  'condition': [id: string]
   'refresh': []
   'select': [commentId: number]
   'show-all': []
@@ -103,12 +108,16 @@ const { draftFor, keepDraft } = useAnswerDrafts(
   () => props.item.work_item_id,
   () => props.questions,
 )
+const { recordOf, answersOf, relatedQuestions } = useQuestionRecords(
+  () => props.questions,
+  draftFor,
+)
 const forms = useThreadForms(
   () => props.item.work_item_id,
   () => props.reread(),
 )
 provideThreadForms(forms)
-const { hasDraft: holdsWords, held, isOpen, pending: writing, settleFocus, show } = forms
+const { hasDraft: holdsWords, held, isOpen, busy: writing, settleFocus, show } = forms
 const busy = computed(() => props.pending || writing.value)
 
 /** What has waited while this card is open, which stays where it stood once answered. */
@@ -161,21 +170,26 @@ watch(
 )
 watch(rows, settleFocus, { flush: 'post' })
 
-type CardHandle = { reveal: () => void; takeFocus: () => void }
-const cards: Record<string, CardHandle | null> = {}
-/** Brings the question still waiting, the newest of them, into view. */
-function revealQuestion() {
+type CardHandle = { uploading: boolean; reveal?: () => void; takeFocus?: () => void }
+const cards = shallowReactive<Record<string, CardHandle | null>>({})
+// Recovery stores only the words of a finished answer. A pending picture cannot be stashed.
+useDraftSource('answer', () => Object.values(cards).some((card) => card?.uploading))
+/** Only the question mark and legacy links ask for the newest waiting question. */
+function revealQuestion(id?: string) {
   const first = rows.value.find(
-    (row) => row.kind === 'question' && row.entry.request.status === 'pending',
+    (row) =>
+      row.kind === 'question' &&
+      row.entry.request.status === 'pending' &&
+      (id === undefined || row.entry.request.request_id === id),
   )
-  if (first) cards[first.key]?.reveal()
+  if (first) cards[first.key]?.reveal?.()
 }
 /** What was hidden comes back in place, and the reader lands on the first of it. */
 async function showAll() {
   const first = hiddenRows.value[0]
   emit('show-all')
   await nextTick()
-  if (first?.kind === 'question') cards[first.key]?.takeFocus()
+  if (first?.kind === 'question') cards[first.key]?.takeFocus?.()
   else if (first?.kind === 'comment') moveFocus(anchored(entryAnchor(first.comment.id)))
 }
 
@@ -220,12 +234,28 @@ defineExpose({ revealQuestion })
           :ref="(card) => (cards[row.key] = card as CardHandle | null)"
           :data-thread="row.key"
           :entry="row.entry"
+          :kind="recordOf(row.entry).kind"
+          :answers="answersOf(row.entry)"
           :draft="draftFor(row.entry)"
           :item-closed="!item.open"
           :suggest="suggest"
           @update:draft="keepDraft(row.entry, $event)"
           @updated="emit('answered', $event)"
         >
+          <template #subject="{ disabled }">
+            <RequestKindSubject
+              :entry="row.entry"
+              :source-item="item"
+              :kind="recordOf(row.entry).kind"
+              :related="relatedQuestions(row.entry)"
+              :partial="questionsPartial"
+              :disabled="disabled"
+              :draft="draftFor(row.entry)"
+              @condition="emit('condition', $event)"
+              @question="revealQuestion($event.request.request_id)"
+              @update:draft="keepDraft(row.entry, $event)"
+            />
+          </template>
           <template
             v-if="writable"
             #actions
@@ -278,6 +308,7 @@ defineExpose({ revealQuestion })
             #list
           >
             <CommentList
+              :ref="(card) => (cards[row.key] = card as CardHandle | null)"
               :entry="row.list"
               :draft="draftFor(row.list)"
               :item-closed="!item.open"

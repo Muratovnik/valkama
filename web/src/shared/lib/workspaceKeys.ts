@@ -4,9 +4,8 @@
  */
 export function ownsWorkspaceKeys(element: HTMLElement): boolean {
   if (element.closest('[inert], [hidden]')) return false
-  const panel = element.closest('[data-workspace-panel]')
+  const panel = element.closest<HTMLElement>('[data-workspace-panel]')
   if (!panel) return true
   const focused = document.activeElement?.closest('[data-workspace-panel]')
-  if (focused) return focused === panel
-  return panel.getAttribute('data-workspace-active') === 'true'
+  return focused ? focused === panel : panel.dataset.workspaceActive === 'true'
 }

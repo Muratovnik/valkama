@@ -93,6 +93,8 @@ export const spaceWindowMessages = {
         space_not_empty: 'the space has work items, so it is not removed',
         not_main_store: 'only a space of the main store is edited here',
         space_missing: 'the space no longer exists',
+        space_changed:
+          'this space was renamed or replaced. Reopen it and check the name and projects',
         store_refused: 'the store refused the change, and the projects were put back',
         registry_changed:
           'project bindings changed. Reopen the window and review the projects and default before saving',
@@ -197,6 +199,8 @@ export const spaceWindowMessages = {
         space_not_empty: 'в пространстве есть задачи, поэтому оно не удаляется',
         not_main_store: 'здесь правятся только пространства основного хранилища',
         space_missing: 'пространства больше нет',
+        space_changed:
+          'пространство переименовали или заменили. Откройте его заново и проверьте название и проекты',
         store_refused: 'хранилище отказало, и проекты возвращены как были',
         registry_changed:
           'привязки проектов изменились. Откройте окно заново, проверьте состав и проект по умолчанию',

@@ -1,4 +1,4 @@
-import { inject, nextTick, provide, ref, watch } from 'vue'
+import { computed, inject, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import type { InjectionKey } from 'vue'
 
 import { useTabDraft } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
@@ -18,6 +18,7 @@ import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 
 export type ThreadForm = 'reply' | 'resolve' | 'steps'
 
+type ReplyHandle = { uploading: boolean; takeFocus: () => void }
 type ThreadForms = ReturnType<typeof useThreadForms>
 
 const THREAD_FORMS: InjectionKey<ThreadForms> = Symbol('thread-forms')
@@ -92,8 +93,11 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   const held = ref(new Set<string>())
   /** Threads opened out of their folded line. */
   const expanded = ref(new Set<string>())
-  /** Counts the presses that found their form already open, for the form to take focus. */
-  const reachedAgain = ref(0)
+  // Only one reply editor is open. Replacing it would cancel its upload and lose the picture.
+  const composer = shallowRef<ReplyHandle | null>(null)
+  const uploading = computed(() => composer.value?.uploading === true)
+  const busy = computed(() => pending.value || uploading.value)
+  useDraftSource('reply', () => uploading.value)
   let owedReply: { id: number; right: FocusRight } | null = null
   let opener: HTMLElement | null = null
 
@@ -164,11 +168,12 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
 
   /** `entry` is the comment whose list a steps form takes its points from. */
   function show(key: string, form: ThreadForm, press?: Event, entry: number | null = null) {
+    if (uploading.value) return
     failedAt.value = null
     added.value = null
     opener = press?.currentTarget instanceof HTMLElement ? press.currentTarget : null
     if (open.value?.key === key && open.value.form === form && stepsOf.value === entry)
-      reachedAgain.value += 1
+      composer.value?.takeFocus()
     else open.value = { form, key }
     stepsOf.value = entry
   }
@@ -319,7 +324,8 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     markAgain,
     marks,
     pending,
-    reachedAgain,
+    busy,
+    composer,
     replies,
     replyIntent,
     sendReopen,

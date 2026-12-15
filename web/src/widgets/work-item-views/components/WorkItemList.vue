@@ -85,7 +85,6 @@ import type { ListEntry } from '@/shared/ui/useWindowRows.ts'
 const props = withDefaults(
   defineProps<{
     items: WorkItemBrief[]
-    selectedId?: string | null
     links: PlanningEdge[]
     /** The filter in force, so a mark already in it offers to come out. */
     filter?: WorkFilter
@@ -96,6 +95,7 @@ const props = withDefaults(
      * «Project». Read as the list is made, as `tree` is: its host makes it again to change it.
      */
     projects?: readonly SpaceProject[] | null
+    selectedId?: string | null
     /** The order the rows stand in, which the host keeps; in a tree, inside each container. */
     sort?: ViewSort
     /** The whole space, where each row's goal and stages are found; the rows' own by default. */
@@ -187,6 +187,9 @@ function restoreVisit(visit: ListVisit) {
     )
 }
 const entries = computed(() => (measured.value ? list.entries.value : []))
+/** Only the row whose card is open beside it is current; gaps carry no card. */
+const currentRow = (entry: ListEntry<WorkItemBrief>) =>
+  entry.kind !== 'gap' && entry.row.work_item_id === props.selectedId ? 'true' : undefined
 const { rowCount } = list
 const spend = useListGoalSpend(props, entries, tree)
 const spendLine = spend.line
@@ -327,11 +330,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
             v-memo="[...memo(entry), finding]"
             v-bind="rowAttrs(entry)"
             :data-index="entry.index"
-            :aria-current="
-              entry.kind !== 'gap' && entry.row.work_item_id === props.selectedId
-                ? 'true'
-                : undefined
-            "
+            :aria-current="currentRow(entry)"
             :class="rowClass(entry)"
           >
             <td

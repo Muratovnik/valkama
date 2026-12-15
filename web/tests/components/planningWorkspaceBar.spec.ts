@@ -121,13 +121,12 @@ describe('the work bar', () => {
     const graph = viewMenu(wrapper)
     expect(graph.grouping).toBeUndefined()
     expect(graph.entries.map((entry) => entry.key)).toEqual(['save'])
-    const commandMenu = wrapper
-      .findAllComponents(MenuStub)
-      .find((menu) => menu.props('label') === 'Task actions')
-    const help = commandMenu?.props('entries')?.find((entry) => entry.key === 'help')
-    if (help?.kind !== 'action') throw new Error('No shortcut guide')
-    expect(help).toMatchObject({ label: 'Keyboard shortcuts · ?', opens: true })
-    help.select()
+    expect(
+      wrapper.findAllComponents(MenuStub).some((menu) => menu.props('label') === 'Task actions'),
+    ).toBe(false)
+    const direct = wrapper.get('button[aria-label="Keyboard shortcuts"]')
+    expect(direct.text()).toContain('?')
+    await direct.trigger('click')
     expect(wrapper.emitted('help')).toEqual([[]])
   })
 

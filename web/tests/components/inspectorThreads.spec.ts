@@ -334,11 +334,10 @@ describe('replying', () => {
     })
     await wrapper.get('.reply-composer').trigger('submit')
     await flushPromises()
-    expect(resolveThread).toHaveBeenCalledWith({
-      id: item.work_item_id,
-      comment_id: 1,
-      resolution: '',
-    })
+    expect(resolveThread).toHaveBeenCalledWith(
+      { id: item.work_item_id, comment_id: 1, resolution: '' },
+      { boundedWrite: true },
+    )
     expect(wrapper.find('.reply-mark-failed').exists()).toBe(false)
     expect(document.activeElement?.id).toBe('work-report-1')
   })
@@ -357,7 +356,7 @@ describe('replying', () => {
     expect(reread).toHaveBeenCalledTimes(1)
     expect(wrapper.get('.reply-mark-failed').attributes('role')).toBe('alert')
     expect(wrapper.get('.reply-mark-failed').text()).toContain(
-      'The reply was sent, but the thread could not be marked.',
+      'The reply was sent. The resolution is unconfirmed. Check the thread before marking it again.',
     )
     vi.mocked(resolveThread).mockRejectedValueOnce(new Error('offline'))
     await getButton(wrapper, 'Mark again').trigger('click')

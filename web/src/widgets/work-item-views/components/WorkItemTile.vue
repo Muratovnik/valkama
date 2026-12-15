@@ -74,14 +74,14 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 const props = withDefaults(
   defineProps<{
     item: WorkItemBrief
-    /** This card is visible in the adjoining workspace pane. */
-    opened?: boolean
     /** The filter in force, so a chip already in it offers to come out. */
     filter?: WorkFilter
     /** The element that says how focus moves between tiles from the keyboard. */
     hintId?: string
     /** What an agent's session is doing on the item now, or nothing. */
     live?: LiveWork | null
+    /** This card is visible in the adjoining workspace pane. */
+    opened?: boolean
     /** The stage it stands under, which its second line names; nothing where the lane says it. */
     stage?: WorkItemBrief | null
     /** The open target is its stack's Tab stop (0), or reached by the arrows (-1). */
@@ -108,6 +108,8 @@ const emit = defineEmits<{
   open: [reference: string]
 }>()
 const open = () => emit('open', props.item.reference)
+/** Omit the current mark unless this card is open in the adjoining pane. */
+const current = computed(() => (props.opened ? 'true' : undefined))
 
 const { locale, t } = useI18n()
 const id = useId()
@@ -220,7 +222,7 @@ const describedBy = computed(() => {
       type="button"
       :tabindex="props.tabStop"
       :aria-describedby="describedBy"
-      :aria-current="props.opened ? 'true' : undefined"
+      :aria-current="current"
       @click="open"
       @keydown="emit('keydown', $event)"
     >

@@ -45,7 +45,18 @@ in a lane of its own.
 A lane with nothing open starts folded, and the board remembers the lanes you fold or
 unfold, per space, in the browser. A lane's Chain action narrows the board to the
 chain of the goal or stage heading it, and the chain stays when you switch to List or
-Graph; its chip leaves it in every view.
+Graph. The chain chip removes that restriction in the current view.
+
+**Returning from a chain graph.** When **Show on graph** replaces a view in
+this tab, the return button above the graph names that view. For example,
+**Restore filter · Kanban** brings back the board, its original filter and
+grouping, and the position of its columns. If you started from a list of a
+goal’s contents and opened the graph with discoveries, returning restores
+that contents list. The graph of the full space keeps its own zoom and
+position even when you visited the chain from a list or board. The return
+button remains available when the chain has no matches. Leaving the chain
+with its chip keeps the current graph and filter. A direct link or reload
+has no earlier view to return to.
 
 ## What keeps a card honest
 
@@ -119,7 +130,8 @@ closes as its duplicate with its own history intact
 
 ## Opening a turn result
 
-The questions dialog lists unopened turn results below the questions. Open a row's
+Open **Needs my answer** and select **Results**. From **All spaces**, choose
+**Agent results · primary store** to open that section directly. Open a row's
 session to view the result. The browser and desktop share the receipt for that turn.
 Another session's result stays in place. A later turn from the same session appears
 again. Reading a result leaves the question waiting until someone answers it.

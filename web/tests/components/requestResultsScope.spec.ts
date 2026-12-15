@@ -12,6 +12,7 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { fetchTurnResults } from '@/shared/api/turnResultApi.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
+import { deferred } from '../fixtures/workItem.ts'
 import { requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { residentView } from '../support/residentView.ts'
@@ -54,6 +55,63 @@ async function open(primaryScopeId: string) {
 }
 
 describe('inbox results scope', () => {
+  it('keeps the first scoped read on opening and replaces it when the source changes', async () => {
+    const wrapper = mount(AppRequestsHub, {
+      props: { open: false, scope: null, primaryScopeId: space.data_scope_id },
+      attachTo: document.body,
+      global: { plugins: [createAppI18n('en')], stubs: { teleport: true } },
+    })
+    wrappers.push(wrapper)
+    await flushPromises()
+    const reads = vi.mocked(fetchInputRequests)
+    const scopes = () => reads.mock.calls.map(([options]) => options?.scope)
+    expect(scopes()).toEqual([undefined])
+    const delayed = deferred<ReturnType<typeof requestList>>()
+    reads.mockClear().mockReturnValueOnce(delayed.promise)
+    await wrapper.setProps({ open: true, scope: filters })
+    await flushPromises()
+    expect(scopes()).toEqual([filters])
+    const signal = reads.mock.calls[0]?.[0]?.signal
+    expect(signal?.aborted).toBe(false)
+
+    const other = {
+      ...filters,
+      space: { ...space, data_scope_id: '22222222-2222-4222-8222-222222222222' },
+    }
+    await wrapper.setProps({ scope: other })
+    expect(signal?.aborted).toBe(true)
+    delayed.resolve(requestList())
+    await flushPromises()
+    expect(scopes()).toEqual([filters, other])
+    expect(wrapper.text()).not.toContain('Should deployment proceed?')
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(scopes()).toEqual([filters, other, other])
+    await wrapper.setProps({ open: false, scope: null })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(scopes()).toEqual([filters, other, other, undefined])
+  })
+
+  it('honours the requested section only on opening, including the first mount', async () => {
+    const wrapper = mount(AppRequestsHub, {
+      props: { open: true, initialSection: 'results' },
+      attachTo: document.body,
+      global: { plugins: [createAppI18n('en')], stubs: { teleport: true } },
+    })
+    wrappers.push(wrapper)
+    await flushPromises()
+    const selected = () => wrapper.get('.hub-sections [aria-selected="true"]').text()
+    expect(selected()).toBe('Results')
+    await wrapper.setProps({ initialSection: 'questions' })
+    expect(selected()).toBe('Results')
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    expect(selected()).toBe('Questions')
+  })
+
   it('keeps the task filters and identifies the primary source', async () => {
     const wrapper = await open(space.data_scope_id)
     expect(vi.mocked(fetchTurnResults).mock.calls[0]?.[0]).toEqual(filters)

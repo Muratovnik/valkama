@@ -252,6 +252,8 @@ export const en = {
     readNode: 'Go to a node',
     options: 'Graph options and key',
     chainChip: 'Chain {reference} · {count}',
+    returnView: 'Back to {view}',
+    returnFilter: 'Restore filter · {view}',
     chainExit: 'Leave chain {reference} and show the whole space',
     branchChip: 'Branch {name}',
     branchExit: 'Clear branch {name} and show the whole chain',
@@ -820,6 +822,8 @@ export const en = {
       outcome: 'task outcome',
       reply: 'reply',
       resolution: 'decision',
+      relatedCreation: 'the submission check for the related task (the task may already exist)',
+      relatedLink: 'the unfinished link to the new task (the task will stay saved)',
     },
     stateMove: {
       complete: 'Close {reference} as “{state}”?',

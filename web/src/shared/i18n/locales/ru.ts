@@ -253,6 +253,8 @@ export const ru = {
     readNode: 'Перейти к узлу',
     options: 'Параметры и легенда графа',
     chainChip: 'Цепочка {reference} · {count}',
+    returnView: 'Вернуться · {view}',
+    returnFilter: 'Вернуть отбор · {view}',
     chainExit: 'Выйти из цепочки {reference} и показать всё пространство',
     branchChip: 'Ветка {name}',
     branchExit: 'Снять выбор ветки {name} и показать всю цепочку',
@@ -822,6 +824,8 @@ export const ru = {
       outcome: 'итог задачи',
       reply: 'ответ в ветке',
       resolution: 'решение',
+      relatedCreation: 'проверка отправки связанной задачи (возможно, задача уже создана)',
+      relatedLink: 'незавершённая привязка (созданная задача останется)',
     },
     stateMove: {
       complete: 'Закрыть {reference} со статусом «{state}»?',

@@ -20,6 +20,7 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
 const props = defineProps<{
   open: boolean
+  initialSection?: 'questions' | 'results'
   primaryScopeId?: string
   scope?: QuestionScope | null
 }>()
@@ -47,6 +48,7 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
   <InputRequestsHub
     :open="open"
     :scope="scope"
+    :initial-section="initialSection"
     :results-label="summary"
     :results-outside="outside"
     :pane="documentBeside.pane"

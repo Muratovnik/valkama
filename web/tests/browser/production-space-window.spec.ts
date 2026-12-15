@@ -20,6 +20,7 @@ import { expect } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { holdBack } from './heldWrite.ts'
+import { identity } from './planningFixtures.ts'
 import {
   installSpaceWindowBackend,
   spaceRefOf as ref,
@@ -42,8 +43,13 @@ test('the rail edits its own space without switching boards and creates separate
   const menu = page.getByRole('button', { name: 'Space actions · NW' })
   await menu.focus()
   await menu.press('ArrowDown')
-  await expect(page.getByRole('menuitem')).toHaveCount(2)
-  await page.getByRole('menuitem', { name: WORDS.en.configureEntry }).press('Enter')
+  const configure = page.getByRole('menuitem', { name: WORDS.en.configureEntry })
+  await expect(configure).toBeFocused()
+  await expect(page.getByRole('menuitem', { name: 'Add project…' })).toBeEnabled()
+  await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeEnabled()
+  await expect(page.getByRole('menuitem', { name: 'Move down' })).toBeEnabled()
+  await expect(page.getByRole('menuitem', { name: 'Restore default order' })).toBeDisabled()
+  await configure.press('Enter')
   const edit = page.getByRole('dialog', { name: WORDS.en.editTitle('NW') })
   await expect(edit.getByLabel(WORDS.en.name, { exact: true })).toHaveValue('Northwind')
   await page.keyboard.press('Escape')
@@ -309,6 +315,7 @@ for (const size of SIZES) {
       expect(state.saves).toEqual([
         {
           space: ref('ATL'),
+          expected_space: { planning_space_id: identity(801), name: 'Atlas' },
           name: 'Atlas works',
           key: 'ATL',
           expected_registry: {
@@ -378,6 +385,7 @@ for (const size of SIZES) {
       await expect(dialog).toBeHidden()
       expect(state.saves.at(-1)).toEqual({
         space: ref('DRF'),
+        expected_space: { planning_space_id: identity(803), name: 'Drafts' },
         name: 'Drafts',
         key: 'DRAFT',
         expected_registry: {},
@@ -393,7 +401,13 @@ for (const size of SIZES) {
       await measureDialog(page, info, `remove ${tag}`, size.width)
       await dialog.getByRole('button', { name: words.removeGo, exact: true }).click()
       await expect(dialog).toBeHidden()
-      const removed = { space: ref('DRAFT'), remove: true, expected_registry: {}, author: 'user' }
+      const removed = {
+        space: ref('DRAFT'),
+        expected_space: { planning_space_id: identity(803), name: 'Drafts' },
+        remove: true,
+        expected_registry: {},
+        author: 'user',
+      }
       expect(state.saves.at(-1)).toEqual(removed)
       await expect(page.getByRole('button', { name: words.configure('DRAFT') })).toHaveCount(0)
     })
@@ -423,6 +437,7 @@ for (const size of SIZES) {
       expect(state.saves).toHaveLength(2)
       expect(state.saves[1]).toEqual({
         space: ref('ATL'),
+        expected_space: { planning_space_id: identity(810), name: 'Atlas' },
         name: 'Atlas',
         key: 'ATL',
         expected_registry: { lighthouse: { space: null, default: false } },

@@ -71,9 +71,8 @@ describe('global Planning search contract', () => {
   it('accepts 200 query code points and rejects 201, including astral characters', async () => {
     const query = '🌲'.repeat(200)
     serve(finderResponse(query))
-    expect((await searchGlobalPlanningWorkItems(query, new AbortController().signal)).query).toBe(
-      query,
-    )
+    const result = await searchGlobalPlanningWorkItems(query, new AbortController().signal)
+    expect(result.query).toBe(query)
     const tooLong = `${query}x`
     serve(finderResponse(tooLong))
     await expect(

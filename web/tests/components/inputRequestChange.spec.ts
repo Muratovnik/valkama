@@ -262,6 +262,7 @@ describe('changing an answer', () => {
     const newer = given({
       answers: { route: 'keep' },
       note: 'From elsewhere',
+      answer_version: 2,
       revision: 5,
     })
     vi.mocked(fetchInputRequest).mockResolvedValue(newer)
@@ -275,6 +276,9 @@ describe('changing an answer', () => {
     expect(buttonNamed(wrapper, 'Save change').attributes('disabled')).toBeDefined()
     await press(wrapper, 'Check status')
     await flushPromises()
+    expect(wrapper.get('[data-current-answer]').text()).toContain('From elsewhere')
+    expect(wrapper.get('[data-current-answer]').text()).toContain('Keep')
+    expect(wrapper.get('[data-current-answer]').text()).toContain('version 2')
     expect(checkedLabels(wrapper)).toEqual(['Merge'])
     expect(buttonNamed(wrapper, 'Save change').attributes('disabled')).toBeUndefined()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
@@ -283,21 +287,28 @@ describe('changing an answer', () => {
     expect(vi.mocked(changeInputRequestAnswer).mock.lastCall?.[0].request.revision).toBe(5)
   })
 
-  it('does not overwrite an answer that moved on under the form, and a poll keeps the refusal', async () => {
+  it('shows a newer answer from a poll with the local draft before allowing another write', async () => {
     const start = entry()
-    vi.mocked(changeInputRequestAnswer).mockRejectedValue(
-      new InputRequestError('revision_conflict', 409),
-    )
     const wrapper = card(start)
     await press(wrapper, 'Change answer')
     await answer(wrapper, 'Merge')
-    const moved = given({ answers: { route: 'keep' }, note: 'Moved', revision: 7 })
+    const moved = given({
+      answers: { route: 'keep' },
+      note: 'Moved',
+      revision: 7,
+      answer_version: 3,
+    })
     await wrapper.setProps({ entry: moved })
+    expect(wrapper.get('[data-current-answer]').text()).toContain('Moved')
+    expect(wrapper.get('[role="alert"]').text()).toContain('your draft is kept')
     await press(wrapper, 'Save change')
     await flushPromises()
-    // Written against what the form opened on, so the server can refuse it.
-    expect(vi.mocked(changeInputRequestAnswer).mock.lastCall?.[0].request.revision).toBe(2)
-    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(changeInputRequestAnswer).not.toHaveBeenCalled()
+    // An older detail may arrive after a fresher list. It cannot release the conflict.
+    vi.mocked(fetchInputRequest).mockResolvedValue(given({ revision: 7, answer_version: 2 }))
+    await press(wrapper, 'Check status')
+    expect(wrapper.get('[data-current-answer]').text()).toContain('Moved')
+    expect(checkedLabels(wrapper)).toEqual(['Merge'])
     await wrapper.setProps({ entry: structuredClone(moved) })
     await flushPromises()
     expect(wrapper.find('[role="alert"]').exists()).toBe(true)

@@ -89,6 +89,7 @@ const { t } = useI18n()
 const stateName = useStateName()
 const prefix = useId()
 const { folded, toggle } = useLaneCollapse(() => props.spaceId)
+const openedBeside = (lane: BoardLane) => lane.goal?.work_item_id === props.selectedId
 
 const { isLanded, land, settle } = useLandedCells(() => props.states)
 
@@ -267,7 +268,7 @@ function laneGroup(lane: BoardLane): string {
       >
         <WorkItemLaneHead
           :lane="lane"
-          :opened="lane.goal?.work_item_id === props.selectedId"
+          :opened="openedBeside(lane)"
           :open="isOpen(lane)"
           :body-id="bodyId(lane)"
           :board-width="visibleWidth"

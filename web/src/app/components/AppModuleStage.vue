@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import type { SurfaceRefresh } from '@/app/composables/usePlatformLiveFeed.ts'
 import {
@@ -26,8 +26,10 @@ import { inPrimaryStore, sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { uiLoading, uiUnavailable } from '@/shared/api/platformUiState.ts'
 import { historyEventRoute } from '@/shared/api/turnResultApi.ts'
+import type { NoticeKind } from '@/shared/lib/notice.ts'
 import { referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import { projectName, spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
+import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
 const props = defineProps<{
@@ -37,14 +39,17 @@ const props = defineProps<{
   moduleTitle: string
   primaryWriteScopeId: string | null
   /** An address asked the card on show to go to its waiting question. */
-  questionAsked: boolean
+  questionAsked: boolean | string
   route: PlatformRoute
   scope: OperatingScope
   /** The active manifest's bound on the route state a module writes. */
   stateBytes: number
+  activeTab?: string
   contextLoading?: boolean
+  dialogsSuspended?: boolean
   /** Only the card visible beside this particular board, including its project scope. */
   openCard?: string
+  requestsOpen?: boolean
   suspended?: boolean
 }>()
 const emit = defineEmits<{
@@ -54,11 +59,11 @@ const emit = defineEmits<{
   /** A place in another module, such as a chain on the board's graph from a card over a page. */
   'go': [route: PlatformRoute]
   'locale': [value: string]
-  'notice': [message: string]
+  'notice': [message: string, kind?: NoticeKind]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
   /** The questions window, asked for by a page: narrowed to the page's scope, or not at all. */
-  'requests': [scope: QuestionScope | null]
+  'requests': [scope: QuestionScope | null, section?: 'results']
   'state': [state: Record<string, string | number | boolean>, mode?: 'push' | 'replace']
 }>()
 /**
@@ -67,6 +72,9 @@ const emit = defineEmits<{
  */
 provideUsageReach(() =>
   inPrimaryStore(props.primaryWriteScopeId, props.context?.primary.data_scope_id),
+)
+const suspendedDialog = provideOverlayScope(() =>
+  Boolean(props.suspended || props.dialogsSuspended),
 )
 const SettingsView = settingsView.component
 const AnalyticsView = analyticsView.component
@@ -156,33 +164,60 @@ const createPlace = computed(() =>
     ? [scopeSpaceTitle.value, scopeProjectTitle.value].filter(Boolean).join(' · ')
     : '',
 )
-const openComposer = () => planningSurface.value?.openComposer() ?? false
+// A card can ask its backing board for this form alone. The next tab
+// must not inherit the request, even when both cards share their board.
+const composerRequested = ref(false)
+watch(
+  () => props.activeTab,
+  () => {
+    composerRequested.value = false
+  },
+)
+const composerSuspended = computed(() =>
+  Boolean(props.suspended || (props.dialogsSuspended && !composerRequested.value)),
+)
+function openComposer() {
+  if (!planningSurface.value?.openComposer()) return false
+  composerRequested.value = true
+  return true
+}
 function forCard(reference: string, show: () => void) {
   const board = planningSurface.value?.forCard(reference)
   return board ? { ...board, show } : null
 }
 const scopeTarget = computed(() => planningSurface.value?.scopeTarget ?? null)
-defineExpose({ scopeTarget, forCard, createPlace, openCardId, openComposer, refresh })
+defineExpose({
+  suspendedDialog,
+  scopeTarget,
+  forCard,
+  createPlace,
+  openCardId,
+  openComposer,
+  refresh,
+})
 </script>
 <template>
   <PlanningModuleSurface
     v-if="activeModule === 'planning'"
     ref="planningSurface"
     :open-card="openCard"
+    :composer-suspended="composerSuspended"
     :suspended="suspended"
     :scope="scope"
     :route="route"
     :context="context"
     :primary-write-scope-id="primaryWriteScopeId"
     :question-asked="questionAsked"
+    :requests-open="requestsOpen"
     :state-bytes="stateBytes"
+    @requests="(asked, section) => emit('requests', asked, section)"
     @question-taken="emit('question-taken')"
     @connection="(state) => emit('connection', state)"
     @entity="(entity) => emit('entity', entity)"
     @find="(text) => emit('find', text)"
     @go="(next) => emit('go', next)"
     @state="(state) => emit('state', state)"
-    @notice="(message) => emit('notice', message)"
+    @notice="(message, kind) => emit('notice', message, kind)"
     @open-space="(space) => emit('open-space', space)"
   />
 
@@ -262,6 +297,7 @@ defineExpose({ scopeTarget, forCard, createPlace, openCardId, openComposer, refr
   <PlanningCardOverlay
     v-if="activeModule !== 'planning'"
     ref="cardOverlay"
+    :suspended="suspended"
     :context="context"
     :entity="route.entity"
     :history-selection="route.state?.history_event"

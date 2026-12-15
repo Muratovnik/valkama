@@ -225,6 +225,12 @@ export async function installQuestions(page: Page, entries: InputRequestEntry[])
     holdWrites(until: Promise<unknown>) {
       held = until
     },
+    /** Another window changed an answer, including its version and its history. */
+    changeAnswer(id: string, answers: NonNullable<Request['answers']>, note: string) {
+      const entry = entries.find((candidate) => candidate.request.request_id === id)
+      if (entry?.request.status !== 'answered') throw new Error('No answer to change')
+      this.settle(id, { ...nextVersions(entry.request, 'change'), answers, note })
+    },
     /** A question moved on somewhere else: another window, an agent, its deadline. */
     settle(id: string, change: Partial<Request>) {
       const entry = entries.find((candidate) => candidate.request.request_id === id)

@@ -68,7 +68,8 @@ export function useInspectorRecord(
   const isContainer = computed(() =>
     WORK_ITEM_TREE.isContainer({ kind: recordKind.value ?? props.kind ?? '' }),
   )
-  const news = () => `${props.refreshToken}:${props.agentsToken}`
+  const agentsToken = () => props.agentsToken ?? 0
+  const news = () => `${props.refreshToken}:${agentsToken()}`
 
   const read = useWorkItemUsage(
     () =>
@@ -103,10 +104,7 @@ export function useInspectorRecord(
       await Promise.all([read.settled(), runs.settled()])
     },
   )
-  watch(
-    () => props.agentsToken,
-    () => void resource.load(),
-  )
+  watch(agentsToken, () => void resource.load())
   // The totals can cover children even when this item has no agents of its
   // own. Keep the scope of the summary and the count of direct runs distinct.
   const hasUsage = computed(() => {

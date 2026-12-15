@@ -148,16 +148,13 @@ describe('splitting a part off', () => {
       await wrapper.get('input').setValue('The selected part')
       await wrapper.get('[role="checkbox"]').trigger('click')
       expect(submit(wrapper).attributes('disabled')).toBeUndefined()
+      const selected = step(2, false).id
+      const update =
+        change === 'rewritten' ? { text: 'A completely different condition' } : { done: true }
       const changed =
         change === 'removed'
-          ? item.checklist.filter((entry) => entry.id !== step(2, false).id)
-          : item.checklist.map((entry) =>
-              entry.id === step(2, false).id
-                ? change === 'rewritten'
-                  ? { ...entry, text: 'A completely different condition' }
-                  : { ...entry, done: true }
-                : entry,
-            )
+          ? item.checklist.filter((entry) => entry.id !== selected)
+          : item.checklist.map((entry) => (entry.id === selected ? { ...entry, ...update } : entry))
       await wrapper.setProps({ item: { ...item, revision: item.revision + 1, checklist: changed } })
       expect(submit(wrapper).attributes('disabled')).toBeDefined()
       expect(wrapper.text()).toContain('Selected conditions changed')

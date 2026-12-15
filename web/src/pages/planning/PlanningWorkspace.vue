@@ -26,6 +26,7 @@ import { usePlanningCensus } from '@/pages/planning/composables/usePlanningCensu
 import { VIEW_GROUPINGS } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { usePlanningFilter } from '@/pages/planning/composables/usePlanningFilter.ts'
+import { usePlanningReturn } from '@/pages/planning/composables/usePlanningReturn.ts'
 import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
 import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
@@ -374,6 +375,8 @@ const READING = uiLoading()
 const STAGED = uiReady(true)
 const stageReading = computed(() => props.reading === true || props.chainPending === true)
 const stageState = computed(() => (stageReading.value ? READING : STAGED))
+const stagePanel = useTemplateRef<{ readonly waitHeld: boolean }>('stagePanel')
+const stageReady = computed(() => !stageReading.value && !stagePanel.value?.waitHeld)
 
 /** A mark pressed outside the views — the card beside them — reaches the same filter. */
 const standingName = useStandingName()
@@ -390,11 +393,54 @@ function resetAndFocusFilter() {
   resetFilter()
   bar.value?.focusField()
 }
+const { field, retainedView, source, rememberFocus, returnToSource } = usePlanningReturn({
+  read: () => ({
+    place: props.viewPlace,
+    project: props.project,
+    state: savedState.value,
+    filtered: filtered.value,
+    view: props.view,
+    field: {
+      items: visibleItems.value,
+      scope: scopeItems.value,
+      filter: filter.value,
+      filtered: filtered.value,
+      grouping: boardGrouping.value,
+      sort: sort.value,
+      listKind: listKind.value,
+      tree: listTree.value,
+      projects: listProjects.value,
+    },
+  }),
+  restore: restoreView,
+  workspace: () => workspace.value,
+  ready: () => stageReady.value,
+  focusField: () => bar.value?.focusField(),
+})
+// A temporary chain must not overwrite the graph camera, even after visiting the list or board.
+const graphKey = computed(() => (source.value ? 'chain' : 'workspace'))
+const graphMemory = computed<GraphCameraMemory>(() =>
+  graphKey.value === 'chain' ? {} : cameraMemory,
+)
+const fieldView = computed(
+  () => retainedView.value ?? (stageReading.value ? null : stageView.value),
+)
+const returnLabel = computed(() => {
+  const held = source.value
+  if (!held) return ''
+  return t(held.filtered ? 'graph.returnFilter' : 'graph.returnView', {
+    view: t(`workItem.view.${held.view}`),
+  })
+})
 const board = useTemplateRef<InstanceType<typeof WorkItemBoard>>('board')
 const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
-const boardColumns = computed(() =>
-  stageView.value === 'kanban' && boardVisible.value ? board.value?.columnChoices : undefined,
+const showBoard = computed(
+  () => stageView.value === 'kanban' && stageReady.value && boardVisible.value,
 )
+const showList = computed(
+  () => stageView.value === 'list' && stageReady.value && matchedItems.value.length > 0,
+)
+const boardColumns = computed(() => (showBoard.value ? board.value?.columnChoices : undefined))
 const showBoardColumn = (state: string) => board.value?.showColumn(state)
 const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
 const visit = shallowRef<ListVisit | null>(null)
@@ -441,6 +487,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
     ref="workspace"
     class="workspace"
     :aria-label="t('platform.modules.planning')"
+    @focusin="rememberFocus"
   >
     <PlanningWorkspaceBar
       ref="bar"
@@ -460,9 +507,11 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       :items="countedItems"
       :stored="filterStored"
       :route-state="savedState"
+      :return-label="returnLabel"
       :view-place="viewPlace"
       :view="view"
       :writable="writable"
+      @return="returnToSource"
       @bulk="bulkOpen = true"
       @column="showBoardColumn"
       @update:filter="setFilter"
@@ -501,6 +550,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       :data-view="stageView"
     >
       <PlatformStatePanel
+        ref="stagePanel"
         :state="stageState"
         compact
       >
@@ -566,53 +616,12 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
             </VButton>
           </li>
         </ul>
-        <WorkItemBoard
-          v-if="stageView === 'kanban' && model.workflow"
-          ref="board"
-          :visible="boardVisible"
-          :selected-id="selectedId"
-          :confirmed-moves="confirmedBoardMoves"
-          :workflow="model.workflow"
-          :items="visibleItems"
-          :scope-items="scopeItems"
-          :space-items="model.work_items"
-          :space-id="model.planning_space?.planning_space_id ?? ''"
-          :links="model.links"
-          :filter="filter"
-          :filtered="filtered"
-          :grouping="boardGrouping"
-          :projects="model.planning_space?.projects ?? null"
-          :sort="sort"
-          :live="model.live_work"
-          :writable="writable"
-          @chain="(reference) => emit('show-chain', reference)"
-          @filter="toggleFilter"
-          @open="(reference) => emit('open', reference)"
-          @place="(move) => emit('place', move)"
-        />
-        <WorkItemList
-          v-else-if="stageView === 'list'"
-          v-show="matchedItems.length > 0"
-          ref="listView"
-          :key="listKind"
-          :items="visibleItems"
-          :selected-id="selectedId"
-          :links="model.links"
-          :filter="filter"
-          :tree="listTree"
-          :projects="listProjects"
-          :space-items="model.work_items"
-          :sort="sort"
-          :goal-volumes="writable"
-          @filter="toggleFilter"
-          @open="openFromList"
-          @sort="setSort"
-        />
         <WorkItemGraph
-          v-else-if="stageView === 'graph'"
+          v-if="stageView === 'graph'"
           v-show="matchedItems.length > 0"
+          :key="graphKey"
           v-model:space-show-done="graphSpaceClosed"
-          :camera-memory="cameraMemory"
+          :camera-memory="graphMemory"
           :scope-kind="graphScopeKind"
           :space="model.planning_space?.planning_space_id ?? ''"
           :items="visibleItems"
@@ -635,6 +644,49 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           @update:show-closed="(closed) => emit('chain-closed', closed)"
         />
       </PlatformStatePanel>
+      <WorkItemBoard
+        v-if="fieldView === 'kanban' && model.workflow"
+        ref="board"
+        :visible="showBoard"
+        :selected-id="selectedId"
+        :confirmed-moves="confirmedBoardMoves"
+        :workflow="model.workflow"
+        :items="field.items"
+        :scope-items="field.scope"
+        :space-items="model.work_items"
+        :space-id="model.planning_space?.planning_space_id ?? ''"
+        :links="model.links"
+        :filter="field.filter"
+        :filtered="field.filtered"
+        :grouping="field.grouping"
+        :projects="model.planning_space?.projects ?? null"
+        :sort="field.sort"
+        :live="model.live_work"
+        :writable="writable"
+        @chain="(reference) => emit('show-chain', reference)"
+        @filter="toggleFilter"
+        @open="(reference) => emit('open', reference)"
+        @place="(move) => emit('place', move)"
+      />
+      <WorkItemList
+        v-else-if="fieldView === 'list'"
+        v-show="showList"
+        ref="listView"
+        :key="field.listKind"
+        :inert="!showList"
+        :items="field.items"
+        :selected-id="selectedId"
+        :links="model.links"
+        :filter="field.filter"
+        :tree="field.tree"
+        :projects="field.projects"
+        :space-items="model.work_items"
+        :sort="field.sort"
+        :goal-volumes="writable && showList"
+        @filter="toggleFilter"
+        @open="openFromList"
+        @sort="setSort"
+      />
     </div>
   </main>
 </template>

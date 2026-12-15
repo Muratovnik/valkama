@@ -17,6 +17,7 @@ import type { OperatingScope } from '@/shared/api/operatingScope.ts'
 import { validateEntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
+import { UUID_LOWERCASE } from '@/shared/api/platformRefGuards.ts'
 
 export { sameScope, validateOperatingScope } from '@/shared/api/operatingScope.ts'
 export type { OperatingScope } from '@/shared/api/operatingScope.ts'
@@ -421,10 +422,15 @@ export function withoutQuestionsAsk(url: URL): string | null {
 /**
  * What is left of an address that asks for its card's waiting question, or null when it
  * does not ask. `&reveal=question` is an order of the same kind, and what a click on a
- * notification about a question adds to the card's route.
+ * notification about a question adds to the card's route. A missing id is a legacy order.
+ * An invalid or repeated one must never reveal somebody else's question by default.
  */
 export function withoutQuestionReveal(url: URL): string | null {
-  return withoutOrder(url, 'reveal', 'question')
+  const ids = url.searchParams.getAll('request_id')
+  if (ids.length > 1 || (ids.length === 1 && !UUID_LOWERCASE.test(ids[0]))) return null
+  const rest = new URL(url)
+  rest.searchParams.delete('request_id')
+  return withoutOrder(rest, 'reveal', 'question')
 }
 
 /**

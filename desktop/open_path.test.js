@@ -109,6 +109,15 @@ test('a toast names an item or the panel, and either reaches the window as a rou
 
 test('a toast about a question asks for the question, in one spelling', () => {
   const address = 'valkama://open/MAIN-12?reveal=question'
+  const id = '00112233-4455-4677-8899-aabbccddeeff'
+  const exact = `${address}&request_id=${id}`
+  assert.equal(openPathFromArgv(['Valkama.exe', exact]), `/open/MAIN-12?in=browser&reveal=question&request_id=${id}`)
+  const route = `${ROUTE}&reveal=question&request_id=${id}`
+  assert.equal(openPathFromArgv(['Valkama.exe', `--open-path=${route}`]), route)
+  for (const bad of ['', id.slice(0, 8), id.toUpperCase(), `${id}&request_id=${id}`, `${id}%0d%0a`]) {
+    assert.equal(openPathFromArgv(['Valkama.exe', `${address}&request_id=${bad}`]), null)
+    assert.equal(openPathFromArgv(['Valkama.exe', `--open-path=${ROUTE}&reveal=question&request_id=${bad}`]), null)
+  }
   assert.equal(openPathFromArgv(['Valkama.exe', address]), '/open/MAIN-12?in=browser&reveal=question')
   assert.equal(
     openPathFromArgv(['Valkama.exe', '--no-sandbox', address, '--flag']),

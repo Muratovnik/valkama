@@ -45,6 +45,7 @@ export interface SpaceDraft {
 /** The space the window edits, as it stood when the window read it; null for a new one. */
 export interface DraftOrigin {
   default: string | null
+  id: string
   key: string
   keyLocked: boolean
   name: string
@@ -74,6 +75,7 @@ export function draftOf(
   const fallback = members.find((project) => project.default)?.project_id ?? null
   const origin: DraftOrigin = {
     ref,
+    id: form.planning_space_id,
     name: form.name,
     key: form.key,
     keyLocked: form.key_locked,
@@ -280,6 +282,11 @@ export function expectedBindings(
   )
 }
 
+/** The key can be reused. Every edit and removal names the record the reader saw. */
+export function editedSpace(origin: DraftOrigin) {
+  return { space: origin.ref, expected_space: { planning_space_id: origin.id, name: origin.name } }
+}
+
 /** The save the draft sends: a creation, or an edit of the space it started from. */
 export function saveOf(
   draft: SpaceDraft,
@@ -287,9 +294,9 @@ export function saveOf(
   registered: readonly RegisteredProject[],
 ): SpaceSave {
   if (origin && draft.key === origin.key && !projectsChanged(draft, origin))
-    return { space: origin.ref, name: draft.name.trim() }
+    return { ...editedSpace(origin), name: draft.name.trim() }
   return {
-    ...(origin === null ? {} : { space: origin.ref }),
+    ...(origin === null ? {} : editedSpace(origin)),
     expected_registry: expectedBindings(registered, origin, draft.projects),
     name: draft.name.trim(),
     key: draft.key,

@@ -50,6 +50,7 @@ function send() {
   if (ready.value && !props.pending && !uploading.value) emit('submit')
 }
 defineExpose({
+  uploading,
   /** Bring the form to the top of the card with the caret in its first field. */
   reveal() {
     form.value?.scrollIntoView?.({ block: 'start' })

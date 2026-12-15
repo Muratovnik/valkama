@@ -39,6 +39,7 @@ import {
 } from '@/shared/ui/choiceControls'
 import type { ChoiceOption } from '@/shared/ui/choiceControls'
 import ControlIcon from '@/shared/ui/ControlIcon.vue'
+import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = withDefaults(
@@ -140,6 +141,11 @@ function updateOpen(value: boolean) {
   }
   if (props.searchable) void nextTick(() => placeFocus(searchInput.value))
 }
+
+dismissOnSuspension(
+  () => open.value,
+  () => updateOpen(false),
+)
 
 defineExpose({
   focusTrigger: () => placeFocus(trigger.value?.$el as HTMLElement | undefined),

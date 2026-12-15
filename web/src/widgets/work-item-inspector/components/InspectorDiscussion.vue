@@ -75,6 +75,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   'answered': [entry: InputRequestEntry]
+  'condition': [id: string]
   'read-questions': []
   'refresh': []
   'resume': [move: StateMove]
@@ -116,8 +117,19 @@ const headingCount = computed(() => counts.value.threads || '')
 const mentions = useCommentMentions(props, note)
 const comment = usePlanningIntent(() => props.item.work_item_id, commentWorkItem)
 
+// A second card action temporarily locks writing. Keep the editors that own pending
+// uploads mounted through the lock and when switching between comment and outcome.
 const uploading = provideEditorUploads()
+const outcomeUploading = computed(() => outcomeForm.value?.uploading === true)
+const showingComment = computed(() => props.writable && !closing.value)
+const showingOutcome = computed(() => props.writable && Boolean(closing.value))
+// If the upload fails while hidden, its editor still owns the reason on return.
+const finishingComment = ref(false)
+watch(showingComment, (visible) => {
+  finishingComment.value = !visible && uploading.value
+})
 useDraftSource('comment', () => uploading.value || Boolean(note.value.trim()))
+useDraftSource('outcome', () => outcomeUploading.value)
 
 async function revealComposer(identity: string) {
   await nextTick()
@@ -143,7 +155,7 @@ async function askOutcome(move: StateMove) {
 }
 /** The form makes way for the comment, and what is written in it stays, if anything is. */
 function stepAside() {
-  if (outcome.written()) held.value = closing.value ?? held.value
+  if (outcome.written() || outcomeUploading.value) held.value = closing.value ?? held.value
   closing.value = null
 }
 function backToComment() {
@@ -192,7 +204,7 @@ function editComment() {
   void revealComposer(props.item.work_item_id)
 }
 function publish() {
-  if (!props.writable || !canSend.value) return
+  if (!showingComment.value || !canSend.value) return
   const id = props.item.work_item_id
   const target = anchor.value?.id
   void submit(
@@ -243,7 +255,7 @@ function reportSelected(move: StateMove | null) {
   if (move) emit('resume', move)
 }
 function publishOutcome() {
-  if (!props.writable) return
+  if (!showingOutcome.value || outcomeUploading.value) return
   const move = waitingMove.value
   void submit(
     () =>
@@ -269,8 +281,8 @@ function select(commentId: number) {
     ({ revision }) => reportSelected(move && { ...move, expected_revision: revision }),
   )
 }
-function revealQuestion() {
-  thread.value?.revealQuestion()
+function revealQuestion(id?: string) {
+  thread.value?.revealQuestion(id)
 }
 defineExpose({ askOutcome, discussStep, revealQuestion })
 </script>
@@ -291,7 +303,8 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       :options="filterOptions"
     />
     <InspectorOutcomeForm
-      v-if="writable && closing"
+      v-if="closing || held"
+      v-show="showingOutcome"
       ref="outcomeForm"
       v-model:done="outcome.text.done"
       v-model:next="outcome.text.next"
@@ -305,7 +318,8 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       @submit="publishOutcome"
     />
     <form
-      v-else-if="writable"
+      v-if="showingComment || finishingComment"
+      v-show="showingComment"
       ref="composer"
       class="discussion-form"
       tabindex="-1"
@@ -412,10 +426,12 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       :item="item"
       :pending="pending"
       :questions="questions"
+      :questions-partial="questionsCut || questionsUnread"
       :reread="reread"
       :suggest="mentions.suggest"
       :writable="writable"
       @answered="emit('answered', $event)"
+      @condition="emit('condition', $event)"
       @refresh="emit('refresh')"
       @select="select"
       @show-all="chosenFilter = 'all'"

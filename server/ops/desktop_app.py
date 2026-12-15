@@ -20,6 +20,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import struct
 import sys
 from pathlib import Path
@@ -44,6 +45,7 @@ QUESTIONS = "questions"
 #: The one thing an item's address may ask of the page besides opening the card: to go on
 #: to the card's waiting question. The page takes it out of the address as it obeys it.
 REVEAL_QUESTION = "reveal=question"
+QUESTION_ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 
 _MESSAGES = {
     "en": {
@@ -132,8 +134,21 @@ def _language(accept_language: str | None) -> str:
     return "ru" if any(item.strip().lower().startswith("ru") for item in languages) else "en"
 
 
+def question_order(request_id: str | None) -> str:
+    """Keep the legacy address only for callers that supplied no identity."""
+    if request_id is None:
+        return REVEAL_QUESTION
+    if not re.fullmatch(QUESTION_ID, request_id):
+        raise ValueError("expected a full question ID")
+    return f"{REVEAL_QUESTION}&request_id={request_id}"
+
+
 def handoff_page(
-    reference: str, accept_language: str | None, *, reveal_question: bool = False
+    reference: str,
+    accept_language: str | None,
+    *,
+    reveal_question: bool = False,
+    request_id: str | None = None,
 ) -> tuple[bytes, str]:
     """The page answered for what the app was started on, and its content policy.
 
@@ -147,7 +162,7 @@ def handoff_page(
     heading = (
         text["questions"] if reference == QUESTIONS else text["requested"].format(reference=name)
     )
-    order = html.escape(f"&{REVEAL_QUESTION}") if reveal_question else ""
+    order = html.escape(f"&{question_order(request_id)}") if reveal_question else ""
     page = f"""<!doctype html>
 <html lang="{language}">
 <head>
@@ -388,6 +403,7 @@ def compare_sources(release: Path, app: Path) -> dict[str, object]:
 
 __all__ = [
     "QUESTIONS",
+    "QUESTION_ID",
     "REINSTALL",
     "REVEAL_QUESTION",
     "compare_sources",
@@ -395,4 +411,5 @@ __all__ = [
     "installed_path",
     "open_card",
     "packed_sources",
+    "question_order",
 ]

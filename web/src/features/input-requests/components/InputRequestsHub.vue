@@ -43,6 +43,7 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   open: boolean
+  initialSection?: 'questions' | 'results'
   pane?: OverlayPaneNames | null
   resultsLabel?: string
   resultsOutside?: boolean
@@ -85,8 +86,24 @@ function settles(entry: InputRequestEntry) {
   const kept = Boolean(draft && (draft.changing !== null || hasDraft(draft)))
   return !kept && !(list.value?.holdsReader?.(entry) ?? false)
 }
-const everywhere = reactive(useInputRequests(() => 'all', holding, settles))
-const within = reactive(useInputRequests(() => props.scope ?? null, holding, settles))
+const slots = useSlots()
+const openingSection = () =>
+  props.initialSection === 'results' && slots.results ? 'results' : 'questions'
+const section = ref<string>(props.open ? openingSection() : 'questions')
+const seesAnswer = (entry: InputRequestEntry) =>
+  props.open &&
+  section.value === 'questions' &&
+  document.visibilityState !== 'hidden' &&
+  Boolean(list.value?.seesAnswer?.(entry))
+const everywhere = reactive(
+  useInputRequests(
+    () => 'all',
+    holding,
+    settles,
+    (entry) => !props.scope && seesAnswer(entry),
+  ),
+)
+const within = reactive(useInputRequests(() => props.scope ?? null, holding, settles, seesAnswer))
 /** The reader the list shows: the space's while the window is narrowed to one. */
 const shown = computed(() => (props.scope ? within : everywhere))
 const inPlace = computed(() =>
@@ -105,8 +122,6 @@ const waiting = computed(
 )
 /** Each panel stays mounted while hidden so typing, selection and pending writes survive
  * a visit to a different section. Only questions participate in answer navigation. */
-const slots = useSlots()
-const section = ref('questions')
 const tabs = useTabIds()
 const { shown: findingWait, held: findingHeld } = useLoadingPresence(
   () => shown.value.loading && !shown.value.result,
@@ -114,6 +129,15 @@ const { shown: findingWait, held: findingHeld } = useLoadingPresence(
 const findingsLoading = computed(() => (findingWait.value ? t('platform.states.loading') : ''))
 const noFindings = computed(() =>
   t(shown.value.partial ? 'requests.hub.noFindingsChecked' : 'requests.hub.noFindings'),
+)
+/** The navigator counts rendered blocks. A first screen alone would give the wrong total. */
+const canNavigate = computed(
+  () =>
+    section.value === 'questions' &&
+    !sequence.value &&
+    waiting.value.size > 1 &&
+    list.value !== null &&
+    !list.value.staging,
 )
 const due = computed(() => shown.value.result?.triage_due ?? [])
 const sections = computed(() => {
@@ -140,8 +164,11 @@ const words = computed(() =>
     outside: props.resultsOutside,
   }),
 )
+const hasVisibleAnswer = () => shown.value.entries.some((entry) => seesAnswer(entry))
 function refresh() {
-  void shown.value.refresh()
+  if (shown.value.loading && hasVisibleAnswer()) {
+    shown.value.readAgain()
+  } else void shown.value.refresh()
 }
 function changed(entry: InputRequestEntry) {
   shown.value.changed(entry)
@@ -155,14 +182,21 @@ watch(
   (value) => emit('count', value),
   { immediate: true },
 )
+// Choose the initial section before rendering. While open, it is the reader's choice.
 watch(
   () => props.open,
   (open) => {
-    if (open) {
-      section.value = 'questions'
-      refresh()
-    }
+    if (open) section.value = openingSection()
   },
+)
+// A new scope starts its own read. Wait for it before refreshing on entry, and
+// refresh visible answers once when returning from another section.
+watch(
+  [() => props.open, section],
+  ([open, tab], [wasOpen]) => {
+    if (open && (!wasOpen || (tab === 'questions' && hasVisibleAnswer()))) refresh()
+  },
+  { flush: 'post' },
 )
 </script>
 
@@ -209,6 +243,7 @@ watch(
         :sequence="sequence"
         :entries="inPlace"
         :answered="answered"
+        :answer-reads="shown.answerReads"
         :waiting="waiting"
         :result="shown.result"
         :loading="shown.loading"
@@ -283,7 +318,7 @@ watch(
     </TabPanel>
     <template #actions="{ scroller }">
       <RequestNavigator
-        v-if="section === 'questions' && !sequence && waiting.size > 1"
+        v-if="canNavigate"
         :scroller="scroller"
       />
     </template>

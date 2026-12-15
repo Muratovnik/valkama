@@ -85,6 +85,23 @@ describe("a frame's header", () => {
     expect(wrapper.emitted('toggle')).toEqual([[GOAL.work_item_id]])
   })
 
+  it('counts open and closed draws together on all three scales, independently of the whole group', async () => {
+    const mixed = frame({ folded: true, matches: 5, visible: { total: 5, done: 3 } })
+    const wrapper = header({ frame: mixed })
+    expect(wrapper.get('.graph-frame-inside').text()).toBe('5 inside')
+    expect(wrapper.get('.graph-frame-fold').attributes('aria-label')).toContain('5 inside')
+    expect(countsOf(wrapper)).toContain('Tasks: 8 of 21 done')
+    await wrapper.setProps({ overview: true })
+    expect(wrapper.get('.graph-frame-inside').text()).toBe('5 inside')
+    await wrapper.setProps({ far: true })
+    expect(wrapper.get('.graph-frame-inside').text()).toBe('+5')
+    await wrapper.setProps({ frame: { ...mixed, visible: { total: 2, done: 0 } } })
+    expect(wrapper.get('.graph-frame-inside').text()).toBe('+2')
+    await wrapper.setProps({ frame: { ...mixed, matches: 2, visible: { total: 2, done: 1 } } })
+    expect(wrapper.get('.graph-frame-inside').text()).toBe('+2')
+    expect(wrapper.get('button.graph-frame-open').attributes('aria-label')).toContain('2 inside')
+  })
+
   it('says how the work stands in words, and writes no group that holds nothing', () => {
     const wrapper = header({ frame: frame() })
     expect(countsOf(wrapper)).toEqual(['Tasks: 8 of 21 done', '2 in progress', '1 blocked'])

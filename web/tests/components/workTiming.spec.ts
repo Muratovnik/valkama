@@ -48,6 +48,35 @@ describe('waiting in a state', () => {
     line.unmount()
   })
 
+  it.each(['en', 'ru'] as const)(
+    'offers both exact dates in the hint and card panel (%s)',
+    async (locale) => {
+      const i18n = createAppI18n(locale)
+      const activityDate = i18n.global.d(new Date(oldest.timing.last_activity_at), 'activity')
+      const stateDate = i18n.global.d(new Date(oldest.timing.state_since), 'activity')
+      const line = mount(WorkItemTiming, {
+        props: { timing: oldest.timing, compact: true },
+        global: { plugins: [i18n] },
+      })
+      try {
+        const hint = line.get('time').attributes('data-tooltip')
+        expect(hint).toContain(activityDate)
+        expect(hint).toContain(stateDate)
+        expect(line.findAll('time')).toHaveLength(1)
+        await line.setProps({ standalone: true })
+        await line.get('button').trigger('click')
+        expect(panel()?.textContent).toContain(activityDate)
+        expect(panel()?.textContent).toContain(stateDate)
+        expect(panel()?.querySelectorAll('time')).toHaveLength(2)
+        await line.setProps({ timing: derived.timing })
+        expect(panel()?.textContent).not.toContain(stateDate)
+        expect(panel()?.querySelectorAll('time')).toHaveLength(1)
+      } finally {
+        line.unmount()
+      }
+    },
+  )
+
   it('opens the exact date only on the card and releases it when the card goes away', async () => {
     const line = mount(WorkItemTiming, {
       props: { timing: oldest.timing, standalone: true },

@@ -14,6 +14,21 @@ Server-Sent Events. The question inbox also refreshes every 30 seconds while
 visible and when the window regains focus. What the board shows and how it is
 worked is in [Kanban planning](planning.md).
 
+## Choosing what to do next
+
+In **Work**, choose **All spaces**. Spaces with questions come first.
+Select **Waiting for your answer** on a space to see its questions,
+including those from linked projects. A shared question can appear in
+several spaces. Answer it once. Close the dialog to refresh the counts.
+
+Spaces with work in progress come next. Choose **Resume board** to
+return to an open board with its filter or open that space's board.
+Each readable space shows its work item total and projects. Use
+**New space** above the list to create one.
+
+Select **Agent results · primary store** to
+[read unopened results](planning.md#opening-a-turn-result).
+
 ## Keeping a board in reach
 
 1. Select a card on the Kanban board. It opens in a tab beside the board.
@@ -32,6 +47,12 @@ one pane. Press **Escape** before releasing to cancel. You can also use
 and press
 **Alt+Shift+Left** or **Alt+Shift+Right** to move it along the strip.
 **Show one pane** keeps both tabs open.
+
+If **Back** hides a board or card while you are filling in a form, choose
+its tab to resume. Its close button also brings the form back so you can
+finish or cancel it. If you already chose **Create work item** and the
+server confirms it while you are elsewhere, the notification shows the new
+reference. Your current tab stays open.
 
 ## Arranging the navigation panel
 

@@ -40,6 +40,7 @@ import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -65,6 +66,8 @@ defineOptions({ inheritAttrs: false })
 
 const { t } = useI18n()
 const [DefineChoices, Choices] = createReusableTemplate()
+// The header is a sibling of the module. Its portals need the same tab visibility.
+provideOverlayScope(() => Boolean(props.suspended))
 const inline = computed(() => (props.hideScopes ? null : props.inlineTarget))
 const choosing = ref(false)
 // A retained board keeps its toolbar in place. Only its open chooser leaves on a tab switch.

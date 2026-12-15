@@ -26,6 +26,8 @@ const DRAFT_KINDS = [
   'outcome',
   'answer',
   'executorQuestion',
+  'relatedCreation',
+  'relatedLink',
 ] as const
 export type DraftKind = (typeof DRAFT_KINDS)[number]
 

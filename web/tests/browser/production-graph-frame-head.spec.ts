@@ -205,9 +205,14 @@ test('a filter that finds nothing in a goal draws no «no tasks» for it', async
   await expect(page.getByText('Нет задач', { exact: true })).toHaveCount(0)
   // The frame the filter found its card in still counts its whole goal.
   await expect(
-    frameOf(page, OPEN).locator('.graph-frame-count:not(.graph-frame-matches)').first(),
+    frameOf(page, OPEN).locator(
+      '.graph-frame-counts .graph-frame-count:not(.graph-frame-matches):not([data-group])',
+    ),
   ).toHaveText('Задачи: 3 из 5 выполнено')
   await expect(frameOf(page, OPEN).locator('.graph-frame-matches')).toHaveText('По фильтру: 1')
+  // The same reference is unique among the closed cards too.
+  await page.getByRole('radio', { name: /^Все/u }).click()
+  await expect(page.locator('.graph-flow .flow-node-card')).toHaveCount(1)
 })
 
 test('a header gives its title three lines of the card’s width and keeps the rest in its names', async ({
@@ -290,6 +295,44 @@ function edgeAtFoot(page: Page, n: number) {
     return { x: (edge.x - box.x) / scale, rise: (head.bottom - edge.bottom) / scale }
   })
 }
+
+async function zoomToFoldControl(page: Page) {
+  const zoomIn = page.getByRole('button', { name: 'Приблизить', exact: true })
+  for (let step = 0; step < 16 && (await foldOf(page, OPEN).count()) === 0; step += 1)
+    await zoomIn.click()
+  await expect(foldOf(page, OPEN)).toBeVisible()
+}
+
+test('in All a mixed fold promises every card at reading, overview and far zoom', async ({
+  page,
+}) => {
+  // One goal with two open and three closed cards. Empty goals hold the fit zoom low.
+  const items = AMONG_MANY.filter((item) => item.number <= 6 || item.number >= 1000)
+  await openField(page, 1500, items)
+  await page.getByRole('radio', { name: /^Все/u }).click()
+  const frame = frameOf(page, OPEN)
+  const inside = frame.locator('.graph-frame-inside')
+  const cards = page.locator('.graph-flow .flow-node-card')
+  await zoomToFoldControl(page)
+  await expect(cards).toHaveCount(5)
+  await toggleAndSettle(page, OPEN)
+  await expect(cards).toHaveCount(0)
+  await expect(inside).toHaveText('5 внутри')
+  await page.getByRole('button', { name: 'Весь граф', exact: true }).click()
+  await expect(frame).toHaveClass(/far/u)
+  await expect(inside).toHaveText('+5')
+  await nearerThanFar(page)
+  await expect(frame).toHaveClass(/overview/u)
+  await expect(inside).toHaveText('5 внутри')
+  await zoomToFoldControl(page)
+  await toggleAndSettle(page, OPEN)
+  await expect(cards).toHaveCount(5)
+  await page.getByRole('radio', { name: /^Открытые/u }).click()
+  await expect(cards).toHaveCount(2)
+  await zoomToFoldControl(page)
+  await toggleAndSettle(page, OPEN)
+  await expect(inside).toHaveText('2 открытых внутри')
+})
 
 test('zoomed out, a header is its reference and edge, in one place folded and open', async ({
   page,

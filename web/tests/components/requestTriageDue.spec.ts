@@ -15,7 +15,11 @@ import InputRequestsHub from '@/features/input-requests/components/InputRequests
 import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
-import { answerInputRequest, fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
+import {
+  answerInputRequest,
+  fetchInputRequest,
+  fetchInputRequests,
+} from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
@@ -36,6 +40,7 @@ import { residentView } from '../support/residentView.ts'
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
   answerInputRequest: vi.fn(),
+  fetchInputRequest: vi.fn(),
   fetchInputRequests: vi.fn(),
 }))
 
@@ -296,9 +301,15 @@ describe('the triage reminder', () => {
     expect(wrapper.get(steps).text()).toContain('Question 1 of 2')
     await answer(wrapper, 'Yes')
     vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(first))
+    vi.mocked(fetchInputRequest).mockResolvedValueOnce(answered(first))
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([last]))
     await press('Send')
     await flushPromises()
+    expect(fetchInputRequest).toHaveBeenCalledExactlyOnceWith(
+      first.target,
+      first.request.request_id,
+      expect.any(AbortSignal),
+    )
     expect(wrapper.find(view).exists()).toBe(false)
     expect(wrapper.find(steps).exists()).toBe(false)
     expect(wrapper.get('.request-state').text()).toMatch(/^You answered/u)

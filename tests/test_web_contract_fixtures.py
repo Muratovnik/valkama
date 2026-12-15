@@ -1306,7 +1306,13 @@ class _Scenario:
                 },
             ),
             "refusal-apply-step": self.refusal(
-                apply, {"author": "user", "id": unsummarized, "transition": {"state": "done"}}
+                apply,
+                {
+                    "author": "user",
+                    "id": unsummarized,
+                    "expected_revision": 0,
+                    "transition": {"state": "done"},
+                },
             ),
             "commit-attached": self.http(
                 "/api/planning/work-item/commit",

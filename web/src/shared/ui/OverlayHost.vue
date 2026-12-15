@@ -13,6 +13,7 @@ import OverlayPane from '@/shared/ui/OverlayPane.vue'
 import { usePaneFit, usePaneWalk, useSurfaceGlide } from '@/shared/ui/overlayPanes.ts'
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
+import { useOverlaySuspension } from '@/shared/ui/overlayScope.ts'
 import {
   claimOverlayOwnership,
   ownsOverlay,
@@ -96,7 +97,11 @@ const surface = ref<HTMLElement | null>(null)
 const titleId = `overlay-title-${useId()}`
 const mainNameId = `overlay-main-${useId()}`
 const ownership = shallowRef<OverlayOwnership | null>(null)
-const active = computed(() => props.open && props.interactive && ownsOverlay(ownership.value))
+const suspended = useOverlaySuspension(
+  () => props.open && props.interactive && props.layer === 'command',
+)
+const shown = computed(() => props.open && !suspended.value)
+const active = computed(() => shown.value && props.interactive && ownsOverlay(ownership.value))
 const pageClip = computed(() => (active.value && props.allowPagePointer ? scrimClip() : undefined))
 const isResizableDrawer = computed(() => props.resizable && props.variant === 'drawer')
 const surfaceState = computed(() => ({
@@ -213,8 +218,16 @@ function release() {
   ownership.value = null
 }
 
+// Capture the field before the browser drops focus from a hidden host.
+let resumeFocus: HTMLElement | null = null
+watch(suspended, (hidden) => {
+  if (!hidden) return
+  const field = document.activeElement
+  resumeFocus = field instanceof HTMLElement && surface.value?.contains(field) ? field : null
+})
+
 watch(
-  [() => props.open, () => props.interactive],
+  [shown, () => props.interactive],
   ([open, interactive]) => {
     if (open && interactive) {
       // Only the top surface claims focus and scroll. A mounted drawer can remain
@@ -243,13 +256,14 @@ watch(
   [active, () => props.contentKey],
   () => {
     resizing.value &&= active.value
-    void focusSurface()
+    void focusSurface(resumeFocus)
+    if (active.value) resumeFocus = null
   },
   { flush: 'post', immediate: true },
 )
 
 watch(
-  [() => props.open, active, paneFits],
+  [shown, active, paneFits],
   ([open, isActive, fits]) => {
     if (props.paneRoom !== undefined) emit('pane-fit', open ? { active: isActive, fits } : null)
   },
@@ -321,6 +335,8 @@ onUnmounted(release)
       <div
         v-if="open"
         class="overlay-host"
+        :hidden="suspended"
+        :inert="suspended"
         :class="[
           `overlay-${variant}`,
           `overlay-layer-${layer}`,

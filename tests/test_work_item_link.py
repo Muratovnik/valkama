@@ -181,6 +181,27 @@ class LinkedStoreCase(unittest.TestCase):
 
 
 class WorkItemLinkTests(LinkedStoreCase):
+    def test_the_question_identity_survives_redirect_and_browser_fallback(self) -> None:
+        identity = "00112233-4455-4677-8899-aabbccddeeff"
+        plain = self.get("/open/MAIN-1")
+        plain.read()
+        route = plain.getheader("Location")
+        order = f"reveal=question&request_id={identity}"
+        response = self.get(f"/open/MAIN-1?in=browser&{order}")
+        response.read()
+        self.assertEqual(f"{route}&{order}", response.getheader("Location"))
+        page, _ = desktop_app.handoff_page(
+            "MAIN-1", "en", reveal_question=True, request_id=identity
+        )
+        self.assertIn(
+            f'in=browser&amp;reveal=question&amp;request_id={identity}"', page.decode("utf-8")
+        )
+        for bad in ("", identity[:8], identity.upper(), identity + "&request_id=" + identity):
+            with self.subTest(bad=bad):
+                rejected = self.get(f"/open/MAIN-1?reveal=question&request_id={bad}")
+                rejected.read()
+                self.assertEqual(route, rejected.getheader("Location"))
+
     def test_a_reference_redirects_to_the_card_in_any_case_and_any_space(self) -> None:
         self.assert_leads_to("/open/MAIN-1", self.main, "MAIN-1")
         self.assert_leads_to("/open/main-1", self.main, "MAIN-1")
@@ -728,7 +749,8 @@ class DesktopContractTests(unittest.TestCase):
         spelled = planning_model._HUMAN_ID.pattern.strip("^$").replace("(", "").replace(")", "")
         reveal = messages.REVEAL_QUESTION
         self.assertEqual(
-            f"{messages.launch_uri('')}(?:({messages.QUESTIONS})|({spelled})(\\?{reveal})?)",
+            f"{messages.launch_uri('')}(?:({messages.QUESTIONS})|({spelled})"
+            f"(\\?{reveal}(?:&request_id={desktop_app.QUESTION_ID})?)?)",
             pattern,
         )
         self.assertEqual(desktop_app.QUESTIONS, messages.QUESTIONS)

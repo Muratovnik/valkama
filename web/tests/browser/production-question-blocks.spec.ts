@@ -40,7 +40,8 @@ const WORDS = {
     acceptAll: 'Review recommendations',
     acceptN: (n: number) => `Accept ${n}`,
     left: 'No matching recommendation for 1 more.',
-    sentPart: 'Sent: 2 of 3. Not sent: 1; the reason is in each question.',
+    sentPart:
+      'The server confirmed 2 of 3 on submission. Not confirmed — 1. Check each question for the latest status.',
     conflict: 'This request changed or closed. Check its status; your draft is kept.',
     answered: 'You answered',
     send: 'Send',
@@ -63,7 +64,8 @@ const WORDS = {
     acceptAll: 'Посмотреть рекомендации',
     acceptN: (n: number) => `Принять ${n}`,
     left: 'Без подходящей рекомендации — 1.',
-    sentPart: 'Отправлено: 2 из 3. Не ушло: 1; причина — в каждом вопросе.',
+    sentPart:
+      'При отправке сервер подтвердил 2 из 3. Не подтверждено — 1. Текущий статус указан в каждом вопросе.',
     conflict: 'Запрос изменён или закрыт. Проверьте его статус; черновик сохранён.',
     answered: 'Вы ответили',
     send: 'Отправить',

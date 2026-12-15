@@ -158,7 +158,10 @@ async function pressComment() {
   }
   await pressNote()
 }
-const hangs = computed(() => open.value && (Boolean(slots.under) || noteOpen.value))
+// Mount the fields on first expansion. Folding must not abort an upload in the point or its steps.
+const hangs = computed<boolean>(
+  (mounted) => (open.value || mounted === true) && (Boolean(slots.under) || noteOpen.value),
+)
 /** Moves focus to what is to be fixed, the segments. */
 function takeFocus() {
   moveFocus(root.value?.querySelector<HTMLElement>('[role="radiogroup"] [tabindex="0"]'))
@@ -267,6 +270,7 @@ defineExpose({ takeFocus })
       >
       <div
         v-if="hangs"
+        v-show="open"
         class="request-point-hang"
       >
         <slot name="under" />
