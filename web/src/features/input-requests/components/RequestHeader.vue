@@ -12,6 +12,7 @@
  * covers keeps focus under it (`data-stuck-edge`). The attempt and the session stay behind in
  * the flow: they say who asked, which is read once, and two lines of ids made every block's
  * head that much taller. It stands where the panel keeps what sticks (`--size-stuck-top`).
+ * If the title would cover a refusal, it scrolls past the number instead (`useStepAttention`).
  *
  * The task's number is a link to it, drawn as a number is in any text, with the same card on
  * a pointer at rest, and it is the way to the task: a button for it in the foot said the same
@@ -142,19 +143,16 @@ defineExpose({ height })
    it is covered to the sheet's sides and its words stay where they stood. Its foot is the gap
    the block keeps between its rows, carried with it as ground. */
 .request-header {
+  --step-title-scroll: 0px;
+
   position: sticky;
-  inset-block-start: var(--size-stuck-top, 0);
+  inset-block-start: calc(var(--size-stuck-top, 0px) - var(--step-title-scroll));
   z-index: 2;
   display: grid;
-  gap: var(--space-2);
   min-width: 0;
-  padding: calc(var(--request-sheet-inset));
-  padding-block-end: var(--space-2);
   margin-block: calc(-1 * var(--request-sheet-inset)) calc(-1 * var(--space-3));
   margin-inline: calc(-1 * var(--request-sheet-inset));
   background: var(--color-surface-sheet);
-  border-start-start-radius: var(--radius-card);
-  border-start-end-radius: var(--radius-card);
 
   /* A forced palette clears that ground, and with it the edge of what stays put. */
   @media (forced-colors: active) {
@@ -162,13 +160,24 @@ defineExpose({ height })
   }
 }
 
-/* The context and what acts on the block share the first line, the icon on its axis. */
+.request-header,
 .request-header-line {
+  border-start-start-radius: var(--radius-card);
+  border-start-end-radius: var(--radius-card);
+}
+
+/* Keep the reference above the title even when a short panel lets the title scroll away. */
+.request-header-line {
+  position: sticky;
+  inset-block-start: var(--size-stuck-top, 0);
   display: flex;
   gap: var(--space-2);
   align-items: first baseline;
   min-width: 0;
+  padding: calc(var(--request-sheet-inset));
+  padding-block-end: var(--space-2);
   font: var(--font-detail);
+  background: inherit;
 }
 
 .request-header-actions:empty {
@@ -176,6 +185,8 @@ defineExpose({ height })
 }
 
 .request-title {
+  margin-block-end: var(--space-2);
+  margin-inline: calc(var(--request-sheet-inset));
   overflow-wrap: anywhere;
 }
 

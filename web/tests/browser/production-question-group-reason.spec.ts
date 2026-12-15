@@ -45,7 +45,7 @@ for (const locale of ['ru', 'en'] as const)
       page,
     }) => {
       const words = WORDS[locale]
-      const { group } = await openGroups(page, locale, width, ['The group', 'The next group'])
+      const { group } = await openGroups(page, { locale, width }, ['The group', 'The next group'])
       const [upper, lower] = await upperFirst(group, ['The group', 'The next group'])
       const { one: record, findings, answer } = group(upper)
       const after = group(lower).one
