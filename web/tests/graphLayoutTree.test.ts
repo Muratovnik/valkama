@@ -7,7 +7,7 @@ import type { ElkNode } from 'elkjs/lib/elk-api'
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { describe, expect, it } from 'vitest'
 
-import { graphCameraView } from '@/widgets/work-item-graph/utils/graphCamera.ts'
+import { graphCameraView, graphWholeView } from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { frameProjection } from '@/widgets/work-item-graph/utils/graphFrames.ts'
 import type { FrameProjection } from '@/widgets/work-item-graph/utils/graphFrames.ts'
 import {
@@ -15,7 +15,7 @@ import {
   MARGIN,
   NO_PARENT_FRAME,
 } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
-import { layout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
+import { GRAPH_ZOOM_MIN, layout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import {
   frameGraph,
@@ -26,6 +26,7 @@ import {
   SHELF_FROM,
 } from '@/widgets/work-item-graph/utils/graphLayoutTree.ts'
 
+import { finishedFrameSpace } from './fixtures/graphFinishedSpace.ts'
 import { broadSpace, deepSpace } from './fixtures/graphSpaces.ts'
 
 const engine = new ELK()
@@ -222,6 +223,26 @@ describe('the order and the shelves the root packs components on', () => {
     expect(empty.length / points.length).toBeLessThan(0.5)
   })
 
+  it('packs many finished frames across rows even with one open goal', async () => {
+    const { goals, model } = finishedFrameSpace()
+    const field = await layout({ nodes: model.work_items, edges: model.links }, engine, true)
+    const closedIds = new Set(goals.filter((goal) => !goal.open).map((goal) => goal.work_item_id))
+    const finished = field.frames.filter((frame) => closedIds.has(frame.id))
+    expect(finished).toHaveLength(111)
+    expect(finished.every((frame) => frame.folded)).toBe(true)
+    const rows = new Map<number, number>()
+    for (const frame of finished) rows.set(frame.y, (rows.get(frame.y) ?? 0) + 1)
+    const longest = Math.max(...rows.values())
+    expect(longest, `${field.width}×${field.height}; ${rows.size} finished rows`).toBeLessThan(56)
+    const first = [...field.frames].sort((a, b) => a.y - b.y || a.x - b.x)[0]
+    expect(first?.id).toBe(goals[0].work_item_id)
+    expect(graphWholeView(field, { width: 1114, height: 532 })?.zoom).toBeGreaterThan(
+      GRAPH_ZOOM_MIN,
+    )
+    expect(field.edges).toHaveLength(model.links.length)
+    const starts = field.edges.map(({ points }) => points[0])
+    expect(new Set(starts.map(({ x, y }) => `${x}:${y}`)).size).toBe(field.edges.length)
+  })
   it('packs the components of a space with few lone open goals at the root, open work first', () => {
     const projection = projectionOf(deepSpace)
     const graph = frameGraph(projection)

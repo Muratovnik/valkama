@@ -197,15 +197,10 @@ function components(projection: FrameProjection): Frame[][] {
 const OPEN_FIRST = 1
 
 /**
- * From this many lone frames with open work — goals no drawn line joins to
- * another — the root packs them on a shelf of their own. `box` lays its
- * children in rows as wide as its widest child and as tall as its tallest, so a
- * row of small lone goals beside a component of linked goals thousands of
- * pixels wide is one thin strip with empty field under it. Its grouping modes
- * stack small boxes to fill a row, but they ignore priorities, so each shelf is
- * a `box` of its own and only the shelves carry a priority: lone open goals,
- * then linked open work, then finished frames. With few lone goals the rows
- * are already full, and the root packs the components as they are.
+ * Separate many lone open frames, or many finished components, from the rest.
+ * The root's `box` can lay small frames in a thin strip beside a large linked
+ * component. The grouping mode fills rows but ignores priorities, so use it
+ * within a shelf and put the priorities on the root's children.
  */
 export const SHELF_FROM = 5
 
@@ -226,36 +221,62 @@ interface Component {
   open: boolean
 }
 
+/** Compact routed frames beside the finished shelf, keeping separate ports and edge lanes. */
+function compactOpenFrames(node: ElkNode): void {
+  if (node.layoutOptions?.['elk.algorithm'] !== 'layered') return
+  Object.assign(node.layoutOptions, {
+    'elk.layered.nodePlacement.strategy': 'LINEAR_SEGMENTS',
+    'elk.spacing.nodeNode': '20',
+    'elk.spacing.edgeNode': '12',
+  })
+  for (const child of node.children ?? []) compactOpenFrames(child)
+}
+
 /** The root's children: the components themselves, or the shelves they stand on. */
 function rootChildren(components: readonly Component[]): ElkNode[] {
-  const loneOpen = components.filter((component) => component.open && component.lone)
-  if (loneOpen.length < SHELF_FROM) {
-    return components.map(({ node, open }) =>
+  const opening = components.filter((component) => component.open)
+  const loneOpen = opening.filter((component) => component.lone)
+  const finished = components.filter((component) => !component.open)
+  const shelveOpen = loneOpen.length >= SHELF_FROM
+  const manyFinished = finished.length >= SHELF_FROM
+  const shelveFinished = shelveOpen || manyFinished
+  if (manyFinished) {
+    for (const { node } of opening) {
+      if (node.edges?.length) compactOpenFrames(node)
+    }
+  }
+
+  const direct = components
+    .filter((component) => (component.open ? !shelveOpen : !shelveFinished))
+    .map(({ node, open }) =>
       open
         ? { ...node, layoutOptions: { ...node.layoutOptions, 'elk.priority': String(OPEN_FIRST) } }
         : node,
     )
-  }
+
   const shelves = [
-    { id: 'shelf:open-lone', members: loneOpen, priority: OPEN_FIRST + 1 },
+    {
+      id: 'shelf:open-lone',
+      members: shelveOpen ? loneOpen : [],
+      priority: OPEN_FIRST + 1,
+    },
     {
       id: 'shelf:open-linked',
-      members: components.filter((component) => component.open && !component.lone),
+      members: shelveOpen ? opening.filter((component) => !component.lone) : [],
       priority: OPEN_FIRST,
     },
-    {
-      id: 'shelf:finished',
-      members: components.filter((component) => !component.open),
-      priority: 0,
-    },
+    { id: 'shelf:finished', members: shelveFinished ? finished : [], priority: 0 },
   ]
-  return shelves
-    .filter((shelf) => shelf.members.length > 0)
-    .map((shelf) => ({
-      id: shelf.id,
-      layoutOptions: { ...SHELF_OPTIONS, 'elk.priority': String(shelf.priority) },
-      children: shelf.members.map((member) => member.node),
-    }))
+  return [
+    ...direct,
+    ...shelves
+      .filter((shelf) => shelf.members.length > 0)
+      .map((shelf) => ({
+        id: shelf.id,
+        layoutOptions: { ...SHELF_OPTIONS, 'elk.priority': String(shelf.priority) },
+        children: shelf.members.map((member) => member.node),
+      })),
+  ]
 }
 
 /** The ELK graph of a space's frames: one component per node of the root. */

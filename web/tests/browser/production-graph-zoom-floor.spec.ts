@@ -18,7 +18,7 @@ import {
   zoomNow,
   zoomOutButton,
 } from './graphFieldCamera.ts'
-import { blockLiveSpace } from './served/graphs.ts'
+import { blockLiveSpace, finishedFrameRead } from './served/graphs.ts'
 import { test } from './test.ts'
 
 const ZOOM_IN = 'Zoom in'
@@ -268,6 +268,39 @@ test('a named card on the broad overview lights its true links and leaves a neig
   await expect(other).toBeFocused()
   await expect(source).toHaveClass(/recessed/u)
   await expect(page.locator('.graph-edge.lit')).toHaveCount(0)
+})
+
+test('the whole graph fits across rows of finished frames at 1440px', async ({ page }) => {
+  await openBroadField(page, 1440, 900, finishedFrameRead())
+  await showAll(page)
+  const finished = page.locator('.graph-frame.folded')
+  await expect(finished).toHaveCount(111)
+  await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+
+  const zoom = await wholeZoom(page)
+  expect(zoom).toBeGreaterThan(0.01)
+  const rows = await finished.evaluateAll((frames) => {
+    const counts = new Map<number, number>()
+    for (const frame of frames) {
+      const row = Math.round(frame.getBoundingClientRect().top)
+      counts.set(row, (counts.get(row) ?? 0) + 1)
+    }
+    return [...counts.values()]
+  })
+  expect(Math.max(...rows)).toBeLessThan(56)
+  const field = await fieldBox(page)
+  const drawn = await nodeBoxes(page)
+  // 111 folded finished frames and the open goal's frame at least.
+  expect(drawn.length).toBeGreaterThanOrEqual(112)
+  expect(
+    drawn.every(
+      ({ left, top, right, bottom }) =>
+        left >= field.left - 1 &&
+        top >= field.top - 1 &&
+        right <= field.right + 1 &&
+        bottom <= field.bottom + 1,
+    ),
+  ).toBe(true)
 })
 
 test('the limit follows a fold: it moves with the drawing, and comes back when the fold does', async ({
