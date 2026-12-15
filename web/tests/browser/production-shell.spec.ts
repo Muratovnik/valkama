@@ -21,7 +21,7 @@ import {
   workItemRef,
 } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { boardScope, visibleCard } from './workspacePage.ts'
+import { boardScope, visibleCard, windowNaming } from './workspacePage.ts'
 
 /** The address of the fixture space's Planning, with nothing after it. */
 const SPACE_ADDRESS = new RegExp(`/modules/planning/space/${dataScopeId}/${spaceRef.space_key}$`)
@@ -183,6 +183,8 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await expect(drawer).toBeVisible()
   // An item opened from a column is the root of its trail: nowhere to go back to.
   await expect(drawer.locator('.head-back')).toHaveCount(0)
+  // The window names the open card by its number and title, after any count of questions.
+  await expect(page).toHaveTitle(windowNaming(workItemRef.reference, workItem.title))
 
   const openReference = openReferenceReader(page)
 
@@ -190,11 +192,24 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await drawer.locator('.link-open').first().click()
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
   await expect.poll(openReference).toBe(blockedWorkItem.reference)
+  await expect(page).toHaveTitle(windowNaming(blockedWorkItem.reference, blockedWorkItem.title))
 
   await page.goBack()
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   await expect.poll(openReference).toBe(workItemRef.reference)
   await expect(drawer.locator('.head-back')).toHaveCount(0)
+  await expect(page).toHaveTitle(windowNaming(workItemRef.reference, workItem.title))
+
+  // Closing the open card's tab leaves no card's number in the window's title, though the
+  // related card keeps a tab of its own behind.
+  const tabs = page.locator('[data-workspace-tabs]')
+  await tabs.getByRole('button', { name: `Close ${workItemRef.reference}` }).click()
+  await expect(drawer).toBeHidden()
+  await expect(
+    tabs.getByRole('button', { name: `Close ${blockedWorkItem.reference}` }),
+  ).toHaveCount(1)
+  await expect(page).toHaveTitle(/Valkama$/u)
+  await expect(page).not.toHaveTitle(/MAIN-\d+/u)
 })
 
 /** The vertical centre of a box; NaN when there is none, so a comparison on it fails. */
