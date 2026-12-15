@@ -324,10 +324,19 @@ for (const width of [1680, 1024, 390]) {
   })
 }
 
-test('the title takes the bar once the big title has passed, and the action once its place has', async ({
+const crossing = (target: Locator, edge: 'top' | 'bottom') =>
+  target.evaluate((node, at) => {
+    const scroller = node.closest('[data-overlay-scroller]')
+    if (!scroller) throw new Error('The control must stand inside the card scroller.')
+    return (
+      node.getBoundingClientRect()[at] - scroller.getBoundingClientRect().top + scroller.scrollTop
+    )
+  }, edge)
+
+test('a card always has a reachable Claim as the one in its facts starts to scroll out', async ({
   page,
 }) => {
-  const drawer = await openLongCard(page, 1024)
+  const drawer = await openLongCard(page, 1280)
   const body = drawer.locator('.drawer-frame-body')
   const bar = inBar(drawer)
   const identity = bar.locator('.card-identity')
@@ -337,22 +346,13 @@ test('the title takes the bar once the big title has passed, and the action once
   await expect(title).toBeHidden()
   await expect(action).toBeHidden()
 
-  // Read from the card itself: how far each has to go to have passed the scroller's top.
-  const past = (selector: string) =>
-    drawer
-      .locator(selector)
-      .first()
-      .evaluate((node) => {
-        const scroller = node.closest('.drawer-frame-body')
-        return (
-          node.getBoundingClientRect().bottom -
-          (scroller?.getBoundingClientRect().top ?? 0) +
-          (scroller?.scrollTop ?? 0)
-        )
-      })
-  const titleGone = await past('.drawer-frame-name')
-  const actionGone = await past('.card-action')
-  expect(actionGone).toBeGreaterThan(titleGone)
+  const titleGone = await crossing(drawer.locator('.drawer-frame-name'), 'bottom')
+  const claimInFacts = body.getByRole('button', { name: 'Забрать себе', exact: true })
+  const actionClips = await crossing(claimInFacts, 'top')
+  const actionGone = await crossing(claimInFacts, 'bottom')
+  const actionHalfGone = Math.ceil((actionGone + actionClips) / 2) + 1
+  expect(actionClips).toBeGreaterThan(titleGone)
+  expect(actionHalfGone).toBeLessThan(actionGone)
 
   await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.floor(titleGone) - 2)
   await settled(body)
@@ -364,12 +364,25 @@ test('the title takes the bar once the big title has passed, and the action once
   await expect(identity).toBeHidden()
   await expect(action).toBeHidden()
 
+  // The text and the center of the original control are already clipped here.
+  // Read the hit target without scrolling the button into view.
+  await body.evaluate((node, at) => node.scrollTo({ top: at }), actionHalfGone)
+  await expect(action).toBeVisible()
+  await expect
+    .poll(() =>
+      action.evaluate((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      }),
+    )
+    .toBe(true)
   await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.ceil(actionGone) + 1)
   await expect(action).toBeVisible()
 
   // Coming back gives each its place again, in the other order.
-  await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.floor(actionGone) - 2)
+  await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.floor(actionClips) - 2)
   await expect(action).toBeHidden()
+  await expect(claimInFacts).toBeInViewport({ ratio: 0.99 })
   await expect(title).toBeVisible()
   await body.evaluate((node) => node.scrollTo({ top: 0 }))
   await expect(title).toBeHidden()
