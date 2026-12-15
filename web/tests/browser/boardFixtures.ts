@@ -25,9 +25,9 @@ const EMPTY_GOAL =
   'An idea opened yesterday and given nothing yet, titled long enough to need an ellipsis at every width'
 
 /** What the queue says of an item: workable exactly when nothing is withheld. */
-function queueSays(kind: string, workable: boolean) {
+function queueSays(kind: string, workable: boolean): Pick<WorkItemBrief, 'workable' | 'withheld'> {
   if (workable) return { workable, withheld: [] }
-  return { workable, withheld: [kind === 'goal' ? 'goal_or_stage' : 'not_ready'] as const }
+  return { workable, withheld: [kind === 'goal' ? 'goal_or_stage' : 'not_ready'] }
 }
 
 function brief(
@@ -51,7 +51,7 @@ function brief(
     revision: 1,
     ...extra,
     ...queueSays(extra.kind ?? 'task', extra.workable ?? state === BACKLOG),
-  }
+  } satisfies WorkItemBrief
 }
 
 export type Brief = ReturnType<typeof brief>

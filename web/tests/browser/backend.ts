@@ -18,6 +18,7 @@ import { requestList } from '../support/inputRequests.ts'
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
 import { ALERT_SETTINGS, ALERT_STATUS_READY, TRIAL_SHOWN } from './alertsFixtures.ts'
 import { installBrowserDoubles, markBackendInstalled } from './browserDoubles.ts'
+import type { BackendFixture } from './browserDoubles.ts'
 import { doctorReport } from './doctorFixtures.ts'
 import {
   executionCapabilities,
@@ -96,6 +97,7 @@ const LONG_READ = Array.from(
 const SESSION_TOKEN = 'playwright-session-token'.padEnd(64, 'x')
 
 export async function installBackend(page: Page, options: BackendOptions = {}) {
+  const fixture: BackendFixture = { customSpace: options.space !== undefined }
   const legacyRequests: string[] = []
   const platformReads: string[] = []
   const prefsWrites: unknown[] = []
@@ -200,7 +202,11 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         // One read of the space; the board, the list and the graph all project it.
         '/api/planning': () => {
           platformReads.push(`${path}?${url.searchParams.toString()}`)
-          const response = planningReadFor(url.searchParams, options.includeAttachedDuplicate)
+          const response = planningReadFor(
+            url.searchParams,
+            options.includeAttachedDuplicate,
+            fixture.boardItems?.(),
+          )
           return fulfill(options.space?.(response.body) ?? response.body, response.status)
         },
         // Every card asks for its chain; these items head none.
@@ -447,7 +453,7 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
       return handler()
     },
   )
-  markBackendInstalled(page)
+  markBackendInstalled(page, fixture)
   return {
     accountNames,
     accountNameWrites,

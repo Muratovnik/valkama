@@ -7,8 +7,8 @@ import type { Page } from '@playwright/test'
 import { chainResponse } from '../fixtures/chain.ts'
 import { BACKLOG, boardSpace, chainOf, DEV, DONE, endOf } from './boardFixtures.ts'
 import type { Brief } from './boardFixtures.ts'
+import { requireBackend } from './browserDoubles.ts'
 import { spaceRef, spaceScope, workItem } from './planningFixtures.ts'
-import { planningReadFor } from './planningReadFixture.ts'
 import { itemAnswer } from './servedAnswers.ts'
 
 function recordOf(item: Brief) {
@@ -40,22 +40,12 @@ interface Write {
  * transitions it is sent, refusing a move while `refuse` is set.
  */
 export async function serve(page: Page, refuse: { message: string | null } = { message: null }) {
+  const fixture = requireBackend(page, 'board serve')
+  if (fixture.customSpace) {
+    throw new Error('board serve cannot add its fixture to installBackend({ space })')
+  }
   const space = boardSpace()
   const writes: Write[] = []
-  await page.route('**/api/planning?*', async (route) => {
-    const response = planningReadFor(new URL(route.request().url()).searchParams)
-    if (response.status === 200 && 'work_items' in response.body) {
-      response.body.work_items = [...response.body.work_items, ...(space as never[])]
-      // The board accepts a drop straight from Backlog to Done. The card now
-      // asks about that move, so the declared workflow has to allow it too.
-      response.body.workflow.transitions.push({ from: BACKLOG.state_id, to: DONE.state_id })
-    }
-    await route.fulfill({
-      status: response.status,
-      contentType: 'application/json',
-      body: JSON.stringify(response.body),
-    })
-  })
   await page.route('**/api/modules/planning/work-item?*', async (route) => {
     const query = new URL(route.request().url()).searchParams
     const item = space.find((entry) => entry.reference === query.get('reference'))
@@ -97,5 +87,6 @@ export async function serve(page: Page, refuse: { message: string | null } = { m
       body: JSON.stringify(chainResponse(chainOf(space) as never)),
     }),
   )
+  fixture.boardItems = () => space
   return writes
 }
