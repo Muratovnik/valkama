@@ -59,7 +59,7 @@ const stored = () => readSavedViews(JSON.parse(localStorage.getItem(STORAGE) ?? 
 function menu(locale = 'en') {
   setActivePinia(createPinia())
   return mount(PlanningViewMenu, {
-    props: { grouping: 'none', place: PLACE, state: { view: 'kanban' } },
+    props: { view: 'kanban', grouping: 'none', place: PLACE, state: { view: 'kanban' } },
     global: {
       plugins: [createI18n({ legacy: false, locale, messages, pluralRules })],
       stubs: { VMenu: MenuStub, SaveViewDialog: true },
@@ -67,7 +67,7 @@ function menu(locale = 'en') {
   })
 }
 
-/** The entries of the menu the row shows now: both copies are handed the same ones. */
+/** The entries of the menu the row shows now. */
 const entriesOf = (wrapper: ReturnType<typeof menu>) =>
   wrapper.getComponent(MenuStub).props('entries') as MenuEntry[]
 
@@ -163,7 +163,7 @@ describe('the view menu and a saved view this build does not read', () => {
     store({ [OTHER]: [{ name: 'Former lanes', state: { group: 'former' } }] })
     setActivePinia(createPinia())
     mount(PlanningViewMenu, {
-      props: { grouping: 'none', place: OTHER, state: { view: 'kanban' } },
+      props: { view: 'kanban', grouping: 'none', place: OTHER, state: { view: 'kanban' } },
       global: {
         plugins: [createI18n({ legacy: false, locale: 'en', messages, pluralRules })],
         stubs: { VMenu: MenuStub, SaveViewDialog: true },
@@ -191,6 +191,7 @@ function ordered(sort: { descending: boolean; key: 'created' | 'queue' | 'title'
   setActivePinia(createPinia())
   return mount(PlanningViewMenu, {
     props: {
+      view: 'kanban',
       grouping: 'stage',
       groupings: ['none', 'goal', 'stage', 'project'],
       place: PLACE,
@@ -265,6 +266,7 @@ describe('the view menu’s grouping and order', () => {
   it('shows one sorting action, with the five orders and direction behind it', async () => {
     const wrapper = ordered({ key: 'created', descending: true })
     expect(entriesOf(wrapper).map(({ key, kind, label }) => ({ key, kind, label }))).toEqual([
+      { key: 'mode', kind: 'choice', label: 'View' },
       { key: 'grouping', kind: 'choice', label: 'Grouping' },
       { key: 'sort', kind: 'action', label: 'Sort: Created…' },
       { key: 'save', kind: 'action', label: 'Save view…' },

@@ -1,10 +1,14 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, shot } from './boardPage.ts'
-import { workItem } from './planningFixtures.ts'
+import { installLiveStreams } from './liveWorkPage.ts'
+import { identity, spaceRef, workItem } from './planningFixtures.ts'
+import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
+import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
 import { visibleCard } from './workspacePage.ts'
 
 async function bounds(locator: Locator) {
@@ -16,11 +20,84 @@ async function bounds(locator: Locator) {
 async function startDrag(tab: Locator, x: number, y: number, kind: string) {
   const page = tab.page()
   const box = await bounds(tab)
-  await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2)
+  const grab = { x: box.width / 3, y: box.height / 3 }
+  const ghost = page.locator('[data-workspace-ghost]')
+  await page.mouse.move(box.x + grab.x, box.y + grab.y)
   await page.mouse.down()
+  await page.mouse.move(box.x + grab.x + 3, box.y + grab.y)
+  await expect(ghost).toHaveCount(0)
   await page.mouse.move(x, y, { steps: 8 })
   await expect(page.locator(`[data-workspace-drop="${kind}"]`)).toBeVisible()
+  await expect(ghost).toBeVisible()
+  await expect(ghost).toHaveAttribute('aria-hidden', 'true')
+  await expect(ghost).toHaveCSS('pointer-events', 'none')
+  const copy = await bounds(ghost)
+  expect(Math.abs(copy.width - box.width)).toBeLessThanOrEqual(1)
+  expect(Math.abs(copy.height - box.height)).toBeLessThanOrEqual(1)
+  expect(Math.abs(copy.x + grab.x - x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(copy.y + grab.y - y)).toBeLessThanOrEqual(1)
+  return ghost
 }
+
+test('a long tab keeps both the shared beginning and its own words as the strip scrolls underneath', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 895 })
+  await serveTwoSpaces(page)
+  const streams = await installLiveStreams(page, { sendOnOpen: true })
+  await transcriptFixture(page, true)
+  await page.goto(firstSpace())
+  const titles = ['notes', 'plan', 'groups', 'charts', 'messages'].map(
+    (part) =>
+      `Check how the filters and scope are restored when returning from ${part} in the project workspace`,
+  )
+  const sessions = titles.map((title, i) => liveSession(identity(101 + i), { title }))
+  await streams.live(liveFrame([liveSpace(spaceRef.space_key, [], { sessions })]))
+  for (const [i, title] of titles.entries()) {
+    await page.locator(`[data-nav-session="${identity(101 + i)}"]`).press('Enter')
+    await expect(
+      page.getByRole('tab', { selected: true, name: new RegExp(title, 'u') }),
+    ).toBeVisible()
+  }
+  await page.setViewportSize({ width: 840, height: 720 })
+  const strip = page.locator('[data-workspace-tabs] [data-choice-strip]')
+  const tab = strip.getByRole('tab', { selected: true })
+  const left = () => strip.evaluate((node) => node.scrollLeft)
+  await expect.poll(left).toBeGreaterThan(300)
+  await expect(tab).toBeInViewport({ ratio: 0.98 })
+  const frame = await bounds(strip)
+  const source = await bounds(tab)
+  const x = Math.floor(source.x + source.width / 3)
+  const y = Math.floor(source.y + source.height / 2)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(frame.x + 12, y, { steps: 8 })
+  const ghost = page.locator('[data-workspace-ghost]')
+  await expect(ghost).toBeVisible()
+  const carried = await bounds(ghost)
+  await expect.poll(left).toBe(0)
+  expect(await bounds(ghost)).toEqual(carried)
+  expect(Math.abs(carried.x + x - source.x - frame.x - 12)).toBeLessThan(1.1)
+  for (const copy of [tab, ghost]) {
+    const parts = copy.locator('.workspace-label .one-line')
+    await expect(parts).toHaveCount(2)
+    await expect(parts.last()).toContainText('messages')
+    // Both sides need room for a few letters plus the ellipsis.
+    const widths = await parts.evaluateAll((elements) =>
+      elements.map((node) => node.clientWidth / Number.parseFloat(getComputedStyle(node).fontSize)),
+    )
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(3)
+    const label = copy.locator('.workspace-label')
+    expect(await label.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
+      1,
+    )
+  }
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
+  await expect(tab).toBeInViewport()
+  await expect(tab).toBeFocused()
+})
 
 async function openBeside(page: Page) {
   await page.setViewportSize({ width: 1643, height: 885 })
@@ -30,6 +107,8 @@ async function openBeside(page: Page) {
   await page.goto(boardRoute())
   const filter = page.getByRole('combobox', { name: 'Filter work' })
   await filter.fill(workItem.reference)
+  const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
+  const original = await tile.evaluate((node) => getComputedStyle(node).backgroundColor)
   await page.locator(`li[data-reference="${workItem.reference}"]`).click()
   const card = visibleCard(page)
   const left = page.locator('[data-workspace-side="left"]')
@@ -37,13 +116,81 @@ async function openBeside(page: Page) {
   await expect(right.locator('[data-workspace-card]')).toBeVisible()
   await expect(left.getByRole('combobox', { name: 'Filter work' })).toHaveValue(workItem.reference)
   await expect(card.getByText(workItem.description, { exact: true })).toBeVisible()
-  return { card, left, right, filter }
+  return { card, left, right, filter, tile, original }
+}
+
+for (const { group, width, enter } of [
+  { group: 'none', width: 760, enter: (button: Locator) => button.click() },
+  { group: 'goal', width: 1024, enter: (button: Locator) => button.press('Enter') },
+]) {
+  test(`opening a card keeps its tile in sight once as the board narrows at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 895 })
+    await installBackend(page)
+    await page.goto(boardRoute({ group }))
+    const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
+    const button = tile.locator('.tile-open')
+    await expect(tile).toBeInViewport({ ratio: 0.99 })
+    await enter(button)
+    const card = visibleCard(page)
+    await expect(card).toBeVisible()
+    await expect(button).toHaveAttribute('aria-current', 'true')
+    await expect(tile.getByText('Open in next pane')).toBeInViewport({ ratio: 1 })
+    await expect(tile).toBeInViewport({ ratio: 0.99 })
+    // Both panes are scrolled. Moving just the tab must leave each reader in place.
+    const draft = card.locator('.discussion-form').getByRole('textbox')
+    await draft.fill('Keep this part of the task in sight')
+    await draft.scrollIntoViewIfNeeded()
+    await expect(draft).toBeInViewport({ ratio: 0.99 })
+    const tabs = page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab')
+    const tab = tabs.filter({ hasText: workItem.reference })
+    const first = await bounds(tabs.first())
+    const positions = async () => {
+      const [item, editor] = await Promise.all([bounds(tile), bounds(draft)])
+      return { tile: item.x, draft: editor.y }
+    }
+    const reading = await positions()
+    await startDrag(tab, first.x + first.width / 2 - 2, first.y + first.height / 2, 'order')
+    await page.mouse.up()
+    await expect(tabs.first()).toContainText(workItem.reference)
+    await expect(tab).toBeFocused()
+    expect(await positions()).toEqual(reading)
+    await tab.press('Alt+Shift+ArrowRight')
+    await expect(tabs.last()).toContainText(workItem.reference)
+    await expect(tab).toBeFocused()
+    expect(await positions()).toEqual(reading)
+    // A deliberate scroll to an empty drop target after the split is the reader's.
+    const board = page.locator('[data-board-columns]')
+    await board.hover()
+    await page.mouse.wheel(-width, 0)
+    await expect(tile).not.toBeInViewport()
+    const before = await bounds(board)
+    // Stay on the same side of the navigation rail's breakpoint.
+    await page.setViewportSize({ width: width - 16, height: 895 })
+    await expect(board).toBeVisible()
+    await expect.poll(() => bounds(board).then((box) => box.width)).toBeLessThan(before.width)
+    await expect(tile).not.toBeInViewport()
+    await expect(button).toHaveAttribute('aria-current', 'true')
+  })
 }
 
 test('the card keeps the board in reach and places Claim next to the unassigned holder', async ({
   page,
 }, info) => {
-  const { card, left, right, filter } = await openBeside(page)
+  const { card, left, right, filter, tile, original } = await openBeside(page)
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  const current = tabs.getByRole('tab', { selected: true })
+  const other = tabs.getByRole('tab', { selected: false })
+  await page.mouse.move(1, 1)
+  await expect(tile.getByText('Open in next pane')).toBeVisible()
+  await expect(tile).not.toHaveCSS('background-color', original)
+  await expect(tile).toHaveCSS('box-shadow', 'none')
+  await expect(current).not.toHaveCSS(
+    'background-color',
+    await other.evaluate((node) => getComputedStyle(node).backgroundColor),
+  )
+  await expect(current).toHaveCSS('box-shadow', 'none')
   const priority = card.getByRole('combobox', { name: /^Priority:/u })
   const state = card.getByRole('combobox', { name: /^State:/u })
   const claim = card.getByRole('button', { name: 'Claim', exact: true })
@@ -89,8 +236,12 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   const centre = area.x + area.width / 2
   // Cancelling a drag of the other tab must leave focus on the target of Delete and Move.
   await expect(tab).toHaveAttribute('aria-selected', 'true')
-  await startDrag(source, centre, y, 'join')
+  const ghost = await startDrag(source, centre, y, 'join')
+  await expect(ghost).toContainText('MAIN')
+  await expect(ghost).not.toContainText('MAIN-264')
+  await expect(strip.getByRole('tab')).toHaveCount(2)
   await page.keyboard.press('Escape')
+  await expect(ghost).toHaveCount(0)
   await page.mouse.up()
   await expect(tab).toHaveAttribute('aria-selected', 'true')
   await expect(tab).toBeFocused()
@@ -98,7 +249,10 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/MAIN-264/u)
   await page.keyboard.press('Alt+Shift+ArrowRight')
   await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/Work/u)
-  await startDrag(tab, centre, y, 'join')
+  await startDrag(tab, centre, area.y + area.height / 2, 'join')
+  const hint = await bounds(page.locator('[data-workspace-drop="join"]').getByText('Show one pane'))
+  const carried = await bounds(ghost)
+  expect(hint.y + hint.height <= carried.y || carried.y + carried.height <= hint.y).toBe(true)
   await page.keyboard.press('Escape')
   await page.mouse.up()
   await expect(page.locator('[data-workspace-drop]')).toHaveCount(0)
@@ -109,13 +263,22 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   await expect(filter).toBeHidden()
   await expect(draft).toHaveValue('Review these two columns')
   await startDrag(tab, area.x + 30, y, 'left')
+  await expect(ghost).toContainText('MAIN-264')
+  await expect(ghost).toContainText('●')
+  const prior = await bounds(ghost)
+  await page.mouse.move(area.x + 70, y + 23)
+  const later = await bounds(ghost)
+  expect(Math.abs(later.x - prior.x - 40)).toBeLessThanOrEqual(1)
+  expect(Math.abs(later.y - prior.y - 23)).toBeLessThanOrEqual(1)
   await page.screenshot(shot(info, 'split-preview.png'))
   await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
   await expect(page.locator('[data-workspace-side="left"] [data-workspace-card]')).toBeVisible()
   await expect(filter).toHaveValue(workItem.reference)
   const board = await bounds(source)
   await startDrag(tab, board.x + 5, board.y + board.height / 2, 'order')
   await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
   await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/MAIN-264/u)
   await expect(tab).toBeFocused()
   await tab.press('Alt+Shift+ArrowRight')

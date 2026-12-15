@@ -10,7 +10,7 @@ import { watchLoading } from './loadingWatch.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
-import { cardTabClose } from './workspacePage.ts'
+import { cardTabClose, selectView } from './workspacePage.ts'
 
 /**
  * The code the board does not draw downloads when it is needed: the graph,
@@ -76,10 +76,10 @@ test('the board downloads neither the graph nor Settings, and reaching for eithe
   // Awaited below, and started here: a response that arrives before anyone is
   // waiting for it is never reported, and the wait runs out the test's time.
   const downloaded = page.waitForResponse(GRAPH_CHUNK)
-  await page.getByRole('radiogroup', { name: 'View', exact: true }).hover()
+  await page.getByRole('button', { name: 'View: Kanban', exact: true }).hover()
   await expect.poll(() => graph.length).toBe(1)
   await downloaded
-  await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+  await selectView(page, 'Graph')
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
   // Downloaded on intent, so the switch itself had nothing to wait for.
   expect(await panelSeen()).toBe(false)
@@ -102,7 +102,7 @@ test('a slow graph download keeps the board until the loading panel takes its pl
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
   // The watch the switch on intent finds quiet sees this panel come.
   const panelSeen = await watchStagePanels(page)
-  await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+  await selectView(page, 'Graph')
   await expect.poll(() => held !== undefined).toBe(true)
   // The board stays on the stage for the whole of its delay.
   const tiles = page.locator('.work-item-tile')
@@ -136,7 +136,7 @@ test('a failed graph download says so in the stage, and Retry downloads it again
   await openBoard(page)
   const header = await page.locator('.workspace-head').boundingBox()
 
-  await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+  await selectView(page, 'Graph')
   const failure = page.locator('.workspace-stage [role="alert"]')
   await expect(failure).toContainText('Could not load this view')
   await expect(failure).toContainText('This part of the interface did not download.')

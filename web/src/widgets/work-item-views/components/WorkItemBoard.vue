@@ -208,17 +208,37 @@ watch(
 const reduced = usePreferredReducedMotion()
 let motion: Animation | undefined
 let revealFrame = 0
+let sourceFrame = 0
 
 function stopColumnMotion() {
   motion?.cancel()
   motion = undefined
   movingColumn.value = undefined
   cancelAnimationFrame(revealFrame)
+  cancelAnimationFrame(sourceFrame)
 }
 
 watch([dragging, reduced], stopColumnMotion, { flush: 'sync' })
 watch([grouped, () => props.spaceId], stopColumnMotion, { flush: 'sync' })
 onBeforeUnmount(stopColumnMotion)
+
+// Opening a card can turn a board showing several columns into one showing
+// just one. Let the flat or grouped track apply its measured column width
+// before showing the source. Never follow it on later resizes or live reads.
+watch(
+  () => props.selectedId,
+  (id) => {
+    cancelAnimationFrame(sourceFrame)
+    if (!id || !props.visible) return
+    sourceFrame = requestAnimationFrame(() => {
+      sourceFrame = requestAnimationFrame(() => {
+        const tile = root.value?.querySelector('[data-board-tile]:has([aria-current="true"])')
+        if (tile) showAcross(tile)
+      })
+    })
+  },
+  { flush: 'post' },
+)
 
 const columnTrack = (id: string) => root.value?.querySelector(`[data-column-track="${id}"]`)
 
@@ -282,28 +302,6 @@ function fold(state: WorkflowState) {
 }
 
 const nameOf = useStateName()
-const columnChoices = computed(() => {
-  const counts = new Map<string, number>()
-  for (const lane of lanes.value) {
-    for (const item of lane.items) {
-      const state = item.state?.state_id
-      if (state) counts.set(state, (counts.get(state) ?? 0) + 1)
-    }
-  }
-  return columns.value.map(({ state, items }) => ({
-    key: state.state_id,
-    label: `${nameOf(state)} · ${grouped.value ? (counts.get(state.state_id) ?? 0) : items.length}`,
-  }))
-})
-
-/** Reach the same state in either the flat board or the lanes' shared header. */
-function showColumn(stateId: string) {
-  const selector = `[data-column-track="${CSS.escape(stateId)}"]`
-  const track = root.value?.querySelector(selector)
-  // Target the track's own snap position. The nearest edge can snap back to the
-  // previous column when the folded strip is just outside the board.
-  track?.scrollIntoView({ block: 'nearest', inline: 'start' })
-}
 
 function announce(text: string) {
   // Cleared first so the same sentence twice in a row is read twice.
@@ -341,8 +339,6 @@ watch(
   },
   { flush: 'post' },
 )
-
-defineExpose({ columnChoices, showColumn })
 </script>
 
 <template>

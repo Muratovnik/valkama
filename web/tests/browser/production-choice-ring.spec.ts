@@ -24,7 +24,7 @@ async function focusShown(page: Page) {
     const node = document.activeElement
     if (!(node instanceof HTMLElement) || node === document.body) return null
     return {
-      role: node.getAttribute('role'),
+      role: node.getAttribute('role') ?? node.localName,
       text: node.textContent?.trim() ?? '',
       visible: node.matches(':focus-visible'),
       outline: getComputedStyle(node).outlineStyle,
@@ -101,9 +101,20 @@ test('a first press on the desktop opens the board scope and a space choice ring
 
 test('a first press on a phone chooses the view and rings nothing', async ({ page }) => {
   await openChoices(page, 390)
-  const view = page.getByRole('combobox', { name: 'View', exact: true })
-  await chooseWithPointer(page, view, /^List$/u)
-  await expect(view).toContainText('List')
+  const view = page.locator('[data-workspace-view]')
+  await view.click()
+  const modes = page.locator('[data-choice="mode"]').getByRole('menuitemradio')
+  await expect(modes.first()).toBeChecked()
+  for (const index of [1, 0]) {
+    await modes.nth(index).hover()
+    await expect(modes.nth(index)).toBeFocused()
+    await expectQuiet(page, 'menuitemradio')
+  }
+  await page.getByRole('menuitemradio', { name: 'List', exact: true }).click()
+  await expect(page.getByRole('menu')).toBeHidden()
+  await expect(view).toHaveText('List')
+  await expect(view).toBeFocused()
+  await expectQuiet(page, 'button')
 })
 
 for (const width of [1280, 390]) {

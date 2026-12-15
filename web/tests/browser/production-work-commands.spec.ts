@@ -12,11 +12,11 @@ import { test } from './test.ts'
 const CASES = [
   {
     columns: 'Go to column',
-    deferred: 'Deferred · 17',
+    modes: ['Kanban', 'List', 'Graph'],
     groupings: ['No grouping', 'By goal', 'By stage', 'By project'],
     save: 'Save view…',
     sort: 'Sort: Queue order…',
-    view: 'View',
+    view: 'View: Kanban',
     apply: 'Apply (51)',
     bulk: 'Bulk edit tasks…',
     commands: 'Task actions',
@@ -38,11 +38,11 @@ const CASES = [
   },
   {
     columns: 'К колонке',
-    deferred: 'Отложено · 17',
+    modes: ['Канбан', 'Список', 'Граф'],
     groupings: ['Без группировки', 'По цели', 'По этапу', 'По проекту'],
     save: 'Сохранить вид…',
     sort: 'Сортировка: Порядок очереди…',
-    view: 'Вид',
+    view: 'Вид: Канбан',
     apply: 'Применить (51)',
     bulk: 'Массовое редактирование…',
     commands: 'Действия с задачами',
@@ -113,7 +113,7 @@ for (const words of CASES) {
     await expectNoSilentClipping(page, 'Empty board with direct shortcut help')
   })
 
-  test(`View fits at 720px and Columns reaches a distant fold in ${words.locale}`, async ({
+  test(`One view menu fits at 720px and scrolling reaches a distant fold in ${words.locale}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: words.width, height: 720 })
@@ -134,10 +134,16 @@ for (const words of CASES) {
       { states: [{ ...deferred, position: 6 }] },
     )
     await openBoard(page, { group: 'none' })
-    await commands(page, words.view).click()
+    await expect(commands(page, words.columns)).toHaveCount(0)
+    const trigger = commands(page, words.view)
+    await expect(trigger).toHaveText(words.modes[0])
+    await trigger.click()
     const menu = page.getByRole('menu')
     await expect(menu).toBeInViewport({ ratio: 1 })
-    for (const name of words.groupings)
+    const modes = menu.locator('[data-choice="mode"]').getByRole('menuitemradio')
+    await expect(modes).toHaveText([...words.modes])
+    await expect(modes.first()).toBeChecked()
+    for (const name of [...words.modes, ...words.groupings])
       await expect(menu.getByRole('menuitemradio', { name, exact: true })).toBeInViewport({
         ratio: 1,
       })
@@ -153,15 +159,14 @@ for (const words of CASES) {
     const fold = page.locator(`[data-column-fold="${deferred.state_id}"][aria-expanded="false"]`)
     await expect(fold).toBeVisible()
     await expect(fold).not.toBeInViewport()
-    await commands(page, words.columns).click()
-    const target = menu.getByRole('menuitem', { name: words.deferred, exact: true })
-    await expect(target).toBeInViewport({ ratio: 1 })
-    expect(await target.evaluate((node) => getComputedStyle(node).writingMode)).toBe(
-      'horizontal-tb',
-    )
-    await target.click()
-    await expect(menu).toBeHidden()
+    const board = page.locator('.work-item-board')
+    await board.hover()
+    await page.mouse.wheel(await board.evaluate((node) => node.scrollWidth), 0)
     await expect(fold).toBeInViewport({ ratio: 1 })
+    await fold.click()
+    await expect(
+      page.locator(`[data-column-track="${deferred.state_id}"] [data-reference]`).first(),
+    ).toBeInViewport()
   })
 }
 

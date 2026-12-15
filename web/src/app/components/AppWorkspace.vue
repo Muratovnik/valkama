@@ -20,6 +20,7 @@
  * a tab or exchanging grid columns keeps the editor and its scroll owner.
  * data-workspace-tab names a draggable tab. data-workspace-drop marks its
  * prospective destination over the strip or the content (data-workspace-panes).
+ * data-workspace-ghost is a noninteractive copy at the pointer, even between targets.
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -27,6 +28,7 @@ import { useI18n } from 'vue-i18n'
 import { useElementSize, useEventListener } from '@vueuse/core'
 
 import AppWorkspacePanel from '@/app/components/AppWorkspacePanel.vue'
+import WorkspaceTabLabel from '@/app/components/WorkspaceTabLabel.vue'
 import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
 import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
 
@@ -66,6 +68,14 @@ const ids = useTabIds()
 const index = computed(() => props.tabs.findIndex((tab) => tab.key === props.active))
 const selected = computed(() => props.tabs[index.value])
 const closable = computed(() => props.tabs.length > 1 || selected.value?.kind !== 'module')
+
+// Only the strip follows the user's order. Even a keyed DOM move can reset
+// scroll positions inside the moved panel. The grid already places each side.
+const panels = computed<readonly T[]>((mounted = []) => {
+  const order = new Map(mounted.map((tab, position) => [tab.key, position]))
+  const rank = (tab: T) => order.get(tab.key) ?? mounted.length
+  return [...props.tabs].sort((a, b) => rank(a) - rank(b))
+})
 
 // Shrink a shared beginning first. Keep the distinguishing word in view even
 // when the rest of the name is longer than the entire strip.
@@ -121,7 +131,10 @@ const positionOf = (key: string) => {
   const position = onRight(key) ? 'right' : 'left'
   return visible(key) ? position : undefined
 }
-const sideLabel = computed(() => t(props.activeOnRight ? 'workspace.left' : 'workspace.right'))
+function sideLabel(key: string) {
+  if (key !== neighbor.value) return ''
+  return t(props.activeOnRight ? 'workspace.left' : 'workspace.right')
+}
 const isInteracting = (key: string) => key === interacting.value
 const interacting = ref(props.active)
 watch([() => props.active, neighbor], () => {
@@ -217,7 +230,9 @@ const { dragging, preview } = useWorkspaceDrag(
     void nextTick(focusSelected)
   },
 )
-const moving = (key: string) => dragging.value === key
+const carried = computed(() => options.value.find((tab) => tab.key === dragging.value?.key))
+const moving = (key: string) => carried.value?.key === key
+const hintAtTop = computed(() => preview.value?.kind !== 'order' && preview.value?.hintAtTop)
 const hint = computed(() => {
   if (!preview.value || preview.value.kind === 'order') return ''
   if (preview.value.kind === 'join') return t('workspace.join')
@@ -316,43 +331,13 @@ function drag(event: PointerEvent) {
             @update:model-value="emit('select', $event)"
           >
             <template #option="{ index: position }">
-              <span
+              <WorkspaceTabLabel
                 v-if="options[position]"
-                class="workspace-tab"
+                :tab="options[position]"
+                :side="sideLabel(options[position].key)"
                 :data-workspace-tab="options[position].key"
                 :class="{ moving: moving(options[position].key) }"
-              >
-                <VIcon
-                  :name="options[position].icon"
-                  :size="16"
-                />
-                <span
-                  v-if="options[position].value === neighbor"
-                  class="visually-hidden"
-                  >{{ sideLabel }}</span
-                >
-                <span class="visually-hidden">{{ options[position].name }}</span>
-                <span
-                  v-tooltip.clipped="options[position].label"
-                  aria-hidden="true"
-                  class="workspace-label"
-                  ><span
-                    v-for="(part, i) in options[position].parts"
-                    :key="i"
-                    class="one-line"
-                    >{{ part }}</span
-                  ></span
-                >
-                <template v-if="options[position].dirty">
-                  <span aria-hidden="true">●</span>
-                  <span class="visually-hidden">{{ t('workspace.dirty') }}</span>
-                </template>
-                <VIcon
-                  v-if="options[position].value === neighbor"
-                  name="split"
-                  :size="16"
-                />
-              </span>
+              />
             </template>
           </SegmentedControl>
           <template v-if="closable">
@@ -457,7 +442,7 @@ function drag(event: PointerEvent) {
       data-workspace-panes
     >
       <AppWorkspacePanel
-        v-for="entry in tabs"
+        v-for="entry in panels"
         :key="entry.key"
         class="workspace-panel"
         :tabindex="paneTabindex"
@@ -494,6 +479,7 @@ function drag(event: PointerEvent) {
       <div
         v-if="preview && hint"
         class="workspace-drop"
+        :class="{ 'hint-at-top': hintAtTop }"
         :data-workspace-drop="preview.kind"
       >
         <span class="workspace-drop-label">{{ hint }}</span>
@@ -502,6 +488,21 @@ function drag(event: PointerEvent) {
     <slot
       v-else
       name="empty"
+    />
+    <WorkspaceTabLabel
+      v-if="carried && dragging"
+      class="workspace-ghost reach-room"
+      aria-hidden="true"
+      :tab="carried"
+      :side="sideLabel(carried.key)"
+      :data-workspace-ghost="carried.key"
+      :class="{ closable }"
+      :style="{
+        width: `${dragging.width}px`,
+        height: `${dragging.height}px`,
+        transform: `translate(${dragging.x}px, ${dragging.y}px)`,
+      }"
+      inert
     />
   </div>
 </template>
@@ -545,40 +546,44 @@ function drag(event: PointerEvent) {
     min(14rem, 100cqi - 2 * (var(--space-6) + var(--space-8)) - var(--size-scrollbar)),
     max-content
   );
-  --space-document-end: var(--space-3);
 
   display: grid;
   column-gap: var(--space-half);
   min-width: min-content;
   touch-action: pan-x;
   user-select: none;
+}
+
+.workspace-row,
+.workspace-ghost {
+  --space-document-end: var(--space-3);
 
   &.closable {
     --space-document-end: calc(var(--reach-target) + var(--space-2));
   }
 }
 
-.workspace-tab {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-
-  &.moving {
-    opacity: 0.6;
-  }
+.moving {
+  opacity: 0.6;
 }
 
-.workspace-label {
-  display: flex;
-  min-width: 0;
-  white-space: pre;
+.workspace-ghost {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 90;
+  padding-inline: var(--space-3) var(--space-document-end);
+  color: var(--color-text);
+  font: var(--font-control);
+  font-size: var(--font-size-dense);
+  background: var(--color-surface-active);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-overlay);
+  opacity: 0.97;
+  pointer-events: none;
+  user-select: none;
 
-  .one-line {
-    white-space: inherit;
-
-    & + .one-line {
-      flex-shrink: 0.1;
-    }
+  @media (forced-colors: active) {
+    outline: var(--size-focus-ring) solid Highlight;
   }
 }
 
@@ -600,11 +605,24 @@ function drag(event: PointerEvent) {
 .workspace-insertion {
   position: absolute;
   inset-block: var(--space-1);
-  z-index: 1;
+  z-index: 91;
   width: var(--space-1);
-  background: var(--color-accent);
-  border-radius: var(--radius-control);
   pointer-events: none;
+
+  /* The ends of the insertion mark stay visible without crossing the title. */
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    height: var(--space-2);
+    background: var(--color-accent);
+    border-radius: var(--radius-control);
+  }
+
+  &::after {
+    bottom: 0;
+  }
 }
 
 .workspace-drop {
@@ -612,13 +630,18 @@ function drag(event: PointerEvent) {
   inset: var(--space-2);
   z-index: 5;
   display: grid;
-  place-items: center;
+  place-items: end center;
+  padding-block: var(--space-4);
   color: var(--color-text);
   font: var(--font-control);
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   border-radius: var(--radius-control);
   outline: var(--size-focus-ring) solid var(--color-accent);
   pointer-events: none;
+
+  &.hint-at-top {
+    align-items: start;
+  }
 
   &[data-workspace-drop='left'] {
     right: calc(100% - var(--workspace-left) + var(--space-2));

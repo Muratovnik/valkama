@@ -14,6 +14,7 @@ import { installBackend } from './backend.ts'
 import { routeState, serve, showChain, smallChain } from './chainFixtures.ts'
 import { identity, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { selectView } from './workspacePage.ts'
 
 /** The card's tab that is shown now. */
 const shownTab = (page: Page) =>
@@ -152,8 +153,7 @@ test('a chain opened from the full graph keeps its camera separate', async ({ pa
 for (const from of ['List', 'Kanban'] as const) {
   test(`a temporary chain from ${from} preserves the full graph camera`, async ({ page }) => {
     const { camera, settled, zoomed } = await zoomedGraph(page)
-    const view = (name: string) => page.getByRole('radio', { name, exact: true })
-    await view(from).click()
+    await selectView(page, from)
     await expect.poll(() => routeState(page).view).toBe(from.toLowerCase())
     const card = {
       List: page.locator('.list-open[data-reference="MAIN-264"]'),
@@ -166,7 +166,7 @@ for (const from of ['List', 'Kanban'] as const) {
       .locator('[data-workspace-tabs]')
       .getByRole('button', { name: 'Close MAIN-264', exact: true })
       .click()
-    await view('Graph').click()
+    await selectView(page, 'Graph')
     await expect(settled).toBeVisible()
     await expect.poll(camera).toBe(zoomed)
   })

@@ -80,8 +80,7 @@ for (const width of [1440, 1280, 1024, 360]) {
     await installBackend(page)
     await serve(page)
     await openBoard(page)
-    // Its word where the bar has room, its sign alone on a phone.
-    await page.getByRole('button', { name: 'View', exact: true }).locator('visible=true').click()
+    await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
     expect(
       await hintsAround(page, page.getByRole('menu'), () => page.keyboard.press('Escape')),
     ).toEqual(SILENCED)
@@ -95,11 +94,11 @@ test('at 360px the hint of the view menu’s own button goes as a key opens the 
   await installBackend(page)
   await serve(page)
   await openBoard(page)
-  const button = page.getByRole('button', { name: 'View', exact: true }).locator('visible=true')
+  const button = page.getByRole('button', { name: 'View: Kanban', exact: true })
   // Focus a press would leave, which raises no hint: the pointer resting on it does.
   await button.evaluate((element) => (element as HTMLElement).focus())
   await restOn(page, button)
-  await expect(page.locator('.tooltip-hint')).toHaveText('View')
+  await expect(page.locator('.tooltip-hint')).toHaveText('Switch or configure the view')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menu')).toBeVisible()
   await expect(hints(page), 'no hint of the button over the menu it opened').toHaveCount(0)

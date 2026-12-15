@@ -998,8 +998,10 @@ board delivers the frame. A board gives up its stream while both it and its card
 The workspace keeps boards, reports, cards, conversations and linked documents in
 tabs for the life of the window. Selecting an open tab restores its contents.
 Give the active tab the ground of its panel. A glyph distinguishes the kind of
-material. Let names use the available width before clipping, and bring the selected
-tab into view. Each close belongs to its tab. Keep the last module open and put
+material. Let names use the available width before clipping. Where names
+start alike, keep enough of the beginning to recognise it and show the word
+that tells them apart. Bring the selected tab into view. Each close belongs
+to its tab. Keep the last module open and put
 only pane layout commands beside the strip. A reader in a tab keeps its actions
 and return path. A separate dialog keeps its own title and close button.
 A card keeps its draft across switches and asks before closing with unsaved edits.
@@ -1014,13 +1016,22 @@ Only an explicit **New work item** command in the finder brings the board's form
 over that card. A confirmed creation on a hidden board reports the new reference
 without moving the reader. Refresh the destination board when it returns.
 
-Opening a Kanban card pairs it with its source board. When that board already
+Opening a Kanban card pairs it with its source board. Give that card the
+selected surface tone and keep the text identifying it as open beside the board.
+When the board narrows to make room, keep the chosen tile in sight. Once
+open, leave horizontal scrolling to the reader, even after a refresh or resize.
+Use the surface and type for the current tab too. Keep outlines for keyboard
+focus and the forced palette. When that board already
 has one of its cards beside it, show the new card there and keep both tabs.
 If the second pane holds unrelated work, follow the link in its source pane
 and restore the source when the reader closes the new tab. Keep a card's
 conversation in a tab too. A session opened inside a dialog stays in the dialog.
 
-Dragging along the tab strip changes its order. Below the strip, show the
+Dragging along the tab strip changes its order. Once the drag starts, keep a
+copy of the tab under the pointer at the original grab point, including its
+icon, distinguishing words and unsaved change mark. It travels even between
+drop targets and stays inside the window as the strip scrolls. Leave the
+original in place and the insertion mark visible. Below the strip, show the
 side where a tab will land or the single pane a drop in the middle will leave.
 Apply the move on release. Cancelling a drag, including with Escape, leaves
 keyboard focus on the selected tab even when another tab was dragged. Offer reordering
@@ -1042,8 +1053,8 @@ rail's edge from where it stands (Hints). At 760px and narrower the top bar
 leaves the workspace its full width. Its two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
-On the narrow Work bar the column picker and the command menu keep their
-icons, names and hints so Reset fits beside the count. If the context and
+On the narrow Work bar the current view keeps its name. The task actions
+button keeps its icon and hint so Reset fits beside the count. If the context and
 the tools would crowd out the view in a short window, the main column
 scrolls and the view keeps room for its heading and a card.
 
@@ -2352,11 +2363,12 @@ the one-off cheaper than the shared thing.
 ### Work
 
 Work presents board, list, and graph views from the same Planning read model.
-The bar above the views is two rows and no more: the view and its menu, then the
-filter, then the one primary action, every control of the row at one compact
-height, and under them what is drawn and how much of it. The view's menu, «View»
-by the view because it arranges what is drawn, holds how the view is arranged and
-the views kept. The grouping is a choice in it, offered by view: the board's «No
+The first row starts with a single menu named for the current view, followed by
+the space and project picker, the filter and the primary action, all at compact
+height. The second row says what is shown and how much of it. Keep the view
+name visible even on a phone. The same menu opens with «Kanban», «List» and
+«Graph», marks the current view and offers its grouping, order and saved views.
+Grouping depends on the view: the board's «No
 grouping», «By goal», «By stage» and «By project»; the list's «No grouping», a flat list
 of the whole scope in one order, «By goal», its tree, and «By project»; the graph has
 none, its frames are its grouping.
@@ -2380,9 +2392,7 @@ item without an entry time.
 When bulk editing is available, «Task actions» groups it with the keyboard
 guide. Otherwise a direct «Keyboard shortcuts» button shows the guide for the
 current view. On narrow screens the question mark identifies that button.
-The view menu keeps layout,
-ordering and saved views. On the board, «Go to column» names every state with its
-visible count and reveals the chosen column.
+Scroll the board horizontally to reach columns outside the pane.
 Pressing `?` while a task has focus opens the same guide.
 «Save view…» keeps the address's state —
 the view, its grouping, its order and the filter — under a name, per space, in the interface's
@@ -3476,7 +3486,9 @@ What has to be answered or read wherever the reader is — a refusal in the serv
 a failed write, the question before a takeover or before a draft is lost — stands in a
 band between the bar and the scroller, at full width, however far down the write was made.
 Its height follows what it says and never the scroller. Overview names each
-open blocker, for example «Ждёт MAIN-12». On deferred work a pause icon next
+open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
+8px between the state and its reasons and 12px before the next fact, including
+in a split pane and when a reason wraps. On deferred work a pause icon next
 to the state shows the condition for returning and the reason for the wait.
 Hover or press to read them and use Escape to dismiss them.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,

@@ -205,6 +205,37 @@ async function gesture() {
   return { view, board, start, move, release, target }
 }
 
+it('carries only the pressed tab even between targets, and drops the copy on cancellation', async () => {
+  const { view, board, move, release } = await gesture()
+  const ghost = () => view.find('[data-workspace-ghost]')
+  await move(223, 17)
+  expect(ghost().exists()).toBe(false)
+  await move(560, 122)
+  expect(view.find('[data-workspace-drop]').exists()).toBe(false)
+  expect(ghost().attributes('data-workspace-ghost')).toBe('board')
+  expect(ghost().text()).toContain('Board')
+  expect(ghost().attributes('aria-hidden')).toBe('true')
+  expect(view.findAll('[role="tab"]')).toHaveLength(2)
+  await board.trigger('pointercancel', { pointerId: 8 })
+  expect(ghost().exists()).toBe(true)
+  await board.trigger('pointercancel', { pointerId: 7 })
+  expect(ghost().exists()).toBe(false)
+  await release(66, 120)
+  expect(view.emitted('split')).toBeUndefined()
+})
+
+it.each(['lostpointercapture', 'blur'])('removes the carried tab on %s', async (event) => {
+  const { view, board, move, release } = await gesture()
+  await move(66, 120)
+  expect(view.find('[data-workspace-ghost]').exists()).toBe(true)
+  if (event === 'blur') window.dispatchEvent(new Event('blur'))
+  else board.element.dispatchEvent(new PointerEvent(event, { bubbles: true, pointerId: 7 }))
+  await nextTick()
+  expect(view.find('[data-workspace-ghost]').exists()).toBe(false)
+  await release(66, 120)
+  expect(view.emitted('split')).toBeUndefined()
+})
+
 it('previews only deliberate drops, cancels on Escape and swallows the release click', async () => {
   const { view, board, start, move, release, target } = await gesture()
   board.element.focus()

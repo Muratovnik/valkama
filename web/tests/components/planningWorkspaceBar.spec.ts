@@ -29,7 +29,7 @@ const MenuStub = defineComponent({
     entries: { type: Array as () => MenuEntry[], required: true },
     label: { type: String, required: true },
   },
-  template: '<div class="menu-stub" :aria-label="label" />',
+  template: '<div class="menu-stub" :aria-label="label"><slot name="trigger" /></div>',
 })
 
 function bar(
@@ -77,17 +77,15 @@ beforeEach(() => {
 })
 
 describe('the work bar', () => {
-  it('holds the view, its menu, one filter field and the action in one row', () => {
+  it('holds one view menu, one filter field and the action in one row', () => {
     const wrapper = bar()
     const row = wrapper.get('.workspace-tools')
-    expect(row.find('[role="radiogroup"][aria-label="View"]').exists()).toBe(true)
+    expect(row.findAll('.menu-stub')).toHaveLength(1)
+    expect(row.find('[role="radiogroup"]').exists()).toBe(false)
+    expect(row.get('button[aria-label="View: Kanban"]').text()).toBe('Kanban')
     expect(row.get('input[role="combobox"]').attributes('aria-label')).toBe('Filter work')
-    // The view's menu arranges the view, so it stands by the view and ahead of the
-    // field, whose neighbours narrow the work instead.
     const menu = row.get('.menu-stub[aria-label="View"]').element
     const field = row.get('input[role="combobox"]').element
-    const view = row.get('[role="radiogroup"][aria-label="View"]').element
-    expect(view.compareDocumentPosition(menu)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(menu.compareDocumentPosition(field)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     // No preset and no grouping stands in the row as a button of its own.
     const buttons = row.findAll('button').map((button) => button.text())
@@ -120,7 +118,7 @@ describe('the work bar', () => {
     await wrapper.setProps({ view: 'graph', grouping: null, groupings: [] })
     const graph = viewMenu(wrapper)
     expect(graph.grouping).toBeUndefined()
-    expect(graph.entries.map((entry) => entry.key)).toEqual(['save'])
+    expect(graph.entries.map((entry) => entry.key)).toEqual(['mode', 'save'])
     expect(
       wrapper.findAllComponents(MenuStub).some((menu) => menu.props('label') === 'Task actions'),
     ).toBe(false)
@@ -130,16 +128,22 @@ describe('the work bar', () => {
     expect(wrapper.emitted('help')).toEqual([[]])
   })
 
-  it('exposes an upright column index and jumps to the chosen state', () => {
-    const wrapper = bar({ columns: [{ key: 'held', label: 'Deferred · 17' }] })
-    const menu = wrapper
-      .findAllComponents(MenuStub)
-      .find((item) => item.props('label') === 'Go to column')
-    const entry = menu?.props('entries')[0]
-    if (entry?.kind !== 'action') throw new Error('No action to reveal the state')
-    expect(entry.label).toBe('Deferred · 17')
-    entry.select()
-    expect(wrapper.emitted('column')).toEqual([['held']])
+  it('switches modes in the same menu as grouping and keeps task actions separate', async () => {
+    const wrapper = bar({ bulk: true })
+    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual([
+      'View',
+      'Task actions',
+    ])
+    const { entries } = viewMenu(wrapper)
+    const mode = entries[0]
+    if (mode?.kind !== 'choice') throw new Error('Missing view modes')
+    expect(mode).toMatchObject({ key: 'mode', value: 'kanban', label: 'View' })
+    expect(mode.options.map((option) => option.label)).toEqual(['Kanban', 'List', 'Graph'])
+    mode.select('list')
+    expect(wrapper.emitted('view')).toEqual([['list']])
+    await wrapper.setProps({ view: 'list' })
+    expect(viewMenu(wrapper).entries[0]).toMatchObject({ value: 'list' })
+    expect(wrapper.get('button[aria-label="View: List"]').text()).toBe('List')
   })
 
   it.each([

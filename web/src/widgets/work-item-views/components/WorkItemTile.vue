@@ -108,7 +108,7 @@ const emit = defineEmits<{
   open: [reference: string]
 }>()
 const open = () => emit('open', props.item.reference)
-/** Omit the current mark unless this card is open in the adjoining pane. */
+/** data-board-tile names the painted sheet. Its open target is current only in the adjoining pane. */
 const current = computed(() => (props.opened ? 'true' : undefined))
 
 const { locale, t } = useI18n()
@@ -190,6 +190,7 @@ const describedBy = computed(() => {
 <template>
   <div
     class="work-item-tile"
+    :data-board-tile="item.reference"
     :class="{ finished: !props.item.open, withheld: heldBack(props.item), opened: props.opened }"
   >
     <span class="tile-line">
@@ -290,13 +291,13 @@ const describedBy = computed(() => {
   background: var(--color-surface-sheet);
   border-radius: var(--radius-card);
 
-  &.opened {
-    box-shadow: inset var(--size-focus-ring) 0 0 var(--color-focus-ring);
-  }
-
   &:hover,
   &:has(.tile-open:focus-visible) {
     background: var(--color-surface-hover);
+  }
+
+  &.opened {
+    background: var(--color-surface-active);
   }
 
   /* A forced palette clears the ground that was all its edge, and a column of tiles read

@@ -21,7 +21,7 @@ import {
   workItemRef,
 } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { boardScope, visibleCard } from './workspacePage.ts'
+import { boardScope, selectView, visibleCard } from './workspacePage.ts'
 
 /** The address of the fixture space's Planning, with nothing after it. */
 const SPACE_ADDRESS = new RegExp(`/modules/planning/space/${dataScopeId}/${spaceRef.space_key}$`)
@@ -129,9 +129,9 @@ test('a planning space switches between board, graph, and list', async ({ page }
   await expect(page.locator('.work-item-board')).toBeVisible()
   // The column is named by the state's own key, which is what the space declares.
   await expect(page.locator('.work-item-column[data-state="dev"]')).toContainText(workItem.title)
-  await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+  await selectView(page, 'Graph')
   await expect(page.locator('.vue-flow')).toBeVisible()
-  await page.getByRole('radio', { name: 'List', exact: true }).click()
+  await selectView(page, 'List')
   await expect(page.locator('.work-item-list')).toBeVisible()
   await expect(page).toHaveURL(/state=/)
 })

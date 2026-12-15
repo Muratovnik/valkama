@@ -476,7 +476,6 @@ defineExpose({ columnsAt })
 
     &.active {
       background: var(--color-canvas);
-      box-shadow: inset 0 var(--space-half) var(--color-accent);
 
       @media (forced-colors: active) {
         background: Highlight;

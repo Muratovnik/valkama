@@ -70,7 +70,7 @@ function measureHead(page: Page) {
     }
     const controls = [
       ...head.querySelectorAll(
-        '.workspace-view-segments, .workspace-view-menu, .menu-trigger, .filter-text .control, .workspace-action',
+        '[data-workspace-view], [data-scope-choice="board"], .filter-text .control, .workspace-action',
       ),
     ]
       .filter((element) => visible(element))

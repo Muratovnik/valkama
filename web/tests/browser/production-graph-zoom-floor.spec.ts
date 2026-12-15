@@ -20,6 +20,7 @@ import {
 } from './graphFieldCamera.ts'
 import { blockLiveSpace } from './served/graphs.ts'
 import { test } from './test.ts'
+import { selectView } from './workspacePage.ts'
 
 const ZOOM_IN = 'Zoom in'
 const PHONE_FIT = 'Fit stops where its cards still read. Drag to see the rest.'
@@ -324,11 +325,11 @@ for (const { width, read, space } of SHOWN_AGAIN)
   }) => {
     await openBroadField(page, 1100, 900, read)
     await wholeZoom(page)
-    await page.getByRole('radio', { name: 'Kanban', exact: true }).click()
+    await selectView(page, 'Kanban')
     await expect(page.locator('.graph-canvas')).toHaveCount(0)
     // The window grows while the field is away, so the camera it held is now too far out.
     await page.setViewportSize({ width, height: 900 })
-    await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+    await selectView(page, 'Graph')
     await expect(page.locator('.graph-canvas.settled')).toBeVisible()
     const shown = await settledZoom(page)
     expect(shown).toBe(await wholeZoom(page))

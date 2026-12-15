@@ -13,6 +13,7 @@ import { fitWhole, settledCamera, settledZoom } from './graphFieldCamera.ts'
 import { workItem } from './planningFixtures.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
+import { selectView } from './workspacePage.ts'
 
 /**
  * The small chain's root and its six children, the root a goal in the space's read as
@@ -109,9 +110,9 @@ test('a root folded at the whole view gives the zoom back after a trip to the bo
   const whole = await chainAtWholeView(page, 1440)
   const folded = await pressRootFold(page, 'Collapse')
   expect(folded.zoom).toBeGreaterThan(whole + 0.01)
-  await page.getByRole('radio', { name: 'Kanban', exact: true }).click()
+  await selectView(page, 'Kanban')
   await expect(page.locator('.graph-canvas')).toHaveCount(0)
-  await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+  await selectView(page, 'Graph')
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
   // The field comes back with the camera where the fold left it.
   const returned = await settledCamera(page)

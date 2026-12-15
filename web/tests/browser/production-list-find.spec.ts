@@ -175,7 +175,7 @@ test('Ctrl+F stays the browser’s while a menu or the filter’s list is open o
   await hearFind(page)
 
   // The view's menu.
-  const viewMenu = page.locator('.view-menu-words').getByRole('button', { name: 'View' })
+  const viewMenu = page.getByRole('button', { name: 'View: List', exact: true })
   await viewMenu.click()
   await expect(page.getByRole('menu')).toBeVisible()
   await page.keyboard.press('Control+f')

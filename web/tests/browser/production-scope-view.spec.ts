@@ -22,7 +22,7 @@ import {
   SECOND_TITLE,
   serveTwoSpaces,
 } from './twoSpaces.ts'
-import { boardScope, visibleWorkspace } from './workspacePage.ts'
+import { boardScope, viewButton, visibleWorkspace } from './workspacePage.ts'
 
 /** The address of a module in the second space, with nothing after it. */
 const secondAddress = (module: string) =>
@@ -79,7 +79,7 @@ test('the board’s grouping stays from one space to another', async ({ page }) 
   await page.goto(firstSpace({ group: 'goal' }))
   /** The grouping the view's menu checks. */
   const grouped = async () => {
-    await page.getByRole('button', { name: 'View', exact: true }).click()
+    await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
     const checked = page.getByRole('menuitemradio', { name: 'By goal' })
     await expect(checked).toHaveAttribute('aria-checked', 'true')
     await page.keyboard.press('Escape')
@@ -92,17 +92,9 @@ test('the board’s grouping stays from one space to another', async ({ page }) 
   expect(addressState(page)).toEqual({ group: 'goal' })
 })
 
-/** The view the bar says is chosen, by its segments or, on a phone, by its menu. */
-const viewShown = (page: Page) =>
-  visibleWorkspace(page)
-    .locator(
-      '.workspace-view-segments [aria-checked="true"], .workspace-view-menu [role="combobox"]',
-    )
-    .filter({ visible: true })
-
 async function expectEmptyView(page: Page, view: keyof typeof VIEW_NAMES) {
   await expect(page.getByText('No tasks in this space yet.', { exact: true })).toBeVisible()
-  await expect(viewShown(page)).toContainText(VIEW_NAMES[view])
+  await expect(viewButton(page)).toContainText(VIEW_NAMES[view])
 }
 
 for (const [view, width] of [
@@ -140,7 +132,7 @@ for (const [view, width] of [
     expect(await bar.boundingBox()).toEqual(before)
     const reading = visibleWorkspace(page).locator('.workspace-stage > .platform-state-panel')
     await expect(reading).toHaveAttribute('aria-busy', 'true')
-    await expect(viewShown(page)).toContainText(VIEW_NAMES[view])
+    await expect(viewButton(page)).toContainText(VIEW_NAMES[view])
     await expect(page.getByRole('combobox', { name: 'Filter work' })).toBeVisible()
     await expect(bar.locator('.workspace-action')).toBeVisible()
     // Nothing of the space it left is drawn under it, and no count stands for the next one.

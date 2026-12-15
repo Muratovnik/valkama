@@ -33,6 +33,7 @@ import { drawnColours, tokenInk } from './contrast.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { selectView } from './workspacePage.ts'
 
 function shot(info: TestInfo, name: string) {
   return { path: info.outputPath(name), animations: 'disabled' as const }
@@ -365,14 +366,14 @@ test('the chain is held in the address: a reload keeps it, and leaving removes i
 
   // Another view keeps the chain: the board draws only its members and root,
   // and carries the same chip to leave it.
-  await page.getByRole('radio', { name: 'Kanban', exact: true }).click()
+  await selectView(page, 'Kanban')
   const kept = { view: 'kanban', chain: 'MAIN-264', chain_scope: 'chain' }
   await expect.poll(() => routeState(page)).toEqual(kept)
   await expect(page.locator('.workspace-chip')).toHaveText('Chain MAIN-264 · 17')
   await expect(page.locator('.work-item-board [data-reference]')).toHaveCount(17)
   await page.locator('.workspace-chip').click()
   await expect.poll(() => routeState(page)).toEqual({ view: 'kanban' })
-  await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+  await selectView(page, 'Graph')
   await expect(page.locator('.graph:not([aria-busy])')).toHaveCount(1)
   await expect(chip).toHaveCount(0)
 

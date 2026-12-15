@@ -69,14 +69,8 @@
   }
 }
 
-/* Preserve the full touch targets in a split and give the saved space to
-   the description. A blocked item leads with its state and reason instead. */
-@container paired (width >= 360px) {
-  .card-facts-block {
-    row-gap: 0;
-  }
-}
-
+/* Share a line only where it fits. A blocked item keeps the state and
+   its explanation together before the holder, with the regular row gap. */
 @container paired (width >= 560px) {
   .card-facts-block.pair-state {
     grid-template-columns: max-content minmax(0, 0.8fr) max-content minmax(0, 1fr);
