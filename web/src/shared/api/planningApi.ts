@@ -467,13 +467,14 @@ export async function updateWorkItemDescription(input: {
 }
 
 /**
- * The facts a card can change: its title, priority or whole list of labels. The labels
+ * The facts a card can change: its title, parent, priority or whole list of labels. The labels
  * go with the revision they were read at, so one attached elsewhere in between is not lost.
  */
 export async function updateWorkItemFacts(input: {
   id: string
   expected_revision?: number
   labels?: readonly string[]
+  parent?: string
   priority?: string
   title?: string
 }): Promise<WorkItem> {

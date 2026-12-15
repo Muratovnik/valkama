@@ -1,8 +1,8 @@
 /**
- * What a card says while it changes what work is part of: the «…» menu's actions, the dialog
- * that renames the item, the window that splits a part off a task, the questions asked in
- * place before work is converted or moved out of its goal, and where the conditions that left
- * a task went.
+ * What a card says while it changes what work is part of: the «…» menu's actions, the dialogs
+ * that rename the item and move it under another goal or stage, the window that splits a part
+ * off a task, the questions asked in place before work is converted or moved out of its goal,
+ * and where the conditions that left a task went.
  */
 export const workItemDividingMessages = {
   en: {
@@ -10,6 +10,16 @@ export const workItemDividingMessages = {
       title: 'Rename work item',
       save: 'Save',
       stale: 'This card changed. Its current title is “{title}”. Reopen the editor to rename it.',
+    },
+    parentEdit: {
+      title: 'Move to goal or stage',
+      destination: 'New goal or stage',
+      empty: 'No matching goal or stage',
+      loading: 'Loading goals and stages…',
+      move: 'Move',
+      readFailed: 'Goals and stages could not be loaded.',
+      retry: 'Try again',
+      stale: 'This card changed. Reopen the move dialog to use the current version.',
     },
     dividing: {
       action: {
@@ -67,6 +77,16 @@ export const workItemDividingMessages = {
       title: 'Переименовать задачу',
       save: 'Сохранить',
       stale: 'Карточка изменилась. Сейчас она называется «{title}». Откройте редактор заново.',
+    },
+    parentEdit: {
+      title: 'Перенести в цель или этап',
+      destination: 'Новая цель или этап',
+      empty: 'Нет подходящих целей и этапов',
+      loading: 'Загрузка целей и этапов…',
+      move: 'Перенести',
+      readFailed: 'Не удалось загрузить цели и этапы.',
+      retry: 'Повторить',
+      stale: 'Карточка изменилась. Откройте перенос заново, чтобы работать с текущей версией.',
     },
     dividing: {
       action: {

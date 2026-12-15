@@ -3539,6 +3539,13 @@ MAIN-12 из MAIN-3?» names the triage state it lands in at the top level and a
 field first, the caret in it, since the goal keeps that reason. After each the card reads its item
 again. A task that conditions left says where they went in «Связи», under «Условия ушли в»: each
 card that took some, by its number, with how many, a press opening it.
+
+The same menu moves an item directly to another open goal or stage in its
+space. The chooser searches the name, reference and path, leaving out the
+current parent, the item and descendants. It writes the new parent at the
+revision the dialog read. A refusal keeps the chosen destination, and a
+newer revision requires reopening the dialog before a second move.
+
 Overview opens with the next condition, when there is one: a quiet line, «Следующее условие
 · 3 из 9», whose number is the condition's place in the list and not how many are done, then
 its words as a description reads, with no heading over one sentence. «Все условия» at the end
