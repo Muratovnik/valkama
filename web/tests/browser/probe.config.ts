@@ -11,8 +11,7 @@ import suite from '../../playwright.config.ts'
  * `tmp/<name>/` in a worktree, so a probe needs no configuration of its own and no edit to
  * a tracked file. Everything else is the suite's: the projects a file's name selects
  * (`ui-` on the harness, `production-` on the built app), the ports VALKAMA_BROWSER_PORT
- * names and the next one, the bundle built under `test-results/<port>/app` and the check
- * that the app port serves it.
+ * names and the next one, the prepared bundle and the check that the app port serves it.
  *
  * A probe is an ES module, `<project>-<name>.spec.mts`, because every module of the suite is
  * one and the run has loaded some of them already: the configuration, and its global setup
