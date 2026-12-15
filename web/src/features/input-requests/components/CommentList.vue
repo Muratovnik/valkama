@@ -28,6 +28,7 @@ import RequestChosen from '@/features/input-requests/components/RequestChosen.vu
 import RequestFoot from '@/features/input-requests/components/RequestFoot.vue'
 import RequestNote from '@/features/input-requests/components/RequestNote.vue'
 import RequestOption from '@/features/input-requests/components/RequestOption.vue'
+import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
 import { useAnswerChange } from '@/features/input-requests/composables/useAnswerChange.ts'
 import { useFolds } from '@/features/input-requests/composables/useFolds.ts'
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
@@ -76,13 +77,16 @@ const { focusOutcome, reveal } = useRequestFocus(root)
 const uploading = provideEditorUploads()
 
 const {
+  answerBlocked,
   busy,
+  busyMark,
   canRefresh,
   changeable,
   changing,
   error,
   fieldsDisabled,
   forget,
+  progress,
   refresh,
   refused,
   request,
@@ -90,7 +94,7 @@ const {
   sendDisabled,
   unchanged,
 } = useRequestWrites({
-  answerBlocked: () => Boolean(props.answerRead),
+  answerRead: () => props.answerRead,
   draft: () => props.draft,
   entry: () => props.entry,
   itemClosed: () => props.itemClosed,
@@ -127,7 +131,6 @@ const isTicked = (option: string) => ticked.value.includes(option)
 const frozen = computed(() => props.itemClosed || endedByClose(request.value))
 const waiting = computed(() => request.value.status === 'pending' && !frozen.value)
 const inForm = computed(() => waiting.value || (changing.value && !frozen.value))
-const busyMark = computed(() => busy.value || undefined)
 /** A form says what it is busy with; a record is described by how it stands. */
 const describedBy = computed(() => (inForm.value ? undefined : outcomeId))
 const offered = computed(() => changeable.value && !frozen.value)
@@ -309,6 +312,7 @@ defineExpose({ uploading })
         :dismissable="false"
         :error="errorText"
         :note="noteToggle"
+        :progress="progress"
         :refreshable="canRefresh"
         :send-word="t('requests.list.send')"
         :stuck="false"
@@ -324,7 +328,7 @@ defineExpose({ uploading })
     </template>
     <CommentListRecord
       v-else
-      :busy="busy || Boolean(answerRead)"
+      :busy="busy || answerBlocked"
       :frozen="frozen"
       :label-id="labelId"
       :offered="offered"
@@ -333,6 +337,10 @@ defineExpose({ uploading })
       :unsent="unsent"
       :unsent-chosen="unsentChosen"
       @amend="change.start"
+    />
+    <RequestProgress
+      v-if="!inForm"
+      :progress="progress"
     />
   </div>
 </template>

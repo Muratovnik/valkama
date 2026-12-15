@@ -3939,7 +3939,10 @@ from the answer in view, marked as unsent. Show a person's confirmed choice once
 If an agent picked the same option, the person's choice remains unsent.
 While checking a change announced by another window or reopening a cached
 queue, hold submission until the latest answer is available. A pending write stays
-with its question across views, leaving the other questions available.
+with its question across views, leaving the other questions available. Show
+«Waiting for confirmation…» by the actions for that question. A slow check
+instead shows «Answer status · Loading». A failed check explains how to
+retry, including under a list of marks in a comment.
 While a question waits, the card's
 facts carry a mark that brings it into view under the tabs from any section.
 A question notification opens the question it names, even when a newer one waits

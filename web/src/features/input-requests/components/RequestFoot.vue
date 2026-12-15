@@ -22,7 +22,9 @@ import RequestActions from '@/features/input-requests/components/RequestActions.
 import RequestCancelList from '@/features/input-requests/components/RequestCancelList.vue'
 import RequestLater from '@/features/input-requests/components/RequestLater.vue'
 import RequestNoteToggle from '@/features/input-requests/components/RequestNoteToggle.vue'
+import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
 import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
+import type { AnswerProgress } from '@/features/input-requests/composables/useRequestWrites.ts'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
@@ -41,6 +43,7 @@ const props = withDefaults(
     dismissable: boolean
     /** Why the last write did not go through; empty while nothing failed. */
     error: string
+    progress: AnswerProgress | undefined
     refreshable: boolean
     /** The form is long enough to keep this in sight while it scrolls. */
     stuck: boolean
@@ -206,6 +209,7 @@ defineExpose({
         @press="emit('note')"
       />
     </RequestActions>
+    <RequestProgress :progress="progress" />
     <p
       v-if="error"
       ref="errorLine"

@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 
+import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
+
 import {
   answerInputRequest,
   changeInputRequestAnswer,
@@ -171,6 +173,22 @@ describe('a list under a comment', () => {
   it('adds no thread and nothing unresolved to the heading’s counts', () => {
     expect(counted([list(), question()])).toBe(counted([question()]))
     expect(counted([list()])).toBe(counted([]))
+  })
+
+  it('explains why a failed recheck holds the marks and keeps them through recovery', async () => {
+    const entry = list()
+    const wrapper = open(card([root(1)]), { questions: [entry] })
+    await tick(wrapper, 1)
+    await wrapper.setProps({ answerReads: { [requestIdentity(entry)]: 'failed' } })
+    expect(listIn(wrapper).get('[role="alert"]').text()).toContain(
+      'Could not check the latest answer',
+    )
+    await press(wrapper, 'Send marks')
+    expect(answerInputRequest).not.toHaveBeenCalled()
+    await wrapper.setProps({ answerReads: {} })
+    expect(listIn(wrapper).find('[role="alert"]').exists()).toBe(false)
+    expect((boxes(wrapper)[1]?.element as HTMLInputElement).checked).toBe(true)
+    expect(named(wrapper, 'Send marks')[0]?.attributes('disabled')).toBeUndefined()
   })
 
   it('ticks only tick, and one press sends them all', async () => {

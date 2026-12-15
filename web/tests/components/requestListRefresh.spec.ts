@@ -23,9 +23,11 @@ import type {
   InputRequestList,
 } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
+import { heldAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { checkedLabels } from '../support/radioAnswers.ts'
 import { residentView } from '../support/residentView.ts'
@@ -142,10 +144,17 @@ describe('answering while the list is read again', () => {
     await wrapper.setProps({ open: true })
     await flushPromises()
     expect(checkedLabels(current())).toEqual(['Merge'])
+    expect(current().text()).not.toContain('Answer status')
+    await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
+    expect(current().text()).toContain('Answer status · Loading')
+    expect(current().text()).not.toContain('Waiting for confirmation')
     await press(wrapper, 'Send')
     expect(answerInputRequest).toHaveBeenCalledTimes(1)
     read.reject(new Error('Offline'))
     await flushPromises()
+    await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS)
+    expect(current().text()).toContain('Could not check the latest answer')
+    expect(current().text()).not.toContain('Answer status · Loading')
     await press(wrapper, 'Send')
     expect(answerInputRequest).toHaveBeenCalledTimes(1)
     window.dispatchEvent(new Event('focus'))
@@ -159,8 +168,8 @@ describe('answering while the list is read again', () => {
 
   it('keeps a write in flight across closing the queue, while other questions stay writable', async () => {
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([first, second]))
-    const write = deferred<InputRequestEntry>()
-    vi.mocked(answerInputRequest).mockReturnValueOnce(write.promise)
+    const write = heldAnswer()
+    vi.mocked(answerInputRequest).mockImplementationOnce(write.reply)
     const wrapper = hub()
     await flushPromises()
     await cardOf(wrapper, 'First question').get('input[value="merge"]').setValue(true)
@@ -174,10 +183,16 @@ describe('answering while the list is read again', () => {
     expect(
       cardOf(wrapper, 'Second question').get('input[value="keep"]').attributes('disabled'),
     ).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
+    const waiting = 'Waiting for confirmation…'
+    expect(cardOf(wrapper, 'First question').text()).toContain(waiting)
+    expect(cardOf(wrapper, 'Second question').text()).not.toContain(waiting)
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))
     vi.mocked(fetchInputRequest).mockResolvedValueOnce(answered(first))
     write.resolve(answered(first))
     await flushPromises()
+    await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS)
+    expect(wrapper.text()).not.toContain(waiting)
     expect(cardOf(wrapper, 'First question').get('.request-state').text()).toContain('You answered')
     expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 1')
   })
@@ -211,8 +226,8 @@ describe('answering while the list is read again', () => {
 
   it('settles an answer even when another question is on screen when it lands', async () => {
     vi.mocked(fetchInputRequests).mockResolvedValueOnce(requestList([first, second]))
-    const write = deferred<InputRequestEntry>()
-    vi.mocked(answerInputRequest).mockReturnValueOnce(write.promise)
+    const write = heldAnswer()
+    vi.mocked(answerInputRequest).mockImplementationOnce(write.reply)
     const wrapper = hub()
     await flushPromises()
     await cardOf(wrapper, 'First question').get('input[value="merge"]').setValue(true)
@@ -233,10 +248,10 @@ describe('answering while the list is read again', () => {
 
   it('takes a read that lands while the answers are out, and loses neither', async () => {
     vi.mocked(fetchInputRequests).mockResolvedValueOnce(requestList([first, second]))
-    const writes = [deferred<InputRequestEntry>(), deferred<InputRequestEntry>()]
+    const writes = [heldAnswer(), heldAnswer()]
     vi.mocked(answerInputRequest)
-      .mockReturnValueOnce(present(writes[0], 'first write').promise)
-      .mockReturnValueOnce(present(writes[1], 'second write').promise)
+      .mockImplementationOnce(present(writes[0], 'first write').reply)
+      .mockImplementationOnce(present(writes[1], 'second write').reply)
     const wrapper = hub()
     await flushPromises()
     await reviewRecommendations(wrapper)

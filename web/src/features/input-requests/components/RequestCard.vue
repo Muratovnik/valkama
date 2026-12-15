@@ -56,6 +56,7 @@ import RequestAnswerFields from '@/features/input-requests/components/RequestAns
 import RequestFold from '@/features/input-requests/components/RequestFold.vue'
 import RequestFoot from '@/features/input-requests/components/RequestFoot.vue'
 import RequestHead from '@/features/input-requests/components/RequestHead.vue'
+import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
 import { useAnswerChange } from '@/features/input-requests/composables/useAnswerChange.ts'
 import { useBlockNote } from '@/features/input-requests/composables/useBlockNote.ts'
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
@@ -158,7 +159,9 @@ const headHeight = computed(() =>
 )
 
 const {
+  answerBlocked,
   busy,
+  busyMark,
   canRefresh,
   changeable,
   changing,
@@ -169,6 +172,7 @@ const {
   forget,
   listed,
   pastDue,
+  progress,
   refresh,
   refused,
   request,
@@ -186,7 +190,7 @@ const {
   draft: () => props.draft,
   entry: () => props.entry,
   itemClosed: () => props.itemClosed,
-  answerBlocked: () => Boolean(props.answerRead),
+  answerRead: () => props.answerRead,
   uploading: () => uploading.value,
   write: (draft) => emit('update:draft', draft),
   failed: async (right) => {
@@ -281,7 +285,6 @@ const describedBy = computed(() => {
 const hasFoot = computed(() =>
   [inForm.value, canRefresh.value, props.standalone, error.value].some(Boolean),
 )
-const busyMark = computed(() => busy.value || undefined)
 const { noteToggle, pressNote } = useBlockNote({
   disabled: fieldsDisabled,
   fields: answerFields,
@@ -375,7 +378,7 @@ const sequenceEntry = computed(() => (props.sequence ? props.entry : undefined))
 const holdsAnswer = computed(
   () =>
     uploading.value ||
-    Boolean(props.answerRead) ||
+    answerBlocked.value ||
     busy.value ||
     requiresRefresh.value ||
     listed.value !== null,
@@ -399,7 +402,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     <RequestHead
       ref="head"
       :changeable="changeable"
-      :answer-blocked="Boolean(answerRead)"
+      :answer-blocked="busy || answerBlocked"
       :changing="changing"
       :entry="entry"
       :meta-id="metaId"
@@ -414,13 +417,10 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     >
       <template #actions><slot name="actions" /></template>
     </RequestHead>
-    <p
-      v-if="answerRead === 'failed'"
-      class="request-fact"
-      role="alert"
-    >
-      {{ t('requests.answerUnread') }}
-    </p>
+    <RequestProgress
+      v-if="!hasFoot"
+      :progress="progress"
+    />
     <template v-if="inForm">
       <CollapsibleText
         class="request-prompt"
@@ -531,6 +531,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
       :disabled="sendDisabled"
       :dismissable="standalone && !inForm"
       :error="errorText"
+      :progress="progress"
       :refreshable="canRefresh"
       :stuck="answerFields?.structured ?? false"
       :undecided="answerFields?.undecided ?? 0"

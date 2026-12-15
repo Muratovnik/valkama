@@ -1,6 +1,7 @@
 import { computed, onUnmounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 
 import { announceRequestWrite } from '@/features/input-requests/composables/useInputRequests.ts'
+import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import {
   ANSWER_VERSION_LIMIT,
   differsFromAnswer,
@@ -38,11 +39,14 @@ import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { grantFocus } from '@/shared/lib/focusRight.ts'
 import type { FocusRight } from '@/shared/lib/focusRight.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 
 const SUPPORTED_FIELDS = new Set(['boolean', 'choice', 'multi_choice', 'text', 'verdict'])
 
 // A write belongs to the question, even when its form closes and opens elsewhere.
 const writing = shallowReactive(new Set<string>())
+
+export type AnswerProgress = 'writing' | AnswerRead
 
 type Action = 'answer' | 'change' | 'decline'
 type Checked = ReturnType<typeof checkAnswers>
@@ -95,7 +99,7 @@ function reportDetachedWrite(): Outcome {
  * one press of a kind's answer sends, or what accepting a recommendation filled.
  */
 export function useRequestWrites(host: {
-  answerBlocked?: () => boolean
+  answerRead: () => AnswerRead | undefined
   draft: () => RequestDraft
   entry: () => InputRequestEntry
   /** The reason now stands where it is read, focus going to it under `right`. */
@@ -116,7 +120,20 @@ export function useRequestWrites(host: {
 }) {
   const local = ref(host.entry())
   const busyHere = ref(false)
-  const busy = computed(() => busyHere.value || writing.has(requestIdentity(local.value)))
+  const sending = computed(() => writing.has(requestIdentity(local.value)))
+  const busy = computed(() => busyHere.value || sending.value)
+  // A read can hold Send while leaving the draft editable. A write holds the
+  // fields too, even on a form reopened before that write returned.
+  const checking = useLoadingPresence(
+    () => !sending.value && (busyHere.value || host.answerRead() === 'checking'),
+  )
+  const answerBlocked = computed(() => checking.held.value || Boolean(host.answerRead()))
+  const busyMark = computed(() => busy.value || checking.held.value || undefined)
+  const progress = computed<AnswerProgress | undefined>(() => {
+    if (sending.value) return 'writing'
+    if (checking.shown.value) return 'checking'
+    return host.answerRead() === 'failed' ? 'failed' : undefined
+  })
   const error = ref<'' | 'conflict' | 'mutationError' | 'taskClosed'>('')
   /**
    * What the last answer would cancel that nobody confirmed, as the server's refusal listed it:
@@ -244,7 +261,7 @@ export function useRequestWrites(host: {
   const declining = computed(() => asked.value && writable.value && !requiresRefresh.value)
   /** Whether a write of this kind can go: none waits on a read, and the form has something to say. */
   function opens(action: Action) {
-    if (requiresRefresh.value || host.uploading?.() || host.answerBlocked?.()) return false
+    if (requiresRefresh.value || host.uploading?.() || answerBlocked.value) return false
     if (action === 'decline' && !declinable.value) return false
     return action === 'change' ? changeable.value && !unchanged.value : writable.value
   }
@@ -417,7 +434,9 @@ export function useRequestWrites(host: {
     }
   }
   return {
+    answerBlocked,
     busy,
+    busyMark,
     canRefresh,
     changeable,
     changing,
@@ -429,6 +448,7 @@ export function useRequestWrites(host: {
     listed,
     local,
     pastDue,
+    progress,
     refresh,
     refused,
     request,
