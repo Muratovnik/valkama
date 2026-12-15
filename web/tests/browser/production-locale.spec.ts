@@ -106,18 +106,13 @@ function oneLine(boxes: { bottom: number; top: number }[]) {
 async function barAt(page: Page) {
   return page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect()
-    // Its word where the row has room, its sign alone on a phone: the one drawn.
-    const menu = [...document.querySelectorAll<HTMLElement>('.view-menu .menu-trigger')].find(
-      (trigger) => trigger.checkVisibility(),
-    )
+    const menu = document.querySelector<HTMLElement>('[data-workspace-view]')
     return {
       field: box('.filter-box')?.width ?? 0,
       fieldTop: box('.filter-box')?.top ?? 0,
       menuTop: menu?.getBoundingClientRect().top ?? 0,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       name: menu?.getAttribute('aria-label') || menu?.textContent?.trim() || '',
-      // The width the bar's rules read: the module stage's, its container.
-      stage: box('.module-stage')?.width ?? 0,
       word: menu?.textContent?.trim() ?? '',
       // A sign's reach stands past its box and is no cut word, so only a word is read.
       cut: menu?.textContent?.trim() ? menu.scrollWidth - menu.clientWidth : 0,
@@ -137,10 +132,8 @@ for (const width of [1440, 1260, 1024, 996, 990, 900, 888, 880, 820, 760, 700, 6
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
     await expect(page.locator('.work-item-tile').first()).toBeVisible()
     const bar = await barAt(page)
-    expect(bar.name, 'the menu is named').toBe('Вид')
-    // Its word on the row where the row has room; on a phone its sign alone, so the
-    // field keeps the room it needs.
-    expect(bar.word, 'the word is drawn where there is room').toBe(bar.stage > 624 ? 'Вид' : '')
+    expect(bar.name, 'the menu is named').toBe('Вид: Канбан')
+    expect(bar.word, 'the current view stays visible').toBe('Канбан')
     expect(bar.cut, 'the word is whole').toBeLessThanOrEqual(0)
     expect(bar.field, 'the field is usable').toBeGreaterThanOrEqual(100)
     expect(bar.overflow, 'the page does not scroll sideways').toBe(0)
@@ -199,7 +192,7 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
     [1024, 768],
   ]) {
     await page.setViewportSize({ width, height })
-    await expect(page.getByRole('button', { name: 'Вид', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Вид: Канбан', exact: true })).toBeVisible()
     for (const gone of [
       'Можно брать',
       'Назначено',

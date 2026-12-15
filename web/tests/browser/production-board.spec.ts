@@ -31,6 +31,7 @@ import { overlaps } from './laneHeadGeometry.ts'
 import { readHeading } from './laneHeadRows.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
+import { selectView } from './workspacePage.ts'
 
 for (const [width, oneRow, activityPosition] of [
   [1440, true, 'beside'],
@@ -132,9 +133,9 @@ for (const [width, oneRow, activityPosition] of [
   })
 }
 
-/** The board's grouping, chosen in the view's menu beside the view switch. */
+/** The board's grouping, chosen in the view menu. */
 async function chooseGrouping(page: Page, choice: 'By goal' | 'No grouping') {
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
   await page.getByRole('menuitemradio', { name: choice }).click()
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
@@ -189,7 +190,7 @@ test('a lane shows its goal’s chain on the board, in every view, and the chip 
     .poll(() => routeState(page))
     .toEqual({ view: 'kanban', chain: 'MAIN-401', chain_scope: 'chain' })
   await expect(tiles(page.locator('.work-item-board'))).resolves.toHaveLength(5)
-  await page.getByRole('radio', { name: 'List', exact: true }).click()
+  await selectView(page, 'List')
   await expect(page.locator('tbody tr')).toHaveCount(6)
   await expect(chip).toHaveText('Chain MAIN-401 · 6')
   await chip.click()

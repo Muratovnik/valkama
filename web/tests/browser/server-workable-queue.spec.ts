@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test'
 
 import { store, valkama } from './serverCommand.ts'
 import { test } from './test.ts'
+import { selectView } from './workspacePage.ts'
 
 /**
  * «Workable» in the Work filter is what the take-next queue hands out, read from the real
@@ -87,7 +88,7 @@ test('«Workable» lets through exactly what the queue hands out', async ({ page
   await page.goto(`/open/${free}?in=browser`)
   await expect(page.locator('.drawer')).toHaveCSS('transform', 'none')
   await page.keyboard.press('Escape')
-  await page.getByRole('radio', { name: 'List', exact: true }).click()
+  await selectView(page, 'List')
   await page.getByRole('combobox', { name: 'Filter work' }).click()
   await page.getByRole('option', { name: 'Workable', exact: true }).click()
   await page.keyboard.press('Escape')

@@ -426,7 +426,6 @@ const returnLabel = computed(() => {
     view: t(`workItem.view.${held.view}`),
   })
 })
-const board = useTemplateRef<InstanceType<typeof WorkItemBoard>>('board')
 const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
 const showBoard = computed(
   () => stageView.value === 'kanban' && stageReady.value && boardVisible.value,
@@ -434,8 +433,6 @@ const showBoard = computed(
 const showList = computed(
   () => stageView.value === 'list' && stageReady.value && matchedItems.value.length > 0,
 )
-const boardColumns = computed(() => (showBoard.value ? board.value?.columnChoices : undefined))
-const showBoardColumn = (state: string) => board.value?.showColumn(state)
 const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
 const visit = shallowRef<ListVisit | null>(null)
 function openFromList(reference: string) {
@@ -491,7 +488,6 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       :categories="categories"
       :chain="chipReference"
       :counts="counts"
-      :columns="boardColumns"
       :exclusion="barExclusion"
       :filter="filter"
       :filtered="filtered"
@@ -507,7 +503,6 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       :writable="writable"
       @return="returnToSource"
       @bulk="bulkOpen = true"
-      @column="showBoardColumn"
       @update:filter="setFilter"
       @create="emit('create')"
       @help="keyHelp = true"
@@ -640,7 +635,6 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       </PlatformStatePanel>
       <WorkItemBoard
         v-if="fieldView === 'kanban' && model.workflow"
-        ref="board"
         :visible="showBoard"
         :selected-id="selectedId"
         :confirmed-moves="confirmedBoardMoves"

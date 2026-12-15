@@ -9,6 +9,7 @@ import { spaceScope } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { installManualRefresh } from './streamDouble.ts'
 import { test } from './test.ts'
+import { selectView } from './workspacePage.ts'
 
 /** From now on every read of the space carries one more open item, under no goal. */
 async function arriveWithOneMore(page: Page) {
@@ -90,7 +91,6 @@ const captions = {
     all: /^All · /u,
     graph: 'Graph',
     list: 'List',
-    view: 'View',
     retry: 'Retry',
     stale: 'Could not refresh chain MAIN-264. Showing the last loaded version.',
   },
@@ -98,7 +98,6 @@ const captions = {
     all: /^Все · /u,
     graph: 'Граф',
     list: 'Список',
-    view: 'Представление',
     retry: 'Повторить',
     stale: 'Не удалось обновить цепочку MAIN-264. Показана последняя загруженная версия.',
   },
@@ -117,15 +116,6 @@ for (const locale of ['en', 'ru'] as const) {
       await page.goto(graphRoute(state))
       await expect(page.locator('.graph-canvas.settled')).toBeVisible()
       return refresh
-    }
-
-    async function selectView(page: Page, name: string) {
-      if (width === 390) {
-        await page.getByRole('combobox', { name: words.view, exact: true }).click()
-        await page.getByRole('option', { name, exact: true }).click()
-      } else {
-        await page.getByRole('radio', { name, exact: true }).click()
-      }
     }
 
     test(`closed items survive a visit to the list at ${width}px in ${locale}`, async ({

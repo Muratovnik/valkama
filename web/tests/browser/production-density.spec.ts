@@ -23,7 +23,7 @@ import { test } from './test.ts'
 
 /** The button that grouped the board before the view's menu held the grouping. */
 const GROUPING = 'Group the board by goal'
-const VIEW = 'View'
+const VIEW = 'View: Kanban'
 
 /** What a part of the page is drawn at. */
 const drawn = (part: Locator) =>
@@ -202,8 +202,7 @@ test('a finished cell is a line of text with no ground, until a tile can land th
 const allOneRow = async (page: Page) =>
   page.locator('.workspace-tools').evaluate((row) =>
     [
-      '.workspace-view-segments',
-      '.menu-trigger',
+      '[data-workspace-view]',
       '[data-scope-choice="board"]',
       'input[role="combobox"]',
       '.workspace-action',
@@ -243,7 +242,7 @@ test('the view’s menu is the control its neighbours are, and holds how the vie
   // Every control of the row stands at one top and one height.
   expect(new Set(await allOneRow(page)).size).toBe(1)
 
-  // By the view, and before the field: Tab goes view, menu, scope, field. The grouping is
+  // Tab goes from the view menu to the scope picker and then the field. The grouping is
   // chosen from the keyboard in the menu, and focus comes back to its button.
   await groupFromKeyboard(page, 'By goal')
   await expect(viewMenu(page)).toBeFocused()
@@ -261,9 +260,7 @@ test('the view’s menu is the control its neighbours are, and holds how the vie
 /** Every control of the bar as it is drawn: a choice in the view's menu may not move one of them. */
 const barControls = (page: Page) =>
   page
-    .locator(
-      '.workspace-view-segments, .workspace-view-menu, .menu-trigger, [data-scope-choice="board"], .filter-box, .workspace-action',
-    )
+    .locator('[data-workspace-view], [data-scope-choice="board"], .filter-box, .workspace-action')
     .evaluateAll((controls) =>
       controls
         .filter((control) => getComputedStyle(control).display !== 'none')
@@ -332,7 +329,7 @@ test('a window of 1024px keeps the view menu’s word on the row, at the field�
   await installBackend(page)
   await serve(page)
   await openBoard(page, {})
-  await expect(viewMenu(page)).toHaveText(VIEW)
+  await expect(viewMenu(page)).toHaveText('Kanban')
   const box = await viewMenu(page).boundingBox()
   expect(box?.height).toBe(36)
   const field = await page.locator('.filter-box').boundingBox()

@@ -2,11 +2,8 @@
 /**
  * The bar above the work: one row of controls, one line of state.
  *
- * The row is the view and its menu, then the filter, with the one primary action
- * at its end, where every module puts it. The menu stands by the view because what
- * it holds arranges what is drawn — the view's grouping and order — or brings a whole view
- * back, a saved one (`PlanningViewMenu`); everything to the right of it narrows
- * what is drawn, so the two are not read as one set of filters. The filter is one
+ * PlanningViewMenu names and changes the view and holds its settings. The
+ * space and project picker and the filter narrow the work shown. The filter is one
  * field — text and facet chips — and the menu it opens, because the five queue
  * segments that stood beside a search were two controls for one population, and two
  * of them repeated columns the board already draws. The two presets that stood
@@ -27,7 +24,6 @@ import { useWorkBarLine } from '@/pages/planning/composables/useWorkBarLine.ts'
 import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
 import PlanningViewMenu from '@/pages/planning/PlanningViewMenu.vue'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
-import { graphView } from '@/pages/planning/utils/graphView.ts'
 
 import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
@@ -39,12 +35,10 @@ import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
-import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -83,7 +77,6 @@ const props = defineProps<{
   viewPlace: string
   writable: boolean
   bulk?: boolean
-  columns?: readonly { key: string; label: string }[]
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
@@ -95,7 +88,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'bulk': []
-  'column': [state: string]
   'create': []
   'exit-chain': []
   /** Search every project for the filter's text, from the last row of its menu. */
@@ -134,36 +126,7 @@ const commands = computed<MenuEntry[]>(() => [
     select: () => emit('help'),
   },
 ])
-const columnEntries = computed<MenuEntry[]>(() =>
-  (props.columns ?? []).map(({ key, label }) => ({
-    kind: 'action',
-    key,
-    label,
-    select: () => emit('column', key),
-  })),
-)
-const commandMenus = computed(() =>
-  [
-    {
-      label: t('workItem.viewMenu.columns'),
-      icon: 'layout-dashboard',
-      entries: columnEntries.value,
-    },
-    {
-      label: t('workItem.viewMenu.commands'),
-      icon: 'more',
-      entries: props.bulk ? commands.value : [],
-    },
-  ].filter(({ entries }) => entries.length > 0),
-)
-
-const VIEW_MODES: readonly PlanningViewMode[] = ['kanban', 'list', 'graph']
-const viewSegments = computed(() =>
-  VIEW_MODES.map((mode) => ({ value: mode, label: t(`workItem.view.${mode}`) })),
-)
-function pickView(mode: string) {
-  if ((VIEW_MODES as readonly string[]).includes(mode)) emit('view', mode as PlanningViewMode)
-}
+const commandLabel = computed(() => t('workItem.viewMenu.commands'))
 
 /**
  * `aria-busy` while a refresh is in flight, and absent otherwise.
@@ -214,36 +177,17 @@ defineExpose({ focusField, scopeTarget })
 <template>
   <header class="workspace-head">
     <div class="workspace-tools">
-      <!-- Reaching for the switch is the intent to use it: the board and the
-           list are already here, so the graph is what it would download. -->
-      <SegmentedControl
-        class="workspace-view-segments"
-        size="compact"
-        :model-value="view"
-        :options="viewSegments"
-        :label="t('workItem.viewLabel')"
-        @focusin="graphView.prefetch"
-        @pointerenter="graphView.prefetch"
-        @update:model-value="(mode) => emit('view', mode)"
-      />
-      <ChoiceSelect
-        class="workspace-view-menu"
-        size="compact"
-        :model-value="view"
-        :options="viewSegments"
-        :label="t('workItem.viewLabel')"
-        @focusin="graphView.prefetch"
-        @update:model-value="pickView"
-      />
       <PlanningViewMenu
         :grouping="grouping"
         :groupings="groupings"
         :place="viewPlace"
         :sort="sort ?? null"
         :state="routeState"
+        :view="view"
         @group="(value) => emit('group', value)"
         @sort="(value) => emit('sort', value)"
         @state="(state) => emit('state', state)"
+        @view="(mode) => emit('view', mode)"
       />
       <div
         ref="scopeTarget"
@@ -347,30 +291,29 @@ defineExpose({ focusField, scopeTarget })
       </p>
       <div class="workspace-commands">
         <VMenu
-          v-for="menu in commandMenus"
-          :key="menu.icon"
+          v-if="bulk"
           size="compact"
-          :label="menu.label"
-          :entries="menu.entries"
+          :label="commandLabel"
+          :entries="commands"
         >
           <template #trigger>
             <VButton
-              v-tooltip.name="{ text: menu.label, clipped: true }"
+              v-tooltip.name="{ text: commandLabel, clipped: true }"
               class="workspace-command"
               size="compact"
               variant="text"
-              :aria-label="menu.label"
+              :aria-label="commandLabel"
             >
               <VIcon
-                :name="menu.icon"
+                name="more"
                 :size="16"
               />
-              <span class="workspace-command-label">{{ menu.label }}</span>
+              <span class="workspace-command-label">{{ commandLabel }}</span>
             </VButton>
           </template>
         </VMenu>
         <VButton
-          v-if="!bulk"
+          v-else
           v-tooltip.name="{ text: helpLabel, clipped: true }"
           class="workspace-command"
           size="compact"
@@ -433,11 +376,6 @@ defineExpose({ focusField, scopeTarget })
   &:empty {
     display: none;
   }
-}
-
-.workspace-view-menu {
-  display: none;
-  flex: 0 0 auto;
 }
 
 .workspace-action {
@@ -538,7 +476,7 @@ defineExpose({ focusField, scopeTarget })
   }
 }
 
-/* Leave enough room for the filter before the view switch also becomes a menu. */
+/* Leave room for the filter when the action would crowd it. */
 @container workspace (width <= 700px) {
   /* The action is its sign alone here, so it reaches as an icon button does (`reach`). */
   .workspace-action-text {
@@ -551,10 +489,8 @@ defineExpose({ focusField, scopeTarget })
   }
 }
 
-/* A phone: the view becomes a menu and the action its sign, so the view, its
-   menu, the filter and the action hold the first line. The two rows give up their
-   own boxes and wrap as one: the picked facets and the counts share the second
-   line instead of each taking one. */
+/* Keep the same view menu, scope, field and action on the first line.
+   Wrap the counts and selected filters together on the next. */
 @container workspace (width <= 624px) {
   .workspace-head {
     flex-flow: row wrap;
@@ -573,19 +509,6 @@ defineExpose({ focusField, scopeTarget })
   .workspace-tools,
   .workspace-status {
     display: contents;
-  }
-
-  .workspace-view-segments {
-    display: none;
-  }
-
-  .workspace-view-menu {
-    display: block;
-  }
-
-  /* Give the two neighbouring icon buttons distinct touch targets. */
-  .workspace-scope {
-    margin-inline-start: var(--space-1);
   }
 
   .workspace-action {

@@ -39,7 +39,8 @@ export const viewMenuMessages = {
     viewMenu: {
       label: 'View',
       commands: 'Task actions',
-      columns: 'Go to column',
+      current: 'View: {view}',
+      hint: 'Switch or configure the view',
       grouping: 'Grouping',
       groupNone: 'No grouping',
       groupGoal: 'By goal',
@@ -129,7 +130,8 @@ export const viewMenuMessages = {
     viewMenu: {
       label: 'Вид',
       commands: 'Действия с задачами',
-      columns: 'К колонке',
+      current: 'Вид: {view}',
+      hint: 'Сменить или настроить вид',
       grouping: 'Группировка',
       groupNone: 'Без группировки',
       groupGoal: 'По цели',

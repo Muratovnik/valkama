@@ -19,6 +19,7 @@ import { dataScopeId, planningSpace, projectId } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { openSpace, seed, WORDS } from './savedViewsPage.ts'
 import { test } from './test.ts'
+import { viewButton } from './workspacePage.ts'
 
 const BETA = 'beta-project'
 const named = (id: string, name: string) => ({
@@ -117,9 +118,8 @@ const drawn = (page: Page) =>
 const laneNames = (page: Page) =>
   page.locator('.board-lane').evaluateAll((nodes) => nodes.map((node) => node.ariaLabel ?? ''))
 
-/** The word and the sign are both mounted until the workspace style chooses one. */
 async function openViewMenu(page: Page) {
-  const trigger = page.locator('.view-menu').getByRole('button', { name: 'View', exact: true })
+  const trigger = viewButton(page)
   await expect(trigger).toHaveCount(1)
   await trigger.click()
 }
@@ -257,7 +257,7 @@ for (const width of [1280, 1024, 390]) {
     await page.getByRole('option', { name: 'Newest first', exact: true }).click()
     await page.keyboard.press('Escape')
     await expect(sorting).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'View', exact: true })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'View: List', exact: true })).toBeFocused()
     expect(routeState(page)).toMatchObject({ view: 'list', sort: 'created', desc: true })
     const first = page.locator('tbody .list-open').first()
     await expect(first).toHaveText('MAIN-442')

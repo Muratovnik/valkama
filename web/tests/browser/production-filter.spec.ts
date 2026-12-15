@@ -34,7 +34,7 @@ async function open(page: Page, width = 1440, height = 900) {
 const field = (page: Page) => page.getByRole('combobox', { name: 'Filter work' })
 /** The board's grouping, chosen in the view's menu beside the view switch. */
 async function group(page: Page, choice: 'By goal' | 'No grouping') {
-  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
   await page.getByRole('menuitemradio', { name: choice }).click()
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
@@ -246,12 +246,14 @@ for (const width of [1440, 1024, 390]) {
   })
 }
 
-test('on a phone the view, its menu, the filter and the action share the first line', async ({
+test('on a phone the view menu, scope, the filter and the action share the first line', async ({
   page,
 }) => {
   await open(page, 390, 844)
   const first = await page
-    .locator('.workspace-view-menu, .view-menu, .workspace-filter, .workspace-action')
+    .locator(
+      '[data-workspace-view], [data-scope-choice="board"], .workspace-filter, .workspace-action',
+    )
     .evaluateAll((elements) =>
       elements.map((element) => {
         const box = element.getBoundingClientRect()

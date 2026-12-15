@@ -141,9 +141,8 @@ test('one place draws who holds an item, and the shell owns scope presentation',
 })
 
 test('the planning workspace is the one scroll owner and wears shared controls', () => {
-  // The view switch is the shared segmented control rather than three buttons of
-  // its own, so the row it sits in matches every other module's header.
-  assert.match(workspaceBar, renders('SegmentedControl'))
+  assert.match(workspaceBar, renders('PlanningViewMenu'))
+  assert.match(sourceCode('pages/planning/PlanningViewMenu.vue'), renders('VMenu'))
   assert.match(workspaceBar, /\s:aria-busy="/)
   // The header row stays and each view scrolls inside the stage. Two scroll
   // containers is how the board used to take the page sideways with it.
@@ -218,11 +217,11 @@ test('a work-item tile is one control, not a card with an arrow footer', () => {
 })
 
 test('Planning components carry presentation tones instead of remapping operational state', () => {
-  // The inset mark names the open card, independent of its workflow state.
+  // The selected surface names the open card, independent of its workflow state.
   assert.deepEqual(declarationsOf(card, '.work-item-tile.opened'), [
-    'box-shadow:insetvar(--size-focus-ring)00var(--color-focus-ring)',
+    'background:var(--color-surface-active)',
   ])
-  assert.equal(compactCss(card).match(/box-shadow:inset/g)?.length, 1)
+  assert.doesNotMatch(compactCss(card), /box-shadow:inset/)
   assert.doesNotMatch(card, /data-tone/)
   assert.doesNotMatch(card, /data-priority/)
   // Ready and a live claim outranking the workflow marker, and the inspector's state

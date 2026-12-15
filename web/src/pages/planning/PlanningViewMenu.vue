@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * The view's menu beside «Kanban / List / Graph»: how the view arranges what it
- * draws, and the views saved in the space.
+ * The active view names one menu for switching, arranging and saving views.
+ * data-workspace-view identifies its trigger even in a narrow pane.
  *
  * The grouping is a choice here and no button of its own in the bar: «By goal»
  * stood among the filter's presets and read as a filter, when it narrows nothing.
@@ -27,6 +27,8 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
+import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
+import { graphView } from '@/pages/planning/utils/graphView.ts'
 import { readsSavedView } from '@/pages/planning/utils/savedViewReads.ts'
 
 import { LIST_COLUMNS } from '@/widgets/work-item-views/utils/listColumns.ts'
@@ -40,6 +42,9 @@ import type { ViewState } from '@/shared/lib/savedViews.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = withDefaults(
@@ -50,6 +55,7 @@ const props = withDefaults(
     place: string
     /** The module's layout and full filter. */
     state: ViewState | undefined
+    view: PlanningViewMode
     /** The groupings the view on the stage offers: the board's unless it says. */
     groupings?: readonly ViewGrouping[]
     /** The order of the view on the stage; null for a view with none. */
@@ -63,9 +69,19 @@ const emit = defineEmits<{
   sort: [sort: ViewSort]
   /** The layout and full filter of the chosen view. */
   state: [state: ViewState]
+  view: [mode: PlanningViewMode]
 }>()
 
 const { t } = useI18n()
+
+const MODES: readonly PlanningViewMode[] = ['kanban', 'list', 'graph']
+const modeLabel = (view: PlanningViewMode) => t(`workItem.view.${view}`)
+const current = computed(() => modeLabel(props.view))
+
+function chooseView(value: string) {
+  const view = MODES.find((mode) => mode === value)
+  if (view && view !== props.view) emit('view', view)
+}
 
 const saved = useSavedViews(
   () => props.place,
@@ -157,6 +173,14 @@ const entries = computed<MenuEntry[]>(() => {
           },
         ]
       : []),
+    {
+      kind: 'choice',
+      key: 'mode',
+      label: t('workItem.viewLabel'),
+      value: props.view,
+      options: MODES.map((value) => ({ value, label: modeLabel(value) })),
+      select: chooseView,
+    },
     ...(grouping === null
       ? []
       : [
@@ -223,31 +247,30 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 </script>
 
 <template>
-  <!-- Its word where the row has room, its sign alone on a phone, where the field
-       needs the room to stay usable: the bar's view switch folds the same way. -->
-  <span class="view-menu">
-    <span class="view-menu-words">
-      <VMenu
+  <VMenu
+    size="compact"
+    align="start"
+    :label="t('workItem.viewMenu.label')"
+    :entries="entries"
+    @close="saved.acknowledge"
+  >
+    <template #trigger>
+      <VButton
+        v-tooltip.detail="t('workItem.viewMenu.hint')"
         size="compact"
-        icon="table"
-        align="start"
-        :label="t('workItem.viewMenu.label')"
-        :entries="entries"
-        words
-        @close="saved.acknowledge"
-      />
-    </span>
-    <span class="view-menu-sign">
-      <VMenu
-        size="compact"
-        icon="table"
-        align="start"
-        :label="t('workItem.viewMenu.label')"
-        :entries="entries"
-        @close="saved.acknowledge"
-      />
-    </span>
-  </span>
+        :aria-label="t('workItem.viewMenu.current', { view: current })"
+        :data-workspace-view="view"
+        @focusin="graphView.prefetch"
+        @pointerenter="graphView.prefetch"
+      >
+        {{ current }}
+        <VIcon
+          name="chevron-down"
+          :size="16"
+        />
+      </VButton>
+    </template>
+  </VMenu>
   <DialogFrame
     v-if="sort"
     :open="sorting"
@@ -286,16 +309,6 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 </template>
 
 <style scoped>
-.view-menu,
-.view-menu-words {
-  display: inline-flex;
-  flex: none;
-}
-
-.view-menu-sign {
-  display: none;
-}
-
 .view-sort-fields,
 .view-sort-field {
   display: grid;
@@ -307,15 +320,5 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 
 .view-sort-field {
   gap: var(--space-label-value);
-}
-
-@container workspace (width <= 624px) {
-  .view-menu-words {
-    display: none;
-  }
-
-  .view-menu-sign {
-    display: inline-flex;
-  }
 }
 </style>

@@ -14,7 +14,7 @@ import { planningReadFor } from './planningReadFixture.ts'
 
 export const WORDS = {
   en: {
-    menu: 'View',
+    menu: /^View: (?:Kanban|List|Graph)$/u,
     grouping: 'By goal',
     flat: 'No grouping',
     save: 'Save view…',
@@ -30,7 +30,7 @@ export const WORDS = {
     gone: ['Workable', 'Assigned', 'Has a holder', 'By goal', 'Group the board by goal'],
   },
   ru: {
-    menu: 'Вид',
+    menu: /^Вид: (?:Канбан|Список|Граф)$/u,
     grouping: 'По цели',
     flat: 'Без группировки',
     save: 'Сохранить вид…',
@@ -90,7 +90,7 @@ export async function openSpace(page: Page, space = spaceRef, state: Record<stri
 }
 
 export const menuButton = (page: Page, locale: Locale) =>
-  page.locator('.workspace-head').getByRole('button', { name: WORDS[locale].menu, exact: true })
+  page.locator('.workspace-head').getByRole('button', { name: WORDS[locale].menu })
 
 export async function openMenu(page: Page, locale: Locale) {
   await menuButton(page, locale).click()

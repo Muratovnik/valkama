@@ -37,6 +37,7 @@ import { installLiveStreams } from './liveWorkPage.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { openSteps } from './stepsPage.ts'
 import { test } from './test.ts'
+import { selectView } from './workspacePage.ts'
 
 interface Placed {
   /** The element pointed at, by its first class and its kind. */
@@ -199,7 +200,7 @@ for (const width of [1440, 1024]) {
       await installBackend(page)
       await serve(page)
       await openBoard(page)
-      await page.getByRole('radio', { name: 'List', exact: true }).click()
+      await selectView(page, 'List')
       await expect(page.locator('main table')).toBeVisible()
       // A mark's name stood under it, over the row after its own.
       const list = await sweep(page, page.locator(LIST_ROWS.holder), LIST_ROWS)

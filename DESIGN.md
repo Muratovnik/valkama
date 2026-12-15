@@ -2359,11 +2359,12 @@ the one-off cheaper than the shared thing.
 ### Work
 
 Work presents board, list, and graph views from the same Planning read model.
-The bar above the views is two rows and no more: the view and its menu, then the
-filter, then the one primary action, every control of the row at one compact
-height, and under them what is drawn and how much of it. The view's menu, «View»
-by the view because it arranges what is drawn, holds how the view is arranged and
-the views kept. The grouping is a choice in it, offered by view: the board's «No
+The first row starts with a single menu named for the current view, followed by
+the space and project picker, the filter and the primary action, all at compact
+height. The second row says what is shown and how much of it. Keep the view
+name visible even on a phone. The same menu opens with «Kanban», «List» and
+«Graph», marks the current view and offers its grouping, order and saved views.
+Grouping depends on the view: the board's «No
 grouping», «By goal», «By stage» and «By project»; the list's «No grouping», a flat list
 of the whole scope in one order, «By goal», its tree, and «By project»; the graph has
 none, its frames are its grouping.
@@ -2387,9 +2388,7 @@ item without an entry time.
 When bulk editing is available, «Task actions» groups it with the keyboard
 guide. Otherwise a direct «Keyboard shortcuts» button shows the guide for the
 current view. On narrow screens the question mark identifies that button.
-The view menu keeps layout,
-ordering and saved views. On the board, «Go to column» names every state with its
-visible count and reveals the chosen column.
+Scroll the board horizontally to reach columns outside the pane.
 Pressing `?` while a task has focus opens the same guide.
 «Save view…» keeps the address's state —
 the view, its grouping, its order and the filter — under a name, per space, in the interface's
