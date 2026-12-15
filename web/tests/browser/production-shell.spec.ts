@@ -344,10 +344,12 @@ test('an address that names no section is the main region and claims no section'
 
 // An address naming a space this workstation lacks says which one, in the page and in
 // the space choice, and offers the spaces that exist.
-test('a missing space is named in the space choice, and the spaces that exist are offered', async ({
+// The missing space's address is not the place to come back to; the space chosen instead is.
+test('a missing space is named, and only the existing space chosen instead is remembered', async ({
   page,
 }) => {
-  await installBackend(page)
+  await page.clock.install()
+  const { prefsWrites } = await installBackend(page)
   await page.goto(
     serializePlatformRoute({
       module_id: 'planning',
@@ -356,8 +358,16 @@ test('a missing space is named in the space choice, and the spaces that exist ar
   )
   await expect(page.locator('.planning-missing-space')).toContainText('GONE')
   await expect(page.locator('.operating-scope:visible [role="combobox"]')).toContainText('GONE')
+  await page.clock.runFor(1000)
+  expect(prefsWrites).toEqual([])
+
   const space = page.locator('.portfolio-space').filter({ hasText: planningSpace.name })
-  await expect(space.getByRole('button', { name: /Open space/i })).toBeVisible()
+  await space.getByRole('button', { name: /Open space/i }).click()
+  await expect(page).toHaveURL(SPACE_ADDRESS)
+  await page.clock.runFor(1000)
+  await expect
+    .poll(() => prefsWrites)
+    .toEqual([{ interface_version: 'valkama-ui-prefs', module_id: 'planning', scope: spaceScope }])
 })
 
 const MODULE_SCOPES = PLATFORM_MODULE_IDS.map((moduleId) => ({
