@@ -595,14 +595,11 @@ def _tools_started(steps: Sequence[Step]) -> set[str]:
 def gates(steps: Sequence[Step], out: Path, *, allow_dirty: bool = False) -> int:
     """Run `steps` in a throwaway profile under `out`, record them there, and return 0 if all passed.
 
-    It returns 1 before its first step for a directory a profile is in, and, saying
-    `no gate step ran`, for a tree with uncommitted changes, untracked files among
-    them, naming the files, unless `allow_dirty`, and then for an interpreter that
-    lacks the tools the steps start. `check` accepts a record of a dirty tree only
-    while the tree has those same changes, so a run of many minutes there ends in a
-    record its committed tree refuses. The tree is read once, and the record says the
-    state that was judged. Before the dirty tree, it returns 2 for a worktree that
-    `tests/worktree.py`'s `defects` names, naming each defect, `allow_dirty` or not.
+    Refuse a directory that holds a profile or record before writing any output.
+    Worktree defects return 2 even with `allow_dirty`. Other preflight failures
+    return 1, including missing tools and a dirty tree without `allow_dirty`.
+    The record captures the tree as judged here. A dirty record applies only
+    while the tree has exactly those changes.
     """
 
     occupied = _occupied(out)
@@ -617,6 +614,12 @@ def gates(steps: Sequence[Step], out: Path, *, allow_dirty: bool = False) -> int
             _say(f"refused before the first step: {defect}")
         _say("no gate step ran")
         return 2
+    record = out / run_record.NAME
+    if record.exists(follow_symlinks=False):
+        _say(f"{record} already exists. Choose a fresh directory with --out NEW.")
+        _say(f'Check both runs with python tests/run_record.py check NEW "{out}"')
+        _say("no gate step ran")
+        return 1
     tree = run_record.tree_state(ROOT)
     if not allow_dirty and (found := run_record.unrecordable(tree)):
         _say(f"refused before the first step: {'; '.join(found)}")

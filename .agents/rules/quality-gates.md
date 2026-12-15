@@ -330,9 +330,12 @@ After a change, keep the original record and give `check` both records.
   list. Keep the default selection and omit filters. A missing spec still
   requires a rerun.
 
-If interrupted while waiting for the gate, retry in the same directory.
-The recorder leaves out a cancelled wait when the log contains only
-gate progress and an optional runner preamble. Check the record before retrying.
+After an interrupted wait, check the record before retrying. A cancelled wait
+with only gate progress and an optional runner preamble in the log leaves no
+step in the record. `run_record.py run` can retry in the same directory.
+`isolated.py gates` writes a new summary and logs. If `record.json` already
+exists, it stops before the first step. Give it a fresh `--out NEW` and use
+`python tests/run_record.py check NEW OLD` to check both records together.
 
 Heavy runs beside one another fail tests that pass alone, so each goes through
 the machine's heavy-process gate, `heavy-gate`, which Host Runtime installs with
