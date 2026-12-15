@@ -42,7 +42,7 @@ async function openRename(page: Page, width: number, newer = false) {
   const card = page.locator('.drawer')
   const more = card.getByRole('button', { name: 'More', exact: true })
   await more.click()
-  await page.getByRole('menuitem', { name: 'Rename work item', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Rename work item…', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Rename work item' })
   return {
     card,

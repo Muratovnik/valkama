@@ -106,14 +106,14 @@ const editing = computed<MenuEntry[]>(() => {
   const rename: MenuEntry = {
     kind: 'action',
     key: 'rename',
-    label: t('workItem.rename.title'),
+    label: t('workItem.rename.action'),
     opens: true,
     select: () => (renaming.value = true),
   }
   const move: MenuEntry = {
     kind: 'action',
     key: 'choose-parent',
-    label: t('workItem.parentEdit.title'),
+    label: t('workItem.parentEdit.action'),
     opens: true,
     select: () => (moving.value = true),
   }

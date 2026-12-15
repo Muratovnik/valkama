@@ -49,7 +49,7 @@ async function openMove(page: Page, width: number, newer = false) {
   )
   const more = page.locator('.drawer').getByRole('button', { name: 'More', exact: true })
   await more.click()
-  await page.getByRole('menuitem', { name: 'Move to goal or stage', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Move to goal or stage…', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Move to goal or stage' })
   return {
     dialog,

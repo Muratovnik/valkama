@@ -106,8 +106,8 @@ for (const width of [1280, 390]) {
       .click()
     const menu = page.getByRole('menu')
     await expect(menu.getByRole('menuitem')).toHaveText([
-      'Rename work item',
-      'Move to goal or stage',
+      'Rename work item…',
+      'Move to goal or stage…',
       'Split off a part…',
       'Turn into a stage',
       'Move out of the goal…',

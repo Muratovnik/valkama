@@ -8,11 +8,13 @@ export const workItemDividingMessages = {
   en: {
     rename: {
       title: 'Rename work item',
+      action: 'Rename work item…',
       save: 'Save',
       stale: 'This card changed. Its current title is “{title}”. Reopen the editor to rename it.',
     },
     parentEdit: {
       title: 'Move to goal or stage',
+      action: 'Move to goal or stage…',
       destination: 'New goal or stage',
       empty: 'No matching goal or stage',
       loading: 'Loading goals and stages…',
@@ -75,11 +77,13 @@ export const workItemDividingMessages = {
   ru: {
     rename: {
       title: 'Переименовать задачу',
+      action: 'Переименовать задачу…',
       save: 'Сохранить',
       stale: 'Карточка изменилась. Сейчас она называется «{title}». Откройте редактор заново.',
     },
     parentEdit: {
       title: 'Перенести в цель или этап',
+      action: 'Перенести в цель или этап…',
       destination: 'Новая цель или этап',
       empty: 'Нет подходящих целей и этапов',
       loading: 'Загрузка целей и этапов…',
