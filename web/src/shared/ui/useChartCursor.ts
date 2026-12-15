@@ -66,5 +66,5 @@ export function useChartCursor(
     moveFocus(root.value?.querySelector<HTMLElement>(`[data-cell="${id}"]`))
   }
 
-  return { move, standOn, tabStop }
+  return { active, move, standOn, tabStop }
 }

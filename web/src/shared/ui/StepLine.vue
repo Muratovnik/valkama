@@ -128,10 +128,12 @@ import { computed, nextTick, ref } from 'vue'
 
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useChartLayersStore } from '@/shared/stores/chartLayersStore.ts'
+import ChartTouchSummary from '@/shared/ui/ChartTouchSummary.vue'
 import { hintsWithNearby, readingHint } from '@/shared/ui/markHints.ts'
 import StepLineHead from '@/shared/ui/StepLineHead.vue'
 import { vHintPick, vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { FRAME_KEYS } from '@/shared/ui/useAxisFrame.ts'
+import type { ChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import { useStepAhead } from '@/shared/ui/useStepAhead.ts'
 import type { StepTargetPlace } from '@/shared/ui/useStepAhead.ts'
 import { useStepAim } from '@/shared/ui/useStepAim.ts'
@@ -200,6 +202,7 @@ const props = defineProps<{
    * line holds.
    */
   silent?: boolean
+  summaryLabels?: ChartSummaryLabels
   /** A moment as the axis names an end of a frame, or of a window whose words name none, «14:05». */
   moment: (at: number) => string
 }>()
@@ -381,6 +384,30 @@ const hover = ref<HTMLElement | null>(null)
 const { near, pickAt, placeAt } = useStepAim({ field, hover }, frame, () => walk.aims.value)
 /** Each place's hint, with the words of the places within a mark's reach of it. */
 const placeHints = computed(() => hintsWithNearby(places.value, near))
+const summaryPlaces = computed(() =>
+  [
+    ...readings.value.inside.map((reading, index) => ({
+      value: `reading:${reading.key}`,
+      label: reading.timeText,
+      stop: readingStop(index),
+      body: () => readingHint(reading, 1).body,
+    })),
+    ...places.value.map((place, index) => ({
+      value: `place:${place.key}`,
+      label: place.hint.body.head.name,
+      stop: place.stop,
+      body: () => placeHints.value[index]?.body,
+    })),
+  ].sort((a, b) => a.stop - b.stop),
+)
+const summaryInitial = computed(
+  () =>
+    summaryPlaces.value.find((place) => place.stop === stop.value)?.value ??
+    summaryPlaces.value[0]?.value ??
+    '',
+)
+const summaryBody = (key: string) =>
+  summaryPlaces.value.find((place) => place.value === key)?.body()
 const { framing, keys } = useStepFrame(field, { coveredBy, frame, narrow: span.narrow })
 
 /** The line back on its whole window, the keyboard's place on it kept in the page's order. */
@@ -431,17 +458,26 @@ function stand(index: number) {
     :aria-label="label"
     data-hint-frame
   >
-    <StepLineHead
-      :framed="narrowed"
-      :whole="words.whole"
-      :legend="legend"
-      :ahead="corridorNamed"
-      :even="even"
-      :muted="ended"
-      :now="nowKey"
-      :earlier="Boolean(path.earlier)"
-      @whole="takeBack"
-    />
+    <div class="step-line-header">
+      <StepLineHead
+        :framed="narrowed"
+        :whole="words.whole"
+        :legend="legend"
+        :ahead="corridorNamed"
+        :even="even"
+        :muted="ended"
+        :now="nowKey"
+        :earlier="Boolean(path.earlier)"
+        @whole="takeBack"
+      />
+      <ChartTouchSummary
+        v-if="summaryLabels && summaryPlaces.length"
+        :labels="summaryLabels"
+        :options="summaryPlaces"
+        :initial="summaryInitial"
+        :body-for="summaryBody"
+      />
+    </div>
     <div
       class="step-plot"
       data-region="plot"
@@ -628,8 +664,13 @@ function stand(index: number) {
 <style scoped src="@/shared/ui/stepPlot.css"></style>
 
 <style scoped>
-/* Its head over its plot, each at the top of its row, which a host that lays the line on rows it
-   shares with a neighbour may make taller than it. */
+.step-line-header {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+/* The header and plot take two rows. Quota panels align both rows with their neighbours. */
 .step-line {
   display: grid;
   gap: var(--space-2);
