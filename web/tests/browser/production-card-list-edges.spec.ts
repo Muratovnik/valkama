@@ -11,23 +11,14 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
-
 import { chainOf, mapMember } from '../fixtures/chainMap.ts'
-import { installBackend } from './backend.ts'
 import { serve, showChain } from './chainFixtures.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { frames } from './frames.ts'
+import { openMeasuredCard } from './measuredCard.ts'
 import { openPlanFor } from './openSessionFixtures.ts'
-import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import { workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
-
-const CARD = serializePlatformRoute({
-  module_id: 'planning',
-  scope: spaceScope,
-  entity: planningWorkItemEntity(workItemRef),
-})
 
 /** Under a pixel: two edges a reader sees as one. */
 const ONE_EDGE = 0.5
@@ -68,30 +59,6 @@ function expectOneEdge(values: number[], edge: number) {
   for (const value of values) expect(Math.abs(value - edge)).toBeLessThanOrEqual(ONE_EDGE)
 }
 
-/**
- * The card at a width, with motion reduced so the drawer stands still while it is measured:
- * it slides in otherwise, and two reads a frame apart see it in two places.
- */
-async function openCard(
-  page: Page,
-  width: number,
-  options: Parameters<typeof installBackend>[1] = {},
-  /** Routes of the test's own, which answer before the backend's. */
-  own: () => Promise<void> = async () => {},
-) {
-  await page.setViewportSize({ width, height: 1000 })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await installBackend(page, options)
-  await own()
-  await page.goto(CARD)
-  const drawer = page.locator('.drawer')
-  // The drawer stands while the card's code is still on its way, so its slide says nothing
-  // about the card: the lists are measured once the card has drawn its record.
-  await expect(drawer.locator('.card-facts')).toBeVisible()
-  // Reduced, the slide still takes a frame, and on a loaded machine the first read lands in it.
-  await expect(drawer).toHaveCSS('transform', 'none')
-}
-
 /** Nine under way, so the group stops after a screenful and offers the rest. */
 const members = [
   ...Array.from({ length: 9 }, (_, index) =>
@@ -107,7 +74,9 @@ const members = [
 
 /** The card's chain as a card opens it: Done folded. */
 async function openChain(page: Page, width: number) {
-  await openCard(page, width, {}, () => serve(page, chainOf(ROOT, members)))
+  await openMeasuredCard(page, { width, height: 1000 }, {}, () =>
+    serve(page, chainOf(ROOT, members)),
+  )
   await showChain(page)
   const list = page.locator('.drawer section.chain .chain-members')
   await expect(list.locator('.chain-row')).toHaveCount(8 + 2)
@@ -246,7 +215,13 @@ for (const width of [1280, 390]) {
     page,
   }) => {
     await enableExecutionTab(page)
-    await openCard(page, width, { card: (read) => ({ ...read, summary: report }) })
+    await openMeasuredCard(
+      page,
+      { width, height: 1000 },
+      {
+        card: (read) => ({ ...read, summary: report }),
+      },
+    )
     const drawer = page.locator('.drawer')
 
     // The outcome's name is its toggle; the preview's label starts its column.
@@ -359,7 +334,7 @@ const withSessions = (read: Record<string, unknown>) => ({
 
 for (const width of [1280, 390]) {
   test(`a session in Relations starts where its label does at ${width}px`, async ({ page }) => {
-    await openCard(page, width, { card: withSessions, openPlan: plans })
+    await openMeasuredCard(page, { width, height: 1000 }, { card: withSessions, openPlan: plans })
     await page.getByRole('tab', { name: /Relations|Связи/u }).click()
     const rows = page.locator('.ref-row').filter({ has: page.locator('.ref-session') })
     await expect(rows).toHaveCount(2)
@@ -392,7 +367,13 @@ const steps = [
 
 for (const width of [1280, 390]) {
   test(`a step's box stands on the checklist's edge at ${width}px`, async ({ page }) => {
-    await openCard(page, width, { card: (read) => ({ ...read, checklist: steps }) })
+    await openMeasuredCard(
+      page,
+      { width, height: 1000 },
+      {
+        card: (read) => ({ ...read, checklist: steps }),
+      },
+    )
     await expect(page.locator('.step-row')).toHaveCount(steps.length)
 
     const [list] = await boxes(page.locator('.checklist'))

@@ -6,6 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
+import { openMeasuredCard } from './measuredCard.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { heldBy, READ_DOWN_GOAL } from './served/cards.ts'
@@ -240,22 +241,14 @@ const PINNED_AT_MOST: Readonly<Record<number, number>> = { 1440: 141, 1024: 141,
 async function openLongCard(page: Page, width: number, answer?: (page: Page) => Promise<unknown>) {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await enableExecutionTab(page)
-  await page.setViewportSize({ width, height: 844 })
-  await installBackend(page, { longRead: true })
-  // A route added after the backend's answers before it.
-  await answer?.(page)
-  await page.goto(
-    serializePlatformRoute({
-      module_id: 'planning',
-      scope: spaceScope,
-      entity: planningWorkItemEntity(workItemRef),
-    }),
+  await openMeasuredCard(
+    page,
+    { width, height: 844 },
+    { longRead: true },
+    answer ? () => answer(page) : undefined,
   )
-  const drawer = visibleCard(page)
-  await expect(drawer.locator('.card-facts')).toBeVisible()
-  // The drawer has stopped sliding in, so that places read below are its own.
-  await expect(drawer).toHaveCSS('transform', 'none')
-  return drawer
+  // Read inside the visible workspace card, as the rest of this file does.
+  return visibleCard(page)
 }
 
 const toEnd = (drawer: Locator) =>

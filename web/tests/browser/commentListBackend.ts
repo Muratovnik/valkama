@@ -10,6 +10,7 @@ import { asRoot } from '../support/threads.ts'
 import { devState, doneState, workItem, workItemRef } from './planningFixtures.ts'
 import { question } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
+import { reaches } from './reach.ts'
 
 type Request = InputRequestEntry['request']
 
@@ -135,24 +136,6 @@ export const measure = (article: Locator) =>
 
 /**
  * Whether a tap anywhere across a 44 px square centred on a control reaches it: the middle of
- * every side two pixels in, and the corners as far in as a control's rounded corner takes them.
+ * every side one pixel in, and the corners as far in as a control's rounded corner takes them.
  */
-export const answersTap = (control: Locator) =>
-  control.evaluate((node) => {
-    // A point off the screen hits nothing, whatever stands there.
-    node.scrollIntoView({ block: 'center' })
-    const { left, top, width, height } = node.getBoundingClientRect()
-    const [x, y] = [left + width / 2, top + height / 2]
-    const [side, corner] = [21, 18]
-    const points = [
-      [-side, 0],
-      [side, 0],
-      [0, -side],
-      [0, side],
-      ...[-corner, corner].flatMap((dx) => [-corner, corner].map((dy) => [dx, dy])),
-    ]
-    return points.every(([dx = 0, dy = 0]) => {
-      const hit = document.elementFromPoint(x + dx, y + dy)
-      return hit !== null && (hit === node || node.contains(hit))
-    })
-  })
+export const answersTap = (control: Locator) => reaches(control, 44, 18)
