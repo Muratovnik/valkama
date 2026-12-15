@@ -3823,9 +3823,12 @@ brought back into view. A list taller than the room the panel leaves over the an
 block's head, is held to that room and scrolls inside itself, stopping at its ends, so its first
 line and the answers both stay in view and scrolling it moves no answer; the keys scroll it from
 that line, and while it scrolls it is a stop of the keyboard. A scroll of the panel the reader
-makes still moves the answers and ends the asking. Confirming it
-sends that list's token, never the one the question was asked with, which listed the findings the
-answer cancels first; a list that changed meanwhile is refused and shown again the same way.
+makes still moves the answers and ends the asking. If a long title would hide the warning or
+the first affected task's number, the title scrolls behind the block's reference. The reference
+row scrolls away only if keeping it would still hide them. Scrolling back reveals the whole head.
+Confirmation sends the token of the list just shown. The original question's token covers only
+the findings it listed. If the work has changed again, the server sends back the new list for
+another reading.
 «Needs my answer» opens on Questions. «Agent results · primary store» above
 the space cards opens the same dialog on Results. The choice applies only on
 opening. Its chip and subtitle describe the active
