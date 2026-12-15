@@ -9,18 +9,20 @@ import type { TranscriptChild } from '@/shared/api/sessionTranscriptApi.ts'
 const props = defineProps<{ active: boolean; child: TranscriptChild }>()
 const { t } = useI18n()
 const region = useTemplateRef<HTMLElement>('region')
+// The service requires both sessions to be live. When either ends, keep
+// the last call already read for this branch until its row closes.
+const readable = computed(() => props.active && !props.child.ended_at)
 const { enabled, progress } = useAgentProgress(
   region,
   () => props.child.target,
-  () => props.active,
-  () => Boolean(props.child.ended_at),
+  () => readable.value,
 )
 const latest = computed(() => progress.value?.tools.at(-1))
 </script>
 
 <template>
   <span
-    v-if="enabled"
+    v-if="enabled && (readable || latest)"
     ref="region"
     class="branch-activity"
   >

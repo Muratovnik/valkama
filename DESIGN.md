@@ -4004,8 +4004,11 @@ card. Show the other sessions counted by the whole tree in their own group.
 Open a conversation at the newest entries. Keep following the end through
 layout changes until the reader scrolls away. Offer Go to latest even on
 a finished transcript. Fold subagents under their count and keep a path back
-to the parent and earlier branches. A short tool description may accompany
-the current turn. Keep arguments and results behind a deliberate action.
+to the parent and earlier branches. Show the last tool and its description
+for visible direct children of an active session when previews are enabled.
+Once either session ends, keep only what the expanded row already showed.
+Clear those details when previews are disabled or the row closes. Keep
+arguments and results behind a deliberate action.
 Mark options, strings and operators in a recognised command with their own
 code colours. A command's result has a separate status.
 

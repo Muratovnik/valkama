@@ -243,7 +243,10 @@ The **Agents** tab groups subagents by their parent session. The last activity
 shows when Valkama saw a sign of work. An agent may have stopped without
 reporting an end. For visible agents with an active session record, the tab can
 show up to three recent tool names and their descriptions. You can also
-see these previews in an expanded **Subagents** list. They are on by
+see the latest call in an expanded **Subagents** list while both sessions
+are active. When either session ends, the last call already shown stays
+until the list closes. Opening a finished branch does not fetch another
+preview. Previews are on by
 default. Turn off **Settings → General → Subagent tool activity** in each
 browser or desktop app where you want to stop automatic tool previews.
 

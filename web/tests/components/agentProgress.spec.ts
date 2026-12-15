@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
 
+import { transcriptBranches } from '@/features/session-open/transcriptBranches.ts'
 import TranscriptChildren from '@/features/session-open/TranscriptChildren.vue'
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
@@ -18,24 +19,34 @@ import { deferred } from '../fixtures/workItem.ts'
 const i18n = createI18n({ legacy: false, locale: 'en', messages, pluralRules })
 const visible = ref(true)
 
-it('reads recent tools only on the visible direct branch and never polls an ended one', async () => {
+it('keeps the last known tool of each finished branch without reading it again', async () => {
   vi.useFakeTimers()
   const direct = { client: 'claude', session_id: 'parent', agent_id: 'one' }
   const indirect = { ...direct, agent_id: 'two', via: 'root' }
-  const row = { label: 'Review', last_activity_at: null, ended_at: '2026-03-08T11:10:00Z' }
+  const other = { ...direct, agent_id: 'three' }
+  const end = '2026-03-08T11:10:00Z'
+  const row = { label: 'Review', last_activity_at: null, ended_at: null }
   const children = [
     { ...row, target: direct },
     { ...row, target: indirect },
+    { ...row, target: other },
+    { ...row, target: { ...direct, agent_id: 'four' }, ended_at: end },
   ]
-  const fetcher = vi.fn(async (_url: string) =>
-    Response.json({
+  const fetcher = vi.fn(async (url: string) => {
+    const first = new URL(url, 'https://example.test').searchParams.get('agent_id') === 'one'
+    return Response.json({
       state: 'ready',
-      tools: [{ name: 'Search', description: 'Scan labels' }],
-    }),
-  )
+      tools: [{ name: 'Search', description: first ? 'Scan labels' : 'Find dates' }],
+    })
+  })
   vi.stubGlobal('fetch', fetcher)
   const wrapper = mount(TranscriptChildren, {
-    props: { active: true, entries: [], children },
+    props: {
+      active: true,
+      branches: transcriptBranches(children, [
+        { kind: 'subagent', id: 'mention', child: { ...direct, agent_id: 'unrecorded' } },
+      ]),
+    },
     global: { plugins: [createPinia(), i18n] },
   })
   try {
@@ -47,12 +58,35 @@ it('reads recent tools only on the visible direct branch and never polls an ende
     const rows = wrapper.get('nav').findAll('button')
     expect(rows[0]?.text()).toContain('Scan labels')
     expect(rows[1]?.text()).not.toContain('Scan labels')
-    expect(fetcher).toHaveBeenCalledTimes(1)
-    const request = new URL(fetcher.mock.calls[0][0], 'https://example.test')
-    expect(Object.fromEntries(request.searchParams)).toEqual({ ...direct, progress: 'tools' })
-    await wrapper.setProps({ children: structuredClone(children) })
+    expect(rows[2]?.text()).toContain('Find dates')
+    expect(rows[3]?.text()).not.toContain('Find dates')
+    expect(rows[4]?.text()).not.toContain('Find dates')
+    expect(
+      fetcher.mock.calls.map(([url]) =>
+        Object.fromEntries(new URL(url, 'https://example.test').searchParams),
+      ),
+    ).toEqual([
+      { ...direct, progress: 'tools' },
+      { ...other, progress: 'tools' },
+    ])
+    await wrapper.setProps({
+      branches: transcriptBranches(
+        children.map((child) => ({ ...child, ended_at: end })),
+        [],
+      ),
+    })
     await vi.advanceTimersByTimeAsync(20_000)
-    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(rows[0]?.text()).toContain('Scan labels')
+    expect(rows[2]?.text()).toContain('Find dates')
+    expect(rows[0]?.text()).toContain('Ended')
+    useSettingsStore().settings.agentProgress = false
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Scan labels')
+    useSettingsStore().settings.agentProgress = true
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Scan labels')
+    expect(fetcher).toHaveBeenCalledTimes(2)
     await toggle.trigger('click')
     expect(wrapper.find('nav').exists()).toBe(false)
   } finally {

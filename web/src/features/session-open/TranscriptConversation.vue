@@ -8,6 +8,7 @@ import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SessionActivity from '@/features/session-open/SessionActivity.vue'
+import { branchKey, transcriptBranches } from '@/features/session-open/transcriptBranches.ts'
 import TranscriptChildren from '@/features/session-open/TranscriptChildren.vue'
 import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
 import { transcriptRows } from '@/features/session-open/transcriptRows.ts'
@@ -68,8 +69,20 @@ function showLatest() {
 // Each mounted page keeps its own reading position while a child conversation is on top.
 const jumps = useTranscriptJumps(feed, entries, t)
 
+const branches = computed(() => transcriptBranches(children.value, entries.value))
+function labelFor(child: TranscriptTarget) {
+  return branches.value.get(branchKey(child))?.label
+}
+function named(entry: TranscriptEntry) {
+  if (entry.kind !== 'subagent' || !entry.child) return entry
+  const name = labelFor(entry.child)
+  return name && name !== entry.name ? { ...entry, name } : entry
+}
 const rows = computed<ReturnType<typeof transcriptRows>>((previous) =>
-  transcriptRows(entries.value, previous),
+  transcriptRows(
+    entries.value.map((entry) => named(entry)),
+    previous,
+  ),
 )
 
 function toolMinute(entry?: TranscriptEntry) {
@@ -85,24 +98,13 @@ const repeatedTimes = computed(() =>
   }),
 )
 
-function labelFor(child: TranscriptTarget) {
-  const same = (target: TranscriptTarget) =>
-    target.agent_id === child.agent_id &&
-    target.session_id === child.session_id &&
-    target.client === child.client &&
-    target.via === child.via
-  const named = children.value.find((row) => same(row.target))
-  return named?.label || entries.value.find((entry) => entry.child && same(entry.child))?.name
-}
-
 defineExpose({ jumps, labelFor })
 </script>
 <template>
   <div class="transcript-conversation">
     <TranscriptChildren
-      :active="active"
-      :children="children"
-      :entries="entries"
+      :active="activeSession"
+      :branches="branches"
       @child="(target, trigger) => emit('child', target, trigger)"
     />
     <div

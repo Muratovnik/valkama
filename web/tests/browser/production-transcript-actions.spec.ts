@@ -178,6 +178,13 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
         state: 'ready',
         entries: [
           ...messages,
+          ...(agent
+            ? []
+            : branches.map(({ target }) => ({
+                kind: 'subagent',
+                id: target.agent_id,
+                child: target,
+              }))),
           {
             id: 'answer',
             kind: 'assistant',
@@ -187,12 +194,14 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
         children: agent === 'nested' ? [] : branches,
         before: null,
         after: 'last',
-        live: false,
+        live: !agent,
         skipped: 0,
       },
     })
   })
   const panel = await openFirstConversation(page)
+  await expect(panel.locator('[data-transcript-entry="one"]')).toContainText('Review labels')
+  await expect(panel.locator('[data-transcript-entry="two"]')).toContainText('Review colours')
   await panel.getByRole('button', { name: 'Subagents (2)' }).click()
   const first = panel.getByRole('button', { name: /Review labels/u })
   await expect(first).toContainText('Check labels')
