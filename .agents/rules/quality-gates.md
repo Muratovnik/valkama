@@ -58,6 +58,10 @@ Each command below runs in `web/`:
   configuration.
 - Browser specs and probes have a 10-second limit per Playwright action.
   An action that deliberately waits longer sets its own `timeout`.
+- To check that committed browser specs detect a defect on a baseline, run
+  `python tests/isolated.py browser-at --revision REV --specs FILE --out tmp/NAME`.
+  It runs the current commit's tests with the baseline's app and removes its
+  disposable checkout after the run. The output holds both revisions and the browser log.
 - The whole suite, or a batch of it: `npm run test:browser:allowed`, never
   Playwright handed a list of names. Playwright given no spec runs every spec
   its configuration selects, and the list of the whole suite does not fit a

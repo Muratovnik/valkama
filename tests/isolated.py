@@ -2,6 +2,7 @@
 
     python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty]
     python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE]]
+    python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
     python tests/isolated.py profile --out DIR --store-copy [SOURCE] [--copy PATH ...]
     python tests/isolated.py stop --out DIR
 
@@ -1483,6 +1484,11 @@ def _parser() -> argparse.ArgumentParser:
             " only read, and the copy is written to and migrated like a real store"
         ),
     )
+    browser_command = commands.add_parser(
+        "browser-at", help="run committed browser specs against another revision"
+    )
+    browser_command.add_argument("--revision", required=True)
+    browser_command.add_argument("--specs", type=Path, required=True)
     profile_command = commands.add_parser(
         "profile", help="make a rehearsal profile with no server: a home and its environment"
     )
@@ -1519,6 +1525,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         reconfigure(encoding="utf-8")
     options = _parser().parse_args(argv)
     out = options.out.resolve()
+    if options.command == "browser-at":
+        return subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "tests" / "browser_at.py"),
+                "--out",
+                str(out),
+                "--revision",
+                options.revision,
+                "--specs",
+                str(options.specs.resolve()),
+            ],
+            cwd=ROOT,
+            check=False,
+        ).returncode
     copy = getattr(options, "store_copy", None)
     # The one resolution of where the store is, asked here, in the caller's own
     # environment. Nothing else in this file names the live store.
