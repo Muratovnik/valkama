@@ -221,13 +221,30 @@ interface Component {
   open: boolean
 }
 
+/** Compact routed frames beside the finished shelf, keeping separate ports and edge lanes. */
+function compactOpenFrames(node: ElkNode): void {
+  if (node.layoutOptions?.['elk.algorithm'] !== 'layered') return
+  Object.assign(node.layoutOptions, {
+    'elk.layered.nodePlacement.strategy': 'LINEAR_SEGMENTS',
+    'elk.spacing.nodeNode': '20',
+    'elk.spacing.edgeNode': '12',
+  })
+  for (const child of node.children ?? []) compactOpenFrames(child)
+}
+
 /** The root's children: the components themselves, or the shelves they stand on. */
 function rootChildren(components: readonly Component[]): ElkNode[] {
   const opening = components.filter((component) => component.open)
   const loneOpen = opening.filter((component) => component.lone)
   const finished = components.filter((component) => !component.open)
   const shelveOpen = loneOpen.length >= SHELF_FROM
-  const shelveFinished = shelveOpen || finished.length >= SHELF_FROM
+  const manyFinished = finished.length >= SHELF_FROM
+  const shelveFinished = shelveOpen || manyFinished
+  if (manyFinished) {
+    for (const { node } of opening) {
+      if (node.edges?.length) compactOpenFrames(node)
+    }
+  }
 
   const direct = components
     .filter((component) => (component.open ? !shelveOpen : !shelveFinished))

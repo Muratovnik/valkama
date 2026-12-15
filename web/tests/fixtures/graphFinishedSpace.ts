@@ -17,7 +17,17 @@ export function finishedFrameSpace(): Pick<GraphSpace, 'goals' | 'model'> {
 
   const children = model.work_items.filter((item) => item.parent_id === openGoal.work_item_id)
   const open = children.filter((item) => item.open).slice(0, 5)
-  const closed = children.filter((item) => !item.open)
+  const closedItem = children.find((item) => !item.open)
+  if (!closedItem) throw new Error('the graph fixture has no finished card')
+  const closed = Array.from({ length: 330 }, (_, index): WorkItemRow => {
+    const number = 3000 + index
+    return {
+      ...closedItem,
+      work_item_id: `00000000-0000-4000-8000-${  String(number).padStart(12, '0')}`,
+      reference: `OPS-${  number}`,
+      number,
+    }
+  })
   const [anchor, ...spokes] = [...open, ...closed]
   const links: PlanningEdge[] = spokes.map((item) => ({
     from: anchor.work_item_id,

@@ -3087,7 +3087,12 @@ their own, then the linked open work on a second, then the finished frames on a
 third, and each shelf stacks its small frames to fill its rows (`GROUP_MIXED`).
 Five or more pieces with no open work also get a finished shelf when there are
 too few lone open frames to need their own. The open pieces keep their place
-at the start of the field. Without shelves a row is as wide as the widest piece
+at the start of the field. Beside a shelf of many finished pieces, the frames
+in a piece with open work and routed lines use ELK's linear segment placement
+and closer gaps between nodes and between lines and nodes. Separate ports and
+the usual space between lines remain, so the whole view can contain a tall
+connected piece without combining its routes.
+Without shelves a row is as wide as the widest piece
 and as tall as its tallest, so
 a dozen small goals beside one linked piece thousands of pixels wide made one thin
 strip with empty field under it, and the first screen at 1500 px was 83 % empty;
