@@ -23,8 +23,8 @@ export function finishedFrameSpace(): Pick<GraphSpace, 'goals' | 'model'> {
     const number = 3000 + index
     return {
       ...closedItem,
-      work_item_id: `00000000-0000-4000-8000-${  String(number).padStart(12, '0')}`,
-      reference: `OPS-${  number}`,
+      work_item_id: `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`,
+      reference: `OPS-${number}`,
       number,
     }
   })
