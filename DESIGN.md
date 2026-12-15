@@ -998,8 +998,10 @@ board delivers the frame. A board gives up its stream while both it and its card
 The workspace keeps boards, reports, cards, conversations and linked documents in
 tabs for the life of the window. Selecting an open tab restores its contents.
 Give the active tab the ground of its panel. A glyph distinguishes the kind of
-material. Let names use the available width before clipping, and bring the selected
-tab into view. Each close belongs to its tab. Keep the last module open and put
+material. Let names use the available width before clipping. Where names
+start alike, keep enough of the beginning to recognise it and show the word
+that tells them apart. Bring the selected tab into view. Each close belongs
+to its tab. Keep the last module open and put
 only pane layout commands beside the strip. A reader in a tab keeps its actions
 and return path. A separate dialog keeps its own title and close button.
 A card keeps its draft across switches and asks before closing with unsaved edits.

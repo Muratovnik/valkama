@@ -1,10 +1,14 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, shot } from './boardPage.ts'
-import { workItem } from './planningFixtures.ts'
+import { installLiveStreams } from './liveWorkPage.ts'
+import { identity, spaceRef, workItem } from './planningFixtures.ts'
+import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
+import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
 import { visibleCard } from './workspacePage.ts'
 
 async function bounds(locator: Locator) {
@@ -34,6 +38,66 @@ async function startDrag(tab: Locator, x: number, y: number, kind: string) {
   expect(Math.abs(copy.y + grab.y - y)).toBeLessThanOrEqual(1)
   return ghost
 }
+
+test('a long tab keeps both the shared beginning and its own words as the strip scrolls underneath', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 895 })
+  await serveTwoSpaces(page)
+  const streams = await installLiveStreams(page, { sendOnOpen: true })
+  await transcriptFixture(page, true)
+  await page.goto(firstSpace())
+  const titles = ['notes', 'plan', 'groups', 'charts', 'messages'].map(
+    (part) =>
+      `Check how the filters and scope are restored when returning from ${part} in the project workspace`,
+  )
+  const sessions = titles.map((title, i) => liveSession(identity(101 + i), { title }))
+  await streams.live(liveFrame([liveSpace(spaceRef.space_key, [], { sessions })]))
+  for (const [i, title] of titles.entries()) {
+    await page.locator(`[data-nav-session="${identity(101 + i)}"]`).press('Enter')
+    await expect(
+      page.getByRole('tab', { selected: true, name: new RegExp(title, 'u') }),
+    ).toBeVisible()
+  }
+  await page.setViewportSize({ width: 840, height: 720 })
+  const strip = page.locator('[data-workspace-tabs] [data-choice-strip]')
+  const tab = strip.getByRole('tab', { selected: true })
+  const left = () => strip.evaluate((node) => node.scrollLeft)
+  await expect.poll(left).toBeGreaterThan(300)
+  await expect(tab).toBeInViewport({ ratio: 0.98 })
+  const frame = await bounds(strip)
+  const source = await bounds(tab)
+  const x = Math.floor(source.x + source.width / 3)
+  const y = Math.floor(source.y + source.height / 2)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(frame.x + 12, y, { steps: 8 })
+  const ghost = page.locator('[data-workspace-ghost]')
+  await expect(ghost).toBeVisible()
+  const carried = await bounds(ghost)
+  await expect.poll(left).toBe(0)
+  expect(await bounds(ghost)).toEqual(carried)
+  expect(Math.abs(carried.x + x - source.x - frame.x - 12)).toBeLessThan(1.1)
+  for (const copy of [tab, ghost]) {
+    const parts = copy.locator('.workspace-label .one-line')
+    await expect(parts).toHaveCount(2)
+    await expect(parts.last()).toContainText('messages')
+    // Both sides need room for a few letters plus the ellipsis.
+    const widths = await parts.evaluateAll((elements) =>
+      elements.map((node) => node.clientWidth / Number.parseFloat(getComputedStyle(node).fontSize)),
+    )
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(3)
+    const label = copy.locator('.workspace-label')
+    expect(await label.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
+      1,
+    )
+  }
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
+  await expect(tab).toBeInViewport()
+  await expect(tab).toBeFocused()
+})
 
 async function openBeside(page: Page) {
   await page.setViewportSize({ width: 1643, height: 885 })

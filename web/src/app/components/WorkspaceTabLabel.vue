@@ -70,8 +70,11 @@ const { t } = useI18n()
   .one-line {
     white-space: inherit;
 
-    & + .one-line {
-      flex-shrink: 0.1;
+    /* Leave a readable beginning, then give the rest to the words that
+       distinguish these tabs. The second part must still fit its box. */
+    &:first-child:not(:last-child) {
+      flex-shrink: 10;
+      min-width: min(6ch, 35%);
     }
   }
 }
