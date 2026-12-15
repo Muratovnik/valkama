@@ -26,6 +26,12 @@ checkouts are therefore distinguishable even at the same version.
   task or comment submission can be checked before retrying; a related task's
   creation and link have separate recovery actions.
 
+### Features
+
+- **planning:** an agent reads the plan section an item's `source` names in one
+  call with `get_plan_section`, which only reads. A long section stops before a
+  subsection and names the anchor to read next; `outline: true` lists the anchors.
+
 ### Bug Fixes
 
 - **planning:** preserve the store when opening a card in another space, keep

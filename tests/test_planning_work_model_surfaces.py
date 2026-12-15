@@ -236,7 +236,10 @@ MCP_WRITES: dict[str, list[Args]] = {
     "expire_work_item_request": [lambda case: {"id": case.pending, "expected_revision": 0}],
 }
 #: The tools that read no state, and what each reads instead.
-MCP_WITHOUT_STATE = {"read_work_item_image": "an image's bytes, by its hash"}
+MCP_WITHOUT_STATE = {
+    "read_work_item_image": "an image's bytes, by its hash",
+    "get_plan_section": "a section of the plan file an item's source names",
+}
 
 
 def _query(**values: str) -> dict[str, list[str]]:

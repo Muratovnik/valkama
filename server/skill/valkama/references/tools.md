@@ -634,6 +634,34 @@ reads those sections with their `text`, in the description's order. A key the
 description no longer has is refused, naming the keys it has: a renamed heading
 and an edited paragraph get new keys, so a stale key never reads other text.
 
+## Reading a plan section
+
+`get_plan_section` reads one section of a Markdown plan by its
+`<!-- kb:xxxx -->` anchor. Name the item whose `source` it is (`id`), or
+`space` with `source` (`docs/plan.md#kb:a7f3`, from the root of the space's
+project). The file is found and checked as the document viewer finds it, and
+nothing is written.
+
+- An anchor on a heading's line takes that heading's section: up to the next
+  heading of the same or a higher level, subsections included. An anchor on a
+  line of its own belongs to the heading right after it; before anything else,
+  it marks the block up to the next heading. The comment holds the anchor
+  alone: `<!-- see kb:xxxx -->` is no anchor.
+- The answer has `project`, `path`, `revision`, `anchor`, `heading`, `lines`
+  (first and last, counted from 1 in the file), `markdown` and `truncated`.
+  Over 48 KiB it stops before a subsection: `continue_at` is the first anchor
+  not shown, the one to read next, and `next_line` the first line not shown.
+  `continue_at` is null when no anchor follows.
+- `outline: true` lists the anchors in the section, or in the whole file when
+  `source` names none: `anchor`, `heading`, `level`, `line` and `lines`, at
+  most 300, with `truncated`. Headings and anchors in fenced code, in a code
+  span or in the front matter are not counted.
+- Refusals: `anchor_missing` names the `closest` anchors in the file,
+  `anchor_repeated` every line in `lines`, and `no_source` is an item without
+  one. The path is refused with the viewer's codes: `outside_root`,
+  `not_markdown`, `not_found`, `directory`, `space_unbound`, `too_large` and
+  the rest.
+
 ## Guards
 
 | Moving to | Needs |
