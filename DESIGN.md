@@ -2899,15 +2899,17 @@ opens on its root and an open card on its item, and no opening frame leaves
 empty ground beside work it cuts. Over the whole space the first screen holds open
 work: when the field's beginning shows none, the camera begins at its first open
 work as it is read instead (see the frames below). The camera is the operator's. A data refresh
-and any change of queue, search or switch never moves or zooms it; it moves
-only when a different scope opens — another project, another chain, a branch
+keeps the camera in place. Switching between «Open» and «All» keeps the last visible header or
+card the operator pointed at or focused in the same position if it survives. If it disappears,
+the camera follows a nearby target that was visible and survives. A pan or zoom made while the
+layout is changing takes precedence. The camera also moves when a different scope opens — another project, another chain, a branch
 from a card's «Show on graph» — by the opening frame above, on the explicit
 «Fit whole graph», when the operator folds or opens a frame (`toggled`, below),
 and when after a narrowing not one drawn node is left in
 sight, and then only across, at the operator's zoom: onto the whole of what is
-drawn where that fits, else onto its first node as it is read. A field that
-changes size follows the last rule, and leaving the graph for another view
-and coming back to the same scope finds the camera where it was left. The camera
+drawn where that fits, else onto its first node as it is read. A resize or a return to the
+same scope keeps that position while it still shows some of the drawing. A camera at
+«Fit whole graph» fits the new field size in both cases. The camera
 goes no further out than the zoom «Fit whole graph» gives for what is drawn now in
 the size the field has now: past it a header is a pixel or two and the map a smudge.
 The button, the wheel and a pinch stop there and the button says so, and a narrowing,
@@ -2924,7 +2926,13 @@ field would move the camera the operator had placed. Where fitting the whole gra
 would require going below the reading limit, show its beginning at that limit.
 Name the partial view visibly and in the accessible description. The rest is a pan
 away. Zoom out, the wheel and pinch stop at the limit. The framing action stays
-available. A drawing that fits at that zoom is fitted whole, as anywhere, and a
+available and is named for where it goes: «Go to graph start» («К началу графа»), which
+brings the camera back to that beginning, at that zoom, after any pan. Where the drawing
+fits, it stays «Fit whole graph» («Весь граф»): on a phone that name promised a whole graph
+the press never showed, so the press seemed to do nothing. The status beside it, shown only
+there, says why the whole graph is not on screen, «The whole graph is too large to show with
+readable cards» («Целиком граф не помещается на экране при читаемых карточках»), then that
+dragging shows the rest; it names no fitting, an action the control there does not offer. A drawing that fits at that zoom is fitted whole, as anywhere, and a
 wider workspace keeps the rule above unchanged. The
 2.1.0 rule that framed the field afresh on every new queue or search was
 withdrawn by the owner after use: each narrowing cost the operator their place
@@ -3098,7 +3106,15 @@ together; `box` packs them, a piece holding open work at a higher priority. Wher
 the space has five or more lone frames with open work, they stand on a shelf of
 their own, then the linked open work on a second, then the finished frames on a
 third, and each shelf stacks its small frames to fill its rows (`GROUP_MIXED`).
-Without shelves a row is as wide as the widest piece and as tall as its tallest, so
+Five or more pieces with no open work also get a finished shelf when there are
+too few lone open frames to need their own. The open pieces keep their place
+at the start of the field. Beside a shelf of many finished pieces, the frames
+in a piece with open work and routed lines use ELK's linear segment placement
+and closer gaps between nodes and between lines and nodes. Separate ports and
+the usual space between lines remain, so the whole view can contain a tall
+connected piece without combining its routes.
+Without shelves a row is as wide as the widest piece
+and as tall as its tallest, so
 a dozen small goals beside one linked piece thousands of pixels wide made one thin
 strip with empty field under it, and the first screen at 1500 px was 83 % empty;
 `box` ignores priorities in its grouping modes, which is why the priority stands on

@@ -268,7 +268,8 @@ test('a short phone scrolls the context away before reaching the camera', async 
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Zoom out', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Fit whole graph', exact: true })).toBeFocused()
+  // The broad space does not fit a phone's field at its floor, so the control goes to its start.
+  await expect(page.getByRole('button', { name: 'Go to graph start', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Go to a node', exact: true })).toBeFocused()
 })

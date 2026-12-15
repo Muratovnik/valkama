@@ -7,6 +7,7 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 
+import { finishedFrameSpace } from '../../fixtures/graphFinishedSpace.ts'
 import { broadSpace, liveWorkFor } from '../../fixtures/graphSpaces.ts'
 import { SPACE_READ, spaceModelWith } from '../servedAnswers.ts'
 import type { Served } from '../servedContracts.ts'
@@ -20,6 +21,12 @@ export function broadRead(live?: Record<string, LiveWork>) {
     links: model.links,
     ...(live ? { live_work: live } : {}),
   }
+}
+
+/** The full graph with a tall open component and many independent finished goals. */
+export function finishedFrameRead() {
+  const { model } = finishedFrameSpace()
+  return { workflow: model.workflow, work_items: model.work_items, links: model.links }
 }
 
 /** The broad space's live work; with `holder`, every live claim is held under that name. */
@@ -157,6 +164,7 @@ const read = (name: string, change: object): Served => ({
 
 export const served: Served[] = [
   read('broadRead()', broadRead()),
+  read('finishedFrameRead()', finishedFrameRead()),
   read('broadRead({})', broadRead({})),
   read('broadRead(liveWorkFor())', broadRead(liveWorkFor(broadSpace().model))),
   read(

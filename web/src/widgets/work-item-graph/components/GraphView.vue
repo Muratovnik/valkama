@@ -237,7 +237,9 @@ const {
   fitPartial,
   fitSmallText,
   fitWhole,
+  holdFilter,
   holdFrame,
+  lookAt,
   minZoom,
   overview,
   onFlowInit,
@@ -332,6 +334,19 @@ async function goToReadableNode() {
   if (target !== null) await focusNode(target)
 }
 
+function rememberGraphTarget(event: Event) {
+  const element = event.target
+  if (!(element instanceof Element)) return
+  const target = element.closest<HTMLElement>('[data-walk-target]')?.dataset.walkTarget
+  if (target) lookAt(target)
+}
+
+function changeShownWork(show: boolean) {
+  if (show === showDone.value) return
+  if (!chainChip.value) holdFilter()
+  showDone.value = show
+}
+
 function onNodeClick(id: string) {
   // Mouse and keyboard activation both arrive once through Vue Flow. A frame's
   // header holds its own two buttons, so a press on a frame opens nothing here.
@@ -401,7 +416,7 @@ function toggleFrame(frameId: string) {
     :aria-busy="busyMark"
   >
     <GraphBar
-      v-model:show-done="showDone"
+      :show-done="showDone"
       :chain="chainChip"
       :branch="branchChip"
       :open-total="openTotal"
@@ -409,6 +424,7 @@ function toggleFrame(frameId: string) {
       :includes-other-spaces="includesOtherSpaces"
       :ready-count="ready.length"
       :keyed="keyed"
+      @update:show-done="changeShownWork"
       @exit-chain="emit('exit-chain')"
       @exit-branch="emit('exit-branch')"
     >
@@ -446,6 +462,8 @@ function toggleFrame(frameId: string) {
       class="graph-canvas"
       :class="[{ settled: fitted }]"
       @keydown="onKeydown"
+      @pointerover="rememberGraphTarget"
+      @focusin="rememberGraphTarget"
     >
       <div
         ref="strip"

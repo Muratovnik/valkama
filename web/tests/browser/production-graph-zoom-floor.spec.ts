@@ -4,7 +4,8 @@
  * zoom «Fit whole graph» gives, for the field drawn now in the window it is in now; and the
  * fit itself is never held up by the limit it sets. On a phone-wide field that zoom goes no
  * further out than a card's smallest text reads, measured here against the type ramp's
- * reading floor; at 1280 the fit is the whole field as before.
+ * reading floor, and where the whole field does not fit there the control is named for where
+ * it goes, «Go to graph start»; at 1280 the fit is the whole field as before.
  *
  * Served the broad synthetic space. A pinch reaches the field as a wheel with Control held.
  */
@@ -14,16 +15,20 @@ import type { Page, TestInfo } from '@playwright/test'
 import {
   fitWhole,
   openBroadField,
+  settledCamera,
   settledZoom,
   zoomNow,
   zoomOutButton,
 } from './graphFieldCamera.ts'
-import { blockLiveSpace } from './served/graphs.ts'
+import { boxOf } from './hintFramesPage.ts'
+import { blockLiveSpace, finishedFrameRead } from './served/graphs.ts'
 import { test } from './test.ts'
 import { selectView } from './workspacePage.ts'
 
 const ZOOM_IN = 'Zoom in'
-const PHONE_FIT = 'Fit stops where its cards still read. Drag to see the rest.'
+const WHOLE = 'Fit whole graph'
+const START = 'Go to graph start'
+const PHONE_FIT = 'The whole graph is too large to show with readable cards. Drag to see the rest.'
 const OVERVIEW_FIT = 'Fitting the whole graph shrinks card text. Zoom in to read titles.'
 
 async function wheelOut(page: Page, control: boolean) {
@@ -102,22 +107,44 @@ const fieldBox = (page: Page) =>
     return { left, top, right, bottom }
   })
 
+/** Drag 60px left from a point where the field's own ground shows; the camera it leaves. */
+async function panExposedField(page: Page) {
+  const from = await page.locator('.vue-flow__pane').evaluate((pane) => {
+    const { left, right, top, bottom } = pane.getBoundingClientRect()
+    for (let y = top + 12; y < bottom - 12; y += 16) {
+      for (let x = right - 16; x > left + 72; x -= 16) {
+        if (document.elementFromPoint(x, y) === pane) return { x, y }
+      }
+    }
+    throw new Error('there is no exposed field to pan')
+  })
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 60, from.y, { steps: 6 })
+  await page.mouse.up()
+  return settledCamera(page)
+}
+
 async function shoot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(`${name}.png`) })
 }
 
-test('at 390px the camera stops where a card’s smallest text reads, and «Fit whole graph» says why', async ({
+test('at 390px the camera stops where a card’s smallest text reads, and «Go to graph start» says why and goes there', async ({
   page,
 }, info) => {
   await openBroadField(page, 390)
-  const whole = await wholeZoom(page)
+  // The broad space does not fit at the floor, so the control says where it goes instead.
+  await expect(page.getByRole('button', { name: WHOLE, exact: true })).toHaveCount(0)
+  const fit = page.getByRole('button', { name: START, exact: true })
+  await fit.click()
+  const beginning = await settledCamera(page)
+  const whole = beginning.zoom
   await shoot(page, info, 'graph-390-zoom-floor')
   const { smallest, floor } = await cardText(page, whole)
   expect(smallest).toBeGreaterThanOrEqual(floor - 0.01)
   // The floor binds: the broad space fits only further out, so its smallest text is at the floor.
   expect(smallest).toBeLessThan(floor + 0.5)
   await expect(zoomOutButton(page)).toBeDisabled()
-  const fit = page.getByRole('button', { name: 'Fit whole graph', exact: true })
   await expect(fit).toBeEnabled()
   await expect(fit).toHaveAccessibleDescription(PHONE_FIT)
   await expect(page.getByText(PHONE_FIT, { exact: true })).toBeVisible()
@@ -136,6 +163,12 @@ test('at 390px the camera stops where a card’s smallest text reads, and «Fit 
     expect(node.top).toBeGreaterThanOrEqual(field.top)
   }
   expect(Math.max(...nodes.map((node) => node.right))).toBeGreaterThan(field.right)
+  // After a pan the control brings the camera back to that beginning, at the same zoom.
+  const panned = await panExposedField(page)
+  expect(panned.zoom).toBe(whole)
+  expect(Math.abs(panned.x - beginning.x)).toBeGreaterThan(10)
+  await fit.click()
+  expect(await settledCamera(page)).toEqual(beginning)
   // A card and the 16px the keyboard keeps clear on each side fit the field at the floor, so a
   // step onto a card in sight leaves the camera where the operator put it.
   const card = await page.locator('.flow-node-card').first().boundingBox()
@@ -164,8 +197,9 @@ test('at 1280px the fit is the whole field, as before: further out than a phone�
   await shoot(page, info, 'graph-1280-zoom-whole')
   const { smallest, floor } = await cardText(page, whole)
   expect(smallest).toBeLessThan(floor)
-  const fit = page.getByRole('button', { name: 'Fit whole graph', exact: true })
+  const fit = page.getByRole('button', { name: WHOLE, exact: true })
   await expect(fit).toHaveAccessibleDescription(OVERVIEW_FIT)
+  await expect(page.getByRole('button', { name: START, exact: true })).toHaveCount(0)
   await expect(page.getByText(OVERVIEW_FIT, { exact: true })).toBeVisible()
   const field = await fieldBox(page)
   for (const node of await nodeBoxes(page)) {
@@ -271,6 +305,39 @@ test('a named card on the broad overview lights its true links and leaves a neig
   await expect(page.locator('.graph-edge.lit')).toHaveCount(0)
 })
 
+test('the whole graph fits across rows of finished frames at 1440px', async ({ page }) => {
+  await openBroadField(page, 1440, 900, finishedFrameRead())
+  await showAll(page)
+  const finished = page.locator('.graph-frame.folded')
+  await expect(finished).toHaveCount(111)
+  await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+
+  const zoom = await wholeZoom(page)
+  expect(zoom).toBeGreaterThan(0.01)
+  const rows = await finished.evaluateAll((frames) => {
+    const counts = new Map<number, number>()
+    for (const frame of frames) {
+      const row = Math.round(frame.getBoundingClientRect().top)
+      counts.set(row, (counts.get(row) ?? 0) + 1)
+    }
+    return [...counts.values()]
+  })
+  expect(Math.max(...rows)).toBeLessThan(56)
+  const field = await fieldBox(page)
+  const drawn = await nodeBoxes(page)
+  // 111 folded finished frames and the open goal's frame at least.
+  expect(drawn.length).toBeGreaterThanOrEqual(112)
+  expect(
+    drawn.every(
+      ({ left, top, right, bottom }) =>
+        left >= field.left - 1 &&
+        top >= field.top - 1 &&
+        right <= field.right + 1 &&
+        bottom <= field.bottom + 1,
+    ),
+  ).toBe(true)
+})
+
 test('the limit follows a fold: it moves with the drawing, and comes back when the fold does', async ({
   page,
 }) => {
@@ -293,18 +360,84 @@ test('the limit follows a fold: it moves with the drawing, and comes back when t
   await expect(zoomOutButton(page)).toBeDisabled()
 })
 
-test('the limit follows the window, and a camera past it comes up as the window grows', async ({
+/** Drag the field's ground from near its bottom-right corner; the camera the drag leaves. */
+async function panField(page: Page) {
+  const box = await boxOf(page.locator('.graph-flow'))
+  await page.mouse.move(box.right - 40, box.bottom - 40)
+  await page.mouse.down()
+  await page.mouse.move(box.right - 100, box.bottom - 70, { steps: 6 })
+  await page.mouse.up()
+  return settledCamera(page)
+}
+
+test('the whole view follows the window in both directions, and a camera past the limit comes up to it', async ({
   page,
 }) => {
   await openBroadField(page, 1500)
-  const whole = await wholeZoom(page)
+  await fitWhole(page)
+  const wide = await settledCamera(page)
+
   await page.setViewportSize({ width: 1100, height: 700 })
-  await expect(zoomOutButton(page)).toBeEnabled()
-  const smaller = await wholeZoom(page)
-  expect(smaller).toBeLessThan(whole)
-  await page.setViewportSize({ width: 1500, height: 900 })
-  await expect.poll(async () => await settledZoom(page)).toBe(whole)
+  await expect.poll(() => settledZoom(page)).toBeLessThan(wide.zoom)
   await expect(zoomOutButton(page)).toBeDisabled()
+  const narrow = await settledCamera(page)
+  await fitWhole(page)
+  expect(await settledCamera(page)).toEqual(narrow)
+
+  await page.setViewportSize({ width: 1500, height: 900 })
+  await expect.poll(() => settledCamera(page)).toEqual(wide)
+  await expect(zoomOutButton(page)).toBeDisabled()
+
+  // Moved off the whole view, the camera keeps its own place, and the limit alone brings
+  // it up as the window grows.
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await expect.poll(() => settledCamera(page)).toEqual(narrow)
+  const panned = await panField(page)
+  expect(panned.zoom).toBe(narrow.zoom)
+  expect(Math.abs(panned.x - narrow.x)).toBeGreaterThan(10)
+  await page.setViewportSize({ width: 1500, height: 900 })
+  await expect.poll(() => settledZoom(page)).toBe(wide.zoom)
+  await expect(zoomOutButton(page)).toBeDisabled()
+})
+
+test('the whole view is centred again when the field returns at the same zoom', async ({
+  page,
+}) => {
+  await openBroadField(page, 1024)
+  await fitWhole(page)
+  const before = await settledCamera(page)
+  await page.getByRole('radio', { name: 'Kanban', exact: true }).click()
+  await expect(page.locator('.graph-canvas')).toHaveCount(0)
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.getByRole('radio', { name: 'Graph', exact: true }).click()
+  await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+  const returned = await settledCamera(page)
+  await fitWhole(page)
+  const whole = await settledCamera(page)
+  expect(whole.zoom).toBe(before.zoom)
+  expect(Math.abs(whole.x - before.x)).toBeGreaterThan(10)
+  expect(returned).toEqual(whole)
+})
+
+test('resizing keeps a pan made at the whole view zoom', async ({ page }) => {
+  await openBroadField(page, 1500)
+  await fitWhole(page)
+  const before = await settledCamera(page)
+  const field = page.locator('.graph-flow')
+  const box = await boxOf(field)
+  const panned = await panField(page)
+  expect(panned.zoom).toBe(before.zoom)
+  expect(Math.abs(panned.x - before.x)).toBeGreaterThan(10)
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect
+    .poll(async () => {
+      const resized = await boxOf(field)
+      return resized.right - resized.left
+    })
+    .not.toBe(box.right - box.left)
+  expect(await settledCamera(page)).toEqual(panned)
 })
 
 /**

@@ -27,11 +27,24 @@ async function serve(page: Page) {
 }
 
 // The zoom actions name their destinations. They must be equally reachable on one line.
+// On a phone this space does not fit at the floor, so the framing control goes to its start.
+const CAMERA_NAMES = {
+  en: { zoom: ['Zoom in', 'Zoom out'], whole: 'Fit whole graph', start: 'Go to graph start' },
+  ru: { zoom: ['Приблизить', 'Отдалить'], whole: 'Весь граф', start: 'К началу графа' },
+}
+const CAMERA_WIDTHS = [
+  { width: 1920, framing: 'whole' },
+  { width: 1440, framing: 'whole' },
+  { width: 1280, framing: 'whole' },
+  { width: 760, framing: 'whole' },
+  { width: 390, framing: 'start' },
+] as const
+
 for (const locale of ['en', 'ru'] as const) {
-  const names =
-    locale === 'ru'
-      ? ['Приблизить', 'Отдалить', 'Весь граф']
-      : ['Zoom in', 'Zoom out', 'Fit whole graph']
+  const widths = CAMERA_WIDTHS.map(({ width, framing }) => ({
+    width,
+    names: [...CAMERA_NAMES[locale].zoom, CAMERA_NAMES[locale][framing]],
+  }))
 
   test(`camera controls share a line and a height in ${locale}`, async ({ page }) => {
     await serve(page)
@@ -41,7 +54,7 @@ for (const locale of ['en', 'ru'] as const) {
       name: locale === 'ru' ? 'Масштаб графа' : 'Graph zoom',
       exact: true,
     })
-    for (const width of [1920, 1440, 1280, 760, 390]) {
+    for (const { width, names } of widths) {
       await page.setViewportSize({ width, height: 911 })
       await expect(zoom).toBeVisible()
       for (const name of names)
