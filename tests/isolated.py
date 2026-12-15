@@ -496,7 +496,7 @@ def run_gates(
     """
 
     # Imported here, not at the top, for the reason `_refusal` gives.
-    from tests import heavy_gate, legacy_lock, parallel, run_record
+    from tests import heavy_gate, legacy_lock, parallel, run_record, unit_environment
 
     # A hold of the run that started this one covers the steps too, though their
     # environment was built without the caller's `VALKAMA_*`.
@@ -541,11 +541,12 @@ def run_gates(
                     run.resource, run.argv, want=parallel.default_jobs(), lock=lock, gate=gate
                 )
                 executed = run._replace(argv=argv)
-            code = _run_step(executed, log, environment)
+            with unit_environment.observe(run.argv, run.cwd, environment) as evidence:
+                code = _run_step(executed, log, environment)
             if code != 0:
                 failed.append(run.name)
             report(f"{run.name:<14} exit={code}  {_tail(log)}")
-            steps.append(run_record.step(run.name, run.argv, run.cwd, log, code))
+            steps.append({**run_record.step(run.name, run.argv, run.cwd, log, code), **evidence})
         if not runs:
             report("no gate step ran")
         if failed:
