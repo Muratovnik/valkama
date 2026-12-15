@@ -7,7 +7,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { focusColour } from './editorPage.ts'
+import { box, focusColour } from './editorPage.ts'
 import { frames } from './frames.ts'
 import { requestedShot } from './keptShots.ts'
 import { asked, question, routeField, send } from './questionBackend.ts'
@@ -211,23 +211,20 @@ test('why a write or a read failed is ringed clear of its words, at a control co
   await page.route('**/api/modules/planning/requests?*', (route) =>
     route.fulfill({ status: 500, json: {} }),
   )
-  const refresh = dialog.locator('.request-toolbar').getByRole('button', { name: 'Refresh' })
+  const refresh = dialog.getByRole('button', { name: 'Refresh', exact: true })
   // A press takes focus to the reason and rings nothing; the same refresh from a key rings it.
   await refresh.click()
-  const failed = dialog.locator('.request-toolbar .request-error')
+  const toolbar = dialog.locator('.request-toolbar')
+  const failed = toolbar.getByRole('alert')
   await expect(failed).toBeFocused()
   expect(await outline(failed)).toBe('none')
   await refresh.press('Enter')
   await expectLineRing(failed)
-  // Across the line up to the refresh, as a failed send is: round the words alone it stood as a chip.
-  const button = await refresh.boundingBox()
-  const line = await failed.boundingBox()
-  const gap = await dialog
-    .locator('.request-toolbar')
-    .evaluate((node) => Number.parseFloat(getComputedStyle(node).columnGap))
-  expect(
-    Math.abs((button?.x ?? 0) - gap - ((line?.x ?? 0) + (line?.width ?? 0))),
-  ).toBeLessThanOrEqual(1)
+  // Refresh is in the dialog head. With one question the failure has the whole row.
+  const row = await box(toolbar)
+  const line = await box(failed)
+  expect(line.x).toBeCloseTo(row.x, 0)
+  expect(line.width).toBeCloseTo(row.width, 0)
 
   opened.requests.failNext(503)
   await card.getByRole('radio', { name: 'Move them', exact: true }).click()
@@ -235,8 +232,8 @@ test('why a write or a read failed is ringed clear of its words, at a control co
   const sent = card.locator('.request-foot .request-error')
   // One line at this width: where a rounder corner closed into a capsule round the words.
   await expect(sent).toBeVisible()
-  const box = await sent.boundingBox()
-  expect(box?.height ?? 0).toBeLessThan(24)
+  const { height } = await box(sent)
+  expect(height).toBeLessThan(24)
   await expectLineRing(sent)
 })
 
