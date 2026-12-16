@@ -47,6 +47,7 @@ import type { Refusal, ReportPart } from '@/pages/analytics/utils/panelAnswer.ts
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 
 const props = defineProps<{
@@ -144,13 +145,6 @@ const pending = useAnewDimmed(usePanelStanding())
 const panel = ref<HTMLElement | null>(null)
 const air = ref(0)
 
-/** The box the panel scrolls in: the nearest one around it that scrolls. */
-function scroller(from: HTMLElement) {
-  for (let box = from.parentElement; box; box = box.parentElement)
-    if (/auto|scroll/u.test(getComputedStyle(box).overflowY)) return box
-  return null
-}
-
 /** A layout unit of the browser, the finest step a box's edge moves by. */
 const UNIT = 1 / 64
 
@@ -163,7 +157,7 @@ const UNIT = 1 / 64
  */
 function giveUpAir() {
   const own = panel.value
-  const frame = own && scroller(own)
+  const frame = scrollBox(own)
   const field = own?.querySelector<HTMLElement>('[data-region="field"]')
   if (!own || !frame || !field) {
     air.value = 0
@@ -186,7 +180,7 @@ useMutationObserver(panel, giveUpAir, {
   subtree: true,
 })
 useResizeObserver(panel, giveUpAir)
-useResizeObserver(() => (panel.value ? scroller(panel.value) : null), giveUpAir)
+useResizeObserver(() => scrollBox(panel.value), giveUpAir)
 </script>
 
 <template>

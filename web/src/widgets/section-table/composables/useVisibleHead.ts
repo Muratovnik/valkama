@@ -3,13 +3,7 @@ import type { Ref } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
-/** The panel can start scrolling later, when the page fills in above the table. */
-function panelOf(frame: HTMLElement | null) {
-  for (let box = frame?.parentElement; box; box = box.parentElement) {
-    if (/auto|scroll/u.test(getComputedStyle(box).overflowY)) return box
-  }
-  return null
-}
+import { scrollBox } from '@/shared/lib/scrollBox.ts'
 
 /**
  * Sticky cells follow the frame's own scroll. Only the panel around it changes where its visible
@@ -23,7 +17,7 @@ export function useVisibleHead(
   const frame = computed(
     () => head.value?.closest<HTMLElement>('[data-region="table-frame"]') ?? null,
   )
-  const panel = computed(() => panelOf(frame.value))
+  const panel = computed(() => scrollBox(frame.value))
 
   function place() {
     const row = head.value

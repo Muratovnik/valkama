@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Skill watch filters the current report. `data-part="skill-name"` holds the exact name. */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useStorage } from '@vueuse/core'
@@ -15,6 +15,7 @@ import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
+import { useMoreRows } from '@/shared/lib/useMoreRows.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -32,7 +33,6 @@ const PAGE_SIZE = 12
 const open = ref(false)
 const query = ref('')
 const onlyUnloaded = ref(false)
-const limit = ref(PAGE_SIZE)
 const search = useTemplateRef('search')
 const results = useTemplateRef('results')
 const storageFailed = ref(false)
@@ -89,8 +89,9 @@ const matches = computed(() => {
 })
 const pinnedMatches = computed(() => matches.value.filter((name) => pinned.value.has(name)))
 const otherMatches = computed(() => matches.value.filter((name) => !pinned.value.has(name)))
+const { page, nextPage, revealMore } = useMoreRows(otherMatches, PAGE_SIZE, [query, onlyUnloaded])
 const shown = computed(() =>
-  [...pinnedMatches.value, ...otherMatches.value.slice(0, limit.value)].map((name) => {
+  [...pinnedMatches.value, ...page.value].map((name) => {
     const saved = pinned.value.has(name)
     const skill = observed.value.get(name)
     return {
@@ -102,9 +103,6 @@ const shown = computed(() =>
     }
   }),
 )
-watch([query, onlyUnloaded], () => {
-  limit.value = PAGE_SIZE
-})
 
 async function togglePin(name: string, event: MouseEvent) {
   const button = event.currentTarget as HTMLButtonElement
@@ -119,7 +117,7 @@ async function togglePin(name: string, event: MouseEvent) {
 
 async function showMore() {
   const firstNewRow = shown.value.length
-  limit.value += PAGE_SIZE
+  revealMore()
   await nextTick()
   placeFocus(results.value?.children[firstNewRow]?.querySelector('button'))
 }
@@ -257,7 +255,7 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
         </li>
       </ul>
       <VButton
-        v-if="otherMatches.length > limit"
+        v-if="nextPage"
         variant="secondary"
         size="compact"
         class="skill-watch-more"

@@ -290,13 +290,7 @@ function showResizedRow(row: HTMLElement) {
     )
       return
 
-    // Reveal the table inside the report before positioning its row inside both scrollports.
-    panel.scrollTop += tableBox.top - report.top
-    const table = frame.getBoundingClientRect()
-    const top = Math.max(report.top, table.top + head)
-    const bottom = Math.min(report.bottom, table.bottom - foot)
-    const target = row.getBoundingClientRect()
-    frame.scrollTop += (target.top + target.bottom - top - bottom) / 2
+    row.scrollIntoView({ block: 'center', inline: 'nearest' })
   })
 }
 const sectionOpen = computed(() => view.value.open || retainedForResize.value)

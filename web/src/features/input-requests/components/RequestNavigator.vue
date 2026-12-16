@@ -38,6 +38,13 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 
+const startLine = (scroller: HTMLElement) =>
+  scroller.getBoundingClientRect().top +
+  scroller.clientTop +
+  (Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0)
+const margin = (block: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(block).scrollMarginTop) || 0
+
 /** What a block's top may lie past the line it is brought to and still have reached it. */
 const REACHED = 1
 /**
@@ -87,15 +94,8 @@ function track() {
   }
   // The line the browser brings a block to: the room the panel keeps at its top edge, then
   // the block's own margin under it.
-  const top =
-    scroller.getBoundingClientRect().top +
-    REACHED +
-    (Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0)
-  const reached = all.filter(
-    (block) =>
-      block.getBoundingClientRect().top <=
-      top + (Number.parseFloat(getComputedStyle(block).scrollMarginTop) || 0),
-  )
+  const top = startLine(scroller) + REACHED
+  const reached = all.filter((block) => block.getBoundingClientRect().top <= top + margin(block))
   at.value = Math.max(reached.length - 1, 0)
 }
 
@@ -165,7 +165,7 @@ function bring(index: number, behavior?: ScrollBehavior) {
   pinned = block
   at.value = index
   const top =
-    scroller.scrollTop + block.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    scroller.scrollTop + block.getBoundingClientRect().top - startLine(scroller) - margin(block)
   const goal = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight))
   // No scroll to make, no end of one to wait for.
   settling = Math.abs(goal - scroller.scrollTop) >= 1

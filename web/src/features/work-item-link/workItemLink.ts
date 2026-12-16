@@ -10,6 +10,7 @@
 import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
 import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { planningSpaceRoute, planningTargetRoute } from '@/shared/api/planningTarget.ts'
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 
@@ -24,12 +25,24 @@ export async function readWorkItemLink(
   text: string,
   signal: AbortSignal,
 ): Promise<WorkItemLinkAnswer> {
+  const answer = await resolveWorkItemReference(text, signal)
+  return answer.kind === 'found'
+    ? { kind: 'found', route: planningTargetRoute(answer.target) }
+    : answer
+}
+
+export async function resolveWorkItemReference(
+  text: string,
+  signal: AbortSignal,
+): Promise<
+  Exclude<WorkItemLinkAnswer, { kind: 'found' }> | { kind: 'found'; target: PlanningTarget }
+> {
   const reference = text.trim().toUpperCase()
   if (!WORK_ITEM_REFERENCE.test(reference)) return { kind: 'malformed' }
   const space = referenceSpaceKey(reference)
   const { items, coverage } = await searchGlobalPlanningWorkItems(reference, signal)
   const entry = items.find((candidate) => candidate.item.reference === reference)
-  if (entry) return { kind: 'found', route: planningTargetRoute(entry.target) }
+  if (entry) return { kind: 'found', target: entry.target }
   // A binding to a space its store does not hold names no space at all.
   const sources = coverage.filter(
     (source) => source.space_ref.space_key === space && source.reason !== 'space_missing',

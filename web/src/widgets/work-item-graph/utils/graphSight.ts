@@ -4,6 +4,7 @@
  * only where it is seen, the dots of work going on and the chevrons along a line, reads it as
  * the camera last came to rest (`useGraphCameraRest`).
  */
+import { pointToRendererPoint } from '@vue-flow/core'
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
 import type { RouteTurn } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
@@ -19,8 +20,7 @@ export function sightOf(
 ): Box | null {
   if (![viewport.zoom, view.width, view.height].every((size) => size > 0)) return null
   return {
-    x: -viewport.x / viewport.zoom,
-    y: -viewport.y / viewport.zoom,
+    ...pointToRendererPoint({ x: 0, y: 0 }, viewport),
     width: view.width / viewport.zoom,
     height: view.height / viewport.zoom,
   }
@@ -63,13 +63,19 @@ export function stretchesInSight(
   const end = turns.at(-1)
   if (!end || turns.length < 2) return []
   if (!sight) return [[0, end.at]]
+  const rect = {
+    left: sight.x,
+    top: sight.y,
+    right: sight.x + sight.width,
+    bottom: sight.y + sight.height,
+  }
   const stretches: [number, number][] = []
   for (const [index, to] of turns.entries()) {
     const from = turns[index - 1]
-    const shares = from ? clipped(from, to, sight) : null
+    const shares = from ? clipSegment(from, to, rect) : null
     if (!from || !shares) continue
-    const begins = from.at + (to.at - from.at) * shares[0]
-    const ends = from.at + (to.at - from.at) * shares[1]
+    const begins = from.at + (to.at - from.at) * shares.enters
+    const ends = from.at + (to.at - from.at) * shares.leaves
     const before = stretches.at(-1)
     if (before && before[1] >= begins) before[1] = ends
     else stretches.push([begins, ends])
@@ -77,27 +83,53 @@ export function stretchesInSight(
   return stretches
 }
 
+/** The edge of the field a label stands on. */
+export type EdgeSide = 'bottom' | 'left' | 'right' | 'top'
+
+interface Rect {
+  bottom: number
+  left: number
+  right: number
+  top: number
+}
+
+/** The sides a run can leave through, in the order `clipSegment` reads them. */
+const SIDES: readonly EdgeSide[] = ['left', 'right', 'top', 'bottom']
+
 /**
- * The share of the straight run from `from` to `to` inside `box`, as where it enters and where
- * it leaves, 0 to 1; null where none of it is (Liang and Barsky's clipping).
+ * Where the run from `start` to `end` enters and leaves `rect`, and through which side; the
+ * side is null when the run ends inside. Null when no part of the run is inside (Liang–Barsky).
  */
-function clipped(from: ElkPoint, to: ElkPoint, box: Box): [number, number] | null {
-  const dx = to.x - from.x
-  const dy = to.y - from.y
+export function clipSegment(
+  start: ElkPoint,
+  end: ElkPoint,
+  rect: Rect,
+): { enters: number; leaves: number; side: EdgeSide | null } | null {
+  const dx = end.x - start.x
+  const dy = end.y - start.y
+  const towards = [-dx, dx, -dy, dy]
+  const room = [
+    start.x - rect.left,
+    rect.right - start.x,
+    start.y - rect.top,
+    rect.bottom - start.y,
+  ]
   let enters = 0
   let leaves = 1
-  const sides: [number, number][] = [
-    [-dx, from.x - box.x],
-    [dx, box.x + box.width - from.x],
-    [-dy, from.y - box.y],
-    [dy, box.y + box.height - from.y],
-  ]
-  for (const [toward, room] of sides) {
-    if (toward === 0 && room < 0) return null
-    if (toward < 0) enters = Math.max(enters, room / toward)
-    if (toward > 0) leaves = Math.min(leaves, room / toward)
+  let side: EdgeSide | null = null
+  for (const [index, step] of towards.entries()) {
+    if (step === 0) {
+      if (room[index] < 0) return null
+      continue
+    }
+    const along = room[index] / step
+    if (step < 0) enters = Math.max(enters, along)
+    else if (along < leaves) {
+      leaves = along
+      side = SIDES[index]
+    }
   }
-  return enters <= leaves ? [enters, leaves] : null
+  return enters <= leaves ? { enters, leaves, side } : null
 }
 
 /** Whether `point` stands in `sight`; every point does where there is none. */

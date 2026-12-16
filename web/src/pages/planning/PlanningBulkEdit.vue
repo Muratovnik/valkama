@@ -10,6 +10,7 @@ import { PRIORITIES } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
+import { useMoreRows } from '@/shared/lib/useMoreRows.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
@@ -32,7 +33,6 @@ const label = ref('')
 const priority = ref<string>('medium')
 const filter = ref('')
 const PAGE_SIZE = 50
-const limit = ref(PAGE_SIZE)
 const picked = ref(new Map<string, BulkItem>())
 const rows = ref<Entry[]>([])
 const applied = ref(false)
@@ -40,7 +40,6 @@ const busy = ref(false)
 let anchor = ''
 let present = true
 watch(filter, () => {
-  limit.value = PAGE_SIZE
   anchor = ''
 })
 onBeforeUnmount(() => {
@@ -68,8 +67,7 @@ const candidates = computed(() => {
       holdsTerm(`${item.reference} ${item.title}`, term),
   )
 })
-const shown = computed(() => candidates.value.slice(0, limit.value))
-const nextPage = computed(() => Math.min(PAGE_SIZE, candidates.value.length - shown.value.length))
+const { page: shown, nextPage, revealMore } = useMoreRows(candidates, PAGE_SIZE, [filter])
 const showing = computed(() =>
   candidates.value.length
     ? t('workItem.bulk.showing', { shown: shown.value.length, total: candidates.value.length })
@@ -244,7 +242,7 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
           <VButton
             v-if="nextPage"
             size="compact"
-            @click="limit += nextPage"
+            @click="revealMore(nextPage)"
             >{{ t('workItem.bulk.more', { count: nextPage }) }}</VButton
           >
         </div>

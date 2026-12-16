@@ -2,17 +2,14 @@ import type { Ref } from 'vue'
 
 import { useEventListener } from '@vueuse/core'
 
+import { scrollBox } from '@/shared/lib/scrollBox.ts'
+
 /** The air left between what has focus and the edge that would have covered it. */
 const CLEARANCE = 8
 
 /** The nearest box that scrolls this element, or the page's own. */
 export function scrollerOf(element: HTMLElement): Element | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const { overflowY } = getComputedStyle(node)
-    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight)
-      return node
-  }
-  return document.scrollingElement
+  return scrollBox(element, true) ?? document.scrollingElement
 }
 
 /** How far what has focus must move to stand clear of the stuck parts of `root`, or 0. */

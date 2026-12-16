@@ -1,12 +1,12 @@
 import { computed, onScopeDispose, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { resolveWorkItemReference } from '@/features/work-item-link/workItemLink.ts'
+
 import type { PreviewCandidate } from '@/entities/work-item/composables/useWorkItemPreviewReads.ts'
 import { useReadWorkItemPreview } from '@/entities/work-item/composables/useWorkItemReferencePreview.ts'
 
 import { fetchSessionContext } from '@/shared/api/api.ts'
-import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
-import { coverageIncomplete } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { ShellSpace } from '@/shared/api/platformApiTypes.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
@@ -90,11 +90,10 @@ export function useAppReferenceLinks(options: {
     const request = new AbortController()
     resolving = request
     try {
-      const found = await searchGlobalPlanningWorkItems(reference, request.signal)
+      const found = await resolveWorkItemReference(reference, request.signal)
       if (request.signal.aborted) return
-      const entry = found.items.find((candidate) => candidate.item.reference === reference)
-      if (entry) show(entry.target)
-      else if (coverageIncomplete(found.coverage))
+      if (found.kind === 'found') show(found.target)
+      else if (found.kind === 'unreadable')
         options.say(t('textLinks.incomplete', { reference }), 'refused')
       else options.say(t('textLinks.notFound', { reference }), 'refused')
     } catch {

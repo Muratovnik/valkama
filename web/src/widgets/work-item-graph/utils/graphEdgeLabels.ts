@@ -13,16 +13,16 @@
  * the screen; everything else here is in pixels from the field's top left.
  */
 
+import { rendererPointToPoint } from '@vue-flow/core'
+
 import type { GraphLayout, RoutedEdge } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { endBox } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
 import type { FieldPoint } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
+import { clipSegment } from '@/widgets/work-item-graph/utils/graphSight.ts'
+import type { EdgeSide } from '@/widgets/work-item-graph/utils/graphSight.ts'
 import type { Box } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 
 import { tabularWidth } from '@/shared/lib/textWidth.ts'
-
-/** The edge of the field a label stands on. */
-export type EdgeSide = 'bottom' | 'left' | 'right' | 'top'
-
 /** Where the camera stands: a point of the field at `p` is at `p * zoom + (x, y)` on the screen. */
 export interface Camera {
   x: number
@@ -125,66 +125,15 @@ function lineEnds(layout: GraphLayout, edge: RoutedEdge, task: string): TaskEnd[
     .map((id) => ({ box, end, folded: id !== end, id, route }))
 }
 
-const onScreen = (point: FieldPoint, camera: Camera): FieldPoint => ({
-  x: point.x * camera.zoom + camera.x,
-  y: point.y * camera.zoom + camera.y,
-})
-
 /** Whether any of a box of the field shows on the screen. */
 export function inSight(box: Box, camera: Camera, size: FieldSize): boolean {
-  const { x, y } = onScreen(box, camera)
+  const { x, y } = rendererPointToPoint(box, camera)
   return (
     x + box.width * camera.zoom > 0 &&
     x < size.width &&
     y + box.height * camera.zoom > 0 &&
     y < size.height
   )
-}
-
-interface Rect {
-  bottom: number
-  left: number
-  right: number
-  top: number
-}
-
-/** The sides a run can leave through, in the order `exit` reads them. */
-const SIDES: readonly EdgeSide[] = ['left', 'right', 'top', 'bottom']
-
-/**
- * How far along the run from `start` to `end` it leaves `rect`, and through which side; the
- * side is null when the run ends inside. Null when no part of the run is inside (Liang–Barsky).
- */
-function exit(
-  start: FieldPoint,
-  end: FieldPoint,
-  rect: Rect,
-): { along: number; side: EdgeSide | null } | null {
-  const dx = end.x - start.x
-  const dy = end.y - start.y
-  const towards = [-dx, dx, -dy, dy]
-  const room = [
-    start.x - rect.left,
-    rect.right - start.x,
-    start.y - rect.top,
-    rect.bottom - start.y,
-  ]
-  let enters = 0
-  let leaves = 1
-  let side: EdgeSide | null = null
-  for (const [index, step] of towards.entries()) {
-    if (step === 0) {
-      if (room[index] < 0) return null
-      continue
-    }
-    const along = room[index] / step
-    if (step < 0) enters = Math.max(enters, along)
-    else if (along < leaves) {
-      leaves = along
-      side = SIDES[index]
-    }
-  }
-  return enters <= leaves ? { along: leaves, side } : null
 }
 
 /**
@@ -201,17 +150,17 @@ export function leaving(
 ): Leaving | null {
   const rect = { left: inset, top: inset, right: size.width - inset, bottom: size.height - inset }
   if (rect.right <= rect.left || rect.bottom <= rect.top) return null
-  const points = route.map((point) => onScreen(point, camera))
+  const points = route.map((point) => rendererPointToPoint(point, camera))
   for (let index = points.length - 1; index > 0; index -= 1) {
     const start = points[index - 1]
     const end = points[index]
-    const found = exit(start, end, rect)
+    const found = clipSegment(start, end, rect)
     if (!found) continue
     if (found.side === null) return null
     return {
       side: found.side,
-      x: start.x + (end.x - start.x) * found.along,
-      y: start.y + (end.y - start.y) * found.along,
+      x: start.x + (end.x - start.x) * found.leaves,
+      y: start.y + (end.y - start.y) * found.leaves,
     }
   }
   let nearest = points[0]
@@ -374,3 +323,5 @@ export function labelWidth(words: string): number {
   const estimate = figures * 8.2 + (words.length - figures) * 12.4
   return 2 * 8 + 12 + 4 + tabularWidth(words, '--font-chip', estimate)
 }
+
+export { type EdgeSide } from '@/widgets/work-item-graph/utils/graphSight.ts'
