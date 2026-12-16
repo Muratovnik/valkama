@@ -104,7 +104,6 @@ import os
 import sys
 import time
 
-from .. import utc_time
 from . import marks as marks_file
 
 # `typing` is a few milliseconds this hook does not spend; the checker reads the name.
@@ -528,6 +527,8 @@ def _in_scope(
 
     import _sqlite3
 
+    from .. import utc_time
+
     query = _SCOPE.format(
         agent=" AND agent_id = ?" if agent_id else "",
         follower=" AND agent_id = ?" if agent_id else "",
@@ -684,6 +685,8 @@ def watched(conn: sqlite3.Connection, session_id: str) -> frozenset[str]:
     the two equal. The hook reads it with its own statements, not through the planning
     package, which it does not load to answer a tool call.
     """
+
+    from .. import utc_time
 
     quiet = lease_quiet_seconds(conn)
     since = utc_time.prefix(time.time() - quiet)

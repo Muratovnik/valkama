@@ -34,7 +34,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from server import cli, store, store_backups, store_steps
+from server import cli, store, store_backups, store_steps, utc
 from server.planning import decisions, model, participation, words
 from server.planning import images as planning_images
 from server.planning import service as planning_service
@@ -3262,14 +3262,6 @@ class MigratedFromEighteenTests(MigratedStoreTests):
     SCHEMA = 18
 
 
-class _MigrationMoment(datetime.datetime):
-    """The moment of every migration `EitherStartTests` runs."""
-
-    @classmethod
-    def now(cls, tz: datetime.tzinfo | None = None) -> _MigrationMoment:
-        return cls(2026, 11, 18, 12, 0, tzinfo=tz)
-
-
 class EitherStartTests(unittest.TestCase):
     """A store a 2.9 build left at 17 and the same store carried to 18 by 2.9.0, each
     migrated at one moment, are one store at this build's schema, the quota names
@@ -3286,9 +3278,9 @@ class EitherStartTests(unittest.TestCase):
                 model, "new_id", lambda: f"00000000-0000-4000-9000-{next(minted):012d}"
             ),
             mock.patch.object(
-                store,
-                "datetime",
-                mock.Mock(datetime=_MigrationMoment, UTC=datetime.UTC),
+                utc,
+                "now",
+                return_value=datetime.datetime(2026, 11, 18, 12, tzinfo=datetime.UTC),
             ),
         ):
             report = store.migrate_work_model(path, item_projects=file)

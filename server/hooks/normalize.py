@@ -20,7 +20,6 @@ import re
 import unicodedata
 from dataclasses import asdict, dataclass
 
-from ..utc_time import timestamp as timestamp
 from . import place as places
 from . import turns
 
@@ -142,6 +141,14 @@ _FIELDS = frozenset(HookEvent.__dataclass_fields__)
 _PLACELESS_FIELDS = _FIELDS - frozenset(_PLACE_FIELDS)
 _SPOOL_ONLY = frozenset({"v", "spooled_at", "spool_reason"})
 _SESSION_START = "session_start"
+
+
+def timestamp(nanoseconds: int) -> str:
+    """Load the clock only when a record needs writing."""
+
+    from .. import utc_time
+
+    return utc_time.timestamp(nanoseconds)
 
 
 def parse_input(raw: bytes) -> dict | None:

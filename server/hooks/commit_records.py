@@ -37,8 +37,6 @@ from __future__ import annotations
 
 import os
 
-from ..utc_time import timestamp as timestamp
-
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -113,6 +111,14 @@ def encode(value: object) -> bytes:
         raise TypeError(f"a record holds no {type(item).__name__}")
 
     return part(value).encode("ascii")
+
+
+def timestamp(nanoseconds: int) -> str:
+    """Load the clock only when a record needs writing."""
+
+    from .. import utc_time
+
+    return utc_time.timestamp(nanoseconds)
 
 
 # --- the registry ------------------------------------------------------------

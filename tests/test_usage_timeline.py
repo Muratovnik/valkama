@@ -474,8 +474,7 @@ class StepTest(unittest.TestCase):
         run.lines[-1] = _line(row)
         run.prompt(3)
         (step,) = steps_of(run.lines, run.target(), {})
-        (mark,) = step.marks
-        self.assertEqual(mark.at, at(2))
+        self.assertEqual(step.marks, (Hook(at(2), 40, "PreToolUse", "Bash", "guard", False, "a"),))
 
     def test_a_hook_record_with_no_duration_is_no_mark(self) -> None:
         run = Claude()
