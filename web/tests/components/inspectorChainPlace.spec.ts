@@ -76,12 +76,12 @@ describe('a card’s chain', () => {
     expect(section(wrapper).get('[role="alert"]').text()).toContain(
       'The chain could not be loaded.',
     )
-    await getButton(wrapper, 'Retry').trigger('click')
+    await section(wrapper).get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(section(wrapper).get('[role="alert"]').text()).toContain(
       'The chain could not be loaded.',
     )
-    await getButton(wrapper, 'Retry').trigger('click')
+    await section(wrapper).get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(asked.map((query) => query.get('scope'))).toEqual(['chain', 'chain', 'chain'])
     expect(section(wrapper).find('[role="alert"]').exists()).toBe(false)
@@ -106,10 +106,10 @@ describe('a card’s chain', () => {
     expect(section(wrapper).find('[aria-label="Show on graph"]').exists()).toBe(false)
     expect(section(wrapper).find('.chain-summary-line').exists()).toBe(false)
     expect(section(wrapper).find('.chain-scope').exists()).toBe(true)
-    await getButton(wrapper, 'Retry').trigger('click')
+    await section(wrapper).get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(section(wrapper).find('[aria-label="Show on graph"]').exists()).toBe(false)
-    await getButton(wrapper, 'Retry').trigger('click')
+    await section(wrapper).get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(asked.map((query) => query.get('scope'))).toEqual(['tree', 'chain', 'chain', 'chain'])
     expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)

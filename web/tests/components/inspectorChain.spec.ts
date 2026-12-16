@@ -350,7 +350,7 @@ describe('the chain section of a card', () => {
     expect(section(wrapper).get('[role="alert"]').text()).toContain(
       'The contents could not be read.',
     )
-    await getButton(wrapper, 'Retry').trigger('click')
+    await section(wrapper).get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(asked).toHaveLength(2)
     expect(section(wrapper).find('[role="alert"]').exists()).toBe(false)
