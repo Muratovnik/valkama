@@ -1430,9 +1430,11 @@ def main() -> None:
         "--commit", help="the commit the release is built from; build-smoke takes HEAD by default"
     )
     args = parser.parse_args()
+    if args.commit is not None and not args.commit.strip():
+        parser.error("--commit requires a nonempty revision")
     if args.action == "build-smoke":
         try:
-            build_smoke(ROOT, args.commit or "HEAD")
+            build_smoke(ROOT, "HEAD" if args.commit is None else args.commit)
         except BuildSmokeError as error:
             sys.exit(str(error))
     elif args.action == "check":

@@ -1250,13 +1250,19 @@ class SourceArchiveTests(unittest.TestCase):
                     self.write(commit)
                 self.assertFalse(self.target.exists())
 
-    def test_build_and_smoke_require_the_commit(self) -> None:
-        for action in ("build", "smoke"):
+    def test_required_and_empty_commit_arguments(self) -> None:
+        for action, extra in (
+            ("build", []),
+            ("smoke", []),
+            ("build", ["--commit="]),
+            ("smoke", ["--commit="]),
+            ("build-smoke", ["--commit="]),
+        ):
             argv = ["release.py", action, "--assets", "a", "--version", "9.9.9", "--work-dir", "w"]
-            with self.subTest(action=action):
+            with self.subTest(action=action, extra=extra):
                 with (
-                    mock.patch.object(release.sys, "argv", argv),
-                    mock.patch.object(release, action) as called,
+                    mock.patch.object(release.sys, "argv", [*argv, *extra]),
+                    mock.patch.object(release, action.replace("-", "_")) as called,
                     mock.patch("sys.stderr", io.StringIO()) as said,
                     self.assertRaises(SystemExit),
                 ):
