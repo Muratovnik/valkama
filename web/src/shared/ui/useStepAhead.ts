@@ -33,6 +33,7 @@ import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 
 import { targetHint } from '@/shared/ui/markHints.ts'
+import { polylinePath } from '@/shared/ui/polylinePath.ts'
 import {
   corridorIn,
   reachAround,
@@ -45,7 +46,6 @@ import type {
   StepAhead,
   StepAim,
   StepFrame,
-  StepPlace,
   StepSpan,
   StepWords,
 } from '@/shared/ui/windowGeometry.ts'
@@ -85,10 +85,6 @@ const FILL_LEAST = 3.5
 /** Where the forecast's dot stands in its box, which runs half the least width of a box past it. */
 const BEFORE_END = 'calc(100% - var(--step-reach) / 2)'
 
-/** Points of the plot as a path's moves: to the first, then a line to each next. */
-const traced = (places: readonly StepPlace[]) =>
-  places.map(({ x, y }, index) => `${index ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`).join(' ')
-
 export function useStepAhead(
   line: () => {
     /** The moment the line ends: now. */
@@ -111,7 +107,7 @@ export function useStepAhead(
   const corridor = computed(() => (shows() ? inSpan.value : null))
 
   /** The forecast's dashed line along its faster edge, as a path of the drawing. */
-  const path = computed(() => (corridor.value ? traced(corridor.value.high) : null))
+  const path = computed(() => (corridor.value ? polylinePath(corridor.value.high) : null))
 
   /**
    * The fill of the range under the line, down to the slower edge and back, as a closed path of
@@ -122,7 +118,7 @@ export function useStepAhead(
     if (!drawn) return null
     const tallest = Math.max(...drawn.low.map((low, index) => low.y - (drawn.high[index]?.y ?? 0)))
     return tallest >= FILL_LEAST
-      ? `${traced([...drawn.high, ...[...drawn.low].reverse()])} Z`
+      ? `${polylinePath([...drawn.high, ...[...drawn.low].reverse()])} Z`
       : null
   })
 

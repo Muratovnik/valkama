@@ -6,7 +6,9 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { farDashAt, routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+import { farDashAt, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+
+import { polylinePath } from '@/shared/ui/polylinePath.ts'
 
 /** Right 30, down 40, a bend point given twice, then left 20. */
 const bent = [
@@ -19,7 +21,9 @@ const bent = [
 
 describe('a route', () => {
   it('is one path through every point', () => {
-    expect(routePath(bent.slice(0, 3))).toBe('M 0 0 L 30 0 L 30 40')
+    expect(polylinePath(bent.slice(0, 3))).toBe('M 0 0 L 30 0 L 30 40')
+    // To a hundredth of a unit, under any pixel the field is drawn at.
+    expect(polylinePath([{ x: 1 / 3, y: 12.3456 }])).toBe('M 0.33 12.35')
   })
 
   it('splits into straight runs, each starting its dash where the runs before it end', () => {
