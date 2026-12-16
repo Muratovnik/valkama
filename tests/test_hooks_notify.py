@@ -1081,22 +1081,18 @@ class ShownToThePersonTests(Harness):
             shown.add(match.group(1))
         self.assertEqual(told, shown)
 
-    def test_codex_answers_carry_the_line_for_the_person(self) -> None:
-        """Codex surfaces `systemMessage` as a warning, so its orchestrator's answer has it."""
-
-        self.language("en")
-        self.claim_with_a_step_for_the_subagent()
+    def test_codex_passes_each_batch_to_the_agent_without_a_warning(self) -> None:
+        references = self.held_items(3)
         for event in ("post-tool-use", "user-prompt-submit"):
             with self.subTest(event=event):
-                self.says(f"For Codex at {event}")
+                for ref in references:
+                    self.says(f"Update for {ref} at {event}", ref=ref)
                 answer = self.answer(event=event, client="codex")
                 assert answer is not None
-                self.assertEqual({"hookSpecificOutput", "systemMessage"}, set(answer))
-                self.assertIn(event, answer["hookSpecificOutput"]["additionalContext"])
-                self.assertEqual(
-                    f"Valkama told the agent what you did on {self.ref} «Do the work»",
-                    answer["systemMessage"],
-                )
+                context = answer["hookSpecificOutput"]["additionalContext"]
+                for ref in references:
+                    self.assertIn(f"Update for {ref} at {event}", context)
+                self.assertEqual({"hookSpecificOutput"}, set(answer))
 
     def test_a_subagents_answer_carries_no_line_for_the_person(self) -> None:
         self.claim_with_a_step_for_the_subagent()
