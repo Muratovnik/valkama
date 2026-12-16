@@ -4,6 +4,13 @@
   display: contents;
 }
 
+/* The divider occupies a grid row so the two groups still share their label column. */
+.card-group-start::before {
+  content: '';
+  grid-column: 1 / -1;
+  border-block-start: 1px solid var(--color-rule);
+}
+
 /* The quiet ink a label takes, one line, on its fact's line: the row's items share a
    baseline, so the label stands on the words of the chip, the name or the first label. */
 .card-row-label {

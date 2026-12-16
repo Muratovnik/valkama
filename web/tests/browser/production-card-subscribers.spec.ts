@@ -172,14 +172,14 @@ for (const locale of ['ru', 'en'] as const)
         await expect(drawer.locator('.card-subscribers')).toHaveCount(0)
         const holder = await box(drawer.locator('.card-holder-value'))
         // What stands next under the holder's row — the action where a phone stands it under
-        // every fact, else the block's own end — keeps the head's room, 4px, and nothing more.
+        // every fact, else the block's own end — keeps just the regular row gap.
         const next = await drawer.locator('.card-facts-block').evaluate((block, top) => {
           const below = [
             ...block.querySelectorAll('.card-row-label, .card-row-value, .card-action'),
           ]
             .map((element) => element.getBoundingClientRect())
             .filter((bounds) => bounds.height > 0 && bounds.top >= top)
-            .map((bounds) => bounds.top - 4)
+            .map((bounds) => bounds.top - 8)
           return Math.min(block.getBoundingClientRect().bottom, ...below)
         }, holder.bottom)
         expect(next - holder.bottom).toBeCloseTo(0, 0)

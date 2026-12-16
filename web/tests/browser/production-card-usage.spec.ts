@@ -12,7 +12,7 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 
 import { NO_TOKENS, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
-import { expectUsageAlignment } from './agentsUsageAlignment.ts'
+import { expectPriceNote, expectUsageAlignment } from './agentsUsageAlignment.ts'
 import { openAgents, serve as serveAgents } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
@@ -223,7 +223,7 @@ for (const width of [390, 1280]) {
     )
     await page.goto(CARD)
     await expect(line(page)).toContainText('$13,000.55 (partial)')
-    await expect(line(page).locator('.usage-price-note')).toHaveText('Without a price · 400 tokens')
+    await expectPriceNote(line(page), 'Without a price · 400 tokens')
     await expectNoSilentClipping(page, `usage line at ${width}px`)
     const box = await line(page).boundingBox()
     const drawer = await page.locator('.drawer').boundingBox()
