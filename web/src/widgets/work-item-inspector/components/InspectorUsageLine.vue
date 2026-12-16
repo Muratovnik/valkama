@@ -154,7 +154,7 @@ const explanation = computed(() => {
   min-inline-size: 0;
   min-block-size: var(--size-control-inline);
   padding: var(--space-2) var(--space-fill-inset);
-  margin-inline: calc(-1 * var(--space-fill-inset));
+  margin-inline-start: calc(-1 * var(--space-fill-inset));
   border: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);

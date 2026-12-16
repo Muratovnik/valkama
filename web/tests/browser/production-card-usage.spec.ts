@@ -225,11 +225,11 @@ for (const width of [390, 1280]) {
     await expect(line(page)).toContainText('$13,000.55 (partial)')
     await expectPriceNote(line(page), 'Without a price · 400 tokens')
     await expectNoSilentClipping(page, `usage line at ${width}px`)
-    const box = await line(page).boundingBox()
-    const drawer = await page.locator('.drawer').boundingBox()
-    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
-      (drawer?.x ?? 0) + (drawer?.width ?? 0),
-    )
+    const facts = page.locator('.drawer .card-facts-block')
+    expect(await facts.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+    const bounds = await facts.boundingBox()
+    const time = await line(page).locator('[data-fact="time"]').boundingBox()
+    expect(time?.x).toBeCloseTo(bounds?.x ?? -1, 0)
   })
 }
 

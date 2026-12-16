@@ -85,15 +85,13 @@ test('a change of width follows the last entry or keeps the entry being read', a
     text:
       entry.text + ' from the inspection of the sample export and its supporting tables.'.repeat(2),
   }))
-  const { panel } = await serve(page, 1280, history)
+  const { panel } = await serve(page, 1646, history)
   const feed = panel.getByRole('region', { name: 'Conversation', exact: true })
   const jump = panel.getByRole('button', { name: 'Go to latest' })
   const gap = () => feed.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop)
   const { width } = await settledBox(feed)
-  await page
-    .getByRole('button', { name: /^Show .+ on the right$/u })
-    .first()
-    .click()
+  // The card already stands beside the conversation. Give the left pane more room.
+  await page.getByRole('separator', { name: /Left pane width/u }).press('ArrowRight')
   await expect
     .poll(() => feed.evaluate((box) => box.getBoundingClientRect().width))
     .toBeLessThan(width)
