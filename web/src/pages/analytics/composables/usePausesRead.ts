@@ -12,7 +12,6 @@
  * A later read always replaces an earlier one, so a slow answer never draws over a newer one.
  */
 import { useReportRead } from '@/pages/analytics/composables/useReportRead.ts'
-import type { ReportRead } from '@/pages/analytics/composables/useReportRead.ts'
 import type { UsageScope } from '@/pages/analytics/composables/useSharedUsage.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
@@ -26,8 +25,6 @@ import type { Pauses, PausesReading } from '@/shared/api/analyticsPausesApi.ts'
  * `refreshing` while the next is read, `failedAgain` once a read again failed and this one stayed),
  * a first read that failed, or a period the view names none of.
  */
-export type PausesRead = ReportRead<{ pauses: Pauses }, PausesReading>
-
 export function usePausesRead(options: { scope: () => UsageScope; view: () => AnalyticsView }) {
   const { anew, read, refresh } = useReportRead<{ pauses: Pauses }, PausesReading>({
     key: () => {
