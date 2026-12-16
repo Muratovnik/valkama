@@ -259,6 +259,9 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
     })),
 )
 
+// The grip reports the left pane's width in pixels, and Shift keeps the same
+// arrow step. Reka's Splitter writes percentages to the separator even with
+// pixel constraints, and Shift+Arrow takes the pane straight to its limit.
 const fraction = ref(0.5)
 const maximum = computed(() => available.value - INSPECTOR_MIN_WIDTH)
 function bound(value: number) {
