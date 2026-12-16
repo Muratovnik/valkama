@@ -94,7 +94,9 @@ test('a change of width follows the last entry or keeps the entry being read', a
     .getByRole('button', { name: /^Show .+ on the right$/u })
     .first()
     .click()
-  await expect.poll(() => feed.evaluate((box) => box.offsetWidth)).toBeLessThan(width)
+  await expect
+    .poll(() => feed.evaluate((box) => box.getBoundingClientRect().width))
+    .toBeLessThan(width)
   await settledBox(feed)
   await expect.poll(gap).toBeLessThan(2)
   await expect(jump).toHaveCount(0)
