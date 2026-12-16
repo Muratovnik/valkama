@@ -227,7 +227,7 @@ $restart = Invoke-RestartWork
             + f"""
 $results = foreach ($index in 1..{len(answers)}) {{
     $script:Started.Clear()
-    $result = Open-ValkamaWithoutApp
+    $result = Open-Valkama
     @{{ outcome = $result.outcome; message = $result.message; steps = $result.steps
        started = @($script:Started); owner = $result.owner }}
 }}
@@ -384,7 +384,7 @@ function Confirm-Restart { return $true }
 function Start-TrayWork($Name, $Then, $Context, $Owner) {
     $script:confirmation = @{ name = $Name; pid = $Owner.pid; identity = $Owner.process_identity }
 }
-Complete-Open (Open-ValkamaWithoutApp) ([Diagnostics.Stopwatch]::StartNew())
+Complete-Open (Open-Valkama) ([Diagnostics.Stopwatch]::StartNew())
 $script:confirmation | ConvertTo-Json -Compress
 """,
             app_path=self.missing_app,
@@ -509,7 +509,7 @@ $script:reply.source_available = 'false'
 $LauncherTimeoutMilliseconds = 300
 $script:Busy = $true
 function Show-TrayProblem($message) { $script:problem = $message }
-Complete-Open (Open-ValkamaWithoutApp) ([Diagnostics.Stopwatch]::StartNew())
+Complete-Open (Open-Valkama) ([Diagnostics.Stopwatch]::StartNew())
 @{ problem = $script:problem; busy = $script:Busy; starts = @($Started) } | ConvertTo-Json -Compress
 """,
             app_path=self.missing_app,
@@ -626,7 +626,7 @@ function Read-LauncherReply {{ ConvertFrom-Json -InputObject $stale -NoEnumerate
 function Start-TrayWork($Name) {{ $script:Started.Add($Name) }}
 function Read-Menu {{
     $null = $opening.Invoke($menu, @([ComponentModel.CancelEventArgs]::new()))
-    $result = Open-ValkamaWithoutApp
+    $result = Open-Valkama
     @{{ labels = @($menu.Items.Text); tooltip = $script:Notify.Text; prompt = $result.message }}
 }}
 $folder = [IO.Directory]::CreateDirectory((Join-Path $env:APPDATA 'valkama-desktop'))
@@ -691,7 +691,18 @@ class InstalledPathTests(unittest.TestCase):
             local = Path(temporary)
             app = local / "Programs" / "renamed product" / "Валкама.exe"
             elsewhere = local / "Elsewhere" / "Valkama.exe"
-            commands = [None, f'"{app}" "%1"', f'"{elsewhere}" "%1"', f"{app} %1"]
+            app.parent.mkdir(parents=True)
+            app.touch()
+            other = app.with_name("updated.exe")
+            other.touch()
+            commands = [
+                None,
+                f'"{app}" "%1"',
+                f'"{elsewhere}" "%1"',
+                f"{app} %1",
+                f'"{app}" "%1" --extra',
+                f'"{other}" "%1"',
+            ]
             answer = run_tray_functions(
                 f"$env:LOCALAPPDATA = '{str(local).replace("'", "''")}'\n"
                 + f"$commands = '{json.dumps(commands).replace("'", "''")}' | ConvertFrom-Json\n"
@@ -705,12 +716,40 @@ $found = foreach ($command in $commands) {
     $script:Command = $command
     Get-RegisteredApp
 }
-@{ found = @($found) } | ConvertTo-Json -Compress
+$script:Command = $null
+. $TrayScriptPath -LoadOnly -AppPath '' -LauncherDirectory $LauncherDirectory | Out-Null
+function Write-TrayLog {}
+function Start-TrayWork($Name) { $script:WorkerName = $Name }
+function Complete-Open($Result) { $script:Busy = $false }
+function Get-ManagedLauncher { throw 'an installed app should start without the launcher' }
+function Click {
+    $script:LastClickAt = [DateTime]::MinValue
+    $script:Busy = $false
+    Invoke-Open
+}
+Click
+$script:Command = $commands[1]
+$null = & $script:WorkerName
+Click
+$script:Command = $commands[5]
+Click
+$AppPath = $found[1]
+Click
+$AppPath = ''
+$script:Command = $null
+function Get-ManagedLauncher { 'launcher' }
+function Invoke-EnsureListener {
+    $script:Command = $commands[5]
+    return @{ outcome = 'reused' }
+}
+$null = Open-Valkama
+@{ found = @($found); started = @($script:Started) } | ConvertTo-Json -Compress
 """,
                 app_path="",
                 launcher_directory=str(local / "no-launcher"),
             )
-        self.assertEqual(["", str(app), "", ""], answer["found"])
+        self.assertEqual(["", str(app), "", "", "", str(other)], answer["found"])
+        self.assertEqual([str(app), str(app), str(other), str(app), str(other)], answer["started"])
 
 
 class ManagedLauncherTests(unittest.TestCase):
@@ -823,7 +862,7 @@ class VisibleFailureTests(unittest.TestCase):
     """A click ends in a window or in a sentence, never in a log line alone."""
 
     def test_the_open_path_carries_failures_back_instead_of_logging_them(self) -> None:
-        for name in ("Open-Valkama", "Open-App", "Open-ValkamaWithoutApp"):
+        for name in ("Open-Valkama", "Open-App", "Open-ManagedValkama"):
             with self.subTest(function=name):
                 self.assertNotIn(
                     "Write-TrayLog",

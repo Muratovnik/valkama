@@ -34,6 +34,7 @@ from server.store_identity.refs import (
     route_entity_parameter,
 )
 from tests.registry_fixtures import project_entry, registry_bytes
+from tests.test_url_schemes import registry as scheme_registry
 
 if sys.platform == "win32":
     import _winapi
@@ -465,7 +466,7 @@ class WorkItemLinkInAppTests(LinkedStoreCase):
         environment.start()
         self.addCleanup(environment.stop)
         registered = mock.patch.object(
-            desktop_app.url_schemes, "scheme_executable", return_value=str(self.app)
+            desktop_app.url_schemes, "user_open_command", return_value=f'"{self.app}" "%1"'
         )
         registered.start()
         self.addCleanup(registered.stop)
@@ -682,7 +683,7 @@ class DesktopAppProcessTests(LinkedStoreCase):
         environment.start()
         self.addCleanup(environment.stop)
         registered = mock.patch.object(
-            desktop_app.url_schemes, "scheme_executable", return_value=str(self.app)
+            desktop_app.url_schemes, "user_open_command", return_value=f'"{self.app}" "%1"'
         )
         registered.start()
         self.addCleanup(registered.stop)
@@ -750,20 +751,28 @@ class DesktopContractTests(unittest.TestCase):
                 mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}),
                 mock.patch.object(desktop_app.sys, "platform", "win32"),
             ):
-                for registered, expected in (
-                    (str(app), str(app)),
-                    (str(elsewhere), None),
-                    (str(missing), None),
+                merged = {r"valkama\shell\open\command": {"": f'"{app}" "%1"'}}
+                key = r"Software\Classes\valkama\shell\open\command"
+                for command, expected in (
+                    (f'"{app}" "%1"', str(app)),
+                    (f'"{elsewhere}" "%1"', None),
+                    (f'"{missing}" "%1"', None),
+                    (f'"{app}" "%1" --extra', None),
+                    (f'"{app}" --open "%1"', None),
+                    (f"{app} %1", None),
+                    (f'"{app}"', None),
                     (None, None),
                 ):
+                    user = {} if command is None else {key: {"": command}}
                     with (
-                        self.subTest(registered=registered),
+                        self.subTest(command=command),
                         mock.patch.object(
-                            desktop_app.url_schemes, "scheme_executable", return_value=registered
-                        ) as read,
+                            desktop_app.url_schemes,
+                            "_winreg",
+                            return_value=scheme_registry(merged, user=user),
+                        ),
                     ):
                         self.assertEqual(expected, desktop_app.installed_path())
-                        read.assert_called_once_with("valkama")
 
     def test_the_app_accepts_the_one_route_this_surface_lets_through(self) -> None:
         source = (ROOT / "desktop" / "open_path.js").read_text(encoding="utf-8")

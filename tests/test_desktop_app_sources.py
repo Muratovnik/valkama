@@ -83,7 +83,9 @@ class PackedSourcesTests(unittest.TestCase):
             mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.machine.local)}),
             mock.patch.object(desktop_app.sys, "platform", "win32"),
             mock.patch.object(
-                desktop_app.url_schemes, "scheme_executable", return_value=str(self.machine.app)
+                desktop_app.url_schemes,
+                "user_open_command",
+                return_value=f'"{self.machine.app}" "%1"',
             ),
         ):
             patch.start()
@@ -197,7 +199,9 @@ class WhereTheOwnerSeesItTests(unittest.TestCase):
             mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.machine.local)}),
             mock.patch.object(desktop_app.sys, "platform", "win32"),
             mock.patch.object(
-                desktop_app.url_schemes, "scheme_executable", return_value=str(self.machine.app)
+                desktop_app.url_schemes,
+                "user_open_command",
+                return_value=f'"{self.machine.app}" "%1"',
             ),
             mock.patch.object(launcher, "status", return_value=pinned),
         ):

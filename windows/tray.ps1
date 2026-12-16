@@ -71,8 +71,9 @@ function Get-RegisteredApp {
     #>
     try {
         $command = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\valkama\shell\open\command' -ErrorAction Stop).'(default)'
-        if ($command -notmatch '^"([^"]+)" "%1"$') { return "" }
+        if ($command -notmatch '^"([^"]+\.exe)" "%1"\z') { return "" }
         $path = $Matches[1]
+        if (-not [IO.Path]::IsPathFullyQualified($path)) { return "" }
         $programs = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs'))
         $folder = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($path)))
         if ($folder -eq $programs) { return $path }
@@ -81,11 +82,12 @@ function Get-RegisteredApp {
     return ""
 }
 
-function Test-InstalledApp {
-    return [bool]$AppPath -and (Test-Path -LiteralPath $AppPath -PathType Leaf)
+function Get-InstalledApp {
+    # Keep an explicit override, but let a running tray follow installs and renames.
+    $path = if ($AppPath) { $AppPath } else { Get-RegisteredApp }
+    if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) { return $path }
 }
 
-if (-not $AppPath) { $AppPath = Get-RegisteredApp }
 $logDirectory = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
 $LogPath = Join-Path $logDirectory "valkama-tray.log"
 $script:Busy = $false
@@ -388,22 +390,23 @@ function Measure-Step([System.Collections.Generic.List[string]]$Steps, [string]$
     finally { $Steps.Add("$Name=$($watch.ElapsedMilliseconds)ms") }
 }
 
-function Open-App {
+function Open-App([string]$Program) {
     $steps = [System.Collections.Generic.List[string]]::new()
     try {
         Measure-Step $steps "start-app" {
-            Start-Process -FilePath $AppPath -Environment @{ VALKAMA_PORT = [string]$Port }
+            Start-Process -FilePath $Program -Environment @{ VALKAMA_PORT = [string]$Port }
         } | Out-Null
-        return New-TrayResult "opened" "opened $AppPath" ($steps -join " ")
+        return New-TrayResult "opened" "opened $Program" ($steps -join " ")
     }
     catch {
-        return New-TrayResult "failed" "Could not start $AppPath.`n`n$($_.Exception.Message)" ($steps -join " ")
+        return New-TrayResult "failed" "Could not start $Program.`n`n$($_.Exception.Message)" ($steps -join " ")
     }
 }
 
-function Open-ReadyWindow([bool]$Desktop, [string]$Message, [string]$Steps) {
-    if ($Desktop) {
-        $app = Open-App
+function Open-ReadyWindow([string]$Message, [string]$Steps) {
+    $program = Get-InstalledApp
+    if ($program) {
+        $app = Open-App $program
         return New-TrayResult $app.outcome $app.message "$Steps $($app.steps)"
     }
     Start-Process "http://127.0.0.1:$Port/"
@@ -417,15 +420,14 @@ function Open-ManagedValkama([switch]$Restart, $Owner) {
     try {
         $launcher = Measure-Step $steps "launcher" { Get-ManagedLauncher }
         $answer = Measure-Step $steps "ensure" { Invoke-EnsureListener $launcher -Restart:$Restart -Owner $Owner }
-        $desktop = $Restart -and (Test-InstalledApp)
         $words = Get-TrayWords
         $trace = "$($steps -join ' ') outcome=$($answer.outcome)"
         switch ($answer.outcome) {
             "reused" {
-                return Open-ReadyWindow $desktop "opened Valkama in a browser; no app is installed" $trace
+                return Open-ReadyWindow "opened Valkama in a browser; no app is installed" $trace
             }
             "started" {
-                return Open-ReadyWindow $desktop "started the server and opened Valkama in a browser" $trace
+                return Open-ReadyWindow "started the server and opened Valkama in a browser" $trace
             }
             "stale" {
                 # A managed listener that never answered is most likely one that is
@@ -446,13 +448,10 @@ function Open-ManagedValkama([switch]$Restart, $Owner) {
     }
 }
 
-function Open-ValkamaWithoutApp {
-    return Open-ManagedValkama
-}
-
 function Open-Valkama {
-    if (Test-InstalledApp) { return Open-App }
-    return Open-ValkamaWithoutApp
+    $program = Get-InstalledApp
+    if ($program) { return Open-App $program }
+    return Open-ManagedValkama
 }
 
 function Invoke-RestartWork($Owner) {
@@ -614,11 +613,12 @@ function Invoke-Open {
     $script:Busy = $true
     $watch = [Diagnostics.Stopwatch]::StartNew()
     Write-TrayLog "click"
-    if (Test-InstalledApp) {
-        Complete-Open (Open-App) $watch
+    $program = Get-InstalledApp
+    if ($program) {
+        Complete-Open (Open-App $program) $watch
         return
     }
-    Start-TrayWork "Open-ValkamaWithoutApp" "Complete-Open" $watch
+    Start-TrayWork "Open-Valkama" "Complete-Open" $watch
 }
 
 function Invoke-MenuRestart {
