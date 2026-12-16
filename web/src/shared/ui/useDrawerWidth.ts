@@ -42,8 +42,9 @@ export function useDrawerWidth(options: {
     return edge === 'end' ? 1 : -1
   })
   let resizeStartX = 0
-  let resizeStartWidth = options.defaultWidth()
-  let priorWidth = resizeStartWidth
+  const resizeStartWidth = ref(options.defaultWidth())
+  let priorWidth = resizeStartWidth.value
+  let handle: HTMLElement | null = null
   let priorFolded = false
   let pointer = 0
 
@@ -114,12 +115,16 @@ export function useDrawerWidth(options: {
     pointer = event.pointerId
     if (!options.foldedWidth) collapsed.value = false
     resizeStartX = event.clientX
-    resizeStartWidth = drawerWidth.value
+    resizeStartWidth.value = drawerWidth.value
+    if (options.foldedWidth && event.currentTarget instanceof HTMLElement) {
+      handle = event.currentTarget
+      handle.setPointerCapture?.(pointer)
+    }
     resizing.value = true
   }
 
   function resizeFromPointer(event: PointerEvent) {
-    const width = resizeStartWidth + outward.value * (event.clientX - resizeStartX)
+    const width = resizeStartWidth.value + outward.value * (event.clientX - resizeStartX)
     if (options.foldedWidth) {
       // A slight overshoot still lands on the normal minimum. Pulling past
       // it deliberately folds the rail without replacing the open width.
@@ -132,14 +137,15 @@ export function useDrawerWidth(options: {
     preferredDrawerWidth.value = Math.min(drawerMaximum.value, Math.max(drawerMinimum.value, width))
   }
 
-  function endResize() {
+  function releaseHandle() {
     resizing.value = false
-    storeDrawerWidth()
+    if (handle?.hasPointerCapture?.(pointer)) handle.releasePointerCapture(pointer)
+    handle = null
   }
 
   function cancelResize() {
     if (!resizing.value) return
-    resizing.value = false
+    releaseHandle()
     collapsed.value = priorFolded
     preferredDrawerWidth.value = priorWidth
   }
@@ -149,10 +155,16 @@ export function useDrawerWidth(options: {
     if (resizing.value && event.pointerId === pointer) resizeFromPointer(event)
   })
   useEventListener(window, 'pointerup', (event) => {
-    if (resizing.value && event.pointerId === pointer) endResize()
+    if (!resizing.value || event.pointerId !== pointer) return
+    if (options.foldedWidth) resizeFromPointer(event)
+    releaseHandle()
+    storeDrawerWidth()
   })
   useEventListener(window, 'pointercancel', (event) => {
     if (event.pointerId === pointer) cancelResize()
+  })
+  useEventListener(window, 'lostpointercapture', (event) => {
+    if (event.target === handle && event.pointerId === pointer) cancelResize()
   })
   useEventListener(window, 'blur', cancelResize)
   useEventListener(
@@ -208,6 +220,7 @@ export function useDrawerWidth(options: {
     measureViewport,
     preferredDrawerWidth: readonly(preferredDrawerWidth),
     resizeFromKeyboard,
+    resizeStartWidth: readonly(resizeStartWidth),
     resizing,
     restoreDrawerWidth,
     toggleCollapsed,

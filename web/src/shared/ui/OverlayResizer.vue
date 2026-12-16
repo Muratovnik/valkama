@@ -168,6 +168,7 @@ const describedBy = computed(() => (props.folded ? descriptionId : undefined))
 .overlay-resizer-grip {
   width: 1px;
   height: 56px;
+  min-height: var(--size-resizer-grip-min-height, 0);
   background: var(--color-rule-strong);
 
   .overlay-resizer:is(:hover, :focus-visible) & {

@@ -1059,7 +1059,10 @@ restores the pair. Show one pane ends the split and leaves both tabs available.
 
 The rail's width is the reader's. Its right edge is a window splitter, the same edge a
 drawer is resized by: dragged, or stepped 16px by the arrow keys, Home and End taking it to
-its narrowest and widest. The expanded rail starts at 260px, goes no narrower than
+its narrowest and widest. During a drag, a line follows the pointer within those limits.
+Reflow the panes once on release so a long conversation stays still. Escape cancels the
+drag. Folding and unfolding at the edge take effect immediately.
+The expanded rail starts at 260px, goes no narrower than
 200px and no wider than 480px or than leaves the workspace 500px. Dragging
 past the lower limit folds the rail to 64px. Enter on the splitter or the
 button at the foot toggles that icon strip. Remember both the folded state

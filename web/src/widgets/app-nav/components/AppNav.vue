@@ -159,6 +159,7 @@ const {
   drawerWidth,
   preferredDrawerWidth,
   resizeFromKeyboard,
+  resizeStartWidth,
   resizing,
   restoreDrawerWidth,
   toggleCollapsed,
@@ -266,8 +267,18 @@ watch([across, spacesInMenu], async ([top, menu], [wasTop]) => {
   placeFocus(spacesBox.value?.querySelector<HTMLElement>(selector))
 })
 
-/** The chosen width as a property, not the width itself: inline, it would outrank the top bar's. */
-const railStyle = computed(() => ({ '--size-navigation-chosen-width': `${drawerWidth.value}px` }))
+// Only the guide moves during a drag. A changing grid track would rewrap every
+// visible message and move the reading anchor on every pointer event.
+const railWidth = computed(() =>
+  resizing.value && !folded.value
+    ? Math.min(drawerMaximum.value, Math.max(drawerMinimum.value, resizeStartWidth.value))
+    : drawerWidth.value,
+)
+// A custom property lets the top bar override the rail's width.
+const railStyle = computed(() => ({ '--size-navigation-chosen-width': `${railWidth.value}px` }))
+const guideStyle = computed(() =>
+  resizing.value ? { translate: `${drawerWidth.value - railWidth.value}px` } : undefined,
+)
 
 /** The foot draws its rule only while it holds the lost connection's control. */
 const troubled = computed(() => connectionTroubled(props.connection))
@@ -620,6 +631,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
       v-if="!across"
       at="after"
       class="nav-resizer"
+      :style="guideStyle"
       :label="t('navigation.resize')"
       :controls="railId"
       :minimum="minimum"
@@ -797,6 +809,12 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
 .nav-resizer {
   touch-action: none;
+
+  .is-resizing & {
+    --size-resizer-grip-min-height: 100%;
+
+    will-change: translate;
+  }
 }
 
 .nav-icons {

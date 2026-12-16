@@ -180,6 +180,20 @@ describe('spaces and conversations', () => {
     expect(rows()[0].isVisible()).toBe(true)
   })
 
+  it('commits the final pointer position even when the last move was elsewhere', async () => {
+    const width = 'valkama-navigation-width'
+    localStorage.setItem(width, '260')
+    const edge = mountRail('live').get('[role="separator"]')
+    const down = { button: 0, pointerId: 3, clientX: 260 }
+    await edge.trigger('pointerdown', down)
+    await edge.trigger('pointermove', { ...down, clientX: 302 })
+    expect(edge.attributes('aria-valuenow')).toBe('302')
+    expect(localStorage.getItem(width)).toBe('260')
+    await edge.trigger('pointerup', { ...down, clientX: 320 })
+    expect(edge.attributes('aria-valuenow')).toBe('320')
+    expect(localStorage.getItem(width)).toBe('320')
+  })
+
   it('restores a folded rail at its previous width and cancels an unfinished gesture', async () => {
     const width = 'valkama-navigation-width'
     localStorage.setItem(width, '348')
