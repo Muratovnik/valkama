@@ -16,9 +16,13 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { asksContext, contextServed } from '../fixtures/contextSection.ts'
 
-/** A read kept waiting: what it asked, and how the test answers it — a body, or a status. */
+/**
+ * A read kept waiting: what it asked, the signal it was asked with, and how the test answers it —
+ * a body, or a status.
+ */
 interface HeldRead {
   query: URLSearchParams
+  signal: AbortSignal | null
   release: (answer: unknown) => void
 }
 
@@ -50,15 +54,15 @@ export function stubAnalyticsReads(
   const pausesAsked: URLSearchParams[] = []
   const contextAsked: URLSearchParams[] = []
   const held: HeldRead[] = []
-  const answered = (query: URLSearchParams, given: unknown) =>
+  const answered = (query: URLSearchParams, given: unknown, signal: AbortSignal | null = null) =>
     given === 'hold'
       ? new Promise<Response>((resolve) =>
-          held.push({ query, release: (later) => resolve(respond(later)) }),
+          held.push({ query, release: (later) => resolve(respond(later)), signal }),
         )
       : respond(given)
   vi.stubGlobal(
     'fetch',
-    vi.fn<typeof fetch>(async (input) => {
+    vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(input as string, 'http://127.0.0.1')
       if (url.pathname === '/api/analytics/quota' && quota) {
         quotaAsked.push(url.searchParams)
@@ -66,7 +70,7 @@ export function stubAnalyticsReads(
       }
       if (url.pathname === '/api/analytics/pauses' && pauses) {
         pausesAsked.push(url.searchParams)
-        return answered(url.searchParams, pauses(url.searchParams))
+        return answered(url.searchParams, pauses(url.searchParams), init?.signal ?? null)
       }
       if (url.pathname !== '/api/analytics/usage') return new Response('{}', { status: 404 })
       const query = url.searchParams
