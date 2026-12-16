@@ -179,6 +179,16 @@ test('a folded rail beside a pair opens its spaces in a menu beside it and moves
   await expect(draft).toHaveValue('Keep this for later')
 
   await show.press('Enter')
+  await expect(entries.first()).toBeFocused()
+  await viewport(page, 780)
+  await both(page, 'top')
+  await expect(menu).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Product areas' })).toBeFocused()
+  await viewport(page, 900)
+  await both(page, 'side')
+  expect(await kept()).toEqual(stored)
+
+  await show.press('Enter')
   await expect(menu).toBeVisible()
   await entries.filter({ hasText: 'New space' }).press('Enter')
   await expect(menu).toBeHidden()
