@@ -13,7 +13,7 @@ const board: PlatformRoute = { module_id: 'planning', scope: { kind: 'space', sp
 const item = { space_ref, reference: 'TEAM-8' }
 
 function workspace() {
-  const route = shallowRef(board)
+  const route = ref<PlatformRoute>(board)
   const write = vi.fn((next: PlatformRoute) => {
     route.value = next
   })
@@ -44,8 +44,8 @@ describe('workspace destinations', () => {
     await nextTick()
     const card = state.active.value
     expect(state.tabs.value.map((row) => row.label)).toEqual(['TEAM', 'TEAM-8', 'Elsewhere'])
-    expect(state.side.value).toBe(source)
-    expect(state.activeOnRight.value).toBe(true)
+    expect(state.visibleKeys.value).toEqual(compact ? [card] : [source, card])
+
     expect(state.openCard(source)).toBe(compact ? undefined : 'TEAM-8')
     state.openFromWorkspace(source, target)
     await nextTick()
@@ -54,7 +54,7 @@ describe('workspace destinations', () => {
     state.close(card)
     await nextTick()
     expect(state.current.value?.route).toEqual(original)
-    expect(state.side.value).toBeNull()
+    expect(state.visibleKeys.value).toEqual([source])
     expect(state.openCard(source)).toBeUndefined()
   })
 
@@ -80,14 +80,14 @@ describe('workspace destinations', () => {
     expect(state.openCard(source)).toBe('TEAM-8')
     state.select(source)
     await nextTick()
-    expect(state.activeOnRight.value).toBe(false)
-    expect(state.side.value).toBe(first)
+    expect(state.visibleKeys.value).toEqual([source, first])
+
     expect(state.openCard(source)).toBe('TEAM-8')
-    state.swap()
-    expect(state.activeOnRight.value).toBe(true)
+    state.groupAction({ kind: 'swap', group: state.activeGroup.value })
+    expect(state.visibleKeys.value).toEqual([first, source])
     expect(state.active.value).toBe(source)
-    state.join(',')
-    expect(state.side.value).toBeNull()
+    state.groupAction({ kind: 'join' })
+    expect(state.visibleKeys.value).toEqual([source])
     expect(state.openCard(source)).toBeUndefined()
   })
 
@@ -96,18 +96,18 @@ describe('workspace destinations', () => {
     const source = state.active.value
     state.openConversation({ session_id: 'other' }, 'Elsewhere')
     const other = state.active.value
-    state.split(source)
+    state.groupAction({ kind: 'move', key: source, group: state.activeGroup.value, edge: 'right' })
+    state.select(other)
     state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
     await nextTick()
     expect(state.current.value?.kind).toBe('card')
-    expect(state.side.value).toBe(other)
-    expect(state.activeOnRight.value).toBe(true)
+    expect(state.visibleKeys.value).toEqual([other, state.active.value])
+
     expect(state.openCard(source)).toBeUndefined()
     state.close(state.active.value)
     await nextTick()
     expect(state.active.value).toBe(source)
-    expect(state.side.value).toBe(other)
-    expect(state.activeOnRight.value).toBe(true)
+    expect(state.visibleKeys.value).toEqual([other, source])
   })
 
   it('returns from a transcript to its editor in the same pane without exposing its address', async () => {
@@ -120,12 +120,12 @@ describe('workspace destinations', () => {
     state.openConversation({ session_id: 'private' }, 'Review', 'TEAM', editor)
     expect(state.tabs.value.map((row) => row.label)).toEqual(['TEAM', 'TEAM-8', 'Review'])
     expect(state.activeSession.value).toBe('private')
-    expect(state.side.value).toBe(source)
+    expect(state.visibleKeys.value).toEqual([source, state.active.value])
     expect(state.openCard(source)).toBeUndefined()
     state.close(state.active.value)
     await nextTick()
     expect(state.active.value).toBe(editor)
-    expect(state.side.value).toBe(source)
+    expect(state.visibleKeys.value).toEqual([source, editor])
     expect(state.openCard(source)).toBe('TEAM-8')
     expect(state.write).toHaveBeenCalledTimes(writes)
   })
@@ -136,14 +136,15 @@ describe('workspace destinations', () => {
     state.openConversation({ session_id: 'first' }, 'First')
     state.openConversation({ session_id: 'second' }, 'Second')
     const current = state.active.value
-    state.split(source)
+    state.groupAction({ kind: 'move', key: source, group: state.activeGroup.value, edge: 'right' })
+    state.select(current)
     state.reorder(current, 0)
     expect(state.tabs.value.map((row) => row.label)).toEqual(['Second', 'TEAM', 'First'])
     state.reorder(current, 2)
     expect(state.tabs.value.map((row) => row.label)).toEqual(['TEAM', 'First', 'Second'])
     expect(state.active.value).toBe(current)
-    expect(state.side.value).toBe(source)
-    expect(state.activeOnRight.value).toBe(false)
+    expect(state.visibleKeys.value).toEqual([current, source])
+
     expect(state.write).not.toHaveBeenCalled()
   })
 
@@ -235,11 +236,11 @@ describe('workspace destinations', () => {
     const file = state.tabs.value.find((row) => row.kind === 'link')
     expect(file).toBeDefined()
     expect(state.active.value).toBe(compact ? file?.key : card)
-    expect(state.side.value).toBe(compact ? card : file?.key)
+    expect(state.visibleKeys.value).toEqual(compact ? [file?.key] : [card, file?.key])
     state.openLink(link)
     expect(state.tabs.value).toHaveLength(3)
     state.close(file?.key ?? '')
-    expect(state.side.value).toBeNull()
+    expect(state.visibleKeys.value).toEqual([card])
     expect(state.active.value).toBe(card)
   })
 
@@ -252,11 +253,11 @@ describe('workspace destinations', () => {
       state.openFromWorkspace(origin, { ...board, entity: planningWorkItemEntity(item) })
       await nextTick()
       const editor = state.active.value
-      expect(state.side.value).toBe(origin)
+      expect(state.visibleKeys.value).toEqual(compact ? [editor] : [origin, editor])
       if (!compact) {
         state.select(origin)
         await nextTick()
-        expect(state.side.value).toBe(editor)
+        expect(state.visibleKeys.value).toEqual([origin, editor])
       }
       state.openLink(
         { kind: 'document', document: { project: 'demo', path: 'a.md', line: null, suffix: '' } },
@@ -266,7 +267,7 @@ describe('workspace destinations', () => {
       const file = state.tabs.value.find((row) => row.kind === 'link')
       expect(file).toBeDefined()
       expect(state.active.value).toBe(compact ? file?.key : editor)
-      expect(state.side.value).toBe(compact ? editor : file?.key)
+      expect(state.visibleKeys.value).toEqual(compact ? [file?.key] : [file?.key, editor])
       state.close(file?.key ?? '')
       await nextTick()
       expect(state.active.value).toBe(editor)
@@ -286,11 +287,11 @@ describe('workspace destinations', () => {
     })
     await nextTick()
     expect(state.active.value).not.toBe(editor)
-    expect(state.side.value).toBe(origin)
+    expect(state.visibleKeys.value).toEqual([origin, state.active.value])
     state.close(state.active.value)
     await nextTick()
     expect(state.active.value).toBe(editor)
-    expect(state.side.value).toBe(origin)
+    expect(state.visibleKeys.value).toEqual([origin, editor])
   })
 
   it('switches back from a conversation even when the browser address did not move', () => {
@@ -350,13 +351,63 @@ describe('workspace destinations', () => {
     const state = workspace()
     const first = state.active.value
     state.openConversation({ session_id: 'sample' }, 'Read')
-    state.split(first)
+    const reader = state.active.value
+    state.groupAction({ kind: 'move', key: first, group: state.activeGroup.value, edge: 'right' })
+    state.select(reader)
     state.updateState(first, { view: 'graph' })
     expect(state.write).not.toHaveBeenCalled()
     state.close(state.active.value)
     expect(state.active.value).toBe(first)
-    expect(state.side.value).toBeNull()
+    expect(state.visibleKeys.value).toEqual([first])
     await nextTick()
     expect(state.route.value.state).toEqual({ view: 'graph' })
+  })
+
+  it('keeps three independent groups on resize, tab move and explicit group close', () => {
+    const state = workspace()
+    const left = state.activeGroup.value
+    const source = state.active.value
+    state.openConversation({ session_id: 'one' }, 'One')
+    const one = state.active.value
+    state.groupAction({ kind: 'move', key: one, group: left, edge: 'right' })
+    const right = state.activeGroup.value
+    state.openConversation({ session_id: 'two' }, 'Two')
+    const two = state.active.value
+    state.groupAction({ kind: 'move', key: two, group: right, edge: 'top' })
+    const top = state.activeGroup.value
+    expect(state.visibleKeys.value).toEqual([source, two, one])
+    state.compact.value = true
+    state.select(one)
+    expect(state.visibleKeys.value).toEqual([one])
+    state.compact.value = false
+    expect(state.visibleKeys.value).toEqual([source, two, one])
+    state.groupAction({ kind: 'move', key: one, group: top, index: 0 })
+    expect(state.layout.value).toMatchObject({
+      axis: 'x',
+      first: { id: left, keys: [source] },
+      second: {
+        axis: 'y',
+        first: { id: top, keys: [one, two], selected: one },
+        second: { id: right, keys: [], selected: null },
+      },
+    })
+    state.groupAction({ kind: 'focus', group: right })
+    expect(state.active.value).toBe(one)
+    state.openConversation({ session_id: 'three' }, 'Three')
+    expect(state.visibleKeys.value).toEqual([source, one, state.active.value])
+    state.close(state.active.value)
+    expect(state.layout.value).toMatchObject({
+      second: { second: { id: right, keys: [], selected: null } },
+    })
+    state.groupAction({ kind: 'focus', group: left })
+    expect(state.active.value).toBe(one)
+    state.groupAction({ kind: 'close', group: right })
+    expect(state.layout.value).toMatchObject({
+      first: { id: left },
+      second: { id: top, keys: [one, two] },
+    })
+    state.groupAction({ kind: 'close', group: top })
+    expect(state.layout.value).toMatchObject({ id: left, keys: [source, one, two], selected: one })
+    expect(state.write).not.toHaveBeenCalled()
   })
 })
