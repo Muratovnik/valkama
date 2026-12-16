@@ -220,7 +220,7 @@ $restart = Invoke-RestartWork
             answer["calls"],
         )
 
-    def open_without_app(self, *answers: dict) -> list[dict]:
+    def open_without_app(self, *answers: dict) -> dict:
         """A click with no app installed, once per scripted launcher answer."""
         return run_tray_functions(
             scripted_launcher(*answers)

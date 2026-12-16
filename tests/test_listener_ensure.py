@@ -28,7 +28,7 @@ from server.ops import configuration
 DESKTOP = Path(__file__).resolve().parent.parent / "desktop"
 
 PORT = 9011
-EXPECTED = {
+EXPECTED: dict[str, object] = {
     "interface_version": "runtime",
     "identity": "a" * 64,
     "static": {"sha256": "s1"},
@@ -41,7 +41,7 @@ LOADING = Probe(reachable=True, incomplete=True, payload=None)
 
 def drifted(**halves: str) -> Probe:
     """A listener of another runtime, drifted in whichever half is named."""
-    payload = {
+    payload: dict[str, object] = {
         "interface_version": "runtime",
         "identity": "b" * 64,
         "static": {"sha256": halves.get("static", "s1")},
@@ -285,7 +285,7 @@ class RestartTests(unittest.TestCase):
         machine = Machine([managed()], [drifted(static="s2")], after_stop=[managed(78)])
         outcome, _events = decide(machine, restart="stale")
         self.assertEqual("stale", outcome["outcome"])
-        self.assertEqual(78, outcome["owner"]["pid"])
+        self.assertEqual(managed(78), outcome["owner"])
         self.assertEqual(["stop"], machine.effects)
 
     def test_the_original_listener_still_holding_the_port_is_a_failed_stop(self) -> None:
@@ -309,6 +309,13 @@ class RestartTests(unittest.TestCase):
 
 def _kind(outcome: dict[str, object]) -> dict[str, object]:
     return {"kind": outcome.get("kind"), "detail": outcome.get("detail")}
+
+
+def _detail(outcome: dict[str, object]) -> str:
+    detail = outcome["detail"]
+    if not isinstance(detail, str):
+        raise AssertionError(f"Expected a failure message, got {detail!r}")
+    return detail
 
 
 class StartTests(unittest.TestCase):
@@ -336,7 +343,7 @@ class StartTests(unittest.TestCase):
         machine = Machine([FREE], [SILENT], after_start=[managed(500)])
         outcome, _events = decide(machine, ready_timeout=3)
         self.assertEqual("timeout", outcome["kind"])
-        self.assertIn("within 3 s", outcome["detail"])
+        self.assertIn("within 3 s", _detail(outcome))
 
     def test_a_stranger_binding_while_the_server_starts_is_refused(self) -> None:
         machine = Machine([FREE], [SILENT], after_start=[FOREIGN])
@@ -534,7 +541,7 @@ class MachineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as missing:
             outcome = listener_ensure.ensure_listener(Path(missing) / "bin", PORT)
         self.assertEqual("launcher", outcome["kind"])
-        self.assertIn("not installed", outcome["detail"])
+        self.assertIn("not installed", _detail(outcome))
 
 
 def _lines(text: str) -> list[dict[str, object]]:
