@@ -1,40 +1,49 @@
 /** The stylesheet of a source and its rules, for the guards that read declarations rule by rule. */
 
-import { uncommented } from './comments.mjs'
+import { parse as parseCss } from 'postcss'
+
 import { styleBlocks } from './sfc.mjs'
 
-/** The stylesheet text of a source, comments out: a CSS file whole, a component's style blocks. */
+/** The stylesheet text of a source: a CSS file whole, a component's style blocks. */
 export function stylesOf(file, source) {
-  if (file.endsWith('.css')) return uncommented(file, source)
+  if (file.endsWith('.css')) return source
   if (!file.endsWith('.vue')) return ''
   return styleBlocks(source)
-    .map((block) => uncommented('style.css', block.content))
+    .map((block) => block.content)
     .join('\n')
 }
 
+/** How a container is named in a chain: its selector, or `@name params` for an at-rule. */
+const nameOf = (node) => (node.type === 'rule' ? node.selector : `@${node.name} ${node.params}`)
+
+/** The declarations a container makes itself, as `property: value;` text. */
+const ownOf = (node) =>
+  node.nodes
+    .filter((child) => child.type === 'decl')
+    .map((decl) => `${decl.prop}: ${decl.value}${decl.important ? ' !important' : ''};`)
+    .join(' ')
+
 /**
- * Every rule at any depth, with the selectors that enclose it and the declarations it makes
- * itself. Nested rules are taken out of a rule's own text, so a parent is not credited with what
- * its child declares.
+ * Every rule and block at-rule at any depth, with the selectors that enclose it and the
+ * declarations it makes itself, as PostCSS reads the sheet: comments are not declarations, and a
+ * nested rule's declarations are its own, not its parent's. A sheet that does not parse is
+ * stylelint's to report, and has no rules here.
  */
 export function* rulesOf(css) {
-  const open = []
-  let mark = 0
-  for (let index = 0; index < css.length; index += 1) {
-    const character = css[index]
-    if (character === '{') {
-      const selector = css.slice(mark, index).split(/[;}]/).pop().trim()
-      open.push({ selector, own: '' })
-      mark = index + 1
-    } else if (character === '}') {
-      const rule = open.pop()
-      if (!rule) continue
-      rule.own += css.slice(mark, index)
-      yield { chain: [...open.map((each) => each.selector), rule.selector], own: rule.own }
-      mark = index + 1
-    } else if (character === ';' && open.length) {
-      open.at(-1).own += css.slice(mark, index + 1)
-      mark = index + 1
-    }
+  let root
+  try {
+    root = parseCss(css)
+  } catch {
+    return
+  }
+  const containers = []
+  root.walk((node) => {
+    if ((node.type === 'rule' || node.type === 'atrule') && node.nodes) containers.push(node)
+  })
+  for (const node of containers) {
+    const chain = []
+    for (let current = node; current.type !== 'root'; current = current.parent)
+      chain.unshift(nameOf(current))
+    yield { chain, own: ownOf(node), node }
   }
 }

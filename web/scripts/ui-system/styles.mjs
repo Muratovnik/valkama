@@ -5,6 +5,7 @@
  */
 
 import { uncommented } from './comments.mjs'
+import { rulesOf, stylesOf } from './css-rules.mjs'
 import {
   coarsePointerQueries,
   conditionsOf,
@@ -14,7 +15,6 @@ import {
 } from './finger.mjs'
 import { staleEntries } from './lines.mjs'
 import { SEMANTIC_COLOR_REFERENCE } from './semantic-colors.mjs'
-import { styleBlocks } from './sfc.mjs'
 
 // The chain's scope chart and branch map are drawings of data, not icons: the
 // chart plots two lines from a series, and the map draws one segment per member
@@ -535,31 +535,16 @@ function assembledStyle(body) {
   return `${String(seen.weight)} ${String(seen.size)}/${String(seen.leading)} ${seen.family ?? 'sans'}`
 }
 
-/** Every rule body in a source, with the selector that opens it. */
-function ruleBodies(source) {
-  const bodies = []
-  for (const match of source.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
-    const selector = match[1].trim().replaceAll(/\s+/g, ' ')
-    if (!selector || selector.startsWith('@') || selector.startsWith('/*')) continue
-    bodies.push({ selector, body: match[2] })
-  }
-  return bodies
-}
-
 export function scanTypeStyles(sources) {
   const owners = new Map()
   for (const { file, source } of sources) {
     if (file === 'app/styles/tokens.css') continue
-    const css = file.endsWith('.vue')
-      ? styleBlocks(source)
-          .map((block) => block.content)
-          .join('\n')
-      : source
-    for (const { selector, body } of ruleBodies(css)) {
-      const style = assembledStyle(body)
+    for (const { node, own } of rulesOf(stylesOf(file, source))) {
+      if (node.type !== 'rule') continue
+      const style = assembledStyle(own)
       if (!style) continue
       const list = owners.get(style) ?? []
-      list.push(`${file} → ${selector}`)
+      list.push(`${file} → ${node.selector.replaceAll(/\s+/g, ' ')}`)
       owners.set(style, list)
     }
   }
