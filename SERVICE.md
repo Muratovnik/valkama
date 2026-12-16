@@ -190,11 +190,12 @@ is reported with its PID and accompanied by the choice to stop it yourself or
 use another port. Listener process inspection is currently Windows-only,
 matching the tray and desktop platforms.
 
-On restart the desktop (`--restart stale`) and tray (`--restart always`) pass
-the managed listener status they showed as `--expected-owner JSON` to
-`launcher ensure-listener`. The stop still checks the live process under a handle. The extra check refuses a
-replacement that appeared while the user was reading the prompt, even if
-it is another managed listener on the same port. A manual stop without
+A restart is `launcher ensure-listener --restart stale` from the desktop and
+`--restart always` from the tray. When the user confirmed a restart offered for
+a particular listener, its earlier status goes along as `--expected-owner JSON`.
+The stop still checks the live process under a handle. The extra check refuses
+a replacement that appeared while the user was reading the prompt, even if it
+is another managed listener on the same port. A restart or manual stop without
 that option inspects the current owner as before.
 
 ### Holding the port from login
