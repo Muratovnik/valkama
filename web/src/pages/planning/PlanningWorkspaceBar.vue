@@ -77,6 +77,7 @@ const props = defineProps<{
   viewPlace: string
   writable: boolean
   bulk?: boolean
+  canReveal?: boolean
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
@@ -95,6 +96,7 @@ const emit = defineEmits<{
   'group': [grouping: ViewGrouping]
   'help': []
   'return': []
+  'reveal': []
   'sort': [sort: ViewSort]
   /** A saved view chosen, with its layout and full filter. */
   'state': [state: Record<string, string | number | boolean>]
@@ -279,6 +281,15 @@ defineExpose({ focusField, scopeTarget })
           class="workspace-rows"
         >
           · <span class="workspace-fact">{{ rowsText }}</span></span
+        ><template v-if="filtered && !reading && canReveal">
+          ·
+          <VButton
+            size="inline"
+            variant="ghost"
+            class="workspace-fact workspace-reveal"
+            @click="emit('reveal')"
+            >{{ t('workItem.revealFirst') }}</VButton
+          ></template
         ><template v-if="filtered">
           ·
           <VButton
@@ -452,6 +463,11 @@ defineExpose({ focusField, scopeTarget })
    fact after it. */
 .workspace-fact {
   white-space: nowrap;
+}
+
+.workspace-reveal {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .workspace-left-out {

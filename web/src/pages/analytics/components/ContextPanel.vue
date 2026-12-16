@@ -33,7 +33,8 @@
  * What a reader of the page selects it by: each row of the table is `data-role` (`class`,
  * `source`, `listing`, `share`, `rest`, `unattributed`) with `data-klass`, its class; a figure is
  * `data-figure`, its column. The name carries the row's token count and share of the period
- * (`data-part="tokens"`). What a row says under its name is `data-part="detail"`, and
+ * (`data-part="tokens"`). The ring lists each folded class under `data-member`.
+ * What a row says under its name is `data-part="detail"`, and
  * a skill's window `data-part="window"`; the notes are
  * `data-note` (`partial`). Open-session details belong in the section help.
  */
@@ -116,7 +117,7 @@ const composition = computed(() => (usage.value ? contextComposition(usage.value
 const ABSENT = '—'
 const tokens = (count: number) => (count > 0 ? words.scale('tokens', count) : ABSENT)
 const counted = (value: number) => n(value)
-const cost = (figures: ContextFigures) => usageWords.cost(dollars(figures))
+const cost = (figures: ContextFigures) => usageWords.cost(dollars(figures)) || ABSENT
 
 /* «Not attributed» has one name, its class's; the rows and the note that name it take it from
    there. A caveat fills nothing in (`analyticsWords.test.ts`), so the «ⓘ» names it as written. */
@@ -149,15 +150,21 @@ const periodFigures = computed(() => {
   const total = composition.value?.total
   return total
     ? [
-        { key: 'tokens', name: t('analytics.context.tokens'), text: tokens(total.tokens) },
-        { key: 'cost', name: costLabel.value, text: cost(total) || ABSENT },
+        { key: 'tokens', name: t('analytics.context.tokens'), text: counted(total.tokens) },
+        {
+          key: 'appended',
+          name: t('analytics.context.added'),
+          text: counted(total.appended),
+          detail: t('analytics.context.addedDetail'),
+        },
+        { key: 'cost', name: costLabel.value, text: cost(total) },
       ]
     : []
 })
 
 const totalTokens = computed(() => composition.value?.total.tokens ?? 0)
-const shareOf = (figures: ContextFigures) =>
-  totalTokens.value > 0 ? figures.tokens / totalTokens.value : null
+const shareOf = (value: number) => (totalTokens.value > 0 ? value / totalTokens.value : null)
+const withPeriodShare = (value: number) => words.withShare(counted(value), shareOf(value))
 
 /* The ranked classes: each class by its tokens with its share, «Not attributed» by its figure. */
 const barsTitle = computed(() => t('analytics.context.bars'))
@@ -173,7 +180,7 @@ const barRows = computed<RankedRow[]>(() => {
       key: line.klass,
       label: name(line),
       value: line.figures.tokens,
-      valueText: words.withShare(tokens(line.figures.tokens), shareOf(line.figures)),
+      valueText: withPeriodShare(line.figures.tokens),
       kind: 'category' as const,
       slot: slotOf(line.klass),
     })),
@@ -183,7 +190,7 @@ const barRows = computed<RankedRow[]>(() => {
             key: 'unattributed',
             label: unattributedName.value,
             value: apart.tokens,
-            valueText: words.withShare(tokens(apart.tokens), shareOf(apart)),
+            valueText: withPeriodShare(apart.tokens),
             kind: 'unknown' as const,
             slot: slotOf('unattributed'),
           },
@@ -195,7 +202,7 @@ const barRows = computed<RankedRow[]>(() => {
 const ringRows = computed(() =>
   barRows.value.map((row) => ({
     ...row,
-    valueText: tokens(row.value),
+    valueText: counted(row.value),
   })),
 )
 const ringWords = computed<DonutWords>(() => ({
@@ -290,7 +297,7 @@ function measuredHint(figures: ContextFigures): string | undefined {
  * what the model answered; and the mark of a turn still running.
  */
 function detailOf(line: ContextLine) {
-  const parts: string[] = []
+  const parts = line.role === 'class' ? [] : [className(line.klass)]
   const { figures } = line
   if (line.role === 'listing') parts.push(t('analytics.context.listingSplit'))
   if ((line.role === 'share' || line.role === 'rest') && line.share !== null)
@@ -314,7 +321,7 @@ const windowOf = (line: ContextLine) =>
     : ''
 
 /**
- * A subject as the client wrote it breaks after its separators and nowhere else (`vSlashBreaks`):
+ * A subject as the client wrote it breaks first after its separators (`vSlashBreaks`):
  * `mcp:` `playwright/` `browser_`. A tool's name after its `/` is one run of words joined by `_`,
  * wider than the names' column on a phone, and broken anywhere it would break inside a word. A
  * name in the product's words breaks between them, as the directive's `/` alone leaves it.
@@ -324,10 +331,10 @@ const CODE_BREAKS = ':/_'
 /** Every level uses the period as its denominator, even where a skill also names its share
  * of the listing. The request windows overlap and never enter that denominator. */
 function amountOf(klass: string, figures: ContextFigures) {
-  const ratio = shareOf(figures)
+  const ratio = shareOf(figures.tokens)
   if (ratio === null || figures.tokens <= 0) return null
   return {
-    text: words.withShare(tokens(figures.tokens), ratio),
+    text: withPeriodShare(figures.tokens),
     parts: [{ key: klass, share: ratio, slot: slotOf(klass) }],
   }
 }
@@ -458,15 +465,34 @@ const showTable = () => table.value?.reveal()
               <template #chart="{ view }">
                 <DonutChart
                   v-if="view === 'ring'"
+                  class="context-ring"
                   :label="barsTitle"
                   :rows="ringRows"
                   :words="ringWords"
-                  :format-value="tokens"
+                  :format-value="counted"
                   :format-part="words.share"
                   :format-share="words.markShare"
-                />
+                >
+                  <template #rest="{ members, label }">
+                    <dl
+                      class="context-rest"
+                      :aria-label="label"
+                    >
+                      <div
+                        v-for="member in members"
+                        :key="member.key"
+                        class="context-member"
+                        :data-member="member.key"
+                      >
+                        <dt>{{ member.label }}</dt>
+                        <dd class="context-member-value">{{ withPeriodShare(member.value) }}</dd>
+                      </div>
+                    </dl>
+                  </template>
+                </DonutChart>
                 <RankedBars
                   v-else
+                  class="context-ranked"
                   :label="barsTitle"
                   :rows="barRows"
                   :whole="totalTokens"
@@ -475,6 +501,7 @@ const showTable = () => table.value?.reveal()
               </template>
               <template #table>
                 <RankedBarsTable
+                  class="context-ranked"
                   :label="barsTitle"
                   :rows="barRows"
                   :words="barWords"
@@ -549,13 +576,13 @@ const showTable = () => table.value?.reveal()
                           data-part="tokens"
                           class="context-amount"
                         >
+                          <span class="context-total-part">{{ item.amount.text }}</span>
                           <MiniShareBar
                             class="context-meter"
                             aria-hidden="true"
                             :label="item.amount.text"
                             :parts="item.amount.parts"
                           />
-                          <span class="context-total-part">{{ item.amount.text }}</span>
                         </span>
                       </span>
                       <span
@@ -617,13 +644,13 @@ const showTable = () => table.value?.reveal()
                           data-part="tokens"
                           class="context-amount"
                         >
+                          <span class="context-total-part">{{ unattributed.amount.text }}</span>
                           <MiniShareBar
                             class="context-meter"
                             aria-hidden="true"
                             :label="unattributed.amount.text"
                             :parts="unattributed.amount.parts"
                           />
-                          <span class="context-total-part">{{ unattributed.amount.text }}</span>
                         </span>
                       </span>
                       <span
@@ -698,7 +725,39 @@ const showTable = () => table.value?.reveal()
 }
 
 .context-figures {
-  --metric-column-min: 8rem;
+  --metric-column-min: 12rem;
+}
+
+.context-ring {
+  max-inline-size: 37rem;
+}
+
+.context-ranked {
+  max-inline-size: 45rem;
+}
+
+.context-rest {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-inline-start: var(--space-8);
+  margin: 0;
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
+}
+
+.context-member {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: baseline;
+}
+
+.context-member-value {
+  margin: 0;
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* As the dimension's charts: the air at the sides holds what a chart reaches past its column. */
@@ -774,11 +833,10 @@ const showTable = () => table.value?.reveal()
   }
 }
 
-/* A subject as the client wrote it breaks only after its separators (`CODE_BREAKS`, `.slash-break`
-   in `base.css`), and a name
-   between its words, never inside one (`chartTable.css`). */
+/* Prefer the client's separators, but keep an unbroken identifier inside the sticky cell. */
 .context-code {
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .context-row[data-role='class'] .context-label {
@@ -791,7 +849,6 @@ const showTable = () => table.value?.reveal()
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-half) var(--space-3);
-  justify-content: space-between;
   align-items: baseline;
   min-inline-size: 0;
 }
@@ -804,10 +861,10 @@ const showTable = () => table.value?.reveal()
 
 .context-amount {
   display: flex;
-  flex-wrap: wrap-reverse;
+  flex-wrap: wrap;
   gap: var(--space-half) var(--space-2);
   align-items: center;
-  inline-size: min(100%, 16rem);
+  inline-size: min(100%, 17rem);
   font-variant-numeric: tabular-nums;
   white-space: normal;
 }
@@ -818,9 +875,9 @@ const showTable = () => table.value?.reveal()
   background: var(--color-rule);
 }
 
-/* Keep the meter tracks aligned even when a short count stands beside a long one. */
 .context-total-part {
-  flex: 0 1 9em;
+  flex: 0 1 10em;
+  overflow-wrap: anywhere;
 }
 
 .context-detail {

@@ -12,7 +12,7 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 
 import { NO_TOKENS, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
-import { expectUsageAlignment } from './agentsUsageAlignment.ts'
+import { expectPriceNote, expectUsageAlignment } from './agentsUsageAlignment.ts'
 import { openAgents, serve as serveAgents } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
@@ -64,7 +64,7 @@ test('the line says the time, the estimated cost and the tokens processed anew',
     'Agent time ≈\u{A0}11\u{A0}h\u{A0}14\u{A0}min',
   )
   await expect(line(page)).toContainText('≈\u{A0}$240.67')
-  await expect(line(page).locator('[data-fact="tokens"] .metric-label')).toHaveText('Tokens')
+  await expect(line(page).locator('[data-fact="tokens"] .metric-label')).toHaveText('New tokens')
   await expect(line(page).locator('[data-fact="tokens"] .metric-value')).toHaveText('18.3M')
   expect(asked.map((url) => url.searchParams.get('scope'))).toEqual(['item'])
   expect(asked[0].searchParams.get('id')).toBe(workItemRef.reference)
@@ -106,19 +106,18 @@ for (const [seconds, time, agents] of [
     await expect(line(page).locator('[data-fact="agents"]')).toHaveText([...agents])
   })
 
-test('a failed read leaves the card working and says nothing on it', async ({ page }) => {
+test('a failed read offers a retry and leaves the rest of the card working', async ({ page }) => {
   await installBackend(page)
   await serveUsage(page, (route) =>
-    route.fulfill({
-      status: 500,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: { code: 'failed', message: 'failed' } }),
-    }),
+    route.fulfill({ status: 500, json: { error: { code: 'failed', message: 'failed' } } }),
   )
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
   await expect(drawer.locator('.overview')).toBeVisible()
   await expect(line(page)).toHaveCount(0)
+  await expect(drawer.locator('.card-facts-block .work-usage-failed')).toContainText(
+    'Could not read how much work this took.',
+  )
   await expect(drawer.locator('.card-facts')).toBeVisible()
   await expect(drawer.getByRole('tab', { name: 'Memory' })).toBeVisible()
   await drawer.getByRole('tab', { name: 'Memory' }).click()
@@ -223,13 +222,13 @@ for (const width of [390, 1280]) {
     )
     await page.goto(CARD)
     await expect(line(page)).toContainText('$13,000.55 (partial)')
-    await expect(line(page).locator('.usage-price-note')).toHaveText('Without a price · 400 tokens')
+    await expectPriceNote(line(page), 'Without a price · 400 tokens including cache reads')
     await expectNoSilentClipping(page, `usage line at ${width}px`)
-    const box = await line(page).boundingBox()
-    const drawer = await page.locator('.drawer').boundingBox()
-    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
-      (drawer?.x ?? 0) + (drawer?.width ?? 0),
-    )
+    const facts = page.locator('.drawer .card-facts-block')
+    expect(await facts.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+    const bounds = await facts.boundingBox()
+    const time = await line(page).locator('[data-fact="time"]').boundingBox()
+    expect(time?.x).toBeCloseTo(bounds?.x ?? -1, 0)
   })
 }
 
@@ -446,7 +445,7 @@ test.describe('under a finger', () => {
       'Time spent ≈\u{A0}7\u{A0}h\u{A0}38\u{A0}min',
       'Agent time ≈\u{A0}11\u{A0}h\u{A0}14\u{A0}min',
       'Cost ≈\u{A0}$240.67',
-      /^Tokens /u,
+      /^New tokens /u,
     ])
     // No line of notes under figures that need none: each says its why on a press.
     await expect(section.locator('.work-usage-note')).toHaveCount(0)

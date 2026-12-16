@@ -131,11 +131,12 @@ for (const { locale, name } of [
       await page.mouse.move(1, 1)
       const rest = await rowLayout(row)
       const column = await tokenOf(page, '--size-control-inline')
-      expect(rest.link).toBeCloseTo(rest.inner - 3 * (rest.gap + column), 2)
+      expect(rest.link).toBeCloseTo(rest.inner, 2)
+      expect(rest.words).toBeCloseTo(rest.inner, 2)
       expect(rest.open).toBe(column)
       expect(rest.transcript).toBe(column)
       expect(await size(liveRow(page, 'MAIN-31', within).locator('.nav-row-link'))).toEqual({
-        width: rest.link + 2 * (rest.gap + column),
+        width: rest.link,
         height: rest.linkHeight,
       })
 

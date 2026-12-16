@@ -17,6 +17,7 @@ import type { QuestionRecord } from '@/features/input-requests/utils/questionRec
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
+import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import EntryAction from '@/shared/ui/EntryAction.vue'
 import EntryHead from '@/shared/ui/EntryHead.vue'
 import MetaLine from '@/shared/ui/MetaLine.vue'
@@ -59,6 +60,17 @@ const authorSession = computed(() => actorSession(request.value.author))
 const authorIdentity = computed(() =>
   props.entry.target.writable ? request.value.author_session : null,
 )
+const reader = useTranscriptOpening()
+const preview = computed(() => {
+  const identity = authorIdentity.value
+  const show = reader.author?.preview
+  return props.standalone &&
+    identity &&
+    show &&
+    reader.available(identity.session_id, identity.client)
+    ? () => show(identity)
+    : undefined
+})
 defineExpose({ height })
 </script>
 
@@ -115,6 +127,12 @@ defineExpose({ height })
         :class="{ 'is-away': changing }"
         :label="t('requests.changeAnswer')"
         @click="emit('change-answer')"
+      />
+      <EntryAction
+        v-if="preview"
+        icon="message-square"
+        :label="t('transcript.preview')"
+        @click="preview"
       />
       <slot name="actions" />
     </template>

@@ -177,6 +177,16 @@ const dragging = ref(false)
 const root = ref<HTMLElement | null>(null)
 /** Flat, the board is its own scroller and its own track; grouped, the lanes size theirs. */
 const flatRoot = computed(() => (grouped.value ? null : root.value))
+const firstColumn = computed(() =>
+  columns.value.find(({ items, state }) => items.length && !isFolded(state)),
+)
+const canReveal = computed(() => props.visible && !grouped.value && Boolean(firstColumn.value))
+function revealFirst() {
+  const tile = flatRoot.value?.querySelector('[data-board-tile]')
+  if (!tile) return
+  placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
+  showAcross(tile)
+}
 const { columnWidth, measured } = useColumnFit(
   flatRoot,
   flatRoot,
@@ -200,7 +210,7 @@ watch(
     )
       return
 
-    const first = columns.value.find(({ items, state }) => items.length && !isFolded(state))
+    const first = firstColumn.value
     if (!first || first === columns.value[0]) return
     const target = board.querySelector(`[data-column-track="${first.state.state_id}"]`)
     if (target) showAcross(target)
@@ -342,6 +352,7 @@ watch(
   },
   { flush: 'post' },
 )
+defineExpose({ canReveal, revealFirst })
 </script>
 
 <template>

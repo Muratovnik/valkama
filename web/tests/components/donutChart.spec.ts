@@ -43,7 +43,7 @@ afterEach(() => {
   for (const one of mounted.splice(0)) one.unmount()
 })
 
-function mountRing(given: readonly RankedRow[] = rows, attach = false) {
+function mountRing(given: readonly RankedRow[] = rows, attach = false, rest?: string) {
   const chart = mount(DonutChart, {
     global: { plugins: [createAppI18n('en')] },
     props: {
@@ -55,6 +55,7 @@ function mountRing(given: readonly RankedRow[] = rows, attach = false) {
       formatShare: share,
     },
     ...(attach ? { attachTo: document.body } : {}),
+    slots: rest ? { rest } : {},
   })
   mounted.push(chart)
   return chart
@@ -65,6 +66,29 @@ const sectors = (chart: ReturnType<typeof mountRing>) => chart.findAll('.donut-s
 const focusedKey = () => (document.activeElement as SVGElement | null)?.dataset.key
 
 describe('the ring of shares', () => {
+  it('offers every folded member to a report even past the hint limit', () => {
+    const small = Array.from({ length: 6 }, (_, index) => ({
+      key: `tail-${index}`,
+      label: `Tail ${index}`,
+      value: 6 - index,
+      valueText: `${6 - index} min`,
+    }))
+    const chart = mountRing(
+      [...rows, ...small],
+      false,
+      '<template #rest="{ members, label }"><dl :aria-label="label"><dt v-for="row in members" :key="row.key">{{ row.label }}</dt></dl></template>',
+    )
+    expect(chart.get('dl').attributes('aria-label')).toBe('Other, 8 more')
+    expect(chart.findAll('dt').map((item) => item.text())).toEqual([
+      'No effort',
+      'xhigh',
+      ...small.map((row) => row.label),
+    ])
+    const hint = tooltipOf(sectors(chart)[4]?.element as Element)
+    expect(hint?.body?.rows).toHaveLength(6)
+    expect(hint?.body?.rows.at(-1)?.name).toBe('Other, 3 more')
+  })
+
   it('draws five sectors at most, largest first, the smaller past them one rest in the neutral', () => {
     const chart = mountRing()
 

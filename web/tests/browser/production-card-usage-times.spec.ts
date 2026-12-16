@@ -63,7 +63,7 @@ for (const width of [390, 720, 1024, 1280, 1440])
       'Time spent',
       'Agent time',
       'Cost',
-      'Tokens',
+      'New tokens',
     ])
     expect(facts[0].top).toBe(facts[1].top)
     expect(facts[2].top).toBe(facts[3].top)

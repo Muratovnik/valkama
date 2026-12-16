@@ -416,6 +416,8 @@ const showBoard = computed(
 const showList = computed(
   () => stageView.value === 'list' && stageReady.value && matchedItems.value.length > 0,
 )
+const boardView = useTemplateRef<InstanceType<typeof WorkItemBoard>>('boardView')
+const revealFirst = () => boardView.value?.revealFirst()
 const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
 const visit = shallowRef<ListVisit | null>(null)
 function openFromList(reference: string) {
@@ -465,6 +467,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
   >
     <PlanningWorkspaceBar
       ref="bar"
+      :can-reveal="boardView?.canReveal"
       :busy="stale"
       :bulk="bulkAvailable"
       :reading="reading"
@@ -485,6 +488,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       :view="view"
       :writable="writable"
       @return="returnToSource"
+      @reveal="revealFirst"
       @bulk="bulkOpen = true"
       @update:filter="setFilter"
       @create="emit('create')"
@@ -618,6 +622,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       </PlatformStatePanel>
       <WorkItemBoard
         v-if="fieldView === 'kanban' && model.workflow"
+        ref="boardView"
         :visible="showBoard"
         :selected-id="selectedId"
         :confirmed-moves="confirmedBoardMoves"

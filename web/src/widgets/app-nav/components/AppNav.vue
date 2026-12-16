@@ -107,16 +107,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const GROUPS: readonly NavigationGroup[] = ['work', 'understand', 'capabilities']
 
-const groupedModules = computed(() =>
-  GROUPS.map((group) => {
-    const modules = props.modules.filter((module) => module.navigation_group === group)
-    return {
-      group,
-      heading: t(`platform.navigation.groups.${group}`),
-      modules,
-      planning: modules.some((module) => module.module_id === 'planning'),
-    }
-  }).filter((entry) => entry.modules.length > 0),
+const destinations = computed(() =>
+  GROUPS.flatMap((group) => props.modules.filter((module) => module.navigation_group === group)),
 )
 
 const systemModules = computed(() =>
@@ -131,6 +123,9 @@ function openSession(target: TranscriptTarget, title: string, space: string) {
 const liveListId = `nav-live-${useId()}`
 const liveFoldId = `${liveListId}-fold`
 const liveExpanded = computed(() => navOpen.isOpen('work'))
+const queueAction = computed(() =>
+  t(liveExpanded.value ? 'liveWork.hideQueue' : 'liveWork.showQueue'),
+)
 const queueArrow = computed(() => (liveExpanded.value ? 'chevron-down' : 'chevron-right'))
 const liveStore = useLiveWorkStore()
 const liveControls = computed(() => (liveStore.frame === null ? undefined : liveListId))
@@ -210,7 +205,22 @@ const toggleName = computed(() => t(folded.value ? 'workspace.expandNav' : 'work
 const spacesInMenu = computed(() => folded.value && props.paired && !besidePair(openWidth.value))
 const spacesBox = useTemplateRef<HTMLElement>('spaces-box')
 const spacesOpen = ref(false)
-const { arrange } = useNavOrder()
+const { arrange, announcement } = useNavOrder()
+const DEFAULT_SECTIONS = ['work', 'spaces'] as const
+const sections = computed(() => {
+  const order = arrange('sections', DEFAULT_SECTIONS, (key) => key)
+  const expanded = !folded.value && !across.value
+  return (expanded ? order.rows : DEFAULT_SECTIONS).map((key, index) => {
+    const label = t(key === 'work' ? 'liveWork.list' : 'liveWork.spaces')
+    const controls = expanded ? order.controls(index, label) : undefined
+    return {
+      key,
+      controls,
+      shortcut: controls?.shortcut,
+      moveLabel: t('liveWork.move', { name: label }),
+    }
+  })
+})
 const spaceGroups = useSpaceGroups({
   currentSpace: () => props.currentSpace,
   shown: () => props.liveShown,
@@ -225,13 +235,13 @@ const spaceEntries = computed<MenuEntry[]>(() =>
       )
     : [],
 )
-const spacesToggle = useTemplateRef<{ focusHeading: () => void }>('spaces')
+const spacesToggle = useTemplateRef<{ focusHeading: () => void }[]>('spaces')
 /** With room for the open rail, it opens, and focus goes to the spaces' heading in it. */
 async function showSpaces() {
   toggleCollapsed()
   navOpen.set('spaces', true)
   await nextTick()
-  spacesToggle.value?.focusHeading()
+  spacesToggle.value?.[0]?.focusHeading()
 }
 const navPlacement = computed(() => (across.value ? 'top' : 'side'))
 const commandLayout = computed(() => (across.value ? 'menu' : 'rail'))
@@ -415,14 +425,13 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             @requests="openCommand('requests')"
           />
           <NavModuleList
-            v-for="entry in groupedModules"
-            :key="entry.group"
             :active="active"
             :badges="badges"
-            :compact="!across && !entry.planning"
-            :heading="entry.heading"
-            :modules="entry.modules"
-            :within="entry.planning && liveWithin"
+            :compact="!across"
+            :folded="folded"
+            :modules="destinations"
+            :within="liveWithin"
+            reorderable
             @navigate="forwardNavigate"
             @prefetch="forwardPrefetch"
           />
@@ -431,44 +440,86 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             class="nav-live-group"
             :aria-label="t('liveWork.title')"
           >
-            <template v-if="!across">
-              <VButton
+            <template
+              v-for="section in sections"
+              :key="section.key"
+            >
+              <template v-if="section.key === 'work' && !across">
+                <div
+                  v-show="!folded"
+                  class="nav-queue-heading"
+                >
+                  <VButton
+                    :id="liveFoldId"
+                    v-tooltip.clipped="liveLabel"
+                    class="nav-entry-fold"
+                    size="inline"
+                    variant="text"
+                    :aria-label="liveName"
+                    :aria-description="queueAction"
+                    :aria-expanded="liveExpanded"
+                    :aria-controls="liveControls"
+                    :aria-keyshortcuts="section.controls?.keys"
+                    @keydown="section.shortcut"
+                    @click="toggleLive"
+                  >
+                    <VIcon
+                      :name="queueArrow"
+                      :size="16"
+                    />
+                    <span class="one-line">{{ liveLabel }}</span>
+                    <CountBadge
+                      v-if="liveStore.count && !liveStore.stale"
+                      placement="inline"
+                      :value="liveStore.count"
+                    />
+                  </VButton>
+                  <VMenu
+                    v-if="section.controls"
+                    size="inline"
+                    icon="grip-vertical"
+                    :label="section.moveLabel"
+                    :entries="section.controls.actions"
+                  />
+                </div>
+                <NavWorkGroup
+                  class="nav-live"
+                  :fold-id="liveFoldId"
+                  :list-id="liveListId"
+                  :open="navOpen"
+                  :shown="liveShown"
+                  :target="liveTarget"
+                  @go="go"
+                />
+              </template>
+              <NavSpaces
+                v-else-if="section.key === 'spaces'"
                 v-show="!folded"
-                :id="liveFoldId"
-                v-tooltip.clipped="liveLabel"
-                class="nav-entry-fold"
-                size="inline"
-                variant="ghost"
-                :aria-label="liveName"
-                :aria-expanded="liveExpanded"
-                :aria-controls="liveControls"
-                @click="toggleLive"
-              >
-                <VIcon
-                  name="live-work"
-                  :size="18"
-                />
-                <span class="one-line">{{ liveLabel }}</span>
-                <CountBadge
-                  v-if="liveStore.count && !liveStore.stale"
-                  placement="inline"
-                  :value="liveStore.count"
-                />
-                <VIcon
-                  :name="queueArrow"
-                  :size="16"
-                />
-              </VButton>
-              <NavWorkGroup
-                class="nav-live"
-                :fold-id="liveFoldId"
-                :list-id="liveListId"
+                ref="spaces"
+                :section-order="section.controls"
+                :active-session="activeSession"
+                :current-space="currentSpace"
                 :open="navOpen"
                 :shown="liveShown"
                 :target="liveTarget"
+                :touch="across"
                 @go="go"
-              />
+                @open-session="openSession"
+              >
+                <VMenu
+                  v-if="section.controls"
+                  size="inline"
+                  icon="grip-vertical"
+                  :label="section.moveLabel"
+                  :entries="section.controls.actions"
+                />
+              </NavSpaces>
             </template>
+            <span
+              class="visually-hidden"
+              role="status"
+              >{{ announcement }}</span
+            >
             <div
               v-if="folded"
               ref="spaces-box"
@@ -515,18 +566,6 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 />
               </VButton>
             </div>
-            <NavSpaces
-              v-show="!folded"
-              ref="spaces"
-              :active-session="activeSession"
-              :current-space="currentSpace"
-              :open="navOpen"
-              :shown="liveShown"
-              :target="liveTarget"
-              :touch="across"
-              @go="go"
-              @open-session="openSession"
-            />
           </section>
         </div>
 
@@ -698,17 +737,30 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   min-height: calc(7 * var(--size-control-height));
 }
 
-.nav-entry-fold {
+.nav-queue-heading {
+  display: flex;
   flex: none;
+  align-items: center;
+}
+
+.nav-entry-fold {
+  flex: 1;
   justify-content: flex-start;
   min-inline-size: 0;
+  font-weight: 600;
+}
+
+@container nav (width < 248px) {
+  .nav-queue-heading .nav-entry-fold {
+    padding-inline: var(--space-1);
+  }
 }
 
 .nav-live {
   flex: 1 1 58%;
   max-height: max-content;
 
-  .nav-entry-fold[aria-expanded='false'] + & {
+  .nav-queue-heading:has([aria-expanded='false'].nav-entry-fold) + & {
     flex: none;
   }
 }

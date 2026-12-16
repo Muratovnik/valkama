@@ -44,6 +44,7 @@ async function open(page: Page, viewport: { height: number; width: number }) {
   })
   await streams.live(frame)
   await expect(page.locator('.nav-tree-space-name', { hasText: LONG_NAME })).toBeVisible()
+  return { streams, frame }
 }
 
 /** Where an element stands, read in the page so that a missing one fails there. */
@@ -55,6 +56,36 @@ const boxOf = (locator: Locator) =>
 
 const railWidth = (page: Page) =>
   page.locator('.app-nav-shell').evaluate((node) => node.getBoundingClientRect().width)
+
+test('moves the queue below spaces, restores it after reload and moves it back with the keyboard', async ({
+  page,
+}) => {
+  const { streams, frame } = await open(page, { width: 1280, height: 800 })
+  const edge = page.getByRole('separator', { name: 'Navigation width' })
+  const queue = page.getByRole('button', { name: 'Work going on now: 7', exact: true })
+  const spaces = page.getByRole('button', { name: 'Spaces', exact: true })
+  const move = page.getByRole('button', { name: 'Move Work going on now', exact: true })
+  const above = async (first: Locator, second: Locator) => {
+    await expect(first).toBeVisible()
+    await expect(second).toBeVisible()
+    const [top, bottom] = await Promise.all([boxOf(first), boxOf(second)])
+    expect(top.bottom).toBeLessThanOrEqual(bottom.y)
+  }
+  await above(queue, spaces)
+  await edge.press('Home')
+  await expect(edge).toHaveAttribute('aria-valuenow', '200')
+  await move.click()
+  await page.getByRole('menuitem', { name: 'Move down' }).click()
+  await above(spaces, queue)
+  await expect(move).toBeFocused()
+  await page.reload()
+  await expect.poll(() => streams.open()).toHaveLength(1)
+  await streams.live(frame)
+  await above(spaces, queue)
+  await queue.press('Alt+Shift+ArrowUp')
+  await above(queue, spaces)
+  await expect(queue).toBeFocused()
+})
 
 test('the rail is resized from its edge by the keys and the pointer, and keeps its width', async ({
   page,
@@ -178,7 +209,7 @@ test('the phone gives the workspace its full width and opens labelled destinatio
   const menu = page.getByRole('button', { name: 'Product areas' })
   await menu.click()
   const destinations = page.getByRole('dialog', { name: 'Product areas' })
-  await expect(destinations.getByRole('button', { name: 'Analytics' })).toBeVisible()
+  await expect(destinations.getByRole('button', { name: 'Analytics', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(destinations).toHaveCount(0)
   await expect(menu).toBeFocused()
@@ -344,17 +375,19 @@ test('a title the rail cuts says itself whole over its place, without its number
   // The row draws its number, so the whole words are the title alone: the words the rail cuts.
   await expect(whole).toHaveText(LONG_TITLE)
   await expect(whole).not.toContainText('LONG-1')
-  // Laid over the title's own line, from the title's start on past the rail's edge.
+  // A clamped title keeps its column and reveals the remaining lines below the cut.
   const [rail, line, shown] = await Promise.all([
     boxOf(page.locator('.app-nav-shell')),
     boxOf(title),
     boxOf(whole),
   ])
+  expect(await title.evaluate((node) => node.scrollHeight > node.clientHeight + 1)).toBe(true)
   expect(shown.x).toBeLessThan(line.x)
-  expect(shown.right).toBeGreaterThan(rail.right)
-  expect(shown.right).toBeLessThanOrEqual(1280 - 8)
+  expect(shown.right).toBeGreaterThanOrEqual(line.right)
+  expect(shown.right).toBeLessThanOrEqual(rail.right)
   expect(shown.y).toBeLessThanOrEqual(line.y)
-  expect(shown.bottom).toBeGreaterThanOrEqual(line.bottom)
+  expect(shown.bottom).toBeGreaterThan(line.bottom)
+  expect(await whole.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
 })
 
 test('focus brought by a key shows an icon’s hint, and a press shows none', async ({ page }) => {

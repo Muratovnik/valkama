@@ -1,3 +1,4 @@
+import { similarNames } from '@/widgets/app-nav/utils/liveList.ts'
 import type { LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
 import { rowStatus } from '@/widgets/app-nav/utils/liveWords.ts'
 
@@ -62,15 +63,9 @@ export function conversations(
   }
 
   const list = [...grouped.values()]
-  const names = new Set<string>()
-  const repeated = new Set<string>()
+  const similar = similarNames(list, (item) => item.label)
   for (const item of list) {
-    const name = item.label.toLowerCase()
-    if (names.has(name)) repeated.add(name)
-    names.add(name)
-  }
-  for (const item of list) {
-    if (repeated.has(item.label.toLowerCase())) {
+    if (similar(item)) {
       item.label = `${item.target.session_id.slice(-8)} · ${item.label}`
     }
   }

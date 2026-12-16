@@ -341,6 +341,10 @@ def deliver(
             )
             return light.reason(error)
         if inserted:
+            if event.kind == "session_start" and sessions.client_family(event.client) == "claude":
+                from ..quota import profiles
+
+                profiles.observe(conn)
             _archive(conn, event, store_path, deadline=started + transcripts.HOOK_SECONDS)
         drain(conn, directory, max_files=HOOK_DRAIN_FILES, seconds=HOOK_DRAIN_SECONDS)
         return "direct"

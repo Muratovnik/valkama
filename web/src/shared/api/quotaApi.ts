@@ -48,7 +48,7 @@ export function saveQuotaSettings(settings: QuotaSettings): Promise<QuotaSetting
 }
 
 const NAMES_PATH = '/api/quota/account-names'
-export const namesSchema = strictObject({ names: plainObject })
+export const namesSchema = strictObject({ names: plainObject, profiles: plainObject.optional() })
 
 /** The server's own words for a refusal of a write, where it gave any. */
 function refusalOf(payload: unknown): string | null {
@@ -56,19 +56,21 @@ function refusalOf(payload: unknown): string | null {
   return typeof error?.message === 'string' ? error.message : null
 }
 
-async function namesRequest(init?: JsonRequestInit): Promise<AccountAliases> {
-  const { response, payload } = await readJsonResponse(NAMES_PATH, init)
+async function namesRequest(init?: JsonRequestInit) {
+  const path = init ? NAMES_PATH : `${NAMES_PATH}?profiles=1`
+  const { response, payload } = await readJsonResponse(path, init)
   if (!response.ok)
     throw Object.assign(new Error(`${response.status} ${NAMES_PATH}`), {
       code: 'request_failed',
       status: response.status,
       detail: refusalOf(payload),
     })
-  return readAccountAliases(parseContract(namesSchema, payload, 'quota.names', refused).names)
+  const data = parseContract(namesSchema, payload, 'quota.names', refused)
+  return { names: readAccountAliases(data.names), profiles: readAccountAliases(data.profiles) }
 }
 
 /** Every name the owner gave an account or an organization, by its id. */
-export function fetchAccountNames(): Promise<AccountAliases> {
+export function fetchAccountNames() {
   return namesRequest()
 }
 
@@ -77,13 +79,17 @@ export function fetchAccountNames(): Promise<AccountAliases> {
  * name the store then holds. With `replace` false a name is kept only where the account has
  * none, which is how a device moves the names it kept without overwriting one given since.
  */
-export function saveAccountNames(names: AccountAliases, replace = true): Promise<AccountAliases> {
-  return namesRequest({
+export async function saveAccountNames(
+  names: AccountAliases,
+  replace = true,
+): Promise<AccountAliases> {
+  const answer = await namesRequest({
     method: 'PUT',
     boundedWrite: true,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(replace ? { names } : { names, replace }),
   })
+  return answer.names
 }
 
 /** The server's words for a refused write of names, or null where the failure is ours to word. */

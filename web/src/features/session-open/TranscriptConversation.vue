@@ -25,6 +25,7 @@ const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
 const { t } = useI18n()
 const feed = useTemplateRef<HTMLElement>('feed')
+const list = useTemplateRef<HTMLOListElement>('list')
 const {
   entries,
   live,
@@ -42,7 +43,7 @@ const {
   read,
   jump,
   scrolled,
-} = useTranscriptHistory(props.target, () => props.active, feed)
+} = useTranscriptHistory(props.target, () => props.active, feed, list)
 
 const reader = useTranscriptOpening()
 const activeSession = computed(
@@ -136,6 +137,7 @@ defineExpose({ jumps, labelFor })
       </p>
       <ol
         v-if="entries.length"
+        ref="list"
         class="transcript-list"
       >
         <TranscriptRow

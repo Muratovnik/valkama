@@ -250,7 +250,22 @@ test('a folded header uses the phone field when there is no room for side margin
   assert.equal(moved.y, camera.y)
   assert.equal(Math.round((frame.x + frame.width) * moved.zoom + moved.x), phone.width)
 })
-test('a drawing that fits at the floor, and any wide field, keep the whole fit', async () => {
+test('a desktop field too small even at minimum zoom offers a readable start', async () => {
+  const placed = await chain(2)
+  const [first, last] = placed.nodes
+  last.x = first.x + 150_000
+  const fit = graphFit(placed, dimensions)
+  assert.ok(fit?.partial)
+  assert.equal(fit.smallText, false)
+  const { x, zoom } = fit.viewport
+  assert.ok(zoom > GRAPH_ZOOM_MIN)
+  assert.equal(first.x * zoom + x, 32)
+  const target = graphReadableView(last, dimensions, zoom)
+  assert.equal(target.zoom, 1)
+  assert.equal(last.x * target.zoom + target.x, 32)
+})
+
+test('a drawing that fits at or above the floor keeps the whole fit', async () => {
   // One card and the air round it at the floor: 264 × 12/13 + 64 pixels.
   const room = { ...phone, width: 340 }
   const small = await chain(1)

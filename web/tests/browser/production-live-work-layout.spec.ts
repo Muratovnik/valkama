@@ -109,10 +109,11 @@ function oneColumn(rows: Measured[], pick: (row: Measured) => number) {
 }
 
 function holdsTheGrid(rows: Measured[], rowHeight: number) {
-  // A row of one line is as tall as the row's line; a row of two is taller, and its controls
-  // stand on its first line, as tall as on a row of one.
+  // Desktop titles and live phone titles stand below the actions. Folds and compact
+  // phone entries keep the height of one target.
   for (const row of rows) {
-    if (row.two) expect(row.height, row.reference).toBeGreaterThan(rowHeight)
+    if (row.two || (rowHeight === 28 && row.reference !== 'quiet'))
+      expect(row.height, row.reference).toBeGreaterThan(rowHeight)
     else expect(Math.abs(row.height - rowHeight), row.reference).toBeLessThanOrEqual(0.5)
     expect(row.lines, `${row.reference} wraps`).toBe(1)
     for (const height of row.controls)

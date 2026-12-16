@@ -31,7 +31,7 @@ describe('the two times on the card', () => {
     const said = facts(line)
     expect(said.time).toEqual(['Time spent', '7 h 38 min'])
     expect(said.agents).toEqual(['Agent time', '11 h 14 min'])
-    expect(said.tokens).toEqual(['Tokens', '18.3M'])
+    expect(said.tokens).toEqual(['New tokens', '18.3M'])
     expect(said.cost[0]).toBe('Cost')
     expect(Object.keys(said)).toEqual(['time', 'agents', 'cost', 'tokens'])
   })

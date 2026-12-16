@@ -5,6 +5,7 @@ import { fetchAccountNames, saveAccountNames } from '@/shared/api/quotaApi.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
 import { aliasOf, cleanAlias } from '@/shared/lib/accountAliases.ts'
 import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
+import { profileLabels } from '@/shared/lib/accountLabel.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
 
 type NameAttempt =
@@ -27,6 +28,8 @@ export type AccountNamesState = 'failed' | 'loading' | 'ready'
 export const useAccountNamesStore = defineStore('accountNames', () => {
   const settingsStore = useSettingsStore()
   const names = shallowRef<AccountAliases>({})
+  const profiles = shallowRef<AccountAliases>({})
+  const labels = computed(() => profileLabels(profiles.value, names.value))
   const state = ref<AccountNamesState>('loading')
   /** Whether a read has succeeded: until then no name is known, not even the lack of one. */
   const known = ref(false)
@@ -46,6 +49,12 @@ export const useAccountNamesStore = defineStore('accountNames', () => {
     settingsStore.settings.accountAliases = Object.fromEntries(rest)
   }
 
+  async function directory() {
+    const answer = await fetchAccountNames()
+    profiles.value = answer.profiles
+    return answer.names
+  }
+
   async function moveKept(): Promise<AccountAliases | null> {
     const kept = settingsStore.settings.accountAliases
     const keys = Object.keys(kept)
@@ -53,19 +62,20 @@ export const useAccountNamesStore = defineStore('accountNames', () => {
     if (!keys.length || keys.some((id) => unconfirmed.has(id))) return null
     let stored: AccountAliases
     try {
-      stored = await saveAccountNames(kept, false)
+      await saveAccountNames(kept, false)
     } catch {
-      stored = await fetchAccountNames()
+      stored = await directory()
       // With replace=false any existing name wins. A partial read is no receipt.
-      if (!keys.every((id) => Object.hasOwn(stored, id))) return stored
+      if (keys.every((id) => Object.hasOwn(stored, id))) settingsStore.settings.accountAliases = {}
+      return stored
     }
     settingsStore.settings.accountAliases = {}
-    return stored
+    return null
   }
 
   async function readNow() {
     try {
-      accept((await moveKept()) ?? (await fetchAccountNames()))
+      accept((await moveKept()) ?? (await directory()))
     } catch {
       state.value = 'failed'
     }
@@ -119,7 +129,7 @@ export const useAccountNamesStore = defineStore('accountNames', () => {
       if (name === '') retireLocalName(id)
       unconfirmed.add(id)
       try {
-        accept(await fetchAccountNames())
+        accept(await directory())
       } catch {
         throw error
       }
@@ -151,5 +161,17 @@ export const useAccountNamesStore = defineStore('accountNames', () => {
     return write
   }
 
-  return { names, state, known, read, save, attempt, canCompare, edited, forgetFailure }
+  return {
+    names,
+    profiles,
+    labels,
+    state,
+    known,
+    read,
+    save,
+    attempt,
+    canCompare,
+    edited,
+    forgetFailure,
+  }
 })

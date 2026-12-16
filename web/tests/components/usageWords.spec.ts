@@ -135,9 +135,11 @@ describe('the figures of a row', () => {
     const partial = { estimated_api_cost_usd: 12.4, unpriced_tokens: 125 }
     expect(words.figures(line(partial))[2]).toMatchObject({
       text: '≈\u{A0}$12.40 (partial)',
-      why: 'Without a price · 125 tokens',
+      why: 'Without a price · 125 tokens including cache reads',
     })
-    expect(words.explanations(richUsage(partial)).unpriced).toBe('Without a price · 125 tokens')
+    expect(words.explanations(richUsage(partial)).unpriced).toBe(
+      'Without a price · 125 tokens including cache reads',
+    )
     expect(words.figures(line({ unpriced_tokens: 125 }))[2].text).toBe('no price')
     expect(wordsIn('ru').itemCost(partial)).toBe('≈\u{A0}12,40\u{A0}$ (частично)')
   })

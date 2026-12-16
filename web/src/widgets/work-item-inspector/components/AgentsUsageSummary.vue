@@ -28,6 +28,7 @@ import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.
 import UsageAccounts from '@/widgets/work-item-inspector/components/UsageAccounts.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import UsageQuota from '@/widgets/work-item-inspector/components/UsageQuota.vue'
+import WorkUsageFailure from '@/widgets/work-item-inspector/components/WorkUsageFailure.vue'
 import { itemAnalyticsLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { contextRows, rereading } from '@/widgets/work-item-inspector/utils/contextRows.ts'
 import type { ContextRow } from '@/widgets/work-item-inspector/utils/contextRows.ts'
@@ -42,7 +43,6 @@ import type { WhoWorked } from '@/widgets/work-item-inspector/utils/whoWorked.ts
 
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
-import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import WhyWords from '@/shared/ui/WhyWords.vue'
 
@@ -126,7 +126,7 @@ const figures = computed(() => {
     },
     {
       key: 'tokens',
-      label: t('workItem.usage.tokensLabel'),
+      label: t('workItem.usage.newTokens'),
       value: tokenFigure(shown.tokens),
       why: [t('workItem.usage.processedNote')],
     },
@@ -371,39 +371,23 @@ const breakdownTitle = computed(() =>
     :scope="recorded.scope"
     :value="recorded.work_item_id"
   />
-  <p
+  <WorkUsageFailure
     v-if="failed || runsFailed"
-    class="work-usage-failed"
-    role="alert"
-  >
-    <span>{{ t('workItem.usage.failed') }}</span>
-    <VButton
-      variant="ghost"
-      size="inline"
-      @click="retry"
-    >
-      {{ t('platform.actions.retry') }}
-    </VButton>
-  </p>
+    :stale="failed && !!usage"
+    @retry="retry"
+  />
 </template>
 
 <style scoped src="@/widgets/work-item-inspector/components/usageRows.css"></style>
 
 <style scoped>
-/* The summary has several roots. Each is a full row of the surrounding
-   sessions grid, including a failure shown beside a previous reading. */
-.work-usage,
-.work-usage-failed {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-
 /* One grid for the whole summary: a name, then the three columns of figures its lists stand in
    through `subgrid`, so that a figure of one list stands in the column of the same figure of the
    other, however wide the widest of either is. Everything else spans the grid. */
 .work-usage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  grid-column: 1 / -1;
   gap: var(--space-4) var(--space-3);
   min-width: 0;
 }
@@ -536,15 +520,5 @@ const breakdownTitle = computed(() =>
   .work-usage-grid-two .work-usage-name {
     grid-column: 1 / -3;
   }
-}
-
-.work-usage-failed {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 </style>

@@ -14,6 +14,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
+import WorkUsageFailure from '@/widgets/work-item-inspector/components/WorkUsageFailure.vue'
 import { itemTimelineLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
@@ -51,10 +52,12 @@ const facts = computed(() => {
     {
       key: 'tokens',
       text: props.separateAgentTotals ? '' : tokenFigure(shown.tokens),
-      label: t('workItem.usage.tokensLabel'),
+      label: t('workItem.usage.newTokens'),
     },
   ].filter((fact) => fact.text)
 })
+
+const stale = computed(() => facts.value.length > 0)
 
 const explanation = computed(() => {
   const shown = usage.value
@@ -90,14 +93,16 @@ const explanation = computed(() => {
           :data-fact="fact.key"
         >
           <span class="metric-label">{{ fact.label }}&nbsp;</span>
-          <span class="metric-value">{{ fact.text }}</span>
+          <span class="usage-reading">
+            <span class="metric-value">{{ fact.text }}</span>
+            <span
+              v-if="fact.key === 'cost' && usage?.unpriced_tokens"
+              class="metric-detail usage-price-note"
+              >{{ pricingGap(usage) }}</span
+            >
+          </span>
         </span>
       </span>
-      <span
-        v-if="usage?.unpriced_tokens"
-        class="usage-price-note"
-        >{{ pricingGap(usage) }}</span
-      >
     </button>
     <ScreenLink
       v-if="timeline"
@@ -112,27 +117,40 @@ const explanation = computed(() => {
     :scope="usage.scope"
     :value="usage.work_item_id"
   />
+  <WorkUsageFailure
+    v-if="read?.failed.value"
+    :stale="stale"
+    @retry="read.read"
+  />
 </template>
 
 <style scoped src="@/shared/ui/metricGroup.css"></style>
 <style scoped>
 .usage-actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   justify-items: start;
   font: var(--font-detail);
+  container: card-usage / inline-size;
 }
 
 .usage-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.usage-price-note {
-  display: block;
-  margin-block-start: var(--space-2);
+.usage-reading {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  min-inline-size: 0;
 }
 
-@container drawer (width >= 640px) {
+.usage-price-note {
+  text-wrap: pretty;
+}
+
+@container card-usage (width >= 44rem) {
   .usage-facts:not(.paired) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -140,9 +158,11 @@ const explanation = computed(() => {
 
 .usage-line {
   display: block;
-  width: 100%;
+  justify-self: stretch;
+  min-inline-size: 0;
   min-block-size: var(--size-control-inline);
   padding: var(--space-2) var(--space-fill-inset);
+  margin-inline-start: calc(-1 * var(--space-fill-inset));
   border: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);

@@ -7,9 +7,11 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { answersTap } from './commentListBackend.ts'
+import { workspaceConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
 import { settledBox } from './editorPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
+import { installInputRequestBackend } from './inputRequestBackend.ts'
 import { heldCard, IN_VSCODE, openPlanFor, threeAgents } from './openSessionFixtures.ts'
 import { now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -27,6 +29,11 @@ const commit = {
   label: '',
 }
 
+const questionsPanel = (page: Page) =>
+  page
+    .getByRole('dialog', { name: 'Needs my answer', exact: true })
+    .getByRole('tabpanel', { name: 'Questions', exact: true })
+
 async function openReader(page: Page, width: number) {
   await page.setViewportSize({ width, height: 840 })
   await enableExecutionTab(page)
@@ -39,6 +46,9 @@ async function openReader(page: Page, width: number) {
     }),
     openPlan: openPlanFor,
   })
+  const { entry } = await installInputRequestBackend(page)
+  entry.request.author_session = { client: 'claude', session_id: IN_VSCODE, title: 'Review notes' }
+  entry.request.session_id = IN_VSCODE
   await installDocuments(page)
   await page.route('**/api/session?*', (route) => {
     const id = new URL(route.request().url()).searchParams.get('id')
@@ -87,10 +97,37 @@ async function openReader(page: Page, width: number) {
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  // An exact session reference opens its context dialog. The card's dedicated
-  // read action instead has a workspace tab and no nested overlay panes.
-  await page.getByRole('button', { name: IN_VSCODE, exact: true }).click()
+  await page.getByRole('button', { name: /^Needs my answer/ }).click()
+  const questions = questionsPanel(page)
+  await questions.getByRole('radio', { name: 'No', exact: true }).check()
+  await questions.getByRole('button', { name: 'Preview conversation' }).click()
   return page.getByRole('dialog', { name: 'Session transcript', exact: true })
+}
+
+for (const width of [390, 1280]) {
+  test(`opening the preview in a tab preserves the answer and returns focus at ${width}px`, async ({
+    page,
+  }) => {
+    const preview = await openReader(page, width)
+    const address = page.url()
+    const questions = questionsPanel(page)
+    const workspace = workspaceConversation(page, 'Session transcript')
+    const feed = workspace.getByRole('region', { name: 'Conversation', exact: true })
+    await preview.getByRole('button', { name: 'Open conversation in a tab' }).click()
+    await expect(questions).toBeHidden()
+    await expect(preview).toBeHidden()
+    await expect(feed).toBeFocused()
+    await expect(page).toHaveURL(address)
+    await workspace.getByRole('button', { name: 'Back to questions' }).click()
+    await expect(questions.getByRole('radio', { name: 'No', exact: true })).toBeChecked()
+    const author = questions.getByRole('button', { name: /Review notes/ })
+    await author.click()
+    await expect(feed).toBeFocused()
+    await expect(questions).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(author).toBeFocused()
+    await expect(questions.getByRole('radio', { name: 'No', exact: true })).toBeChecked()
+  })
 }
 
 const edge = async (target: Locator, side: 'left' | 'right' | 'width' | 'top') =>

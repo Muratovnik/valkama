@@ -33,6 +33,7 @@
  * A sector under the pointer or the keyboard lifts (`seriesFill.css`), and so does the sector of a
  * legend entry pointed at or focused, so the reader sees which part the line names.
  *
+ * A report can list the rest's members under its last legend entry through the rest slot.
  * Presentational, and it moves nothing under the pointer. With no part above zero it is the
  * chart's empty state. Its table twin is `RankedBarsTable`, which the host shows instead.
  */
@@ -120,6 +121,7 @@ const hintChart = computed(() => ({
 }))
 const partOf = (sector: RingSector) => ringPart(sector, ring.value.whole, hintChart.value)
 const nameOf = (sector: RingSector) => partOf(sector).label
+const rest = computed(() => ring.value.sectors.find((sector) => sector.members.length))
 const pressable = (sector: RingSector) => Boolean(sector.row?.actionable)
 
 /** A sector's hint (`ringHint`): its name beside its hue, its figure and share, the rest's parts. */
@@ -245,6 +247,12 @@ function walk(event: KeyboardEvent, sector: RingSector) {
           @follow="(key, event) => emit('follow', key, event)"
           @select="(key) => emit('select', key)"
           @point="(key) => (pointed = key)"
+        />
+        <slot
+          v-if="rest"
+          name="rest"
+          :members="rest.members"
+          :label="nameOf(rest)"
         />
         <ul
           v-if="ring.notes.length"

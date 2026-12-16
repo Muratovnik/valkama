@@ -12,6 +12,7 @@ Every id and name is invented.
 
 from __future__ import annotations
 
+import datetime as dt
 import http.client
 import json
 import os
@@ -23,7 +24,8 @@ from pathlib import Path
 from unittest import mock
 
 from server import http_surface, store
-from server.quota import accounts, names
+from server.hooks import ingest, normalize
+from server.quota import accounts, names, poll, profiles, samples
 
 MAIN = "f0f0f0f0-1111-4222-8333-444455556666"
 SIDE = "9c0de5b1-2222-4333-8444-555566667777"
@@ -203,24 +205,178 @@ class _Listener(_Store):
         self.addCleanup(port.stop)
 
     def call(
-        self, method: str, payload: object = None, *, browser: bool = True
+        self,
+        method: str,
+        payload: object = None,
+        *,
+        browser: bool = True,
+        query: str = "",
+        site: str = "same-origin",
     ) -> tuple[int, dict]:
         client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
         headers = {
             "Content-Type": "application/json",
             "Origin": f"http://127.0.0.1:{self.server.server_port}",
-            "Sec-Fetch-Site": "same-origin",
+            "Sec-Fetch-Site": site,
         }
         if browser:
             headers["X-Valkama-Session"] = self.server.security_context.browser_session_token
         body = None if payload is None else json.dumps(payload)
         try:
-            client.request(method, "/api/quota/account-names", body=body, headers=headers)
+            client.request(method, "/api/quota/account-names" + query, body=body, headers=headers)
             response = client.getresponse()
             raw = response.read()
             return response.status, json.loads(raw) if raw else {}
         finally:
             client.close()
+
+
+class ProfileTests(_Listener):
+    def setUp(self) -> None:
+        super().setUp()
+        self.profile = self.root / ".claude.json"
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.root)}))
+        self.enterContext(
+            mock.patch.object(
+                profiles.configuration, "config_path", return_value=str(self.root / "config.json")
+            )
+        )
+        self.conn.executemany(
+            "INSERT INTO quota_accounts(organization, account_uuid) VALUES (?,?)",
+            [(MAIN, MAIN), (MAIN, SIDE)],
+        )
+        self.conn.commit()
+
+    def sign_in(self, user: str, name: str, org: str = MAIN) -> None:
+        self.profile.write_text(
+            json.dumps(
+                {
+                    "oauthAccount": {
+                        "organizationUuid": org,
+                        "accountUuid": user,
+                        "organizationName": "Lab",
+                        "displayName": name,
+                        "fullName": "North",
+                        "emailAddress": "private@example.invalid",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def start(self, session_id: str) -> None:
+        event = normalize.lifecycle_event(
+            "claude",
+            "session-start",
+            {"session_id": session_id},
+            event_uid=MAIN,
+            occurred_at="2026-10-31T10:00:00.000Z",
+        )
+        assert event is not None
+        self.assertEqual(
+            "direct",
+            ingest.deliver(
+                event,
+                store_path=self.path,
+                schema_version=store.STORE_SCHEMA_VERSION,
+                occurred_ns=0,
+                now=event.occurred_at,
+            ),
+        )
+
+    def record_poll(self, user: str) -> None:
+        now = dt.datetime(2026, 10, 31, 10, tzinfo=dt.UTC)
+        reading = samples.Reading(
+            "poll",
+            now.isoformat(),
+            (samples.Window("five_hour", 12),),
+            None,
+            organization=MAIN,
+            account_uuid=user,
+        )
+        poll._record(self.conn, reading, now)
+
+    def test_the_first_reading_after_start_remembers_the_name_before_a_switch(self) -> None:
+        self.conn.execute("DELETE FROM quota_accounts")
+        self.conn.commit()
+        self.sign_in(MAIN, "Dawn")
+        self.start("first")
+        self.assertEqual({}, profiles.observe(self.conn))
+        self.record_poll(MAIN)
+        self.sign_in(SIDE, "Dusk")
+        self.record_poll(SIDE)
+        self.profile.unlink()
+        self.assertEqual(
+            {MAIN: "Lab", f"{MAIN}/{MAIN}": "Dawn", f"{MAIN}/{SIDE}": "Dusk"},
+            self.call("GET", query="?profiles=1")[1]["profiles"],
+        )
+
+    def test_a_switch_during_a_poll_does_not_capture_a_different_profile(self) -> None:
+        self.sign_in(SIDE, "Dusk")
+        self.record_poll(MAIN)
+        self.profile.unlink()
+        self.assertEqual({}, profiles.observe(self.conn))
+
+    def test_the_adapter_observes_an_already_known_account_before_switching(self) -> None:
+        self.sign_in(MAIN, "Dawn")
+        call = http_surface._Call(
+            self.conn,
+            "/api/ingest",
+            "",
+            {},
+            {
+                "event": "session_start",
+                "session_id": "posted",
+                "client": "claude",
+            },
+        )
+        http_surface._ingest_write(call)
+        self.profile.unlink()
+        self.assertEqual({MAIN: "Lab", f"{MAIN}/{MAIN}": "Dawn"}, profiles.observe(self.conn))
+
+    def test_only_the_local_browser_reads_profiles_and_names_remain_editable(self) -> None:
+        self.sign_in(MAIN, " River  Bank ")
+        self.start("first")
+        self.sign_in(SIDE, "private@example.invalid")
+        key = f"{MAIN}/{MAIN}"
+        self.assertEqual(
+            (200, {"names": {key: "Alias"}}), self.call("PUT", {"names": {key: "Alias"}})
+        )
+        self.assertEqual((200, {"names": {key: "Alias"}}), self.call("GET"))
+        self.assertEqual(403, self.call("GET", query="?profiles=1", site="cross-site")[0])
+        expected = {MAIN: "Lab", key: "River Bank", f"{MAIN}/{SIDE}": "North"}
+        self.assertEqual(
+            (200, {"names": {key: "Alias"}, "profiles": expected}),
+            self.call("GET", query="?profiles=1"),
+        )
+        self.profile.unlink()
+        self.assertEqual(expected, profiles.observe(self.conn))
+        self.assertNotIn("private@", next(self.root.glob("*.profiles")).read_text())
+
+    def test_a_deeply_nested_profile_does_not_interrupt_a_session_or_the_directory(self) -> None:
+        self.profile.write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
+        self.start("deep")
+        self.assertIsNotNone(
+            self.conn.execute("SELECT id FROM sessions WHERE id='deep'").fetchone()
+        )
+        self.assertEqual(
+            (200, {"names": {}, "profiles": {}}), self.call("GET", query="?profiles=1")
+        )
+
+    def test_a_different_organization_or_unknown_account_cannot_name_a_neighbor(self) -> None:
+        self.sign_in(MAIN, "North", org=SIDE)
+        self.assertEqual({}, profiles.observe(self.conn))
+        self.sign_in("cf0e8924-3a4b-4533-89a8-967748317105", "East")
+        self.assertEqual({MAIN: "Lab"}, profiles.observe(self.conn))
+        self.profile.write_text("{", encoding="utf-8")
+        self.assertEqual({MAIN: "Lab"}, profiles.observe(self.conn))
+        self.sign_in(SIDE, "West")
+        with mock.patch.object(
+            profiles.atomic_files, "replace_checked", side_effect=PermissionError
+        ):
+            self.assertEqual({MAIN: "Lab", f"{MAIN}/{SIDE}": "West"}, profiles.observe(self.conn))
+        self.conn.execute("UPDATE platform_store_metadata SET is_primary=0")
+        self.assertEqual({}, profiles.observe(self.conn))
 
 
 class RouteTests(_Listener):

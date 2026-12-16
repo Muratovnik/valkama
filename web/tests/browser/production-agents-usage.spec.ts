@@ -101,7 +101,7 @@ test('the head says the whole, and each figure says what it counts', async ({ pa
     'Agent time ≈\u{A0}11\u{A0}h\u{A0}14\u{A0}min',
     'Cost ≈\u{A0}$240.67',
     // A kind nobody reported adds nothing, and the cached reads stay apart.
-    'Tokens 17.9M',
+    'New tokens 17.9M',
   ])
   // What each figure counts is its description and its why, and not a line under the figures.
   await expect(figure(/^Time spent/u)).toHaveAccessibleDescription(
@@ -109,7 +109,9 @@ test('the head says the whole, and each figure says what it counts', async ({ pa
   )
   await expect(figure(/^Agent time/u)).toHaveAccessibleDescription(/Agents worked in parallel/u)
   await expect(figure(/^Cost/u)).toHaveAccessibleDescription(/at API prices and not a bill/u)
-  await expect(figure(/^Tokens/u)).toHaveAccessibleDescription(/Reads from the cache are counted/u)
+  await expect(figure(/^New tokens/u)).toHaveAccessibleDescription(
+    /Reads from the cache are counted/u,
+  )
   await expect(section.locator('.work-usage-note')).toHaveCount(0)
   await figure(/^Cost/u).hover()
   await expect(page.getByRole('tooltip')).toContainText('not a bill')
@@ -290,7 +292,10 @@ test('a later read that fails keeps the numbers, says so and reads again on requ
   await page.clock.fastForward('05:00')
   await stream.signal('agents')
   const failure = section.getByRole('alert')
-  await expect(failure).toContainText('Could not read how much work this took.')
+  const previous = 'Could not update usage. Showing previous figures.'
+  const summaryFailure = page.locator('.card-facts-block .work-usage-failed')
+  await expect(failure).toContainText(previous)
+  await expect(summaryFailure).toContainText(previous)
   await expect(section.locator('.work-usage')).toBeVisible()
   expect(await narrowUsageRows(section)).toEqual([])
 
@@ -303,6 +308,7 @@ test('a later read that fails keeps the numbers, says so and reads again on requ
   )
   await failure.getByRole('button', { name: 'Retry' }).click()
   await expect(section.getByRole('alert')).toHaveCount(0)
+  await expect(summaryFailure).toHaveCount(0)
   await expect(section.locator('.work-usage')).toBeVisible()
 })
 
