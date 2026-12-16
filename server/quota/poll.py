@@ -68,7 +68,7 @@ from typing import NamedTuple
 from .. import atomic_files, store_lock, utc
 from ..ops import skills
 from ..sqlite_snapshot import immediate_write
-from . import samples, seats
+from . import profiles, samples, seats
 from . import settings as quota_settings
 
 HOST = "api.anthropic.com"
@@ -539,6 +539,8 @@ def _record(conn: sqlite3.Connection, reading: samples.Reading, now: dt.datetime
 
     with immediate_write(conn):
         samples.record(conn, reading, now=now)
+    if reading.account_uuid:
+        profiles.observe(conn, expected=f"{reading.organization}/{reading.account_uuid}")
 
 
 @dataclass(frozen=True)
