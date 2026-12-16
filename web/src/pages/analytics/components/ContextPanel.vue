@@ -740,9 +740,8 @@ const showTable = () => table.value?.reveal()
   display: grid;
   gap: var(--space-1);
   min-width: 0;
-  padding-inline-start: var(--space-3);
-  margin: 0 0 0 var(--space-1);
-  border-inline-start: 1px solid var(--color-rule);
+  padding-inline-start: var(--space-8);
+  margin: 0;
   font: var(--font-detail);
   overflow-wrap: anywhere;
 }
