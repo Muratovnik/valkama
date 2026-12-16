@@ -1385,34 +1385,43 @@ class ReleaseBuildTests(unittest.TestCase):
             self.assertTrue(cwd.is_relative_to(self.work), cwd)
             self.assertEqual("desktop", cwd.name)
 
-    def test_nsis_can_read_its_includes_even_below_a_deep_release_directory(self) -> None:
-        self.work = self.work / ("nested-" * 20)
-        self.work.mkdir()
-        # A check inside a release can give even its fallback a long parent.
-        units = len(str(self.root).encode("utf-16-le")) // 2
-        short = self.root / ("s" * max(1, 132 - units))
-        short.mkdir()
-        with mock.patch.object(release, "task_parent", return_value=short):
-            npm = self.built()
-
-        include = Path("node_modules/app-builder-lib/templates/nsis/include")
-        for call in npm.calls:
-            desktop = Path(call.kwargs["cwd"])
-            path = desktop / include / "allowOnlyOneInstallerInstance.nsh"
-            self.assertLess(len(str(path).encode("utf-16-le")) // 2, 260)
-        self.assertEqual(list(short.iterdir()), [])
-        self.assertTrue((self.assets / "Valkama-Setup-9.9.9.exe").is_file())
+    def test_a_deep_build_uses_the_fallback_up_to_the_nsis_limit(self) -> None:
+        # The runner's TEMP can be either side of the limit. No file is written
+        # at these synthetic paths: only the choice of workspace sees them.
+        deep = self.root / ("nested-" * 24)
+        include = Path("src/desktop/node_modules/app-builder-lib/templates/nsis/include")
+        include /= "allowOnlyOneInstallerInstance.nsh"
+        base = Path(self.root.anchor)
+        for units in (259, 260):
+            with (
+                self.subTest(units=units),
+                mock.patch.object(release, "npm_workspace") as workspace,
+            ):
+                sample = base / "📦" / include
+                missing = units - len(str(sample).encode("utf-16-le")) // 2
+                fallback = base / ("📦" + "s" * missing)
+                workspace.return_value.__enter__.return_value = fallback
+                if units == 259:
+                    with release.dist_workspace(deep) as sources:
+                        self.assertEqual(sources, fallback / "src")
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "NSIS"), release.dist_workspace(deep):
+                        self.fail(
+                            "the installer would have started in a directory NSIS cannot read"
+                        )
+                workspace.assert_called_once_with()
+                workspace.return_value.__exit__.assert_called_once()
 
     def test_a_second_overlong_path_is_refused_before_npm_and_cleaned_up(self) -> None:
-        deep = self.root / ("nested-" * 20)
-        deep.mkdir()
+        self.work = self.root / ("nested-" * 24)
+        self.work.mkdir()
         with (
-            mock.patch.object(release, "task_parent", return_value=deep),
+            mock.patch.object(release, "task_parent", return_value=self.work),
             self.assertRaisesRegex(RuntimeError, "NSIS"),
-            release.dist_workspace(deep),
         ):
-            self.fail("the installer would have started in a directory NSIS cannot read")
-        self.assertEqual(list(deep.iterdir()), [])
+            self.built()
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.assertFalse((self.assets / "Valkama-Setup-9.9.9.exe").exists())
 
     def test_the_build_reads_the_desktop_package_with_its_icon_beside_it(self) -> None:
         stale = self.snapshot / "desktop" / "release" / "Valkama Setup 9.9.8.exe"
