@@ -287,8 +287,9 @@ defineExpose({ focusField, scopeTarget })
             size="inline"
             variant="ghost"
             class="workspace-fact workspace-reveal"
+            :aria-description="t('workItem.revealFirst')"
             @click="emit('reveal')"
-            >{{ t('workItem.revealFirst') }}</VButton
+            >{{ t('workItem.revealCard') }}</VButton
           ></template
         ><template v-if="filtered">
           ·

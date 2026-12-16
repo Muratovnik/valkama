@@ -10,6 +10,7 @@
  */
 export const boardMessages = {
   en: {
+    revealCard: 'Go to card',
     revealFirst: 'Go to the first card on the board',
     columnWorking: 'Agents working on: {count}',
     columnNoSignal: 'No work detected',
@@ -68,6 +69,7 @@ export const boardMessages = {
     },
   },
   ru: {
+    revealCard: 'К карточке',
     revealFirst: 'Перейти к первой карточке на доске',
     columnWorking: 'Агенты выполняют: {count}',
     columnNoSignal: 'Нет признаков работы',
