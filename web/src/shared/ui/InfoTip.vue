@@ -114,11 +114,10 @@ const GUTTER = 12
  * the viewport on both axes. `autoUpdate` measures again when the window, a scrolled ancestor
  * or either box changes size.
  */
-const { floatingStyles } = useFloating(anchor, panel, {
+const { x, y } = useFloating(anchor, panel, {
   open: isOpen,
   placement: 'top',
   strategy: 'fixed',
-  transform: false,
   whileElementsMounted: autoUpdate,
   middleware: [
     offset(GAP),
@@ -177,7 +176,7 @@ defineExpose({ close })
         class="info-tip-panel"
         :role="panelRole"
         :aria-label="panelName"
-        :style="floatingStyles"
+        :style="{ left: `${Math.round(x)}px`, top: `${Math.round(y)}px` }"
         data-popup-surface
         @focusout="closeWhenFocusLeaves"
         @keydown.esc="dismiss"
