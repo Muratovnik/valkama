@@ -260,7 +260,7 @@ const fixed = (value: number) => value.toFixed(2)
  * edge, and nothing past its end is drawn. No readings draw no path. Its runs go across and up
  * or down (`H`, `V`), each one number, where a line through corners (`polylinePath`) takes two.
  */
-function stepPath(
+export function stepPath(
   frame: StepFrame,
   points: readonly Pick<StepPoint, 'at' | 'value'>[],
   end: number,
