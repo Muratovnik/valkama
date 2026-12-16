@@ -156,7 +156,14 @@ export function useDrawerWidth(options: {
   })
   useEventListener(window, 'pointerup', (event) => {
     if (!resizing.value || event.pointerId !== pointer) return
-    if (options.foldedWidth) resizeFromPointer(event)
+    if (options.foldedWidth) {
+      // A click on a clamped edge must not replace the wider saved preference.
+      if (event.clientX === resizeStartX) {
+        cancelResize()
+        return
+      }
+      resizeFromPointer(event)
+    }
     releaseHandle()
     storeDrawerWidth()
   })
@@ -203,6 +210,7 @@ export function useDrawerWidth(options: {
     const target = requested.get(event.key)
     if (!options.active() || target === undefined) return
     event.preventDefault()
+    if (resizing.value) return
     collapsed.value = false
     preferredDrawerWidth.value = Math.min(
       drawerMaximum.value,

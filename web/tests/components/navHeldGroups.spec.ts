@@ -32,6 +32,15 @@ const modulesBeforeQueue = (wrapper: ReturnType<typeof mountRail>) => {
   return analytics.element.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING
 }
 
+const startDrag = async (preferred: number, x = preferred) => {
+  const width = 'valkama-navigation-width'
+  localStorage.setItem(width, String(preferred))
+  const edge = mountRail('live').get('[role="separator"]')
+  const down = { button: 0, pointerId: 3, clientX: x }
+  await edge.trigger('pointerdown', down)
+  return { down, edge, width }
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
@@ -180,12 +189,29 @@ describe('spaces and conversations', () => {
     expect(rows()[0].isVisible()).toBe(true)
   })
 
+  it('keeps the preferred width when the window clamps a stationary grip', async () => {
+    vi.stubGlobal('innerWidth', 800)
+    const { down, edge, width } = await startDrag(480, 300)
+    expect(edge.attributes('aria-valuenow')).toBe('300')
+    await edge.trigger('pointerup', down)
+    expect(localStorage.getItem(width)).toBe('480')
+    vi.stubGlobal('innerWidth', 1280)
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(edge.attributes('aria-valuenow')).toBe('480')
+  })
+
+  it('does not save a preview when a key is pressed during a cancelled drag', async () => {
+    const { down, edge, width } = await startDrag(260)
+    await edge.trigger('pointermove', { ...down, clientX: 302 })
+    await edge.trigger('keydown', { key: 'ArrowRight' })
+    await edge.trigger('keydown', { key: 'Escape' })
+    expect(edge.attributes('aria-valuenow')).toBe('260')
+    expect(localStorage.getItem(width)).toBe('260')
+  })
+
   it('commits the final pointer position even when the last move was elsewhere', async () => {
-    const width = 'valkama-navigation-width'
-    localStorage.setItem(width, '260')
-    const edge = mountRail('live').get('[role="separator"]')
-    const down = { button: 0, pointerId: 3, clientX: 260 }
-    await edge.trigger('pointerdown', down)
+    const { down, edge, width } = await startDrag(260)
     await edge.trigger('pointermove', { ...down, clientX: 302 })
     expect(edge.attributes('aria-valuenow')).toBe('302')
     expect(localStorage.getItem(width)).toBe('260')
