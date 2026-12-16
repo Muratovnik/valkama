@@ -178,7 +178,9 @@ test('a graph beside its task still paints in its own pane', async ({ page }, in
   await expect(page.getByRole('separator', { name: /Left pane width/u })).toBeVisible()
   await expect(graph).not.toHaveAttribute('inert')
   await settledCamera(page)
-  await expect(graph.locator(key)).toBeInViewport({ ratio: 1 })
+  // Back at the whole view, the camera stands at a fractional zoom, and the observer reads a
+  // card wholly in sight as 0.9999997 of it. A card cut by a thousandth of its area still fails.
+  await expect(graph.locator(key)).toBeInViewport({ ratio: 0.999 })
   await graph.locator(key).click({ trial: true })
   expect(await contribution(page, await middle(page))).toBeGreaterThan(0)
 })

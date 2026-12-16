@@ -190,7 +190,16 @@ async function openAndCloseSteadily(page: Page, link: Locator) {
 async function cardBesideBoard(page: Page, width: number, folded: boolean) {
   // The rail folds from its own edge, which a wide window shows beside the pair.
   await page.setViewportSize({ width: folded ? 1280 : width, height: 800 })
+  // Opening the card remembers it as the place to come back to, 400ms later. That write is the
+  // opening's, so it lands before the document's open and close are watched for reads.
+  const remembered = page.waitForRequest(
+    (request) =>
+      request.method() === 'POST' &&
+      new URL(request.url()).pathname === '/api/platform/ui-prefs' &&
+      (request.postData() ?? '').includes('"resource_ref"'),
+  )
   const opened = await aCardAsking(page, `Read \`${LINK}\` first.`)
+  await remembered
   if (folded) {
     await page.getByRole('separator', { name: 'Navigation width' }).press('Enter')
     await page.setViewportSize({ width, height: 800 })
