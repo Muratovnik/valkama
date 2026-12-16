@@ -462,20 +462,23 @@ def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
             "structured": result["structured"],
         }
 
-    with immediate_write(conn):
-        _end_sessions(conn, item, client, status=status, detail=detail)
-        _keep_announced_session(conn, item, client)
-        recorded = False
-        if execution_id:
-            recorded = execution_service.close_execution(
-                conn,
-                execution_id,
-                status=execution_service.status_for_outcome(result["outcome"]),
-                outcome=result["outcome"],
-                exit_code=item["exit_code"],
-                result=result,
-                final_artifact=item["_final_artifact"],
-            )
+    # _record_handed_over checks in_transaction before rollback to distinguish
+    # a blocked commit from a lost reply after the commit succeeded.
+    conn.execute("BEGIN IMMEDIATE")
+    _end_sessions(conn, item, client, status=status, detail=detail)
+    _keep_announced_session(conn, item, client)
+    recorded = False
+    if execution_id:
+        recorded = execution_service.close_execution(
+            conn,
+            execution_id,
+            status=execution_service.status_for_outcome(result["outcome"]),
+            outcome=result["outcome"],
+            exit_code=item["exit_code"],
+            result=result,
+            final_artifact=item["_final_artifact"],
+        )
+    conn.commit()
 
     # A refused note cannot roll back a verdict or leave its own transaction
     # open. Work goes to review only when the agent asks the owner to check it.
