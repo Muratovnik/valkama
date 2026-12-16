@@ -1,4 +1,4 @@
-import { computed, shallowReactive, shallowRef, toRaw, watch } from 'vue'
+import { computed, shallowReactive, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
@@ -13,7 +13,7 @@ import { viewOf } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
-import { sameScope } from '@/shared/api/platformRoute.ts'
+import { sameScope, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
@@ -45,7 +45,7 @@ export function useWorkspaceTabs({
   moduleHoldsDialog?: (key: string) => boolean
   onLocalSelection?: () => void
   translate: (manifest: ModuleManifest) => string
-  write: (route: PlatformRoute, mode?: 'push' | 'replace') => void
+  write: (route: PlatformRoute, mode?: 'push' | 'replace', onRefused?: () => void) => void
 }) {
   const entries = shallowRef<Entry[]>([])
   const cards = shallowReactive(new Map<string, Card>())
@@ -129,9 +129,28 @@ export function useWorkspaceTabs({
 
   // Keep the intent separate from the route. A refused navigation must not
   // insert a tab or move a pane, and history must not replay a drag or click.
-  let opening:
-    | { address: PlatformRoute; move?: Extract<GroupAction, { kind: 'move' }>; source?: string }
-    | undefined
+  type Opening = {
+    address: PlatformRoute
+    move?: Extract<GroupAction, { kind: 'move' }>
+    source?: string
+  }
+  let opening: Opening | undefined
+  function navigate(intent: Opening) {
+    opening = intent
+    write(intent.address, 'push', () => {
+      if (opening === intent) opening = undefined
+    })
+  }
+  // The router can publish the parsed URL before the original write resolves.
+  // Match by canonical address and consume the move only once.
+  function takeOpening(next: PlatformRoute) {
+    const intent = opening
+    opening = undefined
+    return intent && serializePlatformRoute(intent.address) === serializePlatformRoute(next)
+      ? intent
+      : undefined
+  }
+
   function openFromWorkspace(source: string, address: PlatformRoute) {
     const owner = find(source)
     if (
@@ -150,8 +169,7 @@ export function useWorkspaceTabs({
       showRelated(here.key, source)
       return
     }
-    opening = { source, address }
-    write(address)
+    navigate({ source, address })
   }
 
   function shouldPair(source: string, next: PlatformRoute) {
@@ -175,9 +193,8 @@ export function useWorkspaceTabs({
           : undefined,
       )
       const item = result.status === 'ready' ? result.work_item_ref : null
-      const intent = toRaw(opening?.address) === toRaw(next) ? opening : undefined
+      const intent = takeOpening(next)
       const source = intent?.source
-      opening = undefined
       // An item address can be the first navigation. Its board supplies live
       // data and queue actions even before the operator brings it to the front.
       if (item && next.module_id === 'planning' && next.scope.kind === 'space') {
@@ -237,8 +254,7 @@ export function useWorkspaceTabs({
       (row.kind === 'module' || row.kind === 'card') &&
       row.route !== route.value
     ) {
-      opening = { address: row.route, move: action }
-      write(row.route)
+      navigate({ address: row.route, move: action })
       return
     }
     workspace.move(action)

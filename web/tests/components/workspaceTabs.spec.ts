@@ -1,32 +1,11 @@
-import { nextTick, ref, shallowRef } from 'vue'
+import { nextTick } from 'vue'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
-
-import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
-const space_ref = { data_scope_id: 'cf71134a-73d2-48f1-a72e-7976517a36e9', space_key: 'TEAM' }
-const board: PlatformRoute = { module_id: 'planning', scope: { kind: 'space', space_ref } }
-const item = { space_ref, reference: 'TEAM-8' }
-
-function workspace() {
-  const route = ref<PlatformRoute>(board)
-  const write = vi.fn((next: PlatformRoute) => {
-    route.value = next
-  })
-  const owner = OFFLINE_MODULE_FALLBACK.find((candidate) => candidate.module_id === 'planning')
-  const tabs = useWorkspaceTabs({
-    route,
-    write,
-    manifest: shallowRef(owner),
-    ready: ref(true),
-    translate: () => 'Work',
-  })
-  return { route, write, ...tabs }
-}
+import { board, item, space_ref, workspace } from '../support/workspaceTabs.ts'
 
 describe('workspace destinations', () => {
   it.each([false, true])('opens the card next to its board, compact=%s', async (compact) => {
@@ -361,53 +340,5 @@ describe('workspace destinations', () => {
     expect(state.visibleKeys.value).toEqual([first])
     await nextTick()
     expect(state.route.value.state).toEqual({ view: 'graph' })
-  })
-
-  it('keeps three independent groups on resize, tab move and explicit group close', () => {
-    const state = workspace()
-    const left = state.activeGroup.value
-    const source = state.active.value
-    state.openConversation({ session_id: 'one' }, 'One')
-    const one = state.active.value
-    state.groupAction({ kind: 'move', key: one, group: left, edge: 'right' })
-    const right = state.activeGroup.value
-    state.openConversation({ session_id: 'two' }, 'Two')
-    const two = state.active.value
-    state.groupAction({ kind: 'move', key: two, group: right, edge: 'top' })
-    const top = state.activeGroup.value
-    expect(state.visibleKeys.value).toEqual([source, two, one])
-    state.compact.value = true
-    state.select(one)
-    expect(state.visibleKeys.value).toEqual([one])
-    state.compact.value = false
-    expect(state.visibleKeys.value).toEqual([source, two, one])
-    state.groupAction({ kind: 'move', key: one, group: top, index: 0 })
-    expect(state.layout.value).toMatchObject({
-      axis: 'x',
-      first: { id: left, keys: [source] },
-      second: {
-        axis: 'y',
-        first: { id: top, keys: [one, two], selected: one },
-        second: { id: right, keys: [], selected: null },
-      },
-    })
-    state.groupAction({ kind: 'focus', group: right })
-    expect(state.active.value).toBe(one)
-    state.openConversation({ session_id: 'three' }, 'Three')
-    expect(state.visibleKeys.value).toEqual([source, one, state.active.value])
-    state.close(state.active.value)
-    expect(state.layout.value).toMatchObject({
-      second: { second: { id: right, keys: [], selected: null } },
-    })
-    state.groupAction({ kind: 'focus', group: left })
-    expect(state.active.value).toBe(one)
-    state.groupAction({ kind: 'close', group: right })
-    expect(state.layout.value).toMatchObject({
-      first: { id: left },
-      second: { id: top, keys: [one, two] },
-    })
-    state.groupAction({ kind: 'close', group: top })
-    expect(state.layout.value).toMatchObject({ id: left, keys: [source, one, two], selected: one })
-    expect(state.write).not.toHaveBeenCalled()
   })
 })
