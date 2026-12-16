@@ -29,7 +29,7 @@ export interface Finding {
 }
 
 /** Lint one tree of `src` files, given by their paths under `src`, and remove it again. */
-export async function lintTree(files: Record<string, string>): Promise<Finding[]> {
+async function lintTree(files: Record<string, string>): Promise<Finding[]> {
   const root = mkdtempSync(join(tmpdir(), 'valkama-lint-tree-'))
   try {
     for (const [file, source] of Object.entries(files)) {

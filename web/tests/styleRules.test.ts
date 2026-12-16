@@ -281,16 +281,21 @@ test('a gradient fades a mask image and is refused anywhere else', async () => {
   for (const css of colours) assert.deepEqual(await refusals(css), [GRADIENT], css)
 })
 
-test('a kind colour on a surface, uppercase, glass and glow, and an old alias are refused', async () => {
+test('a kind colour may draw a mark but never a surface', async () => {
+  const reason = "A kind's colour draws its glyph and its word, never a surface."
+  for (const css of [
+    '.tile { background: var(--color-kind-ink); }',
+    '.tile { color: red; background-color: var(--color-kind-container); }',
+    '.card { background: var(--color-kind-goal); }',
+    '.card { background-color: var(--color-kind-task); }',
+  ])
+    assert.deepEqual(await refusals(css), [reason], css)
+  assert.deepEqual(await refusals('.glyph { color: var(--color-kind-ink); }'), [])
+  assert.deepEqual(await refusals('.glyph { color: var(--color-kind-goal); }'), [])
+})
+
+test('uppercase, glass and glow, and an old alias are refused', async () => {
   const refused: [css: string, reason: string][] = [
-    [
-      '.card { background: var(--color-kind-goal); }',
-      "A kind's colour draws its glyph and its word, never a surface.",
-    ],
-    [
-      '.card { background-color: var(--color-kind-task); }',
-      "A kind's colour draws its glyph and its word, never a surface.",
-    ],
     [
       '.kicker { text-transform: uppercase; }',
       'Hierarchy comes from weight and tone, not from uppercase.',
@@ -326,9 +331,7 @@ test('a kind colour on a surface, uppercase, glass and glow, and an old alias ar
   ]
   for (const [css, reason] of refused) assert.deepEqual(await refusals(css), [reason], css)
 
-  // A kind's colour marks its glyph and word; a lowercase label and a plain filter are fine.
   const allowed = [
-    '.glyph { color: var(--color-kind-goal); }',
     '.label { text-transform: none; }',
     '.dim { filter: grayscale(1); }',
     '/* text-transform: uppercase; backdrop-filter: blur(4px) */ .a { color: inherit; }',

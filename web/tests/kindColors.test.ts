@@ -18,7 +18,6 @@ import {
 } from '@/shared/lib/kindColors.ts'
 import { DEFAULT_SETTINGS, mergeSettings } from '@/shared/lib/settings.ts'
 
-import { scanUiSources } from '../scripts/ui-system/styles.mjs'
 import type { Vision } from './paletteColors.ts'
 import { apart, contrast, linear, token, VISION } from './paletteColors.ts'
 
@@ -119,19 +118,6 @@ describe('the defaults', () => {
       'a goal and stage colour that does not read as purple',
     )
   })
-})
-
-const scan = (css: string) =>
-  scanUiSources([{ file: 'future/Tile.vue', source: `<style>${css}</style>` }]).join(',')
-
-test('the guard refuses a kind colour on a surface and lets it draw a mark', () => {
-  const refused = /never a surface/u
-  assert.match(scan('.tile { background: var(--color-kind-ink); }'), refused)
-  assert.match(
-    scan('.tile { color: red; background-color: var(--color-kind-container); }'),
-    refused,
-  )
-  assert.doesNotMatch(scan('.glyph { color: var(--color-kind-ink); }'), refused)
 })
 
 describe('the hint', () => {
