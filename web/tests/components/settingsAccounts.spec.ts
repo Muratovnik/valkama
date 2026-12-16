@@ -125,7 +125,7 @@ describe('the accounts in Settings', () => {
     expect(rowsOf(wrapper)[2]?.text).toContain('From profile · River')
     expect(valueOf(accountField(wrapper, B))).toBe('')
     expect(placeholder(organizationField(wrapper, MAIN))).toContain('Lab')
-    expect(placeholder(accountField(wrapper, B))).toContain('River')
+    expect(placeholder(accountField(wrapper, B))).toBe('Override River')
     await clearOf(wrapper, A).trigger('click')
     await flushPromises()
     expect(placeholder(accountField(wrapper, A))).toContain('River · a1a1a1a1')
@@ -142,6 +142,8 @@ describe('the accounts in Settings', () => {
     expect(rows[1]?.text).toContain('a1a1a1a1')
     expect(rows[1]?.text).not.toContain('Из профиля')
     expect(rows[2]?.text).toContain('Из профиля · Юг')
+    const south = wrapper.findAll('[data-account-row]')[2]
+    expect(south?.get('input').attributes('placeholder')).toBe('Своё имя вместо «Юг»')
   })
 
   it('shows the names Valkama keeps, and an account’s placeholder the name it would take', async () => {

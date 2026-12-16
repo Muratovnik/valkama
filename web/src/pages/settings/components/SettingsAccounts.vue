@@ -115,14 +115,17 @@ const fields = computed(() => {
   return seenAccountRows(organizations.value, [...keys]).map((row) => {
     const words = wordsOf(row)
     const weeklyReset = row.kind === 'account' ? row.weeklyReset : null
+    const profile = ownAccountName(names.value, row.id, weeklyReset)
+      ? null
+      : aliasOf(labels.value, row.id)
     return {
       ...row,
       ...words,
-      profile: ownAccountName(names.value, row.id, weeklyReset)
-        ? null
-        : aliasOf(labels.value, row.id),
+      profile,
       fieldId: fieldId(row.id),
-      placeholder: t('settings.accountAliases.placeholder', { short: words.shown }),
+      placeholder: profile
+        ? t('settings.accountAliases.overrideProfile', { name: profile })
+        : t('settings.accountAliases.placeholder', { short: words.shown }),
     }
   })
 })
