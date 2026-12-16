@@ -59,14 +59,14 @@ export function transcriptRows(
 function numberUnlabelledCalls(rows: ConversationRow[]) {
   for (let first = 0; first < rows.length;) {
     const { entry } = rows[first]
-    if (entry.kind !== 'tool' || entry.text) {
+    if (entry.kind !== 'tool' || entry.text?.trim()) {
       first++
       continue
     }
     let end = first + 1
     while (end < rows.length) {
       const next = rows[end].entry
-      if (next.kind !== 'tool' || next.text || next.name !== entry.name) break
+      if (next.kind !== 'tool' || next.text?.trim() || next.name !== entry.name) break
       end++
     }
     if (end > first + 1) {
@@ -82,6 +82,7 @@ function separateRow(
   call: TranscriptEntry | null | undefined,
   result: TranscriptEntry | null | undefined,
 ): ConversationRow {
+  if (call && result && !compatible(call, result)) return { entry, key: entry.id }
   return {
     entry,
     key: entry.id,

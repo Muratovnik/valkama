@@ -55,6 +55,7 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { cardNaming } from '@/shared/lib/shownCardTitle.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
@@ -111,6 +112,8 @@ const {
   finderText,
   findText,
   requestsOpen,
+  requestsReader,
+  requestsVisible,
   requestsSection,
   requestsScope,
   openRequests,
@@ -250,7 +253,7 @@ function boardVisible(key: string) {
 const openCardId = computed(() => card.value?.selectedId ?? moduleStage.value?.openCardId ?? null)
 useAlertPresence(
   () => openCardId.value,
-  () => requestsOpen.value,
+  () => requestsVisible.value,
 )
 const planningConnection = computed(
   () =>
@@ -413,16 +416,21 @@ function openEntity(source: PlatformRoute, entity?: EntityRef, origin?: string) 
   else writeRoute(next)
 }
 
-const { openSession, sessionContext, sessionActor } = useSessionOpening({
-  contextReady,
-  moduleRegistrations,
-  modulesSettled,
-  pendingSession,
-  refused: () => {
-    say(localizedFailure({ code: 'request_failed', status: null, retryable: true }), 'refused')
-  },
-  writeRoute,
-})
+const { openSession, sessionContext, sessionActor, detailsOnly, sessionTranscriptAllowed } =
+  useSessionOpening({
+    read: followTranscript,
+    scope: () => operatingScope.value,
+    writable: () => finderCard.value?.writable !== false,
+    current: () => active.value,
+    contextReady,
+    moduleRegistrations,
+    modulesSettled,
+    pendingSession,
+    refused: () => {
+      say(localizedFailure({ code: 'request_failed', status: null, retryable: true }), 'refused')
+    },
+    writeRoute,
+  })
 const { documentView, openDocument } = useAppDocuments([
   activeModule,
   () => JSON.stringify(route.value.entity),
@@ -431,7 +439,7 @@ const { documentView, openDocument } = useAppDocuments([
 useDocumentOpening(say, (document) => {
   if (
     overlayTop() !== null ||
-    requestsOpen.value ||
+    requestsVisible.value ||
     sessionContext.value ||
     transcript.value ||
     !workspaceReady.value
@@ -442,23 +450,29 @@ useDocumentOpening(say, (document) => {
   return true
 })
 provideOpenNotice(say)
+function followTranscript(target: TranscriptSelection, source?: string) {
+  if (!workspaceReady.value) return false
+  const suspend = requestsVisible.value
+  openTranscript(target, overlayTop() === null ? source : undefined)
+  if (suspend) requestsReader.value = active.value
+  return true
+}
+async function expandPreview(target: TranscriptTarget) {
+  sessionContext.value = null
+  await nextTick()
+  followTranscript(target)
+}
+const fromQuestions = (key: string) => requestsReader.value === key
+watch(tabs, (rows) => {
+  if (requestsReader.value && !rows.some((row) => row.key === requestsReader.value))
+    requestsReader.value = ''
+})
 const transcript = provideTranscriptOpening(
-  (actor) => void openSession(actor.session_id, false, actor),
-  () => t('textLinks.openSession'),
+  (actor, source, preview) =>
+    void openSession(actor.session_id, { actor, source, mode: preview ? 'preview' : 'read' }),
+  () => t('transcript.openTab'),
   turn,
-  (target, source) => {
-    // A real dialog keeps its reader in the same focus trap. A card in the
-    // workspace can open a private tab even when the other pane is selected.
-    if (
-      !workspaceReady.value ||
-      overlayTop() !== null ||
-      requestsOpen.value ||
-      sessionContext.value
-    )
-      return false
-    openTranscript(target, source)
-    return true
-  },
+  followTranscript,
 )
 provideTranscriptShell({
   context: contextReady,
@@ -469,27 +483,13 @@ provideTranscriptShell({
   go: (next) => writeRoute(next),
 })
 const transcriptKey = computed(() => JSON.stringify(transcript.value))
-const sessionTranscriptAllowed = computed(() => {
-  const primary = contextReady.value?.primary.data_scope_id
-  if (!primary || finderCard.value?.writable === false) return false
-  const scope = operatingScope.value
-  if (scope.kind === 'space' && scope.space_ref.data_scope_id !== primary) return false
-  const origin = sessionContext.value?.space_root?.resource_ref
-  if (!origin) return true
-  const selection = resolvePlanningRouteSelection(origin)
-  return (
-    selection.status === 'ready' &&
-    !selection.work_item_ref &&
-    selection.space_ref?.data_scope_id === primary
-  )
-})
 // References written in free text, anywhere in the shell: see the composable.
 useAppReferenceLinks({
   source: () => [
     route.value,
     sessionContext.value,
     transcript.value,
-    requestsOpen.value,
+    requestsVisible.value,
     documentView.place.value,
   ],
   spaces: () => contextReady.value?.spaces ?? [],
@@ -628,7 +628,7 @@ usePlatformEntryRestore({
                   :suspended="!boardVisible(tab.key)"
                   :dialogs-suspended="!visible || !workspaceReady"
                   :active-tab="active"
-                  :requests-open="requestsOpen"
+                  :requests-open="requestsVisible"
                   :question-asked="false"
                   :module-title="moduleName(tab.manifest)"
                   :scope="tab.route.scope"
@@ -685,7 +685,12 @@ usePlatformEntryRestore({
                 v-else-if="tab.kind === 'conversation'"
                 :active="visible && workspaceReady && !sessionContext && !transcript"
                 :target="tab.target"
+                :return-to-questions="fromQuestions(tab.key)"
                 :openings="tab.openings"
+                @questions="requestsReader = ''"
+                @details="
+                  openSession(tab.target.session_id, { actor: tab.target, mode: 'details' })
+                "
                 @link="(link) => openLink(link, tab.key)"
               />
               <TranscriptLinkView
@@ -717,7 +722,10 @@ usePlatformEntryRestore({
         :context="sessionContext"
         :reader="AppTranscriptReader"
         :actor="sessionActor"
+        :details-only="detailsOnly"
+        :can-follow="workspaceReady"
         :transcript-allowed="sessionTranscriptAllowed"
+        @follow="expandPreview"
         @close="sessionContext = null"
       />
     </div>
@@ -738,6 +746,7 @@ usePlatformEntryRestore({
   <AppRequestsHub
     v-if="documentPage === null"
     :open="requestsOpen"
+    :suspended="Boolean(requestsReader)"
     :initial-section="requestsSection"
     :primary-scope-id="contextReady?.primary.data_scope_id"
     :scope="requestsScope"

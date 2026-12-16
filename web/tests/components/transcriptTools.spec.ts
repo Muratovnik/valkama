@@ -108,7 +108,14 @@ it('separates file names from a request and opens the exact source as inert text
 it('distinguishes consecutive exec calls without opening their private input', async () => {
   const wrapper = await conversation([
     { id: 'a', kind: 'tool', name: 'exec', at: '2026-07-14T08:32:01Z', detail_token: 'a' },
-    { id: 'b', kind: 'tool', name: 'exec', at: '2026-07-14T08:32:12Z', detail_token: 'b' },
+    {
+      id: 'b',
+      kind: 'tool',
+      name: 'exec',
+      text: '  ',
+      at: '2026-07-14T08:32:12Z',
+      detail_token: 'b',
+    },
     { id: 'c', kind: 'tool', name: 'exec_command', text: 'Inspect labels', detail_token: 'c' },
   ])
   try {
@@ -242,7 +249,9 @@ it('leaves missing, ambiguous and mismatched pairs in chronological order', asyn
       'g',
     ])
     expect(wrapper.findAll('li')[0]?.text()).toContain(i18n.global.t('transcript.noResult'))
+    expect(wrapper.findAll('li')[2]?.text()).toContain(i18n.global.t('transcript.noResult'))
     expect(wrapper.findAll('li')[3]?.text()).toContain('Different')
+    expect(wrapper.findAll('li')[3]?.text()).not.toContain('Second')
   } finally {
     wrapper.unmount()
   }
