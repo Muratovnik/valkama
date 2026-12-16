@@ -984,7 +984,9 @@ Keep the same order of product destinations in the desktop rail, its folded
 icon strip and the phone menu. The reader can move a destination across group
 headings with Alt+Shift+Up and Alt+Shift+Down. Beside each visible name, offer
 the same moves and a reset in a separate menu. Keep focus on the moved control
-and save the order on this device. Settings stays in the footer.
+and save the order on this device. Show a personal order as one list since it
+can split a group. Restore the headings with the original order. Settings stays
+in the footer.
 
 The desktop rail shows current activity across spaces and the conversation list
 together. Each section folds independently. Start with current work above

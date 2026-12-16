@@ -44,13 +44,14 @@ function moduleTitle(module: ModuleManifest): string {
 const { arrange, announcement } = useNavOrder()
 const actionSize = computed(() => (props.compact ? 'inline' : 'default'))
 
-// Keep the same button and menu when a move crosses a heading. Each run of
-// adjacent destinations in the same group gets its own heading in reading order.
+// A personal order can split a group. Keep one flat list until the original
+// order returns, without replacing the button or menu that has focus.
 const entries = computed(() => {
   const order = props.reorderable
     ? arrange('modules', props.modules, (module) => module.module_id)
     : undefined
   const rows = order?.rows ?? props.modules
+  const personal = rows.some((row, index) => row.module_id !== props.modules[index]?.module_id)
   return rows.map((module, index) => {
     const group = module.navigation_group
     const title = moduleTitle(module)
@@ -59,7 +60,7 @@ const entries = computed(() => {
     return {
       module,
       title,
-      groupHeading: rows[index - 1]?.navigation_group === group ? '' : heading,
+      groupHeading: personal || rows[index - 1]?.navigation_group === group ? '' : heading,
       echo: rows[index + 1]?.navigation_group !== group && title === heading,
       controls,
       shortcut: controls?.shortcut,
