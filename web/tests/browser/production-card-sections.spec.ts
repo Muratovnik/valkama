@@ -165,19 +165,21 @@ test('a refused move answered from another section brings the checklist into vie
   await expect(drawer.getByRole('heading', { name: /^Conditions/u }).first()).toBeInViewport()
 })
 
+type HeadShare = 'under' | 'half' | 'over'
+
 /** Size the window to the head. Its fact rows can wrap or change spacing. */
-async function sizeToHead(page: Page, width: number, body: Locator, height: 'half' | 'over') {
+async function sizeToHead(page: Page, width: number, body: Locator, height: HeadShare) {
   const head = await body
     .locator('.drawer-frame-content')
     .evaluate((node) => (node as HTMLElement).offsetTop)
   const fixed = await body.evaluate((node) => window.innerHeight - node.clientHeight)
-  const readingArea = 2 * head - (height === 'over' ? 1 : 0)
+  const readingArea = 2 * head + { under: 1, half: 0, over: -1 }[height]
   await page.setViewportSize({ width, height: fixed + readingArea })
   expect(await body.evaluate((node) => node.clientHeight)).toBe(readingArea)
 }
 
 /** The card from its tile, read down with the wheel until the sections stick. */
-async function cardReadDown(page: Page, width: number, height: number | 'half' | 'over') {
+async function cardReadDown(page: Page, width: number, height: number | HeadShare) {
   await page.setViewportSize({ width, height: typeof height === 'number' ? height : 700 })
   await installBackend(page, { longRead: true })
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
@@ -204,13 +206,14 @@ async function cardReadDown(page: Page, width: number, height: number | 'half' |
 const placeOf = (body: Locator) => body.evaluate((node) => node.scrollTop)
 
 for (const [width, height] of [
-  [1680, 700],
+  // One pixel more reading room keeps a visible head in place even as facts wrap.
+  [1680, 'under'],
   // The head and tabs fill exactly half of the new section's reading area.
   // A shorter section just before it must not make the head look taller.
   [1680, 'half'],
   [390, 700],
 ] as const) {
-  const size = height === 'half' ? 'the half-height boundary' : `${width}×${height}px`
+  const size = typeof height === 'number' ? `${width}×${height}px` : `head ${height} height`
 
   test(`walking the sections from the keyboard holds the strip, and Tab passes it once, at ${size}`, async ({
     page,
