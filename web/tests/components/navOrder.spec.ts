@@ -1,0 +1,100 @@
+import { createPinia, setActivePinia } from 'pinia'
+
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+
+import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+
+import { busyFrame, liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { mountRail, rail, SCOPE, unmountRails } from '../support/navRail.ts'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  localStorage.clear()
+})
+
+afterEach(() => {
+  unmountRails()
+})
+
+it('moves either list by its heading and remembers the order and folds', async () => {
+  const frame = busyFrame()
+  let { wrapper } = rail(frame)
+  const headings = () => wrapper.findAll('.nav-entry-fold, .spaces-toggle')
+  const work = () => wrapper.get<HTMLButtonElement>('.nav-entry-fold')
+  const spaces = () => wrapper.get<HTMLButtonElement>('.spaces-toggle')
+  const move = { altKey: true, shiftKey: true, key: 'ArrowDown' }
+  expect(headings()[0].element).toBe(work().element)
+  await work().trigger('click')
+  work().element.focus()
+  await work().trigger('keydown', move)
+  await flushPromises()
+  expect(headings()[0].element).toBe(spaces().element)
+  expect(document.activeElement).toBe(work().element)
+  unmountRails()
+  wrapper = rail(frame).wrapper
+  expect(headings()[0].element).toBe(spaces().element)
+  expect(work().attributes('aria-expanded')).toBe('false')
+  spaces().element.focus()
+  await spaces().trigger('keydown', move)
+  await flushPromises()
+  expect(headings()[0].element).toBe(work().element)
+  expect(document.activeElement).toBe(spaces().element)
+})
+
+it('keeps a personal order without changing queue urgency, scope or selection', async () => {
+  const next = liveSpace('NEXT', [], { sessions: [liveSession('review')] })
+  const main = liveSpace('MAIN', [], {
+    sessions: [
+      liveSession('first', { title: 'Release notes', asks: true }),
+      liveSession('second', { title: 'Review design' }),
+    ],
+  })
+  const store = useLiveWorkStore()
+  store.accept(liveFrame([main, next]))
+  let wrapper = mountRail('live')
+  const spaces = () =>
+    wrapper.findAll('[data-nav-space]').map((row) => row.attributes('data-nav-space'))
+  const chats = () =>
+    wrapper
+      .findAll('[data-nav-space="MAIN"] [data-nav-session]')
+      .map((row) => row.attributes('data-nav-session'))
+  const moveDown = { key: 'ArrowDown', altKey: true, shiftKey: true }
+  const section = wrapper.get<HTMLAnchorElement>('[data-nav-space="MAIN"] header a')
+  expect(section.attributes('aria-keyshortcuts')).toContain('Alt+Shift+ArrowDown')
+  section.element.focus()
+  await section.trigger('keydown', moveDown)
+  await flushPromises()
+  expect(spaces()).toEqual(['NEXT', 'MAIN'])
+  expect(document.activeElement).toBe(section.element)
+  const first = wrapper.get<HTMLButtonElement>('[data-nav-session="first"]')
+  expect(first.attributes('aria-keyshortcuts')).toContain('Alt+Shift+ArrowUp')
+  first.element.focus()
+  await first.trigger('keydown', moveDown)
+  await flushPromises()
+  expect(chats()).toEqual(['second', 'first'])
+  expect(document.activeElement).toBe(first.element)
+  expect(wrapper.emitted('open-session')).toBeUndefined()
+  expect(wrapper.emitted('go')).toBeUndefined()
+  expect(wrapper.get('[data-nav-node="space:MAIN"] .nav-row').text()).toContain('Release notes')
+  store.accept(liveFrame([main]))
+  await flushPromises()
+  expect(spaces()).toEqual(['MAIN'])
+  store.accept(liveFrame([main, next]))
+  await flushPromises()
+  expect(spaces()).toEqual(['NEXT', 'MAIN'])
+  expect(chats()).toEqual(['second', 'first'])
+  unmountRails()
+  wrapper = mountRail('live')
+  await wrapper.setProps({
+    activeSession: 'first',
+    currentSpace: { data_scope_id: SCOPE, space_key: 'MAIN' },
+  })
+  expect(spaces()).toEqual(['NEXT', 'MAIN'])
+  expect(chats()).toEqual(['second', 'first'])
+  expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
+  await wrapper.get('[data-nav-session="second"]').trigger('keydown', moveDown)
+  expect(chats()).toEqual(['first', 'second'])
+  expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
+  expect(localStorage.getItem('valkama-nav-order')).not.toMatch(/Release notes|first|second/u)
+})

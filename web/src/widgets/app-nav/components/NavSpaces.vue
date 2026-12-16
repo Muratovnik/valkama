@@ -39,6 +39,7 @@ const props = defineProps<{
   shown: NavShown | null
   target: NavTarget
   touch: boolean
+  sectionOrder?: { keys?: string; shortcut: (event: KeyboardEvent) => void }
 }>()
 const emit = defineEmits<{
   'go': [route: PlatformRoute]
@@ -190,6 +191,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
         :aria-description="spaceAction"
         :aria-expanded="expanded"
         :aria-controls="prefix"
+        :aria-keyshortcuts="sectionOrder?.keys"
+        @keydown="shortcut($event, sectionOrder)"
         @click="toggleSpaces"
       >
         <VIcon
@@ -229,6 +232,12 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
           :size="16"
         />
       </VButton>
+      <div
+        v-if="!touch"
+        class="space-order"
+      >
+        <slot />
+      </div>
     </div>
     <div
       v-show="expanded"
@@ -391,6 +400,12 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   align-items: center;
   padding-top: var(--space-1);
   font: var(--font-control);
+}
+
+@container nav (width < 248px) {
+  .space-order {
+    display: none;
+  }
 }
 
 .spaces-toggle {
