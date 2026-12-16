@@ -53,6 +53,14 @@ describe('what a view leaves out of the counts', () => {
     },
   )
 
+  it('shows a matching goal above the board only when it has no visible lane heading', () => {
+    const grouped = census('kanban', 'goal', { text: 'Item' })
+    expect(grouped.boardMatches.value).toEqual([])
+    expect(grouped.exclusion.value).toEqual({ kind: 'containers', count: 1, open: 1 })
+    expect(census('kanban', 'goal', { text: 'Item 1' }).boardMatches.value).toEqual([GOAL])
+    expect(census('kanban', 'none', { text: 'Item' }).boardMatches.value).toEqual([GOAL])
+  })
+
   it('leaves nothing out of the whole-space graph, goals included', () => {
     expect(census('graph').exclusion.value).toBeNull()
   })
@@ -98,6 +106,8 @@ describe("another space's cards in the counts", () => {
       expect(board.scope.value).toEqual([aligned])
       expect(board.visible.value).toEqual([])
       expect(board.matched.value).toEqual([native])
+      expect(board.boardMatches.value).toEqual([native])
+      expect(board.exclusion.value).toBeNull()
       expect(board.counts.value.elsewhere).toBe(1)
     }
     for (const view of ['list', 'graph'] as const) {
