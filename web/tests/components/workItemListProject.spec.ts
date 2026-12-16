@@ -8,7 +8,6 @@
  * the title.
  */
 import { createPinia, setActivePinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +17,7 @@ import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import { boardId, boardItem, boardWorkflow } from '../fixtures/board.ts'
@@ -60,7 +59,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const i18n = () => createI18n({ legacy: false, locale: 'en', messages })
+const i18n = () => createAppI18n('en')
 const rows = () => [...document.querySelectorAll<HTMLElement>('tbody tr')]
 const referenceOf = (row: HTMLElement) =>
   row.dataset.reference ?? row.querySelector<HTMLElement>('[data-reference]')?.dataset.reference

@@ -41,17 +41,14 @@ interface GoalTotals {
 }
 
 export function useGoalSpendWords() {
-  const { locale, t } = useI18n()
+  const { n, t } = useI18n()
 
-  const compact = (value: number) =>
-    new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }).format(
-      value,
-    )
+  const compact = (value: number) => n(value, 'compact')
   const { span, preciseSpan, needsPrecision } = useUsageSpan()
 
   /** A quantity beside a duration needs its own unit, even below a shared heading. */
   function tokenAmount(anew: number, exact = false): string {
-    const value = exact ? new Intl.NumberFormat(locale.value).format(anew) : compact(anew)
+    const value = exact ? n(anew) : compact(anew)
     const tokenForms = anew >= 1000 && !exact ? 5 : anew
     return t('volumes.goals.tokensUnit', { value }, tokenForms)
   }

@@ -9,8 +9,9 @@
  * and so its references and its code (`textRuns.ts`), and nothing a reader does
  * not see, the words kept for assistive technology alone included.
  */
-import { fold, occurrences, RUN_BREAK } from '@/widgets/work-item-views/utils/listFind.ts'
+import { occurrences } from '@/widgets/work-item-views/utils/listFind.ts'
 
+import { fold, RUN_BREAK } from '@/shared/lib/textFold.ts'
 import { runsHostOf } from '@/shared/ui/textRuns.ts'
 
 /** Words in the row that are not on screen. */

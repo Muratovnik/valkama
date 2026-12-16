@@ -20,6 +20,11 @@ const pending = ref(false)
 const address = computed(() => `valkama.activity.1.${JSON.stringify(props.scope)}`)
 let request: AbortController | undefined
 
+/**
+ * The position the page was read from. Marking writes only while storage still holds it, read
+ * from storage at the moment of the mark, as `tabDraft`'s conditional write does; VueUse's
+ * `useStorage` would compare with a copy another window's storage event may not have reached.
+ */
 let loadedAt: string | null = null
 
 function position(value: string | null) {

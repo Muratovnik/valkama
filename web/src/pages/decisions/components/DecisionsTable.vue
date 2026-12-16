@@ -53,7 +53,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
 
-const { locale, t } = useI18n()
+const { d, locale, t } = useI18n()
 const resolve = useReferenceLinks()
 /** What was decided in the reader's language, from the key it was composed of. */
 const composed = useComposedText()
@@ -69,9 +69,6 @@ const HEADINGS: Record<Column, string> = {
 }
 
 const pointWords = (decision: Decision) => t(`decisionPoints.${decision.point}`)
-const when = computed(
-  () => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }),
-)
 
 const { sort, sortBy, lines, marks } = useColumnSort({
   columns: () => COLUMNS.map((key) => ({ key, ascendingFirst: key !== 'at' })),
@@ -98,7 +95,7 @@ const rows = computed(() =>
     const eventRoute = props.eventRoute?.(decision)
     return {
       decision,
-      at: when.value.format(new Date(decision.at)),
+      at: d(new Date(decision.at), 'moment'),
       point: pointWords(decision),
       session: holderName(decision.session),
       sessionId: decision.session_id ?? sessionStart(actorSession(decision.session)),

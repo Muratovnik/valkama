@@ -79,10 +79,9 @@
  */
 import { computed, ref } from 'vue'
 
-import { useEventListener } from '@vueuse/core'
-
 import { pressedLast } from '@/shared/lib/pressFocus.ts'
 import { drawnWidth } from '@/shared/lib/textWidth.ts'
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import type {
   PeriodChartProps,
   PeriodSeries,
@@ -202,12 +201,7 @@ const scale = computed<PlacedTick[]>(() =>
  * The product's fonts can arrive after the axis was laid out, and its names were then measured in
  * a fallback: each arrival measures them again.
  */
-const fontsArrived = ref(0)
-useEventListener(
-  () => (typeof document === 'undefined' ? undefined : document.fonts),
-  'loadingdone',
-  () => (fontsArrived.value += 1),
-)
+const fontsArrived = useFontRevision()
 
 /**
  * The names of the time axis, each measured in the axis's font and its figures of one width

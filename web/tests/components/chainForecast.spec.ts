@@ -7,7 +7,6 @@
  * Every chain here stands on 31 October 2026, the clock fixed to it, and its
  * history is stated directly as the answer's series and seven-day window.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import InspectorChain from '@/widgets/work-item-inspector/components/InspectorChain.vue'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { chainOf, historyOf, mapId, mapMember } from '../fixtures/chainMap.ts'
 import type { DayChanges } from '../fixtures/chainMap.ts'
@@ -54,7 +53,7 @@ async function rendered(chain: unknown, locale: 'en' | 'ru') {
       scope: 'chain',
       space: '',
     },
-    global: { plugins: [createI18n({ legacy: false, locale, messages, pluralRules })] },
+    global: { plugins: [createAppI18n(locale)] },
   })
   const line = wrapper.find('.chain-forecast')
   const toggle = wrapper.find('.chain-details-toggle')

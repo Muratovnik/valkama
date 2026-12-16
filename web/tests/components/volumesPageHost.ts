@@ -4,7 +4,6 @@
  * page opened (`went`) and the scope each ask for the questions window named (`questions`).
  */
 import { defineComponent, h, ref } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { vi } from 'vitest'
@@ -13,7 +12,7 @@ import VolumesView from '@/pages/volumes/VolumesView.vue'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
 import { VOLUMES_STORE } from '../support/volumesDouble.ts'
@@ -76,13 +75,7 @@ export function mountPage(
   } = {},
 ) {
   serve(double, options.fail, options.other)
-  const i18n = createI18n({
-    legacy: false,
-    locale: options.locale ?? 'en',
-    fallbackLocale: 'en',
-    messages,
-    pluralRules,
-  })
+  const i18n = createAppI18n(options.locale ?? 'en')
   const Shell = defineComponent({
     setup() {
       const state = ref<Record<string, string>>(options.state ?? {})

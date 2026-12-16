@@ -54,6 +54,7 @@ import type {
 } from '@/widgets/work-item-graph/utils/graphEdgeLabels.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import { overlayPagePointerSurface } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
@@ -151,6 +152,7 @@ function update() {
   labels.value = withKept(now, labels.value, kept, size)
 }
 
+const fonts = useFontRevision()
 let frame = 0
 /*
  * The camera is read only while there is a line to label, and once a frame at most. Labels
@@ -161,7 +163,7 @@ let frame = 0
 watch(
   () =>
     ends.value.length > 0
-      ? [ends.value, viewport.value, visibleWidth.value, dimensions.value.height]
+      ? [fonts.value, ends.value, viewport.value, visibleWidth.value, dimensions.value.height]
       : null,
   () => {
     if (frame === 0) frame = requestAnimationFrame(update)

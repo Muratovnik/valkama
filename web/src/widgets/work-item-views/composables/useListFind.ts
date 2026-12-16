@@ -32,17 +32,11 @@ import type { Ref } from 'vue'
 
 import { useEventListener, useMutationObserver } from '@vueuse/core'
 
-import {
-  fold,
-  keptMatch,
-  listMatches,
-  RUN_BREAK,
-  stepMatch,
-  termOf,
-} from '@/widgets/work-item-views/utils/listFind.ts'
+import { keptMatch, listMatches, stepMatch } from '@/widgets/work-item-views/utils/listFind.ts'
 import type { ListMatch } from '@/widgets/work-item-views/utils/listFind.ts'
 import { rangesIn } from '@/widgets/work-item-views/utils/listFindRanges.ts'
 
+import { fold, RUN_BREAK, termOf } from '@/shared/lib/textFold.ts'
 import { ownsWorkspaceKeys } from '@/shared/lib/workspaceKeys.ts'
 import { overlayTop, popupOpen } from '@/shared/ui/overlayStack.ts'
 

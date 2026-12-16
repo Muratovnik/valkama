@@ -14,6 +14,7 @@
  * A facet's values are asked for only while the step on show needs them, so a host whose values
  * are read when asked (`FacetValues.note`) reads none it does not show.
  */
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import type { OptionGroup, OptionRow } from '@/shared/ui/choiceControls.ts'
 
 /** A way a facet's picked values can combine, offered in the head of its values' group. */
@@ -96,8 +97,6 @@ interface ValueGroup<Row extends OptionRow> {
   note?: string
 }
 
-const holds = (words: string, needle: string) => words.toLocaleLowerCase().includes(needle)
-
 /**
  * A group with only the values whose word holds the needle, and without its choices, so ↓ and
  * Enter take the value found rather than a choice nobody typed.
@@ -105,7 +104,7 @@ const holds = (words: string, needle: string) => words.toLocaleLowerCase().inclu
 function narrowed<Row extends OptionRow>(group: ValueGroup<Row>, needle: string): ValueGroup<Row> {
   const rest: ValueGroup<Row> = {
     ...group,
-    rows: group.rows.filter((row) => holds(row.text, needle)),
+    rows: group.rows.filter((row) => holdsTerm(row.text, needle)),
   }
   delete rest.choices
   return rest
@@ -184,7 +183,7 @@ function foundStep<Row extends OptionRow>(
   words: FacetMenuWords,
 ): FacetMenu<Row> {
   const found = searched
-    .map((group) => (holds(group.name, needle) ? group : narrowed(group, needle)))
+    .map((group) => (holdsTerm(group.name, needle) ? group : narrowed(group, needle)))
     .filter((group) => group.rows.length)
   const note = searched.find((group) => group.note)?.note ?? words.noMatch
   if (found.length || words.find || !note) return menuOf(found)
@@ -241,15 +240,15 @@ export function facetMenu<Row extends OptionRow>(input: {
 }): FacetMenu<Row> {
   const { source, words } = input
   const needle = input.text.trim()
-  const lower = needle.toLocaleLowerCase()
+  const term = termOf(needle)
   const facets = source.facets()
   const every = [...conditionFacets(source), ...facets]
   const facet = every.find((one) => one.id === input.step)
   let menu: FacetMenu<Row>
-  if (facet) menu = valuesStep(facetGroup(source, facet), lower, words)
+  if (facet) menu = valuesStep(facetGroup(source, facet), term, words)
   else if (needle) {
     const searched = [...conditionGroups(source), ...every.map((one) => facetGroup(source, one))]
-    menu = foundStep(searched, lower, words)
+    menu = foundStep(searched, term, words)
   } else menu = facetsStep(source, facets, words)
   if (!needle || !words.find) return menu
   const key = 'everywhere'

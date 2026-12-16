@@ -58,7 +58,7 @@ const emit = defineEmits<{
   stop: [executionId: string]
 }>()
 
-const { t, d, locale } = useI18n()
+const { t, d } = useI18n()
 /**
  * The first read of the attempts, shown as every wait is (`loadingPresence`): nothing for a
  * read that answers quickly, and once shown, long enough to be read, with what it read held
@@ -115,9 +115,7 @@ const groups = computed(() => {
   )
 })
 function groupLabel(date: Date | null) {
-  return date
-    ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'long' }).format(date)
-    : t('history.unknownDate')
+  return date ? d(date, 'longDate') : t('history.unknownDate')
 }
 function commits(attempt: Execution) {
   return attempt.final_artifact?.commits.join(' · ') ?? ''

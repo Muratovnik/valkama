@@ -19,9 +19,10 @@
 import { nextTick, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useResizeObserver } from '@vueuse/core'
 
 import { canvasFont, laidOutWidth } from '@/shared/lib/textWidth.ts'
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import { segmentColumns } from '@/shared/ui/segmentColumns.ts'
 
 const px = (value: string) => Number.parseFloat(value) || 0
@@ -125,11 +126,7 @@ export function useSegmentColumns(
 
   useResizeObserver(track, measure)
   watch([wrap, words], afresh, { flush: 'post' })
-  useEventListener(
-    () => (typeof document === 'undefined' ? undefined : document.fonts),
-    'loadingdone',
-    afresh,
-  )
+  watch(useFontRevision(), afresh, { flush: 'post' })
 
   return { columns, columnsAt }
 }

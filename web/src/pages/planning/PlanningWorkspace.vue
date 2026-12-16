@@ -54,6 +54,7 @@ import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
+import { termOf } from '@/shared/lib/textFold.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
@@ -260,7 +261,7 @@ const graphFilter = computed(() => {
   if (!filtered.value) return ''
   return JSON.stringify([
     filterTokens(filter.value),
-    filter.value.text.trim().toLocaleLowerCase(),
+    termOf(filter.value.text),
     // How labels combine narrows nothing until there are two to combine.
     (filter.value.labels?.length ?? 0) > 1 ? filter.value.labelsMatch : undefined,
   ])

@@ -9,7 +9,11 @@ export function useLocaleChoice() {
   return (requested: string) => {
     const value = requested === 'ru' ? 'ru' : 'en'
     locale.value = value
-    localStorage.setItem('valkama-locale', value)
     document.documentElement.lang = value
+    try {
+      localStorage.setItem('valkama-locale', value)
+    } catch {
+      // Storage that refuses the choice keeps it for as long as the page.
+    }
   }
 }

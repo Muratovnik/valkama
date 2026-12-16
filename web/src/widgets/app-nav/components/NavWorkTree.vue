@@ -53,6 +53,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { ShownSpace } from '@/shared/lib/liveWorkRows.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -78,7 +79,7 @@ const store = useLiveWorkStore()
 /** Search opens matching branches temporarily. Ending it restores the device's folds. */
 const search = useTemplateRef<InstanceType<typeof VTextInput>>('search')
 const words = ref('')
-const query = computed(() => words.value.trim().toLowerCase())
+const query = computed(() => termOf(words.value))
 const folded = ref(new Set<NavNode>())
 watch(query, () => folded.value.clear())
 

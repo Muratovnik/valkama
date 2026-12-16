@@ -68,19 +68,14 @@ export function useListWords(
     return head.kind === 'no-project' ? '' : laneTitle(head, i18n.t)
   }
 
+  /** When, to the minute; the year only when it is not this one, so nothing is left out. */
+  function when(value: string): string {
+    const date = new Date(value)
+    if (Number.isNaN(date.valueOf())) return value
+    return i18n.d(date, date.getFullYear() === thisYear ? 'day' : 'activity')
+  }
+
   const words = computed(() => {
-    const formats = i18n.getDateTimeFormat(i18n.locale.value) as Record<
-      'activity' | 'day',
-      Intl.DateTimeFormatOptions
-    >
-    const thisYearsDate = new Intl.DateTimeFormat(i18n.locale.value, formats.day)
-    const anyDate = new Intl.DateTimeFormat(i18n.locale.value, formats.activity)
-    /** When, to the minute; the year only when it is not this one, so nothing is left out. */
-    const when = (value: string) => {
-      const date = new Date(value)
-      if (Number.isNaN(date.valueOf())) return value
-      return (date.getFullYear() === thisYear ? thisYearsDate : anyDate).format(date)
-    }
     const byId = new Map(space().map((item) => [item.work_item_id, item]))
     const groupOf = projectGroupOf(projects())
     return new Map<string, RowWords>(

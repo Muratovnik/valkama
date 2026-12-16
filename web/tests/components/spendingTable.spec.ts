@@ -420,6 +420,19 @@ describe('the table of a section split by a second dimension', () => {
     before: CROSSED_BEFORE,
   }).usage
 
+  it('counts only the pairs shown in the hint and searches each pair as printed', async () => {
+    const wrapper = crossedTable({ status: 'ready', usage: read })
+    await wrapper.setProps({ find: 'model-b' })
+    const names = rows(wrapper).map((row) => row[0])
+    expect(names).toEqual(['MAIN-2 Beta · model-b', 'MAIN-1 Alpha · model-b'])
+    const summary = wrapper.get('.spending-table-summary')
+    expect(words(summary.text())).toBe('2 pairs')
+    const hint = words(summary.attributes('data-tooltip') ?? '')
+    expect(hint).toBe('2 in the period, sorted by «Agent time», largest first')
+    await wrapper.setProps({ find: 'model-b · model-b' })
+    expect(rows(wrapper)).toEqual([])
+  })
+
   it('holds a row per pair, named by both values, beside the same pair before', () => {
     const wrapper = crossedTable({ status: 'ready', usage: read })
     expect(words(wrapper.get('h2').text())).toBe('Spending by task and by model')

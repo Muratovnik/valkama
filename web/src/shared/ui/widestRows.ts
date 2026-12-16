@@ -7,6 +7,8 @@
  * collapsed row gives its widths and takes no height.
  */
 
+import { drawnWidth, measuresText } from '@/shared/lib/textWidth.ts'
+
 /**
  * One column: what a row prints in it, and the token of the font it prints in.
  * `inset` is room in pixels a row takes before its word, as a tree's indent
@@ -23,24 +25,19 @@ export interface WidthColumn<Row> {
  * the canvas decides. Without insets a word two letters shorter than the
  * longest is not measured.
  */
-function widestWord(
-  words: readonly (readonly [string, number, number])[],
-  canvas: CanvasRenderingContext2D,
-  font: string,
-) {
+function widestWord(words: readonly (readonly [string, number, number])[], font: string) {
   let longest = 0
   let inset = false
   for (const [word, , before] of words) {
     longest = Math.max(longest, word.length)
     inset ||= before > 0
   }
-  canvas.font = font
   let widest = -1
   let at = -1
   const measured = new Map<string, number>()
   for (const [word, index, before] of words) {
     if (!inset && word.length < longest - 1) continue
-    const width = measured.get(word) ?? canvas.measureText(word).width
+    const width = measured.get(word) ?? drawnWidth(word, font)
     measured.set(word, width)
     if (width + before > widest) {
       widest = width + before
@@ -59,14 +56,12 @@ export function widestRows<Row>(
   columns: readonly WidthColumn<Row>[],
   from = 0,
 ): Set<Row> | null {
-  const canvas = document.createElement('canvas').getContext('2d')
-  if (!canvas) return null
+  if (!measuresText()) return null
   const style = getComputedStyle(document.documentElement)
   const held = new Set<Row>()
   for (const { font, inset, word } of columns) {
     const at = widestWord(
       all.map((row, index) => [word(row), index, inset?.(row) ?? 0] as const),
-      canvas,
       style.getPropertyValue(font),
     )
     if (at >= from) held.add(all[at] as Row)

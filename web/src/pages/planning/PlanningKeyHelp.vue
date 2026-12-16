@@ -7,6 +7,7 @@ import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
 import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
 import type { WorkCommandId } from '@/entities/work-item/utils/workCommands.ts'
 
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
@@ -56,16 +57,14 @@ function keys(id: WorkCommandId) {
 const shortcuts = (id: WorkCommandId) => keys(id).join(' / ')
 
 const commands = computed(() => {
-  const search = query.value.trim().toLocaleLowerCase(locale.value)
-  const shortcut = search.replaceAll(/\s+/gu, '')
+  const search = termOf(query.value)
+  const shortcut = search.replaceAll(' ', '')
   return order.filter((id) => {
     if (id === 'create' && !props.writable) return false
     if (LIST_ONLY.has(id) && props.view !== 'list') return false
     if (id === 'horizontal' && props.view === 'list') return false
-    if (t(WORK_COMMANDS[id].label).toLocaleLowerCase(locale.value).includes(search)) return true
-    return [...WORK_COMMANDS[id].keys, ...keys(id)].some((key) =>
-      key.toLocaleLowerCase(locale.value).includes(shortcut),
-    )
+    if (holdsTerm(t(WORK_COMMANDS[id].label), search)) return true
+    return [...WORK_COMMANDS[id].keys, ...keys(id)].some((key) => holdsTerm(key, shortcut))
   })
 })
 </script>

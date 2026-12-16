@@ -43,14 +43,10 @@ export const isEstimated = (usage: Pick<ItemUsage, 'quality'>) =>
   usage.quality === 'estimated' || usage.quality === 'mixed'
 
 export function useUsageWords() {
-  const { locale, t } = useI18n()
+  const { n, t } = useI18n()
 
-  const compact = (value: number) =>
-    new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }).format(
-      value,
-    )
-  const money = (value: number) =>
-    new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'USD' }).format(value)
+  const compact = (value: number) => n(value, 'compact')
+  const money = (value: number) => n(value, 'usd')
   const { span, preciseSpan, needsPrecision } = useUsageSpan()
 
   /** A span of work, marked when it is an estimate; empty where no time was counted. */
@@ -74,14 +70,12 @@ export function useUsageWords() {
    * absent or complete. A weekly reading can go past 100. As for cost, a bound
    * replaces the approximation sign. */
   function usagePercent(points: number, kind: 'time' | 'quota' | 'factor'): string {
-    const formatter = new Intl.NumberFormat(locale.value, {
-      style: 'percent',
-      maximumFractionDigits: kind === 'time' && points >= 1 && points <= 99 ? 0 : 1,
-    })
-    if (points > 0 && points < 0.1) return `<\u{A0}${formatter.format(0.001)}`
-    if (points > 99.9 && points < 100) return `>\u{A0}${formatter.format(0.999)}`
-    if (points > 100 && points < 100.1) return `>\u{A0}${formatter.format(1)}`
-    return `${kind === 'quota' ? ESTIMATE : ''}${formatter.format(points / 100)}`
+    const format = kind === 'time' && points >= 1 && points <= 99 ? 'percent' : 'percentTenths'
+    const said = (ratio: number) => n(ratio, format)
+    if (points > 0 && points < 0.1) return `<\u{A0}${said(0.001)}`
+    if (points > 99.9 && points < 100) return `>\u{A0}${said(0.999)}`
+    if (points > 100 && points < 100.1) return `>\u{A0}${said(1)}`
+    return `${kind === 'quota' ? ESTIMATE : ''}${said(points / 100)}`
   }
 
   function tokenCount(count: number) {

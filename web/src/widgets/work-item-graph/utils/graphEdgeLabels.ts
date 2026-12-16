@@ -18,6 +18,8 @@ import { endBox } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
 import type { FieldPoint } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
 import type { Box } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 
+import { tabularWidth } from '@/shared/lib/textWidth.ts'
+
 /** The edge of the field a label stands on. */
 export type EdgeSide = 'bottom' | 'left' | 'right' | 'top'
 
@@ -60,7 +62,7 @@ export interface Leaving {
 export interface LabelPlace {
   /** The crossing it was placed for, before it was held inside the field. */
   at: Leaving
-  /** As wide as its words are estimated (`labelWidth`), so never narrower than it is drawn. */
+  /** As wide as its words are measured (`labelWidth`), so never narrower than it is drawn. */
   box: Box
   side: EdgeSide
   /** The middle of the label's side that faces the field's edge. */
@@ -366,13 +368,9 @@ export function withKept<Label extends { key: string; place: LabelPlace }>(
   return drawn
 }
 
-/**
- * How wide a label of these words is drawn, at most: its sides' room, its arrow and the gap
- * after it, and the words at 13px (`--font-chip`), each figure at its tabular width and every
- * other sign at the width of the widest capital, so a label is never wider than its estimate
- * says. A label's words are a task's number or «+N», one UTF-16 unit a sign.
- */
+/** Room for both sides, the arrow, the gap and the reference or merged count. */
 export function labelWidth(words: string): number {
   const figures = words.match(/\d/gu)?.length ?? 0
-  return 2 * 8 + 12 + 4 + figures * 8.2 + (words.length - figures) * 12.4
+  const estimate = figures * 8.2 + (words.length - figures) * 12.4
+  return 2 * 8 + 12 + 4 + tabularWidth(words, '--font-chip', estimate)
 }

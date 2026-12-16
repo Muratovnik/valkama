@@ -49,8 +49,9 @@
 import { ref, watch } from 'vue'
 import type { Ref, WatchSource } from 'vue'
 
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useResizeObserver } from '@vueuse/core'
 
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import {
   CHART_TABLE_LEAST_SCROLL,
   chartHeadings,
@@ -189,7 +190,7 @@ export function useTableFit(
   }
 
   useResizeObserver(box, resized)
-  useEventListener(document.fonts, 'loadingdone', remeasure)
+  watch(useFontRevision(), remeasure, { flush: 'post' })
   watch([...holds], remeasure, { flush: 'post' })
 
   return fit

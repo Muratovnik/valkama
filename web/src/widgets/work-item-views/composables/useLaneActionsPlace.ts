@@ -16,6 +16,8 @@ import { placeDue, placeRead } from '@/widgets/work-item-views/composables/laneP
 import { layoutOf } from '@/widgets/work-item-views/utils/laneActionsPlace.ts'
 import type { LaneLayout } from '@/widgets/work-item-views/utils/laneActionsPlace.ts'
 
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
+
 /** The heading's parts the place is read from. */
 export interface LaneHeadParts {
   actions: Ref<HTMLElement | null>
@@ -130,11 +132,7 @@ export function useLaneActionsPlace(
   })
   // A font that comes in after the heading was read changes every width read without always
   // resizing the boxes watched: a heading read in the fallback kept a place the font undid.
-  useEventListener(
-    typeof document !== 'undefined' && 'fonts' in document ? document.fonts : undefined,
-    'loadingdone',
-    read,
-  )
+  watch(useFontRevision(), read, { flush: 'post' })
   useEventListener(coarse, 'change', read)
   watch(content, read, { flush: 'post' })
   onMounted(read)

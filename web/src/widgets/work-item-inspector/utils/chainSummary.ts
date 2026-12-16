@@ -93,7 +93,11 @@ export function seriesDate(day: string): Date {
   return new Date(`${day}T00:00:00Z`)
 }
 
-/** A chain's days as the card writes them — «9 нояб.», "Nov 9" — on the UTC calendar they are in. */
+/**
+ * A chain's days as the card writes them — «9 нояб.», "Nov 9" — on the UTC calendar they are in.
+ * A formatter rather than the named `monthDay`: the forecast writes these days as a range too
+ * (`formatRange`), which `d()` cannot write, and a day and a range must read alike.
+ */
 export function dayFormat(locale: string): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 }

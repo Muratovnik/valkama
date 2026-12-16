@@ -46,6 +46,53 @@ export const pluralRules = {
     choicesLength === 3 ? RUSSIAN_FORMS[RUSSIAN.select(Math.abs(choice))] : Number(choice !== 1),
 }
 
+/**
+ * The interface's named date formats, one shape for each way a time is written, so two places
+ * that write the same kind of time write it alike. A format a place shapes from a period of its
+ * own, or writes as a range, which `d()` cannot, stays with that place.
+ */
+const DATES = {
+  clock: { hour: '2-digit', minute: '2-digit' },
+  activity: { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' },
+  day: { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' },
+  /** A moment with its date: «Nov 10, 2026, 14:05», «10 нояб. 2026 г., 14:05». */
+  moment: { dateStyle: 'medium', timeStyle: 'short' },
+  /** A date alone, written out: «November 10, 2026». */
+  longDate: { dateStyle: 'long' },
+  /** A time of the day alone: «14:05». */
+  time: { timeStyle: 'short' },
+  /** A day of the month: «Nov 10», «10 нояб.». */
+  monthDay: { month: 'short', day: 'numeric' },
+  /** A moment in figures to the second, as `toLocaleString` writes it: «11/10/2026, 2:05:09 PM». */
+  numericMoment: {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  },
+  /** A day of the month with its weekday: «Tue, Nov 10». */
+  weekDay: { weekday: 'short', day: 'numeric', month: 'short' },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>
+
+/**
+ * The interface's named number formats. When a figure is too small or too near the whole to
+ * write exactly, «<1 %» or «<$0.01», the place that writes it says so: that bound is its own.
+ */
+const NUMBERS = {
+  /** A large count shortened: «1.2K», «1,2 тыс.». */
+  compact: { notation: 'compact', maximumFractionDigits: 1 },
+  /** A count to a tenth at most: «2.5». */
+  tenths: { maximumFractionDigits: 1 },
+  /** A share in whole percents: «42%». */
+  percent: { style: 'percent', maximumFractionDigits: 0 },
+  /** A share to a tenth of a percent: «0.4%». */
+  percentTenths: { style: 'percent', maximumFractionDigits: 1 },
+  /** An amount in dollars, to the cent: «$1.25». */
+  usd: { style: 'currency', currency: 'USD' },
+} as const satisfies Record<string, Intl.NumberFormatOptions>
+
 export function createAppI18n(locale: AppLocale) {
   return createI18n({
     legacy: false,
@@ -53,46 +100,8 @@ export function createAppI18n(locale: AppLocale) {
     fallbackLocale: 'en',
     messages,
     pluralRules,
-    datetimeFormats: {
-      en: {
-        clock: {
-          hour: '2-digit',
-          minute: '2-digit',
-        },
-        activity: {
-          year: 'numeric',
-          month: 'short',
-          day: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-        },
-        day: {
-          month: 'short',
-          day: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-        },
-      },
-      ru: {
-        clock: {
-          hour: '2-digit',
-          minute: '2-digit',
-        },
-        activity: {
-          year: 'numeric',
-          month: 'short',
-          day: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-        },
-        day: {
-          month: 'short',
-          day: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-        },
-      },
-    },
+    datetimeFormats: { en: DATES, ru: DATES },
+    numberFormats: { en: NUMBERS, ru: NUMBERS },
   })
 }
 

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { SkillClient, SkillInstallation } from '@/shared/api/skillProfileApi.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
@@ -25,11 +26,9 @@ const limit = ref(PAGE_SIZE)
 const results = useTemplateRef('results')
 
 const matches = computed(() => {
-  const phrase = props.query.trim().toLocaleLowerCase(locale.value)
+  const phrase = termOf(props.query)
   return props.client.entries
-    .filter(({ name, location }) =>
-      [name, location].some((value) => value.toLocaleLowerCase(locale.value).includes(phrase)),
-    )
+    .filter(({ name, location }) => [name, location].some((value) => holdsTerm(value, phrase)))
     .sort(
       (a, b) =>
         a.name.localeCompare(b.name, locale.value) ||

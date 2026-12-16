@@ -14,6 +14,7 @@ import type { ObservedSkill } from '@/pages/analytics/utils/contextLines.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -21,7 +22,7 @@ import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{ anew: boolean; read: ContextRead }>()
-const { locale, t } = useI18n()
+const { locale, n, t } = useI18n()
 const words = useSpendingWords()
 const usageWords = useUsageWords()
 const say = (key: string, values: Record<string, string> = {}) =>
@@ -73,11 +74,11 @@ const status = computed(() => {
 })
 
 const matches = computed(() => {
-  const phrase = query.value.trim().toLocaleLowerCase(locale.value)
+  const phrase = termOf(query.value)
   const names = new Set<string>([...pinned.value, ...observed.value.keys()])
   return [...names]
     .filter((name) => {
-      if (!name.toLocaleLowerCase(locale.value).includes(phrase)) return false
+      if (!holdsTerm(name, phrase)) return false
       const skill = observed.value.get(name)
       return (
         !onlyUnloaded.value ||
@@ -124,8 +125,6 @@ async function showMore() {
 }
 
 const measures = ['listing', 'load', 'window'] as const
-const number = computed(() => new Intl.NumberFormat(locale.value))
-
 function figure(key: (typeof measures)[number], skill: ObservedSkill) {
   const part = skill[key]
   const name = say(key)
@@ -136,7 +135,7 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
   const tokens = usageWords.tokenCount(part.tokens)
   let value: string
   if ('share' in part) value = part.share === null ? say('unknownShare') : words.share(part.share)
-  else value = part.count === null ? say('unknownCount') : number.value.format(part.count)
+  else value = part.count === null ? say('unknownCount') : n(part.count)
   return { key, name, text: value, detail: say('metricDetail', { tokens, cost }) }
 }
 </script>

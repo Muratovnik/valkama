@@ -7,7 +7,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ item: WorkItem }>()
-const { t, locale } = useI18n()
+const { t, d } = useI18n()
 const checks = computed(() => props.item.verification)
 const conditions = computed(() =>
   props.item.checklist.flatMap((step) => {
@@ -15,7 +15,11 @@ const conditions = computed(() =>
     return result ? [{ step, result }] : []
   }),
 )
-const date = (value: string) => new Date(value).toLocaleString(locale.value)
+/** When a check was recorded; a value that is no time is shown as it came, not as «Invalid Date». */
+function date(value: string): string {
+  const moment = new Date(value)
+  return Number.isNaN(moment.valueOf()) ? value : d(moment, 'numericMoment')
+}
 const shortHead = (head: string) => head.slice(0, 12)
 </script>
 

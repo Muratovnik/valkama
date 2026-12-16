@@ -26,7 +26,7 @@ const props = defineProps<{
   period: Volumes['period']
 }>()
 
-const { locale, t } = useI18n()
+const { d, t } = useI18n()
 const words = useVolumesWords()
 const selectedPeriod = computed(() =>
   t('volumes.flow.selectedPeriod', { range: words.dateRange(props.period) }),
@@ -53,14 +53,9 @@ const totals = computed(() =>
   })),
 )
 
-const dayWords = computed(
-  () => new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', weekday: 'short' }),
-)
 /** The days newest first, as a reader looks back from today. */
 const days = computed(() =>
-  [...props.flow.days]
-    .reverse()
-    .map((day) => ({ ...day, label: dayWords.value.format(dayFrom(day.day)) })),
+  [...props.flow.days].reverse().map((day) => ({ ...day, label: d(dayFrom(day.day), 'weekDay') })),
 )
 /** A shared scale for task counts; decisions and commits have their own units. */
 const peaks = computed(() => {

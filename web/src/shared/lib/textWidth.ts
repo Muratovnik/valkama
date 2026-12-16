@@ -38,23 +38,37 @@ function figureWidth(font: string): number {
   return width
 }
 
-export function drawnWidth(text: string, font: string, figures: Figures = 'proportional'): number {
+/** The page's one canvas, made on first use; null where nothing lays the page out. */
+function canvasContext(): CanvasRenderingContext2D | null {
   if (context === undefined)
     context =
       typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')
-  if (!context || !text) return 0
-  context.font = font
-  const width = context.measureText(text).width
+  return context
+}
+
+/** Whether words can be measured here: false where nothing lays the page out. */
+export const measuresText = () => canvasContext() !== null
+
+export function drawnWidth(text: string, font: string, figures: Figures = 'proportional'): number {
+  const canvas = canvasContext()
+  if (!canvas || !text) return 0
+  canvas.font = font
+  const width = canvas.measureText(text).width
   const digits = figures === 'tabular' ? (text.match(/\d/gu) ?? []) : []
   if (!digits.length) return width
-  const drawn = context
   const one = figureWidth(font)
-  return digits.reduce((sum, digit) => sum + one - drawn.measureText(digit).width, width)
+  return digits.reduce((sum, digit) => sum + one - canvas.measureText(digit).width, width)
 }
 
 /** The font a canvas draws an element's words in: its own, or in another `weight`. */
 export const canvasFont = (style: CSSStyleDeclaration, weight = style.fontWeight) =>
   `${style.fontStyle} ${weight} ${style.fontSize} ${style.fontFamily}`
+
+/** The font a token of the style system names (`--font-count`), as a canvas takes it. */
+const tokenFont = (token: string) =>
+  typeof document === 'undefined'
+    ? ''
+    : getComputedStyle(document.documentElement).getPropertyValue(token)
 
 /** How an element's figures are drawn, as its style sets them. */
 export const figuresOf = (style: CSSStyleDeclaration): Figures =>
@@ -70,3 +84,9 @@ const LAYOUT_UNIT = 64
 /** The width a run of words is laid out at: `drawnWidth` rounded up to the layout's grid. */
 export const laidOutWidth = (text: string, font: string, figures: Figures = 'proportional') =>
   Math.ceil(drawnWidth(text, font, figures) * LAYOUT_UNIT) / LAYOUT_UNIT
+
+/** A tabular label in the named font, with an estimate for layouts without a canvas. */
+export function tabularWidth(text: string, token: string, estimate: number): number {
+  const font = tokenFont(token)
+  return font && measuresText() ? laidOutWidth(text, font, 'tabular') : estimate
+}

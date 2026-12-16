@@ -25,6 +25,7 @@ import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContra
 import { typedFailure } from '@/shared/api/typedFailure.ts'
 import { distinguishedSpaceName, spaceName } from '@/shared/lib/spaceNames.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import CommandList from '@/shared/ui/CommandList.vue'
@@ -372,10 +373,10 @@ const commands = computed(() => {
       run: () => emit('navigate', module.module_id),
     })),
   ]
-  const filter = query.value.trimStart().slice(1).trim().toLocaleLowerCase()
+  const filter = termOf(query.value.trimStart().slice(1))
   return rows.filter((row) =>
     [row.title, ...(row.key === 'create' ? [t('finder.createTerms')] : [])].some((words) =>
-      words.toLocaleLowerCase().includes(filter),
+      holdsTerm(words, filter),
     ),
   )
 })

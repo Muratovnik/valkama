@@ -45,7 +45,7 @@ const props = withDefaults(
 )
 
 const [DefineRecord, DrawRecord] = createReusableTemplate<{ entry: ActivityEntry }>()
-const { t, te, locale } = useI18n()
+const { t, te, d } = useI18n()
 const query = defineModel<string>('query', { default: '' })
 const selected = defineModel<Record<string, string>>('selected', { default: () => ({}) })
 function reset() {
@@ -167,16 +167,12 @@ watch(
   { immediate: true },
 )
 function groupLabel(date: Date | null) {
-  return date
-    ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'long' }).format(date)
-    : t('history.unknownDate')
+  return date ? d(date, 'longDate') : t('history.unknownDate')
 }
 /** The group heading already says which day, so a row says only when in it. */
 function when(value: string): string {
   const date = new Date(value)
-  return Number.isNaN(date.valueOf())
-    ? value
-    : new Intl.DateTimeFormat(locale.value, { timeStyle: 'short' }).format(date)
+  return Number.isNaN(date.valueOf()) ? value : d(date, 'time')
 }
 /** The reference value, unless the label already says it. */
 function referenceValue(entry: ActivityEntry) {

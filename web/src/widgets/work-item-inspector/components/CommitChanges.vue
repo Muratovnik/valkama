@@ -10,7 +10,7 @@ import { useResizeObserver } from '@vueuse/core'
 
 import { useDocumentLinks } from '@/entities/project-document/documentLinks.ts'
 import ReviewPatchLines from '@/entities/work-item/components/ReviewPatchLines.vue'
-import { readFileIds, toggleReadFile } from '@/entities/work-item/utils/fileReview.ts'
+import { useFileReview } from '@/entities/work-item/composables/useFileReview.ts'
 import type { PatchPlace } from '@/entities/work-item/utils/reviewLines.ts'
 
 import { fetchCommitFiles, fetchCommitPatch } from '@/shared/api/api.ts'
@@ -37,7 +37,10 @@ const change = ref<CommitPatch>()
 const failed = ref(false)
 const pending = ref(false)
 const markFailed = ref(false)
-const reviewed = computed(() => readFileIds(props.item, props.space))
+const { fileIds: reviewed, toggle: toggleReadFile } = useFileReview(
+  () => props.item,
+  () => props.space ?? '',
+)
 const places = new Map<string, PatchPlace>()
 const selectedPlace = computed(() => places.get(selected.value))
 const remember = (path: string, place: PatchPlace) => places.set(path, place)
@@ -70,17 +73,13 @@ function step(event: KeyboardEvent) {
 function mark(index: number) {
   const group = listing.value
   if (!group?.file_ids || group.files.length !== group.file_ids.length) return
-  markFailed.value = !toggleReadFile(
-    props.item,
-    {
-      repository: props.repository,
-      hash: props.hash,
-      fileId: group.file_ids[index],
-      all: group.file_ids,
-      partial: group.truncated,
-    },
-    props.space,
-  )
+  markFailed.value = !toggleReadFile({
+    repository: props.repository,
+    hash: props.hash,
+    fileId: group.file_ids[index],
+    all: group.file_ids,
+    partial: group.truncated,
+  })
 }
 
 const { shown, held } = useLoadingPresence(() => pending.value)

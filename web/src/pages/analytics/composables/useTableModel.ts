@@ -382,10 +382,7 @@ export function useTableModel(source: () => TableSource) {
       .join(' · ')
   }
 
-  return computed(() => {
-    const model = besideBefore()
-    return { ...model, counts: countWords(model.lines) }
-  })
+  return computed(() => ({ ...besideBefore(), countWords }))
 }
 
 export type TableModel = ReturnType<typeof useTableModel>['value']

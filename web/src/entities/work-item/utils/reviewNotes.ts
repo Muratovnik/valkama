@@ -26,6 +26,11 @@ const noteSchema = z
 const listSchema = z.array(noteSchema).min(1).max(12)
 export type ReviewNote = z.infer<typeof noteSchema>
 
+/*
+ * This tab's drafts, cached here and kept in `sessionStorage` directly rather than through
+ * VueUse's `useStorage`: no other window shares a tab's session storage, so there is nothing
+ * to keep in step, and the schema above already reads what storage holds.
+ */
 const bags = shallowReactive(new Map<string, ReviewNote[]>())
 const sending = shallowReactive(new Map<string, { batch: ReviewNote[]; request: string }>())
 const empty: ReviewNote[] = []

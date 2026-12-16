@@ -46,7 +46,7 @@ const props = defineProps<{
   commits: ReturnType<typeof useVolumesCommits>
 }>()
 
-const { locale, t } = useI18n()
+const { d, t } = useI18n()
 
 const {
   state,
@@ -66,10 +66,6 @@ const {
   attach,
 } = props.commits
 
-const timeWords = computed(
-  () => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }),
-)
-
 /** The rows as drawn, with a refusal shown by its commit even when that editor is closed. */
 const rows = computed(() =>
   (list.value?.items ?? []).map((commit) => {
@@ -85,7 +81,7 @@ const rows = computed(() =>
       hash: commit.hash.slice(0, SHORT),
       session: commit.session?.slice(0, SHORT) ?? '',
       sessionWhole: commit.session ?? '',
-      time: commit.committed_at ? timeWords.value.format(new Date(commit.committed_at)) : '',
+      time: commit.committed_at ? d(new Date(commit.committed_at), 'moment') : '',
       subject: commit.subject || t('volumes.commits.noSubject'),
     }
   }),

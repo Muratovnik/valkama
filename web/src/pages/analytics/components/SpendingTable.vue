@@ -66,6 +66,7 @@ import type {
   UsageGroupValue,
 } from '@/shared/api/analyticsApi.ts'
 import { offerDownload } from '@/shared/lib/fileDownload.ts'
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -142,14 +143,10 @@ const model = useTableModel(() => ({
 const { sort, sortBy, lines: sorted, direction, marks } = useTableSort(model, () => locale.value)
 
 /** The words looked for, as a name is compared with them. */
-const sought = computed(() => props.find?.trim().toLocaleLowerCase(locale.value) ?? '')
+const sought = computed(() => termOf(props.find ?? ''))
 /** The rows shown, in their order: those whose name holds the words looked for. */
 const lines = computed(() =>
-  sought.value
-    ? sorted.value.filter((line) =>
-        `${line.name} ${line.nameEnd ?? ''}`.toLocaleLowerCase(locale.value).includes(sought.value),
-      )
-    : sorted.value,
+  sought.value ? sorted.value.filter((line) => holdsTerm(line.name, sought.value)) : sorted.value,
 )
 
 /**
@@ -186,11 +183,11 @@ const modelIds = (all: readonly TableLine[]) => [
   ...new Set(all.filter((line) => !line.rest).map((line) => line.valueName)),
 ]
 
-/** The whole account of the rows (`counts` of the model), and their order. */
+/** The whole account of the rows shown, and their order. */
 const summary = computed(() => {
   const column = headings.value.find(({ key }) => key === sort.value.column)?.text ?? ''
   const way = t(`analytics.panel.table.direction.${direction.value}`)
-  return `${model.value.counts}, ${t('analytics.panel.table.sorted', { column, direction: way })}`
+  return `${model.value.countWords(lines.value)}, ${t('analytics.panel.table.sorted', { column, direction: way })}`
 })
 
 const nameOf = (value: UsageGroupValue, dimension: UsageDimension = props.by) =>

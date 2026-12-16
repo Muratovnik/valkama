@@ -71,7 +71,7 @@ const props = defineProps<{
   view: AnalyticsView
 }>()
 
-const { t, locale } = useI18n()
+const { t, d, n } = useI18n()
 const words = useSpendingWords()
 const usageWords = useUsageWords()
 
@@ -125,10 +125,7 @@ const about = computed(() => {
   const hints = CAVEATS.map((caveat) => t(`analytics.pauses.about.${caveat}`))
   const read = pausesRead.value
   if (read.status === 'ready') {
-    const at = new Intl.DateTimeFormat(locale.value, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(new Date(read.readAt))
+    const at = d(new Date(read.readAt), 'moment')
     const source = t('analytics.pauses.reportSource', {
       at,
       read: count(read.pauses.runs.read),
@@ -164,7 +161,7 @@ const environment = (table: PauseTable) =>
 
 /** What a cell with no figure says: a share of no tokens, or what the client does not tell. */
 const ABSENT = '—'
-const count = (value: number) => new Intl.NumberFormat(locale.value).format(value)
+const count = (value: number) => n(value)
 const shareOf = (ratio: number | null) => (ratio === null ? ABSENT : words.share(ratio))
 
 /** How far a first read got, in words, once the server says it is still reading. */

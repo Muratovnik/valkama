@@ -24,6 +24,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -79,7 +80,7 @@ function escapeSearch(event: KeyboardEvent) {
   if (words.value) words.value = ''
   else if (!props.touch) void toggleSearch()
 }
-const query = computed(() => words.value.trim().toLowerCase())
+const query = computed(() => termOf(words.value))
 const folded = ref(new Set<string>())
 watch(query, () => folded.value.clear())
 
@@ -97,10 +98,10 @@ const visible = computed(() =>
     const chats = arrange(`chats:${id}`, group.rows, (row) => row.target.session_id)
     const rows = chats.rows
     const scope = group.route?.scope
-    const match = `${key} ${label}`.toLowerCase().includes(query.value)
+    const match = holdsTerm(`${key} ${label}`, query.value)
     const found = match
       ? rows
-      : rows.filter((row) => row.keywords.some((word) => word.toLowerCase().includes(query.value)))
+      : rows.filter((row) => row.keywords.some((word) => holdsTerm(word, query.value)))
     if (!match && !found.length) return []
     const all = props.open.isOpen(`more:${id}`)
     const preview = found.map((row, i) => ({

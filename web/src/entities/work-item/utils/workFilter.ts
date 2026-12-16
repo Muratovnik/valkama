@@ -19,6 +19,7 @@ import { ancestorsOf } from '@/entities/work-item/utils/workTree.ts'
 import { PRIORITIES, STATE_CATEGORIES, WORK_ITEM_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 
 type StateCategory = (typeof STATE_CATEGORIES)[number]
 type WorkItemKind = (typeof WORK_ITEM_KINDS)[number]
@@ -232,14 +233,10 @@ export function matchesWorkFilter(
   return !excluded(item, filter.not, lineage)
 }
 
-/** Whether the reference or the title holds the text typed, any case; blank holds for all. */
+/** Whether the reference or the title holds the text typed, folded; blank holds for all. */
 function textHolds(item: WorkItemBrief, typed: string): boolean {
-  const text = typed.trim().toLocaleLowerCase()
-  return (
-    !text ||
-    item.reference.toLocaleLowerCase().includes(text) ||
-    item.title.toLocaleLowerCase().includes(text)
-  )
+  const term = termOf(typed)
+  return !term || holdsTerm(item.reference, term) || holdsTerm(item.title, term)
 }
 
 /**
