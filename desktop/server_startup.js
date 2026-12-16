@@ -88,11 +88,11 @@ function watchEnsure(child, { marker, log = () => {} }) {
     if (answered) return
     stdout = Buffer.concat([stdout, chunk])
     const end = stdout.indexOf(10)
-    if (end >= 0) {
-      answer(parseJsonObject(stdout.subarray(0, end).toString('utf8')))
-    } else if (stdout.length > OUTCOME_LIMIT) {
+    if ((end < 0 ? stdout.length : end) > OUTCOME_LIMIT) {
       answer(null)
       child.kill()
+    } else if (end >= 0) {
+      answer(parseJsonObject(stdout.subarray(0, end).toString('utf8')))
     }
   })
   child.stderr.setEncoding('utf8')
@@ -111,7 +111,8 @@ function watchEnsure(child, { marker, log = () => {} }) {
     }
   })
   const exited = new Promise((resolve) => {
-    child.once('exit', (code, signal) => resolve({ code, signal }))
+    // The last line can still be in the pipe when the child emits exit.
+    child.once('close', (code, signal) => resolve({ code, signal }))
     child.once('error', (error) => resolve({ code: null, error: error.message }))
   })
   void exited.then(() => answer(null))
@@ -183,8 +184,12 @@ async function readOutcome(deps, child) {
   const timedOut = new Promise((resolve) => {
     void deps.sleep(DECISION_TIMEOUT_MS).then(() => resolve({ timedOut: true }))
   })
-  const answer = await Promise.race([child.outcome, timedOut])
-  if (answer?.timedOut) {
+  // A malformed line can precede a stall. Collect exit details under the same deadline.
+  const decision = child.outcome.then(async (answer) =>
+    answer ? { answer } : { exit: await child.exited },
+  )
+  const { answer, exit, timedOut: expired } = await Promise.race([decision, timedOut])
+  if (expired) {
     child.kill()
     return {
       failure: failed(
@@ -196,7 +201,6 @@ async function readOutcome(deps, child) {
   if (!answer) {
     // An answer that never came is most often a pinned release from before
     // the command, which refuses it: reinstalling the launcher is the remedy.
-    const exit = await child.exited
     const code = exit?.code === null || exit?.code === undefined ? '' : ` with code ${exit.code}`
     return {
       failure: failed(

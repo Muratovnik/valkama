@@ -12,6 +12,8 @@
  */
 
 const assert = require('node:assert/strict')
+const { EventEmitter } = require('node:events')
+const { PassThrough } = require('node:stream')
 const test = require('node:test')
 const {
   establishServer,
@@ -262,6 +264,45 @@ test('the first stdout line is the outcome; events go to the log; the marker ann
   assert.match(watched.tail(), /not an event/)
   await watched.exited
   assert.equal(watched.isAlive(), false)
+})
+
+function pipedChild() {
+  const child = new EventEmitter()
+  child.stdout = new PassThrough()
+  child.stderr = new PassThrough()
+  child.kill = () => { child.killed = true }
+  return child
+}
+
+test('the last stdout line can arrive between process exit and pipe closure', async () => {
+  const child = pipedChild()
+  const watched = watchEnsure(child, { marker: 'ready' })
+  child.emit('exit', 0, null)
+  await new Promise((resolve) => setImmediate(resolve))
+  child.stdout.end('{"outcome":"reused","port":8642}\n')
+  child.emit('close', 0, null)
+  assert.deepEqual(await watched.outcome, { outcome: 'reused', port: 8642 })
+})
+
+test('the byte limit also holds when the same chunk ends the line', async () => {
+  const child = pipedChild()
+  const watched = watchEnsure(child, { marker: 'ready' })
+  child.stdout.write(' '.repeat(1024 * 1024) + '{}\n')
+  child.emit('close', 1, null)
+  assert.equal(await watched.outcome, null)
+  assert.equal(child.killed, true)
+})
+
+test('the decision deadline still applies after a malformed line from a stalled child', { timeout: 2000 }, async () => {
+  const { deps } = harness()
+  const child = pipedChild()
+  deps.spawnEnsure = () => {
+    const watched = watchEnsure(child, { marker: 'ready' })
+    child.stdout.write('invalid\n')
+    return watched
+  }
+  assert.equal((await establishServer(deps)).kind, 'unverified')
+  assert.equal(child.killed, true)
 })
 
 test('a child that exits without an outcome line answers none', async () => {

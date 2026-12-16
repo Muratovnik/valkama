@@ -111,6 +111,7 @@ async function desktop({
         child.exitCode = code
         child.signalCode = signal
         child.emit('exit', code, signal)
+        child.emit('close', code, signal)
       },
     })
     children.push(child)
