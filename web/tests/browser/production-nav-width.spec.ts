@@ -44,6 +44,7 @@ async function open(page: Page, viewport: { height: number; width: number }) {
   })
   await streams.live(frame)
   await expect(page.locator('.nav-tree-space-name', { hasText: LONG_NAME })).toBeVisible()
+  return { streams, frame }
 }
 
 /** Where an element stands, read in the page so that a missing one fails there. */
@@ -55,6 +56,36 @@ const boxOf = (locator: Locator) =>
 
 const railWidth = (page: Page) =>
   page.locator('.app-nav-shell').evaluate((node) => node.getBoundingClientRect().width)
+
+test('moves the queue below spaces, restores it after reload and moves it back with the keyboard', async ({
+  page,
+}) => {
+  const { streams, frame } = await open(page, { width: 1280, height: 800 })
+  const edge = page.getByRole('separator', { name: 'Navigation width' })
+  const queue = page.getByRole('button', { name: 'Work going on now: 7', exact: true })
+  const spaces = page.getByRole('button', { name: 'Spaces', exact: true })
+  const move = page.getByRole('button', { name: 'Move Work going on now', exact: true })
+  const above = async (first: Locator, second: Locator) => {
+    await expect(first).toBeVisible()
+    await expect(second).toBeVisible()
+    const [top, bottom] = await Promise.all([boxOf(first), boxOf(second)])
+    expect(top.bottom).toBeLessThanOrEqual(bottom.y)
+  }
+  await above(queue, spaces)
+  await edge.press('Home')
+  await expect(edge).toHaveAttribute('aria-valuenow', '200')
+  await move.click()
+  await page.getByRole('menuitem', { name: 'Move down' }).click()
+  await above(spaces, queue)
+  await expect(move).toBeFocused()
+  await page.reload()
+  await expect.poll(() => streams.open()).toHaveLength(1)
+  await streams.live(frame)
+  await above(spaces, queue)
+  await queue.press('Alt+Shift+ArrowUp')
+  await above(queue, spaces)
+  await expect(queue).toBeFocused()
+})
 
 test('the rail is resized from its edge by the keys and the pointer, and keeps its width', async ({
   page,

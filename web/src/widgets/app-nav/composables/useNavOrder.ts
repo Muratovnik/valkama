@@ -84,7 +84,10 @@ export function useNavOrder() {
               canReset: hasOrder,
               move,
             })
-      return { actions, shortcut }
+      if (actions.length)
+        actions.unshift({ key: 'order-keys', kind: 'note', label: t('liveWork.orderKeys') })
+      const shortcuts = actions.length ? 'Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined
+      return { actions, shortcut, keys: shortcuts }
     }
 
     return { rows: sorted, controls }
