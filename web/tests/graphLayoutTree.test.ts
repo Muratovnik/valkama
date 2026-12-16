@@ -7,7 +7,11 @@ import type { ElkNode } from 'elkjs/lib/elk-api'
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { describe, expect, it } from 'vitest'
 
-import { graphCameraView, graphWholeView } from '@/widgets/work-item-graph/utils/graphCamera.ts'
+import {
+  graphCameraView,
+  graphFit,
+  graphWholeView,
+} from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { frameProjection } from '@/widgets/work-item-graph/utils/graphFrames.ts'
 import type { FrameProjection } from '@/widgets/work-item-graph/utils/graphFrames.ts'
 import {
@@ -26,7 +30,7 @@ import {
   SHELF_FROM,
 } from '@/widgets/work-item-graph/utils/graphLayoutTree.ts'
 
-import { finishedFrameSpace } from './fixtures/graphFinishedSpace.ts'
+import { finishedCopies, finishedFrameSpace } from './fixtures/graphFinishedSpace.ts'
 import { broadSpace, deepSpace } from './fixtures/graphSpaces.ts'
 
 const engine = new ELK()
@@ -236,13 +240,44 @@ describe('the order and the shelves the root packs components on', () => {
     expect(longest, `${field.width}×${field.height}; ${rows.size} finished rows`).toBeLessThan(56)
     const first = [...field.frames].sort((a, b) => a.y - b.y || a.x - b.x)[0]
     expect(first?.id).toBe(goals[0].work_item_id)
-    expect(graphWholeView(field, { width: 1114, height: 532 })?.zoom).toBeGreaterThan(
-      GRAPH_ZOOM_MIN,
-    )
+    const fit = graphFit(field, { width: 1114, height: 532 })
+    expect(fit?.partial).toBe(false)
+    expect(fit?.viewport.zoom).toBeGreaterThan(GRAPH_ZOOM_MIN)
     expect(field.edges).toHaveLength(model.links.length)
     const starts = field.edges.map(({ points }) => points[0])
     expect(new Set(starts.map(({ x, y }) => `${x}:${y}`)).size).toBe(field.edges.length)
   })
+
+  it('fits a linked group of tall folded goals alongside independent finished work', async () => {
+    const { goals, model } = finishedFrameSpace()
+    const anchor = model.work_items.find((item) => item.work_item_id === model.links[0].from)
+    if (!anchor) throw new Error('the graph fixture has no anchor')
+    const linked = finishedCopies(goals[1], 5000, 240)
+    const projection = frameProjection({
+      items: [...goals, anchor, ...linked],
+      links: linked.map((goal) => ({ ...model.links[0], to: goal.work_item_id })),
+      showDone: true,
+      choices: {},
+    })
+    const headers = new Map(linked.map((goal) => [goal.work_item_id, 256]))
+    const field = await layoutFrames(projection, engine, headers)
+    expect(field.edges).toHaveLength(240)
+    expect(field.frames).toHaveLength(goals.length + linked.length)
+    const viewport = { width: 1100, height: 520 }
+    const camera = graphWholeView(field, viewport)
+    if (!camera) throw new Error('the drawing has no camera')
+    expect(camera.zoom).toBeGreaterThan(GRAPH_ZOOM_MIN)
+    for (const box of [...field.frames, ...field.nodes]) {
+      const screen = {
+        x: box.x * camera.zoom + camera.x,
+        y: box.y * camera.zoom + camera.y,
+        width: box.width * camera.zoom,
+        height: box.height * camera.zoom,
+      }
+      expect(within(screen, { ...viewport, x: 0, y: 0 })).toBe(true)
+    }
+  })
+
   it('packs the components of a space with few lone open goals at the root, open work first', () => {
     const projection = projectionOf(deepSpace)
     const graph = frameGraph(projection)
