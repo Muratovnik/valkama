@@ -31,6 +31,7 @@ const answer = (body: unknown, status = 200) =>
   })
 
 export function stubAccountNames(initial: Record<string, string> = {}) {
+  const profiles: Record<string, string> = {}
   const stored: Record<string, string> = { ...initial }
   const writes: { names: Record<string, string>; replace: boolean }[] = []
   const refusals: Refusal[] = []
@@ -62,7 +63,12 @@ export function stubAccountNames(initial: Record<string, string> = {}) {
       if ((init?.method ?? 'GET') === 'GET') {
         reads += 1
         const refusal = refusals.shift()
-        return refusal ? answer({}, refusal.status) : answer({ names: { ...stored } })
+        return refusal
+          ? answer({}, refusal.status)
+          : answer({
+              names: { ...stored },
+              profiles: url.searchParams.get('profiles') === '1' ? profiles : {},
+            })
       }
       if (holding) await new Promise<void>((resolve) => held.push(resolve))
       const refusal = refusals.shift()
@@ -87,6 +93,7 @@ export function stubAccountNames(initial: Record<string, string> = {}) {
 
   return {
     stored,
+    profiles,
     writes,
     reads: () => reads,
     /** The next request to the names, a read or a write, is refused. */

@@ -68,6 +68,7 @@ from .planning.routing import PlanningRouting
 from .projects import scopes
 from .quota import names as quota_names
 from .quota import poll as quota_poll
+from .quota import profiles as quota_profiles
 from .quota import settings as quota_settings
 from .quota import shares as quota_shares
 from .refs import resolve_ref, show_commit
@@ -763,6 +764,12 @@ def _quota_settings_error(error: Exception) -> _Answer:
 
 def _account_names_read(call: _Call) -> _Answer | None:
     return 200, {"names": quota_names.read(call.store())}
+
+
+def _account_directory(
+    conn: sqlite3.Connection, _parameters: Mapping[str, list[str]]
+) -> tuple[int, dict]:
+    return 200, {"names": quota_names.read(conn), "profiles": quota_profiles.observe(conn)}
 
 
 def _account_names_write(call: _Call) -> _Answer | None:
@@ -1494,6 +1501,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send_image(url.path.removeprefix(planning_images.PATH_PREFIX))
             return
         parameters = parse_qs(url.query, keep_blank_values=True)
+        if url.path == _ACCOUNT_NAMES and parameters.get("profiles") == ["1"]:
+            self._send_private_read(_account_directory, parameters)
+            return
         if url.path == analytics_api.SKILL_PROFILE_PATH:
             self._send_private_read(analytics_api.read_skill_profile, parameters)
             return

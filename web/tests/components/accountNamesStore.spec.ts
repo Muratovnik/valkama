@@ -57,7 +57,8 @@ describe('the names Valkama keeps for accounts', () => {
     setActivePinia(createPinia())
     await useAccountNamesStore().read()
     expect(server.writes).toHaveLength(1)
-    expect(server.reads()).toBe(2)
+    // The move returns aliases alone. Each opening also reads private profile labels.
+    expect(server.reads()).toBe(3)
     expect(useAccountNamesStore().names).toEqual({ [MAIN]: 'Main', [SIDE]: 'Side' })
   })
 
