@@ -14,9 +14,9 @@ import { computed, ref, shallowRef, watch } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
 
+import type { AxisLabel } from '@/shared/ui/axisLabels.ts'
+import { placeLabels } from '@/shared/ui/axisLabels.ts'
 import ChartTicks from '@/shared/ui/ChartTicks.vue'
-import type { AxisLabel } from '@/shared/ui/timelineGeometry.ts'
-import { placeLabels } from '@/shared/ui/timelineGeometry.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{

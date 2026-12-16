@@ -7,6 +7,7 @@
  * number it is and the text it reads as, and every word as a prop.
  */
 import type { SeriesSlot, SeriesTone } from '@/shared/lib/seriesColors.ts'
+import { LABEL_ROOM, placeLabels } from '@/shared/ui/axisLabels.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
 
 /**
@@ -445,8 +446,7 @@ export function segmentPlace(one: StackedColumn, at: number) {
   }
 }
 
-/** The room one day's label needs on the time axis, and the most labels it ever prints. */
-const LABEL_ROOM = 72
+/** The most labels the time axis ever prints. */
 const MOST_LABELS = 8
 
 /**
@@ -491,29 +491,17 @@ export function columnWidth(count: number, width: number): number {
   return Math.min(COLUMN.most, Math.max(COLUMN.least, half))
 }
 
-/** The least room between two names on the time axis, in pixels: more than a space. */
-const LABEL_GAP = 8
-
-/**
- * Where a name of the time axis stands, in pixels from the axis's start: under the middle of its
- * column, moved in only as far as it would hang past either end, as `ChartTicks` places it.
- */
-function labelSpan(index: number, count: number, width: number, wide: number) {
-  const middle = ((index + 0.5) / count) * width
-  const start = Math.max(0, Math.min(middle - wide / 2, width - wide))
-  return { start, end: start + wide }
-}
-
 /**
  * The time axis: each period it has room to name under the middle of its column, and any still
  * running; the first and the last too, which the axis moves in only as far as their names would
  * hang past the plot. The first name printed, and the first printed of each later month, carry
  * their month (`PeriodColumn.dated`).
  *
- * No two names come closer than `LABEL_GAP`, each as wide as `measure` says its text is: a
- * period still running keeps its name, and a neighbour that would touch it gives way, as does
- * any name that would touch one nearer the end. Without a measure (0 for every text) only
- * names standing in one place would touch.
+ * The names are placed as every time axis places its names (`placeLabels`), each as wide as
+ * `measure` says its text is: a period still running keeps its name, and a neighbour that would
+ * touch it gives way, as does any name that would touch one nearer the end, and a name wider than
+ * the plot is left out. Without a measure (0 for every text) only names standing in one place
+ * would touch; a width not yet measured places none apart.
  */
 export function dayTicks(
   columns: readonly PeriodColumn[],
@@ -524,21 +512,19 @@ export function dayTicks(
   const running = columns.flatMap((column, index) => (column.incomplete ? [index] : []))
   // The running periods first, then the rest from the end back: who gives way is decided here.
   const wanted = [...new Set([...running.reverse(), ...labelledColumns(count, width).reverse()])]
-  const kept: { end: number; index: number; start: number }[] = []
-  for (const index of wanted) {
+  const labels = wanted.flatMap((index, rank) => {
     const column = columns[index]
-    if (!column) continue
+    if (!column) return []
     // Measured at its widest — dated or not — since which name carries the month is known last.
     const wide = Math.max(measure(column.label), column.dated ? measure(column.dated.label) : 0)
-    const span = labelSpan(index, count, width, wide)
-    const clear = kept.every(
-      (other) => span.end + LABEL_GAP <= other.start || other.end + LABEL_GAP <= span.start,
-    )
-    if (clear || width <= 0) kept.push({ index, ...span })
-  }
+    const key = String(index)
+    return [{ group: key, key, rank, width: wide, x: ((index + 0.5) / count) * width }]
+  })
+  const placed = width > 0 ? placeLabels(labels, width) : null
   let month: string | undefined
-  return kept
-    .map((one) => one.index)
+  return labels
+    .filter((label) => !placed || placed.has(label.key))
+    .map((label) => Number(label.key))
     .sort((left, right) => left - right)
     .flatMap((index) => {
       const column = columns[index]
