@@ -221,15 +221,31 @@ interface Component {
   open: boolean
 }
 
-/** Compact routed frames beside the finished shelf, keeping separate ports and edge lanes. */
-function compactOpenFrames(node: ElkNode): void {
+/**
+ * A large fan of siblings can exhaust the field's height even at minimum zoom.
+ * Limit each rank to roughly a third of that height, leaving room for bends
+ * and the other shelves. Whole frames need more room than cards. At the
+ * component level SIMPLE trades longer horizontal routes for less vertical air.
+ */
+function compactOpenFrames(node: ElkNode, component: boolean): void {
   if (node.layoutOptions?.['elk.algorithm'] !== 'layered') return
   Object.assign(node.layoutOptions, {
     'elk.layered.nodePlacement.strategy': 'LINEAR_SEGMENTS',
     'elk.spacing.nodeNode': '20',
     'elk.spacing.edgeNode': '12',
   })
-  for (const child of node.children ?? []) compactOpenFrames(child)
+  const bound = component ? 48 : 120
+  if ((node.children?.length ?? 0) > bound) {
+    Object.assign(node.layoutOptions, {
+      'elk.layered.layering.strategy': 'COFFMAN_GRAHAM',
+      'elk.layered.layering.coffmanGraham.layerBound': String(bound),
+    })
+    if (component) {
+      node.layoutOptions['elk.layered.nodePlacement.strategy'] = 'SIMPLE'
+      node.layoutOptions['elk.layered.spacing.edgeEdgeBetweenLayers'] = '4'
+    }
+  }
+  for (const child of node.children ?? []) compactOpenFrames(child, false)
 }
 
 /** The root's children: the components themselves, or the shelves they stand on. */
@@ -242,7 +258,7 @@ function rootChildren(components: readonly Component[]): ElkNode[] {
   const shelveFinished = shelveOpen || manyFinished
   if (manyFinished) {
     for (const { node } of opening) {
-      if (node.edges?.length) compactOpenFrames(node)
+      if (node.edges?.length) compactOpenFrames(node, true)
     }
   }
 
