@@ -23,7 +23,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import cast
 
-from ..sqlite_snapshot import read_snapshot
+from ..sqlite_snapshot import read_snapshot, savepoint, write_lock
 from . import agents as planning_agents
 from . import (
     baselines,
@@ -959,8 +959,7 @@ def set_launch_place(conn: sqlite3.Connection, space: str, launch_place: object)
 
     if launch_place not in model.LAUNCH_PLACES:
         raise model.PlanningError("launch_place must be " + " or ".join(model.LAUNCH_PLACES))
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     identity = read_model.space_identity(conn, space)
     conn.execute(
         "UPDATE planning_spaces SET launch_place = ?,"
@@ -1090,7 +1089,7 @@ def create_work_item(
         raise model.PlanningError("a stage is a container under a parent; without one it is a goal")
     changes = item_projects.named(projects) or []
     item_projects.require_nameable(changes, container=stored_kind == model.CONTAINER_KIND)
-    _write_lock(conn)
+    write_lock(conn)
     space_row = _placed_space(conn, space, changes, parent)
     space_id = str(space_row["planning_space_id"])
     workflow = store.workflow_for_space(conn, space_id)
@@ -3115,22 +3114,19 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text |
         return composed.outcome_act(
             "no_triage", "its workflow reaches no triage from where it stands; it stays"
         )
-    conn.execute("SAVEPOINT planning_watch_action")
     try:
-        _transition(
-            conn,
-            item_id,
-            str(target["state_id"]),
-            reason=f"a watch fired: {watch['watch_id']}",
-            author=watches.AUTHOR,
-        )
+        with savepoint(conn):
+            _transition(
+                conn,
+                item_id,
+                str(target["state_id"]),
+                reason=f"a watch fired: {watch['watch_id']}",
+                author=watches.AUTHOR,
+            )
     except model.PlanningError as error:
-        conn.execute("ROLLBACK TO planning_watch_action")
-        conn.execute("RELEASE planning_watch_action")
         return composed.outcome_act(
             "refused", f"it stays where it stood: {error}", refusal=str(error)
         )
-    conn.execute("RELEASE planning_watch_action")
     return composed.outcome_act("to_triage", "back to triage")
 
 
@@ -4702,7 +4698,7 @@ def claim_ready_work_item(
     """
 
     scope = _queue_scope(conn, space, within, label, project)
-    _write_lock(conn)
+    write_lock(conn)
     settings = participation.load(conn)
     if not settings.on(scope.space_id, "queue"):
         # Before anything is written: the queue that is off releases no lease either.
@@ -5603,8 +5599,7 @@ def merge_work_items(
         cancels.append(target)
     note = model.text_field(reason, "reason", limit=MERGE_REASON_LIMIT, required=False)
     review = _joined_review(conn, survivor, merged)
-    conn.execute("SAVEPOINT planning_merge")
-    try:
+    with savepoint(conn):
         answer = _fold(
             conn,
             survivor,
@@ -5617,11 +5612,6 @@ def merge_work_items(
             author=author,
             review=review,
         )
-    except BaseException:
-        conn.execute("ROLLBACK TO planning_merge")
-        conn.execute("RELEASE planning_merge")
-        raise
-    conn.execute("RELEASE planning_merge")
     words.bring_current(conn)
     return answer
 
@@ -6177,8 +6167,7 @@ def comment_work_item(
     same write (`deferral`), as it ends: in a batch, after the batch's own move.
     """
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     row = read_model.item_row(conn, reference)
     parent = _thread_parent(conn, row, reply_to, reply_to_request)
     if parent is not None and checklist_item_id is not None:
@@ -6282,8 +6271,7 @@ def resolve_comment(
     counts as a new mark; reopening a root that has none writes nothing.
     """
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     row = read_model.item_row(conn, reference)
     identity = str(row["work_item_id"])
     decision = _decision(resolution, reopen)
@@ -6397,8 +6385,7 @@ def report_work_item(
     identity = str(row["work_item_id"])
     # Keep the report and the guarded current-outcome write indivisible even
     # when a caller catches a refusal and commits its surrounding transaction.
-    conn.execute("SAVEPOINT planning_report")
-    try:
+    with savepoint(conn):
         inserted = conn.execute(
             "INSERT INTO work_item_comments(work_item_id,author,body,report,call_id)"
             " VALUES(?,?,?,?,?)",
@@ -6409,11 +6396,6 @@ def report_work_item(
         _write(conn, row, updates, parameters)
         if make_current:
             _log(conn, identity, "summarized", "", author)
-    except BaseException:
-        conn.execute("ROLLBACK TO planning_report")
-        conn.execute("RELEASE planning_report")
-        raise
-    conn.execute("RELEASE planning_report")
     words.bring_current(conn)
     _return_counted(conn, identity)
     return read_model.present(conn, read_model.item_by_id(conn, identity), full=True)
@@ -6438,15 +6420,9 @@ def select_summary(
     ).fetchone()
     if report is None:
         raise model.PlanningError("that comment is not a report belonging to this work item")
-    conn.execute("SAVEPOINT planning_summary")
-    try:
+    with savepoint(conn):
         _write(conn, row, ["summary = ?", "summary_comment_id = ?"], [report["report"], comment_id])
         _log(conn, str(row["work_item_id"]), "summarized", "", author)
-    except BaseException:
-        conn.execute("ROLLBACK TO planning_summary")
-        conn.execute("RELEASE planning_summary")
-        raise
-    conn.execute("RELEASE planning_summary")
     words.bring_current(conn)
     return read_model.present(
         conn, read_model.item_by_id(conn, str(row["work_item_id"])), full=True
@@ -6539,21 +6515,10 @@ def _row_for_write(
     written over.
     """
 
-    _write_lock(conn)
+    write_lock(conn)
     row = read_model.item_row(conn, reference)
     _require_revision(row, expected)
     return row
-
-
-def _write_lock(conn: sqlite3.Connection) -> None:
-    """Take the store's write lock before a write decides from what it reads.
-
-    Nothing another connection commits can then land between the read and the
-    write. A caller already inside a transaction keeps it (`_row_for_write`).
-    """
-
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
 
 
 def _require_revision(row: sqlite3.Row, expected: int | None) -> None:

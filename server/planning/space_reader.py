@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from ..sqlite_snapshot import read_snapshot
 from . import item_tree, model
 
 _LIMIT = 30
@@ -59,8 +60,7 @@ class Reader:
     def _page(self, condition: str, parameters: tuple) -> dict:
         """Read the rows and their derived states at the same revision."""
 
-        self._conn.execute("SAVEPOINT space_reader_page")
-        try:
+        with read_snapshot(self._conn):
             rows = self._conn.execute(
                 _SELECT + condition, (model.SERVICE_CATEGORY, *self._scope, *parameters)
             ).fetchall()
@@ -81,8 +81,6 @@ class Reader:
                 ],
                 "truncated": len(rows) > _LIMIT,
             }
-        finally:
-            self._conn.execute("RELEASE space_reader_page")
 
     def call(self, name: object, arguments: object) -> dict:
         try:

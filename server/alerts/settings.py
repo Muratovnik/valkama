@@ -177,6 +177,7 @@ def change(
             raise SettingsError("send exactly one alert event")
 
     # Take the writer before reading, even if the row has yet to be created.
+    # write() owns the commit after the settings have been merged and validated.
     conn.execute("BEGIN IMMEDIATE")
     try:
         current = read(conn, language=language)

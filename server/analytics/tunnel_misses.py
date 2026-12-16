@@ -17,6 +17,7 @@ import sqlite3
 import stat
 import sys
 
+from ..sqlite_snapshot import immediate_write
 from ..sqlite_uri import file_uri
 from ..store_identity import metadata
 
@@ -73,14 +74,13 @@ def record(database: str, key: str, minute: int) -> None:
     with contextlib.closing(
         sqlite3.connect(file_uri(path, "rw"), uri=True, timeout=0.25, isolation_level=None)
     ) as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        _check_schema(conn, create=True)
-        conn.execute(
-            "INSERT INTO missed(minute, count) VALUES (?, 1)"
-            " ON CONFLICT(minute) DO UPDATE SET count = count + 1",
-            (minute,),
-        )
-        conn.execute("COMMIT")
+        with immediate_write(conn):
+            _check_schema(conn, create=True)
+            conn.execute(
+                "INSERT INTO missed(minute, count) VALUES (?, 1)"
+                " ON CONFLICT(minute) DO UPDATE SET count = count + 1",
+                (minute,),
+            )
 
 
 def unavailable() -> None:

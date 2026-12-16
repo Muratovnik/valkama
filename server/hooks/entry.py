@@ -271,6 +271,7 @@ def _commits(client: str, payload: dict) -> str | None:
 
     from .. import store
     from ..planning import calls, commits
+    from ..sqlite_snapshot import immediate_write
     from . import light
 
     try:
@@ -286,14 +287,9 @@ def _commits(client: str, payload: dict) -> str | None:
         now=commit_records.timestamp(now_ns),
     )
     try:
-        conn.execute("BEGIN IMMEDIATE")
-        try:
+        with immediate_write(conn):
             with calls.bind(calls.valkama(), commits.HOOK_TOOL):
                 taken = commits.take(conn, records, hook)
-            conn.execute("COMMIT")
-        except BaseException:
-            conn.execute("ROLLBACK")
-            raise
     except _sqlite3.Error:
         return None  # busy past the light open's wait: the records wait for the next hook
     finally:

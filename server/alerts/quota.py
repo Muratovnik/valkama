@@ -67,6 +67,7 @@ from dataclasses import dataclass
 from ..ops import toast
 from ..quota import accounts, forecast, names, samples, seats
 from ..quota import store as quota_store
+from ..sqlite_snapshot import immediate_write
 from . import emit, messages
 from . import settings as alert_settings
 
@@ -271,8 +272,7 @@ def _keep(conn: sqlite3.Connection, dues: Iterable[_Due], now: dt.datetime) -> l
 
     stamp = samples.instant(now.isoformat())
     shown: list[_Due] = []
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with immediate_write(conn):
         lapsed = now - dt.timedelta(milliseconds=forecast.RESET_SLACK)
         conn.execute(
             "DELETE FROM quota_alerts WHERE resets_at < ?",
@@ -300,10 +300,6 @@ def _keep(conn: sqlite3.Connection, dues: Iterable[_Due], now: dt.datetime) -> l
                 )
             if due.levels[-1] in new:
                 shown.append(due)
-    except BaseException:
-        conn.execute("ROLLBACK")
-        raise
-    conn.execute("COMMIT")
     return shown
 
 

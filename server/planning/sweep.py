@@ -42,6 +42,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from ..hooks import light
+from ..sqlite_snapshot import immediate_write
 from . import (
     calls,
     closing,
@@ -124,15 +125,10 @@ def run_pass(
 
 
 def _apply(conn: sqlite3.Connection, step: Step) -> int:
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with immediate_write(conn):
         # A step is one write: what it changes under a goal or stage settles at its end.
         with calls.bind(calls.valkama(), step.name), service.marking(conn):
             changed = step.apply(conn)
-        conn.commit()
-    except BaseException:
-        conn.rollback()
-        raise
     return changed
 
 

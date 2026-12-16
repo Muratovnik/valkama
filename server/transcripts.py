@@ -40,6 +40,7 @@ from datetime import UTC, datetime
 
 from . import store
 from .hooks.normalize import HookEvent, normalize_path, timestamp
+from .sqlite_snapshot import immediate_write
 from .transcript_roots import read_roots, readable
 
 ROOT_NAME = "transcripts"
@@ -244,8 +245,7 @@ def _append(
 ) -> None:
     """One row of the execution tree in its own transaction, committed before returning."""
 
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with immediate_write(conn):
         conn.execute(
             "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
             " occurred_at, client, session_id, agent_id, transcript_path, archive_path,"
@@ -265,10 +265,6 @@ def _append(
                 reason,
             ),
         )
-        conn.commit()
-    except BaseException:
-        conn.rollback()
-        raise
 
 
 def _record_copy(

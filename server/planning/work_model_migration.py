@@ -3268,6 +3268,7 @@ def _holds_request_shapes(conn: sqlite3.Connection, context: Context) -> Mapping
     ]
     for what, change in _WAITING_REFUSED:
         row = {**_WAITING_PROBE, **change}
+        # Undo even a successful probe without ending the surrounding migration.
         conn.execute("SAVEPOINT waiting_probe")
         try:
             conn.execute(
