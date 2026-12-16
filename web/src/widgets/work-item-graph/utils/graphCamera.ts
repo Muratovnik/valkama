@@ -107,8 +107,8 @@ function startOf(boxes: readonly Box[], zoom: number): ViewportTransform {
  * Worked out from the drawing and the field alone. Vue Flow's own fit is held by the limit
  * in the flow's store, so with the limit set from the fit a field that grew could not be
  * fitted until the limit had moved, and the limit is this zoom: the one calculation serves
- * both and reads neither back. On a phone-wide field a drawing that fits only further out
- * than its cards read is shown from its beginning at the floor instead,
+ * both and reads neither back. A drawing that needs a zoom below the field's limit,
+ * even the absolute minimum on a desktop, is shown from its beginning at reading size,
  * as it is read, and the rest is a pan away. Null while there is nothing to frame.
  */
 export function graphWholeView(
@@ -121,10 +121,10 @@ export function graphWholeView(
 export function graphFit(graph: GraphLayout, field: GraphFieldSize) {
   const boxes = drawing(graph)
   if (!boxes.length || !field.width || !field.height) return null
-  const fit = fitNodes(boxes, field)
-  const floor = floorOf(field)
-  const partial = fit.zoom < floor
-  const viewport = partial ? keptOnDrawing(startOf(boxes, floor), graph, field) : fit
+  // Measure before clamping: a clamped camera cannot tell a clipped drawing from an exact fit.
+  const fit = fitNodes(boxes, field, 0)
+  const partial = fit.zoom < floorOf(field)
+  const viewport = partial ? keptOnDrawing(startOf(boxes, readingOf(field)), graph, field) : fit
   return { viewport, partial, smallText: viewport.zoom < readingOf(field) }
 }
 

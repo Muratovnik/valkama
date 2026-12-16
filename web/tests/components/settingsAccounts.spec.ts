@@ -116,6 +116,34 @@ describe('the accounts in Settings', () => {
     expect(statusOf(wrapper).exists()).toBe(false)
   })
 
+  it('keeps profiles separate from editable aliases, including after clearing a name', async () => {
+    Object.assign(names.profiles, { [MAIN]: 'Lab', [A]: 'River', [B]: 'River' })
+    names.stored[A] = 'Desk'
+    const wrapper = await mountAccounts()
+    expect(valueOf(accountField(wrapper, A))).toBe('Desk')
+    expect(rowsOf(wrapper)[1]?.text).not.toContain('From profile')
+    expect(rowsOf(wrapper)[2]?.text).toContain('From profile · River')
+    expect(valueOf(accountField(wrapper, B))).toBe('')
+    expect(placeholder(organizationField(wrapper, MAIN))).toContain('Lab')
+    expect(placeholder(accountField(wrapper, B))).toContain('River')
+    await clearOf(wrapper, A).trigger('click')
+    await flushPromises()
+    expect(placeholder(accountField(wrapper, A))).toContain('River · a1a1a1a1')
+    expect(placeholder(accountField(wrapper, B))).toContain('River · b2b2b2b2')
+    expect(placeholder(accountField(wrapper, C))).toContain('Lab · c3c3c3c3')
+    expect(names.writes).toEqual([{ names: { [A]: '' }, replace: true }])
+  })
+
+  it('hides the profile when the account inherits a manual name from a weekly reset', async () => {
+    Object.assign(names.profiles, { [A]: 'Север', [B]: 'Юг' })
+    names.stored[`${MAIN}/weekly:1T09:00Z`] = 'Стол'
+    const wrapper = await mountAccounts('ru')
+    const rows = rowsOf(wrapper)
+    expect(rows[1]?.text).toContain('a1a1a1a1')
+    expect(rows[1]?.text).not.toContain('Из профиля')
+    expect(rows[2]?.text).toContain('Из профиля · Юг')
+  })
+
   it('shows the names Valkama keeps, and an account’s placeholder the name it would take', async () => {
     const DESK = `${MAIN}/weekly:1T09:00Z`
     serve((query) => serveUsage(STRETCHES, query), { [MAIN]: 'Main', [DESK]: 'Desk' })

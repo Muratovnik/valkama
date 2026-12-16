@@ -12,7 +12,15 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 import { busyFrame, liveRow as frameRow, liveFrame } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { installLiveStreams, liveRow, servePins } from './liveWorkPage.ts'
-import { dataScopeId, globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
+import {
+  blockedWorkItem,
+  dataScopeId,
+  globalScope,
+  planningReadModel,
+  projectId,
+  spaceScope,
+  workItemRef,
+} from './planningFixtures.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
 import { visibleCard } from './workspacePage.ts'
@@ -80,16 +88,74 @@ test.describe('one stream for the tab', () => {
   })
 })
 
+const projectScope = { ...spaceScope, project_ref: { project_id: projectId } }
+
+for (const [width, within] of [
+  [390, '.side-panel-body'],
+  [1280, '.nav-work-list'],
+] as const)
+  for (const reference of [workItemRef.reference, blockedWorkItem.reference])
+    test(`a live row opens ${reference} over the selected project and Back restores it at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await installBackend(page, {
+        space: (model) => ({
+          ...model,
+          work_items: planningReadModel.work_items.filter(
+            (item) => item.reference === workItemRef.reference,
+          ),
+          links: [],
+          stale_claims: [],
+        }),
+      })
+      const streams = await installLiveStreams(page)
+      const address = serializePlatformRoute({
+        module_id: 'planning',
+        scope: projectScope,
+        state: { query: workItemRef.reference },
+      })
+      await page.goto(address)
+      const tile = page.locator('[data-board-tile]')
+      await expect(tile).toHaveCount(1)
+      await expect(tile).toHaveAttribute('data-board-tile', workItemRef.reference)
+      const frame = frameWithCard()
+      frame.spaces[0].rows.push(
+        frameRow(blockedWorkItem.reference, { state: 'working', title: blockedWorkItem.title }),
+      )
+      await streams.live(frame)
+      await openLiveRow(page, within, reference)
+      await expect(visibleCard(page)).toBeVisible()
+      const route = parsePlatformRoute(page.url())
+      expect(route.scope).toEqual(projectScope)
+      expect(route.entity).toEqual(planningWorkItemEntity({ ...workItemRef, reference }))
+      expect(route.state).toMatchObject({ query: workItemRef.reference })
+      await page.goBack()
+      await expect(page).toHaveURL(address)
+      await expect(tile).toBeVisible()
+    })
+
+async function openLiveRow(page: Page, within: string, reference: string) {
+  if (within === '.side-panel-body') await page.locator('.nav-work-rail').click()
+  await liveRow(page, reference, within).locator('.nav-row-link').click()
+}
+
 test('a row of another space opens its card there and keeps the view', async ({ page }) => {
   await serveTwoSpaces(page)
   const streams = await installLiveStreams(page)
-  await page.goto(firstSpace({ view: 'list' }))
+  await page.goto(
+    serializePlatformRoute({ module_id: 'planning', scope: projectScope, state: { view: 'list' } }),
+  )
   await expect(page.locator('.work-item-list')).toBeVisible()
   await shown(page, streams)
   await liveRow(page, 'NEXT-5').locator('.nav-row-link').click()
   await expect(page).toHaveURL(new RegExp(`/modules/planning/space/${dataScopeId}/NEXT\\?`, 'u'))
   const route = parsePlatformRoute(new URL(page.url()).pathname + new URL(page.url()).search)
   expect(route.state).toEqual({ view: 'list' })
+  expect(route.scope).toEqual({
+    kind: 'space',
+    space_ref: { data_scope_id: dataScopeId, space_key: 'NEXT' },
+  })
   expect(route.entity?.kind).toBe('work-item')
   await expect(liveRow(page, 'NEXT-5').locator('.nav-row-link')).toHaveAttribute(
     'aria-current',
@@ -187,6 +253,10 @@ test('the disclosure keys: Tab reaches folds and links, Enter and Space fold, Es
   await shown(page, streams)
   const workFold = page.locator('.nav-entry-fold')
   await workFold.focus()
+  await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('button', { name: 'Move Work going on now', exact: true }),
+  ).toBeFocused()
   await page.keyboard.press('Tab')
   const search = page.getByRole('searchbox', { name: 'Filter the live queue' })
   await expect(search).toBeFocused()

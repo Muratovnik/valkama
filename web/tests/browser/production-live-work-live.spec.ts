@@ -6,9 +6,8 @@
  * group of their own; and the sessions under no space after the spaces.
  *
  * Measured on the rail at 1280 and in the phone's panel at 390, in English and in Russian:
- * a title at work may wrap once. A row of one line is as tall as it was (28 on the rail, 44 on a
- * phone) and a row of two lines has the same first line; every sign stands at one x, the
- * second line starts where the title does, and opening a fold moves nothing above it.
+ * an active title may wrap once. Actions stay on the first line. Titles below them share
+ * an edge with their status. Opening a fold moves nothing above it.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -121,6 +120,7 @@ interface Line {
   lines: number[]
   /** Where the row's number and its words start: its title, or its goal before it. */
   number: number
+  stacked: boolean
   title: number
   top: number
   two: boolean
@@ -153,6 +153,7 @@ function measure(list: Locator) {
               : (node.querySelector('.nav-row-title')?.textContent ?? '').trim(),
           fold: node.classList.contains('nav-fold-toggle'),
           two: node.classList.contains('nav-row-two'),
+          stacked: node.classList.contains('nav-row-stacked'),
           leadless: node.classList.contains('nav-row-leadless'),
           top: box.top,
           left: box.left,
@@ -172,31 +173,34 @@ function measure(list: Locator) {
 const near = (one: number, other: number, label: string) =>
   expect(Math.abs(one - other), label).toBeLessThanOrEqual(0.5)
 
-/** Every text block inside one box. A compact row as tall as before, a live row with the same
- * first line; every sign at one x, every title at one x and every second line under its title. */
 function holdsTheGrid(lines: Line[], rowHeight: number) {
   const rows = lines.filter((line) => !Number.isNaN(line.title))
   const one = rows.find((line) => !line.two && !line.leadless)
   expect(one, 'a row of one line').toBeDefined()
   expect(rows.some((line) => line.two)).toBe(true)
   for (const line of lines) {
+    expect(line.lines.length).toBeGreaterThan(0)
     expect(
       line.lines.every((count) => count === 1),
       `${line.key} wraps`,
     ).toBe(true)
-    if (line.two) {
-      expect(line.height, `${line.key} has a second line`).toBeGreaterThan(rowHeight)
-      near(line.firstLine, one?.firstLine ?? 0, `${line.key} first line`)
-      near(line.detail, line.title, `${line.key} second line under the title`)
+    if (line.stacked) {
+      expect(line.height, line.key).toBeGreaterThan(rowHeight)
+      expect(line.firstLine, line.key).toBeGreaterThan(rowHeight)
     } else {
       near(line.height, rowHeight, `${line.key} height`)
-      expect(Number.isNaN(line.detail), `${line.key} has one line`).toBe(true)
     }
+    if (line.two) near(line.detail, line.title, `${line.key} status under the title`)
+    else expect(Number.isNaN(line.detail), `${line.key} has no status line`).toBe(true)
   }
   const signs = rows.filter((line) => !Number.isNaN(line.center))
   for (const line of signs) near(line.center, signs[0].center, `${line.key} sign`)
+  const stacked = rows.find((line) => line.two)
+  expect(stacked).toBeDefined()
   for (const line of rows.filter((each) => !each.leadless)) {
-    near(line.title, one?.title ?? 0, `${line.key} title`)
+    const peer = line.stacked ? stacked : one
+    near(line.title, peer?.title ?? 0, `${line.key} title`)
+    if (line.two) near(line.firstLine, peer?.firstLine ?? 0, `${line.key} title baseline`)
   }
 }
 
@@ -287,7 +291,7 @@ async function opensInPlace(list: Locator, rowHeight: number) {
     near(same?.left ?? 0, line.left, `${line.key} left`)
     near(same?.width ?? 0, line.width, `${line.key} width`)
   }
-  // The held row stands right under its fold, on one line, its goal before its title.
+  // The held row stands right under its fold, its goal before its title.
   const at = after.findIndex((line) => line.fold)
   expect(after[at + 1].key).toBe('MAIN-13')
   expect(Math.abs(after[at + 1].top - (after[at].top + after[at].height))).toBeLessThanOrEqual(2)
@@ -369,6 +373,46 @@ for (const { locale, words } of [
       await goalOnSecondLine(body)
       holdsTheGrid(await measure(body), 44)
       await opensInPlace(body, 44)
+    })
+
+    test('keeps the duration and status whole beside actions at each rail width', async ({
+      page,
+    }) => {
+      await page.clock.setFixedTime(new Date('2026-02-01T10:42:00Z'))
+      await page.setViewportSize({ width: 1024, height: 420 })
+      await installBackend(page)
+      const streams = await installLiveStreams(page)
+      await page.goto(SETTINGS)
+      await expect.poll(() => streams.open()).toHaveLength(1)
+      const { executor } = liveSession('00000000-0000-4000-8000-000000000221')
+      const task = liveRow('MAIN-1221', {
+        title: 'Проверить синхронизацию справочника адресов после обновления',
+        state: 'waiting',
+        executor,
+        agents: 2,
+        since: '2026-02-01T10:00:00Z',
+      })
+      await streams.live(liveFrame([liveSpace('MAIN', [task])]))
+      const row = page.getByRole('link', { name: /^MAIN-1221 /u })
+      const status = row.locator('.nav-row-detail')
+      await expect(status).toHaveText(
+        locale === 'ru-RU' ? 'нет признаков работы 42 мин' : 'no activity seen 42 min',
+      )
+      const edge = page.locator('.app-nav-shell [role="separator"][aria-valuemin="200"]')
+      const checkWidth = async (width: string) => {
+        await expect(edge).toHaveAttribute('aria-valuenow', width)
+        await row.focus()
+        const text = await status.evaluate((node) => [
+          node.scrollWidth - node.clientWidth,
+          node.scrollHeight - node.clientHeight,
+        ])
+        expect(text).toEqual([0, 0])
+      }
+      await checkWidth('260')
+      await edge.press('Home')
+      await checkWidth('200')
+      await edge.press('End')
+      await checkWidth('480')
     })
 
     test('keeps every row inside the rail at its narrowest', async ({ page }) => {

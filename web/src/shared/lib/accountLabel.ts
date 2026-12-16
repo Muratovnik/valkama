@@ -2,7 +2,7 @@
  * What the app calls an account by its id (`accountIds.ts`): the one rule the Analytics page and
  * Settings say an account by. The owner's name for the account comes first, and for an account
  * known by its UUID the name its weekly reset was given before the UUID was known; else its
- * organization's name, or the start of the organization's id, with what tells the account apart:
+ * exact profile name, then its organization's name or the start of the organization's id, with what tells the account apart:
  * the start of its UUID, when its week resets in the reader's own time, or that the account is not
  * known. An account with no name of its own is told apart by when its week resets wherever that is
  * known, after the start of its UUID too, «1a2b3c4d · resets Thu 12:00»: eight hex digits alone
@@ -74,19 +74,53 @@ export function ownAccountName(names: AccountAliases, id: string, weeklyReset: s
   return aliasOf(names, id) ?? inherited
 }
 
+const code = (key: string) => idStart(key.split('/')[1] ?? key)
+
+/** Only automatic labels get a code. Keep the owner’s text editable as given. */
+export function profileLabels(profiles: AccountAliases, aliases: AccountAliases): AccountAliases {
+  const groups = new Map<string, string[]>()
+  for (const [id, name] of Object.entries({ ...profiles, ...aliases })) {
+    const key = name.toLowerCase()
+    const ids = groups.get(key) ?? []
+    ids.push(id)
+    groups.set(key, ids)
+  }
+  return Object.fromEntries(
+    Object.entries(profiles).map(([id, name]) => {
+      const ids = groups.get(name.toLowerCase()) ?? []
+      if (ids.length < 2) return [id, name]
+      const short = code(id)
+      const collision = ids.some((key) => key !== id && code(key) === short)
+      const suffix = collision ? `${short}…${id.slice(-4)}` : short
+      const ambiguous =
+        collision &&
+        ids.some((key) => key !== id && code(key) === short && key.slice(-4) === id.slice(-4))
+      return [id, `${name} · ${ambiguous ? id : suffix}`]
+    }),
+  )
+}
+
 /** An account by its id and the time of week its week resets, as the rule above says it. */
 export function accountLabel(
-  names: AccountAliases,
+  { names, profiles }: { names: AccountAliases; profiles: AccountAliases },
   { id, weeklyReset }: { id: string; weeklyReset: string | null },
   words: AccountWords,
   answered: AnsweredNames | null = null,
 ) {
   const read = readAccountId(id)
   if (!read) return idStart(id)
-  const named = aliasOf(names, read.organization) ?? answered?.organization ?? null
+  const named =
+    aliasOf(names, read.organization) ??
+    answered?.organization ??
+    aliasOf(profiles, read.organization)
   const organization = named ?? idStart(read.organization)
   if (read.kind === 'unplaced') return words.unplaced(organization)
-  const own = ownAccountName(names, id, weeklyReset) ?? answered?.name ?? answered?.email ?? null
+  const own =
+    ownAccountName(names, id, weeklyReset) ??
+    answered?.name ??
+    aliasOf(profiles, id) ??
+    answered?.email ??
+    null
   if (own) return own
   if (read.kind === 'weekly')
     return words.weekly(organization, resetWords(read.weeklyReset, words.locale))

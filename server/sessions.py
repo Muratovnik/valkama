@@ -15,6 +15,7 @@ from collections.abc import Iterable, Mapping
 from . import utc_time
 from .hooks import turns
 from .projects import project_registry
+from .quota import profiles
 from .reference_sql import human_id_sql
 from .sqlite_snapshot import write_transaction
 from .store_identity.metadata import read_store_metadata
@@ -211,6 +212,8 @@ def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
             " VALUES (?,?,?,?,?,?,?)",
             (session_id, klass, kind, tool, server, status, detail),
         )
+    if kind == "session_start" and client_family(client) == "claude":
+        profiles.observe(conn)
     return {"session": session_id, "event": kind, "klass": klass, "id": cursor.lastrowid}
 
 

@@ -164,58 +164,6 @@ describe('spaces and conversations', () => {
     expect(rows()[0].isVisible()).toBe(true)
   })
 
-  it('keeps a personal order without changing queue urgency, scope or selection', async () => {
-    const next = liveSpace('NEXT', [], { sessions: [liveSession('review')] })
-    const main = liveSpace('MAIN', [], {
-      sessions: [
-        liveSession('first', { title: 'Release notes', asks: true }),
-        liveSession('second', { title: 'Review design' }),
-      ],
-    })
-    const store = useLiveWorkStore()
-    store.accept(liveFrame([main, next]))
-    let wrapper = mountRail('live')
-    const spaces = () =>
-      wrapper.findAll('[data-nav-space]').map((row) => row.attributes('data-nav-space'))
-    const chats = () =>
-      wrapper
-        .findAll('[data-nav-space="MAIN"] [data-nav-session]')
-        .map((row) => row.attributes('data-nav-session'))
-    const moveDown = { key: 'ArrowDown', altKey: true, shiftKey: true }
-    const section = wrapper.get<HTMLAnchorElement>('[data-nav-space="MAIN"] header a')
-    section.element.focus()
-    await section.trigger('keydown', moveDown)
-    await flushPromises()
-    expect(spaces()).toEqual(['NEXT', 'MAIN'])
-    expect(document.activeElement).toBe(section.element)
-    const first = wrapper.get<HTMLButtonElement>('[data-nav-session="first"]')
-    first.element.focus()
-    await first.trigger('keydown', moveDown)
-    await flushPromises()
-    expect(chats()).toEqual(['second', 'first'])
-    expect(document.activeElement).toBe(first.element)
-    expect(wrapper.emitted('open-session')).toBeUndefined()
-    expect(wrapper.emitted('go')).toBeUndefined()
-    expect(wrapper.get('[data-nav-node="space:MAIN"] .nav-row').text()).toContain('Release notes')
-    store.accept(liveFrame([main]))
-    await flushPromises()
-    expect(spaces()).toEqual(['MAIN'])
-    store.accept(liveFrame([main, next]))
-    await flushPromises()
-    expect(spaces()).toEqual(['NEXT', 'MAIN'])
-    expect(chats()).toEqual(['second', 'first'])
-    unmountRails()
-    wrapper = mountRail('live')
-    await wrapper.setProps({
-      activeSession: 'first',
-      currentSpace: { data_scope_id: SCOPE, space_key: 'MAIN' },
-    })
-    expect(spaces()).toEqual(['NEXT', 'MAIN'])
-    expect(chats()).toEqual(['second', 'first'])
-    expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
-    expect(localStorage.getItem('valkama-nav-order')).not.toMatch(/Release notes|first|second/u)
-  })
-
   it('restores a folded rail at its previous width and cancels an unfinished gesture', async () => {
     const width = 'valkama-navigation-width'
     localStorage.setItem(width, '348')

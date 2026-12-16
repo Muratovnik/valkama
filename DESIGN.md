@@ -980,15 +980,17 @@ place a launch comes back to is restored, the space choice keeps its box and pai
 nothing, and the rail marks no entry as current. At launch it once said the module's id,
 then «Global» and «Work» as current, and then wherever the app actually came back to.
 The desktop rail shows current activity across spaces and the conversation list
-together. Each section folds independently. A space without conversations occupies
+together. Each section folds independently. Start with current work above
+spaces and let the reader swap the two sections on this device. A space without conversations occupies
 one line. The arrow beside a populated space folds its conversations. The name
 opens its board, and a
 conversation opens its transcript. A session attached to several tasks has one row.
 The search finds it by any of those task names or references. Each group shows the
 first five conversations plus pinned and selected ones. The reader can expand the
 rest. Keep the reader's order for spaces and for conversations in each space
-on this device. Allow moves by menu or Alt+Shift+Up or Down while the list
-is unfiltered. Keep the live queue in activity order. An editable space's
+on this device. Keep the menus for spaces and conversations visible. In an
+unfiltered list, offer moves in the menu and show their Alt+Shift+Up and
+Alt+Shift+Down shortcuts. Keep the live queue in activity order. An editable space's
 own menu configures that space or adds a project to it,
 even while another board is selected. The plus beside Spaces creates a space.
 Both sections use the latest live
@@ -1025,7 +1027,12 @@ focus and the forced palette. When that board already
 has one of its cards beside it, show the new card there and keep both tabs.
 If the second pane holds unrelated work, follow the link in its source pane
 and restore the source when the reader closes the new tab. Keep a card's
-conversation in a tab too. A session opened inside a dialog stays in the dialog.
+conversation in a tab too. Open the full conversation from a question or
+an author's name in the workspace. Keep a way back to the questions and
+the draft answer. Only an explicit preview stays inside the dialog. Let the
+reader continue from the preview in a tab. When the pane changes width,
+keep the reader's place in the conversation. Follow the end only while
+the reader is there.
 
 Dragging along the tab strip changes its order. Once the drag starts, keep a
 copy of the tab under the pointer at the original grab point, including its
@@ -1105,18 +1112,19 @@ This replaced a tree of parents with their items under them, quiet and pinned it
 by number, which read as a heap, and then a single fold whose one word for held and silent
 work said nothing of what each row was doing.
 
-An active row allows two lines for the title beside the state icon and task number. The
-status sits below the title. All active rows reserve the same height so that a live update
-or revealing the actions never moves the next link. Session titles break after slashes.
+Put the state sign, task number or client sign and actions above the title
+in the active list. Allow two lines for the title and the full row width
+for both title and status. Session titles break after slashes. Distinguish
+sessions with matching title prefixes by their short identifiers in both lists.
+Keep the duration and its unit together and the agent count beside the state.
 The smaller status line starts under the title and says the state in a word, «работает», «спрашивает» or
 «ждёт», then how long in the largest whole unit («N мин», «N ч», «N дн.») or nothing under a minute,
 then after « · » the goal's title for an item or the folder for a session that has a title
 of its own. How long counts from the session's `since` and moves on once a minute, from one
-clock for the whole list; it changes words only and never the order. A row in a fold and a
-pinned row keep to one line: the sign, the number, the goal's title, muted, before the
-item's own, which gives way first, down to three letters and never more than two fifths of
-the row, and a closed item's state at the row's end, never more than half of it, cut with an
-ellipsis. The row's accessible name says the whole row in a sentence: what it
+clock for the whole list. Time passing never changes the order. For pinned
+items and those inside a fold, put the title on its own line on desktop
+and give the state in the hint. On a phone keep those rows compact with
+the state at the end. The row's accessible name says the whole row in a sentence: what it
 is, its goal or folder and the state. An explicit request can name an answer,
 permission or quota confirmation. Leave an unknown reason unknown. Waiting means
 no current work or request was detected. Held means the session is active without
@@ -1135,10 +1143,8 @@ leaves the frame leaves at once, where an item's row stays a while, muted, its s
 saying «работа закончилась» as its hint does, with no state and no time. An item's row with
 a session behind it ends with «Открыть сессию» beside the pin, the same glyph, out of sight
 until the pointer or the keyboard is on the row, and standing where nothing can hover. The
-rail keeps no column for it: it takes one only while it is up or its press is being carried
-out, and then that row's title and status line shorten for it, while the row's height, the
-sign, the number and the pin stay where they are. Its name names the item whose session it
-opens.
+action names the item whose session it opens. Revealing it keeps the title
+and status at their full width and the next row in place.
 
 A row's lead holds the sign of its session (`SessionSign`): one ring of one size and one
 stroke, 14px in the lead's column, whose inside says the state — a turning ring in the
@@ -2465,6 +2471,11 @@ address a negated value rides its facet's own key behind `%-`, which no older li
 is on, so the work does not move as a filter turns on. Identify the population behind
 each count. Distinguish matches from displayed rows and from work available to take.
 If closed matches are hidden, account for them even when open items also match.
+Let the reader use the count of filtered results to bring the first card
+in an expanded lane into view and focus it. Keep empty lanes within reach
+and respect a manual scroll.
+Opening a task from current work keeps the project on the board behind it,
+even for a task outside the project. Changing spaces clears the project.
 The board's count follows its tiles in the selected grouping. Name goals and stages
 outside the columns separately, with both their total and their open count. Cards
 from another space whose native state has no column remain reachable above the
@@ -2941,7 +2952,9 @@ the press never showed, so the press seemed to do nothing. The status beside it,
 there, says why the whole graph is not on screen, «The whole graph is too large to show with
 readable cards» («Целиком граф не помещается на экране при читаемых карточках»), then that
 dragging shows the rest; it names no fitting, an action the control there does not offer. A drawing that fits at that zoom is fitted whole, as anywhere, and a
-wider workspace keeps the rule above unchanged. The
+wider workspace offers the whole graph whenever it fits at 0.01 or above.
+If even that scale would cut off part of the drawing, offer the start at 0.75
+and name the partial view there too. The
 2.1.0 rule that framed the field afresh on every new queue or search was
 withdrawn by the owner after use: each narrowing cost the operator their place
 and their zoom.
@@ -3117,10 +3130,12 @@ third, and each shelf stacks its small frames to fill its rows (`GROUP_MIXED`).
 Five or more pieces with no open work also get a finished shelf when there are
 too few lone open frames to need their own. The open pieces keep their place
 at the start of the field. Beside a shelf of many finished pieces, the frames
-in a piece with open work and routed lines use ELK's linear segment placement
-and closer gaps between nodes and between lines and nodes. Separate ports and
-the usual space between lines remain, so the whole view can contain a tall
-connected piece without combining its routes.
+in a piece with open work and routed lines use closer gaps between nodes
+and between lines and nodes. Keep separate ports. Use linear segments for
+ordinary groups. Spread siblings across ranks with Coffman–Graham above
+120 children inside a frame or 48 frames in a connected group. For those
+large groups of frames use ELK's simple placement and leave four units
+between lines crossing ranks. This keeps tall branches within the overview.
 Without shelves a row is as wide as the widest piece
 and as tall as its tallest, so
 a dozen small goals beside one linked piece thousands of pixels wide made one thin
@@ -3430,7 +3445,10 @@ is on. The pin
 stood in the identity line between the link and the date, read as one more fact there. The
 link to copy stays beside the reference: it is the reference's twin, in the head as on the
 hover card, and what it did is said at the end of that line. The scroller holds the rest and moves it 1:1: the title, the facts, the
-tabs, the content. The facts are rows 4px apart, each led by its name in the quiet ink in
+tabs, the content. Keep 8px between facts and a fine rule with 8px on each side
+between the properties and the people working on the item. On a blocked item,
+keep the state, reason and person responsible together before the other properties.
+Each row starts with its name in the quiet ink in
 one column, «Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
 and «Родитель», with the value on the name's baseline; a run of chips with no names read as
 one heap of state, priority, holder and tags. The rows stand in the registry's order
@@ -3592,7 +3610,10 @@ heading and a sentence saying so on the first screen: the «Agents» tab and «C
 stand only while they have something in them, and a step arriving with the live stream's next
 frame brings its section back with no reload.
 Show time spent, estimated cost and newly processed tokens below the card's
-facts. Keep each label with its figure and wrap complete pairs. Time spent
+facts, separated by a rule. Align the first label and the timeline link with the
+fact labels. Keep each label with its figure and wrap complete pairs. Use two
+columns until the figures have room for four. Put any count of unpriced tokens
+directly under the cost it qualifies. Time spent
 counts overlapping intervals once. Show Agent time separately when parallel
 work makes the sum differ. Compare the measured durations first. Where two
 different values would have the same short label, show the smaller units for
@@ -4427,7 +4448,12 @@ scope, asked whatever section is on show, since its tile says the class with the
 share, how many classes there were and a bar of their shares, as the token kinds' tile does. Its
 section opens with ranked bars. The ring and table show the same period
 tokens, including «Not attributed» and counting reasoning within output.
-The tree below lists classes and sources. The skill listing expands to the
+Count repeated reads in the period total. Show additions separately.
+Under the ring's subtotal for the remaining classes, list each class with
+its full count and share of the whole period. Keep these values readable
+without pointing at a slice. The tree below lists classes and sources.
+Keep each source's class with its name while scrolling. Let long identifiers
+wrap in the fixed column and put the count before the bar. The skill listing expands to the
 first five skills and «Other N». Each row includes a token count, the share of
 all period tokens and a bar in the class colour. The table keeps six columns —
 the name, the cost, what the
@@ -5143,7 +5169,12 @@ be, and an account the quota read and the year's work did not show says so. Each
 name field whose placeholder says what Analytics shows without one, and a clear; an
 organization or an account named before that neither saw keeps its row, so its name can still
 be taken away. A name is saved when its field is left or
-Enter is pressed. The group reports reads and whether it is saving, saved or cleared.
+Enter is pressed. In the primary store, a local profile can supply the
+display name for an exact account or organization identifier. Show where
+that name came from. Keep a manual name in preference to the profile.
+Clearing it reveals the automatic name again. Distinguish matching profile
+names with a short code. Keep the code alone when the identity is unknown.
+The group reports reads and whether it is saving, saved or cleared.
 A failed save keeps the draft, its reason and a retry beside the affected row. Analytics says an
 account by that name, with no hint of its id, and a session by the title its client gave it,
 with the id in the hint.

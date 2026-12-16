@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
@@ -31,6 +31,8 @@ export function useGlobalWorkActions(
   /** What the finder opens searching for; blank opens it on the search it last held. */
   const finderText = ref('')
   const requestsOpen = ref(false)
+  const requestsReader = ref('')
+  const requestsVisible = computed(() => requestsOpen.value && !requestsReader.value)
   const requestsSection = ref<'questions' | 'results'>('questions')
   /** The scope the questions window is narrowed to, or none for every space's. */
   const requestsScope = ref<QuestionScope | null>(null)
@@ -48,13 +50,20 @@ export function useGlobalWorkActions(
     scope: QuestionScope | null = null,
     section: 'questions' | 'results' = 'questions',
   ) {
+    if (requestsReader.value) {
+      requestsReader.value = ''
+      return
+    }
     requestsSection.value = section
     requestsScope.value = scope
     requestsOpen.value = true
   }
 
   watch(requestsOpen, (open) => {
-    if (!open) requestsScope.value = null
+    if (!open) {
+      requestsReader.value = ''
+      requestsScope.value = null
+    }
   })
 
   /** A task's card: over the module on show where it opens one, else on the task's board. */
@@ -112,6 +121,8 @@ export function useGlobalWorkActions(
     finderText,
     findText,
     requestsOpen,
+    requestsReader,
+    requestsVisible,
     requestsSection,
     requestsScope,
     openRequests,

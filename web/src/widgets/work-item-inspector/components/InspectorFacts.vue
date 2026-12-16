@@ -225,6 +225,7 @@ defineExpose({ actionCell, requestMove })
         v-else-if="facet === 'priority'"
         class="card-row card-priority-row"
         data-fact="priority"
+        :class="{ 'card-group-start': !pairState }"
       >
         <span class="card-row-label beside-chip trimmed-word">{{ t('workItem.priority') }}</span>
         <div class="card-row-value">

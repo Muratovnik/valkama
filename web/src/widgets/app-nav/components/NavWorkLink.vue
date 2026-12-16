@@ -1,25 +1,8 @@
 <script setup lang="ts">
 /**
- * What a row of the side panel's list says, and the box a press on it lands in (`NavWorkRow`):
- * the item's number or the session's glyph, its title, how many agents are on it, and on a row
- * of the work to follow now a second line under the title. An item's is a link to its card,
- * a session's a button; the row gives it its tag, its address or busy state and its press.
- *
- * The number's column is as wide as the list's longest number and the session's glyph, so
- * the titles start at one x and status lines under them. Active rows have room for two
- * title lines. Folded and pinned entries keep their single-line layout. The goal's title is the row's
- * context, not its name: on one line it gives way first, never taking more than two fifths of
- * the room, and the row's own title keeps the rest. The title, the goal, the second line and a
- * closed state's word each have their own hint, which says that text whole only while it is cut
- * (`clipped`), whatever else in the row is cut.
- *
- * Its inks are the row's (`NavWorkRow`): the words beside the title take `--nav-row-aside-ink`
- * and the title `--nav-row-title-ink`, muted by default and the title the row's own colour.
- *
- * The row's lead, the mark of its state, stands first in it (`led`, its default slot): what focus
- * on the link shows of the row is what the link holds (`focusDetailsOf`). The link then takes the
- * row's lead column too, and keeps the lead's width and the row's gap after it, so the number and
- * the words stand where they stood beside a lead of the row's own.
+ * A full-width link under the row actions. Its subgrid keeps the number beside the sign
+ * and leaves the last cell of that line for the actions. A session uses the same layout
+ * with a button and a client glyph. Phone folds use a compact link beside the actions.
  */
 import { computed } from 'vue'
 
@@ -40,6 +23,7 @@ const props = defineProps<{
   /** A closed item's state, or how many agents are on the row. */
   meta: { agents: boolean; word: string } | null
   number: string
+  stacked: boolean
   tag: 'a' | 'button'
   title: string
   /** It holds the row's lead, in its default slot, before the number. */
@@ -57,7 +41,7 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   <component
     :is="tag"
     class="nav-row-link"
-    :class="{ led }"
+    :class="{ led, stacked }"
   >
     <slot v-if="led" />
     <span class="nav-row-numeral">
@@ -108,7 +92,7 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
       <span
         v-if="detail"
         v-tooltip.clipped="detail"
-        class="nav-row-detail one-line"
+        class="nav-row-detail two-lines"
         aria-hidden="true"
         >{{ detail }}</span
       >
@@ -132,13 +116,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
 </template>
 
 <style scoped>
-/* The link's box is the whole row, so the row opens wherever it is pressed; the controls at
-   the end stand over it. Its ring is the row's, inside it, and only from the keyboard. Its
-   first line is the number's column and the words, as tall as the row's first line
-   (`--nav-row-line`); its second line starts under the words. Its words are trimmed to their
-   capitals (`.trimmed-word`), so the capitals' middle is the first line's, where the lead's
-   sign stands: centred as lines, they stood up to a pixel over the sign. A session's row is a
-   button, which takes no text and no height of its own: the row's line sets it. */
 .nav-row-link {
   display: grid;
   grid-template-rows: var(--nav-row-line);
@@ -163,6 +140,19 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
       calc(var(--nav-row-lead) + var(--space-1) - var(--space-2)) auto
       minmax(0, 1fr);
     grid-column: span 2;
+  }
+
+  &.stacked {
+    grid-area: 1 / 1 / 2 / -1;
+    grid-template-columns: subgrid;
+    column-gap: var(--space-1);
+
+    /* Tab scrolls the link into view. Include the bottom of the row its ring surrounds. */
+    padding-block-end: var(--space-1);
+
+    .nav-row-words {
+      grid-column: 1 / -1;
+    }
   }
 
   &::before {
@@ -210,42 +200,48 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   }
 }
 
-/* Let the title wrap above the status, which keeps the count at its end. Reserve the same
-   height across live rows so revealing actions or receiving a new title never moves the next
-   link. The first line stays level with the number, even when a second line follows. */
 .nav-row-pair {
   display: grid;
-  grid-template-rows: auto auto;
   grid-template-columns: minmax(0, 1fr);
-  grid-row: span 2;
   row-gap: 0;
   align-content: start;
-  min-block-size: calc(var(--nav-row-line) + 2lh);
+  min-block-size: 3lh;
 
   &:has(.nav-row-meta) {
-    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .nav-row-title {
     grid-column: 1 / -1;
     min-width: 0;
-    margin-block: calc(var(--nav-row-line) / 2 - 1lh / 2);
+    color: var(--nav-row-title-ink, var(--color-text-on-dark));
     overflow-wrap: anywhere;
     white-space: normal;
   }
+
+  .nav-row-meta {
+    align-self: start;
+    max-width: none;
+  }
 }
 
-/* The second line: the state, how long and where the row belongs, smaller and muted, under
-   the title and starting where it does, tucked up to it (`--nav-row-tuck`). */
 .nav-row-detail,
 .nav-row-pair .nav-row-meta {
   position: relative;
   min-width: 0;
-  max-width: 100%;
-  padding-block-end: calc(var(--nav-row-tuck));
-  margin-block-start: calc(-1 * var(--nav-row-tuck));
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
   font-size: var(--font-size-meta);
+}
+
+.nav-row-detail {
+  align-self: start;
+  white-space: normal;
+}
+
+@container nav (width < 248px) {
+  .nav-row-pair {
+    min-block-size: 4lh;
+  }
 }
 
 /* The parent's title, the row's context: muted, and the first to give way. It shrinks six

@@ -11,8 +11,7 @@
  * placeholder says what Analytics shows without one (`accountLabel.ts`), and the Analytics page and
  * the quota alerts say the name wherever they would have said that, with no hint of the id.
  *
- * Nothing on this machine names most accounts: the name is the owner's, kept in Valkama by the
- * account's id or the organization's (`accountNamesStore.ts`), so every device says the same one.
+ * A local profile can label a known id. Only an explicit alias belongs in the editable field.
  * The field keeps what is typed until it is left or Enter is pressed, so a space between two words
  * can be typed. Saving, a saved name and a cleared name each say so on the group's status line.
  * A failed save keeps the input, the reason and a retry on its row. Clearing leaves the field
@@ -33,7 +32,7 @@ import { accountNamesFailure } from '@/shared/api/quotaApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
 import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
-import { accountLabel, idStart, resetWords } from '@/shared/lib/accountLabel.ts'
+import { accountLabel, idStart, ownAccountName, resetWords } from '@/shared/lib/accountLabel.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
@@ -42,7 +41,7 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const { t, n, locale } = useI18n()
 const namesStore = useAccountNamesStore()
-const { names, known, state: namesState } = storeToRefs(namesStore)
+const { names, labels, known, state: namesState } = storeToRefs(namesStore)
 const { organizations, read, state, failures: readFailures } = useSeenAccounts()
 const id = useId()
 
@@ -62,7 +61,7 @@ function shareWords(share: number | null) {
 
 /** What Analytics calls an account by the names given (`accountLabel.ts`). */
 const labelOf = (row: Extract<AccountRow, { kind: 'account' }>, given: AccountAliases) =>
-  accountLabel(given, row, {
+  accountLabel({ names: given, profiles: labels.value }, row, {
     locale: locale.value,
     unplaced: (organization) => t('analytics.values.seat.unplaced', { organization }),
     weekly: (organization, reset) => t('analytics.values.seat.weekly', { organization, reset }),
@@ -78,7 +77,7 @@ function wordsOf(row: AccountRow) {
       hint: shareWords(row.share),
       fieldLabel: t('settings.accountAliases.organization.field', { id: row.id }),
       clearLabel: t('settings.accountAliases.organization.clearName', { id: row.id }),
-      shown: idStart(row.id),
+      shown: aliasOf(labels.value, row.id) ?? idStart(row.id),
       short: idStart(row.id),
       status: 'settings.accountAliases.organization.',
     }
@@ -115,9 +114,13 @@ const fields = computed(() => {
   const keys = new Set([...Object.keys(names.value), ...drafts.keys(), ...namesStore.edited])
   return seenAccountRows(organizations.value, [...keys]).map((row) => {
     const words = wordsOf(row)
+    const weeklyReset = row.kind === 'account' ? row.weeklyReset : null
     return {
       ...row,
       ...words,
+      profile: ownAccountName(names.value, row.id, weeklyReset)
+        ? null
+        : aliasOf(labels.value, row.id),
       fieldId: fieldId(row.id),
       placeholder: t('settings.accountAliases.placeholder', { short: words.shown }),
     }
@@ -226,6 +229,11 @@ onMounted(() => void namesStore.read())
       :failure="row.failure"
     >
       <template #label>
+        <span
+          v-if="row.profile"
+          class="account-profile"
+          >{{ t('settings.accountAliases.profile', { name: row.profile }) }}</span
+        >
         <span :class="{ 'account-id': row.isId }">{{ row.label }}</span>
       </template>
       <div class="account-field">
@@ -280,6 +288,11 @@ onMounted(() => void namesStore.read())
 </template>
 
 <style scoped>
+.account-profile {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 .account-id {
   font-family: var(--font-family-mono);
   overflow-wrap: anywhere;

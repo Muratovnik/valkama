@@ -90,14 +90,16 @@ const explanation = computed(() => {
           :data-fact="fact.key"
         >
           <span class="metric-label">{{ fact.label }}&nbsp;</span>
-          <span class="metric-value">{{ fact.text }}</span>
+          <span class="usage-reading">
+            <span class="metric-value">{{ fact.text }}</span>
+            <span
+              v-if="fact.key === 'cost' && usage?.unpriced_tokens"
+              class="metric-detail usage-price-note"
+              >{{ pricingGap(usage) }}</span
+            >
+          </span>
         </span>
       </span>
-      <span
-        v-if="usage?.unpriced_tokens"
-        class="usage-price-note"
-        >{{ pricingGap(usage) }}</span
-      >
     </button>
     <ScreenLink
       v-if="timeline"
@@ -118,21 +120,29 @@ const explanation = computed(() => {
 <style scoped>
 .usage-actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   justify-items: start;
   font: var(--font-detail);
+  container: card-usage / inline-size;
 }
 
 .usage-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.usage-price-note {
-  display: block;
-  margin-block-start: var(--space-2);
+.usage-reading {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  min-inline-size: 0;
 }
 
-@container drawer (width >= 640px) {
+.usage-price-note {
+  text-wrap: pretty;
+}
+
+@container card-usage (width >= 44rem) {
   .usage-facts:not(.paired) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -140,9 +150,11 @@ const explanation = computed(() => {
 
 .usage-line {
   display: block;
-  width: 100%;
+  justify-self: stretch;
+  min-inline-size: 0;
   min-block-size: var(--size-control-inline);
   padding: var(--space-2) var(--space-fill-inset);
+  margin-inline-start: calc(-1 * var(--space-fill-inset));
   border: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);

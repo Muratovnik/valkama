@@ -22,6 +22,7 @@ export function useTranscriptHistory(
   target: TranscriptTarget,
   active: () => boolean,
   feed: Readonly<Ref<HTMLElement | null>>,
+  list: Readonly<Ref<HTMLOListElement | null>>,
 ) {
   const entries = shallowRef<TranscriptEntry[]>([])
   const children = shallowRef<TranscriptChild[]>([])
@@ -62,6 +63,25 @@ export function useTranscriptHistory(
   let controller: AbortController | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let mounted = false
+  let reading: { offset: number; row: Element; width: number } | null = null
+
+  function rememberReading(box: HTMLElement) {
+    const rows = list.value?.children
+    if (!rows) return null
+    const top = box.getBoundingClientRect().top
+    // History can be long. Find the first visible entry without measuring the entire list.
+    let start = 0
+    let end = rows.length
+    while (start < end) {
+      const mid = Math.floor((start + end) / 2)
+      if (rows[mid].getBoundingClientRect().bottom <= top) start = mid + 1
+      else end = mid
+    }
+    const row = rows[start]
+    return row
+      ? { row, offset: row.getBoundingClientRect().top - top, width: box.clientWidth }
+      : null
+  }
 
   function atEnd() {
     const box = feed.value
@@ -70,6 +90,7 @@ export function useTranscriptHistory(
   function scrollEnd() {
     const box = feed.value
     if (box) box.scrollTop = box.scrollHeight
+    reading = null
     away.value = false
     unread.value = 0
   }
@@ -95,6 +116,7 @@ export function useTranscriptHistory(
     if (!active() || document.hidden || !feed.value?.clientHeight) return
     if (needsHistory()) void read('earlier')
     away.value = !atEnd()
+    reading = away.value ? rememberReading(feed.value) : null
     if (away.value) return
     const paused = unread.value >= FOLLOW_WINDOW
     unread.value = 0
@@ -145,6 +167,7 @@ export function useTranscriptHistory(
     if (page.state !== 'ready') {
       entries.value = []
       before = null
+      reading = null
       away.value = false
       unread.value = 0
       skipped.value = 0
@@ -231,8 +254,10 @@ export function useTranscriptHistory(
     stop()
     if (!active() || document.hidden) return
     if (state.value === 'loading') void read('latest')
-    else if (needsHistory()) void read('earlier')
-    else schedule()
+    else {
+      layoutChanged()
+      if (!busy.value) schedule()
+    }
   }
 
   function jump() {
@@ -246,10 +271,24 @@ export function useTranscriptHistory(
   }
   // A new toolbar, branch summary or status can shrink the feed while the
   // reader is following the tail. A layout change is not a request to pause.
-  useResizeObserver(feed, () => {
-    if (!active() || document.hidden || !feed.value?.clientHeight) return
-    if (state.value === 'ready' && !away.value && !prepending.value) scrollEnd()
+  function layoutChanged() {
+    const box = feed.value
+    if (!active() || document.hidden || !box?.clientHeight || state.value !== 'ready') return
+    if (!away.value && !prepending.value) scrollEnd()
+    else if (reading && box.clientWidth !== reading.width && list.value?.contains(reading.row)) {
+      box.scrollTop +=
+        reading.row.getBoundingClientRect().top - box.getBoundingClientRect().top - reading.offset
+    }
     scrolled()
+  }
+  useResizeObserver([feed, list], layoutChanged)
+  // A native Home animation can keep moving after an immediate Go to latest.
+  useEventListener(feed, 'keydown', (event) => {
+    const box = feed.value
+    if (!box || event.target !== box || event.key !== 'Home' || event.defaultPrevented) return
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    box.scrollTop = 0
   })
   watch(active, resume, { flush: 'post' })
   useEventListener(document, 'visibilitychange', resume)

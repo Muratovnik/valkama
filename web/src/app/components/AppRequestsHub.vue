@@ -17,12 +17,14 @@ import TurnResults from '@/features/session-open/TurnResults.vue'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 
 const props = defineProps<{
   open: boolean
   initialSection?: 'questions' | 'results'
   primaryScopeId?: string
   scope?: QuestionScope | null
+  suspended?: boolean
 }>()
 const emit = defineEmits<{
   all: []
@@ -32,6 +34,7 @@ const emit = defineEmits<{
   select: [target: PlanningTarget]
 }>()
 
+provideOverlayScope(() => Boolean(props.suspended))
 const { t } = useI18n()
 // Neither the journal nor the turn receipts can be read for an attached store.
 const outside = computed(() =>

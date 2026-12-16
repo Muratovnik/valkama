@@ -96,8 +96,8 @@ const blockerTone = semanticStatePresentation({
   gap: var(--space-2);
   min-width: 0;
 
-  /* With the grid's 4px gap, keep 8px to the state and 12px to the next fact. */
-  padding: var(--space-1) 0 var(--space-2);
+  /* Keep the reason closer to its state than to the person responsible. */
+  padding: 0 0 var(--space-1);
   margin: 0;
   list-style: none;
 }

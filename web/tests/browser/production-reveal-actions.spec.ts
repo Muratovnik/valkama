@@ -88,6 +88,10 @@ async function pinHost(page: Page, width: number): Promise<Host> {
   await openRail(page, width)
   const row = liveRow(page, 'MAIN-12')
   await expect(row).toBeVisible()
+  // Tab scrolls a partly hidden row into view. Start with the entire row visible
+  // so the measurement isolates motion caused by revealing the pin.
+  await row.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await expect(row).toBeInViewport({ ratio: 1 })
   return {
     row,
     text: row.locator('.nav-row-title'),

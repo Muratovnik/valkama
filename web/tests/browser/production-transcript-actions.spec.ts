@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test'
 import { shot } from './boardPage.ts'
 import { ratioOf } from './contrast.ts'
 import { openFirstConversation } from './conversationReading.ts'
+import { settledBox } from './editorPage.ts'
 import { openCard } from './openSessionPage.ts'
 import { copiedTexts } from './pageClipboard.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
@@ -47,7 +48,7 @@ const tools = [
   { id: 'answer', kind: 'assistant', text: 'The export is ready.' },
 ]
 
-async function serve(page: Page, width: number) {
+async function serve(page: Page, width: number, history = messages) {
   await openCard(page, { locale: 'en', width })
   await page.setViewportSize({ width, height: 885 })
   await transcriptFixture(page)
@@ -65,7 +66,7 @@ async function serve(page: Page, width: number) {
     return route.fulfill({
       json: {
         state: 'ready',
-        entries: [...messages, ...tools],
+        entries: [...history, ...tools],
         before: null,
         after: 'tail',
         live: false,
@@ -78,6 +79,45 @@ async function serve(page: Page, width: number) {
   return { panel, details }
 }
 
+test('a change of width follows the last entry or keeps the entry being read', async ({ page }) => {
+  const history = messages.map((entry) => ({
+    ...entry,
+    text:
+      entry.text + ' from the inspection of the sample export and its supporting tables.'.repeat(2),
+  }))
+  const { panel } = await serve(page, 1646, history)
+  const feed = panel.getByRole('region', { name: 'Conversation', exact: true })
+  const jump = panel.getByRole('button', { name: 'Go to latest' })
+  const gap = () => feed.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop)
+  const { width } = await settledBox(feed)
+  // The card already stands beside the conversation. Give the left pane more room.
+  await page.getByRole('separator', { name: /Left pane width/u }).press('ArrowRight')
+  await expect
+    .poll(() => feed.evaluate((box) => box.getBoundingClientRect().width))
+    .toBeLessThan(width)
+  await settledBox(feed)
+  await expect.poll(gap).toBeLessThan(2)
+  await expect(jump).toHaveCount(0)
+  const reading = feed.locator('[data-transcript-entry="plain-15"]')
+  await feed.focus()
+  await reading.evaluate((row) => row.scrollIntoView({ block: 'start' }))
+  await expect(jump).toBeInViewport()
+  const offset = async () => {
+    const [row, box] = await Promise.all([settledBox(reading), settledBox(feed)])
+    return row.y - box.y
+  }
+  const start = await offset()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => Math.abs((await offset()) - start)).toBeLessThan(2)
+  await expect(jump).toBeInViewport()
+  await jump.click()
+  await expect.poll(gap).toBeLessThan(2)
+  await expect(feed).toBeFocused()
+  await page.keyboard.press('PageUp')
+  await expect(jump).toBeInViewport()
+  await expect.poll(gap).toBeGreaterThan(100)
+})
+
 for (const width of [390, 1646]) {
   test(`closed transcript keeps commands private and returns to the end at ${width}px`, async ({
     page,
@@ -88,11 +128,18 @@ for (const width of [390, 1646]) {
     await expect(jump).toHaveCount(0)
     await feed.press('Home')
     await expect(jump).toBeInViewport()
-    await expect(panel.getByText('Previous note 0', { exact: true })).toBeInViewport()
     await jump.press('Enter')
     await expect(jump).toHaveCount(0)
     await expect(feed).toBeFocused()
     await expect(panel.getByText('The export is ready.')).toBeInViewport()
+    await settledBox(feed)
+    expect(
+      await feed.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop),
+    ).toBeLessThan(2)
+    await page.keyboard.press('Home')
+    await expect(panel.getByText('Previous note 0', { exact: true })).toBeInViewport()
+    await jump.click()
+    await expect(jump).toHaveCount(0)
     expect(details).toEqual([])
     await panel.getByRole('button', { name: /Inspect labels/u }).click()
     const input = panel.getByRole('region', { name: 'Tool input', exact: true })

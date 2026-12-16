@@ -102,16 +102,24 @@ function placeOf(list: LiveList, row: ShownRow): ItemEntry[] | LiveEntry[] | und
   }
 }
 
-function appendSessions(list: LiveList, sessions: readonly LiveSession[]) {
-  const displayName = (session: LiveSession) =>
-    (session.title ?? session.folder).toLocaleLowerCase()
-  const nameCounts = new Map<string, number>()
-  for (const session of sessions) {
-    const name = displayName(session)
-    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
+/** Names starting alike can look identical after clipping. Use the same short session
+ * identity in both lists for any such group, even when their endings differ. */
+export function similarNames<T>(rows: readonly T[], label: (row: T) => string) {
+  const beginning = (row: T) => label(row).toLowerCase().slice(0, 16)
+  const seen = new Set<string>()
+  const repeated = new Set<string>()
+  for (const row of rows) {
+    const name = beginning(row)
+    if (seen.has(name)) repeated.add(name)
+    seen.add(name)
   }
+  return (row: T) => repeated.has(beginning(row))
+}
+
+function appendSessions(list: LiveList, sessions: readonly LiveSession[]) {
+  const similar = similarNames(sessions, (session) => session.title ?? session.folder)
   for (const session of sessions) {
-    const sameName = (nameCounts.get(displayName(session)) ?? 0) > 1
+    const sameName = similar(session)
     const entry: SessionEntry = {
       kind: 'session',
       session,

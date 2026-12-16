@@ -10,6 +10,7 @@ import { expect } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { workspaceConversation } from './conversationReading.ts'
 import { enableExecutionTab, launchedSessionId } from './executionFixtures.ts'
 import { heldWrites } from './heldWrite.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
@@ -149,7 +150,7 @@ test('an unlinked exact session is attached by a person naming the item', async 
       entity: { kind: 'session', session_id: id, client_family: 'claude' },
     }),
   )
-  const reader = page.getByRole('dialog', { name: 'Session transcript', exact: true })
+  const reader = workspaceConversation(page, 'Session transcript')
   await expect(reader.getByRole('region', { name: 'Conversation' })).toBeVisible()
   await reader.getByRole('button', { name: 'Session details' }).click()
   const context = page.getByRole('dialog', { name: 'Session details', exact: true })

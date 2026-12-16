@@ -52,6 +52,22 @@ it('distinguishes children with the same prefix and preserves the exact nested r
   }
 })
 
+it('uses the latest valid mention of an unrecorded child without overriding session data', () => {
+  const target = { client: 'codex', session_id: 'parent', agent_id: 'worker' }
+  const last = '2026-02-01T04:05:00Z'
+  const entries = ['2026-02-01T03:00:00Z', last, 'invalid', '2026-02-01T04:00:00Z'].map(
+    (at, id) => ({
+      id: String(id),
+      kind: 'subagent' as const,
+      child: target,
+      at,
+    }),
+  )
+  const recorded = { target, label: 'Review', last_activity_at: null, ended_at: last }
+  expect([...transcriptBranches([], entries).values()]).toMatchObject([{ last_activity_at: last }])
+  expect([...transcriptBranches([recorded], entries).values()]).toMatchObject([recorded])
+})
+
 it('lists each loaded child once and keeps agents of one session distinct', async () => {
   const entries = Array.from({ length: 87 }, (_, i) => ({
     id: String(i),

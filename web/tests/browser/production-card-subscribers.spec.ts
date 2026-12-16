@@ -171,18 +171,10 @@ for (const locale of ['ru', 'en'] as const)
         await expect(drawer.locator('.card-holder-value')).toBeVisible()
         await expect(drawer.locator('.card-subscribers')).toHaveCount(0)
         const holder = await box(drawer.locator('.card-holder-value'))
-        // What stands next under the holder's row — the action where a phone stands it under
-        // every fact, else the block's own end — keeps the head's room, 4px, and nothing more.
-        const next = await drawer.locator('.card-facts-block').evaluate((block, top) => {
-          const below = [
-            ...block.querySelectorAll('.card-row-label, .card-row-value, .card-action'),
-          ]
-            .map((element) => element.getBoundingClientRect())
-            .filter((bounds) => bounds.height > 0 && bounds.top >= top)
-            .map((bounds) => bounds.top - 4)
-          return Math.min(block.getBoundingClientRect().bottom, ...below)
-        }, holder.bottom)
-        expect(next - holder.bottom).toBeCloseTo(0, 0)
+        // On this blocked card priority follows the holder directly across the rule.
+        // Each side keeps exactly one row gap, with no track left for absent subscribers.
+        const next = await box(drawer.locator('.card-priority-row .card-row-value'))
+        expect(next.y - holder.bottom).toBeCloseTo(8 + 1 + 8, 0)
       })
   }
 
