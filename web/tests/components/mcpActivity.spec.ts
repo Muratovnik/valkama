@@ -107,11 +107,13 @@ describe('MCP activity', () => {
         expect(unattributed.get('[data-activity-field="item"]').text()).toBe(
           messages[locale].mcpActivity.noItem,
         )
-        const help = part.get('button[aria-controls]')
+        const help = part.get(`button[aria-label="${messages[locale].analytics.about.label}"]`)
         const tip = () => document.querySelector('[role="tooltip"]')
         expect(part.text()).not.toContain(messages[locale].mcpActivity.tunnelNote)
         expect(tip()).toBeNull()
+        expect(help.attributes('aria-controls')).toBeUndefined()
         await help.trigger('click')
+        expect(help.attributes('aria-controls')).toBe(tip()?.id)
         expect(tip()?.textContent).toContain(messages[locale].mcpActivity.tunnelNote)
         expect(tip()?.textContent).toContain(messages[locale].mcpActivity.periodNote)
         await help.trigger('click')

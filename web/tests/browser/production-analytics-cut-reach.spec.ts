@@ -17,6 +17,7 @@ const SHORT = 'Main'
 const LONG =
   'Warehouse Movement Monitoring, Mission Planning, Ground Station Work, Flight Software Review, Payload Scheduling, Launch Window Analysis, Orbit Determination and Spare Parts Logistics for Fleets'
 
+const ABOUT = { en: 'About this section', ru: 'Об этом разделе' }
 const SPACE_WORD = { en: 'space', ru: 'пространство' }
 
 /** An hour of one task on Wednesday under one model, in the project the double holds. */
@@ -44,7 +45,7 @@ async function openModels(page: Page, locale: 'en' | 'ru', name: string) {
   const parts = {
     head,
     words: head.locator('[data-part="scope"]'),
-    about: head.locator('[aria-label][aria-controls]'),
+    about: head.getByRole('button', { name: ABOUT[locale], exact: true }),
     choice: head.locator('[data-level-actions]'),
   }
   await check(parts.words).toHaveText(`${SPACE_WORD[locale]} ${name}`)

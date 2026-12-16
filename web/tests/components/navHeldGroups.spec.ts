@@ -48,7 +48,7 @@ function mountRail(connection: 'connecting' | 'live' | 'reconnecting', paired = 
 }
 
 const modulesBeforeQueue = (wrapper: ReturnType<typeof mountRail>) => {
-  const queue = wrapper.get('button[aria-controls][aria-expanded]').element
+  const queue = wrapper.get('section[aria-label="Work"]').element
   const modules = wrapper.findAll('nav button').filter((item) => item.text() === 'Analytics')
   expect(modules).toHaveLength(1)
   const [analytics] = modules
