@@ -39,6 +39,14 @@ function checkInstall() {
       cause: error,
     })
   }
+  const differences = compare(locked, installed)
+  const more = differences.length - 3
+  if (differences.length) {
+    throw new Error(differences.slice(0, 3).join('; ') + (more > 0 ? `; and ${more} more` : ''))
+  }
+}
+
+function compare(locked, installed) {
   const differences = []
   for (const [name, expected] of Object.entries(locked)) {
     // Only the project lock has a root. npm omits optional binaries for other platforms.
@@ -56,10 +64,7 @@ function checkInstall() {
   for (const name of Object.keys(installed)) {
     if (!Object.hasOwn(locked, name)) differences.push(`${name} is not in the lockfile`)
   }
-  if (differences.length) {
-    const more = differences.length - 3
-    throw new Error(differences.slice(0, 3).join('; ') + (more > 0 ? `; and ${more} more` : ''))
-  }
+  return differences
 }
 
 try {
