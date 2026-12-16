@@ -16,7 +16,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { saysAnything, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
+import { useAllTimeFigures } from '@/pages/analytics/composables/useAllTimeFigures.ts'
+
 import {
   injectUsageReach,
   usageTarget,
@@ -33,7 +34,7 @@ export function useTaskAllTime(options: {
   readAt: () => Date
 }) {
   const { t } = useI18n()
-  const { agentTime, itemCost } = useUsageWords()
+  const figures = useAllTimeFigures()
   const reaches = injectUsageReach()
   const target = () => {
     const item = options.item()
@@ -41,41 +42,13 @@ export function useTaskAllTime(options: {
   }
   const read = useWorkItemUsage(target, options.readAt)
 
-  function rows() {
-    const usage = read.usage.value
-    if (usage?.mcp?.writes && !saysAnything({ ...usage, seconds: usage.agent_seconds }))
-      return [
-        { key: 'mcp', name: t('mcpActivity.writes'), text: String(usage.mcp.writes) },
-        { key: 'coverage', name: t('mcpActivity.coverage'), text: t('mcpActivity.noMeter') },
-      ]
-    return [
-      {
-        key: 'agents',
-        name: t('workItem.usage.allAgents'),
-        text: usage ? agentTime(usage) || t('workItem.usage.onTheSide') : '',
-      },
-      {
-        key: 'cost',
-        name: t('workItem.usage.cost'),
-        text: usage ? itemCost(usage) || t('analytics.figures.noPrice') : '',
-      },
-    ]
-  }
-
   return computed(() => {
     const asked = target()
     if (!asked) return null
     const title = t(
       asked.scope === 'tree' ? 'analytics.detail.allTimeTree' : 'analytics.detail.allTime',
     )
-    const each = rows()
-    const failed = !read.usage.value && read.failed.value
-    return {
-      title,
-      figures: failed
-        ? [{ key: 'failed', name: t('analytics.detail.allTimeFailed'), text: '' }]
-        : each,
-      names: each.map((row) => row.name),
-    }
+    const { figures: rows, names } = figures(read.usage.value, read.failed.value)
+    return { title, figures: rows, names }
   })
 }

@@ -33,6 +33,7 @@ export const analyticsDetailMessages = {
     window: {
       open: 'Breakdown',
       title: '{window} · {account}',
+      unavailable: 'No breakdown is available for this window.',
       missing: 'This window is no longer in the quota.',
     },
   },
@@ -65,6 +66,7 @@ export const analyticsDetailMessages = {
     window: {
       open: 'Детализация',
       title: '{window} · {account}',
+      unavailable: 'Для этого окна нет детализации.',
       missing: 'Этого окна больше нет в квоте.',
     },
   },

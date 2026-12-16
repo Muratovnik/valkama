@@ -7,7 +7,7 @@ import { dayOf, lastDayBefore, named } from '@/pages/analytics/utils/readMoments
 import { isMomentSpan, momentSpan } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageStep } from '@/shared/api/analyticsApi.ts'
-import { dayFrom, localDay, presetStart, shiftDays } from '@/shared/lib/periodDays.ts'
+import { dayFrom, localDay, periodDays, presetStart } from '@/shared/lib/periodDays.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -29,15 +29,6 @@ const MINUTE_SPAN = 2 * HOUR
  * would be over 72.
  */
 const HOUR_SPAN = 3 * DAY
-
-/** A local moment as a custom period holds it, `2030-03-04T10:00`, at the browser's clock. */
-const momentFrom = (text: string) => {
-  const [day = '', time = ''] = text.split('T')
-  const [hour, minute] = time.split(':').map(Number)
-  const date = dayFrom(day)
-  date.setHours(hour, minute)
-  return date
-}
 
 /** What the read is asked for: `from` and `to` as the contract takes them, at this offset. */
 export interface PeriodBounds {
@@ -66,13 +57,10 @@ export function periodBounds(view: AnalyticsView, now: Date): PeriodBounds | nul
       to: untilNow,
       utcOffset,
     }
-  if (view.period === 'today')
-    return { from: localDay(now), to: localDay(shiftDays(now, 1)), utcOffset }
   if (view.period === 'week' || view.period === 'weeks4')
     return { from: localDay(presetStart(view.period, now)), to: untilNow, utcOffset }
-  if (!view.from || !view.to || view.to < view.from) return null
   if (isMomentSpan(view)) {
-    const [from, to] = [momentFrom(view.from), momentFrom(view.to)]
+    const [from, to] = [new Date(view.from), new Date(view.to)]
     if (to <= from) return null
     return {
       from: from.toISOString(),
@@ -80,7 +68,7 @@ export function periodBounds(view: AnalyticsView, now: Date): PeriodBounds | nul
       utcOffset: -from.getTimezoneOffset(),
     }
   }
-  return { from: view.from, to: localDay(shiftDays(dayFrom(view.to), 1)), utcOffset }
+  return periodDays({ from: view.from, to: view.to, period: view.period }, now)
 }
 
 /**
@@ -104,7 +92,7 @@ export function stepOf(view: AnalyticsView): UsageStep {
   if (view.period === 'now') return 'minute'
   if (view.period === 'today') return 'hour'
   if (isMomentSpan(view)) {
-    const length = momentFrom(view.to).getTime() - momentFrom(view.from).getTime()
+    const length = new Date(view.to).getTime() - new Date(view.from).getTime()
     if (length <= MINUTE_SPAN) return 'minute'
     return length <= HOUR_SPAN ? 'hour' : 'day'
   }
