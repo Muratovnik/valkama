@@ -1388,7 +1388,9 @@ class ReleaseBuildTests(unittest.TestCase):
     def test_nsis_can_read_its_includes_even_below_a_deep_release_directory(self) -> None:
         self.work = self.work / ("nested-" * 20)
         self.work.mkdir()
-        short = self.root / "short"
+        # A check inside a release can give even its fallback a long parent.
+        units = len(str(self.root).encode("utf-16-le")) // 2
+        short = self.root / ("s" * max(1, 132 - units))
         short.mkdir()
         with mock.patch.object(release, "task_parent", return_value=short):
             npm = self.built()
@@ -1400,6 +1402,17 @@ class ReleaseBuildTests(unittest.TestCase):
             self.assertLess(len(str(path).encode("utf-16-le")) // 2, 260)
         self.assertEqual(list(short.iterdir()), [])
         self.assertTrue((self.assets / "Valkama-Setup-9.9.9.exe").is_file())
+
+    def test_a_second_overlong_path_is_refused_before_npm_and_cleaned_up(self) -> None:
+        deep = self.root / ("nested-" * 20)
+        deep.mkdir()
+        with (
+            mock.patch.object(release, "task_parent", return_value=deep),
+            self.assertRaisesRegex(RuntimeError, "NSIS"),
+            release.dist_workspace(deep),
+        ):
+            self.fail("the installer would have started in a directory NSIS cannot read")
+        self.assertEqual(list(deep.iterdir()), [])
 
     def test_the_build_reads_the_desktop_package_with_its_icon_beside_it(self) -> None:
         stale = self.snapshot / "desktop" / "release" / "Valkama Setup 9.9.8.exe"

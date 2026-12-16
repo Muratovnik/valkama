@@ -1156,16 +1156,23 @@ def dist_workspace(work_dir: Path) -> Iterator[Path]:
     when the release directory would put the include out of reach.
     """
 
-    include = (
-        work_dir.resolve()
-        / "desktop-sources/desktop/node_modules/app-builder-lib/templates/nsis/include"
-        / "allowOnlyOneInstallerInstance.nsh"
-    )
-    if len(str(include).encode("utf-16-le")) // 2 < 260:
-        yield work_dir
-    else:
-        with npm_workspace() as short:
-            yield short
+    def fits(sources: Path) -> bool:
+        include = (
+            sources.resolve()
+            / "desktop/node_modules/app-builder-lib/templates/nsis/include"
+            / "allowOnlyOneInstallerInstance.nsh"
+        )
+        return len(str(include).encode("utf-16-le")) // 2 < 260
+
+    sources = work_dir / "src"
+    if fits(sources):
+        yield sources
+        return
+    with npm_workspace() as short:
+        sources = short / "src"
+        if not fits(sources):
+            raise RuntimeError(f"NSIS include path too long even under {short}")
+        yield sources
 
 
 def build(assets: Path, expected: str, work_dir: Path, commit: str) -> None:
@@ -1186,14 +1193,14 @@ def build(assets: Path, expected: str, work_dir: Path, commit: str) -> None:
     source = assets / f"valkama-{expected}-source.zip"
     files = source_files()
     write_source_archive(source, ROOT, files, commit, expected)
-    with dist_workspace(work_dir) as build_dir:
-        desktop = copy_dist_sources(ROOT, files, build_dir / "desktop-sources")
+    with dist_workspace(work_dir) as sources:
+        desktop = copy_dist_sources(ROOT, files, sources)
         sys.stdout.write(f"release build: npm ci, in a copy of the desktop sources, {desktop}\n")
         sys.stdout.flush()
         subprocess.run((NPM, "ci"), cwd=desktop, check=True)
         sys.stdout.write("release build: npm run dist\n")
         sys.stdout.flush()
-        build_output = build_dir / "desktop-build"
+        build_output = sources.parent / "desktop-build"
         subprocess.run(
             (NPM, "run", "dist", "--", f"--config.directories.output={build_output}"),
             cwd=desktop,
