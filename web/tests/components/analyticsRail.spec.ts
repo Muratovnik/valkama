@@ -149,9 +149,14 @@ describe('the reads', () => {
     // and each is asked once for both.
     expectOnePerDimension(railReads(reads.asked))
 
+    const opened = reads.asked.length
+    for (const event of ['focus', 'online']) window.dispatchEvent(new Event(event))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(reads.asked).toHaveLength(opened)
+
     // Another section: the page reads it, by model, beside the week before; its read of the week
     // by model is the rail's tile of models, and its read by account the one the view has.
-    const opened = reads.asked.length
     await page.setProps({ routeState: { by: 'model' } })
     await flushPromises()
     expect(groups(reads.asked.slice(opened))).toEqual(['model'])
