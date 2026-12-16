@@ -1,330 +1,218 @@
 'use strict'
 
 /**
- * The startup decision, run against fake effects.
+ * Acting on the launcher's answer, run against fake effects.
  *
- * What is protected: a process is stopped only when the listener is proven
- * managed and the owner asked; the child this app started is trusted on its
- * own answer, without an ownership query per poll; a child that exits early
- * is the error path, and one transition (the port changing hands mid-start)
- * is read again before anything is refused or offered.
+ * The decision itself -- reuse, start, restart, refuse -- is the launcher's
+ * (`tests/test_listener_ensure.py`). What is protected here: the app asks for a
+ * restart only when the owner did, and narrows it to the listener the owner saw;
+ * an answer for another port, or no answer at all, never authorizes a window;
+ * the child that serves is trusted on its own answer and its early exit is the
+ * error path, with its last words.
  */
 
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { establishServer, runJsonProcess, verifyStartedOwnership } = require('./server_startup')
+const {
+  establishServer,
+  runJsonProcess,
+  verifyStartedOwnership,
+  watchEnsure,
+} = require('./server_startup')
 
-const LAUNCHER = {
-  directory: 'C:\\L',
-  command: 'C:\\L\\valkama.cmd',
-  shim: 'C:\\L\\valkama-launcher.py',
-  manifest: 'C:\\L\\valkama-launcher.json',
-  python: 'C:\\Py\\python.exe',
-  sourceScript: 'C:\\R\\valkama.py',
-}
-const STATUS = {
-  schema_version: 1,
-  state: 'installed',
-  source_available: true,
-  directory: LAUNCHER.directory,
-  command: LAUNCHER.command,
-  shim: LAUNCHER.shim,
-  manifest: LAUNCHER.manifest,
-  python: LAUNCHER.python,
-  source_script: LAUNCHER.sourceScript,
-}
+const LAUNCHER = { directory: 'C:\\L', shim: 'C:\\L\\valkama-launcher.py', python: 'C:\\Py\\python.exe' }
+const PORT = 8642
 const EXPECTED = {
   interface_version: 'runtime',
   identity: 'a'.repeat(64),
   static: { sha256: 's1' },
   backend: { sha256: 'b1' },
 }
-const REBUILT = { ...EXPECTED, identity: 'b'.repeat(64), static: { sha256: 's2' } }
 const ANSWER = (payload) => ({ reachable: true, payload })
 const SILENT = { reachable: false, payload: null }
+const MANAGED = {
+  state: 'managed',
+  port: PORT,
+  pid: 900,
+  process_identity: 'created-a',
+  executable_path: 'C:\\Py\\python.exe',
+}
 const OWNER = {
-  free: { state: 'free', pid: null },
-  managed: {
-    state: 'managed',
-    pid: 900,
-    process_identity: 'created-a',
-    detail: 'port 8642 is owned by managed launcher process 900',
-  },
-  foreign: {
-    state: 'foreign',
-    pid: 77,
-    detail: 'port 8642 is held by process 77; Valkama left it untouched.',
-  },
+  managed: MANAGED,
+  foreign: { state: 'foreign', pid: 77, detail: 'port 8642 is held by process 77; Valkama left it untouched.' },
 }
 
 /**
- * Fake effects. `owners` and `answers` are read in order, the last repeating;
- * a child is `{ ready }` (announces and answers EXPECTED), `{ exits }` (exits
- * with that code before answering) or `{ hangs }` (alive, never answers).
+ * Fake effects. `outcome` is the launcher's first line (null: none came);
+ * `child` is how a serving child behaves: `{ ready }` (announces and answers
+ * EXPECTED), `{ exits }` (exits with that code first) or `{ hangs }`.
  */
-function harness({
-  owners = ['free'],
-  answers = [SILENT],
-  child = { ready: true },
-  stop = 'stopped',
-  status = STATUS,
-  runtime = EXPECTED,
-} = {}) {
+function harness({ outcome = { outcome: 'reused', port: PORT, pid: 900 }, child = { ready: true }, owners = ['managed'] } = {}) {
   let clock = 0
-  const calls = []
-  const children = []
-  const next = (list, index) => list[Math.min(index, list.length - 1)]
+  const spawned = []
+  const logged = []
   let ownerReads = 0
-  let probes = 0
   const deps = {
     launcher: LAUNCHER,
     bootstrapDetail: '',
+    port: PORT,
     now: () => clock,
     sleep: (ms) =>
       new Promise((resolve) => {
         clock += ms
         setImmediate(resolve)
       }),
-    log: () => {},
-    readStatus: async () => {
-      calls.push('status')
-      return { payload: status, detail: '' }
-    },
-    readRuntime: async () => {
-      calls.push('runtime')
-      return { payload: runtime, detail: runtime ? '' : 'no runtime' }
-    },
+    log: (event, fields) => logged.push({ event, fields }),
     readOwnership: async () => {
-      calls.push('owner')
-      const state = next(owners, ownerReads++)
-      return state === 'unavailable'
-        ? { payload: null, detail: 'could not inspect the process listening on port 8642' }
-        : { payload: typeof state === 'string' ? OWNER[state] : state, detail: '' }
+      const state = owners[Math.min(ownerReads++, owners.length - 1)]
+      return { payload: OWNER[state], detail: '' }
     },
     probe: async () => {
-      calls.push('probe')
-      const spawned = children.at(-1)
-      if (spawned?.serving) return ANSWER(EXPECTED)
-      return next(answers, probes++)
+      const record = spawned.at(-1)
+      return record?.serving ? ANSWER(EXPECTED) : SILENT
     },
-    stopListener: async () => {
-      calls.push('stop')
-      return {
-        payload: {
-          state: stop,
-          pid: 900,
-          detail: stop === 'refused' ? 'listener ownership changed before stop' : '',
-        },
-        detail: '',
-      }
-    },
-    spawnServer: () => {
-      calls.push('spawn')
+    spawnEnsure: (options) => {
       let exit
       const record = {
-        pid: 4242 + children.length,
+        options,
+        pid: 4242,
         alive: true,
         serving: false,
         killed: false,
         exited: new Promise((resolve) => {
           exit = resolve
         }),
+        outcome: Promise.resolve(outcome),
         announced: new Promise(() => {}),
         isAlive: () => record.alive,
-        tail: () =>
-          child.exits !== undefined ? 'OSError: [WinError 10048] address already in use' : '',
+        tail: () => (child.exits !== undefined ? 'sqlite3.OperationalError: unable to open database' : ''),
         kill: () => {
           record.killed = true
           record.alive = false
           exit({ code: 1 })
         },
       }
-      if (child.ready) {
+      if (outcome?.outcome !== 'serving' || child.exits !== undefined) {
+        record.alive = false
+        exit({ code: child.exits ?? (outcome ? 0 : 2) })
+      } else if (child.ready) {
         record.serving = true
         record.announced = Promise.resolve()
-      } else if (child.exits !== undefined) {
-        record.alive = false
-        exit({ code: child.exits })
       }
-      children.push(record)
+      spawned.push(record)
       return record
     },
   }
-  return { deps, calls, children, count: (name) => calls.filter((call) => call === name).length }
+  return { deps, spawned, logged }
 }
 
-test('a free port starts the server and trusts the child without polling ownership', async () => {
-  const run = harness({ owners: ['free'] })
+const serving = (extra = {}) => ({ outcome: 'serving', port: PORT, pid: 4242, runtime: EXPECTED, ...extra })
+
+test('a child that serves is trusted on its own answer and no other proof', async () => {
+  const run = harness({ outcome: serving() })
   const result = await establishServer(run.deps)
   assert.deepEqual(result, { ok: true, mode: 'started', pid: 4242 })
-  assert.equal(run.count('spawn'), 1)
-  assert.equal(run.count('owner'), 1, 'readiness is the child plus its answer, not another proof')
-  assert.equal(run.count('stop'), 0)
+  assert.deepEqual(run.spawned[0].options, { restart: null, expectedOwner: null })
+  assert.equal(run.spawned[0].killed, false)
 })
 
-test('the three launcher questions are asked together, before any answer is awaited', async () => {
+test('a reused listener opens at once, and a stale one is offered, never restarted unasked', async () => {
+  const reused = harness()
+  assert.deepEqual(await establishServer(reused.deps), { ok: true, mode: 'reused', pid: 900 })
+  const stale = harness({
+    outcome: { outcome: 'stale', port: PORT, owner: MANAGED, reasons: ['front-end'], detail: 'stale' },
+  })
+  const result = await establishServer(stale.deps)
+  assert.deepEqual(result, { ok: false, phase: 'stale', owner: MANAGED, reasons: ['front-end'], detail: 'stale' })
+  assert.equal(stale.spawned[0].options.restart, null)
+})
+
+test('the restart is asked for only when the owner did, narrowed to the listener they saw', async () => {
+  const run = harness({ outcome: serving() })
+  await establishServer(run.deps, { allowRestart: true, expectedOwner: MANAGED })
+  assert.deepEqual(run.spawned[0].options, { restart: 'stale', expectedOwner: MANAGED })
+})
+
+test('a failure is passed on by its kind, and a launcher failure names the remedy', async () => {
+  const foreign = harness({
+    outcome: { outcome: 'failed', port: PORT, kind: 'foreign', detail: OWNER.foreign.detail },
+  })
+  assert.deepEqual(await establishServer(foreign.deps), {
+    ok: false,
+    phase: 'failed',
+    kind: 'foreign',
+    detail: OWNER.foreign.detail,
+  })
+  const launcher = harness({
+    outcome: { outcome: 'failed', port: PORT, kind: 'launcher', detail: 'the launcher is not installed' },
+  })
+  const result = await establishServer(launcher.deps)
+  assert.equal(result.kind, 'launcher')
+  assert.match(result.detail, /not installed\. Run "python valkama.py launcher install"/)
+})
+
+test('an answer for another port, or of an unknown kind, never authorizes a window', async () => {
+  const other = harness({ outcome: serving({ port: 9999 }) })
+  const result = await establishServer(other.deps)
+  assert.equal(result.kind, 'unverified')
+  assert.match(result.detail, /requested listener port/)
+  const unknown = harness({ outcome: { outcome: 'maybe', port: PORT } })
+  assert.equal((await establishServer(unknown.deps)).kind, 'unverified')
+})
+
+test('a launcher that ends without an answer is a launcher failure with its last words', async () => {
+  const run = harness({ outcome: null, child: { exits: 2 } })
+  const result = await establishServer(run.deps)
+  assert.equal(result.kind, 'launcher')
+  assert.match(result.detail, /ended with code 2 without an answer/)
+  assert.match(result.detail, /unable to open database/)
+  assert.match(result.detail, /launcher install/)
+})
+
+test('a launcher that does not decide in time is stopped', async () => {
   const run = harness()
-  const order = []
-  for (const name of ['readStatus', 'readRuntime', 'readOwnership']) {
-    const original = run.deps[name]
-    let first = true
-    run.deps[name] = () => {
-      order.push(`ask:${name}`)
-      if (!first) return original()
-      first = false
-      return new Promise((resolve) => setImmediate(resolve)).then(() => {
-        order.push(`answer:${name}`)
-        return original()
-      })
+  run.deps.spawnEnsure = () => {
+    const record = {
+      pid: 1,
+      killed: false,
+      outcome: new Promise(() => {}),
+      exited: new Promise(() => {}),
+      tail: () => 'still reading the port',
+      kill: () => {
+        record.killed = true
+      },
     }
+    run.spawned.push(record)
+    return record
   }
-  await establishServer(run.deps)
-  assert.deepEqual(order.slice(0, 3), ['ask:readStatus', 'ask:readRuntime', 'ask:readOwnership'])
-})
-
-test('a managed listener with the current runtime is reused, and nothing is started or stopped', async () => {
-  const run = harness({ owners: ['managed'], answers: [ANSWER(EXPECTED)] })
-  assert.deepEqual(await establishServer(run.deps), { ok: true, mode: 'reused', pid: 900 })
-  assert.equal(run.count('spawn') + run.count('stop'), 0)
-})
-
-test('a stale managed listener is offered a restart, never restarted unasked', async () => {
-  const run = harness({ owners: ['managed'], answers: [ANSWER(REBUILT)] })
-  const result = await establishServer(run.deps)
-  assert.equal(result.phase, 'stale')
-  assert.deepEqual(result.reasons, ['front-end'])
-  assert.equal(run.count('stop') + run.count('spawn'), 0)
-})
-
-test('when the owner asks, only a managed listener is stopped, then the server starts', async () => {
-  const run = harness({ owners: ['managed', 'free'], answers: [ANSWER(REBUILT)] })
-  const result = await establishServer(run.deps, { allowRestart: true })
-  assert.deepEqual(result, { ok: true, mode: 'started', pid: 4242 })
-  assert.deepEqual(
-    run.calls.filter((call) => ['stop', 'spawn'].includes(call)),
-    ['stop', 'spawn'],
-  )
-})
-
-test('a replacement after stop gets its own runtime probe even if the free port was never seen', async () => {
-  for (const replacement of [
-    { ...OWNER.managed, pid: 901 },
-    { ...OWNER.managed, process_identity: 'created-b' },
-  ]) {
-    const run = harness({
-      owners: ['managed', replacement],
-      answers: [ANSWER(REBUILT), ANSWER(EXPECTED)],
-    })
-    const stops = []
-    const stop = run.deps.stopListener
-    run.deps.stopListener = (owner) => {
-      stops.push(owner)
-      return stop(owner)
-    }
-    const result = await establishServer(run.deps, { allowRestart: true })
-    assert.deepEqual(result, { ok: true, mode: 'reused', pid: replacement.pid })
-    assert.deepEqual(stops, [OWNER.managed])
-    assert.equal(run.count('probe'), 2)
-    assert.equal(run.count('spawn'), 0)
-  }
-})
-
-test('the first restart never authorizes stopping a stale replacement', async () => {
-  const replacement = { ...OWNER.managed, pid: 901 }
-  const run = harness({ owners: ['managed', replacement], answers: [ANSWER(REBUILT)] })
-  const result = await establishServer(run.deps, { allowRestart: true })
-  assert.equal(result.phase, 'stale')
-  assert.deepEqual(result.owner, replacement)
-  assert.equal(run.count('probe'), 2)
-  assert.equal(run.count('stop'), 1)
-  assert.equal(run.count('spawn'), 0)
-})
-
-test('the original listener still holding the port is a failed stop', async () => {
-  const run = harness({ owners: ['managed'], answers: [ANSWER(REBUILT)] })
-  assert.equal((await establishServer(run.deps, { allowRestart: true })).kind, 'stop-failed')
-  assert.equal(run.count('stop'), 1)
-  assert.equal(run.count('spawn'), 0)
-})
-
-test('a foreign listener is refused and left untouched, even when the owner asked to restart', async () => {
-  for (const answer of [ANSWER(EXPECTED), ANSWER(REBUILT), SILENT]) {
-    const run = harness({ owners: ['foreign'], answers: [answer] })
-    const result = await establishServer(run.deps, { allowRestart: true })
-    assert.equal(result.phase, 'failed')
-    assert.equal(result.kind, 'foreign')
-    assert.match(result.detail, /left it untouched/)
-    assert.equal(run.count('stop') + run.count('spawn'), 0)
-  }
-})
-
-test('a stop the launcher refuses is reported, and nothing is started', async () => {
-  const run = harness({ owners: ['managed'], answers: [ANSWER(REBUILT)], stop: 'refused' })
-  const result = await establishServer(run.deps, { allowRestart: true })
-  assert.equal(result.kind, 'foreign')
-  assert.equal(run.count('spawn'), 0)
-})
-
-test('ownership that cannot be read is never treated as a free port', async () => {
-  const run = harness({ owners: ['unavailable'] })
   const result = await establishServer(run.deps)
   assert.equal(result.kind, 'unverified')
-  assert.equal(run.count('spawn') + run.count('stop'), 0)
+  assert.match(result.detail, /did not decide within 30 s/)
+  assert.equal(run.spawned[0].killed, true)
+})
+
+test('a serving answer with a malformed runtime is refused and the child stopped', async () => {
+  const run = harness({ outcome: serving({ runtime: { interface_version: 'runtime', identity: 'short' } }) })
+  assert.equal((await establishServer(run.deps)).kind, 'runtime')
+  assert.equal(run.spawned[0].killed, true)
 })
 
 test('a child that exits before it is ready is the error path, with its last words', async () => {
-  const run = harness({ owners: ['free', 'free'], child: { exits: 1 } })
+  const run = harness({ outcome: serving(), child: { exits: 1 } })
   const result = await establishServer(run.deps)
   assert.equal(result.kind, 'server-exited')
   assert.match(result.detail, /code 1/)
-  assert.match(result.detail, /10048/)
-  assert.equal(run.count('spawn'), 1, 'one transition re-read, not a respawn loop')
-})
-
-test('a child that lost the port to another start reuses the server that won it', async () => {
-  const run = harness({
-    owners: ['free', 'managed'],
-    answers: [ANSWER(EXPECTED)],
-    child: { exits: 1 },
-  })
-  assert.deepEqual(await establishServer(run.deps), { ok: true, mode: 'reused', pid: 900 })
-  assert.equal(run.count('stop'), 0)
-})
-
-test('a partial response from a managed listener gets a second probe before restart', async () => {
-  const run = harness({
-    owners: ['managed'],
-    answers: [{ reachable: true, incomplete: true, payload: null }, ANSWER(EXPECTED)],
-  })
-  const result = await establishServer(run.deps, { allowRestart: true })
-  assert.deepEqual(result, { ok: true, mode: 'reused', pid: 900 })
-  assert.equal(run.count('probe'), 2)
-  assert.equal(run.count('stop'), 0)
-})
-
-test('a managed listener that has not answered yet is read again before it is called stale', async () => {
-  const run = harness({ owners: ['managed'], answers: [SILENT, ANSWER(EXPECTED)] })
-  assert.deepEqual(await establishServer(run.deps), { ok: true, mode: 'reused', pid: 900 })
-  const silent = harness({ owners: ['managed'], answers: [SILENT] })
-  const result = await establishServer(silent.deps)
-  assert.equal(result.phase, 'stale')
-  assert.deepEqual(result.reasons, ['unreadable'])
-  assert.equal(silent.count('stop'), 0)
+  assert.match(result.detail, /unable to open database/)
 })
 
 test('a child that never answers is stopped when the wait ends', async () => {
-  const run = harness({ owners: ['free'], child: { hangs: true } })
+  const run = harness({ outcome: serving(), child: { hangs: true } })
   const result = await establishServer(run.deps, { readyTimeoutMs: 5000 })
   assert.equal(result.kind, 'timeout')
-  assert.equal(run.children[0].killed, true)
+  assert.equal(run.spawned[0].killed, true)
 })
 
-test('a launcher whose status does not match its manifest is refused before anything runs', async () => {
-  const run = harness({ status: { ...STATUS, shim: 'C:\\Elsewhere\\valkama-launcher.py' } })
-  const result = await establishServer(run.deps)
-  assert.equal(result.kind, 'launcher')
-  assert.match(result.detail, /launcher install/)
-  assert.equal(run.count('spawn') + run.count('stop'), 0)
+test('a missing launcher is refused before anything runs', async () => {
   const missing = await establishServer({
     launcher: null,
     bootstrapDetail: 'the managed launcher manifest is missing or malformed',
@@ -342,6 +230,51 @@ test('the ownership proof after load names whether the port is the started child
     { ...(await verifyStartedOwnership(foreign.deps, 77)), detail: '' },
     { verified: false, state: 'foreign', pid: 77, detail: '' },
   )
+})
+
+/** A real child playing the launcher: `script` runs in node with `out`/`err` writers. */
+function play(script, options = {}) {
+  const { spawn } = require('node:child_process')
+  const child = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'pipe'] })
+  const logged = []
+  const watched = watchEnsure(child, {
+    marker: 'Valkama on http://127.0.0.1:8642/',
+    log: (event, fields) => logged.push({ event, fields }),
+    ...options,
+  })
+  return { watched, logged }
+}
+
+test('the first stdout line is the outcome; events go to the log; the marker announces', async () => {
+  const { watched, logged } = play(`
+    process.stderr.write('{"event":"probed","owner":"free"}\\n{"event":"dec')
+    process.stderr.write('ided","action":"start"}\\nnot an event\\n')
+    process.stdout.write('{"outcome":"serving","port":8642}\\n{"later":"server output"}\\n')
+    setTimeout(() => process.stderr.write('Valkama on http://127.0.0.1:8642/\\n'), 50)
+    setTimeout(() => {}, 300)
+  `)
+  assert.deepEqual(await watched.outcome, { outcome: 'serving', port: 8642 })
+  await watched.announced
+  assert.deepEqual(logged, [
+    { event: 'launcher-probed', fields: { owner: 'free' } },
+    { event: 'launcher-decided', fields: { action: 'start' } },
+  ])
+  assert.match(watched.tail(), /not an event/)
+  await watched.exited
+  assert.equal(watched.isAlive(), false)
+})
+
+test('a child that exits without an outcome line answers none', async () => {
+  const { watched } = play(`process.stdout.write('{"outcome":"reused"'); process.stderr.write('usage: invalid choice')`)
+  assert.equal(await watched.outcome, null)
+  assert.match(watched.tail(), /invalid choice/)
+})
+
+test('an outcome line past the bound is none, and the child is stopped', async () => {
+  const { watched } = play(`process.stdout.write('x'.repeat(2 * 1024 * 1024)); setTimeout(() => {}, 5000)`)
+  assert.equal(await watched.outcome, null)
+  const exit = await watched.exited
+  assert.notEqual(exit.signal ?? exit.code, 0)
 })
 
 test('a command that prints valid JSON and stalls still times out', async () => {

@@ -138,8 +138,11 @@ class RuntimeAuthorityTests(unittest.TestCase):
             self.assertNotIn("desktop-install.json", source)
             self.assertNotIn("VALKAMA_SCRIPT", source)
             self.assertNotIn("VALKAMA_PYTHON", source)
-        self.assertIn("spawn(launcher.python, [launcher.shim, 'serve'", main)
-        self.assertRegex(main, r"'launcher',\s*'listener',\s*'stop'")
+        # The server is the launcher's: started, reused or replaced through
+        # its shim, and a replacement only of the listener the person approved.
+        self.assertIn("spawn(launcher.python, args", main)
+        self.assertRegex(main, r"\[launcher\.shim,\s*'launcher',\s*'ensure-listener'")
+        self.assertIn("'--expected-owner'", main)
         self.assertNotIn("path.resolve(__dirname, '..', 'valkama.py')", main)
 
 

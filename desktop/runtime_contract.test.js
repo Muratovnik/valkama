@@ -1,14 +1,13 @@
 'use strict'
 
+// Which listener is reused, restarted or refused, and why it is stale, is the
+// launcher's decision (`launcher ensure-listener`, `tests/test_listener_ensure.py`).
 const assert = require('node:assert/strict')
 const test = require('node:test')
 const {
-  launcherStatusMatches,
-  listenerLifecycleAction,
-  listenerRuntimeReusable,
+  configuredPort,
   parseRuntimeJson,
   runtimeMatches,
-  staleReasons,
   validateLauncherBootstrap,
 } = require('./runtime_contract')
 
@@ -43,18 +42,6 @@ function bootstrap(overrides = {}) {
   })
 }
 
-test('a responsive listener with a different runtime identity is not reusable', () => {
-  assert.equal(
-    listenerRuntimeReusable(CURRENT, {
-      reachable: true,
-      payload: { ...CURRENT, identity: 'b'.repeat(64) },
-    }),
-    false,
-  )
-  assert.equal(listenerRuntimeReusable(CURRENT, { reachable: false, payload: CURRENT }), false)
-  assert.equal(listenerRuntimeReusable(CURRENT, { reachable: true, payload: null }), false)
-})
-
 test('runtime matching requires the unnumbered public marker and a complete identity', () => {
   assert.equal(
     runtimeMatches(CURRENT, {
@@ -70,6 +57,7 @@ test('runtime matching requires the unnumbered public marker and a complete iden
     }),
     false,
   )
+  assert.equal(runtimeMatches(CURRENT, { ...CURRENT, identity: 'b'.repeat(64) }), false)
   assert.equal(runtimeMatches(CURRENT, CURRENT), true)
 })
 
@@ -90,20 +78,6 @@ test('the verified launcher manifest supplies the only desktop runtime invocatio
     python: PYTHON,
     sourceScript: SOURCE,
   })
-  assert.equal(
-    launcherStatusMatches(reading.launcher, {
-      schema_version: 1,
-      state: 'installed',
-      source_available: true,
-      directory: DIRECTORY.toLowerCase(),
-      command: `${DIRECTORY}\\valkama.cmd`,
-      shim: `${DIRECTORY}\\valkama-launcher.py`,
-      manifest: `${DIRECTORY}\\valkama-launcher.json`,
-      python: PYTHON,
-      source_script: SOURCE,
-    }),
-    true,
-  )
 })
 
 test('a drifted shim or missing relocated source fails launcher bootstrap closed', () => {
@@ -118,42 +92,21 @@ test('a drifted shim or missing relocated source fails launcher bootstrap closed
   assert.match(missing.detail, /reinstall the launcher/)
 })
 
-test('a stale managed listener is restarted but a foreign listener is refused untouched', () => {
-  const stale = {
-    reachable: true,
-    payload: { ...CURRENT, identity: 'b'.repeat(64) },
+test('the port is the one VALKAMA_PORT names in decimal, or the default', () => {
+  for (const [raw, port] of [
+    ['1', 1],
+    ['00420', 420],
+    ['65535', 65535],
+    ['65536', 8642],
+    ['0', 8642],
+    ['1e4', 8642],
+    ['-1', 8642],
+    [' 8675', 8642],
+    ['000001', 8642],
+    ['', 8642],
+    [undefined, 8642],
+  ]) {
+    assert.equal(configuredPort({ VALKAMA_PORT: raw }), port, String(raw))
   }
-  assert.equal(listenerLifecycleAction(CURRENT, stale, { state: 'managed' }).action, 'restart')
-  const foreign = listenerLifecycleAction(CURRENT, stale, {
-    state: 'foreign',
-    detail: 'foreign listener; left it untouched',
-  })
-  assert.equal(foreign.action, 'refuse')
-  assert.match(foreign.reason, /left it untouched/)
-})
-
-test('a matching runtime is reusable only when the managed launcher owns its process', () => {
-  const observed = { reachable: true, payload: CURRENT }
-  assert.equal(listenerLifecycleAction(CURRENT, observed, { state: 'managed' }).action, 'reuse')
-  assert.equal(listenerLifecycleAction(CURRENT, observed, { state: 'foreign' }).action, 'refuse')
-  assert.equal(listenerLifecycleAction(CURRENT, observed, { state: 'free' }).action, 'refuse')
-})
-
-test('a stale listener is described by the half that drifted', () => {
-  const expected = {
-    interface_version: 'runtime',
-    identity: 'a'.repeat(64),
-    static: { sha256: 's1' },
-    backend: { sha256: 'b1' },
-  }
-  const drifted = (part) => ({ ...expected, identity: 'b'.repeat(64), ...part })
-  assert.deepEqual(staleReasons(expected, drifted({ static: { sha256: 's2' } })), ['front-end'])
-  assert.deepEqual(staleReasons(expected, drifted({ backend: { sha256: 'b2' } })), ['server-code'])
-  assert.deepEqual(
-    staleReasons(expected, drifted({ static: { sha256: 's2' }, backend: { sha256: 'b2' } })),
-    ['front-end', 'server-code'],
-  )
-  assert.deepEqual(staleReasons(expected, drifted({})), ['identity'])
-  assert.deepEqual(staleReasons(expected, null), ['unreadable'])
-  assert.deepEqual(staleReasons(expected, { interface_version: '' }), ['unreadable'])
+  assert.equal(configuredPort({}), 8642)
 })

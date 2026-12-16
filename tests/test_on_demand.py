@@ -81,9 +81,9 @@ def _run_with_client(home: Path, load: on_demand.Load) -> tuple[int, int]:
         return ready
 
     with (
-        on_demand._bind(0) as listener,
+        on_demand.bind(0) as listener,
         socket.create_connection(listener.getsockname(), timeout=5) as client,
-        mock.patch.object(on_demand, "_bind", return_value=listener),
+        mock.patch.object(on_demand, "bind", return_value=listener),
         mock.patch.object(on_demand, "select") as polling,
     ):
         client.sendall(b"GET / HTTP/1.1\r\n\r\n")
@@ -655,7 +655,7 @@ class FollowReleaseTests(unittest.TestCase):
                 document = {**original, "revision": revision, "source_script": str(older)}
                 manifest.write_text(json.dumps(document), encoding="utf-8")
                 with (
-                    on_demand._bind(0) as listener,
+                    on_demand.bind(0) as listener,
                     mock.patch.object(on_demand, "_OWN_ENTRY", str(running)),
                     mock.patch.object(launcher, "start_on_demand_listener") as start,
                 ):
@@ -670,7 +670,7 @@ class FollowReleaseTests(unittest.TestCase):
         python.touch()
         self.pin("b" * 40, python=python)
         with (
-            on_demand._bind(0) as listener,
+            on_demand.bind(0) as listener,
             mock.patch.object(launcher, "ntpath", os.path),
             mock.patch.object(
                 launcher, "_spawn_detached", side_effect=[PermissionError(), 555]
@@ -691,10 +691,10 @@ class FollowReleaseTests(unittest.TestCase):
         self.pin("b" * 40)
         load = mock.Mock()
         with (
-            on_demand._bind(0) as listener,
+            on_demand.bind(0) as listener,
             socket.create_connection(listener.getsockname(), timeout=5) as first,
             socket.create_connection(listener.getsockname(), timeout=5) as second,
-            mock.patch.object(on_demand, "_bind", return_value=listener),
+            mock.patch.object(on_demand, "bind", return_value=listener),
             mock.patch.object(on_demand, "select") as polling,
             mock.patch.object(on_demand, "RELOAD_AFTER_SECONDS", 0.0),
             mock.patch.object(
@@ -732,7 +732,7 @@ class FollowReleaseTests(unittest.TestCase):
             with self.subTest(case=case):
                 manifest.write_text(raw, encoding="utf-8")
                 with (
-                    on_demand._bind(0) as listener,
+                    on_demand.bind(0) as listener,
                     mock.patch.object(launcher, "start_on_demand_listener") as start,
                 ):
                     port = listener.getsockname()[1]
@@ -796,7 +796,7 @@ class FollowReleaseTests(unittest.TestCase):
         # A replacement listener must be able to serve here. Match its socket
         # policy: a plain bind on POSIX can fail until TIME_WAIT expires even
         # though the old listener closed and the replacement can already listen.
-        with on_demand._bind(port) as replacement:
+        with on_demand.bind(port) as replacement:
             self.assertEqual(("127.0.0.1", port), replacement.getsockname())
             with socket.create_connection(replacement.getsockname(), timeout=2):
                 pass
@@ -852,9 +852,9 @@ class FollowReleaseTests(unittest.TestCase):
 
         load = mock.Mock(side_effect=lambda *args: args[-1][0].close())
         with (
-            on_demand._bind(0) as listener,
+            on_demand.bind(0) as listener,
             socket.create_connection(listener.getsockname(), timeout=5) as client,
-            mock.patch.object(on_demand, "_bind", side_effect=bind),
+            mock.patch.object(on_demand, "bind", side_effect=bind),
             mock.patch.object(on_demand, "_peek_request", side_effect=read) as received,
             mock.patch.object(
                 on_demand, "_answer_presence", wraps=on_demand._answer_presence
@@ -885,7 +885,7 @@ class FollowReleaseTests(unittest.TestCase):
         with (
             mock.patch.object(
                 on_demand,
-                "_bind",
+                "bind",
                 side_effect=[OSError("taken"), AssertionError("binding after uninstall")],
             ),
             mock.patch.object(on_demand.time, "sleep", side_effect=uninstall),

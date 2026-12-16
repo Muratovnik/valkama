@@ -262,7 +262,7 @@ class HttpSecurityBoundaryTests(unittest.TestCase):
                 super().listen(backlog)
 
         with mock.patch.object(on_demand.socket, "socket", Recording):
-            on_demand._bind(0).close()
+            on_demand.bind(0).close()
         self.assertEqual([http_surface.PlatformHTTPServer.request_queue_size], listened)
 
     def test_a_closed_listener_port_can_be_bound_again_at_once(self) -> None:
