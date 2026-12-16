@@ -33,6 +33,7 @@ import type { Quota, QuotaAccount, QuotaShareWindow, Usage } from '@/shared/api/
  * `failedAgain` once a read again failed and this one stayed.
  */
 export type WindowSpendRead =
+  | { status: 'unavailable' }
   | { status: 'failed' }
   | { status: 'loading' }
   | {
@@ -97,13 +98,20 @@ export function useWindowSpend(options: {
   const read = shallowRef<WindowSpendRead>({ status: 'loading' })
   let reading: AbortController | null = null
 
+  let owner: string | null = null
+
   async function load() {
     const asked = query.value
     const seat = seatOf(options.account())
-    if (!asked || seat === null) return
     reading?.abort()
+    if (!asked || seat === null) {
+      read.value = { status: 'unavailable' }
+      return
+    }
     const controller = new AbortController()
     reading = controller
+    if (owner !== key.value) read.value = { status: 'loading' }
+    owner = key.value
     const chosen = by.value
     const answer = (usage: Usage): WindowSpendRead => ({
       status: 'ready',
@@ -136,7 +144,7 @@ export function useWindowSpend(options: {
   }
 
   watch(
-    () => (query.value ? usageParameters(query.value).toString() : null),
+    [key, () => (query.value ? usageParameters(query.value).toString() : null)],
     () => void load(),
     { immediate: true },
   )

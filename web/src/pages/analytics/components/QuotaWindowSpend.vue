@@ -40,13 +40,14 @@ import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords
 import { useWindowSpend } from '@/pages/analytics/composables/useWindowSpend.ts'
 import { chartOptions, namedByText } from '@/pages/analytics/utils/splitView.ts'
 import type { SplitView } from '@/pages/analytics/utils/splitView.ts'
-import { addSpent, drawnLines, measureOf } from '@/pages/analytics/utils/usageFigures.ts'
+import { drawnLines, measureOf } from '@/pages/analytics/utils/usageFigures.ts'
 import type { SpendingLine } from '@/pages/analytics/utils/usageFigures.ts'
 import { shareOf, SPEND_BREAKDOWNS } from '@/pages/analytics/utils/windowSpend.ts'
 import type { SpendBy } from '@/pages/analytics/utils/windowSpend.ts'
 
 import type { QuotaAccount, QuotaShareWindow } from '@/shared/api/analyticsApi.ts'
 import type { RankedRow } from '@/shared/ui/chartGeometry.ts'
+import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DonutChart from '@/shared/ui/DonutChart.vue'
 import type { DonutWords } from '@/shared/ui/DonutChart.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -128,13 +129,7 @@ const state = computed(() => {
 const cost = (spent: Parameters<typeof words.lineFigure>[1]) => words.lineFigure('cost', spent)
 
 /** What the lines the block shows add up to; none with no lines. */
-const sum = computed(() => {
-  const [first, ...rest] = (answer.value?.spent.lines ?? []).map((line) => line.spent)
-  if (!first) return null
-  let all = first
-  for (const spent of rest) all = addSpent(all, spent)
-  return all
-})
+const sum = computed(() => (answer.value?.spent.lines.length ? answer.value.spent.total : null))
 
 /** The moments the figures cover: the window's start and the moment read to. */
 const moments = computed(() => {
@@ -240,12 +235,7 @@ const parts = computed<RankedRow[]>(() => {
   }))
 })
 /** What every item of the ring adds up to, the ones it leaves out too: what its shares are of. */
-const partsWhole = computed(() =>
-  (answer.value?.spent.parts ?? []).reduce(
-    (sum, line) => sum + (measureOf('cost', line.spent) ?? 0),
-    0,
-  ),
-)
+const partsWhole = computed(() => answer.value?.spent.total.cost ?? 0)
 const ringWords = computed<DonutWords>(() => ({
   empty: t('analytics.quota.spent.none'),
   rest: (count) => t('analytics.values.other', { count }, count),
@@ -287,7 +277,13 @@ const again = computed(() => {
 </script>
 
 <template>
+  <DataEmptyState
+    v-if="read.status === 'unavailable'"
+    :title="t('analytics.detail.window.unavailable')"
+    inline
+  />
   <section
+    v-else
     class="window-spend"
     :data-state="state"
     :aria-labelledby="titleId"

@@ -1,9 +1,10 @@
 import { momentAtOffset } from '@/pages/analytics/utils/readMoments.ts'
 import {
-  addSpent,
+  foldLines,
   rankedLines,
   spentAnything,
   spentOf,
+  spentTogether,
 } from '@/pages/analytics/utils/usageFigures.ts'
 import type { SpendingLine, Spent } from '@/pages/analytics/utils/usageFigures.ts'
 
@@ -26,7 +27,6 @@ import type {
   QuotaShareWindow,
   Usage,
   UsageQuery,
-  UsageRow,
 } from '@/shared/api/analyticsApi.ts'
 
 /** The breakdowns a window's spend is read by, the first the one it opens on. */
@@ -100,24 +100,19 @@ export interface WindowSpent {
   unplaced: Spent | null
 }
 
-const NOTHING: Spent = { seconds: 0, tokens: null, cost: null, unpriced: 0 }
-
-function sum(rows: readonly UsageRow[]) {
-  let held = NOTHING
-  for (const row of rows) held = addSpent(held, spentOf(row))
-  return held
-}
-
 /** The account's breakdown and its organization's unplaced work, from one window's read. */
 export function windowSpent(usage: Usage, seat: string, by: SpendBy): WindowSpent {
   const own = usage.rows.filter((row) => row.group.seat?.id === seat)
   const organization = readAccountId(seat)?.organization
   const unplaced = organization === undefined ? null : unplacedId(organization)
-  const apart = sum(usage.rows.filter((row) => row.group.seat?.id === unplaced))
+  const apart = spentTogether(
+    usage.rows.filter((row) => row.group.seat?.id === unplaced).map((row) => spentOf(row)),
+  )
+  const parts = rankedLines(own, by, 'cost', Number.POSITIVE_INFINITY)
   return {
-    lines: rankedLines(own, by, 'cost', LISTED),
-    parts: rankedLines(own, by, 'cost', Number.POSITIVE_INFINITY),
-    total: sum(own),
+    lines: foldLines(parts, by, LISTED),
+    parts,
+    total: spentTogether(own.map((row) => spentOf(row))),
     unplaced: spentAnything(apart) ? apart : null,
   }
 }

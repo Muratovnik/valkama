@@ -43,6 +43,7 @@ import type { UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import { DEFAULT_MODULE_STATE_BYTES } from '@/shared/api/platformModuleContract.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
+import { dayOf, localDay } from '@/shared/lib/periodDays.ts'
 
 export const PERIODS = ['now', 'today', 'week', 'weeks4', 'custom'] as const
 export type PeriodPreset = (typeof PERIODS)[number]
@@ -197,16 +198,10 @@ type RouteState = Readonly<Record<string, string | number | boolean>>
 /** How the address says a narrow screen shows the section rather than the list of sections. */
 const OPEN = 'section'
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/u
-
 /** A local moment to the minute, as a custom period holds one: `2030-03-04T10:00`, hours 00-23. */
 const MOMENT = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/u
 
 const pad = (value: number) => String(value).padStart(2, '0')
-
-/** A day as the browser's calendar names it and a custom period holds it: `2030-03-04`. */
-export const localDay = (day: Date) =>
-  `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 
 /**
  * A moment as the browser's clock names it and a custom period holds it, `2030-03-04T10:00`: its
@@ -214,9 +209,15 @@ export const localDay = (day: Date) =>
  */
 const localMoment = (at: Date) => `${localDay(at)}T${pad(at.getHours())}:${pad(at.getMinutes())}`
 
+const isLocalMoment = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  MOMENT.test(value) &&
+  dayOf(value.slice(0, 10)) !== '' &&
+  localMoment(new Date(value)) === value
+
 /** Whether a view is the reader's own period between two moments rather than between two days. */
 export const isMomentSpan = (view: AnalyticsPeriod) =>
-  view.period === 'custom' && MOMENT.test(view.from) && MOMENT.test(view.to)
+  view.period === 'custom' && isLocalMoment(view.from) && isLocalMoment(view.to)
 
 /**
  * The reader's own period from one moment to another, each taken to the minute it falls in, as a
@@ -318,20 +319,17 @@ export function orderFilters(filters: UsageFilters): UsageFilters {
 export function readAddress(state: RouteState | undefined): AnalyticsView {
   const period = oneOf(PERIODS, state?.period, DEFAULT_VIEW.period)
   const custom = period === 'custom'
-  const held = (form: RegExp, value: unknown) =>
-    custom && typeof value === 'string' && form.test(value) ? value : ''
-  // Both ends moments, in the order of time; the form's fixed width orders them as text does.
-  const start = held(MOMENT, state?.from)
-  const end = held(MOMENT, state?.to)
-  const moments = Boolean(start && end && start < end)
+  const start = custom ? state?.from : ''
+  const end = custom ? state?.to : ''
+  const moments = isLocalMoment(start) && isLocalMoment(end) && start < end
   const by = isSection(state?.by) ? state.by : DEFAULT_VIEW.by
   const timeline = readTimeline(state?.timeline)
   const moment = state?.timeline_moment
   const at = typeof moment === 'string' ? Date.parse(moment) : Number.NaN
   return {
     period,
-    from: moments ? start : held(DATE, state?.from),
-    to: moments ? end : held(DATE, state?.to),
+    from: moments ? start : dayOf(start),
+    to: moments ? end : dayOf(end),
     by,
     measure: oneOf(MEASURES, state?.measure, DEFAULT_VIEW.measure),
     filters: readFilters(state?.filters),
@@ -513,3 +511,5 @@ export function addressFits(view: AnalyticsView, maxBytes = DEFAULT_MODULE_STATE
     return false
   }
 }
+
+export { localDay } from '@/shared/lib/periodDays.ts'

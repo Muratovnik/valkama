@@ -307,6 +307,20 @@ const byCodePoint = (left: string, right: string) => {
 /** How much a line weighs in a measure, for its rank: no data weighs nothing. */
 const weight = (measure: Measure, line: SpendingLine) => measureOf(measure, line.spent) ?? 0
 
+const byWeight = (measure: Measure) => (left: SpendingLine, right: SpendingLine) =>
+  weight(measure, right) - weight(measure, left) || byCodePoint(left.key, right.key)
+
+function groupedLines(rows: readonly UsageRow[], breakdown: Breakdown) {
+  const byKey = new Map<string, SpendingLine>()
+  for (const row of rows) {
+    const line = lineOfRow(row, breakdown)
+    const held = byKey.get(line.key)
+    const spent = held ? addSpent(held.spent, spentOf(row)) : spentOf(row)
+    byKey.set(line.key, { ...line, spent, folded: 0 })
+  }
+  return [...byKey.values()]
+}
+
 /**
  * The lines of a breakdown by a dimension, or by the pairs of two (`Breakdown`), ranked by
  * `measure`: the largest categories, the rest folded into one «other» line, then work with no
@@ -319,29 +333,10 @@ export function spendingLines(
   measure: Measure,
   shown = SHOWN_CATEGORIES,
 ): SpendingLine[] {
-  const byKey = new Map<string, SpendingLine>()
-  for (const row of rows) {
-    const line = lineOfRow(row, breakdown)
-    const held = byKey.get(line.key)
-    const spent = held ? addSpent(held.spent, spentOf(row)) : spentOf(row)
-    byKey.set(line.key, { ...line, spent, folded: 0 })
-  }
-  const lines = [...byKey.values()]
-  const categories = lines
-    .filter((line) => line.kind === 'category')
-    .sort(
-      (left: SpendingLine, right: SpendingLine) =>
-        weight(measure, right) - weight(measure, left) || (left.key < right.key ? -1 : 1),
-    )
-  const keep = neverFolded(breakdown) ? categories.length : shown
-  const tail = categories.slice(keep)
-  let folded = NOTHING
-  for (const line of tail) folded = addSpent(folded, line.spent)
-  const other: SpendingLine[] = tail.length
-    ? [{ key: 'other', kind: 'other', spent: folded, value: null, folded: tail.length }]
-    : []
+  const lines = groupedLines(rows, breakdown)
+  const categories = lines.filter((line) => line.kind === 'category').sort(byWeight(measure))
   const apart = (kind: ValueKind) => lines.filter((line) => line.kind === kind)
-  return [...categories.slice(0, keep), ...other, ...apart('none'), ...apart('unknown')]
+  return [...foldLines(categories, breakdown, shown), ...apart('none'), ...apart('unknown')]
 }
 
 /**
@@ -356,18 +351,22 @@ export function rankedLines(
   measure: Measure,
   shown = SHOWN_CATEGORIES,
 ): SpendingLine[] {
-  const lines = spendingLines(rows, breakdown, measure, Number.POSITIVE_INFINITY).sort(
-    (left: SpendingLine, right: SpendingLine) =>
-      weight(measure, right) - weight(measure, left) || byCodePoint(left.key, right.key),
-  )
-  const keep = neverFolded(breakdown) ? lines.length : shown
-  const tail = lines.slice(keep)
-  let folded = NOTHING
-  for (const line of tail) folded = addSpent(folded, line.spent)
-  const other: SpendingLine[] = tail.length
-    ? [{ key: 'other', kind: 'other', spent: folded, value: null, folded: tail.length }]
-    : []
-  return [...lines.slice(0, keep), ...other]
+  return foldLines(groupedLines(rows, breakdown).sort(byWeight(measure)), breakdown, shown)
+}
+
+/** The tail of an already ranked breakdown becomes the last line, unless it never folds. */
+export function foldLines(
+  lines: SpendingLine[],
+  breakdown: Breakdown,
+  shown: number,
+): SpendingLine[] {
+  if (neverFolded(breakdown) || lines.length <= shown) return lines
+  const tail = lines.slice(shown)
+  const spent = spentTogether(tail.map((line) => line.spent))
+  return [
+    ...lines.slice(0, shown),
+    { key: 'other', kind: 'other', spent, value: null, folded: tail.length },
+  ]
 }
 
 /**

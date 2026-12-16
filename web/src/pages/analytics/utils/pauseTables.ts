@@ -85,7 +85,9 @@ export function pauseTables(pauses: Pauses, wait: PauseWait): PauseTable[] {
   for (const row of pauses.rows) {
     if (row.wait !== wait) continue
     const key = environmentKey(row)
-    grouped.set(key, [...(grouped.get(key) ?? []), row])
+    const group = grouped.get(key)
+    if (group) group.push(row)
+    else grouped.set(key, [row])
   }
   return [...grouped].map(([key, rows]) => {
     const [first] = rows

@@ -40,7 +40,8 @@ export function customDays(now: Date, current?: PeriodView) {
 }
 
 /** A day a text names, or none where it names something else. */
-export const dayOf = (value: unknown) => (typeof value === 'string' && DAY.test(value) ? value : '')
+export const dayOf = (value: unknown) =>
+  typeof value === 'string' && DAY.test(value) && localDay(dayFrom(value)) === value ? value : ''
 
 /**
  * The midnight a preset period starts at, on the day of `now`: today's, Monday's of this week, or
@@ -96,7 +97,7 @@ export function periodDays(
 ): { from: string; to: string; utcOffset: number } | null {
   const utcOffset = -now.getTimezoneOffset()
   if (view.period === 'custom') {
-    return !view.from || !view.to || view.to < view.from
+    return !dayOf(view.from) || !dayOf(view.to) || view.to < view.from
       ? null
       : { from: view.from, to: localDay(shiftDays(dayFrom(view.to), 1)), utcOffset }
   }
