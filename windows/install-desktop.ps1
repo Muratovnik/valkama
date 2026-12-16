@@ -37,9 +37,7 @@ Print what would happen and change nothing.
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    # Run `npm run dist` first. Required whenever the desktop sources are newer
-    # than the artifact, because shipping the previous binary is exactly the
-    # failure this script exists to stop.
+    # Run `npm run dist` first if the local build record is missing or stale.
     [switch]$Build,
     [ValidateRange(1, 2147483)][int]$TimeoutSeconds = 180
 )
@@ -387,19 +385,35 @@ function Assert-InstallerIsCurrent {
     if ($artifact.Length -le 0 -or ($buildStarted -and $artifact.LastWriteTimeUtc -lt $buildStarted)) {
         throw "The build did not produce a new installer"
     }
-    $inputs = @($package.build.files) + @(
-        "package.json", "package-lock.json", $package.build.afterPack, $package.build.nsis.include, $package.build.win.icon
-    )
-    foreach ($inputName in ($inputs | Select-Object -Unique)) {
-        $source = Get-Item -LiteralPath (Join-Path $DesktopRoot $inputName) -ErrorAction Stop
-        if ($source.LastWriteTimeUtc -gt $artifact.LastWriteTimeUtc) {
-            throw "$inputName is newer than the installer -- run this with -Build"
-        }
-    }
     if (-not (Test-OrdinaryPath $Installer) -or -not (Test-OrdinaryPath $StagedExe)) {
         throw "Unverified desktop build"
     }
+    $record = Join-Path $RepositoryRoot ".cache" "desktop-build.json"
+    if (-not (Test-OrdinaryPath $record)) { throw "Missing local build record -- run this with -Build" }
+    $hashes = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json -AsHashtable
+    # Derive the required inputs from this checkout, never from the record.
+    $buildConfig = $package.build
+    $packaging = @(
+        "package-lock.json", $buildConfig.beforePack, $buildConfig.afterPack,
+        $buildConfig.afterAllArtifactBuild, $buildConfig.nsis.include, $buildConfig.win.icon
+    )
+    foreach ($name in ($packaging | Select-Object -Unique)) {
+        Assert-BuildHash (Join-Path $DesktopRoot $name) $hashes.packaging[$name]
+    }
+    foreach ($name in $buildConfig.files) {
+        Assert-BuildHash (Join-Path $DesktopRoot $name) $hashes.files[$name]
+    }
     Assert-DesktopSources $StagedExe
+    Assert-BuildHash (Join-Path (Split-Path $StagedExe) "resources" "app.asar") $hashes.archive
+    Assert-BuildHash $StagedExe $hashes.program
+    Assert-BuildHash $Installer $hashes.installer
+    return $hashes
+}
+
+function Assert-BuildHash([string]$Path, $Expected) {
+    if ($Expected -isnot [string] -or (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Expected) {
+        throw "Desktop build mismatch for $Path -- run this with -Build"
+    }
 }
 
 Write-Step "Product: $CurrentProduct $($package.version)  ->  $InstalledExe"
@@ -419,9 +433,7 @@ if ($Build) {
     elseif (-not $WhatIfPreference) { throw "Build declined" }
 }
 if (-not ($WhatIfPreference -and $Build)) {
-    Assert-InstallerIsCurrent
-    $programHash = (Get-FileHash -LiteralPath $StagedExe -Algorithm SHA256).Hash
-    $installerHash = (Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash
+    $verified = Assert-InstallerIsCurrent
     Write-Step "Installer: $Installer"
 }
 
@@ -468,7 +480,7 @@ foreach ($copy in $stale) {
 Write-Step "Installing $CurrentProduct $($package.version)"
 if ($PSCmdlet.ShouldProcess($Installer, "run silently")) {
     Assert-Destination $current
-    if ((Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash -ne $installerHash) {
+    if ((Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash -ne $verified.installer) {
         throw "Installer changed before setup"
     }
     Invoke-Installer $Installer "/S"
@@ -490,7 +502,7 @@ $installed = @(Get-RegisteredCopies)
 $found = @($installed | Where-Object { $_.IsCurrent })
 if ($found.Count -ne 1 -or $found[0].Version -ne $package.version -or
     -not (Test-OrdinaryPath $InstalledExe) -or
-    (Get-FileHash -LiteralPath $InstalledExe -Algorithm SHA256).Hash -ne $programHash) {
+    (Get-FileHash -LiteralPath $InstalledExe -Algorithm SHA256).Hash -ne $verified.program) {
     throw "The installed executable or registration does not match $CurrentProduct $($package.version)"
 }
 Assert-DesktopSources $InstalledExe

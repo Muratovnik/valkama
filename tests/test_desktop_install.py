@@ -15,6 +15,7 @@ the directory is this product's own. NSIS itself may remove the entire tree.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -244,12 +245,13 @@ class InstallationTests(unittest.TestCase):
         self.staged = self.setup.parent / "win-unpacked" / "resources" / "app.asar"
         self.archive = self.current / "resources" / "app.asar"
         self.executable = self.current / f"{self.product}.exe"
-        self.inputs = [
-            desktop / "package-lock.json",
-            desktop / build["nsis"]["include"],
-            desktop / build["afterPack"],
-            desktop / build["win"]["icon"],
+        packaging = [
+            "package-lock.json",
+            build["nsis"]["include"],
+            build["afterPack"],
+            build["win"]["icon"],
         ]
+        self.inputs = [desktop / name for name in packaging]
         for path in [*self.inputs, self.staged, self.archive, self.shortcut]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
@@ -266,6 +268,24 @@ class InstallationTests(unittest.TestCase):
             (directory / f"Uninstall {product}.exe").touch()
         (desktop / "main.test.js").write_bytes(b"not packed")
         self.setup.write_bytes(b"installer")
+        self.record = self.root / ".cache" / "desktop-build.json"
+        self.record.parent.mkdir()
+
+        def digest(path: Path) -> str:
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+
+        self.record.write_text(
+            json.dumps(
+                {
+                    "files": {name: digest(desktop / name) for name in build["files"]},
+                    "packaging": {name: digest(desktop / name) for name in packaging},
+                    "archive": digest(self.staged),
+                    "program": digest(self.staged.parents[1] / self.executable.name),
+                    "installer": digest(self.setup),
+                }
+            ),
+            encoding="utf-8",
+        )
 
     def newer(self, path: Path) -> None:
         after = self.setup.stat().st_mtime + 60
@@ -391,6 +411,8 @@ class InstallationTests(unittest.TestCase):
 
     def test_only_the_proved_process_and_its_own_shortcut_are_removed(self) -> None:
         self.newer(self.root / "desktop" / "main.test.js")
+        for path in [*self.inputs, self.root / "desktop" / "main.js"]:
+            self.newer(path)
         self.assertEqual(["stop 41", "remove", "install"], self.run_installer("normal"))
         self.assertFalse(self.shortcut.exists())
         self.assertEqual(self.staged.read_bytes(), self.archive.read_bytes())
@@ -461,15 +483,45 @@ class InstallationTests(unittest.TestCase):
         )
         self.assertEqual(b"fresh program", self.executable.read_bytes())
 
-    def test_stale_inputs_and_a_stale_staged_archive_block_removal(self) -> None:
-        for path in self.inputs:
+    def test_changed_bytes_with_original_timestamp_block_removal(self) -> None:
+        for path in [
+            *self.inputs,
+            self.root / "desktop" / "main.js",
+            self.setup,
+            self.staged.parents[1] / self.executable.name,
+        ]:
             with self.subTest(path=path):
                 stat = path.stat()
-                self.newer(path)
+                original = path.read_bytes()
+                path.write_bytes(b"changed")
+                os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
                 try:
-                    self.assertEqual([], self.run_installer("normal", error="is newer than"))
+                    self.assertEqual(
+                        [], self.run_installer("normal", error="Desktop build mismatch")
+                    )
                 finally:
+                    path.write_bytes(original)
                     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+    def test_version_change_and_renamed_setup_do_not_make_a_new_build(self) -> None:
+        package = self.root / "desktop" / "package.json"
+        stat = package.stat()
+        data = json.loads(package.read_bytes())
+        data["version"] = "99.0.0"
+        package.write_text(json.dumps(data), encoding="utf-8")
+        os.utime(package, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        self.setup.rename(self.setup.with_name(f"{self.product} Setup 99.0.0.exe"))
+        self.assertEqual([], self.run_installer("normal", error="Desktop build mismatch"))
+
+    def test_an_installer_cannot_supply_its_own_record(self) -> None:
+        self.setup.write_bytes(b"substitute")
+        forged = json.loads(self.record.read_bytes())
+        forged["installer"] = hashlib.sha256(self.setup.read_bytes()).hexdigest()
+        self.setup.with_name(self.record.name).write_text(json.dumps(forged), encoding="utf-8")
+        self.record.unlink()
+        self.assertEqual([], self.run_installer("normal", error="Missing local build record"))
+
+    def test_a_stale_staged_archive_blocks_removal(self) -> None:
         self.staged.write_bytes(self.archive.read_bytes())
         self.setup.touch()
         self.assertEqual([], self.run_installer("normal", error="Desktop archive does not match"))
