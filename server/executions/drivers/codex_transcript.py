@@ -42,12 +42,13 @@ def transcript_scope(row: dict) -> tuple[str, int | None]:
     return "file", None
 
 
-def transcript_identity(row: dict) -> tuple[str, str | None] | None:
+def rollout_threads(row: dict) -> tuple[str, str | None] | None:
+    """Read the child and its parent. Only the transcript viewer requires UUIDs."""
     meta = row.get("payload")
     if row.get("type") != "session_meta" or not isinstance(meta, dict):
         return None
     thread = meta.get("id")
-    if thread is None or not thread_uuid(thread):
+    if not isinstance(thread, str) or not thread:
         return None
     parent = meta.get("parent_thread_id")
     source = meta.get("source")
@@ -55,15 +56,27 @@ def transcript_identity(row: dict) -> tuple[str, str | None] | None:
     spawn = subagent.get("thread_spawn") if isinstance(subagent, dict) else None
     if isinstance(spawn, dict):
         nested = spawn.get("parent_thread_id")
-        if not thread_uuid(nested) or (parent is not None and parent != nested):
+        if not nested or (parent is not None and parent != nested):
             return None
         parent = nested
     elif subagent is not None and parent is None:
         # A Codex maintenance or review subagent has no verifiable parent link.
         return None
+    if parent is not None and (not isinstance(parent, str) or not parent or parent == thread):
+        return None
+    return thread, parent
+
+
+def transcript_identity(row: dict) -> tuple[str, str | None] | None:
+    threads = rollout_threads(row)
+    if threads is None:
+        return None
+    thread, parent = threads
+    if not thread_uuid(thread):
+        return None
     if parent is None:
         return thread, None
-    return (parent, thread) if thread_uuid(parent) and parent != thread else None
+    return (parent, thread) if thread_uuid(parent) else None
 
 
 def transcript_filename(

@@ -2,7 +2,7 @@
 
 The sessions the store knows, by the transcript path their client reported, and every
 Codex thread under the Codex roots. A Claude subagent's file sits in a folder beside its
-parent's. A Codex rollout names in its first line its thread, the thread that spawned it
+parent's. A Codex rollout names in its session metadata its thread, the thread that spawned it
 and the folder it ran in, so the Codex roots are walked and their rollouts read by thread:
 
 - The roots are the folders `codex_rollout_root` names and the root each Codex session's
@@ -45,16 +45,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import sessions, transcript_roots, transcripts
+from ..executions.drivers import claude_transcript, codex_transcript
 from ..hooks.normalize import normalize_path
 from ..ops import configuration
-from ..planning import agents
 from . import cache, rollouts
 
 CODEX = "codex"
 CLAUDE = "claude"
-#: How much of a rollout's first line is read for who its parent is.
+#: How much of a rollout's header is read for who its parent is.
 _HEAD_BYTES = 256 * 1024
-#: How long one walk of the Codex roots stands before a pass walks them again.
+#: A file stamp cannot reveal a new sibling. Bound the time between directory walks.
 WALK_SECONDS = 60.0
 #: The setting that names Codex roots beyond the ones its sessions report.
 ROOT_SETTING = "codex_rollout_root"
@@ -81,7 +81,7 @@ class Target:
 
 @dataclass(frozen=True)
 class _Head:
-    """What a rollout's first line says: its thread, the thread that spawned it, its folder."""
+    """What a rollout's header says: its thread, the thread that spawned it, its folder."""
 
     thread: str
     parent: str
@@ -92,26 +92,37 @@ class _Head:
 _HEADS: dict[str, tuple[cache.FileIdentity, _Head | None]] = {}
 
 
+def _read_head(path: str) -> _Head | None:
+    remaining = _HEAD_BYTES
+    with rollouts.open_bytes(path) as handle:
+        while remaining:
+            line = handle.readline(remaining)
+            if not line:
+                break
+            remaining -= len(line)
+            row = json.loads(line)
+            if not isinstance(row, dict) or row.get("type") != "session_meta":
+                continue
+            threads = codex_transcript.rollout_threads(row)
+            if threads is None:
+                break
+            thread, parent = threads
+            folder = row["payload"].get("cwd")
+            return _Head(thread, parent or "", folder if isinstance(folder, str) else "")
+    return None
+
+
 def _rollout_head(path: str) -> _Head | None:
-    """What a rollout's first line says, or None when it says no thread."""
+    """What a rollout's header says, or None when it says no thread."""
 
     identity = cache.path_identity(Path(path))
     cached = _HEADS.get(path)
     if cached is not None and cached[0] == identity:
         return cached[1]
     try:
-        row = json.loads(rollouts.first_line(path, _HEAD_BYTES))
+        head = _read_head(path)
     except (OSError, ValueError, RecursionError, *rollouts.DAMAGED):
-        row = None
-    payload = row.get("payload") if isinstance(row, dict) else None
-    head = None
-    if isinstance(payload, dict) and payload.get("id"):
-        folder = payload.get("cwd")
-        head = _Head(
-            str(payload["id"]),
-            str(payload.get("parent_thread_id") or ""),
-            folder if isinstance(folder, str) else "",
-        )
+        head = None
     if identity is not None and (head is not None or rollouts.is_compressed(path)):
         _HEADS[path] = (identity, head)
     return head
@@ -205,6 +216,8 @@ def _walk(roots: Sequence[str], since: str, bounds: tuple[str, ...]) -> _Walk:
 
     found = _Walk(tuple(roots), since, time.monotonic())
     seen: set[str] = set()
+    # Check each folder before opening it, including junctions. Keep each DirEntry
+    # for its cached stat as well. os.walk yields only names after opening a folder.
     folders = _walk_roots(roots, bounds)
     while folders:
         folder = folders.pop()
@@ -398,14 +411,14 @@ class Finder:
 
     def _claude_agents(self, session: str, path: str, kept: dict[str, str]) -> Iterator[Target]:
         found = {agent for agent in kept if agent}
-        with_files = os.path.join(os.path.dirname(path), session, "subagents")
-        if path and transcript_roots.readable(with_files):
+        with_files = claude_transcript.agent_folder(path, session)
+        if with_files and transcript_roots.readable(with_files):
             try:
                 with os.scandir(with_files) as entries:
                     for entry in entries:
-                        name = entry.name
-                        if name.startswith("agent-") and name.endswith(".jsonl"):
-                            found.add(name[len("agent-") : -len(".jsonl")])
+                        agent = claude_transcript.agent_from_name(entry.name)
+                        if agent:
+                            found.add(agent)
             except OSError:
                 pass
         for agent in sorted(found):
@@ -413,7 +426,7 @@ class Finder:
                 session,
                 agent,
                 CLAUDE,
-                agents.agent_transcript(path, session, agent),
+                claude_transcript.agent_transcript(path, session, agent),
                 kept.get(agent, ""),
                 path,
             )
