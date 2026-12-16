@@ -94,8 +94,9 @@ def installed_path() -> str | None:
     if sys.platform != "win32":
         return None
     local = os.environ.get("LOCALAPPDATA")
-    found = url_schemes.scheme_executable(_SCHEME)
-    if not local or not found:
+    command = url_schemes.user_open_command(_SCHEME)
+    match = re.fullmatch(r'"([^"]+\.exe)" "%1"', command or "", re.IGNORECASE)
+    if not local or not match or not os.path.isabs(found := match[1]):
         return None
     folder = os.path.dirname(os.path.dirname(os.path.abspath(found)))
     if os.path.normcase(folder) != os.path.normcase(
