@@ -237,7 +237,10 @@ class Backend:
         command = [pin.python, pin.script, "mcp"]
         if via_tunnel:
             command.append("--via-tunnel")
-        self.process = subprocess.Popen(
+        # A tree of its own that `processes.stop_process_tree` ends whole: on Windows a
+        # Job Object, which does not kill on close, so a backend outlives a front that
+        # dies only until it reads the end of its stdin, as a plain child does.
+        self.process = processes.TreeProcess(
             command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,

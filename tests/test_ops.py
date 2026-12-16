@@ -2071,6 +2071,27 @@ class SetupTests(unittest.TestCase):
         self.assertEqual("warn", codex["status"])
         self.assertIn("config.toml is malformed", codex["detail"])
 
+    def test_a_shown_command_keeps_its_letters_and_is_quoted_as_its_shell_reads_it(
+        self,
+    ) -> None:
+        # A made-up folder: Cyrillic letters and a space.
+        folder = "D:/\u0418\u0432\u0430 \u041d"
+        command = [f"{folder}/bin/valkama.cmd", "mcp", "C:\\one\\two"]
+        finding = {"status": "fix", "title": "codex", "detail": "absent", "commands": [command]}
+        reading = {"status": "fix", "findings": [finding], "commands": [command]}
+
+        rendered = setup.render(reading)
+
+        # The Windows form is what CreateProcess splits back into these arguments; the
+        # POSIX form what sh does. Neither escapes a letter or doubles a backslash.
+        expected = (
+            f'"{folder}/bin/valkama.cmd" mcp C:\\one\\two'
+            if os.name == "nt"
+            else f"'{folder}/bin/valkama.cmd' mcp 'C:\\one\\two'"
+        )
+        self.assertIn(f"would run: {expected}\n", rendered + "\n")
+        self.assertNotIn("\\u", rendered)
+
     def test_the_default_run_changes_nothing(self) -> None:
         """The rule the whole command is built around.
 
