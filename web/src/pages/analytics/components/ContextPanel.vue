@@ -520,6 +520,7 @@ const showTable = () => table.value?.reveal()
             :least="false"
             :marks="marks"
             :sort-words="sortWords"
+            slack
             tree
             @sort="sortBy"
           >

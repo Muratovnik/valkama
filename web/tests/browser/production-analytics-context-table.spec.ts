@@ -89,6 +89,7 @@ for (const locale of LOCALES)
       // Each width and state is read whole, so a run names every column that moved.
       // The control: the rows opened are taller than the frame, so its scrollbar is drawn.
       expect(folded.down, `folded at ${width}px`).toBe(0)
+      expect(closed.down, `closed at ${width}px`).toBe(0)
       expect(opened.down, `opened at ${width}px`).toBeGreaterThan(0)
       expect(folded.heads).toHaveLength(COLUMNS)
       for (const [at, left] of folded.heads.entries()) {
