@@ -395,6 +395,23 @@ class EnvironmentTests(Workspace):
 
 
 class GateTests(Workspace):
+    def test_scan_failure_reports_the_error_even_after_a_success_message(self) -> None:
+        run = self.run_python(
+            "semgrep",
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            "report = Path(sys.argv[sys.argv.index('--json-output') + 1])\n"
+            "report.write_text(json.dumps({'errors': [{'type': 'Timeout'}]}))\n"
+            "print('Scan completed successfully')\n"
+            "sys.exit(2)",
+        )
+        with mock.patch.object(isolated.release, "ROOT", self.root):
+            code, said = quietly(isolated.run_gates, [run], self.out, os.environ)
+        self.assertEqual(1, code)
+        self.assertIn("exit=2  Scan completed successfully", said)
+        [path] = (self.root / ".private/checks").glob("*.json")
+        self.assertEqual([{"type": "Timeout"}], json.loads(path.read_bytes())["errors"])
+
     def test_a_failed_step_decides_the_result_whatever_ran_after_it(self) -> None:
         runs = [
             self.run_python("first", "print('one')"),

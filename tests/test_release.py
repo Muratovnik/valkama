@@ -490,6 +490,46 @@ class ReleaseToolchainTests(unittest.TestCase):
                 self.assertEqual(str(self.environment.scripts), path[1], command)
         self.assertEqual(1, sum(call.args[0][1:2] == ("scan",) for call in calls))
 
+    def test_incomplete_scan_keeps_only_the_failure_in_a_private_record(self) -> None:
+        for reason in ("Timeout", "Fatal error", None):
+            with self.subTest(reason=reason):
+                checkout = self.root / f"case-{reason}"
+
+                def stop(
+                    command: tuple[str, ...], error: str | None = reason, **_kwargs: object
+                ) -> subprocess.CompletedProcess:
+                    if "--json-output" in command:
+                        path = Path(command[command.index("--json-output") + 1])
+                        path.write_text(
+                            json.dumps({"errors": [{"type": error}], "results": ["private"]})
+                            if error
+                            else "{",
+                            encoding="utf-8",
+                        )
+                    return subprocess.CompletedProcess(command, 2)
+
+                errors = io.StringIO()
+                with (
+                    mock.patch.object(release, "ROOT", checkout),
+                    mock.patch.object(release.subprocess, "run", side_effect=stop) as launch,
+                    mock.patch.object(release, "task_parent", return_value=self.root),
+                    mock.patch.object(release.sys, "stderr", errors),
+                    self.assertRaises(subprocess.CalledProcessError) as failed,
+                ):
+                    release._run_stages([("semgrep", ("semgrep", "scan"), checkout)], {})
+                self.assertEqual(2, failed.exception.returncode)
+                launch.assert_called_once()
+                [record] = (checkout / ".private/checks").glob("*.json")
+                report = json.loads(record.read_text(encoding="utf-8"))
+                self.assertEqual(2, report["exit"])
+                self.assertGreaterEqual(report["seconds"], 0)
+                self.assertNotIn("results", report)
+                self.assertIn(record.name, errors.getvalue())
+                if reason:
+                    self.assertEqual([{"type": reason}], report["errors"])
+                else:
+                    self.assertIn("JSONDecodeError", report["diagnostic"])
+
     # -- the modules the npm stages run on ------------------------------------
 
     def test_check_installs_from_each_lockfile_before_any_stage_uses_it(self) -> None:

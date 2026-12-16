@@ -72,6 +72,7 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
+import time
 import tomllib
 import urllib.request
 import zipfile
@@ -549,7 +550,7 @@ def task_parent() -> Path:
     parent = temp_root / "codex"
     if parent.resolve().parent != temp_root:
         raise ValueError("check workspace must stay inside the temporary directory")
-    parent.mkdir(exist_ok=True)
+    parent.mkdir(parents=True, exist_ok=True)
     return parent
 
 
@@ -772,6 +773,58 @@ def _stages(
     ]
 
 
+def _keep_scan_failure(source: Path, code: int, seconds: float) -> None:
+    """Keep the tool's errors privately. The full report may include source text."""
+
+    report: dict[str, object] = {"exit": code, "seconds": seconds}
+    try:
+        errors = json.loads(source.read_bytes())["errors"]
+        if not isinstance(errors, list):
+            raise TypeError
+        report["errors"] = errors
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        report["diagnostic"] = type(error).__name__
+    directory = ROOT / ".private" / "checks"
+    try:
+        if directory.resolve() != ROOT.resolve() / ".private" / "checks":
+            raise ValueError("linked diagnostics directory")
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=directory,
+            prefix="semgrep-",
+            suffix=".json",
+            delete=False,
+        ) as saved:
+            json.dump(report, saved)
+        sys.stderr.write(
+            f"semgrep exit {code} after {seconds:.2f}s, see .private/checks/{Path(saved.name).name}\n"
+        )
+    except (OSError, ValueError) as error:
+        sys.stderr.write(
+            f"semgrep exit {code} after {seconds:.2f}s, could not save diagnostics: {error}\n"
+        )
+
+
+def scan_with_report(
+    command: tuple[str, ...],
+    base: dict[str, str],
+    execute: Callable[[tuple[str, ...], dict[str, str]], int],
+) -> int:
+    # Keep the socket path short on Windows, even under a deep release workspace.
+    with tempfile.TemporaryDirectory(prefix="sg-", dir=task_parent()) as task:
+        source = Path(task) / "report.json"
+        environment = (
+            {**base, "TEMP": task, "TMP": task, "TMPDIR": task} if sys.platform == "win32" else base
+        )
+        started = time.monotonic()
+        code = execute((*command, "--json-output", str(source)), environment)
+        if code:
+            _keep_scan_failure(source, code, time.monotonic() - started)
+        return code
+
+
 def _run_stages(stages: list[tuple[str, tuple[str, ...], Path]], shared: dict[str, str]) -> None:
     for stage, command, cwd in stages:
         sys.stdout.write(f"release check: {' '.join(command)}\n")
@@ -787,12 +840,16 @@ def _run_stages(stages: list[tuple[str, tuple[str, ...], Path]], shared: dict[st
                 environment = isolated_environment(Path(task) / "user-state", base)
                 environment["GIT_CEILING_DIRECTORIES"] = task
                 subprocess.run(command, cwd=cwd, env=environment, check=True)
-        elif stage == "semgrep" and sys.platform == "win32":
-            # semgrep-core's native socketpair fails when its temporary socket
-            # path is too long; give only this process a short owned OS temp path.
-            with tempfile.TemporaryDirectory(prefix="sg-", dir=task_parent()) as task:
-                environment = {**base, "TEMP": task, "TMP": task, "TMPDIR": task}
-                subprocess.run(command, cwd=cwd, env=environment, check=True)
+        elif stage == "semgrep":
+            code = scan_with_report(
+                command,
+                base,
+                lambda argv, env, cwd=cwd: (
+                    subprocess.run(argv, cwd=cwd, env=env, check=False).returncode
+                ),
+            )
+            if code:
+                raise subprocess.CalledProcessError(code, command)
         elif stage == "web-build":
             subprocess.run(command, cwd=cwd, env=base, check=True)
             # The build wrote the copy's `dist`; the checkout's is the one served,

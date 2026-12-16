@@ -495,7 +495,16 @@ def run_gates(
                 )
                 executed = run._replace(argv=argv)
             with unit_environment.observe(run.argv, run.cwd, environment) as evidence:
-                code = _run_step(executed, log, environment)
+                if run.name == "semgrep":
+                    code = release.scan_with_report(
+                        tuple(executed.argv),
+                        dict(environment),
+                        lambda argv, env, step=executed, path=log: _run_step(
+                            step._replace(argv=list(argv)), path, env
+                        ),
+                    )
+                else:
+                    code = _run_step(executed, log, environment)
             if code != 0:
                 failed.append(run.name)
             report(f"{run.name:<14} exit={code}  {_tail(log)}")
