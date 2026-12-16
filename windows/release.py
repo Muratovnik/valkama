@@ -43,7 +43,7 @@ hosted jobs have no planning store.
 
 `build-smoke` asks the pinned Release Kit to rehearse a trusted commit before
 `release prepare`. Release Kit runs the commit's build and smoke commands in
-a fresh copy and keeps the copy and log on failure.
+a fresh copy and reports the log and retained outputs on failure.
 
 `coverage-margin` is a stage of the gates, run after `coverage report`: it reads
 the total from the coverage data the suite left and prints how far it stands
@@ -601,8 +601,8 @@ def _remove_copy(copy: Path) -> str | None:
 
 
 @contextlib.contextmanager
-def npm_copy(checkout: Path) -> Iterator[Path]:
-    """A temporary copy of `checkout`'s sources for the npm stages, removed when they end.
+def npm_workspace() -> Iterator[Path]:
+    """A short, private working directory for npm, removed when the stages end.
 
     A copy that cannot be removed fails the check; when a stage failed first, that
     failure is the one raised, and the copy left behind is named beside it.
@@ -610,7 +610,6 @@ def npm_copy(checkout: Path) -> Iterator[Path]:
 
     copy = Path(tempfile.mkdtemp(prefix="valkama-npm-", dir=task_parent()))
     try:
-        copy_sources(checkout, copy)
         yield copy
     except BaseException:
         if (left := _remove_copy(copy)) is not None:
@@ -618,6 +617,15 @@ def npm_copy(checkout: Path) -> Iterator[Path]:
         raise
     if (left := _remove_copy(copy)) is not None:
         raise RuntimeError(left)
+
+
+@contextlib.contextmanager
+def npm_copy(checkout: Path) -> Iterator[Path]:
+    """Run the checks on the checkout's sources with their own installed modules."""
+
+    with npm_workspace() as copy:
+        copy_sources(checkout, copy)
+        yield copy
 
 
 def publish_web_build(built: Path, published: Path) -> None:
@@ -1139,14 +1147,34 @@ def copy_dist_sources(root: Path, files: list[Path], copy: Path) -> Path:
     return copy / "desktop"
 
 
+@contextlib.contextmanager
+def dist_workspace(work_dir: Path) -> Iterator[Path]:
+    """Keep the installer build within the path limit of the NSIS compiler.
+
+    Even when Windows allows long paths, makensis cannot open its longest
+    include at MAX_PATH. Use the same short workspace as the npm checks only
+    when the release directory would put the include out of reach.
+    """
+
+    include = (
+        work_dir.resolve()
+        / "desktop-sources/desktop/node_modules/app-builder-lib/templates/nsis/include"
+        / "allowOnlyOneInstallerInstance.nsh"
+    )
+    if len(str(include).encode("utf-16-le")) // 2 < 260:
+        yield work_dir
+    else:
+        with npm_workspace() as short:
+            yield short
+
+
 def build(assets: Path, expected: str, work_dir: Path, commit: str) -> None:
-    """Write the source archive from `ROOT` and build the installer from a copy in `work_dir`.
+    """Write the source archive from `ROOT` and build the installer from a separate copy.
 
     `ROOT` is Release Kit's snapshot, and Release Kit removes from it only what it
-    wrote itself, so an install there left the desktop `node_modules` behind after
-    every preparation. The install and the build run in `work_dir`, which Release
-    Kit discards whole after a run that succeeded and keeps after one that failed,
-    as the diagnostic; build therefore leaves the copy to it.
+    wrote itself. Install and build in a separate copy under `work_dir` when
+    its paths fit NSIS. A short fallback copy lasts only until the installer
+    has been copied to the assets, or until a command fails.
     """
 
     require_version(expected)
@@ -1158,24 +1186,25 @@ def build(assets: Path, expected: str, work_dir: Path, commit: str) -> None:
     source = assets / f"valkama-{expected}-source.zip"
     files = source_files()
     write_source_archive(source, ROOT, files, commit, expected)
-    desktop = copy_dist_sources(ROOT, files, work_dir / "desktop-sources")
-    sys.stdout.write(f"release build: npm ci, in a copy of the desktop sources, {desktop}\n")
-    sys.stdout.flush()
-    subprocess.run((NPM, "ci"), cwd=desktop, check=True)
-    sys.stdout.write("release build: npm run dist\n")
-    sys.stdout.flush()
-    build_output = work_dir / "desktop-build"
-    subprocess.run(
-        (NPM, "run", "dist", "--", f"--config.directories.output={build_output}"),
-        cwd=desktop,
-        check=True,
-    )
-    installer_name = f"Valkama Setup {expected}.exe"
-    installer = build_output / installer_name
-    if not installer.is_file():
-        raise FileNotFoundError(installer)
-    published_installer = f"Valkama-Setup-{expected}.exe"
-    shutil.copyfile(installer, assets / published_installer)
+    with dist_workspace(work_dir) as build_dir:
+        desktop = copy_dist_sources(ROOT, files, build_dir / "desktop-sources")
+        sys.stdout.write(f"release build: npm ci, in a copy of the desktop sources, {desktop}\n")
+        sys.stdout.flush()
+        subprocess.run((NPM, "ci"), cwd=desktop, check=True)
+        sys.stdout.write("release build: npm run dist\n")
+        sys.stdout.flush()
+        build_output = build_dir / "desktop-build"
+        subprocess.run(
+            (NPM, "run", "dist", "--", f"--config.directories.output={build_output}"),
+            cwd=desktop,
+            check=True,
+        )
+        installer_name = f"Valkama Setup {expected}.exe"
+        installer = build_output / installer_name
+        if not installer.is_file():
+            raise FileNotFoundError(installer)
+        published_installer = f"Valkama-Setup-{expected}.exe"
+        shutil.copyfile(installer, assets / published_installer)
     lines = [
         f"{hashlib.sha256((assets / name).read_bytes()).hexdigest()}  {name}"
         for name in (source.name, published_installer)

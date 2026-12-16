@@ -444,8 +444,10 @@ run first, by the same commands, and `prepare` runs as soon as they pass:
    Kit runs `release rehearse` on `HEAD`, or on the trusted revision you name
    with `--commit <rev>`. The version, build and smoke commands come from that
    commit. On Windows, `{python}` is the interpreter running this script.
-   The commands run in a fresh copy without `.git`. A failure keeps the copy
-   and `rehearsal.log` under `.git/relkit/tmp/`. Success removes the copy.
+   The commands run in a fresh copy without `.git`. If a command fails, look
+   for `rehearsal.log` and retained outputs under `.git/relkit/tmp/`. When a
+   path is too long for the installer compiler, the desktop build uses a short
+   temporary directory and removes it even on failure.
    An existing tag is fine for this check. Publication still requires a full
    `release prepare`.
 5. An upgrade rehearsal, for a release that changes the store's schema: its

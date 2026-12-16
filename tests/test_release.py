@@ -1379,6 +1379,22 @@ class ReleaseBuildTests(unittest.TestCase):
             self.assertTrue(cwd.is_relative_to(self.work), cwd)
             self.assertEqual("desktop", cwd.name)
 
+    def test_nsis_can_read_its_includes_even_below_a_deep_release_directory(self) -> None:
+        self.work = self.work / ("nested-" * 20)
+        self.work.mkdir()
+        short = self.root / "short"
+        short.mkdir()
+        with mock.patch.object(release, "task_parent", return_value=short):
+            npm = self.built()
+
+        include = Path("node_modules/app-builder-lib/templates/nsis/include")
+        for call in npm.calls:
+            desktop = Path(call.kwargs["cwd"])
+            path = desktop / include / "allowOnlyOneInstallerInstance.nsh"
+            self.assertLess(len(str(path).encode("utf-16-le")) // 2, 260)
+        self.assertEqual(list(short.iterdir()), [])
+        self.assertTrue((self.assets / "Valkama-Setup-9.9.9.exe").is_file())
+
     def test_the_build_reads_the_desktop_package_with_its_icon_beside_it(self) -> None:
         stale = self.snapshot / "desktop" / "release" / "Valkama Setup 9.9.8.exe"
         stale.parent.mkdir()
