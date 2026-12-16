@@ -477,6 +477,16 @@ SPACE_PROJECTS = {
 OTHER_SCOPE = "9b1c3f0e-6d2a-4e8b-8f57-2c4a1d0e7b93"
 
 
+class ProjectIdTest(unittest.TestCase):
+    def test_space_form_uses_the_registry_pattern(self) -> None:
+        from server.project_ids import PROJECT_ID
+
+        form = Path(__file__).parents[1] / "web/src/features/space-window/spaceDraft.ts"
+        self.assertIn(
+            f"const PROJECT_ID_FORM = /{PROJECT_ID.pattern}/u", form.read_text(encoding="utf-8")
+        )
+
+
 class PlaceCase(unittest.TestCase):
     """A workspace of nested projects: six projects in one space, one in another.
 

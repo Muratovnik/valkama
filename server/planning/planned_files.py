@@ -8,13 +8,12 @@ inferring ownership from Git history.
 from __future__ import annotations
 
 import posixpath
-import re
 import sqlite3
 
 from ..projects import project_registry
 from . import item_projects, leases, participation, read_model
+from .fences import Fence
 
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _TAG = "valkama-files"
 _MAX_OVERLAPS = 30
 
@@ -40,18 +39,18 @@ def _declared(description: str) -> set[tuple[str, str]]:
     if _TAG not in description:
         return set()
     result: set[tuple[str, str]] = set()
-    fence = ""
+    fence = Fence()
     block: set[tuple[str, str]] | None = None
     for line in description.splitlines():
-        mark = _FENCE.match(line)
-        if not fence:
-            if mark:
-                fence, info = mark.groups()
-                block = set() if line.startswith(fence) and info.strip() == _TAG else None
-        elif mark and mark[1].startswith(fence) and not mark[2].strip():
+        inside = bool(fence.mark)
+        if not fence.consume(line):
+            continue
+        if not inside:
+            if line.startswith(fence.mark) and line[len(fence.mark) :].strip() == _TAG:
+                block = set()
+        elif not fence.mark:
             if block is not None:
                 result.update(block)
-            fence = ""
             block = None
         elif block is not None:
             project, sep, relative = line.partition(":")

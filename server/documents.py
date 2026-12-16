@@ -22,6 +22,7 @@ from typing import Literal, NamedTuple
 
 from . import git_worktrees
 from .ops import configuration
+from .path_names import reserved_segment
 from .projects import project_registry
 
 # Repository documents the platform may search, as an OS-path-separated list.
@@ -49,40 +50,6 @@ REF_RESOLVE_TIMEOUT = 6
 MAX_PATH_CHARS = 1024
 #: How many paths one question may carry, each costing at most a few `stat` calls.
 MAX_RESOLVE_PATHS = 64
-
-# fmt: off
-# CPython 3.13.0 Lib/ntpath.py -- Copyright (c) 2001-2024 Python Software Foundation.
-# SPDX-License-Identifier: PSF-2.0
-# Copied unmodified, down to `fmt: on`. License: server/licenses/cpython-LICENSE.txt
-# Source: https://github.com/python/cpython/blob/v3.13.0/Lib/ntpath.py
-# Not `ntpath.isreserved`, which judges a whole path: it splits a drive off first, so
-# it passes the segment `a:b`, a file stream, that the name check below refuses.
-_reserved_chars = frozenset(
-    {chr(i) for i in range(32)} |
-    {'"', '*', ':', '<', '>', '?', '|', '/', '\\'}
-)
-
-_reserved_names = frozenset(
-    {'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'} |
-    {f'COM{c}' for c in '123456789\xb9\xb2\xb3'} |
-    {f'LPT{c}' for c in '123456789\xb9\xb2\xb3'}
-)
-
-def _isreservedname(name):
-    """Return true if the filename is reserved by the system."""
-    # Trailing dots and spaces are reserved.
-    if name[-1:] in ('.', ' '):
-        return name not in ('.', '..')
-    # Wildcards, separators, colon, and pipe (*?"<>/\:|) are reserved.
-    # ASCII control characters (0-31) are reserved.
-    # Colon is reserved for file streams (e.g. "name:stream[:type]").
-    if _reserved_chars.intersection(name):
-        return True
-    # DOS device names are reserved (e.g. "nul" or "nul .txt"). The rules
-    # are complex and vary across Windows versions. On the side of
-    # caution, return True for names that may not be reserved.
-    return name.partition('.')[0].rstrip(' ').upper() in _reserved_names
-# fmt: on
 
 
 class Root(NamedTuple):
@@ -175,14 +142,14 @@ def _written_form(raw: str) -> tuple[bool, str] | None:
     if path.startswith("~/"):
         path = os.path.expanduser(path).replace("\\", "/")
     # A network or device path, a path rooted on no drive, and a home nobody could
-    # expand. `_isreservedname` sees only segments, and `\\?\` turns off the path
+    # expand. `reserved_segment` sees only segments, and `\\?\` turns off the path
     # parsing Windows would otherwise apply.
     if path.startswith(("/", "~/")):
         return None
     drive, tail = ntpath.splitdrive(path)
     if drive and not (drive[0].isascii() and drive[0].isalpha() and tail.startswith("/")):
         return None
-    if any(_isreservedname(segment) for segment in tail.split("/")):
+    if any(reserved_segment(segment) for segment in tail.split("/")):
         return None
     return bool(drive), path
 

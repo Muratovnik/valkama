@@ -145,6 +145,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Sequence
 
+from ..schema_script import execute_script
 from .usage_commands import CLASSES as COMMAND_CLASSES
 from .usage_sources import LISTING, PART_CLASSES, PARTS, SKILL
 from .usage_states import BACKGROUND, CALL, HOOK, HOOK_EVENTS, STATES, TOOL
@@ -586,9 +587,7 @@ def add_tables(conn: sqlite3.Connection, schema: str, tables: Sequence[str]) -> 
     """
 
     missing = tables_missing(conn, tables)
-    for statement in schema.split(";"):
-        if statement.strip():
-            conn.execute(statement)
+    execute_script(conn, schema)
     return missing
 
 

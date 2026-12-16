@@ -22,7 +22,6 @@ import binascii
 import hashlib
 import json
 import os
-import re
 import stat
 import tomllib
 from collections.abc import Iterator, Mapping, Sequence
@@ -31,6 +30,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from .. import atomic_files
+from ..project_ids import PROJECT_ID as PROJECT_ID
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import planning_space_ref
 from . import project_registry, registry_json, scopes
@@ -38,7 +38,6 @@ from . import project_registry, registry_json, scopes
 SCHEMA_VERSION = 2
 FORMER_SCHEMA_VERSION = 1
 FORMER_PROJECTION_VERSION = 3
-PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{0,159}$")
 
 
 class RegistryOwnerError(ValueError):

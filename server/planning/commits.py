@@ -84,9 +84,11 @@ from ..projects import project_registry
 from ..sqlite_snapshot import read_snapshot
 from . import (
     calls,
+    event_detail,
     held,
     item_projects,
     leases,
+    lineage,
     model,
     participation,
     read_model,
@@ -116,15 +118,14 @@ SUBJECT_LIMIT = 72
 #: sets its own to it, and every other space reads `:period`, the common one. A move
 #: logs the key of the state it reached, before `: ` and a note when there is one.
 _RECENT = (
-    "SELECT w.work_item_id, p.key, w.number,"
+    "SELECT w.work_item_id, p.key, w.number,"  # noqa: S608 - fixed SQL fragments, values bound separately
     " CAST((julianday(:now) - julianday(e.created_at)) * 1440 AS INTEGER)"
     " FROM execution_events c"
     " JOIN work_item_events e ON e.work_item_id = c.work_item_id AND e.call_id = c.id"
     " JOIN work_items w ON w.work_item_id = e.work_item_id"
     " JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
     " JOIN workflow_states st ON st.workflow_id = w.workflow_id AND st.key ="
-    " CASE WHEN instr(e.detail, ': ') > 0 THEN substr(e.detail, 1, instr(e.detail, ': ') - 1)"
-    " ELSE e.detail END"
+    f" {event_detail.STATE_KEY_SQL}"
     " WHERE c.session_id = :session AND c.kind = :kind AND c.identity_state = :confirmed"
     " AND {agent} AND e.action = 'transitioned'"
     " AND st.category IN (SELECT value FROM json_each(:categories))"
@@ -764,8 +765,7 @@ _THE_TASK = "taken_on(id) AS (SELECT :item)"
 #: Whose takes open a goal's or stage's window: every task under it, at any depth.
 #: `UNION` keeps each once, so a cycle in a damaged store ends.
 _TASKS_UNDER = (
-    "under(id) AS (SELECT work_item_id FROM work_items WHERE parent_id = :item"
-    " UNION SELECT w.work_item_id FROM under u JOIN work_items w ON w.parent_id = u.id),"
+    f"{lineage.under(':item')},"  # noqa: S608 - fixed SQL fragments, values bound separately
     " taken_on(id) AS (SELECT u.id FROM under u JOIN work_items i ON i.work_item_id = u.id"
     " WHERE i.kind <> :goal_or_stage)"
 )
@@ -779,10 +779,10 @@ _ITEM_TAKEN = (
 #: The same of each step of each item of `taken_on`, a step matched by its text as the
 #: event of its claim records it.
 _STEP_TAKEN = (
-    "SELECT MAX(e.created_at) FROM work_item_events e JOIN execution_events c ON c.id = e.call_id"
+    "SELECT MAX(e.created_at) FROM work_item_events e JOIN execution_events c ON c.id = e.call_id"  # noqa: S608 - fixed SQL fragments, values bound separately
     " JOIN taken_on t ON t.id = e.work_item_id"
     " WHERE e.action IN ('checklist_claimed', 'checklist_taken_over')"
-    " AND e.detail IN (SELECT substr(json_extract(s.value, '$.text'), 1, 120)"
+    f" AND e.detail IN (SELECT substr(json_extract(s.value, '$.text'), 1, {model.STEP_DETAIL_LIMIT})"
     "  FROM work_items i, json_each(i.checklist) s WHERE i.work_item_id = e.work_item_id)"
     " AND c.session_id = :session AND c.identity_state = :proved"
     " GROUP BY e.work_item_id, e.detail"

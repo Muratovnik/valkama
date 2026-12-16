@@ -13,6 +13,7 @@ from ..planning import item_projects
 from ..planning import mcp_activity as activity
 from ..planning import usage as item_usage
 from ..projects import project_registry
+from ..reference_sql import human_id_sql
 from ..sqlite_snapshot import read_snapshot
 from . import space_scope, usage, uses
 
@@ -25,13 +26,13 @@ _ROW_LIMIT = 100
 # several edits in one call point at it, and even when its task is gone.
 _EVENTS = (
     activity.THREADS
-    + """
+    + f"""
 SELECT e.id, e.received_at, e.identity_state, e.identity_source, e.source, e.tool, e.work_item_id, e.reason,
        CASE WHEN e.client_version IS NOT NULL OR e.client NOT IN ('codex','claude')
             THEN e.client END AS client,
        CASE WHEN e.identity_state = 'confirmed' THEN coalesce(t.parent,e.session_id) END AS session_id,
-       p.key || '-' || i.number AS reference
-FROM execution_events e """
+       {human_id_sql("p.key", "i.number")} AS reference
+FROM execution_events e """  # noqa: S608 - fixed SQL fragments, values bound separately
     + activity.JOIN_THREADS
     + """
 LEFT JOIN work_items i ON i.work_item_id = e.work_item_id

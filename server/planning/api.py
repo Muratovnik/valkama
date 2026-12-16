@@ -60,41 +60,12 @@ from . import (
 PLANNING_API_INTERFACE = f"{model.PLANNING_INTERFACE}-api"
 
 
-class PlanningHttpError(Exception):
-    """A refusal with the status the surface should report.
-
-    `detail` is carried beside the code and the message in the error body, for
-    a refusal that has more to say than one sentence: which step of a batch.
-    """
-
-    def __init__(
-        self, status: int, code: str, message: str, detail: Mapping[str, object] | None = None
-    ) -> None:
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.message = message
-        self.detail = dict(detail or {})
+class PlanningHttpError(query_params.HttpError):
+    pass
 
 
-def _first(parameters: Mapping[str, list[str]], name: str) -> str | None:
-    return query_params.first(parameters, name, error=PlanningHttpError)
-
-
-def _required(parameters: Mapping[str, list[str]], name: str) -> str:
-    return query_params.required(parameters, name, error=PlanningHttpError)
-
-
-def _int(value: object, name: str, default: int) -> int:
-    if value is None:
-        return default
-    try:
-        number = int(str(value), 10)
-    except ValueError as error:
-        raise PlanningHttpError(400, "invalid_request", f"{name} must be an integer") from error
-    if abs(number) > model.MAX_COUNT:
-        raise PlanningHttpError(400, "invalid_request", f"{name} must be an integer")
-    return number
+_first = PlanningHttpError.first
+_required = PlanningHttpError.required
 
 
 def _field(payload: Mapping[str, object], name: str) -> object:
@@ -103,11 +74,7 @@ def _field(payload: Mapping[str, object], name: str) -> object:
     return payload[name]
 
 
-def _text(payload: Mapping[str, object], name: str) -> str:
-    value = _field(payload, name)
-    if not isinstance(value, str):
-        raise PlanningHttpError(400, "invalid_request", f"{name} must be a string")
-    return value
+_text = PlanningHttpError.text
 
 
 def _optional_text(payload: Mapping[str, object], name: str) -> str | None:
@@ -115,10 +82,7 @@ def _optional_text(payload: Mapping[str, object], name: str) -> str | None:
 
     if name not in payload or payload[name] is None:
         return None
-    value = payload[name]
-    if not isinstance(value, str):
-        raise PlanningHttpError(400, "invalid_request", f"{name} must be a string")
-    return value
+    return _text(payload, name)
 
 
 def _optional_int(payload: Mapping[str, object], name: str) -> int | None:
@@ -141,9 +105,7 @@ def error_response(error: BaseException) -> tuple[int, dict]:
     """One mapping from a refusal to a status, for both surfaces."""
 
     if isinstance(error, PlanningHttpError):
-        return error.status, {
-            "error": {"code": error.code, "message": error.message, **error.detail}
-        }
+        return error.response()
     if isinstance(error, model.RevisionConflictError):
         return 409, {
             "error": {
@@ -278,7 +240,7 @@ def _graph(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
 def _activity(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     return {
         "interface_version": PLANNING_API_INTERFACE,
-        "activity": views.activity_feed(conn, _int(_first(parameters, "limit"), "limit", 100)),
+        "activity": views.activity_feed(conn, PlanningHttpError.limit(parameters, 100)),
     }
 
 
@@ -333,7 +295,7 @@ def _work_items(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
             label=_first(parameters, "label"),
             # The list of a space is a read of it: other spaces' items naming its projects too.
             other_spaces=True,
-            limit=_int(_first(parameters, "limit"), "limit", 200),
+            limit=PlanningHttpError.limit(parameters, 200),
             offset=_offset(parameters),
         ),
     }
@@ -591,7 +553,7 @@ def _search(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
             label=_first(parameters, "label"),
             exact=_switch(parameters, "exact"),
             open_items=None if _first(parameters, "open") is None else _switch(parameters, "open"),
-            limit=_int(_first(parameters, "limit"), "limit", 50),
+            limit=PlanningHttpError.limit(parameters, 50),
             offset=_offset(parameters),
             similar=_switch(parameters, "similar"),
             any_word=_switch(parameters, "any_word"),
@@ -609,7 +571,7 @@ def _requests(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> 
             status=_first(parameters, "status"),
             answered_after=_first(parameters, "answered_after"),
             decision=_first(parameters, "decision"),
-            limit=_int(_first(parameters, "limit"), "limit", 100),
+            limit=PlanningHttpError.limit(parameters, 100),
             offset=_offset(parameters),
             addressed=_switch(parameters, "addressed"),
         ),
@@ -653,7 +615,7 @@ def _decisions(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
         points=[value for value in parameters.get("point") or [] if value != ""],
         start=_first(parameters, "from"),
         end=_first(parameters, "to"),
-        limit=_int(_first(parameters, "limit"), "limit", decisions.PAGE_DEFAULT),
+        limit=PlanningHttpError.limit(parameters, decisions.PAGE_DEFAULT),
         offset=_offset(parameters),
     )
 

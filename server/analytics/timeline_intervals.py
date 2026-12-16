@@ -7,6 +7,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from typing import NamedTuple
 
+from ..intervals import joined as union
 from ..telemetry.usage_states import BACKGROUND, COMPACTION, HOOK, MODEL, TOOL
 
 BUSY = frozenset({MODEL, TOOL, HOOK, COMPACTION, BACKGROUND})
@@ -46,19 +47,8 @@ class StateSpan:
 def joined(intervals: Iterable[Interval]) -> Iterator[Interval]:
     """The union, in order, of overlapping or touching nonempty intervals."""
 
-    pending: Interval | None = None
-    for interval in sorted(intervals):
-        if interval.start >= interval.end:
-            continue
-        if pending is None:
-            pending = interval
-        elif interval.start <= pending.end:
-            pending = Interval(pending.start, max(pending.end, interval.end))
-        else:
-            yield pending
-            pending = interval
-    if pending is not None:
-        yield pending
+    for start, end in union(intervals):
+        yield Interval(start, end)
 
 
 def overlay_hooks(states: Iterable[StateSpan], hooks: Iterable[Interval]) -> Iterator[StateSpan]:

@@ -70,6 +70,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
+from ..intervals import outside, partition
 from . import liveness
 from .usage_ledger import Ledger
 
@@ -264,14 +265,7 @@ class Clock:
     def _seen(self, start: float, end: float) -> list[tuple[float, float]]:
         """What of `start`..`end` lies outside the holes, as `_span` counts it for a pause."""
 
-        seen, cursor = [], start
-        for hole_start, hole_end in self.coverage.holes(start, end):
-            if hole_start > cursor:
-                seen.append((cursor, hole_start))
-            cursor = hole_end
-        if cursor < end:
-            seen.append((cursor, end))
-        return seen
+        return outside(start, end, self.coverage.holes(start, end))
 
     def _counts_as_script(self, entry: dict) -> bool:
         return entry["kind"] == SCRIPT or not self.keeps_transcript(str(entry.get("task")))
@@ -497,12 +491,5 @@ def _tell(
     judge it again (L1).
     """
 
-    cursor = start
-    for kept_start, kept_end in kept:
-        if kept_start > cursor:
-            sink(cursor, kept_start, GAP)
-        if kept_end > kept_start:
-            sink(kept_start, kept_end, klass)
-        cursor = max(cursor, kept_end)
-    if cursor < end:
-        sink(cursor, end, GAP)
+    for a, b, inside in partition(start, end, kept):
+        sink(a, b, klass if inside else GAP)

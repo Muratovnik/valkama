@@ -13,6 +13,7 @@ import re
 import sqlite3
 from collections.abc import Mapping
 
+from ..reference_sql import human_id_sql
 from ..store_identity.metadata import read_store_metadata
 from . import item_projects, model, read_model, task_filter
 
@@ -85,7 +86,7 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
     query = (
         f"{_LATEST} SELECT r.session, e.id AS event_id,"  # noqa: S608 - fixed SQL and bound filters
         " COALESCE(e.occurred_at, e.received_at) AS at,"
-        " r.client, i.title, CASE WHEN i.number IS NOT NULL THEN p.key || '-' || i.number END"
+        f" r.client, i.title, CASE WHEN i.number IS NOT NULL THEN {human_id_sql('p.key', 'i.number')} END"
         " AS reference FROM latest r JOIN execution_events e ON e.id = r.event_id"
         f" LEFT JOIN work_items i ON i.work_item_id = COALESCE(r.work_item_id, ({_ITEM_IN_TURN}))"
         " LEFT JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"

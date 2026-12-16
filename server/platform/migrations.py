@@ -37,6 +37,7 @@ import re
 import sqlite3
 from collections.abc import Callable, Mapping
 
+from ..schema_script import execute_script
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import planning_space_entity
 from ..ui_state import PlatformHttpError
@@ -53,7 +54,6 @@ from . import modules as platform_modules
 from .core import (
     SCHEMA,
     SCHEMA_TABLES,
-    _execute_schema,
     _json,
     _now,
 )
@@ -205,7 +205,7 @@ def ensure_schema8_catalog(conn: sqlite3.Connection) -> None:
     store it is about to carry forward; `drop_retired_tables` ends the chain.
     """
 
-    _execute_schema(conn, _SCHEMA8_SCHEMA)
+    execute_script(conn, _SCHEMA8_SCHEMA)
 
 
 def drop_retired_tables(conn: sqlite3.Connection) -> None:
@@ -386,7 +386,7 @@ def migrate_registry_audit_order(conn: sqlite3.Connection) -> bool:
     ).fetchall():
         conn.execute('DROP INDEX "' + str(row[0]) + '"')
     conn.execute("ALTER TABLE platform_registry_audit RENAME TO platform_registry_audit_legacy")
-    _execute_schema(conn, _SCHEMA8_REGISTRY_SCHEMA)
+    execute_script(conn, _SCHEMA8_REGISTRY_SCHEMA)
     conn.execute(
         f"INSERT INTO platform_registry_audit({columns})"
         f" SELECT {columns} FROM platform_registry_audit_legacy"
@@ -864,15 +864,15 @@ def _reference_catalog_signature(
     try:
         if generation == "current":
             # The catalog a store at this schema holds, from `core` itself.
-            _execute_schema(reference, SCHEMA)
+            execute_script(reference, SCHEMA)
             return _catalog_signature(reference, prefix="platform_", tables=SCHEMA_TABLES)
         # Every source shape below is schema 8's catalog or an older variant of it.
-        _execute_schema(reference, _SCHEMA8_SCHEMA)
+        execute_script(reference, _SCHEMA8_SCHEMA)
         if board_era_links:
             # Replay the shape rather than describing it, for the same reason as
             # the audit column below: the table's index travels with it.
             reference.execute("DROP TABLE platform_adapter_links")
-            _execute_schema(reference, _BOARD_ERA_LINK_SCHEMA)
+            execute_script(reference, _BOARD_ERA_LINK_SCHEMA)
         if appended_audit_detail:
             # Replay how the column arrived rather than describing the result:
             # dropping the table takes its indexes with it, re-running the
@@ -880,7 +880,7 @@ def _reference_catalog_signature(
             # on the store being classified.
             reference.execute("DROP TABLE platform_registry_audit")
             reference.execute(_PRE_DETAIL_AUDIT_SQL)
-            _execute_schema(reference, _SCHEMA8_REGISTRY_SCHEMA)
+            execute_script(reference, _SCHEMA8_REGISTRY_SCHEMA)
             reference.execute(_AUDIT_DETAIL_COLUMN_SQL)
         if generation in {"schema-2", "schema-3"}:
             reference.execute("DROP TABLE platform_assignments")

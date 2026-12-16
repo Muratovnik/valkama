@@ -42,7 +42,7 @@ person's; so is what Valkama recorded in a call of its own, a lease that ran out
 items it never wrote to, so for those the hook reads every item's new rows at once,
 from three places of its own (`tree_since`), and keeps the items of its tree.
 
-Nothing here is imported at module level past `sqlite3`: a client hook calls this
+Only lightweight modules are imported here: a client hook calls this
 on a read-only connection of its own, in a process that starts for one tool call,
 where every module loaded is paid on every call. `json` and `request_model` are
 needed only for a report or an answer, so they are loaded there. The rows are
@@ -52,6 +52,9 @@ read by position for the same reason, since such a connection sets no factory.
 from __future__ import annotations
 
 import sqlite3
+
+from ..reference_sql import format_reference
+from . import event_detail
 
 # `typing` and `collections.abc` cost a client hook time it does not spend; the checker
 # reads the names.
@@ -772,7 +775,7 @@ OPENED = "accepted and open"
 #: parameter. The last move is the newest entry into
 #: any state, an `opened` among them: a close that a reopening undid is not the last.
 _BLOCKER_CHANGES = (
-    "SELECT s.key, b.number, b.title,"
+    "SELECT s.key, b.number, b.title,"  # noqa: S608 - fixed SQL fragments, values bound separately
     " CASE WHEN e.action = 'opened' THEN ? ELSE COALESCE(st.name, e.detail) END,"
     " e.created_at, e.call_id, c.identity_state, c.identity_source, c.tool, c.session_id,"
     " c.agent_id, COALESCE(st.is_terminal, 0), e.id = (SELECT MAX(t.id) FROM work_item_events t"
@@ -786,8 +789,7 @@ _BLOCKER_CHANGES = (
     " JOIN execution_events c ON c.id = e.call_id"
     " LEFT JOIN workflow_states st ON e.action = 'transitioned'"
     " AND st.workflow_id = b.workflow_id AND st.key ="
-    " CASE WHEN instr(e.detail, ': ') > 0 THEN substr(e.detail, 1, instr(e.detail, ': ') - 1)"
-    " ELSE e.detail END"
+    f" {event_detail.STATE_KEY_SQL}"
     " WHERE l.to_id = ? AND l.kind = 'blocks' AND e.call_id > ? ORDER BY e.call_id, e.id"
 )
 
@@ -813,7 +815,7 @@ def blocker_changes(
         entry = _entry(
             "blocker_closed" if row[11] and row[12] else "blocker_changed",
             str(row[4]),
-            blocker=f"{row[0]}-{row[1]}",
+            blocker=format_reference(row[0], row[1]),
             state=str(row[3]),
             event_id=int(row[13]),
             text=str(row[2]),
@@ -973,7 +975,7 @@ def _event_content(conn: sqlite3.Connection, row: tuple, work_item_id: str) -> d
         return _entry(kind, at, text=f"{count} steps{detail[len(count) :]}")
     if action in ("comment_resolved", "comment_reopened"):
         # `<id>: <decision>` or `<id>`, as `service.resolve_comment` logs it.
-        root, _colon, decision = detail.partition(": ")
+        root, decision = event_detail.event_parts(detail)
         return _entry(kind, at, comment_id=int(root), text=decision)
     if action == "mentioned" and detail.startswith(_IN_DESCRIPTION):
         return _described(conn, at, detail.removeprefix(_IN_DESCRIPTION), work_item_id)
@@ -990,7 +992,7 @@ def _event_content(conn: sqlite3.Connection, row: tuple, work_item_id: str) -> d
 def _deferred_container(conn: sqlite3.Connection, work_item_id: str, detail: str) -> bool:
     """Whether a move's detail took a goal or stage into a deferred state."""
 
-    key = detail.split(": ", 1)[0]
+    key = event_detail.event_parts(detail)[0]
     return conn.execute(_DEFERRED_CONTAINER, (work_item_id, key)).fetchone() is not None
 
 
@@ -1018,7 +1020,11 @@ def _mentioned(conn: sqlite3.Connection, at: str, comment_id: int) -> dict:
         done = _json(str(row[1]))
         said = str(done.get("done", "")) if isinstance(done, dict) else ""
     entry = _entry(
-        "mentioned", at, comment_id=comment_id, text=said, **{"from": f"{row[2]}-{row[3]}"}
+        "mentioned",
+        at,
+        comment_id=comment_id,
+        text=said,
+        **{"from": format_reference(row[2], row[3])},
     )
     if row[4]:
         entry["awaits_reply"] = True
@@ -1050,8 +1056,8 @@ def _described(conn: sqlite3.Connection, at: str, source: str, named: str) -> di
         return _entry("mentioned", at, text="", **place, **{"from": None})
     from .mentions import from_line_of
 
-    said = from_line_of(str(row[0]), f"{row[3]}-{row[4]}")
-    return _entry("mentioned", at, text=said, **place, **{"from": f"{row[1]}-{row[2]}"})
+    said = from_line_of(str(row[0]), format_reference(row[3], row[4]))
+    return _entry("mentioned", at, text=said, **place, **{"from": format_reference(row[1], row[2])})
 
 
 def _request_entry(

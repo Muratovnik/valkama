@@ -51,7 +51,7 @@ from typing import Any
 
 from ..projects import project_registry
 from ..store_identity.metadata import read_store_metadata
-from . import item_projects, words
+from . import item_projects, model, words
 
 FORMAT = "valkama-item-projects"
 VERSION = 1
@@ -178,7 +178,7 @@ def build(
         " ORDER BY planning_space_id, number"
     ):
         identity, key = str(row["work_item_id"]), keys[str(row["planning_space_id"])]
-        reference = f"{key}-{row['number']}"
+        reference = model.human_id(key, row["number"])
         references[identity] = reference
         if identity in containers:
             counts[key]["containers"] += 1

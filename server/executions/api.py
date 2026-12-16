@@ -29,14 +29,12 @@ from . import service as execution_service
 EXECUTION_API_INTERFACE = "valkama-execution-api"
 
 
-class ExecutionHttpError(Exception):
-    """A refusal with the status the surface should report."""
+class ExecutionHttpError(query_params.HttpError):
+    pass
 
-    def __init__(self, status: int, code: str, message: str) -> None:
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.message = message
+
+_first = ExecutionHttpError.first
+_required = ExecutionHttpError.required
 
 
 def error_response(error: BaseException) -> tuple[int, dict]:
@@ -47,7 +45,7 @@ def error_response(error: BaseException) -> tuple[int, dict]:
     """
 
     if isinstance(error, ExecutionHttpError):
-        return error.status, {"error": {"code": error.code, "message": error.message}}
+        return error.response()
     if isinstance(error, runner.LaunchError):
         return 422, {"error": {"code": "launch_refused", "message": str(error)}}
     return planning_api.error_response(error)
@@ -164,7 +162,7 @@ def _history(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> d
         "interface_version": EXECUTION_API_INTERFACE,
         "work_item": reference,
         "executions": execution_service.executions_for_work_item(
-            conn, str(record["work_item_id"]), _int(_first(parameters, "limit"), "limit", 20)
+            conn, str(record["work_item_id"]), ExecutionHttpError.limit(parameters, 20)
         ),
     }
 
@@ -256,28 +254,8 @@ def _work_item(conn: sqlite3.Connection, reference: str) -> dict:
     return planning_service.get_work_item(conn, reference)
 
 
-def _first(parameters: Mapping[str, list[str]], name: str) -> str | None:
-    return query_params.first(parameters, name, error=ExecutionHttpError)
-
-
-def _required(parameters: Mapping[str, list[str]], name: str) -> str:
-    return query_params.required(parameters, name, error=ExecutionHttpError)
-
-
-def _int(value: object, name: str, default: int) -> int:
-    if value is None:
-        return default
-    try:
-        return int(str(value), 10)
-    except ValueError as error:
-        raise ExecutionHttpError(400, "invalid_request", f"{name} must be an integer") from error
-
-
 def _text(payload: Mapping[str, object], name: str) -> str:
-    value = payload.get(name)
-    if not isinstance(value, str) or not value.strip():
-        raise ExecutionHttpError(400, "invalid_request", f"{name} is required")
-    return value.strip()
+    return ExecutionHttpError.text(payload, name, nonblank=True)
 
 
 _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]] = {

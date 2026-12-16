@@ -21,6 +21,7 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 
+from ..schema_script import execute_script
 from ..store_identity.metadata import (
     PLATFORM_OWNER_ID,
     STORE_METADATA_SCHEMA,
@@ -51,19 +52,6 @@ def _json(value) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def _execute_schema(conn: sqlite3.Connection, script: str) -> None:
-    statement = ""
-    for line in script.splitlines(keepends=True):
-        statement += line
-        if sqlite3.complete_statement(statement):
-            sql = statement.strip()
-            statement = ""
-            if sql:
-                conn.execute(sql)
-    if statement.strip():
-        raise RuntimeError("incomplete Platform schema statement")
-
-
 def initialize(
     conn: sqlite3.Connection,
     primary_db: str,
@@ -83,7 +71,7 @@ def initialize(
     del primary_db
     if not isinstance(conn, sqlite3.Connection):
         raise TypeError("initialize requires an explicit sqlite3.Connection")
-    _execute_schema(conn, SCHEMA)
+    execute_script(conn, SCHEMA)
     ensure_store_metadata(
         conn,
         owner_id=PLATFORM_OWNER_ID,

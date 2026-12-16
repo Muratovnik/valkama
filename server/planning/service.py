@@ -1874,7 +1874,13 @@ def reform(
         _log(conn, identity, "released", held, author)
     for step in model.checklist(row["checklist"]):
         if step["claimed_by"]:
-            _log(conn, identity, "checklist_released", step["text"][:120], author)
+            _log(
+                conn,
+                identity,
+                "checklist_released",
+                step["text"][: model.STEP_DETAIL_LIMIT],
+                author,
+            )
     if change is not None:
         _log(conn, identity, "labels_changed", change, author, limit=model.LABELS_DETAIL_LIMIT)
     if state is not None and state["category"] == model.SERVICE_CATEGORY:
@@ -1931,7 +1937,9 @@ def file_leftover(
         _log(conn, identity, "claimed", "", author)
     for step in steps:
         if step["claimed_by"]:
-            _log(conn, identity, "checklist_claimed", step["text"][:120], author)
+            _log(
+                conn, identity, "checklist_claimed", step["text"][: model.STEP_DETAIL_LIMIT], author
+            )
     item_projects.carry(conn, parent, identity)
     return read_model.reference(conn, read_model.item_by_id(conn, identity))
 
@@ -2030,7 +2038,13 @@ def hand_over_steps(
     )
     for step in steps:
         if str(step["id"]) in gone and step["claimed_by"]:
-            _log(conn, identity, "checklist_released", str(step["text"])[:120], author)
+            _log(
+                conn,
+                identity,
+                "checklist_released",
+                str(step["text"])[: model.STEP_DETAIL_LIMIT],
+                author,
+            )
     _log(conn, identity, "split_off", f"{to}: {len(moved)} steps", author)
     _settle(conn, identity, author, "steps split off")
 
@@ -2167,7 +2181,7 @@ def list_pins(conn: sqlite3.Connection, spaces: list[str]) -> list[dict]:
 
     return [
         {
-            "reference": f"{row['key']}-{row['number']}",
+            "reference": model.human_id(row["key"], row["number"]),
             "work_item_id": str(row["work_item_id"]),
             "pinned_at": str(row["pinned_at"]),
         }
@@ -2556,7 +2570,7 @@ def _transition(
     if held:
         _log(conn, identity, "released", held, author)
     for step in unheld:
-        _log(conn, identity, "checklist_released", step["text"][:120], author)
+        _log(conn, identity, "checklist_released", step["text"][: model.STEP_DETAIL_LIMIT], author)
     if target["is_terminal"]:
         # A close ends what still waits on the item, saying how it closed; reopening
         # brings none of it back. A write that waited for the owner is dropped with it.
@@ -4550,7 +4564,13 @@ def _expire(
         else:
             _write(conn, row, updates, parameters)
         for step in released:
-            _log(conn, identity, "checklist_released", step["text"][:120], leases.EXPIRY_AUTHOR)
+            _log(
+                conn,
+                identity,
+                "checklist_released",
+                step["text"][: model.STEP_DETAIL_LIMIT],
+                leases.EXPIRY_AUTHOR,
+            )
         _hand_back(conn, identity, leases.EXPIRY_AUTHOR, reason)
         waiting.recover(
             conn, [(lease.session_id, identity) for lease in gone if lease.session_id is not None]
@@ -4895,7 +4915,7 @@ def set_checklist(
         *(step["text"] for step in removed),
         *(entry.before for entry in reworded if entry.clarifies or not held),
     ):
-        _log(conn, identity, "checklist_removed", str(text)[:120], author)
+        _log(conn, identity, "checklist_removed", str(text)[: model.STEP_DETAIL_LIMIT], author)
     if point and (removed or changed or clarified):
         decisions.mark(
             conn, replaced, "condition", _steps_what(removed, changed, why, clarified, followed)
@@ -5186,13 +5206,12 @@ def _ask_about_steps(
     ]
     lines = [f"- remove «{text}»" for text in removed]
     lines += [f"- «{entry['from']}» → «{entry['to']}»" for entry in rewritten]
-    prompt = "\n".join(
-        [
-            f"An agent changes the steps of {reference}, a {_container_word(row)}:"
-            f" {model.sentence(row['title'])}",
-            *lines,
-            f"Its reason: {model.sentence(action.reason)}{_STEPS_ASKED}",
-        ]
+    prompt, _ = closing.bounded_prompt(
+        reference,
+        f"An agent changes the steps of {reference}, a {_container_word(row)}:"
+        f" {model.sentence(row['title'])}",
+        lines,
+        f"Its reason: {model.sentence(action.reason)}{_STEPS_ASKED}",
     )
     question = pending.ask_owner(
         conn,
@@ -5200,7 +5219,7 @@ def _ask_about_steps(
         purpose="condition",
         prompt=composed.question(
             "steps_asked",
-            prompt[: closing.PROMPT_LIMIT],
+            prompt,
             reference=reference,
             kind=_container_word(row),
             title=str(row["title"]),
@@ -5236,7 +5255,7 @@ def _write_checklist(
         author,
     )
     for step in completed:
-        _log(conn, identity, "checklist_completed", step["text"][:120], author)
+        _log(conn, identity, "checklist_completed", step["text"][: model.STEP_DETAIL_LIMIT], author)
     return replaced
 
 
@@ -5315,7 +5334,7 @@ def claim_checklist_item(
         _keep_held(conn, row, str(row["claim_ref"]), steps)
     _write(conn, row, ["checklist = ?", *start.updates], [model.dumps(steps), *start.parameters])
     identity = str(row["work_item_id"])
-    _log(conn, identity, action, step["text"][:120], author)
+    _log(conn, identity, action, step["text"][: model.STEP_DETAIL_LIMIT], author)
     _started(conn, identity, start, author, "claimed")
     if not release:
         waiting.deliver(conn, row)
@@ -5373,7 +5392,7 @@ def tick_checklist_item(
         conn,
         identity,
         "checklist_completed" if done else "checklist_reopened",
-        step["text"][:120],
+        step["text"][: model.STEP_DETAIL_LIMIT],
         author,
     )
     overridden = record_overrides(conn, identity, ["checklist_claim"] if theirs else [], author)
@@ -5671,7 +5690,13 @@ def _fold(
             for step in found:
                 if step["claimed_by"]:
                     released = str(row["work_item_id"])
-                    _log(conn, released, "checklist_released", step["text"][:120], author)
+                    _log(
+                        conn,
+                        released,
+                        "checklist_released",
+                        step["text"][: model.STEP_DETAIL_LIMIT],
+                        author,
+                    )
                     step["claimed_by"] = ""
     carried = [step for _row, found, _target in merging for step in found]
     if carried:

@@ -57,6 +57,7 @@ import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
+from ..intervals import joined
 from ..projects import project_registry
 from ..sqlite_snapshot import read_snapshot
 from . import chain, mcp_activity, model, read_model
@@ -126,7 +127,7 @@ class Tally:
 def _elapsed(rows: Iterable[sqlite3.Row]) -> float:
     """The length of the union of these rows' spans."""
 
-    spans = sorted(
+    spans = (
         (
             dt.datetime.fromisoformat(str(row["started_at"])).timestamp(),
             dt.datetime.fromisoformat(str(row["ended_at"])).timestamp(),
@@ -134,13 +135,7 @@ def _elapsed(rows: Iterable[sqlite3.Row]) -> float:
         for row in rows
         if float(row["seconds"]) > 0
     )
-    total = 0.0
-    reached = float("-inf")
-    for start, end in spans:
-        if end > reached:
-            total += end - max(start, reached)
-            reached = end
-    return total
+    return sum((end - start for start, end in joined(spans)), 0.0)
 
 
 def _time(rows: Sequence[sqlite3.Row], tally: Tally) -> dict:

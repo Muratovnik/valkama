@@ -71,6 +71,7 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from ..hooks.turns import ASKS
+from ..intervals import joined, partition
 from .usage_clock import Clock
 from .usage_ledger import stamp
 from .usage_sources import CALL_ID
@@ -526,7 +527,7 @@ class Timeline:
 
         self._nested.sort(key=lambda row: row.start)
         starts = [row.start for row in self._nested]
-        compactions = sorted(self._compactions)
+        compactions = list(joined(self._compactions))
         ends = [end for _start, end in compactions]
         unheld = self._unheld if settle else self.unheld
         placed = len(self._items)
@@ -669,20 +670,10 @@ def _cut(
     first = bisect.bisect_right(ends, piece_start)
     if first == len(compactions):
         return [(piece_start, piece_end, state)]
-    parts: list[tuple[float, float, str]] = []
-    cursor = piece_start
-    for start, end in compactions[first:]:
-        if end <= cursor:
-            continue
-        if start >= piece_end:
-            break
-        if start > cursor:
-            parts.append((cursor, start, state))
-        parts.append((max(start, cursor), min(end, piece_end), COMPACTION))
-        cursor = min(end, piece_end)
-    if cursor < piece_end:
-        parts.append((cursor, piece_end, state))
-    return parts
+    return [
+        (a, b, COMPACTION if inside else state)
+        for a, b, inside in partition(piece_start, piece_end, compactions[first:])
+    ]
 
 
 # -- the store ------------------------------------------------------------------

@@ -28,7 +28,7 @@ nobody took for eleven minutes. The planning sweep takes the rest after an hour
 (`planning.commits.sweep`), and sets aside in `rejected/` a file it could not
 read for a week.
 
-This module imports only `os` at load: the Git hook runs it on every commit an
+This module loads only `os` and the hook JSON helper: the Git hook runs it on every commit an
 agent makes, and the client hook on every tool call. JSON comes in through the
 caller's `loads`, the C scanner the notice already reads its input with.
 """
@@ -36,6 +36,8 @@ caller's `loads`, the C scanner the notice already reads its input with.
 from __future__ import annotations
 
 import os
+
+from .light_json import dumps
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -88,29 +90,7 @@ def encode(value: object) -> bytes:
     A record holds objects, lists, text, integers and nulls only.
     """
 
-    try:
-        from _json import encode_basestring_ascii as quoted
-    except ImportError:
-        import json
-
-        return json.dumps(value, separators=(",", ":")).encode("ascii")
-
-    def part(item: object) -> str:
-        if item is None:
-            return "null"
-        if isinstance(item, bool):
-            return "true" if item else "false"
-        if isinstance(item, int):
-            return str(item)
-        if isinstance(item, str):
-            return quoted(item)
-        if isinstance(item, list):
-            return "[" + ",".join(part(entry) for entry in item) + "]"
-        if isinstance(item, dict):
-            return "{" + ",".join(f"{quoted(str(k))}:{part(v)}" for k, v in item.items()) + "}"
-        raise TypeError(f"a record holds no {type(item).__name__}")
-
-    return part(value).encode("ascii")
+    return dumps(value).encode("ascii")
 
 
 def timestamp(nanoseconds: int) -> str:

@@ -47,6 +47,8 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from .. import excerpts
+from ..reference_sql import human_id_sql
+from ..schema_script import execute_script
 from ..sqlite_snapshot import read_snapshot
 from . import model
 
@@ -220,7 +222,7 @@ def _text_sql(field: Field, alias: str) -> str:
     column = f"{alias}.{field.column}"
     walk = field.column[0]
     if field.reading == REFERENCE:
-        return "p.key || '-' || i.number"
+        return human_id_sql("p.key", "i.number")
     if field.reading in (TEXT, LIST):
         return column
     if field.reading == FIELDS:
@@ -336,12 +338,7 @@ def migrate(conn: sqlite3.Connection) -> None:
     creates the index and reads them all.
     """
 
-    statement = ""
-    for character in SCHEMA:
-        statement += character
-        if character == ";" and sqlite3.complete_statement(statement):
-            conn.execute(statement.strip())
-            statement = ""
+    execute_script(conn, SCHEMA)
     # Every item the triggers have not seen: all of them in a store gaining the
     # index, none afterwards, since from then on the triggers see every write.
     conn.execute(
@@ -569,7 +566,7 @@ def _like_sql(field: Field, alias: str) -> str:
 
     column = f"{alias}.{field.column}"
     if field.reading == REFERENCE:
-        return "(p.key || '-' || i.number) LIKE ? ESCAPE '!'"
+        return f"({human_id_sql('p.key', 'i.number')}) LIKE ? ESCAPE '!'"
     if field.reading == TEXT:
         return f"{column} LIKE ? ESCAPE '!'"
     # Text that is no JSON is the one string a summary or a report holds.
@@ -970,11 +967,36 @@ def similar(
     )
     return [
         {
-            "reference": f"{found_row['space_key']}-{found_row['number']}",
+            "reference": model.human_id(found_row["space_key"], found_row["number"]),
             "title": str(found_row["title"]),
         }
         for found_row in rows or []
     ]
+
+
+def title_clause(conn: sqlite3.Connection, query: str) -> tuple[str, tuple]:
+    """The read-only profile cannot refresh the index. Match stale titles directly."""
+    found = stems(query)
+    if not found:
+        return "0", ()
+    matcher = Words(found)
+    conn.create_function(
+        "matches_title", 1, lambda text: matcher.holds((text,)), deterministic=True
+    )
+    try:
+        conn.execute("SELECT rowid FROM work_item_search LIMIT 0")
+    except sqlite3.OperationalError as error:
+        if not _unreachable(error):
+            raise
+        return "matches_title(i.title)", ()
+    return (
+        "(i.work_item_id IN (SELECT d.work_item_id FROM work_item_search"
+        " JOIN work_item_search_rows d ON d.id=work_item_search.rowid"
+        " WHERE work_item_search MATCH ? AND d.stale=0)"
+        " OR (i.work_item_id IN (SELECT work_item_id FROM work_item_search_rows WHERE stale=1)"
+        " AND matches_title(i.title)))",
+        ("title : (" + _expression(found, " AND ") + ")",),
+    )
 
 
 __all__ = [
@@ -998,4 +1020,5 @@ __all__ = [
     "similar",
     "stems",
     "terms",
+    "title_clause",
 ]

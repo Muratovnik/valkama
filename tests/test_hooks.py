@@ -1438,6 +1438,8 @@ class EntryProcessTests(unittest.TestCase):
                 "server.hooks.marks",
                 "server.hooks.normalize",
                 "server.hooks.notify",
+                "server.hooks.light_json",
+                "server.reference_sql",
                 "server.hooks.pairs",
                 "server.hooks.place",
                 "server.hooks.turns",

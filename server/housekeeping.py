@@ -279,28 +279,48 @@ class Background:
         self.thread.join(STOP_SECONDS)
 
 
+def _periodic(
+    name: str,
+    interval: float,
+    body: Callable[[], float | None],
+    *,
+    delay: float = 0,
+    cleanup: Callable[[], None] | None = None,
+) -> Background:
+    """A pass may choose a shorter pause when more work is waiting."""
+    stop = threading.Event()
+
+    def loop() -> None:
+        pause = delay
+        try:
+            while not stop.wait(pause):
+                next_pause = body()
+                pause = interval if next_pause is None else next_pause
+        finally:
+            if cleanup is not None:
+                cleanup()
+
+    thread = threading.Thread(target=loop, name=name, daemon=True)
+    thread.start()
+    return Background(stop, thread)
+
+
 def start_backups(report: Callable[[str], None]) -> Background | None:
     """Only the main listener starts a worker, and only after explicit opt-in."""
 
     if not daily_backups.enabled():
         return None
-    stop = threading.Event()
     path = store.db_path()
+    said: dict[str, str] = {}
 
-    def loop() -> None:
-        said: dict[str, str] = {}
-        while not stop.is_set():
-            try:
-                daily_backups.run(path)
-                said.clear()
-            except (OSError, RuntimeError, sqlite3.Error, ValueError) as error:
-                _say_once(said, "", f"daily backup failed: {_describe(error)}", report)
-            if stop.wait(PLANNING_SWEEP_SECONDS):
-                return
+    def backup() -> None:
+        try:
+            daily_backups.run(path)
+            said.clear()
+        except (OSError, RuntimeError, sqlite3.Error, ValueError) as error:
+            _say_once(said, "", f"daily backup failed: {_describe(error)}", report)
 
-    thread = threading.Thread(target=loop, name="daily-backups", daemon=True)
-    thread.start()
-    return Background(stop, thread)
+    return _periodic("daily-backups", PLANNING_SWEEP_SECONDS, backup)
 
 
 def start_pulse(report: Callable[[str], None]) -> Background:
@@ -310,27 +330,17 @@ def start_pulse(report: Callable[[str], None]) -> Background:
     next one may well land, and nothing here is worth a surface.
     """
 
-    stop = threading.Event()
-    thread = threading.Thread(
-        target=_pulse, args=(store.db_path(), stop, report), name=PULSE_THREAD, daemon=True
-    )
-    thread.start()
-    return Background(stop, thread)
+    path = store.db_path()
+    said: dict[str, str] = {}
 
-
-def _pulse(path: str, stop: threading.Event, report: Callable[[str], None]) -> None:
-    said = ""
-    while True:
+    def pulse() -> None:
         try:
             liveness.tick(path, time.time())
-            said = ""
+            said.clear()
         except (sqlite3.Error, OSError) as error:
-            text = _describe(error)
-            if text != said:
-                report(f"liveness tick failed: {text}")
-                said = text
-        if stop.wait(liveness.TICK_SECONDS):
-            return
+            _say_once(said, "", f"liveness tick failed: {_describe(error)}", report)
+
+    return _periodic(PULSE_THREAD, liveness.TICK_SECONDS, pulse)
 
 
 def start_planning_sweep(report: Callable[[str], None]) -> Background:
@@ -342,39 +352,38 @@ def start_planning_sweep(report: Callable[[str], None]) -> Background:
     of, because the next pass is the retry.
     """
 
-    stop = threading.Event()
-    thread = threading.Thread(
-        target=_planning_sweep,
-        args=(store.db_path(), stop, report),
-        name=PLANNING_SWEEP_THREAD,
-        daemon=True,
-    )
-    thread.start()
-    return Background(stop, thread)
-
-
-def _planning_sweep(path: str, stop: threading.Event, report: Callable[[str], None]) -> None:
+    path = store.db_path()
     conn: sqlite3.Connection | None = None
     said: dict[str, str] = {}
-    try:
-        while not stop.wait(PLANNING_SWEEP_SECONDS):
-            try:
-                if conn is None:
-                    conn = _sweep_connection(path)
-                done = planning_sweep.run_pass(conn)
-            except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
-                _say_once(said, "", f"planning sweep did not run: {_describe(error)}", report)
-                continue
-            said.pop("", None)
-            for step in planning_sweep.STEPS:
-                if step.name in done.failures:
-                    text = f"planning sweep {step.name}: {_describe(done.failures[step.name])}"
-                    _say_once(said, step.name, text, report)
-                elif step.name not in done.busy:
-                    said.pop(step.name, None)
-    finally:
+
+    def sweep() -> None:
+        nonlocal conn
+        try:
+            if conn is None:
+                conn = _sweep_connection(path)
+            done = planning_sweep.run_pass(conn)
+        except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
+            _say_once(said, "", f"planning sweep did not run: {_describe(error)}", report)
+            return
+        said.pop("", None)
+        for step in planning_sweep.STEPS:
+            if step.name in done.failures:
+                text = f"planning sweep {step.name}: {_describe(done.failures[step.name])}"
+                _say_once(said, step.name, text, report)
+            elif step.name not in done.busy:
+                said.pop(step.name, None)
+
+    def close() -> None:
         if conn is not None:
             conn.close()
+
+    return _periodic(
+        PLANNING_SWEEP_THREAD,
+        PLANNING_SWEEP_SECONDS,
+        sweep,
+        delay=PLANNING_SWEEP_SECONDS,
+        cleanup=close,
+    )
 
 
 def _sweep_connection(path: str) -> sqlite3.Connection:
@@ -401,52 +410,36 @@ def start_usage(report: Callable[[str], None], *, alerts: bool = False) -> threa
     listener, as for the alerts of a launch that ended (`watchers`).
     """
 
-    stop = threading.Event()
-    thread = threading.Thread(
-        target=_usage,
-        args=(store.db_path(), stop, report, alerts),
-        name=USAGE_THREAD,
-        daemon=True,
-    )
-    thread.start()
-    return stop
-
-
-def _usage(
-    path: str, stop: threading.Event, report: Callable[[str], None], alerts: bool = False
-) -> None:
-    """Pass after pass. A store that cannot be opened or written now is tried again later."""
-
-    if stop.wait(USAGE_START_SECONDS):
-        return
+    path = store.db_path()
     conn: sqlite3.Connection | None = None
     collector: usage_reread.Reader | None = None
-    said = ""
-    try:
-        while True:
-            backlog = False
-            try:
-                if conn is None or collector is None:
-                    conn = ingest.open_light(path, store.STORE_SCHEMA_VERSION)
-                    # Nobody waits for this thread, so it may wait for a writer.
-                    conn.execute("PRAGMA busy_timeout = 5000")
-                    collector = usage_reread.Reader(conn, path)
-                backlog = collector.run_pass(report)
-                said = ""
-            except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
-                text = _describe(error)
-                if text != said:
-                    report(f"usage reader did not finish a pass: {text}")
-                    said = text
-            if alerts and conn is not None:
-                # Never raises: a failure is a line in the alerts log.
-                quota_alerts.after_pass(conn)
-            pause = USAGE_BACKLOG_PAUSE_SECONDS if backlog else USAGE_PAUSE_SECONDS
-            if stop.wait(pause):
-                return
-    finally:
+    said: dict[str, str] = {}
+
+    def usage() -> float | None:
+        nonlocal conn, collector
+        backlog = False
+        try:
+            if conn is None:
+                conn = ingest.open_light(path, store.STORE_SCHEMA_VERSION)
+                # Nobody waits for this thread, so it may wait for a writer.
+                conn.execute("PRAGMA busy_timeout = 5000")
+            if collector is None:
+                collector = usage_reread.Reader(conn, path)
+            backlog = collector.run_pass(report)
+            said.clear()
+        except Exception as error:  # noqa: BLE001 -- retry on the next pass
+            _say_once(said, "", f"usage reader did not finish a pass: {_describe(error)}", report)
+        if alerts and conn is not None:
+            quota_alerts.after_pass(conn)
+        return USAGE_BACKLOG_PAUSE_SECONDS if backlog else None
+
+    def close() -> None:
         if conn is not None:
             conn.close()
+
+    return _periodic(
+        USAGE_THREAD, USAGE_PAUSE_SECONDS, usage, delay=USAGE_START_SECONDS, cleanup=close
+    ).event
 
 
 def _sweep(path: str, root: str, report: Callable[[str], None]) -> None:

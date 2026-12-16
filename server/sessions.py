@@ -14,6 +14,7 @@ from collections.abc import Iterable, Mapping
 
 from .hooks import turns
 from .projects import project_registry
+from .reference_sql import human_id_sql
 from .store_identity.metadata import read_store_metadata
 from .store_identity.refs import planning_space_entity
 
@@ -746,7 +747,7 @@ def _session_associations(
     if explicit_work_item:
         references.append(str(explicit_work_item))
     for ref in conn.execute(
-        "SELECT p.key || '-' || w.number AS reference FROM work_item_refs r"
+        f"SELECT {human_id_sql('p.key', 'w.number')} AS reference FROM work_item_refs r"
         " JOIN work_items w ON w.work_item_id = r.work_item_id"
         " JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
         " WHERE r.kind = 'session' AND r.value = ? ORDER BY r.id",
@@ -760,10 +761,10 @@ def _session_associations(
 
     placeholders = ",".join("?" for _ in references)
     rows = conn.execute(
-        "SELECT p.key || '-' || w.number AS reference, p.planning_space_id, p.key AS space"
+        f"SELECT {human_id_sql('p.key', 'w.number')} AS reference, p.planning_space_id, p.key AS space"
         " FROM work_items w JOIN planning_spaces p"
         " ON p.planning_space_id = w.planning_space_id"
-        f" WHERE p.key || '-' || w.number IN ({placeholders})",
+        f" WHERE {human_id_sql('p.key', 'w.number')} IN ({placeholders})",
         tuple(references),
     ).fetchall()
     found = {str(row["reference"]): row for row in rows}
@@ -839,7 +840,7 @@ def session_context(conn: sqlite3.Connection, value: str) -> dict:
     rows = conn.execute(
         "SELECT s.id, s.client, s.cwd, s.opened_folder, s.transcript_path, s.status,"
         " s.last_seen,"
-        " (SELECT p.key || '-' || w.number FROM work_items w"
+        f" (SELECT {human_id_sql('p.key', 'w.number')} FROM work_items w"
         "  JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
         "  WHERE w.work_item_id = s.work_item_id) AS work_item"
         " FROM sessions s WHERE s.id = ? OR s.id LIKE ? ESCAPE '\\'"

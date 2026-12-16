@@ -13,8 +13,10 @@ import json
 import sqlite3
 
 from ..projects import project_registry
+from ..reference_sql import human_id_sql
 from ..store_identity.metadata import read_store_metadata
 from . import (
+    event_detail,
     item_projects,
     item_tree,
     leases,
@@ -125,7 +127,7 @@ def stale_claims(
         clauses.append("w.planning_space_id = ?")
         parameters.append(read_model.space_identity(conn, space))
     query = service.with_clauses(
-        "SELECT w.*, p.key || '-' || w.number AS reference, s.key, s.name, s.category,"
+        f"SELECT w.*, {human_id_sql('p.key', 'w.number')} AS reference, s.key, s.name, s.category,"  # noqa: S608 - fixed SQL fragments, values bound separately
         " s.is_terminal,"
         " COALESCE(MAX(e.created_at), w.updated_at) AS last_event,"
         " CAST(julianday('now') - julianday(COALESCE(MAX(e.created_at), w.updated_at))"
@@ -165,14 +167,13 @@ def activity_feed(conn: sqlite3.Connection, limit: int = 100) -> list[dict]:
         # act on "this reached review" without knowing what that space calls it.
         # Only `created` and `transitioned` name a state there: any other detail,
         # an `opened` reason or a step's text among them, may read like a key.
-        "SELECT e.*, i.number, i.title, p.key, s.category FROM work_item_events e"
+        "SELECT e.*, i.number, i.title, p.key, s.category FROM work_item_events e"  # noqa: S608 - fixed SQL fragments, values bound separately
         " JOIN work_items i ON i.work_item_id = e.work_item_id"
         " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
         " LEFT JOIN workflow_states s"
         "  ON e.action IN ('created', 'transitioned')"
         "  AND s.workflow_id = i.workflow_id"
-        "  AND s.key = CASE WHEN instr(e.detail, ':') > 0"
-        "   THEN substr(e.detail, 1, instr(e.detail, ':') - 1) ELSE e.detail END"
+        f"  AND s.key = {event_detail.STATE_KEY_SQL}"
         " ORDER BY e.id DESC LIMIT ?",
         (bounded,),
     ).fetchall()

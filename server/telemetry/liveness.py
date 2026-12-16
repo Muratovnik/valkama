@@ -36,6 +36,7 @@ import sqlite3
 from collections.abc import Sequence
 
 from .. import store_backups
+from ..intervals import outside
 
 TICK_SECONDS = 60.0
 #: A tick this much later than the last one starts a new interval: two missed ticks, so
@@ -234,15 +235,7 @@ class Coverage:
         if self._first is None or end <= self._first:
             return []
         start = max(start, self._first)
-        found: list[tuple[float, float]] = []
-        cursor = start
-        for part_start, part_end, _quality in self._observed(start, end):
-            if part_start > cursor:
-                found.append((cursor, part_start))
-            cursor = part_end
-        if cursor < end:
-            found.append((cursor, end))
-        return found
+        return self._dark(start, end)
 
     def quality_at(self, moment: float) -> str:
         """Whether a tick can speak for this moment."""
@@ -252,8 +245,10 @@ class Coverage:
     def _observed(self, start: float, end: float) -> list[tuple[float, float, str]]:
         if end - start <= BREAK_SECONDS:
             return [(start, end, OBSERVED)]
-        parts: list[tuple[float, float, str]] = []
-        cursor = start
+        return [(a, b, OBSERVED) for a, b in outside(start, end, self._dark(start, end))]
+
+    def _dark(self, start: float, end: float) -> list[tuple[float, float]]:
+        parts: list[tuple[float, float]] = []
         index = bisect.bisect_right(self._ends, start)
         for hole_start, hole_end in self._holes[index:]:
             if hole_start >= end:
@@ -261,9 +256,5 @@ class Coverage:
             dark_start, dark_end = max(hole_start, start), min(hole_end, end)
             if dark_end - dark_start <= BREAK_SECONDS:
                 continue
-            if dark_start > cursor:
-                parts.append((cursor, dark_start, OBSERVED))
-            cursor = dark_end
-        if cursor < end:
-            parts.append((cursor, end, OBSERVED))
+            parts.append((dark_start, dark_end))
         return parts

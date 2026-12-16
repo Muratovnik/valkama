@@ -44,6 +44,7 @@ from . import (
     item_projects,
     item_tree,
     leases,
+    lineage,
     model,
     participation,
     queue,
@@ -210,15 +211,9 @@ def _members(
 ) -> set[str]:
     """Who belongs to the chain, by the definition in the module docstring."""
 
-    members = set(children.get(root_id, []))
     if scope == "tree":
-        pending = list(members)
-        while pending:
-            for child in children.get(pending.pop(), []):
-                if child not in members and child != root_id:
-                    members.add(child)
-                    pending.append(child)
-        return members
+        return lineage.descendants(root_id, children)
+    members = set(children.get(root_id, []))
     discovered: dict[str, list[str]] = {}
     for link in links:
         # Stored from the item that was found to the item it was found from.

@@ -46,13 +46,10 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import IO, BinaryIO, NamedTuple
 
-from . import launcher, processes, store_lock
+from . import launcher, mcp_wire, processes, store_lock
 from .ops import tray
 
-PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
 SUBSCRIPTION_ID_KEY = "io.modelcontextprotocol/subscriptionId"
-# Reserved by the specification for a request naming a version not served.
-UNSUPPORTED_PROTOCOL_VERSION = -32022
 INTERNAL_ERROR = -32603
 
 #: How long a release may take to answer its first request. A release that
@@ -149,27 +146,6 @@ def _echo(line: bytes) -> None:
 
     sys.stderr.buffer.write(line)
     sys.stderr.buffer.flush()
-
-
-def _frame(raw: bytes) -> dict | None:
-    """A line as a JSON-RPC message, or None when it is not one.
-
-    Read the way the server reads a line: bytes, decoded by the JSON parser, and
-    a frame that is not an object is not a message.
-    """
-
-    if not raw.strip():
-        return None
-    try:
-        message = json.loads(raw)
-    except ValueError, RecursionError:
-        return None
-    return message if isinstance(message, dict) else None
-
-
-def _encode(message: Mapping[str, object]) -> bytes:
-    # bytes, not text: Windows text stdout would turn \n into \r\n
-    return (json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def _describe(error: BaseException) -> str:
@@ -520,7 +496,7 @@ class Front:
     def handle(self, raw: bytes) -> bool:
         """Answer or relay one client line. False once the session is lost."""
 
-        message = _frame(raw)
+        message = mcp_wire.frame(raw)
         if message is None:
             return True  # skipped, as the server skips it
         method = message.get("method")
@@ -593,7 +569,7 @@ class Front:
             self._initialized = True
         elif self._handshake is None:
             meta = params.get("_meta")
-            version = meta.get(PROTOCOL_VERSION_KEY) if isinstance(meta, dict) else None
+            version = meta.get(mcp_wire.PROTOCOL_VERSION_KEY) if isinstance(meta, dict) else None
             if isinstance(version, str) and version in self._versions:
                 self._version = version
 
@@ -612,7 +588,7 @@ class Front:
                 # The front, not the backend, is what can tell this client
                 # that the list changed, so it is the front that says so.
                 tools["listChanged"] = True
-                return _encode(answer)
+                return mcp_wire.encode(answer)
         elif method == "tools/list":
             tools_listed = result.get("tools")
             if (
@@ -627,7 +603,7 @@ class Front:
                 # Appended, never prepended: content[0] is the payload.
                 content.append({"type": "text", "text": self._warning})
                 self._warning = None
-                return _encode(answer)
+                return mcp_wire.encode(answer)
         return line
 
     def _learn_versions(self, result: dict) -> None:
@@ -647,7 +623,7 @@ class Front:
 
         while True:
             line = backend.receive(timeout)
-            frame = _frame(line)
+            frame = mcp_wire.frame(line)
             if frame is None or frame.get("jsonrpc") != "2.0":
                 self._report(f"dropped {len(line)} bytes the backend wrote that are not MCP")
                 continue
@@ -664,7 +640,9 @@ class Front:
 
         request_id = f"valkama-front-{next(self._ids)}"
         backend.send(
-            _encode({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
+            mcp_wire.encode(
+                {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
+            )
         )
         return self._await(backend, request_id, timeout=self._start_timeout, deliver=False)[1]
 
@@ -680,19 +658,9 @@ class Front:
         """
 
         meta = params.get("_meta")
-        version = meta.get(PROTOCOL_VERSION_KEY) if isinstance(meta, dict) else None
+        version = meta.get(mcp_wire.PROTOCOL_VERSION_KEY) if isinstance(meta, dict) else None
         if version not in self._versions:
-            self._write(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {
-                        "code": UNSUPPORTED_PROTOCOL_VERSION,
-                        "message": "Unsupported protocol version",
-                        "data": {"supported": list(self._versions), "requested": version},
-                    },
-                }
-            )
+            self._write(mcp_wire.unsupported_version(request_id, version, self._versions))
             return
         self._version = version
         asked = params.get("notifications")
@@ -826,7 +794,9 @@ class Front:
             if self._handshake is not None:
                 self._ask(backend, "initialize", self._handshake)
                 if self._initialized:
-                    backend.send(_encode({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+                    backend.send(
+                        mcp_wire.encode({"jsonrpc": "2.0", "method": "notifications/initialized"})
+                    )
         except Exception as error:
             # A fault other than the release's own two is the front's, and the
             # release is stopped for it all the same: a start that failed must
@@ -872,7 +842,7 @@ class Front:
         params: dict = {}
         if not legacy:
             version = self._version or (self._versions[0] if self._versions else None)
-            params = {"_meta": {PROTOCOL_VERSION_KEY: version}}
+            params = {"_meta": {mcp_wire.PROTOCOL_VERSION_KEY: version}}
         try:
             result = self._ask(backend, "tools/list", params).get("result")
         except BackendExitedError, TimeoutError:
@@ -895,7 +865,7 @@ class Front:
     # --- output ---------------------------------------------------------------
 
     def _write(self, frame: bytes | Mapping[str, object]) -> None:
-        data = frame if isinstance(frame, bytes) else _encode(frame)
+        data = frame if isinstance(frame, bytes) else mcp_wire.encode(frame)
         with self._out_lock, contextlib.suppress(OSError, ValueError):
             # A client that has gone cannot be told; its stdin closing ends
             # the session through `serve`.
