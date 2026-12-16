@@ -36,6 +36,25 @@ function columns(marks: LaneMark[], now: number) {
   return drawn
 }
 
+it('walks between focusable stretches and leaves modified arrows alone', async () => {
+  const marks = [stretch('one', 'model', 0, 4000), stretch('two', 'tool', 4000, 8000)]
+  const lane = mount(TimelineLane, {
+    attachTo: document.body,
+    props: { field, kind: 'states', label: 'Main', marks, now: 9000, view },
+  })
+  const first = lane.get('[aria-label="one"]')
+  const last = lane.get('[aria-label="two"]')
+  ;(first.element as SVGElement).focus()
+  await first.trigger('keydown', { key: 'ArrowRight', shiftKey: true })
+  expect(document.activeElement).toBe(first.element)
+  await first.trigger('keydown', { key: 'ArrowRight' })
+  expect(document.activeElement).toBe(last.element)
+  await last.trigger('keydown', { key: 'Home' })
+  expect(document.activeElement).toBe(first.element)
+  expect(lane.emitted('reach')).toEqual([[1], [0]])
+  lane.unmount()
+})
+
 describe('a running stretch thinner than a pixel', () => {
   it('keeps its hatch in its column where an earlier stretch of its look won the pixel', () => {
     // The model from the start to 7.5 s, a hook to 7.8 s, and the model again, running at 7.9 s:

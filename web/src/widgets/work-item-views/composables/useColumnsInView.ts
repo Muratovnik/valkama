@@ -7,7 +7,7 @@
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 
-import { useEventListener } from '@vueuse/core'
+import { useEventListener, useRafFn } from '@vueuse/core'
 
 import { columnsInView } from '@/widgets/work-item-views/utils/boardColumns.ts'
 
@@ -18,19 +18,13 @@ export function useColumnsInView(
   narrow: () => ReadonlySet<number> = () => new Set(),
 ) {
   const scrollLeft = ref(0)
-  let reading = 0
-  useEventListener(
-    scroller,
-    'scroll',
+  const reading = useRafFn(
     () => {
-      if (reading !== 0) return
-      reading = requestAnimationFrame(() => {
-        reading = 0
-        scrollLeft.value = scroller.value?.scrollLeft ?? 0
-      })
+      scrollLeft.value = scroller.value?.scrollLeft ?? 0
     },
-    { passive: true },
+    { once: true, immediate: false },
   )
+  useEventListener(scroller, 'scroll', reading.resume, { passive: true })
   const inView = computed(() =>
     columnsInView({
       ...measured.value,

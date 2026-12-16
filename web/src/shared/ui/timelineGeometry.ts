@@ -560,15 +560,6 @@ export function workColumns(
   return columns.map(({ amount, width, x }) => ({ share: most ? amount / most : 0, width, x }))
 }
 
-/**
- * Where an arrow key takes the keyboard along a track's stretches, by index: the next or the one
- * before, Home and End to the first and the last. Null for a key that moves nothing, and at an end.
- */
-export function nextStretch(count: number, at: number, key: string): number | null {
-  const to = { ArrowLeft: at - 1, ArrowRight: at + 1, End: count - 1, Home: 0 }[key]
-  return to === undefined || to < 0 || to >= count || to === at ? null : to
-}
-
 /** Whether a stretch lies inside one fold, where nothing of it is drawn and no key stops on it. */
 export const withinFold = (
   stretch: { end: number | null; start: number },

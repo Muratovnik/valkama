@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Completed turns share the questions dialog. Only a successful session opening records a receipt. */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
@@ -11,6 +11,7 @@ import type { TurnResult } from '@/shared/api/turnResultApi.ts'
 import { failureMessageKey, typedFailure } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import { sessionName } from '@/shared/lib/actor.ts'
+import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
@@ -56,7 +57,6 @@ const rows = computed(() =>
 const root = ref<HTMLElement | null>(null)
 let mounted = true
 let current: AbortController | undefined
-let timer: ReturnType<typeof setInterval> | undefined
 const scopeKey = computed(() => JSON.stringify(props.scope))
 
 function interacting() {
@@ -123,17 +123,10 @@ watch(
   },
   { immediate: true },
 )
-onMounted(() => {
-  timer = setInterval(update, 30_000)
-  window.addEventListener('focus', update)
-  document.addEventListener('visibilitychange', update)
-})
+useBackgroundRefresh(update)
 onUnmounted(() => {
   mounted = false
   current?.abort()
-  clearInterval(timer)
-  window.removeEventListener('focus', update)
-  document.removeEventListener('visibilitychange', update)
 })
 defineExpose({ refresh: () => void refresh(true) })
 </script>

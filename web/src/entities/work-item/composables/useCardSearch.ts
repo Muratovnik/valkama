@@ -1,6 +1,8 @@
 import { computed, onScopeDispose, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useDebounceFn } from '@vueuse/core'
+
 import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
@@ -37,11 +39,11 @@ export function useCardSearch(scope: () => CardSearchScope) {
   const query = shallowRef('')
   const found = shallowRef<ChoiceOption[]>([])
   const kept = shallowRef<ChoiceOption | null>(null)
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const delayed = useDebounceFn(run, PAUSE)
   let controller: AbortController | null = null
 
   function stop() {
-    clearTimeout(timer)
+    delayed.cancel()
     controller?.abort()
     controller = null
   }
@@ -77,7 +79,7 @@ export function useCardSearch(scope: () => CardSearchScope) {
       found.value = []
       return
     }
-    timer = setTimeout(() => void run(query.value), PAUSE)
+    void delayed(query.value)
   }
 
   const options = computed(() =>

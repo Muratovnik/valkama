@@ -10,7 +10,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Ref, WatchSource } from 'vue'
 
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { createSharedComposable, useMediaQuery, useRafFn, useResizeObserver } from '@vueuse/core'
 
 import { placeDue, placeRead } from '@/widgets/work-item-views/composables/lanePlaceReads.ts'
 import { layoutOf } from '@/widgets/work-item-views/utils/laneActionsPlace.ts'
@@ -27,7 +27,7 @@ export interface LaneHeadParts {
 }
 
 /** Where a finger presses, the actions stand a reach apart, wider than under a pointer. */
-const coarse = typeof matchMedia === 'undefined' ? undefined : matchMedia('(pointer: coarse)')
+const useCoarse = createSharedComposable(() => useMediaQuery('(pointer: coarse)'))
 
 /** A length in the sixty-fourths of a pixel layout works in. */
 const units = (pixels: number) => Math.round(pixels * 64)
@@ -113,27 +113,24 @@ export function useLaneActionsPlace(
     { flush: 'post' },
   )
   const measure = computed(() => head.value?.querySelector<HTMLElement>(':scope > .lane-measure'))
-  let pending = 0
-  const readLater = () => {
-    pending = 0
-    read()
-    placeRead()
-  }
+  const frame = useRafFn(
+    () => {
+      read()
+      placeRead()
+    },
+    { immediate: false, once: true },
+  )
   useResizeObserver(measure, () => {
-    if (pending) cancelAnimationFrame(pending)
-    else placeDue()
-    pending = requestAnimationFrame(readLater)
+    if (!frame.isActive.value) placeDue()
+    frame.resume()
   })
   onBeforeUnmount(() => {
-    if (!pending) return
-    cancelAnimationFrame(pending)
-    pending = 0
-    placeRead()
+    if (frame.isActive.value) placeRead()
   })
   // A font that comes in after the heading was read changes every width read without always
   // resizing the boxes watched: a heading read in the fallback kept a place the font undid.
   watch(useFontRevision(), read, { flush: 'post' })
-  useEventListener(coarse, 'change', read)
+  watch(useCoarse(), read, { flush: 'post' })
   watch(content, read, { flush: 'post' })
   onMounted(read)
 

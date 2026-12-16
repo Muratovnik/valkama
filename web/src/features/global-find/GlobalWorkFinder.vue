@@ -11,6 +11,8 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useTimeoutFn } from '@vueuse/core'
+
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { useWorkItemCopy } from '@/entities/work-item/composables/useWorkItemCopy.ts'
 import type { FacetSubject } from '@/entities/work-item/utils/facets.ts'
@@ -452,7 +454,8 @@ watch(
     searchController = controller
     const signal = controller.signal
     loading.value = true
-    const timer = setTimeout(() => {
+    // Invalidate results and abort immediately. Only the next read waits for typing to stop.
+    const { stop } = useTimeoutFn(() => {
       void searchGlobalPlanningWorkItems(text.trim(), signal, PAGE_SIZE, 'start')
         .then((response) => {
           if (signal.aborted) return
@@ -471,7 +474,7 @@ watch(
         })
     }, 250)
     cleanup(() => {
-      clearTimeout(timer)
+      stop()
       controller.abort()
     })
   },

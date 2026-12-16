@@ -99,6 +99,24 @@ const defer = () =>
   })
 
 describe('putting work off', () => {
+  it('checks the day again at submission before the next clock tick', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2031, 0, 1, 23, 59, 59))
+    const wrapper = defer()
+    try {
+      await wrapper.get('input[type="date"]').setValue('2031-01-01')
+      await wrapper.get('.defer-reason textarea, .defer-reason input').setValue('Waiting')
+      expect(submitButton(wrapper).attributes('disabled')).toBeUndefined()
+      vi.setSystemTime(new Date(2031, 0, 2))
+      await press(wrapper)
+      expect(deferWorkItem).not.toHaveBeenCalled()
+      expect(submitButton(wrapper).attributes('disabled')).toBeDefined()
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('sends nothing until a day or a card and a reason are both said', async () => {
     const wrapper = defer()
     expect(submitButton(wrapper).attributes('disabled')).toBeDefined()

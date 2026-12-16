@@ -23,7 +23,13 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useEventListener, useMutationObserver, useResizeObserver } from '@vueuse/core'
+import {
+  useEventListener,
+  useMutationObserver,
+  usePreferredReducedMotion,
+  useRafFn,
+  useResizeObserver,
+} from '@vueuse/core'
 
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -110,18 +116,20 @@ function collect() {
   track()
 }
 
-let frame = 0
+const motion = usePreferredReducedMotion()
 let collecting = false
-function schedule(all: boolean) {
-  collecting ||= all
-  if (frame) return
-  frame = requestAnimationFrame(() => {
-    frame = 0
+const frame = useRafFn(
+  () => {
     const whole = collecting
     collecting = false
     if (whole) collect()
     else track()
-  })
+  },
+  { once: true, immediate: false },
+)
+function schedule(all: boolean) {
+  collecting ||= all
+  frame.resume()
 }
 
 watch(
@@ -169,7 +177,7 @@ function bring(index: number, behavior?: ScrollBehavior) {
   const goal = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight))
   // No scroll to make, no end of one to wait for.
   settling = Math.abs(goal - scroller.scrollTop) >= 1
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const still = motion.value === 'reduce'
   scroller.scrollTo({ top: goal, behavior: behavior ?? (still ? 'auto' : 'smooth') })
   return block
 }

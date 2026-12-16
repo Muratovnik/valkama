@@ -1,3 +1,5 @@
+import type { Ref } from 'vue'
+
 /**
  * Keeps focus in the viewer when what held it goes. A new state takes controls and text
  * away under the reader — Refresh to a refusal or a deleted file, Back to a document with
@@ -8,8 +10,7 @@
  * It acts only on focus the viewer had and lost to nothing, so it takes it from nobody. A
  * move that would take focus from where the reader stands asks the viewer's `focusRight`.
  */
-import { onBeforeUnmount, onMounted } from 'vue'
-import type { Ref } from 'vue'
+import { useEventListener, useMutationObserver } from '@vueuse/core'
 
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 
@@ -25,21 +26,15 @@ export function useFocusKeeper(root: Ref<HTMLElement | null>, landing: () => voi
     })
   }
   const lostToNothing = () => held !== null && !held.isConnected && focusOnNothing()
-  const watcher = new MutationObserver(() => {
-    if (!lostToNothing()) return
-    held = null
-    landing()
-  })
-  onMounted(() => {
-    const viewer = root.value
-    if (!viewer) return
-    viewer.addEventListener('focusin', note)
-    viewer.addEventListener('focusout', leave)
-    watcher.observe(viewer, { childList: true, subtree: true })
-  })
-  onBeforeUnmount(() => {
-    watcher.disconnect()
-    root.value?.removeEventListener('focusin', note)
-    root.value?.removeEventListener('focusout', leave)
-  })
+  useEventListener(root, 'focusin', note)
+  useEventListener(root, 'focusout', leave)
+  useMutationObserver(
+    root,
+    () => {
+      if (!lostToNothing()) return
+      held = null
+      landing()
+    },
+    { childList: true, subtree: true },
+  )
 }
