@@ -22,6 +22,9 @@
  * defaults are in `tokens.css`. `heading` puts the toggle inside a heading of that rank, for
  * a disclosure whose words name a section of the outline.
  *
+ * A heading with its own layout can supply a single button in `trigger`. Bind its
+ * `aria-controls` to the slot's `bodyId`; the disclosure handles expansion and presses.
+ *
  * `subgrid` stands it on the columns of the grid it is placed in: it spans them, its toggle's
  * line crosses them, and what it opens takes them on, so rows in several disclosures share
  * one set of columns. A host cannot reach the body to say that, and each disclosure sizing
@@ -67,19 +70,24 @@ const chevron = computed(() => {
         :class="{ 'disclosure-across': subgrid }"
       >
         <CollapsibleTrigger as-child>
-          <VButton
-            class="disclosure-toggle"
-            variant="text"
-            size="inline"
-            :class="{ 'disclosure-trailing': trailing }"
-            :aria-controls="bodyId"
+          <slot
+            name="trigger"
+            :body-id="bodyId"
           >
-            <VIcon
-              :name="chevron"
-              :size="16"
-            />
-            <span class="disclosure-summary"><slot name="summary" /></span>
-          </VButton>
+            <VButton
+              class="disclosure-toggle"
+              variant="text"
+              size="inline"
+              :class="{ 'disclosure-trailing': trailing }"
+              :aria-controls="bodyId"
+            >
+              <VIcon
+                :name="chevron"
+                :size="16"
+              />
+              <span class="disclosure-summary"><slot name="summary" /></span>
+            </VButton>
+          </slot>
         </CollapsibleTrigger>
       </component>
       <CollapsibleContent as-child>

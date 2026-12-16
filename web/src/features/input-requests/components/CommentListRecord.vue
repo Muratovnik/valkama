@@ -13,8 +13,7 @@ import { useI18n } from 'vue-i18n'
 
 import RequestOption from '@/features/input-requests/components/RequestOption.vue'
 import RequestUnsent from '@/features/input-requests/components/RequestUnsent.vue'
-import { useFolds } from '@/features/input-requests/composables/useFolds.ts'
-import { descriptionViews } from '@/features/input-requests/utils/optionDescriptions.ts'
+import { useOptionDescriptions } from '@/features/input-requests/composables/useOptionDescriptions.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
@@ -43,13 +42,16 @@ const { t, d } = useI18n()
 
 const field = computed(() => props.request.fields[0])
 const options = computed(() => field.value?.options ?? [])
-const views = computed(() => descriptionViews(options.value))
-const viewOf = (option: string) => views.value.get(option) ?? 'none'
 const sent = computed(() => {
   const value = field.value ? props.request.answers?.[field.value.id] : undefined
   return Array.isArray(value) ? value : []
 })
-const isSent = (option: string) => sent.value.includes(option)
+const {
+  isOpen,
+  toggle,
+  isChosen: isSent,
+  viewOf,
+} = useOptionDescriptions(options, () => sent.value)
 const answered = computed(() => props.request.status === 'answered')
 const note = computed(() => props.request.note ?? '')
 /** The frozen words stand on a line of their own under what was ticked. */
@@ -65,8 +67,6 @@ const outcome = computed(() => {
     : [t('requests.list.ticked', counted), by ? actorName(by) : ''].filter(Boolean).join(' · ')
   return [said, at ? unbroken(d(new Date(at), 'activity')) : ''].filter(Boolean).join(' · ')
 })
-
-const { isOpen, toggle } = useFolds()
 </script>
 
 <template>

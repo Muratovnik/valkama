@@ -17,6 +17,7 @@ import type { WorkItemLinkAnswer } from '@/features/work-item-link/workItemLink.
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { uiLoading, uiUnavailable } from '@/shared/api/platformUiState.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { textPreview } from '@/shared/lib/textPreview.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -86,7 +87,7 @@ const absence = computed(() => {
     }
   if (value.kind !== 'malformed') return null
   const text = props.text.trim()
-  const shown = text.length > SHOWN_TEXT ? `${text.slice(0, SHOWN_TEXT)}…` : text
+  const shown = textPreview(text, SHOWN_TEXT)
   return {
     title: t('workItemLink.malformed.title'),
     description: shown

@@ -17,6 +17,7 @@ import RequestFieldAnswer from '@/features/input-requests/components/RequestFiel
 import {
   childrenOf,
   isReview,
+  runOf,
   sections,
   shortName,
 } from '@/features/input-requests/utils/reviewForm.ts'
@@ -73,14 +74,17 @@ const named = computed(() =>
 const folds = computed(() => isReview(props.request.fields))
 const open = ref(false)
 const shown = computed(() => !folds.value || open.value)
+const groups = computed(() => sections(props.request.fields))
+const rowCount = computed(() => groups.value.reduce((sum, group) => sum + group.fields.length, 0))
 const toggleLabel = computed(() =>
   open.value
     ? t('requests.review.hideRows')
-    : t('requests.review.showRows', { n: verdicts.value.length }, verdicts.value.length),
+    : t('requests.review.showRows', { n: rowCount.value }, rowCount.value),
 )
-const groups = computed(() => sections(props.request.fields))
-const underOf = (field: InputRequestField) =>
-  childrenOf(props.request.fields, field.id).filter((child) => isShown(child, answers.value))
+const rowsOf = (field: InputRequestField) => [
+  field,
+  ...childrenOf(props.request.fields, field.id).filter((child) => isShown(child, answers.value)),
+]
 const ownOf = (field: InputRequestField) => own.value[field.id] ?? ''
 const noteOf = (field: InputRequestField) => notes.value[field.id] ?? ''
 function wordOf(field: InputRequestField) {
@@ -94,7 +98,10 @@ function wordOf(field: InputRequestField) {
 
 <template>
   <div class="request-summary">
-    <p class="request-summary-counts">
+    <p
+      v-if="verdicts.length"
+      class="request-summary-counts"
+    >
       <span class="request-summary-lead">{{ counts.first }}</span>
       <template
         v-for="part in counts.rest"
@@ -127,7 +134,7 @@ function wordOf(field: InputRequestField) {
     >
       <section
         v-for="section in groups"
-        :key="section.group ?? section.fields[0]?.id"
+        :key="runOf(section)"
         class="request-summary-group"
       >
         <p
@@ -137,53 +144,49 @@ function wordOf(field: InputRequestField) {
           {{ section.group }}
         </p>
         <div
-          v-for="field in section.fields"
-          :key="field.id"
+          v-for="root in section.fields"
+          :key="root.id"
           class="request-summary-entry"
         >
-          <div
-            v-if="field.type === 'verdict'"
-            class="request-summary-point"
+          <template
+            v-for="field in rowsOf(root)"
+            :key="field.id"
           >
-            <RichText
-              class="request-summary-label"
-              :source="field.label"
-              inline
-            />
-            <span class="request-summary-word">{{ wordOf(field) }}</span>
-            <RichText
-              v-if="ownOf(field)"
-              class="request-summary-quote"
-              :source="ownOf(field)"
-            />
-            <blockquote
-              v-if="noteOf(field)"
-              class="request-summary-quote"
-              :aria-label="t('requests.fieldNote')"
+            <div
+              v-if="field.type === 'verdict'"
+              class="request-summary-point"
+              :class="{ 'request-summary-under': field.under }"
             >
-              <RichText :source="noteOf(field)" />
-            </blockquote>
-          </div>
-          <RequestFieldAnswer
-            v-else
-            :bare-text="false"
-            :field="field"
-            :note="notes[field.id]"
-            :own="own[field.id]"
-            :results="request.option_results?.[field.id]"
-            :value="answers[field.id]"
-          />
-          <RequestFieldAnswer
-            v-for="child in underOf(field)"
-            :key="child.id"
-            class="request-summary-under"
-            :bare-text="false"
-            :field="child"
-            :note="notes[child.id]"
-            :own="own[child.id]"
-            :results="request.option_results?.[child.id]"
-            :value="answers[child.id]"
-          />
+              <RichText
+                class="request-summary-label"
+                :source="field.label"
+                inline
+              />
+              <span class="request-summary-word">{{ wordOf(field) }}</span>
+              <RichText
+                v-if="ownOf(field)"
+                class="request-summary-quote"
+                :source="ownOf(field)"
+              />
+              <blockquote
+                v-if="noteOf(field)"
+                class="request-summary-quote"
+                :aria-label="t('requests.fieldNote')"
+              >
+                <RichText :source="noteOf(field)" />
+              </blockquote>
+            </div>
+            <RequestFieldAnswer
+              v-else
+              :class="{ 'request-summary-under': field.under }"
+              :bare-text="false"
+              :field="field"
+              :note="notes[field.id]"
+              :own="own[field.id]"
+              :results="request.option_results?.[field.id]"
+              :value="answers[field.id]"
+            />
+          </template>
         </div>
       </section>
     </div>

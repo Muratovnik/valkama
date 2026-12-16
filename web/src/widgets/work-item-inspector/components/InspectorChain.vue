@@ -40,9 +40,9 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   chain: WorkItemChain | null
@@ -374,18 +374,12 @@ defineExpose({ restore, reveal, view })
         ref="laneFilter"
         class="chain-lane-filter"
       >
-        <button
+        <ScopeChip
           class="chain-lane-chip"
-          type="button"
-          :aria-label="t('workItem.chain.map.clearFilter', { name: laneName })"
-          @click="chosenLane = null"
-        >
-          {{ t('workItem.chain.map.filter', { name: laneName }) }}
-          <VIcon
-            name="close"
-            :size="14"
-          />
-        </button>
+          :exit-label="t('workItem.chain.map.clearFilter', { name: laneName })"
+          :label="t('workItem.chain.map.filter', { name: laneName })"
+          @exit="chosenLane = null"
+        />
         <VButton
           v-if="laneParent"
           variant="ghost"
@@ -511,29 +505,15 @@ defineExpose({ restore, reveal, view })
 }
 
 .chain-lane-chip {
-  display: inline-flex;
-  gap: var(--space-2);
   justify-self: start;
-  align-items: center;
   min-height: var(--size-control-inline);
-  padding: 0 var(--space-2) 0 var(--space-3);
-  border: 0;
+  padding-inline-end: var(--space-2);
   color: var(--color-text);
-  font: var(--font-chip);
-  font-variant-numeric: tabular-nums;
   background: var(--color-control-surface);
-  border-radius: var(--radius-control);
-  cursor: pointer;
 
-  /* One step above the rest fill. `--color-surface-hover` is the same tone as
-     the control fill, so a hover written with it drew nothing. */
   &:hover {
+    color: var(--color-text);
     background: var(--color-surface-active);
-  }
-
-  &:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: 2px;
   }
 }
 </style>

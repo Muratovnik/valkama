@@ -252,6 +252,79 @@ describe('Accept recommended', () => {
 })
 
 describe('sending', () => {
+  it('lets a verdict open another verdict and drops its answer on changing branch', async () => {
+    const entry = asked([
+      ...reviewFields.slice(0, 1),
+      {
+        id: 'detail',
+        label: 'Test the sensor',
+        type: 'verdict',
+        options: [],
+        required: true,
+        under: { field: 'p1', option: 'accept' },
+      },
+    ])
+    vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
+    const wrapper = card(entry)
+    await fold(wrapper, 'P1 ')
+    const nested = () => wrapper.findAll('[role="radio"]')
+    expect(nested()).toHaveLength(3)
+    await decide(wrapper, 'P1 ', 'Accept')
+    expect(nested()).toHaveLength(6)
+    await present(nested().at(-1), 'nested Reject').trigger('click')
+    await flushPromises()
+    expect(present(nested().at(-1), 'nested Reject').attributes('aria-checked')).toBe('true')
+    await decide(wrapper, 'P1 ', 'Later')
+    expect(nested()).toHaveLength(3)
+    await press(wrapper, 'Send')
+    expect(answerInputRequest).toHaveBeenCalledExactlyOnceWith(entry, { p1: 'later' }, '', {
+      own: {},
+      field_notes: {},
+    })
+  })
+
+  it('answers a verdict under a choice and folds repeated headings independently', async () => {
+    const choice: InputRequestField = {
+      id: 'mode',
+      label: 'Mode',
+      type: 'choice',
+      options: [
+        { id: 'auto', label: 'Auto' },
+        { id: 'manual', label: 'Manual' },
+      ],
+      required: true,
+      group: 'Options',
+    }
+    const entry = asked([
+      choice,
+      {
+        id: 'detail',
+        label: 'Test the sensor',
+        type: 'verdict',
+        options: [],
+        required: true,
+        under: { field: 'mode', option: 'auto' },
+      },
+      ...reviewFields.slice(0, 1),
+      { ...choice, id: 'next', label: 'Next', required: false },
+    ])
+    vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
+    const wrapper = card(entry)
+    const headings = wrapper.findAll('.request-group-toggle')
+    expect(headings).toHaveLength(3)
+    await present(headings.at(-1), 'last group').trigger('click')
+    expect(present(headings[0], 'first group').attributes('aria-expanded')).toBe('true')
+    await wrapper.get('input[value="auto"]').setValue(true)
+    await decide(wrapper, 'Test the sensor', 'Later')
+    await press(wrapper, 'Send')
+    expect(answerInputRequest).toHaveBeenCalledExactlyOnceWith(
+      entry,
+      { mode: 'auto', detail: 'later' },
+      '',
+      { own: {}, field_notes: {} },
+    )
+  })
+
   it('says how many points are undecided over Send, and sends without them', async () => {
     const entry = asked(reviewFields.slice(0, 5))
     vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)

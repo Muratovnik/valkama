@@ -51,6 +51,12 @@ export interface FieldSection {
   group: string | null
 }
 
+/**
+ * A run of fields is known by its first field, since two runs apart may share a heading: by the
+ * heading, they shared a key and folded together.
+ */
+export const runOf = (section: FieldSection) => section.fields[0]?.id ?? ''
+
 export function sections(fields: Fields): FieldSection[] {
   const runs: FieldSection[] = []
   for (const field of fields) {
