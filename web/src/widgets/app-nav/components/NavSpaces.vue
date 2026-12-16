@@ -11,7 +11,11 @@ import { useI18n } from 'vue-i18n'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
-import type { NavShown, NavTarget, SpaceGroup } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
+import type {
+  NavShown,
+  NavTarget,
+  SpaceGroup,
+} from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 
 import { spaceActions, useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 
