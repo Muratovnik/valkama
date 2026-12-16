@@ -118,6 +118,8 @@ const field = useTemplateRef<{ $el: HTMLInputElement }>('field')
 const root = useTemplateRef<{ highlightedElement?: HTMLElement }>('root')
 /** Reka keeps naming the row it last lit after the list has gone, which names nothing. */
 const activeRow = computed(() => (open.value ? root.value?.highlightedElement?.id : undefined))
+/** Reka keeps the list id after its portal closes. Leave the open list's id to Reka. */
+const listLink = computed(() => (open.value ? {} : { 'aria-controls': undefined }))
 
 const several = computed(() => Array.isArray(props.modelValue))
 const chosen = computed<string[]>(() =>
@@ -316,6 +318,7 @@ defineExpose({ show })
           :display-value="display"
           :maxlength="nativeLimit"
           :aria-describedby="description(describedBy)"
+          v-bind="listLink"
           :aria-activedescendant="activeRow"
           :aria-invalid="invalidMark"
           :placeholder="standIn"
