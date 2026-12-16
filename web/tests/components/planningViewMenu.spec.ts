@@ -15,7 +15,7 @@ import PlanningViewMenu from '@/pages/planning/PlanningViewMenu.vue'
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { readSavedViews } from '@/shared/lib/savedViews.ts'
-import type { SavedViews } from '@/shared/lib/savedViews.ts'
+import type { SavedView, SavedViews } from '@/shared/lib/savedViews.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
@@ -80,7 +80,7 @@ beforeEach(() => {
 
 describe('the view menu and a saved view this build does not read', () => {
   it('keeps malformed links in storage without offering a view of the wrong scope', () => {
-    const views = [
+    const views: SavedView[] = [
       { name: 'Bad chain', state: { chain: 'bad' } },
       { name: 'Bad branch', state: { chain: 'MAIN-1', branch: 'bad' } },
       { name: 'Tree', state: { chain: 'MAIN-1', chain_scope: 'tree' } },
