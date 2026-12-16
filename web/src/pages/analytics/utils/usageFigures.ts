@@ -45,7 +45,7 @@ const plus = (left: number | null, right: number | null) =>
   left === null && right === null ? null : (left ?? 0) + (right ?? 0)
 
 /** What two lines spent together; a figure neither holds stays absent. */
-export const addSpent = (left: Spent, right: Spent): Spent => ({
+const addSpent = (left: Spent, right: Spent): Spent => ({
   seconds: left.seconds + right.seconds,
   tokens: plus(left.tokens, right.tokens),
   cost: plus(left.cost, right.cost),

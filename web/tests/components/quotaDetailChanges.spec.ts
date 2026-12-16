@@ -56,7 +56,9 @@ describe('a quota breakdown left open', () => {
     const [held] = reads.held
     const signal = vi
       .mocked(fetch)
-      .mock.calls.find(([url]) => String(url).endsWith(held.query.toString()))?.[1]?.signal
+      .mock.calls.find(
+        ([url]) => typeof url === 'string' && url.endsWith(held.query.toString()),
+      )?.[1]?.signal
     expect(signal?.aborted).toBe(false)
     const window = quota.accounts[0].windows.find((one) => one.kind === 'five_hour')
     if (!window || !('started_at' in window)) throw new Error('missing five hours')
