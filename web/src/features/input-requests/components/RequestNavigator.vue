@@ -44,10 +44,8 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 
-const startLine = (scroller: HTMLElement) =>
-  scroller.getBoundingClientRect().top +
-  scroller.clientTop +
-  (Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0)
+const insideTop = (scroller: HTMLElement) =>
+  scroller.getBoundingClientRect().top + scroller.clientTop
 const margin = (block: HTMLElement) =>
   Number.parseFloat(getComputedStyle(block).scrollMarginTop) || 0
 
@@ -100,7 +98,8 @@ function track() {
   }
   // The line the browser brings a block to: the room the panel keeps at its top edge, then
   // the block's own margin under it.
-  const top = startLine(scroller) + REACHED
+  const padding = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0
+  const top = insideTop(scroller) + padding + REACHED
   const reached = all.filter((block) => block.getBoundingClientRect().top <= top + margin(block))
   at.value = Math.max(reached.length - 1, 0)
 }
@@ -172,8 +171,9 @@ function bring(index: number, behavior?: ScrollBehavior) {
   if (!scroller || !block) return null
   pinned = block
   at.value = index
-  const top =
-    scroller.scrollTop + block.getBoundingClientRect().top - startLine(scroller) - margin(block)
+  // The dialog controls sit outside the list. Leaving the native focus clearance here
+  // would keep the previous block in view above the selected block's sticky heading.
+  const top = scroller.scrollTop + block.getBoundingClientRect().top - insideTop(scroller)
   const goal = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight))
   // No scroll to make, no end of one to wait for.
   settling = Math.abs(goal - scroller.scrollTop) >= 1

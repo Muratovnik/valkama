@@ -5,16 +5,20 @@ import RequestNavigator from '@/features/input-requests/components/RequestNaviga
 
 import { i18n } from '@/shared/i18n/index.ts'
 
-it('lands a waiting question below the sticky header and its own margin', async () => {
+it('steps to the inside edge even when native scrolling leaves room for focus', async () => {
   const scroller = document.createElement('div')
-  scroller.style.scrollPaddingTop = '48px'
-  Object.defineProperties(scroller, { clientHeight: { value: 300 }, scrollHeight: { value: 900 } })
+  scroller.style.scrollPaddingTop = '5px'
+  Object.defineProperties(scroller, {
+    clientTop: { value: 1 },
+    clientHeight: { value: 300 },
+    scrollHeight: { value: 900 },
+  })
   scroller.getBoundingClientRect = () => new DOMRect(0, 20, 400, 300)
   const scroll = vi.fn()
   scroller.scrollTo = scroll
   const block = document.createElement('div')
   block.dataset.requestWaiting = ''
-  block.style.scrollMarginTop = '8px'
+  block.style.scrollMarginTop = '16px'
   block.getBoundingClientRect = () => new DOMRect(0, 320, 400, 80)
   Object.defineProperty(block, 'getClientRects', { value: () => [block.getBoundingClientRect()] })
   scroller.append(block)
@@ -26,7 +30,7 @@ it('lands a waiting question below the sticky header and its own margin', async 
   try {
     await new Promise(requestAnimationFrame)
     await wrapper.get('button').trigger('keydown', { key: 'Home' })
-    expect(scroll).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ top: 244 }))
+    expect(scroll).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ top: 299 }))
   } finally {
     wrapper.unmount()
     scroller.remove()
