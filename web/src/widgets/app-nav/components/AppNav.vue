@@ -107,16 +107,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const GROUPS: readonly NavigationGroup[] = ['work', 'understand', 'capabilities']
 
-const groupedModules = computed(() =>
-  GROUPS.map((group) => {
-    const modules = props.modules.filter((module) => module.navigation_group === group)
-    return {
-      group,
-      heading: t(`platform.navigation.groups.${group}`),
-      modules,
-      planning: modules.some((module) => module.module_id === 'planning'),
-    }
-  }).filter((entry) => entry.modules.length > 0),
+const destinations = computed(() =>
+  GROUPS.flatMap((group) => props.modules.filter((module) => module.navigation_group === group)),
 )
 
 const systemModules = computed(() =>
@@ -433,14 +425,13 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             @requests="openCommand('requests')"
           />
           <NavModuleList
-            v-for="entry in groupedModules"
-            :key="entry.group"
+            reorderable
             :active="active"
             :badges="badges"
-            :compact="!across && !entry.planning"
-            :heading="entry.heading"
-            :modules="entry.modules"
-            :within="entry.planning && liveWithin"
+            :compact="!across"
+            :folded="folded"
+            :modules="destinations"
+            :within="liveWithin"
             @navigate="forwardNavigate"
             @prefetch="forwardPrefetch"
           />

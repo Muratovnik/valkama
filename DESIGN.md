@@ -979,6 +979,13 @@ context bar's title stands empty on its line; until the spaces are read and the
 place a launch comes back to is restored, the space choice keeps its box and paints
 nothing, and the rail marks no entry as current. At launch it once said the module's id,
 then «Global» and «Work» as current, and then wherever the app actually came back to.
+
+Keep the same order of product destinations in the desktop rail, its folded
+icon strip and the phone menu. The reader can move a destination across group
+headings with Alt+Shift+Up and Alt+Shift+Down. Beside each visible name, offer
+the same moves and a reset in a separate menu. Keep focus on the moved control
+and save the order on this device. Settings stays in the footer.
+
 The desktop rail shows current activity across spaces and the conversation list
 together. Each section folds independently. Start with current work above
 spaces and let the reader swap the two sections on this device. A space without conversations occupies
@@ -4934,8 +4941,8 @@ column stood twice its figures' width, and the change past the frame at 1280 and
 
 Agent decisions is where a person reads what agents decided on their own: each decision a
 participation point let an agent take without asking, and the work it took up by assignment.
-It stands in the rail's Understand group beside Analytics and, like it, fills the window: a bar
-over one table.
+By default it stands beside Analytics in the rail's Understand group. A bar and one table
+fill the window.
 
 Its scope is the context bar's, as on every page that reads a space: a space, a project of it
 or every space in the main store, where decisions are recorded. As in Analytics, an attached
@@ -4994,9 +5001,9 @@ carries nothing, and the mark is the record's own: the event's point as the full
 Volumes is where a person reads how much work stands in each state of a scope, what each goal
 took and has left, the work outside goals, how work flowed in a period and the done work
 estimates are judged by. Analytics stays the place of spend and quota: Volumes says what a goal
-spent only as the sum its rows carry. It stands in the rail's Understand group beside Analytics
-and Agent decisions and, like them, fills the window: a bar over a panel of sections that
-scrolls under it, the bar staying where it is.
+spent only as the sum its rows carry. By default it stands in the rail's Understand group
+beside Analytics and Agent decisions. It fills the window with a fixed bar above a scrolling
+panel of sections.
 
 Choose a space in the main store, one of its projects or all spaces in the context bar.
 For a space in an attached store, explain where to see the combined counts before

@@ -56,11 +56,10 @@ describe('the Analytics entry on the rail', () => {
       props: { active: null, modules: drawable },
       global: { plugins: [i18n()] },
     })
-    const group = nav
-      .findAll('.nav-group')
-      .find((section) => section.find('.nav-group-heading').text() === 'Understand')
-    if (group === undefined) throw new Error('the rail has no Understand group')
-    const entry = group.get('.nav-item.module-analytics')
+    const entry = nav.get('.nav-item.module-analytics')
+    const heading = entry.element.closest('.nav-entry')?.previousElementSibling
+    expect(heading?.tagName).toBe('H2')
+    expect(heading?.textContent?.trim()).toBe('Understand')
     expect(entry.text()).toBe('Analytics')
     await entry.trigger('click')
     expect(nav.emitted('navigate')).toEqual([['analytics']])
