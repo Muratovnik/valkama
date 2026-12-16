@@ -186,7 +186,11 @@ test('a launch waits for confirmation and keeps the packet after an unreadable a
 
   const dialog = page.getByRole('dialog', { name: 'Start an attempt', exact: true })
   const task = dialog.getByRole('textbox', { name: 'Task', exact: true })
-  await expect(dialog.getByText('This starts a new session.', { exact: false })).toBeVisible()
+  await expect(
+    dialog.getByText(
+      /This starts a new session\. To continue an earlier session, open it in the client/u,
+    ),
+  ).toBeVisible()
   const model = dialog.getByLabel('Model', { exact: true })
   const start = dialog.getByRole('button', { name: 'Start', exact: true })
   const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true })

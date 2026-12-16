@@ -17,7 +17,7 @@ import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
 import { busyFrame, liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
-import { drawn, rail, unmountRails } from '../support/navRail.ts'
+import { drawn, foldRail, kept, menuEntries, rail, unmountRails } from '../support/navRail.ts'
 
 const SCOPE = '123e4567-e89b-42d3-a456-426614174000'
 
@@ -31,7 +31,7 @@ function target(place: { key: string; reference: string | null }) {
   })
 }
 
-function mountRail(connection: 'connecting' | 'live' | 'reconnecting') {
+function mountRail(connection: 'connecting' | 'live' | 'reconnecting', paired = false) {
   return mount(AppNav, {
     attachTo: document.body,
     props: {
@@ -39,6 +39,7 @@ function mountRail(connection: 'connecting' | 'live' | 'reconnecting') {
       connection,
       liveTarget: target,
       modules: OFFLINE_MODULE_FALLBACK,
+      paired,
     },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', messages, pluralRules })],
@@ -271,6 +272,77 @@ describe('spaces and conversations', () => {
     expect(now()).toBe('64')
     await wrapper.get('[aria-label="Expand navigation"]').trigger('click')
     expect(now()).toBe('348')
+    wrapper.unmount()
+  })
+
+  // 900px: two 360px panes, the 12px divider and the 64px strip fit (796px); the 260px open
+  // rail does not (992px), so opening it would move navigation to the top.
+  it('opens the spaces in a menu at a folded rail beside a pair, and leaves the rail as it is', async () => {
+    vi.stubGlobal('innerWidth', 900)
+    foldRail()
+    useLiveWorkStore().accept(
+      liveFrame([
+        liveSpace('MAIN', [liveRow('MAIN-1', { state: 'working' })]),
+        liveSpace('OPS', [liveRow('OPS-1', { state: 'working' })]),
+      ]),
+    )
+    const wrapper = mountRail('live', true)
+    const before = kept()
+    const placement = () => wrapper.get('[data-navigation]').attributes('data-navigation')
+    const now = () => wrapper.get('[role="separator"]').attributes('aria-valuenow')
+    const stillFolded = () => {
+      expect(placement()).toBe('side')
+      expect(now()).toBe('64')
+      expect(wrapper.find('button[aria-label="Expand navigation"]').exists()).toBe(true)
+      expect(kept()).toEqual(before)
+    }
+    stillFolded()
+    const button = wrapper.get('button[aria-label="Show spaces"]')
+    expect(button.attributes('aria-haspopup')).toBe('menu')
+    expect(menuEntries()).toHaveLength(0)
+    await button.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(menuEntries().map((entry) => entry.textContent?.trim())).toEqual([
+      'MAIN space',
+      'OPS space',
+    ])
+    expect(document.activeElement).toBe(menuEntries()[0])
+    stillFolded()
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    )
+    await flushPromises()
+    expect(menuEntries()).toHaveLength(0)
+    expect(document.activeElement).toBe(button.element)
+    await button.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(menuEntries()).toHaveLength(2)
+    menuEntries()[1]?.click()
+    await flushPromises()
+    expect(wrapper.emitted('go')).toEqual([[target({ key: 'OPS', reference: null })]])
+    expect(menuEntries()).toHaveLength(0)
+    stillFolded()
+    wrapper.unmount()
+  })
+
+  // With no pair, or with room for the open rail beside one, the strip opens on its spaces.
+  it.each([
+    { paired: false, width: 900 },
+    { paired: true, width: 1200 },
+  ])('unfolds the rail on its spaces where it fits: %o', async ({ paired, width }) => {
+    vi.stubGlobal('innerWidth', width)
+    foldRail()
+    useLiveWorkStore().accept(liveFrame([liveSpace('MAIN', [liveRow('MAIN-1')])]))
+    const wrapper = mountRail('live', paired)
+    expect(wrapper.find('button[aria-label="Show spaces"]').exists()).toBe(false)
+    const button = wrapper.get('button[aria-label="Show spaces and conversations"]')
+    expect(button.attributes('aria-haspopup')).toBeUndefined()
+    await button.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-navigation]').attributes('data-navigation')).toBe('side')
+    expect(wrapper.get('[role="separator"]').attributes('aria-valuenow')).toBe('260')
+    expect(localStorage.getItem('valkama-navigation-width')).toBe('260')
+    expect(menuEntries()).toHaveLength(0)
     wrapper.unmount()
   })
 })

@@ -63,11 +63,13 @@ const props = withDefaults(
     icon?: string
     /** A pointer-only trigger outside a drawer keeps the drawer's focus as entries are clicked. */
     keepFocus?: boolean
+    /** Which side of the trigger the menu opens on: under it, or past it, as from the rail. */
+    side?: 'bottom' | 'right'
     size?: 'default' | 'compact' | 'inline'
     /** The trigger shows the label as words beside its sign. */
     words?: boolean
   }>(),
-  { align: 'end', icon: 'more', size: 'default', words: false },
+  { align: 'end', icon: 'more', side: 'bottom', size: 'default', words: false },
 )
 
 const emit = defineEmits<{
@@ -203,6 +205,7 @@ function keepOnMove(event: PointerEvent) {
         class="menu-popup"
         :style="LAYER"
         :align="align"
+        :side="side"
         :side-offset="4"
         :collision-padding="12"
         :aria-describedby="described"

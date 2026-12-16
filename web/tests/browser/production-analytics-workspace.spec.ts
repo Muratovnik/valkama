@@ -102,7 +102,11 @@ test('a set of 100 references survives reload and Back, with an actionable refus
     page,
     pageAt({ by: 'timeline', open: 'section', period: 'today' }),
   )
-  await expect(analytics.getByText(/Spending filters do not apply/u)).toBeVisible()
+  await expect(
+    analytics.getByText(
+      /period, space and project, including for sessions.*Spending filters do not apply/u,
+    ),
+  ).toBeVisible()
   await analytics.getByRole('combobox', { name: 'Scope', exact: true }).click()
   await page.getByRole('option', { name: 'Cards', exact: true }).click()
   const input = analytics.getByRole('textbox', { name: 'Card references' })

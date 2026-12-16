@@ -99,3 +99,20 @@ export function row(wrapper: Rail, name: string, within = '.nav-work-list'): HTM
   if (!found) throw new Error(`no row ${name}`)
   return found
 }
+
+/** The rail kept folded to its 64px strip, with 260px as the width it opens to. */
+export function foldRail() {
+  localStorage.setItem('valkama-navigation-width', '64')
+  localStorage.setItem('valkama-navigation-width-expanded', '260')
+}
+
+/** Every key the page keeps on this device, to show that a press left them as they were. */
+export const kept = () =>
+  Object.fromEntries(
+    Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? '').map(
+      (key) => [key, localStorage.getItem(key)],
+    ),
+  )
+
+/** The entries of whichever menu is open, as Reka portals it to the end of the page. */
+export const menuEntries = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]

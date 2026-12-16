@@ -119,6 +119,25 @@ async function openBeside(page: Page) {
   return { card, left, right, filter, tile, original }
 }
 
+test('a short board keeps the open tile in view while the reader scrolls to the description', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 420 })
+  await installBackend(page)
+  await page.goto(boardRoute({ group: 'none' }))
+  const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
+  await tile.locator('.tile-open').click()
+  const marker = tile.getByText('Open in next pane')
+  await expect(marker).toBeInViewport({ ratio: 1 })
+  const card = visibleCard(page)
+  const description = card.getByText(workItem.description, { exact: true })
+  await expect(description).toBeVisible()
+  await card.hover()
+  await page.mouse.wheel(0, 220)
+  await expect(description).toBeInViewport()
+  await expect(marker).toBeInViewport({ ratio: 1 })
+})
+
 for (const { group, width, enter } of [
   { group: 'none', width: 760, enter: (button: Locator) => button.click() },
   { group: 'goal', width: 1024, enter: (button: Locator) => button.press('Enter') },
@@ -231,7 +250,13 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   const strip = page.getByRole('tablist', { name: 'Open tabs' })
   const source = strip.getByRole('tab', { name: /Work/u })
   const tab = strip.getByRole('tab', { name: /MAIN-264/u })
-  const area = await bounds(page.locator('[data-workspace-panes]'))
+  const panes = page.locator('[data-workspace-panes]')
+  const area = await bounds(panes)
+  const corner = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--radius-shell').trim(),
+  )
+  expect(Number.parseFloat(corner)).toBeGreaterThan(0)
+  await expect(panes).toHaveCSS('border-top-left-radius', corner)
   const y = area.y + area.height / 3
   const centre = area.x + area.width / 2
   // Cancelling a drag of the other tab must leave focus on the target of Delete and Move.
@@ -261,6 +286,7 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   await startDrag(tab, centre, y, 'join')
   await page.mouse.up()
   await expect(filter).toBeHidden()
+  await expect(panes).toHaveCSS('border-top-left-radius', corner)
   await expect(draft).toHaveValue('Review these two columns')
   await startDrag(tab, area.x + 30, y, 'left')
   await expect(ghost).toContainText('MAIN-264')
@@ -274,6 +300,7 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   await page.mouse.up()
   await expect(ghost).toHaveCount(0)
   await expect(page.locator('[data-workspace-side="left"] [data-workspace-card]')).toBeVisible()
+  await expect(panes).toHaveCSS('border-top-left-radius', corner)
   await expect(filter).toHaveValue(workItem.reference)
   const board = await bounds(source)
   await startDrag(tab, board.x + 5, board.y + board.height / 2, 'order')
