@@ -40,7 +40,8 @@ function shownOn(route: PlatformRoute): (LiveShown & { scopeId: string }) | null
  * is the primary one. A row opens its card the way a card opens on the board: in its
  * own space the work is still looked at as it was, the whole state kept; in another
  * space what the module carries across scopes goes along, so the view does not
- * change under the reader. A row opens the whole space, not one project of it.
+ * change under the reader. A project narrows the board behind a card, even when
+ * the card itself is outside that project. A space heading opens the whole space.
  */
 export function useLiveWorkNav(
   route: Ref<PlatformRoute>,
@@ -64,6 +65,7 @@ export function useLiveWorkNav(
         : planningTargetRoute({ space_ref, reference: place.reference, writable: true })
     if (route.value.module_id !== 'planning') return next
     const inSpace = shown.value?.scopeId === scopeId && shown.value.key === place.key
+    if (inSpace && place.reference !== null) next.scope = route.value.scope
     const state = inSpace ? route.value.state : lookAcrossScopes(route.value.state)
     return state && Object.keys(state).length > 0 ? { ...next, state } : next
   }
