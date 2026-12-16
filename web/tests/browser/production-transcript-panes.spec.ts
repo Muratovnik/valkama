@@ -7,6 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { answersTap } from './commentListBackend.ts'
+import { workspaceConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
 import { settledBox } from './editorPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
@@ -27,6 +28,11 @@ const commit = {
   attached_by: 'server',
   label: '',
 }
+
+const questionsPanel = (page: Page) =>
+  page
+    .getByRole('dialog', { name: 'Needs my answer', exact: true })
+    .getByRole('tabpanel', { name: 'Questions', exact: true })
 
 async function openReader(page: Page, width: number) {
   await page.setViewportSize({ width, height: 840 })
@@ -92,8 +98,9 @@ async function openReader(page: Page, width: number) {
     }),
   )
   await page.getByRole('button', { name: /^Needs my answer/ }).click()
-  await page.getByRole('radio', { name: 'No', exact: true }).check()
-  await page.getByRole('button', { name: 'Preview conversation' }).click()
+  const questions = questionsPanel(page)
+  await questions.getByRole('radio', { name: 'No', exact: true }).check()
+  await questions.getByRole('button', { name: 'Preview conversation' }).click()
   return page.getByRole('dialog', { name: 'Session transcript', exact: true })
 }
 
@@ -103,18 +110,19 @@ for (const width of [390, 1280]) {
   }) => {
     const preview = await openReader(page, width)
     const address = page.url()
-    const questions = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-    const workspace = page.getByRole('region', { name: 'Session transcript', exact: true })
+    const questions = questionsPanel(page)
+    const workspace = workspaceConversation(page, 'Session transcript')
+    const feed = workspace.getByRole('region', { name: 'Conversation', exact: true })
     await preview.getByRole('button', { name: 'Open conversation in a tab' }).click()
     await expect(questions).toBeHidden()
     await expect(preview).toBeHidden()
-    await expect(workspace.getByRole('region', { name: 'Conversation', exact: true })).toBeFocused()
+    await expect(feed).toBeFocused()
     await expect(page).toHaveURL(address)
     await workspace.getByRole('button', { name: 'Back to questions' }).click()
     await expect(questions.getByRole('radio', { name: 'No', exact: true })).toBeChecked()
     const author = questions.getByRole('button', { name: /Review notes/ })
     await author.click()
-    await expect(workspace).toBeVisible()
+    await expect(feed).toBeFocused()
     await expect(questions).toBeHidden()
     await page.keyboard.press('Escape')
     await expect(author).toBeFocused()
