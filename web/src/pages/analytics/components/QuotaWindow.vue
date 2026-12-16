@@ -95,10 +95,11 @@ import {
 } from '@/pages/analytics/utils/quotaFigures.ts'
 import { holdsPrevious, namedAfter, ownLine } from '@/pages/analytics/utils/quotaLine.ts'
 import type { QuotaLine } from '@/pages/analytics/utils/quotaLine.ts'
-import { momentAtOffset, offsetOf } from '@/pages/analytics/utils/readMoments.ts'
+import { offsetOf } from '@/pages/analytics/utils/readMoments.ts'
 import { seatOf } from '@/pages/analytics/utils/windowSpend.ts'
 
 import type { Quota, QuotaAccount, QuotaShareWindow } from '@/shared/api/analyticsApi.ts'
+import { momentAtOffset } from '@/shared/lib/periodDays.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import StepLine from '@/shared/ui/StepLine.vue'
 import StepLineTable from '@/shared/ui/StepLineTable.vue'

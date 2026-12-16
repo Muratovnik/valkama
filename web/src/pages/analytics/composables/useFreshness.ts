@@ -18,8 +18,8 @@ import { useI18n } from 'vue-i18n'
 import { useIntervalFn, useNow } from '@vueuse/core'
 
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
-import { momentAtOffset } from '@/pages/analytics/utils/readMoments.ts'
 
+import { momentAtOffset } from '@/shared/lib/periodDays.ts'
 import { agoWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 
 /** Where the age and its span start and end in the sentence. */

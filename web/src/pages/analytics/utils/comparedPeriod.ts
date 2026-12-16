@@ -30,6 +30,7 @@ import type { PeriodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { Usage } from '@/shared/api/analyticsApi.ts'
+import { shiftDays } from '@/shared/lib/periodDays.ts'
 
 const WEEK = 7
 const SECOND = 1000
@@ -46,7 +47,7 @@ const hourBefore = (moment: string) => new Date(Date.parse(moment) - HOUR).toISO
  * before now, held inside that day at that offset.
  */
 function sameTimeBefore(now: Date, into: number, days: number): PeriodBounds {
-  const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - into - days)
+  const first = shiftDays(now, -into - days)
   const utcOffset = -first.getTimezoneOffset()
   const sameMoment = new Date(now)
   sameMoment.setDate(now.getDate() - days)

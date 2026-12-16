@@ -1,3 +1,12 @@
+import type { QuotaSection } from '@/shared/api/analyticsAddress.ts'
+import { isShareWindow } from '@/shared/api/analyticsApi.ts'
+import type {
+  Quota,
+  QuotaAccount,
+  QuotaShareWindow,
+  QuotaWindow,
+} from '@/shared/api/analyticsApi.ts'
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 /**
  * What the quota's tiles and panel take from the quota read: each section's windows of an
  * account, the tightest of them across accounts, and what a window's forecast draws.
@@ -18,17 +27,7 @@
  * both: to the share it spends by the reset where it lasts, to 100 % where it runs out. Neither passes 100 %, which a quota cannot: an edge that would runs on flat from where it
  * reaches it, as the words say a range that reaches 100 % (`useQuotaWords`).
  */
-import { momentAtOffset } from '@/pages/analytics/utils/readMoments.ts'
-
-import type { QuotaSection } from '@/shared/api/analyticsAddress.ts'
-import { isShareWindow } from '@/shared/api/analyticsApi.ts'
-import type {
-  Quota,
-  QuotaAccount,
-  QuotaShareWindow,
-  QuotaWindow,
-} from '@/shared/api/analyticsApi.ts'
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import { momentAtOffset } from '@/shared/lib/periodDays.ts'
 
 /** Where the owner switches the quota poll on: the general settings, which hold «Quota». */
 export const pollSettingsHref = () =>

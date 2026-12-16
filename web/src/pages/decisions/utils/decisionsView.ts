@@ -7,7 +7,13 @@
  */
 import type { DecisionPoint } from '@/shared/api/planningDecisionPoints.ts'
 import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
-import { dayFrom, localDay, presetStart, readPeriod, writePeriod } from '@/shared/lib/periodDays.ts'
+import {
+  dayFrom,
+  momentAtOffset,
+  presetStart,
+  readPeriod,
+  writePeriod,
+} from '@/shared/lib/periodDays.ts'
 import type { PeriodView } from '@/shared/lib/periodDays.ts'
 
 export interface DecisionsView extends PeriodView {
@@ -18,16 +24,8 @@ export interface DecisionsView extends PeriodView {
 /** The period a view stands at until the reader chooses another. */
 const DEFAULT_PERIOD = 'week'
 
-const pad = (value: number) => String(value).padStart(2, '0')
-
 /** A moment at the browser's clock with its offset, to the second: `2030-03-04T10:00:00+03:00`. */
-function stamp(at: Date) {
-  const offset = -at.getTimezoneOffset()
-  const sign = offset < 0 ? '-' : '+'
-  const zone = `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`
-  const time = `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
-  return `${localDay(at)}T${time}${zone}`
-}
+const stamp = (at: Date) => momentAtOffset(at.getTime())
 
 /** The view an address holds; what it does not hold, or holds wrongly, is the default's. */
 export function readView(state: Readonly<Record<string, string | number | boolean>> | undefined) {

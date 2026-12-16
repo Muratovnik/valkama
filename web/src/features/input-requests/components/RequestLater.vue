@@ -25,8 +25,8 @@ import RequestButtons from '@/features/input-requests/components/RequestButtons.
 import UntilChoice, { untilProblem } from '@/entities/work-item/components/UntilChoice.vue'
 import UntilReason from '@/entities/work-item/components/UntilReason.vue'
 
-import { localDay } from '@/shared/api/analyticsAddress.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import { localDay } from '@/shared/lib/periodDays.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{

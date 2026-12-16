@@ -1,4 +1,3 @@
-import { momentAtOffset } from '@/pages/analytics/utils/readMoments.ts'
 import {
   addSpent,
   rankedLines,
@@ -28,6 +27,7 @@ import type {
   UsageQuery,
   UsageRow,
 } from '@/shared/api/analyticsApi.ts'
+import { momentAtOffset } from '@/shared/lib/periodDays.ts'
 
 /** The breakdowns a window's spend is read by, the first the one it opens on. */
 export const SPEND_BREAKDOWNS = ['work_item', 'project', 'model'] as const
