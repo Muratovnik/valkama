@@ -77,6 +77,7 @@ const props = defineProps<{
   viewPlace: string
   writable: boolean
   bulk?: boolean
+  canReveal?: boolean
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
@@ -95,6 +96,7 @@ const emit = defineEmits<{
   'group': [grouping: ViewGrouping]
   'help': []
   'return': []
+  'reveal': []
   'sort': [sort: ViewSort]
   /** A saved view chosen, with its layout and full filter. */
   'state': [state: Record<string, string | number | boolean>]
@@ -264,10 +266,19 @@ defineExpose({ focusField, scopeTarget })
         role="status"
         :aria-busy="countsBusy"
       >
-        <span
-          v-if="!reading"
+        <VButton
+          v-if="!reading && canReveal"
+          v-tooltip="t('workItem.revealFirst')"
+          size="inline"
+          variant="ghost"
+          class="workspace-fact workspace-reveal"
+          :aria-label="`${countsText} · ${t('workItem.revealFirst')}`"
+          @click="emit('reveal')"
+          >{{ countsText }}</VButton><span
+          v-else-if="!reading"
           class="workspace-fact"
-          >{{ countsText }}</span><template v-if="!reading && elsewhereText"
+          >{{ countsText }}</span
+        ><template v-if="!reading && elsewhereText"
           >{{ BETWEEN }}<span class="workspace-fact">{{ elsewhereText }}</span></template
         ><span
           v-if="closedText"
@@ -452,6 +463,11 @@ defineExpose({ focusField, scopeTarget })
    fact after it. */
 .workspace-fact {
   white-space: nowrap;
+}
+
+.workspace-reveal {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .workspace-left-out {
