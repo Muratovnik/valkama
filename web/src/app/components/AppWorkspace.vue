@@ -577,6 +577,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
           class="workspace-empty"
           :style="placement(group.body)"
           :data-group="group.id"
+          :data-current-group="isCurrent(group)"
           data-empty-group
         >
           <VIcon
@@ -766,6 +767,11 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   color: var(--color-text-muted);
   font: var(--font-control);
   text-align: center;
+
+  &[data-current-group='true'] {
+    outline: var(--size-focus-ring) solid var(--color-accent);
+    outline-offset: calc(-1 * var(--size-focus-ring));
+  }
 }
 
 .workspace-zone {

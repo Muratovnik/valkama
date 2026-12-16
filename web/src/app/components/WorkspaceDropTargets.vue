@@ -54,6 +54,7 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
   position: absolute;
   inset: 0;
   z-index: 5;
+  background: color-mix(in srgb, var(--color-canvas) 62%, transparent);
   overflow: hidden;
   pointer-events: none;
 }
@@ -107,7 +108,7 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
 .landing {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
   outline: var(--size-focus-ring) solid var(--color-accent);
   outline-offset: calc(-1 * var(--size-focus-ring));
 

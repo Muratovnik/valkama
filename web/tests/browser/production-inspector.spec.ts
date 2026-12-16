@@ -210,12 +210,13 @@ test('an unsent comment survives browser Back, global search and a reload until 
   expect(await reloadHeld()).toBe(true)
   await page.keyboard.press('Escape')
   await strip.getByRole('button', { name: 'Discard', exact: true }).click()
-  // Closing one pane promotes its neighbour. The search result still has its tab.
-  await expect(currentWorkspaceTab(page)).toHaveAccessibleName('Work MAIN')
-  await expect(
-    page.locator('[data-workspace-tabs]').getByRole('tab', { name: blockedWorkItem.reference }),
-  ).toBeVisible()
-  await expect(drawer).toHaveCount(0)
+  // Closing a tab returns to the search result in that group. The board stays alongside.
+  await expect(currentWorkspaceTab(page)).toHaveAccessibleName(blockedWorkItem.reference)
+  await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
+  const tabs = page.locator('[data-workspace-tabs]')
+  await expect(tabs.getByRole('tab', { name: workItemRef.reference })).toHaveCount(0)
+  await expect(tabs.getByRole('tab', { name: 'Work MAIN', selected: true })).toBeVisible()
+  await expect(page.locator('.work-item-board')).toBeVisible()
   expect(await reloadHeld()).toBe(false)
 
   // Back can reopen a closed tab, but it cannot recover a discarded draft.
