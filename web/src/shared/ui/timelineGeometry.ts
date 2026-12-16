@@ -476,6 +476,30 @@ export interface AxisTick {
 }
 
 /**
+ * The round moment of the clock after `at`, a step of the clock later. A step of hours is counted
+ * on the local clock, since the day the clocks change on is an hour shorter or longer: there 3:00
+ * follows 0:00, not 4:00 or 2:00. A shorter step divides the half hour every change of a zone's
+ * offset is a multiple of, so it stays round counted in milliseconds.
+ */
+function nextRound(at: number, step: number): number {
+  if (step < HOUR) return at + step
+  const hours = step / HOUR
+  const date = new Date(at)
+  date.setHours(Math.floor(date.getHours() / hours) * hours + hours, 0, 0, 0)
+  return date.getTime()
+}
+
+/** The first round moment of the clock a step apart at or after `from`, counted from its local midnight. */
+function roundFrom(from: number, step: number): number {
+  const midnight = new Date(from)
+  midnight.setHours(0, 0, 0, 0)
+  let at = midnight.getTime()
+  if (step < HOUR) return at + Math.ceil((from - at) / step) * step
+  while (at < from) at = nextRound(at, step)
+  return at
+}
+
+/**
  * The moments the axis could name: round moments of the local day outside the folds, a step apart
  * that leaves each name its room. Which of them it does name, beside the folds' lengths, is
  * `placeLabels`'s (`axisLabels`) to say, since only the drawn words know how wide each name is.
@@ -484,20 +508,18 @@ export function axisTicks(field: TimeField, view: TimeView): AxisTick[] {
   const scale = scaleOf(field, view)
   const step = TICK_STEPS.find((size) => size * view.perMs >= LABEL_ROOM) ?? DAY
   const shown = shownSpan(view, field)
-  const midnight = new Date(shown.start)
-  midnight.setHours(0, 0, 0, 0)
   const ticks: AxisTick[] = []
-  let at = midnight.getTime() + Math.ceil((shown.start - midnight.getTime()) / step) * step
+  let at = roundFrom(shown.start, step)
   while (at <= shown.end) {
     // At second resolution skip a whole night at once. Its exact edges are valid ticks.
     const gap = field.folds.find((fold) => at > fold.start && at < fold.end)
     if (gap) {
-      at += Math.ceil((gap.end - at) / step) * step
+      at = roundFrom(gap.end, step)
       continue
     }
     const x = xAt(scale, at) - view.offset
     if (x >= 0 && x <= field.width) ticks.push({ at, x })
-    at += step
+    at = nextRound(at, step)
   }
   return ticks
 }
