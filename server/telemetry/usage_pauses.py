@@ -49,8 +49,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-from .usage_clock import LATE_SECONDS
+from .usage_clock import LATE_SECONDS, Background
 from .usage_collect import chunks, source, steps_of
+from .usage_prices import prompt_tokens
 from .usage_steps import (
     ASKING,
     FAILURE,
@@ -68,9 +69,6 @@ WAKE = "wake"
 PERSON = "person"
 MACHINE = "machine"
 WAITS = (MACHINE, PERSON, WAKE)
-
-#: The token kinds a request sends, in the order a report lists them.
-KINDS = ("input", "cached_read", "cache_write_5m", "cache_write_1h")
 
 
 @dataclass(slots=True)
@@ -90,7 +88,7 @@ class Request:
     def context(self) -> int:
         """Every token it sent: what it read from the cache, wrote to it and sent apart."""
 
-        return sum(self.tokens.get(kind, 0) for kind in KINDS)
+        return prompt_tokens(self.tokens)
 
 
 class _Walk:
@@ -108,17 +106,16 @@ class _Walk:
         self.organization: str | None = None
         #: Calls open by id, with what each waits for.
         self.calls: dict[str, str] = {}
-        #: Background work running, by a number of its own, with its start; and that number
-        #: by every id a notice may name the work by.
-        self.running: dict[int, float] = {}
-        self.names: dict[str, int] = {}
-        self._started = 0
+        self.running = Background()
         self.requests: dict[str, Request] = {}
         self.order: list[Request] = []
         self._anonymous = 0
 
     def step(self, step: Step) -> None:
-        if step.at < self.newest - LATE_SECONDS:
+        late = step.at < self.newest - LATE_SECONDS
+        linked = self.running.linked(step, late=late)
+        self.running.advance(step, linked, late=late)
+        if late:
             return
         self.newest = max(self.newest, step.at)
         if ORGANIZATION in step.settings:
@@ -175,18 +172,8 @@ class _Walk:
         elif step.kind == RESULT:
             asked = any(self.calls.pop(call, None) == ASKING for call in step.closed)
             self.wait = PERSON if asked else MACHINE
-            for call, started in step.background.items():
-                self._started += 1
-                self.running[self._started] = step.at
-                for name in (call, str(started.get("task") or "")):
-                    if name:
-                        self.names[name] = self._started
         else:
             self.wait = MACHINE
-        if step.final:
-            # A notice's last word, or a TaskStop result's.
-            for name in step.links:
-                self.running.pop(self.names.pop(name, -1), None)
 
     def _background(self) -> bool | None:
         if not self.background_known:

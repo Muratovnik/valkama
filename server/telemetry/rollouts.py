@@ -13,7 +13,7 @@ of a rollout opens it here:
   many there are. A place in a rollout is counted in those bytes, so a reading of the
   plain file goes on in the compressed one where it stopped.
 - `is_rollout` and `day_of` read a rollout's file name, either suffix. The thread is
-  the one its first line names (`payload.id`), which Codex also writes at the end of
+  the one its session metadata names (`payload.id`), which Codex also writes at the end of
   the name.
 
 A compressed rollout's size is the one its frame header declares, which Codex writes:
@@ -28,12 +28,10 @@ Codex rollouts alike needs no branch of its own.
 
 from __future__ import annotations
 
-import io
 import os
 import re
-from collections.abc import Iterable
 from compression import zstd
-from typing import BinaryIO, TextIO, cast
+from typing import BinaryIO, cast
 
 from .cache import FileIdentity, file_identity
 
@@ -80,12 +78,6 @@ def open_bytes(path: str) -> BinaryIO:
     return open(path, "rb")
 
 
-def open_text(path: str) -> TextIO:
-    """The file as UTF-8 text, undecodable bytes replaced, decompressed when it is a `.zst`."""
-
-    return io.TextIOWrapper(open_bytes(path), encoding="utf-8", errors="replace")
-
-
 def size(path: str) -> int:
     """How many bytes reading the file gives: for a `.zst`, its decompressed length."""
 
@@ -130,23 +122,6 @@ def is_rollout(name: str) -> bool:
     """Whether a file name is a rollout's, plain or compressed."""
 
     return name.startswith(_PREFIX) and is_journal(name)
-
-
-def stem(name: str) -> str:
-    """A journal's file name without `.jsonl` or `.jsonl.zst`: the same for both forms."""
-
-    for suffix in (COMPRESSED, PLAIN):
-        if name.endswith(suffix):
-            return name[: -len(suffix)]
-    return os.path.splitext(name)[0]
-
-
-def plain_first(paths: Iterable[str]) -> list[str]:
-    """`paths` without a compressed journal whose plain one is among them, in their order."""
-
-    listed = list(paths)
-    present = set(listed)
-    return [path for path in listed if not (is_compressed(path) and path[: -len(ZST)] in present)]
 
 
 def day_of(name: str) -> str:

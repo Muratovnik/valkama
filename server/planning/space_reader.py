@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 
-from . import item_tree, model
+from ..sqlite_snapshot import read_snapshot
+from . import item_tree, model, words
 
 _LIMIT = 30
 _MESSAGE = "Request unavailable in this read-only space."
@@ -31,7 +32,12 @@ def _tool(name: str, description: str, argument: str, limit: int) -> dict:
 def catalogue() -> list[dict]:
     return [
         _tool("get_work_item", "Title and state by full reference in this space.", "id", 32),
-        _tool("search_work_items", "Find up to 30 recent matching titles in this space.", "q", 120),
+        _tool(
+            "search_work_items",
+            "Find up to 30 recent titles in this space by word stems.",
+            "q",
+            120,
+        ),
     ]
 
 
@@ -54,13 +60,11 @@ class Reader:
         if row is None:
             raise ValueError("The configured read space is unavailable.")
         self._scope = (str(row[0]), str(row[1]))
-        conn.create_function("title_fold", 1, str.casefold, deterministic=True)
 
     def _page(self, condition: str, parameters: tuple) -> dict:
         """Read the rows and their derived states at the same revision."""
 
-        self._conn.execute("SAVEPOINT space_reader_page")
-        try:
+        with read_snapshot(self._conn):
             rows = self._conn.execute(
                 _SELECT + condition, (model.SERVICE_CATEGORY, *self._scope, *parameters)
             ).fetchall()
@@ -81,8 +85,6 @@ class Reader:
                 ],
                 "truncated": len(rows) > _LIMIT,
             }
-        finally:
-            self._conn.execute("RELEASE space_reader_page")
 
     def call(self, name: object, arguments: object) -> dict:
         try:
@@ -97,10 +99,10 @@ class Reader:
                         return items[0]
             if name == "search_work_items" and set(arguments) == {"q"}:
                 query = model.text_field(arguments["q"], "q", limit=120)
+                clause, values = words.title_clause(self._conn, query)
                 return self._page(
-                    " AND instr(title_fold(i.title), ?) > 0"
-                    " ORDER BY i.updated_at DESC, i.number DESC LIMIT ?",
-                    (query.casefold(), _LIMIT + 1),
+                    " AND " + clause + " ORDER BY i.updated_at DESC, i.number DESC LIMIT ?",
+                    (*values, _LIMIT + 1),
                 )
         except model.PlanningError, ValueError, OverflowError, sqlite3.Error:
             pass

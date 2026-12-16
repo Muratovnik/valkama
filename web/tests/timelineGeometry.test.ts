@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 
 import { describe, test } from 'vitest'
 
+import { nextStretch } from '@/shared/lib/navigationKeys.ts'
 import type { TimelineSegment, TimelineTrack } from '@/shared/ui/timelineGeometry.ts'
 import {
   axisTicks,
@@ -18,7 +19,6 @@ import {
   foldRoom,
   idleFolds,
   MOST_PER_MS,
-  nextStretch,
   pixelColumns,
   scaleOf,
   scaleWidth,

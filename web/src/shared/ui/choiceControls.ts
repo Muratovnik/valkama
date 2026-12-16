@@ -1,3 +1,4 @@
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
 
 export type ControlIconName =
@@ -63,13 +64,11 @@ export function decodeChoiceValue(codec: ChoiceValueCodec, token: string): strin
   return codec.tokenToValue.get(token) ?? null
 }
 
-/** The options whose words or note hold what was typed, ignoring case; all of them for nothing. */
+/** The options whose words or note hold what was typed, folded; all of them for nothing. */
 export function choicesMatching<T extends ChoiceOption>(options: readonly T[], query: string): T[] {
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = termOf(query)
   return needle
-    ? options.filter((option) =>
-        `${option.label} ${option.description ?? ''}`.toLocaleLowerCase().includes(needle),
-      )
+    ? options.filter((option) => holdsTerm(`${option.label} ${option.description ?? ''}`, needle))
     : [...options]
 }
 

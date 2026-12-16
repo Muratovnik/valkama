@@ -47,7 +47,7 @@ import type { Ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
-import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
+import { horizontalStep, NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 /** The list's rows by place, drawn or not. */
@@ -214,9 +214,7 @@ export function useListKeys(
       if (place >= 0) reach(place)
       return true
     }
-    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, End: controls.length - 1, Home: 0 }[
-      event.key
-    ]
+    const to = horizontalStep(at, controls.length, event.key)
     if (to === undefined) return false
     walkFocus(controls[Math.min(Math.max(to, 0), controls.length - 1)])
     return true

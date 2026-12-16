@@ -35,7 +35,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
-from . import atomic_files, listener_owners, processes, source_archive, store_lock
+from . import atomic_files, git_worktrees, listener_owners, processes, source_archive, store_lock
 from .ops import configuration, desktop_app
 
 SCHEMA_VERSION = 1
@@ -207,7 +207,7 @@ def _shim_bytes(script: Path) -> bytes:
 
 def _git(checkout: Path, *arguments: str) -> str:
     try:
-        result = processes.run_text(["git", "-C", str(checkout), *arguments], timeout=60)
+        result = git_worktrees.git_text(str(checkout), *arguments, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise LauncherError(f"git could not read {checkout}: {error}") from error
     if result.returncode != 0:
@@ -553,6 +553,22 @@ def _managed_status(
     if current["state"] != "installed":
         detail = current.get("detail") or "the launcher is not installed"
         raise LauncherError(f"managed launcher ownership is unavailable: {detail}")
+    return current
+
+
+def managed_status(
+    directory: str | os.PathLike[str] | None = None,
+    *,
+    platform_name: str | None = None,
+) -> dict[str, object]:
+    """The installed launcher whose release can run, or the reason it cannot."""
+
+    current = _managed_status(directory, platform_name or os.name)
+    if not current.get("source_available"):
+        raise LauncherError(
+            "the source recorded by the managed launcher is missing; "
+            "reinstall the launcher from the current checkout"
+        )
     return current
 
 

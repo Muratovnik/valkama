@@ -171,12 +171,8 @@ def _changing(primary_db: str) -> Iterator[None]:
     lock_path = os.path.join(os.path.dirname(path), f".{REGISTRY_NAME}.lock")
     deadline = time.monotonic() + REGISTRY_CHANGE_WAIT_SECONDS
     with open(lock_path, "a+b") as handle:
-        while not store_lock.try_lock(handle):
-            if time.monotonic() >= deadline:
-                raise ScopeError(
-                    "another attach or detach is changing the attached stores; try again"
-                )
-            time.sleep(0.05)
+        if not store_lock.wait_for_lock(handle, deadline):
+            raise ScopeError("another attach or detach is changing the attached stores; try again")
         try:
             yield
         finally:

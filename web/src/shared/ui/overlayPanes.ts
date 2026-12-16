@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import type { Ref, WatchSource } from 'vue'
 
+import { usePreferredReducedMotion } from '@vueuse/core'
+
 import { DIALOG_WIDTH, documentFitsBeside, documentPaneRoom } from '@/shared/lib/shellLayout.ts'
 
 /** The panes of a surface, each named for a screen reader, and the edge between them. */
@@ -59,6 +61,7 @@ export function usePaneFit(options: {
  * Under reduced motion it still does, since a script's animation is not the stylesheet's.
  */
 export function useSurfaceGlide(surface: Ref<HTMLElement | null>, change: WatchSource<boolean>) {
+  const motion = usePreferredReducedMotion()
   let leftBefore = 0
   watch(change, () => {
     leftBefore = surface.value?.getBoundingClientRect().left ?? 0
@@ -67,7 +70,7 @@ export function useSurfaceGlide(surface: Ref<HTMLElement | null>, change: WatchS
     change,
     () => {
       const moving = surface.value
-      if (!moving?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      if (!moving?.animate || motion.value === 'reduce') return
       const style = getComputedStyle(moving)
       const across = leftBefore - moving.getBoundingClientRect().left
       if (across !== 0)

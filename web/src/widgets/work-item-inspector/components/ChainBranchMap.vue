@@ -34,6 +34,7 @@ import { useBranchText } from '@/widgets/work-item-inspector/utils/useBranchText
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{
@@ -74,7 +75,11 @@ const guessed = computed(() => measured.value <= 0)
 
 const layout = computed(() => layoutBranches(props.chain))
 const keys = computed(() => legend(layout.value.lanes))
-const drawing = computed(() => drawBranches(layout.value, width.value, laneTexts))
+const fonts = useFontRevision()
+const drawing = computed(() => {
+  void fonts.value
+  return drawBranches(layout.value, width.value, laneTexts)
+})
 /** A lane's label narrows the list to it, which takes another lane to choose it over. */
 const choosable = computed(() => drawing.value.lanes.length > 1)
 

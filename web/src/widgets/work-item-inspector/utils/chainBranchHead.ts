@@ -2,9 +2,11 @@
  * Where a branch-map lane's label line stands: the lane's name and counts,
  * placed against the lane they name and clear of the stems that cross its row.
  *
- * Pure, and apart from the drawing, because it is the one decision there made
- * from estimated text widths rather than from the chain.
+ * Apart from the drawing, because it is the one decision there made
+ * from text widths rather than from the chain.
  */
+
+import { tabularWidth } from '@/shared/lib/textWidth.ts'
 
 /** A box in the map's own pixels. */
 export interface Box {
@@ -35,16 +37,8 @@ export function labelHeight(stacked: boolean): number {
   return stacked ? LANE_LABEL_STACKED : LANE_LABEL
 }
 
-/**
- * An estimate of a text's advance at the interface size, enough to decide where
- * a label fits; a label that is wider than estimated ends in an ellipsis rather
- * than running into anything. A reference is set heavier than running text.
- */
-export const CHARACTER = 7
-const REFERENCE_CHARACTER = 8.5
+export const countWidth = (text: string) => tabularWidth(text, '--font-count', text.length * 7)
 const HEAD_GAP = 8
-/** Room left over an estimate, so a label that comes out a little wider still fits. */
-const SLACK_FACTOR = 1.1
 export const LABEL_GAP = 6
 
 /** Where a lane's label and counts go: around its own line, from `x0` to `x1`, and its stem. */
@@ -80,8 +74,8 @@ export interface HeadPlace {
  * stacked the short lanes' labels into a staircase away from what they named.
  */
 export function laneHead(texts: LaneTexts, spot: HeadSpot, width: number): HeadPlace {
-  const name = texts.name.length * REFERENCE_CHARACTER * SLACK_FACTOR
-  const counts = texts.counts.length * CHARACTER * SLACK_FACTOR
+  const name = tabularWidth(texts.name, '--font-group-heading', texts.name.length * 8.5 * 1.1)
+  const counts = countWidth(texts.counts)
   const free = (left: number, right: number) =>
     left >= 0 &&
     right <= width &&

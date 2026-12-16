@@ -51,8 +51,10 @@ import { longFoldLabel } from '@/widgets/app-nav/utils/liveWords.ts'
 import type { LiveSession } from '@/shared/api/liveFrameModel.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import type { ShownSpace } from '@/shared/lib/liveWorkRows.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -78,7 +80,7 @@ const store = useLiveWorkStore()
 /** Search opens matching branches temporarily. Ending it restores the device's folds. */
 const search = useTemplateRef<InstanceType<typeof VTextInput>>('search')
 const words = ref('')
-const query = computed(() => words.value.trim().toLowerCase())
+const query = computed(() => termOf(words.value))
 const folded = ref(new Set<NavNode>())
 watch(query, () => folded.value.clear())
 
@@ -243,10 +245,7 @@ function toggleFold(fold: Fold) {
 }
 
 function pressSpace(event: MouseEvent, entry: SpaceTree) {
-  if (entry.route === null || event.button !== 0) return
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  emit('go', entry.route)
+  if (entry.route && takeLinkPress(event)) emit('go', entry.route)
 }
 
 /** Fold the innermost open node around focus, and give focus to its fold. */
@@ -350,6 +349,7 @@ function escape(event: KeyboardEvent) {
             :href="entry.href"
             :aria-current="spaceCurrent(entry)"
             @click="pressSpace($event, entry)"
+            @auxclick="pressSpace($event, entry)"
             >{{ entry.label }}</a
           >
           <span

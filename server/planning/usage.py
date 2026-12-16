@@ -57,8 +57,11 @@ import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
+from .. import utc
+from ..intervals import joined
 from ..projects import project_registry
 from ..sqlite_snapshot import read_snapshot
+from ..telemetry.usage_prices import TOKEN_COLUMNS
 from . import chain, mcp_activity, model, read_model
 
 ITEM_SCOPE = "item"
@@ -68,14 +71,7 @@ COST_BASIS = (
 )
 #: Each kind of token a read reports, with the column that holds it. Analytics reads
 #: the same kinds, so a number means the same thing on a card and on its page.
-TOKEN_KINDS = (
-    ("input", "input_tokens"),
-    ("cached_read", "cached_read_tokens"),
-    ("cache_write_5m", "cache_write_5m_tokens"),
-    ("cache_write_1h", "cache_write_1h_tokens"),
-    ("output", "output_tokens"),
-    ("reasoning", "reasoning_tokens"),
-)
+TOKEN_KINDS = tuple(TOKEN_COLUMNS.items())
 #: The kinds a request is priced by: reasoning is part of the output and not added again.
 PRICED_COLUMNS = tuple(column for kind, column in TOKEN_KINDS if kind != "reasoning")
 #: Who did a stretch's work: the session's own agent, a subagent, or an adviser in its own calls.
@@ -126,21 +122,15 @@ class Tally:
 def _elapsed(rows: Iterable[sqlite3.Row]) -> float:
     """The length of the union of these rows' spans."""
 
-    spans = sorted(
+    spans = (
         (
-            dt.datetime.fromisoformat(str(row["started_at"])).timestamp(),
-            dt.datetime.fromisoformat(str(row["ended_at"])).timestamp(),
+            utc.parse(str(row["started_at"])).timestamp(),
+            utc.parse(str(row["ended_at"])).timestamp(),
         )
         for row in rows
         if float(row["seconds"]) > 0
     )
-    total = 0.0
-    reached = float("-inf")
-    for start, end in spans:
-        if end > reached:
-            total += end - max(start, reached)
-            reached = end
-    return total
+    return sum((end - start for start, end in joined(spans)), 0.0)
 
 
 def _time(rows: Sequence[sqlite3.Row], tally: Tally) -> dict:
@@ -664,10 +654,8 @@ def micro(moment: dt.datetime) -> int:
 def stored_micro(text: str) -> int:
     """A moment as the store writes it, in microseconds since the epoch; one with no offset is UTC."""
 
-    moment = dt.datetime.fromisoformat(text)
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=dt.UTC)
-    return micro(moment)
+    moment = utc.parse(text)
+    return micro(utc.as_utc(moment))
 
 
 #: When usage was first counted to an item in this store, as `first`: work begun before
@@ -695,7 +683,7 @@ def _moment(text: str, name: str, zone: dt.tzinfo) -> int:
     try:
         if _DATE.fullmatch(text):
             return micro(dt.datetime.combine(dt.date.fromisoformat(text), dt.time(), zone))
-        moment = dt.datetime.fromisoformat(text)
+        moment = utc.parse(text)
         if moment.tzinfo is None:
             raise UsageQueryError(f"{name} must be a date or a time with its offset")
         return micro(moment)

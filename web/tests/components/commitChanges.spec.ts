@@ -49,6 +49,7 @@ function preview(
     },
   })
   return mount(host, {
+    attachTo: document.body,
     global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
   })
 }
@@ -66,6 +67,29 @@ beforeEach(() => {
     base: '',
     truncated: false,
   })
+})
+
+it('walks file buttons without loading patches or claiming page and modified keys', async () => {
+  const wrapper = preview()
+  await flushPromises()
+  const buttons = wrapper.get('[role="toolbar"]').findAll('button')
+  expect(buttons).toHaveLength(2)
+  const [a, b] = buttons
+  ;(a.element as HTMLElement).focus()
+  await a.trigger('keydown', { key: 'ArrowDown' })
+  await flushPromises()
+  expect(document.activeElement).toBe(b.element)
+  expect(buttons.map((button) => button.attributes('tabindex'))).toEqual(['-1', '0'])
+  await b.trigger('keydown', { key: 'PageUp' })
+  await b.trigger('keydown', { key: 'ArrowUp', shiftKey: true })
+  await b.trigger('keydown', { key: 'ArrowDown' })
+  await flushPromises()
+  expect(document.activeElement).toBe(b.element)
+  await b.trigger('keydown', { key: 'Home' })
+  await flushPromises()
+  expect(document.activeElement).toBe(a.element)
+  expect(fetchCommitPatch).not.toHaveBeenCalled()
+  wrapper.unmount()
 })
 
 it('lists files on open, loads only the chosen patch and ignores a superseded response', async () => {

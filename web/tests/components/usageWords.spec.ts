@@ -3,14 +3,13 @@
  * the line: cached reads stay out, reasoning is part of output and is not counted twice, and no
  * data is never a zero.
  */
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import { saysAnything, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 
 import { NO_TOKENS, noUsage, richUsage, SPENT } from '../fixtures/usage.ts'
@@ -26,7 +25,7 @@ function wordsIn(locale: 'en' | 'ru') {
         return drawsNothing
       },
     },
-    { global: { plugins: [createI18n({ legacy: false, locale, messages, pluralRules })] } },
+    { global: { plugins: [createAppI18n(locale)] } },
   )
   if (!words) throw new Error('the words were not set up')
   return words

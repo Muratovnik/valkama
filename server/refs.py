@@ -13,9 +13,8 @@ import json
 import os
 import sqlite3
 import subprocess
-import time
 
-from . import processes
+from . import git_worktrees, utc_time
 from .documents import REF_RESOLVE_TIMEOUT
 from .planning import commits, model
 from .projects import project_registry
@@ -46,21 +45,16 @@ def show_commit(repository: str, hash_text: str) -> dict:
         # Git's stat is human-facing context; replacement preserves a
         # diagnostic when an older commit carries invalid UTF-8. `^{commit}`
         # keeps a hash from naming any other object.
-        completed = processes.run_text(
-            [
-                "git",
-                "-C",
-                root,
-                "show",
-                "--stat",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--no-color",
-                "--format=%h %an %ad%n%s",
-                "--end-of-options",
-                f"{value}^{{commit}}",
-            ],
-            encoding="utf-8",
+        completed = git_worktrees.git_text(
+            root,
+            "show",
+            "--stat",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--format=%h %an %ad%n%s",
+            "--end-of-options",
+            f"{value}^{{commit}}",
             errors="replace",
             timeout=REF_RESOLVE_TIMEOUT,
         )
@@ -150,7 +144,7 @@ def resolve_ref(kind: str, value: str, conn: sqlite3.Connection | None = None) -
                         "client": "claude",
                         "client_family": "claude",
                         "detail": f"transcript present, {stat.st_size} bytes",
-                        "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stat.st_mtime)),
+                        "at": utc_time.prefix(stat.st_mtime) + "Z",
                     }
                     if cwd:
                         answer["cwd"] = cwd

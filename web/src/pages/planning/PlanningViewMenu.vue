@@ -19,9 +19,9 @@
  * restores that state. Among equal views the one most recently chosen or saved is checked. Saving
  * asks for a name in a small dialog; the view checked can be deleted.
  *
- * A saved view holding a value this build does not read (`readsSavedView`) is removed
- * as soon as the space is open, and the menu names it the next time it opens, before
- * its entries; once that menu has closed, the note is gone.
+ * The menu names obsolete views once after removing them. It keeps views with a
+ * malformed chain or branch reference so the owner can save over the same name,
+ * but does not open them as a wider view.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -29,7 +29,7 @@ import { useI18n } from 'vue-i18n'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
 import { graphView } from '@/pages/planning/utils/graphView.ts'
-import { readsSavedView } from '@/pages/planning/utils/savedViewReads.ts'
+import { keepsSavedView, readsSavedView } from '@/pages/planning/utils/savedViewReads.ts'
 
 import { LIST_COLUMNS } from '@/widgets/work-item-views/utils/listColumns.ts'
 import { firstDirection } from '@/widgets/work-item-views/utils/workOrder.ts'
@@ -86,7 +86,7 @@ function chooseView(value: string) {
 const saved = useSavedViews(
   () => props.place,
   () => props.state,
-  readsSavedView,
+  keepsSavedView,
 )
 const naming = ref(false)
 const sorting = ref(false)
@@ -152,26 +152,24 @@ function save(name: string) {
 
 const entries = computed<MenuEntry[]>(() => {
   const grouping = props.grouping
-  const names = saved.views.value.map((view) => view.name)
+  const names: string[] = []
+  const unavailable: string[] = []
+  for (const view of saved.views.value) {
+    const group = readsSavedView(view.state) ? names : unavailable
+    group.push(view.name)
+  }
   const active = saved.active.value
   const dropped = saved.dropped.value
+  const quoted = (list: readonly string[]) =>
+    list.map((name) => t('workItem.viewMenu.droppedName', { name })).join(', ')
+  const messages = []
+  if (dropped.length)
+    messages.push(t('workItem.viewMenu.dropped', { names: quoted(dropped) }, dropped.length))
+  if (unavailable.length)
+    messages.push(t('workItem.viewMenu.unavailable', { names: quoted(unavailable) }))
   return [
-    ...(dropped.length
-      ? [
-          {
-            kind: 'note' as const,
-            key: 'dropped',
-            label: t(
-              'workItem.viewMenu.dropped',
-              {
-                names: dropped
-                  .map((name) => t('workItem.viewMenu.droppedName', { name }))
-                  .join(', '),
-              },
-              dropped.length,
-            ),
-          },
-        ]
+    ...(messages.length
+      ? [{ kind: 'note' as const, key: 'dropped', label: messages.join(' ') }]
       : []),
     {
       kind: 'choice',

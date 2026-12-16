@@ -49,12 +49,12 @@ import type { VolumesView } from '@/pages/volumes/utils/volumesView.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 import PeriodRefresh from '@/widgets/period-bar/components/PeriodRefresh.vue'
+import { useReportPeriod } from '@/widgets/period-bar/composables/useReportPeriod.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
-import { customDays, localDay, periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
-import type { Period } from '@/shared/lib/periodDays.ts'
+import { periodDays } from '@/shared/lib/periodDays.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
@@ -100,31 +100,16 @@ const project = computed(() =>
   props.scope.kind === 'space' ? (props.scope.project_ref?.project_id ?? null) : null,
 )
 
-/** The day the page was opened or last read on, the last a day of the reader's own can name. */
-const now = ref(new Date())
-const today = computed(() => localDay(now.value))
-
-const periods = computed(() =>
-  PERIODS.map((value) => ({ value, label: t(`volumes.period.${value}`) })),
+const { barWords, choosePeriod, now, order, periods, readDate, today } = useReportPeriod(
+  'volumes',
+  () => view.value,
+  change,
 )
-const barWords = computed(() => ({
-  from: t('volumes.period.from'),
-  label: t('volumes.period.label'),
-  reversed: t('volumes.period.reversed'),
-  to: t('volumes.period.to'),
-}))
-function choosePeriod(period: Period) {
-  change(period === 'custom' ? { period, ...customDays(now.value, view.value) } : { period })
-}
-
-/** What the line gives up while it has no room for all it holds. */
-const ORDER = ['words', 'gaps', 'span'] as const
 
 const read = useVolumesRead({
   view: () => ({ ...view.value, scope: props.scope }),
   query: () => {
-    now.value = new Date()
-    const days = periodDays(view.value, now.value)
+    const days = periodDays(view.value, readDate())
     if (!days) return null
     return {
       ...days,
@@ -217,7 +202,7 @@ defineExpose({ refresh: read.refresh })
       :line-room="40"
       :under="filtered"
       :refused="refused"
-      :order="ORDER"
+      :order="order"
       :period="view.period"
       :periods="periods"
       :to="view.to"

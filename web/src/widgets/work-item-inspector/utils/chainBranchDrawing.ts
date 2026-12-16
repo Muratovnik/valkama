@@ -13,7 +13,7 @@
  */
 
 import {
-  CHARACTER,
+  countWidth,
   LABEL_GAP,
   labelHeight,
   laneHead,
@@ -275,9 +275,9 @@ function laneDots(lane: BranchLane, at: LaneSpan, y: number, scale: DrawScale): 
   return groupPaths(parts)
 }
 
-/** A reference label's width: its text at the estimate, and the padding around it. */
+/** A reference label's width: its text, and the padding around it. */
 function referenceWidth(text: string): number {
-  return text.length * CHARACTER + LABEL_PADDING
+  return countWidth(text) + LABEL_PADDING
 }
 
 /**

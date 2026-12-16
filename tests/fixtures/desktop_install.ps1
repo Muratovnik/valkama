@@ -57,6 +57,12 @@ function Get-ChildItem {
 }
 function Get-ItemProperty([Alias('LiteralPath')]$Path) {
     if ($Path -like 'HKCU:*') {
+        if ($Path -eq 'HKCU:\Software\Classes\valkama\shell\open\command') {
+            # What the installer writes for valkama: links; an earlier product's
+            # registration left behind in the other-link scenario.
+            $program = if ($Scenario -eq 'other-link') { $OldProgram } else { $NewProgram }
+            return [pscustomobject]@{ '(default)' = '"' + $program + '" "%1"' }
+        }
         if ($Path -eq "HKCU:\Software\$ExtraId") {
             return [pscustomobject]@{
                 InstallLocation = $ExtraDirectory; ShortcutName = 'Agent Kanban'; MenuDirectory = ''
@@ -207,8 +213,10 @@ function Start-Process($FilePath, $ArgumentList) {
         Record-Effect 'install'
         if ($Scenario -eq 'install-failed') { $code = 11 }
         if ($Scenario -ne 'old-app') {
-            $archive = Join-Path $ProfileRoot 'desktop' 'release' 'win-unpacked' 'resources' 'app.asar'
-            [IO.File]::Copy($archive, (Join-Path $Destination 'resources' 'app.asar'), $true)
+            foreach ($file in 'app.asar', 'desktop-sources.json') {
+                $source = Join-Path $ProfileRoot 'desktop' 'release' 'win-unpacked' 'resources' $file
+                [IO.File]::Copy($source, (Join-Path $Destination 'resources' $file), $true)
+            }
         }
         if ($Scenario -ne 'old-exe') {
             $binary = Join-Path $ProfileRoot 'desktop' 'release' 'win-unpacked' "$($PackageData.build.productName).exe"

@@ -93,7 +93,7 @@ const emit = defineEmits<{ 'close': []; 'created': [reference: string]; 'retry-c
 
 // The finder can open just this form over a card while the board stays hidden.
 provideOverlayScope(() => Boolean(props.suspended))
-const { t } = useI18n()
+const { locale, t } = useI18n()
 const labelError = useLabelError()
 
 const title = ref('')
@@ -164,7 +164,7 @@ const parentOptions = computed(() => parentChoices(props.items, t('compose.noGoa
 const parentUnavailable = computed(
   () => parent.value !== '' && !parentOptions.value.some((option) => option.value === parent.value),
 )
-const labelOptions = computed(() => labelChoices(props.items))
+const labelOptions = computed(() => labelChoices(props.items, locale.value))
 /** The rows a parent's title or the labels' chips stand in, which need more than a phone's half. */
 const holdsTitles = (row: readonly ComposerField[]) =>
   row.includes('parent') || row.includes('labels')

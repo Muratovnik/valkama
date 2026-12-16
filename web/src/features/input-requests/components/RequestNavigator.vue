@@ -23,7 +23,13 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useEventListener, useMutationObserver, useResizeObserver } from '@vueuse/core'
+import {
+  useEventListener,
+  useMutationObserver,
+  usePreferredReducedMotion,
+  useRafFn,
+  useResizeObserver,
+} from '@vueuse/core'
 
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -37,6 +43,11 @@ const props = defineProps<{
   total: number
 }>()
 const { t } = useI18n()
+
+const insideTop = (scroller: HTMLElement) =>
+  scroller.getBoundingClientRect().top + scroller.clientTop
+const margin = (block: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(block).scrollMarginTop) || 0
 
 /** What a block's top may lie past the line it is brought to and still have reached it. */
 const REACHED = 1
@@ -87,15 +98,9 @@ function track() {
   }
   // The line the browser brings a block to: the room the panel keeps at its top edge, then
   // the block's own margin under it.
-  const top =
-    scroller.getBoundingClientRect().top +
-    REACHED +
-    (Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0)
-  const reached = all.filter(
-    (block) =>
-      block.getBoundingClientRect().top <=
-      top + (Number.parseFloat(getComputedStyle(block).scrollMarginTop) || 0),
-  )
+  const padding = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0
+  const top = insideTop(scroller) + padding + REACHED
+  const reached = all.filter((block) => block.getBoundingClientRect().top <= top + margin(block))
   at.value = Math.max(reached.length - 1, 0)
 }
 
@@ -110,18 +115,20 @@ function collect() {
   track()
 }
 
-let frame = 0
+const motion = usePreferredReducedMotion()
 let collecting = false
-function schedule(all: boolean) {
-  collecting ||= all
-  if (frame) return
-  frame = requestAnimationFrame(() => {
-    frame = 0
+const frame = useRafFn(
+  () => {
     const whole = collecting
     collecting = false
     if (whole) collect()
     else track()
-  })
+  },
+  { once: true, immediate: false },
+)
+function schedule(all: boolean) {
+  collecting ||= all
+  frame.resume()
 }
 
 watch(
@@ -164,12 +171,13 @@ function bring(index: number, behavior?: ScrollBehavior) {
   if (!scroller || !block) return null
   pinned = block
   at.value = index
-  const top =
-    scroller.scrollTop + block.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  // The dialog controls sit outside the list. Leaving the native focus clearance here
+  // would keep the previous block in view above the selected block's sticky heading.
+  const top = scroller.scrollTop + block.getBoundingClientRect().top - insideTop(scroller)
   const goal = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight))
   // No scroll to make, no end of one to wait for.
   settling = Math.abs(goal - scroller.scrollTop) >= 1
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const still = motion.value === 'reduce'
   scroller.scrollTo({ top: goal, behavior: behavior ?? (still ? 'auto' : 'smooth') })
   return block
 }

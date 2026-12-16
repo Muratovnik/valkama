@@ -24,7 +24,7 @@ import {
 } from '../support/navRail.ts'
 
 const modulesBeforeQueue = (wrapper: ReturnType<typeof mountRail>) => {
-  const queue = wrapper.get('button[aria-controls][aria-expanded]').element
+  const queue = wrapper.get('section[aria-label="Work"]').element
   const modules = wrapper.findAll('nav button').filter((item) => item.text() === 'Analytics')
   expect(modules).toHaveLength(1)
   const [analytics] = modules
@@ -297,7 +297,7 @@ describe('spaces and conversations', () => {
     stillFolded()
   })
 
-  it('keeps the folded rail mounted and focus on the available action as a pair comes and goes', async () => {
+  it('keeps focus on the available action as a pair comes and goes and the rail moves to the top', async () => {
     vi.stubGlobal('innerWidth', 800)
     foldRail()
     useLiveWorkStore().accept(liveFrame([liveSpace('MAIN', [liveRow('MAIN-1')])]))
@@ -319,6 +319,16 @@ describe('spaces and conversations', () => {
     expect(unfold.isVisible()).toBe(false)
     expect(menu.isVisible()).toBe(true)
     expect(document.activeElement).toBe(menu.element)
+
+    await menu.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(document.activeElement).toBe(menuEntries()[0])
+    vi.stubGlobal('innerWidth', 780)
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(menuEntries()).toHaveLength(0)
+    const destinations = wrapper.get('button[aria-label="Product areas"]')
+    expect(document.activeElement).toBe(destinations.element)
   })
 
   // With no pair, or with room for the open rail beside one, the strip opens on its spaces.

@@ -46,7 +46,7 @@ const props = defineProps<{
   beforeCheck?: () => Promise<void>
 }>()
 const emit = defineEmits<{ 'checked': [report: DoctorReport]; 'open-field': [] }>()
-const { locale, t, te } = useI18n()
+const { d, locale, t, te } = useI18n()
 const report = ref<DoctorReport | null>(props.previous ?? null)
 let present = true
 onBeforeUnmount(() => {
@@ -93,7 +93,7 @@ const resourceState = computed<PlatformUiState<true>>(() => {
   return loading.value ? uiDegraded(PANEL_PAYLOAD, observedAt) : uiReady(PANEL_PAYLOAD)
 })
 const checkedAt = computed(() =>
-  report.value ? formatMoment(report.value.checked_at, locale.value) : '',
+  report.value ? formatMoment(report.value.checked_at, { d, locale: locale.value }) : '',
 )
 
 function tone(status: DoctorStatus): string {
@@ -117,7 +117,7 @@ function finding(check: DoctorCheck | DoctorFact, part: 'title' | 'detail' | 'fi
     if (Array.isArray(writes) && writes.length === 0) return t('doctorView.noWrites', { days })
   }
   const key = `health.finding.${check.presentation.code}.${part}`
-  if (te(key)) return t(key, findingParameters(check, { locale: locale.value, t, te }))
+  if (te(key)) return t(key, findingParameters(check, { d, locale: locale.value, t, te }))
   if (part === 'fix' && (!('fix' in check) || !check.fix)) return ''
   return t(`health.findingFallback.${part}`)
 }

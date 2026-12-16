@@ -5,19 +5,21 @@
  * drawn. Empty until the element is there.
  */
 import type { Ref } from 'vue'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onMounted, ref, triggerRef, watch } from 'vue'
 
 import { canvasFont } from '@/shared/lib/textWidth.ts'
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 
 export function useCanvasFont(target: Readonly<Ref<Element | null>>) {
   const font = ref('')
   const read = () => {
     if (target.value) font.value = canvasFont(getComputedStyle(target.value))
   }
-  onMounted(() => {
+  onMounted(read)
+  watch(useFontRevision(), () => {
+    const before = font.value
     read()
-    document.fonts?.addEventListener('loadingdone', read)
+    if (font.value === before) triggerRef(font)
   })
-  onBeforeUnmount(() => document.fonts?.removeEventListener('loadingdone', read))
   return font
 }

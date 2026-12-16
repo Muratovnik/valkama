@@ -23,6 +23,8 @@
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 
+import { createSharedComposable } from '@vueuse/core'
+
 import type { MarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
 import { facetMarks } from '@/entities/work-item/utils/facets.ts'
 import type { FacetContext, FacetSubject, FacetSurface } from '@/entities/work-item/utils/facets.ts'
@@ -30,6 +32,7 @@ import { chipsThatFit } from '@/entities/work-item/utils/labelRoom.ts'
 
 import { canvasFont, figuresOf, laidOutWidth } from '@/shared/lib/textWidth.ts'
 import type { Figures } from '@/shared/lib/textWidth.ts'
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 
 /** What every line measures with, read from the first drawn chip and kept for the page. */
 interface ChipMetrics {
@@ -116,7 +119,13 @@ function remeasure() {
   textWidths.clear()
   metrics.value = metrics.value && { ...metrics.value }
 }
-if (typeof document !== 'undefined') document.fonts?.addEventListener('loadingdone', remeasure)
+const useLabelFonts = createSharedComposable(() => {
+  watch(useFontRevision(), remeasure)
+  onScopeDispose(() => {
+    textWidths.clear()
+    metrics.value = null
+  })
+})
 
 /** What a host knows of the run it fits on one line. */
 interface LabelLine {
@@ -138,6 +147,7 @@ function useLabelRoom(
   line: Ref<HTMLElement | null>,
   run: LabelLine,
 ): ComputedRef<number | undefined> {
+  useLabelFonts()
   const width = shallowRef<number | undefined>()
   const report = (value: number) => {
     width.value = value

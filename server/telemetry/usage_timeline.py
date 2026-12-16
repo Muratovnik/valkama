@@ -71,6 +71,7 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from ..hooks.turns import ASKS
+from ..intervals import joined, partition
 from .usage_clock import Clock
 from .usage_ledger import stamp
 from .usage_sources import CALL_ID
@@ -223,7 +224,6 @@ class Timeline:
             raise SavedLayoutError("a saved timeline with an open call it keeps no row of")
         self._open: dict[str, CallRow] = {ident: self._calls[ident] for ident in opened}
         self._nested: list[CallRow] = [row for row in self._rows if row.nested]
-        self._tasks: dict[str, str] = dict(kept.get("tasks", {}))
         self._compactions: list[tuple[float, float]] = [
             (start, end) for start, end in kept.get("compactions", [])
         ]
@@ -270,7 +270,11 @@ class Timeline:
             "items": self._items,
             "rows": [[getattr(row, name) for name in _KEPT] for row in self._rows],
             "open": list(self._open),
-            "tasks": self._tasks,
+            "tasks": {
+                str(entry["task"]): ident
+                for ident, entry in self._clock.background.items()
+                if ident in self._calls and entry.get("task") is not None
+            },
             "compactions": [list(pair) for pair in self._compactions],
             "reason": self._reason,
             "unheld": self._unheld,
@@ -348,13 +352,12 @@ class Timeline:
         if self._marked is not step and step.marks:
             self.before(step)
         self._marked = None
-        if step.links:
-            linked = self._linked(step.links)
-            if linked is not None:
-                for index in self._waiting:
-                    self._owners[index] = linked
-                if step.final:
-                    self._calls[linked].background_end = step.at
+        linked = self._clock.linked
+        if linked is not None and linked in self._calls:
+            for index in self._waiting:
+                self._owners[index] = linked
+            if step.final:
+                self._calls[linked].background_end = step.at
         if self._waiting:
             self._waiting = []
         held = self._clock.open
@@ -366,13 +369,9 @@ class Timeline:
         for ident, call in zip(step.calls, step.tools, strict=False):
             if ident in held and ident not in self._open:
                 self._open[ident] = self._add(CALL, ident, step.at, call)
-        for ident, entry in step.background.items():
-            going = self._calls.get(ident)
-            if going is not None:
-                going.background = True
-                task = entry.get("task")
-                if task is not None:
-                    self._tasks[str(task)] = ident
+        for ident in step.background:
+            if ident in self._clock.background and ident in self._calls:
+                self._calls[ident].background = True
         if self._due and not held:
             self._settle(step.at)
 
@@ -383,13 +382,6 @@ class Timeline:
         if ident is not None:
             self._calls[ident] = row
         return row
-
-    def _linked(self, links: tuple[str, ...]) -> str | None:
-        for link in links:
-            ident = link if link in self._calls else self._tasks.get(link)
-            if ident is not None and self._calls[ident].background:
-                return ident
-        return None
 
     def _hook(self, hook: Hook) -> None:
         row = self._calls.get(hook.call) if hook.call is not None else None
@@ -476,9 +468,6 @@ class Timeline:
             self._rows = kept_rows
             live = {id(row) for row in kept_rows}
             self._nested = [row for row in self._nested if id(row) in live]
-            self._tasks = {
-                task: ident for task, ident in self._tasks.items() if ident in self._calls
-            }
 
     def settled(self) -> Tracks:
         """The rows settled since this was last asked, each with its ordinal; they are final."""
@@ -526,7 +515,7 @@ class Timeline:
 
         self._nested.sort(key=lambda row: row.start)
         starts = [row.start for row in self._nested]
-        compactions = sorted(self._compactions)
+        compactions = list(joined(self._compactions))
         ends = [end for _start, end in compactions]
         unheld = self._unheld if settle else self.unheld
         placed = len(self._items)
@@ -669,20 +658,10 @@ def _cut(
     first = bisect.bisect_right(ends, piece_start)
     if first == len(compactions):
         return [(piece_start, piece_end, state)]
-    parts: list[tuple[float, float, str]] = []
-    cursor = piece_start
-    for start, end in compactions[first:]:
-        if end <= cursor:
-            continue
-        if start >= piece_end:
-            break
-        if start > cursor:
-            parts.append((cursor, start, state))
-        parts.append((max(start, cursor), min(end, piece_end), COMPACTION))
-        cursor = min(end, piece_end)
-    if cursor < piece_end:
-        parts.append((cursor, piece_end, state))
-    return parts
+    return [
+        (a, b, COMPACTION if inside else state)
+        for a, b, inside in partition(piece_start, piece_end, compactions[first:])
+    ]
 
 
 # -- the store ------------------------------------------------------------------

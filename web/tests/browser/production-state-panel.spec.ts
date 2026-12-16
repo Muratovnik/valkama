@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { ratioOf } from './contrast.ts'
 import { openPage } from './documentPageSurface.ts'
 import { globalScope, spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -18,38 +19,28 @@ import { test } from './test.ts'
  * The WCAG 2 contrast between the panel's fill and the first opaque ground under it, which
  * is how DESIGN.md measures a seam between two surfaces.
  */
-const seam = (panel: Locator) =>
-  panel.evaluate((node) => {
-    // This body is serialized and evaluated in the page, so a module-scope helper would not
-    // be in scope there.
+async function seam(panel: Locator) {
+  const [own, ground] = await panel.evaluate((node) => {
+    // This body is serialized and evaluated in the page, so a module-scope helper would not be
+    // in scope there: it reads the two colours, and the contrast is worked out here.
     // eslint-disable-next-line unicorn/consistent-function-scoping -- see above
-    const channels = (value: string) => (value.match(/[0-9.]+/gu) ?? []).map(Number)
     const opaque = (value: string) => {
-      const parts = channels(value)
+      const parts = (value.match(/[0-9.]+/gu) ?? []).map(Number)
       return parts.length === 3 || parts[3] === 1
     }
-    const luminance = (value: string) => {
-      const [red = 0, green = 0, blue = 0] = channels(value).map((channel) => {
-        const unit = channel / 255
-        return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
-      })
-      return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-    }
-    let ground = 'rgb(0, 0, 0)'
+    let under = 'rgb(0, 0, 0)'
     for (let at = node.parentElement; at; at = at.parentElement) {
       const fill = getComputedStyle(at).backgroundColor
       if (opaque(fill)) {
-        ground = fill
+        under = fill
         break
       }
     }
-    const own = getComputedStyle(node).backgroundColor
-    const [light = 0, dark = 0] = [
-      luminance(opaque(own) ? own : ground),
-      luminance(ground),
-    ].toSorted((left, right) => right - left)
-    return (light + 0.05) / (dark + 0.05)
+    const fill = getComputedStyle(node).backgroundColor
+    return [opaque(fill) ? fill : under, under] as const
   })
+  return ratioOf(own, ground)
+}
 
 /** A card whose read fails, or never answers, as the drawer opens it. */
 async function cardReading(page: Page, answer: 'fails' | 'waits') {

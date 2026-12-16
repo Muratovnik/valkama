@@ -2,6 +2,7 @@ import { computed, onUnmounted, ref, shallowReactive, shallowRef, watch } from '
 
 import { announceRequestWrite } from '@/features/input-requests/composables/useInputRequests.ts'
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
+import { useRequestDeadline } from '@/features/input-requests/composables/useRequestDeadline.ts'
 import {
   ANSWER_VERSION_LIMIT,
   differsFromAnswer,
@@ -160,16 +161,11 @@ export function useRequestWrites(host: {
   )
   const warned = computed(() => warnings.value.length > 0)
   const detail = ref('')
-  const now = ref(Date.now())
   let generation = 0
   const request = computed(() => local.value.request)
-  /** A deadline is all that ever needs the time, and most questions have none. */
-  const timer = setInterval(() => {
-    if (request.value.expires_at && request.value.status === 'pending') now.value = Date.now()
-  }, 1000)
+  const pastDue = useRequestDeadline(request)
   onUnmounted(() => {
     generation++
-    clearInterval(timer)
   })
   function forget() {
     detail.value = ''
@@ -205,10 +201,6 @@ export function useRequestWrites(host: {
       !unsentWords(next, draft)
     )
       host.write(EMPTY_DRAFT)
-  })
-  const pastDue = computed(() => {
-    const expires = request.value.expires_at
-    return expires !== null && Date.parse(expires) <= now.value
   })
   const supported = computed(() =>
     request.value.fields.every((field) => SUPPORTED_FIELDS.has(field.type)),

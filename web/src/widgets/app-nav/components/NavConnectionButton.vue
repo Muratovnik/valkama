@@ -37,8 +37,10 @@ export const connectionTroubled = (connection: string) => connection === 'reconn
  * the sentence in a panel, and the panel keeps the refresh: the press used to be
  * the refresh alone, and a lost connection could not be explained by the rail.
  */
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useResizeObserver } from '@vueuse/core'
 
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
@@ -84,16 +86,10 @@ function measure() {
 const opensSentence = computed(() => lost.value && compact.value)
 
 /** The control comes and goes with the loss, so the observer follows the element there is. */
-let observer: ResizeObserver | undefined
 watch(control, (element) => {
-  observer?.disconnect()
-  if (!element) return
-  measure()
-  if (typeof ResizeObserver === 'undefined') return
-  observer = new ResizeObserver(measure)
-  observer.observe(element)
+  if (element) measure()
 })
-onBeforeUnmount(() => observer?.disconnect())
+useResizeObserver(control, measure)
 
 /** The panel the narrow rail's press opens, which stands apart, at the page's end. */
 function panel() {

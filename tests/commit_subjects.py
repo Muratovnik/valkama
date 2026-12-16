@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from server import processes
+from server import git_worktrees, processes
 
 #: The type set of `AGENTS.md`; `tests/test_commit_subjects.py` compares them.
 TYPES = (
@@ -49,7 +49,7 @@ SKIPPED = 3
 def _git(root: Path, *arguments: str) -> processes.TextResult:
     # A subject is only matched and shown, so bytes Git cannot render as UTF-8
     # are replaced rather than allowed to stop the check of every other subject.
-    return processes.run_text(["git", "-C", str(root), *arguments], errors="replace")
+    return git_worktrees.git_text(str(root), *arguments, errors="replace")
 
 
 def history_refusal(root: Path) -> str | None:

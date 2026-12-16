@@ -2,6 +2,8 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useTimeoutFn } from '@vueuse/core'
+
 import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -154,7 +156,8 @@ watch(
     const controller = new AbortController()
     let current = true
     searching.value = true
-    const timer = setTimeout(() => {
+    // Invalidate results and abort immediately. Only the next read waits for typing to stop.
+    const { stop } = useTimeoutFn(() => {
       void searchPlanningWorkItems(text.trim(), props.item.planning_space_id, controller.signal)
         .then((items) => {
           if (current) results.value = items
@@ -168,7 +171,7 @@ watch(
     }, 250)
     cleanup(() => {
       current = false
-      clearTimeout(timer)
+      stop()
       controller.abort()
     })
   },

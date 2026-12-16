@@ -34,6 +34,7 @@ from server.store_identity.refs import (
     route_entity_parameter,
 )
 from tests.registry_fixtures import project_entry, registry_bytes
+from tests.test_url_schemes import registry as scheme_registry
 
 if sys.platform == "win32":
     import _winapi
@@ -464,6 +465,11 @@ class WorkItemLinkInAppTests(LinkedStoreCase):
         )
         environment.start()
         self.addCleanup(environment.stop)
+        registered = mock.patch.object(
+            desktop_app.url_schemes, "user_open_command", return_value=f'"{self.app}" "%1"'
+        )
+        registered.start()
+        self.addCleanup(registered.stop)
         self.started: list[tuple[list[str], dict]] = []
         spawn = mock.patch.object(desktop_app.processes, "start_detached", self.record_start)
         spawn.start()
@@ -676,6 +682,11 @@ class DesktopAppProcessTests(LinkedStoreCase):
         )
         environment.start()
         self.addCleanup(environment.stop)
+        registered = mock.patch.object(
+            desktop_app.url_schemes, "user_open_command", return_value=f'"{self.app}" "%1"'
+        )
+        registered.start()
+        self.addCleanup(registered.stop)
         real_start = processes.start_detached
 
         def start_child_instead(argv: list[str], **options: Any) -> int:
@@ -725,12 +736,43 @@ class DesktopAppProcessTests(LinkedStoreCase):
 class DesktopContractTests(unittest.TestCase):
     """What the server and the other copies of the same fact must agree on."""
 
-    def test_the_app_is_where_the_tray_starts_it(self) -> None:
-        # install-desktop.ps1 compares its target with this same default.
-        tray = (ROOT / "windows" / "tray.ps1").read_text(encoding="utf-8")
-        found = re.search(r'\$AppPath = "\$env:LOCALAPPDATA\\([^"]+)"', tray)
-        assert found is not None
-        self.assertEqual(found.group(1).split("\\"), list(desktop_app._INSTALLED_APP))
+    def test_the_app_is_the_program_registered_for_links_under_programs(self) -> None:
+        # The installer writes the valkama: command with the path it installed to;
+        # windows/tray.ps1 reads the same registration under the same rule.
+        with tempfile.TemporaryDirectory() as temporary:
+            local = Path(temporary)
+            app = local / "Programs" / "renamed product" / "Valkama.exe"
+            elsewhere = local / "Elsewhere" / "Valkama.exe"
+            for program in (app, elsewhere):
+                program.parent.mkdir(parents=True)
+                program.write_bytes(b"")
+            missing = local / "Programs" / "gone" / "Valkama.exe"
+            with (
+                mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}),
+                mock.patch.object(desktop_app.sys, "platform", "win32"),
+            ):
+                merged = {r"valkama\shell\open\command": {"": f'"{app}" "%1"'}}
+                key = r"Software\Classes\valkama\shell\open\command"
+                for command, expected in (
+                    (f'"{app}" "%1"', str(app)),
+                    (f'"{elsewhere}" "%1"', None),
+                    (f'"{missing}" "%1"', None),
+                    (f'"{app}" "%1" --extra', None),
+                    (f'"{app}" --open "%1"', None),
+                    (f"{app} %1", None),
+                    (f'"{app}"', None),
+                    (None, None),
+                ):
+                    user = {} if command is None else {key: {"": command}}
+                    with (
+                        self.subTest(command=command),
+                        mock.patch.object(
+                            desktop_app.url_schemes,
+                            "_winreg",
+                            return_value=scheme_registry(merged, user=user),
+                        ),
+                    ):
+                        self.assertEqual(expected, desktop_app.installed_path())
 
     def test_the_app_accepts_the_one_route_this_surface_lets_through(self) -> None:
         source = (ROOT / "desktop" / "open_path.js").read_text(encoding="utf-8")

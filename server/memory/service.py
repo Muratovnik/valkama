@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import sqlite3
 
+from ..planning import lineage, model
 from ..projects import project_registry
 from . import contracts
 from .markdown import MarkdownKnowledgeProvider
@@ -191,12 +192,7 @@ def linked(conn: sqlite3.Connection, project_id: str) -> dict:
     """
 
     rows = conn.execute(
-        """WITH RECURSIVE naming(work_item_id) AS (
-                SELECT work_item_id FROM work_item_projects WHERE project_id = ?
-                UNION
-                SELECT child.parent_id FROM work_items AS child
-                  JOIN naming ON child.work_item_id = naming.work_item_id
-                 WHERE child.parent_id IS NOT NULL)
+        f"""WITH RECURSIVE {lineage.up("naming", "SELECT work_item_id FROM work_item_projects WHERE project_id = ?")}
            SELECT ref.value AS value,
                   ref.label AS label,
                   ref.author AS author,
@@ -206,13 +202,13 @@ def linked(conn: sqlite3.Connection, project_id: str) -> dict:
                   space.key AS space_key,
                   item.number AS number
              FROM work_item_refs AS ref
-             JOIN naming ON naming.work_item_id = ref.work_item_id
+             JOIN naming ON naming.id = ref.work_item_id
              JOIN work_items AS item ON item.work_item_id = ref.work_item_id
              JOIN planning_spaces AS space
                ON space.planning_space_id = item.planning_space_id
             WHERE ref.kind = 'memory'
             ORDER BY ref.created_at DESC, ref.id DESC
-            LIMIT ?""",
+            LIMIT ?""",  # noqa: S608 - fixed SQL fragments, values bound separately
         (str(project_id), MAX_LINKED + 1),
     ).fetchall()
     truncated = len(rows) > MAX_LINKED
@@ -231,7 +227,7 @@ def linked(conn: sqlite3.Connection, project_id: str) -> dict:
                 # Both, because they answer different questions: the key is
                 # what a reader recognises, and the space is what the shell
                 # needs to find the item again.
-                "work_item_key": f"{row['space_key']}-{row['number']}",
+                "work_item_key": model.human_id(row["space_key"], row["number"]),
                 "space_key": str(row["space_key"]),
             }
             for row in rows[:MAX_LINKED]

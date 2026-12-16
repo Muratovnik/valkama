@@ -32,6 +32,7 @@ import json
 import sqlite3
 from dataclasses import dataclass, field
 
+from ..sqlite_snapshot import savepoint
 from . import (
     calls,
     closing,
@@ -232,13 +233,11 @@ def _cancel(conn: sqlite3.Connection, action: pending.Action, agreed: list[str])
     with calls.bind(calls.valkama(), CANCEL_TOOL):
         why = pending.inapplicable(conn, action)
         if why is None:
-            conn.execute("SAVEPOINT consent_cancel")
             try:
-                _make(conn, action, agreed)
+                with savepoint(conn):
+                    _make(conn, action, agreed)
             except model.PlanningError as refused:
-                conn.execute("ROLLBACK TO consent_cancel")
                 why = str(refused)
-            conn.execute("RELEASE consent_cancel")
         if why is not None:
             pending.end(conn, action, pending.DROPPED, author=AUTHOR, why=why)
             return pending.DROPPED

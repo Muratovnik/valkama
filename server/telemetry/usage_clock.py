@@ -52,7 +52,7 @@ run, a session's own and a subagent's, Claude's and Codex's:
 There is no limit, and nothing is rewritten later: a pause is decided when the step that
 ends it is read, a pause cut by several wakes piece by piece, and a command that never
 sends a notice leaves the pause to whatever ends it. A notice, a lost one included, and a
-TaskStop result end the command they name (`Clock._settle`); one naming nothing the clock
+TaskStop result end the command they name (`Background.advance`); one naming nothing the clock
 holds, such as the second record a client writes of one notice or a notice about another
 run's task, changes nothing. A Codex rollout says nothing of background work, so there
 every pause keeps its class.
@@ -70,6 +70,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
+from ..intervals import outside, partition
 from . import liveness
 from .usage_ledger import Ledger
 
@@ -118,6 +119,31 @@ _FAILED = "failed"
 _ENDED = (_IDLE, _FINISHING, _SERVED)
 
 
+class Background(dict[str, dict]):
+    """Live calls keyed by call id, in the order kept in the clock's saved state."""
+
+    def linked(self, step: Step, *, late: bool) -> str | None:
+        # A late enqueue still reports completion. Other late rows can be replayed history.
+        if step.kind != NOTIFIED and (late or step.kind not in (NOTICE, RESULT)):
+            return None
+        for link in step.links:
+            if link in self:
+                return link
+            for call, entry in self.items():
+                if entry.get("task") == link:
+                    return call
+        return None
+
+    def advance(self, step: Step, linked: str | None, *, late: bool) -> None:
+        if linked is not None and step.final:
+            del self[linked]
+        if step.kind == RESULT and not late:
+            for call, entry in step.background.items():
+                self[call] = {**entry, "at": step.at}
+                while len(self) > _MOST_BACKGROUND:
+                    del self[next(iter(self))]
+
+
 class Clock:
     """One run's reader of time. `feed` it steps and marks in order; `state` is all it keeps."""
 
@@ -139,7 +165,8 @@ class Clock:
         #: When the only calls left open became questions to a person. A client
         #: can make such a call without sending an attention hook.
         self.question_since: float | None = state.get("question_since")
-        self.background: dict[str, dict] = state.get("background", {})
+        self.background = Background(state.get("background", {}))
+        self.linked: str | None = None
         #: The moment of the latest service record after the ending's minute while the step
         #: after it has yet to decide the pause it falls in (see the module); a step that
         #: moves the clock decides it.
@@ -180,21 +207,23 @@ class Clock:
         }
 
     def feed(self, step: Step) -> None:
+        late = self.high is not None and step.at < self.high - LATE_SECONDS
+        self.linked = self.background.linked(step, late=late)
         if step.kind == SETTING:
             self._on_setting(step)
             return
         if self.high is None:
             self.first = self.high = step.at
             self.ledger.new_turn(step.at)
-        elif step.at < self.high - LATE_SECONDS:
+        elif late:
             self.ledger.count(step)
-            if step.kind == NOTIFIED:
-                self._settle(self._linked(step.links), step.final)
+            self.background.advance(step, self.linked, late=True)
             return
         # What a record says it ran under holds for the time up to it: a reply's effort is
         # the effort its model worked with since the last record.
         self.ledger.configure(step.settings)
         self._handlers[step.kind](step)
+        self.background.advance(step, self.linked, late=False)
         if not self.open:
             self.question_since = None
         elif step.calls or step.closed:
@@ -264,14 +293,7 @@ class Clock:
     def _seen(self, start: float, end: float) -> list[tuple[float, float]]:
         """What of `start`..`end` lies outside the holes, as `_span` counts it for a pause."""
 
-        seen, cursor = [], start
-        for hole_start, hole_end in self.coverage.holes(start, end):
-            if hole_start > cursor:
-                seen.append((cursor, hole_start))
-            cursor = hole_end
-        if cursor < end:
-            seen.append((cursor, end))
-        return seen
+        return outside(start, end, self.coverage.holes(start, end))
 
     def _counts_as_script(self, entry: dict) -> bool:
         return entry["kind"] == SCRIPT or not self.keeps_transcript(str(entry.get("task")))
@@ -296,23 +318,6 @@ class Clock:
             lost = any(not self.keeps_transcript(agent) for agent in finished_agents)
             return WORK if lost else SUBAGENT
         return HUMAN
-
-    def _linked(self, links: Iterable[str]) -> str | None:
-        """Which background call a notice is about, by either id it may name."""
-
-        for link in links:
-            if link in self.background:
-                return link
-            for call, entry in self.background.items():
-                if entry.get("task") == link:
-                    return call
-        return None
-
-    def _settle(self, call: str | None, final: bool) -> None:
-        """A background call was heard from: the last word about it ends it."""
-
-        if call is not None and final:
-            del self.background[call]
 
     def _paused(self, call: str | None, *, lost: bool = False, wake: bool = False) -> str | None:
         """What the run's own background work makes of the pause a step ends; None when the
@@ -369,7 +374,7 @@ class Clock:
         self._to(at, self._paused(None, wake=True) or HUMAN)
 
     def _on_notified(self, step: Step) -> None:
-        call = self._linked(step.links)
+        call = self.linked
         if call is None:
             # Nothing the clock holds: the second record of a notice already heard, or
             # another run's task. The record that starts the turn ends the pause.
@@ -380,7 +385,6 @@ class Clock:
                 self._to(step.at, klass)
         elif self.phase != _NOTICE_PENDING:
             self._to(step.at, self._running_class(step.at))
-        self._settle(call, step.final)
 
     def _input(self, step: Step, klass: str) -> None:
         """Something that starts a turn arrived, and the time before it was `klass`."""
@@ -393,7 +397,7 @@ class Clock:
         self.ledger.new_turn(step.at, last)
 
     def _on_notice(self, step: Step) -> None:
-        call = self._linked(step.links)
+        call = self.linked
         if self.open:
             self._to(step.at, self._tools_class(()))
         else:
@@ -406,7 +410,6 @@ class Clock:
                 klass = WORK if script else SUBAGENT
             self._input(step, klass)
             self.phase = _NOTICE_PENDING
-        self._settle(call, step.final)
 
     def _waited(self, step: Step, otherwise: str) -> str:
         """What the wait before an input that starts a turn was: its main agent's in a child
@@ -436,12 +439,6 @@ class Clock:
             self._to(step.at, self._running_class(step.at))
         for call in step.closed:
             self.open.pop(call, None)
-        # A TaskStop result ends the task it names, as its last notice would.
-        self._settle(self._linked(step.links), step.final)
-        for call, entry in step.background.items():
-            self.background[call] = {**entry, "at": step.at}
-            while len(self.background) > _MOST_BACKGROUND:
-                del self.background[next(iter(self.background))]
         self.phase = _BUSY
         self.asking = False
 
@@ -497,12 +494,5 @@ def _tell(
     judge it again (L1).
     """
 
-    cursor = start
-    for kept_start, kept_end in kept:
-        if kept_start > cursor:
-            sink(cursor, kept_start, GAP)
-        if kept_end > kept_start:
-            sink(kept_start, kept_end, klass)
-        cursor = max(cursor, kept_end)
-    if cursor < end:
-        sink(cursor, end, GAP)
+    for a, b, inside in partition(start, end, kept):
+        sink(a, b, klass if inside else GAP)

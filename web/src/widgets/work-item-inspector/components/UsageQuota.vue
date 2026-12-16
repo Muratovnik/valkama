@@ -26,13 +26,12 @@ type Quota = ItemUsage['quota']
 type Week = Quota['weeks'][number]
 
 const props = defineProps<{ quota: Quota }>()
-const { locale, t } = useI18n()
+const { d, t } = useI18n()
 
 const { usagePercent } = useUsageWords()
 
 /** The day a week resets, in the reader's calendar. */
-const dayOf = (moment: string) =>
-  new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(new Date(moment))
+const dayOf = (moment: string) => d(new Date(moment), 'monthDay')
 
 /** The account's ids, the organization first; a seat no one account can name has no account id. */
 const idsOf = (week: Week) =>

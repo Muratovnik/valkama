@@ -23,6 +23,7 @@ import {
 } from '@/features/space-window/spaceDraft.ts'
 import type { SpaceDraft } from '@/features/space-window/spaceDraft.ts'
 
+import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -40,7 +41,7 @@ onMounted(() => placeFocus(folderField.value?.control()))
 
 /** Enter inside a project field adds to the draft. Buttons keep their native behavior. */
 function enter(event: KeyboardEvent) {
-  if (event.key !== 'Enter' || event.isComposing) return
+  if (!enterCommits(event)) return
   event.preventDefault()
   add()
 }

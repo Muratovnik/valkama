@@ -48,11 +48,12 @@
  * again with each key typed in its thread's draft, and placing it on every render laid the
  * drawer out twice per mark per key, 60 ms a key on a thread of 200 replies.
  */
-import { computed, onMounted, onUpdated, ref, useTemplateRef } from 'vue'
+import { computed, onMounted, onUpdated, ref, useTemplateRef, watch } from 'vue'
 
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useResizeObserver } from '@vueuse/core'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import SessionStart from '@/shared/ui/SessionStart.vue'
@@ -130,12 +131,12 @@ useResizeObserver(
 // Placed again when a face comes in, where the document loads them (a test's may not): one
 // swapped in changes the words' widths, and the line's box need not change its size. A face
 // can come in long after the line was placed, as Cyrillic's does for a name renamed into it.
-useEventListener(
-  () => (props.after && 'fonts' in document ? document.fonts : null),
-  'loadingdone',
+watch(
+  useFontRevision(),
   () => {
-    if (awaitingFonts) place()
+    if (props.after && awaitingFonts) place()
   },
+  { flush: 'post' },
 )
 </script>
 

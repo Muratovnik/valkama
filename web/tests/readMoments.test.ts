@@ -6,7 +6,9 @@ import assert from 'node:assert/strict'
 
 import { describe, test } from 'vitest'
 
-import { dayOf, momentAtOffset, named } from '@/pages/analytics/utils/readMoments.ts'
+import { dayOf, named } from '@/pages/analytics/utils/readMoments.ts'
+
+import { momentAtOffset } from '@/shared/lib/periodDays.ts'
 
 describe('a moment at an offset', () => {
   test('says an instant at an offset east of UTC, across midnight', () => {

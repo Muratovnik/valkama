@@ -10,15 +10,13 @@ import { useResizeObserver } from '@vueuse/core'
 
 import { useDocumentLinks } from '@/entities/project-document/documentLinks.ts'
 import ReviewPatchLines from '@/entities/work-item/components/ReviewPatchLines.vue'
-import { readFileIds, toggleReadFile } from '@/entities/work-item/utils/fileReview.ts'
+import { useFileReview } from '@/entities/work-item/composables/useFileReview.ts'
 import type { PatchPlace } from '@/entities/work-item/utils/reviewLines.ts'
 
 import { fetchCommitFiles, fetchCommitPatch } from '@/shared/api/api.ts'
 import type { CommitFiles, CommitPatch } from '@/shared/api/api.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { opensInPlace } from '@/shared/lib/linkPress.ts'
-import { walkFocus } from '@/shared/lib/moveFocus.ts'
-import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { documentParts } from '@/shared/lib/textReferences.ts'
 import type { DocumentReference } from '@/shared/lib/textReferences.ts'
 import LineEnd from '@/shared/ui/LineEnd.vue'
@@ -26,6 +24,7 @@ import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -37,50 +36,35 @@ const change = ref<CommitPatch>()
 const failed = ref(false)
 const pending = ref(false)
 const markFailed = ref(false)
-const reviewed = computed(() => readFileIds(props.item, props.space))
+const { fileIds: reviewed, toggle: toggleReadFile } = useFileReview(
+  () => props.item,
+  () => props.space ?? '',
+)
 const places = new Map<string, PatchPlace>()
 const selectedPlace = computed(() => places.get(selected.value))
 const remember = (path: string, place: PatchPlace) => places.set(path, place)
 const selectedIndex = computed(() => listing.value?.files.indexOf(selected.value) ?? -1)
-const focused = ref(0)
-const tabStop = (index: number) => (index === focused.value ? 0 : -1)
 const files = ref<HTMLElement | null>(null)
 useResizeObserver(files, () => {
   const active = document.activeElement
   if (active && files.value?.contains(active)) active.scrollIntoView?.({ block: 'nearest' })
 })
 
-function step(event: KeyboardEvent) {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  const buttons = files.value?.querySelectorAll('button')
-  if (!buttons?.length) return
-  const at = focused.value
-  const destinations: Record<string, number> = {
-    [NAVIGATION_KEYS.first]: 0,
-    [NAVIGATION_KEYS.last]: buttons.length - 1,
-    [NAVIGATION_KEYS.previous]: Math.max(0, at - 1),
-    [NAVIGATION_KEYS.next]: Math.min(buttons.length - 1, at + 1),
-  }
-  const to = destinations[event.key]
-  if (to === undefined) return
-  event.preventDefault()
-  walkFocus(buttons[to])
-}
+// Reka's RovingFocusGroup takes Page Up/Down from the scroller and focuses without
+// walkFocus's nearest-edge scroll. Each file is a line with a single stop.
+const lines = computed(() => listing.value?.files.map((file) => [file]) ?? [])
+const { markAttrs } = useMarkWalk(files, () => lines.value, { vertical: true })
 
 function mark(index: number) {
   const group = listing.value
   if (!group?.file_ids || group.files.length !== group.file_ids.length) return
-  markFailed.value = !toggleReadFile(
-    props.item,
-    {
-      repository: props.repository,
-      hash: props.hash,
-      fileId: group.file_ids[index],
-      all: group.file_ids,
-      partial: group.truncated,
-    },
-    props.space,
-  )
+  markFailed.value = !toggleReadFile({
+    repository: props.repository,
+    hash: props.hash,
+    fileId: group.file_ids[index],
+    all: group.file_ids,
+    partial: group.truncated,
+  })
 }
 
 const { shown, held } = useLoadingPresence(() => pending.value)
@@ -228,9 +212,7 @@ const canMark = computed(() => {
               class="file-toggle"
               variant="text"
               :aria-expanded="fileSelected(file)"
-              :tabindex="tabStop(index)"
-              @focus="focused = index"
-              @keydown="step"
+              v-bind="markAttrs(file)"
               @click="chooseFile(file)"
             >
               <LineEnd>

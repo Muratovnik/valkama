@@ -93,6 +93,50 @@ async function press(wrapper: VueWrapper, name: string | RegExp) {
 }
 
 describe('the answered review', () => {
+  it('counts grouped rows without verdicts and reads a nested verdict with its note', async () => {
+    const choice = {
+      id: 'mode',
+      label: 'Mode',
+      type: 'choice' as const,
+      options: [
+        { id: 'auto', label: 'Auto' },
+        { id: 'manual', label: 'Manual' },
+      ],
+      required: true,
+      group: 'Options',
+    }
+    const fields = [choice, { ...choice, id: 'middle', group: 'Other' }, { ...choice, id: 'last' }]
+    const wrapper = card(
+      answered({ fields, answers: { mode: 'auto', middle: 'auto', last: 'manual' } }),
+    )
+    await press(wrapper, 'Show all 3 rows')
+    expect(wrapper.findAll('.request-summary-heading').map((h) => h.text())).toEqual([
+      'Options',
+      'Other',
+      'Options',
+    ])
+    const nested = card(
+      answered({
+        fields: [
+          choice,
+          {
+            id: 'detail',
+            label: 'Sensor',
+            type: 'verdict',
+            required: true,
+            options: [],
+            under: { field: 'mode', option: 'auto' },
+          },
+        ],
+        answers: { mode: 'auto', detail: 'later' },
+        field_notes: { detail: 'Try tomorrow' },
+      }),
+    )
+    await press(nested, /^Show all/u)
+    expect(nested.get('.request-summary-under').text()).toContain('put off')
+    expect(nested.get('.request-summary-under').text()).toContain('Try tomorrow')
+  })
+
   it('reads as one line of counts and the points not simply accepted', () => {
     const wrapper = card(answered())
     expect(wrapper.get('.request-summary-counts').text()).toBe(

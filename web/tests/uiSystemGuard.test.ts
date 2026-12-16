@@ -23,74 +23,17 @@ const control = (declaration: string) => [
   { file: 'future/Control.vue', source: `<style>.a { ${declaration}; }</style>` },
 ]
 
-test('the recurrence gate discovers a raw select in a new nested component', () => {
-  const violations = scanFixture(
-    'future/nested/NewChoice.vue',
-    '<template><select><option>One</option></select></template>',
-  )
-  assert.equal(violations.length, 1)
-  assert.match(violations[0], /shared custom control/)
-})
-
-test('the recurrence gate rejects direct Reka selection ownership outside ChoiceSelect', () => {
-  const violations = scanFixture(
-    'future/nested/NewRekaChoice.vue',
-    `<script setup>import { SelectRoot, SelectTrigger } from 'reka-ui'</script><template><SelectRoot><SelectTrigger /></SelectRoot></template>`,
-  )
-  assert.equal(violations.length, 1)
-  assert.match(violations[0], /selection primitives belong to ChoiceSelect/)
-})
-
-test('the recurrence gate rejects ad-hoc combobox and listbox semantics', () => {
-  const violations = scanFixture(
-    'future/nested/NewAriaChoice.vue',
-    '<template><button role="combobox">Choose</button><div role="listbox"><button role="option">One</button></div></template>',
-  )
-  assert.equal(violations.length, 1)
-  assert.match(violations[0], /selection semantics belong to shared choice or command controls/)
-})
-
-test('the recurrence gate keeps command list ownership in its shared primitive', () => {
-  const source = `<script setup>import { ListboxRoot, ListboxFilter } from 'reka-ui'</script><template><ListboxRoot><ListboxFilter role="combobox" /></ListboxRoot></template>`
-  const violations = scanFixture('features/finder/NewCommand.vue', source)
-  assert.equal(violations.length, 2)
-  assert.ok(violations.some((message) => /selection primitives/.test(message)))
-  assert.deepEqual(scanFixture('shared/ui/CommandList.vue', source), [])
-})
-
-test('the recurrence gate discovers a raw svg in a new nested component', () => {
-  const violations = scanFixture(
-    'future/nested/NewIcon.vue',
-    '<template><svg aria-hidden="true" /></template>',
-  )
-  assert.equal(violations.length, 1)
-  assert.match(violations[0], /must use VIcon/)
-})
-
-test('the recurrence gate discovers direct overlay and dialog ownership drift', () => {
-  const violations = scanFixture(
-    'future/NewModal.vue',
-    '<script setup>import OverlayHost from "../components/OverlayHost.vue"</script><template><OverlayHost role="dialog" /></template>',
-  )
-  assert.equal(violations.length, 2)
-  assert.ok(violations.some((message) => message.includes('approved surface frames')))
-  assert.ok(violations.some((message) => message.includes('dialog semantics')))
-})
-
-test('the recurrence gate rejects decorative gradients in new source files', () => {
-  const violations = scanFixture(
-    'future/NewSurface.css',
-    '.surface { background: linear-gradient(red, blue); }',
-  )
-  assert.equal(violations.length, 1)
-  assert.match(violations[0], /gradients are outside/)
-})
-
-test('the recurrence gate rejects obsolete visual identity aliases', () => {
+test('the recurrence gate rejects obsolete visual identity names and literal colours', () => {
+  // A revived alias token is stylelint's to refuse (styleRules.test.ts); its literal colour and
+  // the identity's names in the interface's words are the guard's.
   const violations = scanFixture('future/LegacySurface.css', ':root { --paper-blue: #abc; }')
-  assert.equal(violations.length, 2, 'a revived alias is both an alias and a literal color')
-  assert.ok(violations.some((message) => /obsolete visual identity aliases/.test(message)))
-  assert.ok(violations.some((message) => /must be semantic tokens/.test(message)))
+  assert.deepEqual(violations, [
+    'future/LegacySurface.css: local colors #abc must be semantic tokens',
+  ])
+  assert.deepEqual(
+    scanFixture('future/Title.vue', '<template><h1>The Maintenance Ledger</h1></template>'),
+    ['future/Title.vue: obsolete visual identity aliases are not compatibility APIs'],
+  )
 })
 
 test('a literal color is rejected in stylesheets and modules, not only components', () => {
@@ -319,64 +262,8 @@ test('the recurrence gate rejects self-justifying UI disclaimers and generic cla
   assert.match(russianTail[0], /state the useful behavior once/)
 })
 
-test('the recurrence gate rejects a locally rebuilt segmented control', () => {
-  for (const source of [
-    '<template><button :aria-pressed="active">Board</button></template>',
-    '<template><button role="radio" :aria-checked="active">Board</button></template>',
-  ]) {
-    const violations = scanFixture('future/ViewSwitch.vue', source)
-    assert.equal(violations.length, 1, source)
-    assert.match(violations[0], /belongs to SegmentedControl/)
-  }
-  // A radio input is a form's own control, as a question's choices are.
-  assert.deepEqual(
-    scanFixture('future/Choice.vue', '<template><input type="radio" name="one" /></template>'),
-    [],
-  )
-})
-
-test('the recurrence gate rejects tabs rebuilt outside the shared tab list and panel', () => {
-  for (const source of [
-    '<template><div role="tablist"><button role="tab">One</button></div></template>',
-    '<template><section role="tabpanel" aria-labelledby="one" /></template>',
-    `<template><button :role="tabs ? 'tab' : 'button'">One</button></template>`,
-  ]) {
-    const violations = scanFixture('future/Sections.vue', source)
-    assert.equal(violations.length, 1, source)
-    assert.match(violations[0], /belong to SegmentedControl and TabPanel/)
-  }
-  for (const owner of ['shared/ui/SegmentedControl.vue', 'shared/ui/TabPanel.vue'])
-    assert.deepEqual(
-      scanFixture(owner, `<template><div :role="tabs ? 'tabpanel' : undefined" /></template>`),
-      [],
-    )
-})
-
-test('the recurrence gate rejects a locally rebuilt text field but not a checkbox', () => {
-  for (const source of [
-    '<template><input v-model="q" type="text" /></template>',
-    '<template><textarea v-model="note" rows="3" /></template>',
-    '<template><input v-model="target" type="number" /></template>',
-  ]) {
-    const violations = scanFixture('future/NewForm.vue', source)
-    assert.equal(violations.length, 1, source)
-    assert.match(violations[0], /belongs to VTextInput/)
-  }
-
-  for (const source of [
-    '<template><input v-model="on" type="checkbox" /></template>',
-    '<template><input v-model="role" type="radio" value="executor" /></template>',
-    '<template><input :value="q" type="search" /></template>',
-  ]) {
-    assert.deepEqual(scanFixture('future/NewForm.vue', source), [], source)
-  }
-})
-
-test('uppercase and off-scale weights are rejected as hierarchy devices', () => {
-  const upper = scanFixture('future/LaneHead.vue', scoped('.head { text-transform: uppercase; }'))
-  assert.equal(upper.length, 1)
-  assert.match(upper[0], /not from uppercase/)
-
+test('off-scale weights are rejected as hierarchy devices', () => {
+  // Uppercase is the other device, refused by stylelint (styleRules.test.ts).
   const weight = scanFixture(
     'future/LaneHead.vue',
     scoped(
@@ -470,66 +357,6 @@ test('layout asks its container, not the window', () => {
     ),
     ['app/styles/shell.css: ask the container how much room there is, not the window'],
   )
-})
-
-test('even an overlay owner must import its host through the source alias', () => {
-  assert.deepEqual(
-    scanFixture(
-      'shared/ui/DialogFrame.vue',
-      '<script setup>import OverlayHost from "./OverlayHost.vue"</script><template><OverlayHost /></template>',
-    ),
-    ['shared/ui/DialogFrame.vue: use @/ for the import of shared/ui/OverlayHost.vue'],
-  )
-})
-
-test('the narrow primitive owners remain explicit exceptions', () => {
-  const sources = [
-    ['shared/ui/VIcon.vue', '<template><svg /></template>'],
-    [
-      'shared/ui/SegmentedControl.vue',
-      '<template><button role="radio" :aria-checked="on" /></template>',
-    ],
-    ['shared/ui/VTextInput.vue', '<template><input type="text" /><textarea /></template>'],
-    [
-      'shared/ui/DialogFrame.vue',
-      '<script setup>import OverlayHost from "@/shared/ui/OverlayHost.vue"</script><template><OverlayHost /></template>',
-    ],
-    [
-      'shared/ui/ResizableInspector.vue',
-      '<script setup>import OverlayHost from "@/shared/ui/OverlayHost.vue"</script><template><OverlayHost /></template>',
-    ],
-    ['shared/ui/OverlayHost.vue', '<template><section role="dialog" /></template>'],
-    [
-      'shared/ui/ChoiceSelect.vue',
-      `<script setup>import { SelectRoot } from 'reka-ui'</script><template><button role="combobox" /><div role="listbox" /></template>`,
-    ],
-  ]
-  for (const [file, source] of sources) assert.deepEqual(scanFixture(file, source), [])
-})
-
-test('utility classes are rejected wherever they reappear', () => {
-  const rejected = [
-    '<template><div class="mt-4 flex items-center gap-2" /></template>',
-    '<template><p class="text-sm text-[var(--color-text-muted)]" /></template>',
-    '<template><span class="rounded-[var(--radius-control)] bg-[var(--color-surface)]" /></template>',
-    '<template><section class="grid min-w-0 grid-cols-2" /></template>',
-  ]
-  for (const source of rejected) {
-    const found = scanFixture('modules/planning/Sample.vue', source)
-    assert.equal(found.length, 1, source)
-    assert.match(found[0], /utility classes are not the styling system/)
-  }
-})
-
-test('semantic class names that merely contain a utility word stay allowed', () => {
-  const allowed = [
-    '<template><div class="content-grid" /></template>',
-    '<template><div class="flow-strip readiness-panel" /></template>',
-    '<template><div class="analysis-command-bar" /></template>',
-  ]
-  for (const source of allowed) {
-    assert.deepEqual(scanFixture('modules/planning/Sample.vue', source), [], source)
-  }
 })
 
 test('the second rule to assemble a type style by hand is the one that fails', () => {

@@ -18,6 +18,8 @@ import type { RichInline } from '@/shared/lib/richText.ts'
  */
 export type DescriptionView = 'excerpt' | 'folded' | 'line' | 'none'
 
+export const canExpand = (view: DescriptionView) => view === 'excerpt' || view === 'folded'
+
 /** Longer than this it wraps past two lines in a drawer, and is a text rather than a line. */
 const LINE_LENGTH = 120
 /** Six rows with a line under the label are what a laptop's drawer holds beside a prompt. */

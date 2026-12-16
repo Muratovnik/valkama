@@ -210,6 +210,39 @@ describe('the Participation tab', () => {
     expect(writes.map((write) => write.key)).toEqual(['decision', 'condition'])
   })
 
+  it('saves a number on Enter, not on the Enter an input method takes to finish a word', async () => {
+    const { wrapper, writes } = mountTab({}, null)
+    await flushPromises()
+
+    const field = row(wrapper, 'lease_quiet_days').get('input')
+    await field.setValue('5')
+    await field.trigger('keydown', { key: 'Enter', isComposing: true })
+    await flushPromises()
+    expect(writes).toEqual([])
+    await field.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(writes).toEqual([{ space: null, key: 'lease_quiet_days', value: 5 }])
+  })
+
+  it('saves a label’s description on Enter, not on the Enter that finishes a composed word', async () => {
+    const { wrapper, writes } = mountTab(
+      { labels: { '': { bug: { ready: null, description: 'Broken' } } } },
+      null,
+    )
+    await flushPromises()
+
+    const field = wrapper.get('input[aria-label="Description of bug"]')
+    await field.setValue('Something broken')
+    await field.trigger('keydown', { key: 'Enter', isComposing: true })
+    await flushPromises()
+    expect(writes).toEqual([])
+    await field.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(writes).toEqual([
+      { space: null, label: 'bug', ready: null, description: 'Something broken' },
+    ])
+  })
+
   it.each([
     ['en', 'keydown', 'Enter a whole number from 1 to 60.', 'silent 5 days'],
     ['en', 'focusout', 'Enter a whole number from 1 to 60.', 'silent 5 days'],

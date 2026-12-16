@@ -31,8 +31,9 @@ import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.t
 
 import { isQuotaSection, OVERVIEW, PAUSES_SECTION } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
+import { listOrder, mergeOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
-import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { listOrderActions } from '@/shared/ui/listOrderActions.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -71,16 +72,9 @@ function chartOf(section: AnalyticsSection) {
   return isQuotaSection(section) ? ('window' as const) : ('shares' as const)
 }
 
-const stored = useStorage<string[]>('valkama-analytics-section-order', [])
+const stored = useStorage<string[]>('valkama-analytics-section-order', [], undefined, orderStorage)
 const sectionById = computed(() => new Map(props.sections.map((entry) => [entry.value, entry])))
-const fullOrder = computed(() => {
-  const sections = [...sectionById.value.keys()]
-  const saved: unknown = stored.value
-  if (!Array.isArray(saved)) return sections
-  const available = new Set(sections)
-  const ordered = saved.filter((value): value is AnalyticsSection => available.delete(value))
-  return [...ordered, ...available]
-})
+const fullOrder = computed(() => listOrder([...sectionById.value.keys()], stored.value).order)
 const sectionOrder = computed({
   get() {
     return props.projectScoped
@@ -88,11 +82,8 @@ const sectionOrder = computed({
       : [...fullOrder.value]
   },
   set(order: AnalyticsSection[]) {
-    const next = [...order]
     // A project-scoped page omits the project dimension. Keep its saved place on the global page.
-    const projectAt = fullOrder.value.indexOf('project')
-    if (projectAt >= 0 && !next.includes('project')) next.splice(projectAt, 0, 'project')
-    stored.value = next
+    stored.value = mergeOrder(fullOrder.value, order)
   },
 })
 
@@ -118,37 +109,21 @@ useSortable(listElement, sectionOrder, {
     }
   },
 })
-function actionsAt(index: number): MenuEntry[] {
-  return [
-    {
-      key: 'up',
-      kind: 'action',
-      label: t('analytics.rail.earlier'),
-      icon: 'arrow-up',
-      disabled: index === 0,
-      select: () => move(index, index - 1),
-    },
-    {
-      key: 'down',
-      kind: 'action',
-      label: t('analytics.rail.later'),
-      icon: 'arrow-down',
-      disabled: index === sectionOrder.value.length - 1,
-      select: () => move(index, index + 1),
-    },
-    {
-      key: 'reset',
-      kind: 'action',
-      label: t('analytics.rail.reset'),
-      icon: 'reopen',
-      disabled: fullOrder.value.every((value, at) => props.sections[at]?.value === value),
-      select: () => {
+function actionsAt(index: number) {
+  return listOrderActions(index, sectionOrder.value.length, {
+    up: t('analytics.rail.earlier'),
+    down: t('analytics.rail.later'),
+    reset: t('analytics.rail.reset'),
+    resetIcon: 'reopen',
+    canReset: fullOrder.value.some((value, at) => props.sections[at]?.value !== value),
+    move(to) {
+      if (to === null) {
         const moved = sectionOrder.value[index]
         stored.value = []
         announce(sectionOrder.value.indexOf(moved))
-      },
+      } else move(index, to)
     },
-  ]
+  })
 }
 
 /** The handle menu and the drag write the same visible order, without opening a section. */
@@ -189,14 +164,7 @@ const selectedEntry = () => rail.value?.querySelector<HTMLElement>('[aria-curren
 
 /** Reveal the chosen section within the rail without moving the report or taking focus. */
 function revealSelected() {
-  const scrollport = rail.value
-  const selected = selectedEntry()
-  if (!scrollport || !selected) return
-  const row = selected.getBoundingClientRect()
-  const top = scrollport.getBoundingClientRect().top + scrollport.clientTop
-  const bottom = top + scrollport.clientHeight
-  const offset = row.top < top ? row.top - top : Math.max(0, row.bottom - bottom)
-  if (offset) scrollport.scrollTop += offset
+  selectedEntry()?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
 /** Puts focus on the entry of the section on show, as a return to the list leaves it. */

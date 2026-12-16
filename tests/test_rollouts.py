@@ -60,14 +60,9 @@ class RolloutFileTests(unittest.TestCase):
     def test_names_of_both_forms_say_the_same_rollout_and_day(self) -> None:
         for name in (self.plain.name, self.packed.name):
             self.assertTrue(rollouts.is_rollout(name))
-            self.assertEqual(self.plain.name[: -len(".jsonl")], rollouts.stem(name))
             self.assertEqual("2030-03-04", rollouts.day_of(name))
         self.assertFalse(rollouts.is_rollout("history.jsonl"))
         self.assertEqual("", rollouts.day_of("rollout-t-1.jsonl"))
-        self.assertEqual(
-            ["a.jsonl", "b.jsonl.zst"],
-            rollouts.plain_first(["a.jsonl", "a.jsonl.zst", "b.jsonl.zst"]),
-        )
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ import { computed, onScopeDispose, ref, shallowRef, useTemplateRef, watch } from
 import { useI18n } from 'vue-i18n'
 
 import { useVueFlow } from '@vue-flow/core'
-import { useElementSize, useWindowSize } from '@vueuse/core'
+import { useElementSize, useRafFn, useWindowSize } from '@vueuse/core'
 
 import {
   EDGE_LABEL,
@@ -54,6 +54,7 @@ import type {
 } from '@/widgets/work-item-graph/utils/graphEdgeLabels.ts'
 import type { GraphLayout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import { overlayPagePointerSurface } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
@@ -127,7 +128,6 @@ const mergedWidth = (count: number) => labelWidth(t('graph.edgeLabel.more', { co
 
 /** The labels for the camera as it stands now: none while the task in hand has no drawn line. */
 function update() {
-  frame = 0
   if (ends.value.length === 0 || !visibleWidth.value) {
     labels.value = []
     return
@@ -151,7 +151,8 @@ function update() {
   labels.value = withKept(now, labels.value, kept, size)
 }
 
-let frame = 0
+const fonts = useFontRevision()
+const frame = useRafFn(update, { immediate: false, once: true })
 /*
  * The camera is read only while there is a line to label, and once a frame at most. Labels
  * go in that frame too, not at once: a panel that closes lets its card go a moment before the
@@ -161,14 +162,13 @@ let frame = 0
 watch(
   () =>
     ends.value.length > 0
-      ? [ends.value, viewport.value, visibleWidth.value, dimensions.value.height]
+      ? [fonts.value, ends.value, viewport.value, visibleWidth.value, dimensions.value.height]
       : null,
   () => {
-    if (frame === 0) frame = requestAnimationFrame(update)
+    frame.resume()
   },
   { immediate: true },
 )
-onScopeDispose(() => cancelAnimationFrame(frame))
 
 const placeStyle = ({ place }: Label) => ({
   transform: `translate(${place.x}px, ${place.y}px) translate(${SHIFTS[place.side]})`,

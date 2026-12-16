@@ -26,6 +26,7 @@ import { accountNamesFailure } from '@/shared/api/quotaApi.ts'
 import { aliasOf, cleanAlias } from '@/shared/lib/accountAliases.ts'
 import { ownAccountName } from '@/shared/lib/accountLabel.ts'
 import { useCopyNote } from '@/shared/lib/copyNote.ts'
+import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
@@ -130,11 +131,10 @@ export function useAccountActions(options: {
 
   /** Enter saves, Escape leaves the name as it was. */
   function press(event: KeyboardEvent) {
-    if (event.isComposing) return
-    if (event.key === 'Enter') {
+    if (enterCommits(event)) {
       event.preventDefault()
       void save()
-    } else if (event.key === 'Escape') {
+    } else if (event.key === 'Escape' && !event.isComposing) {
       event.preventDefault()
       event.stopPropagation()
       namesStore.forgetFailure(key())

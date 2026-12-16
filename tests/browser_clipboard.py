@@ -10,12 +10,11 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import Literal
 
-from server.processes import process_table
+from server.processes import process_table, windows_handle
 
 Attribution = Literal["run-owned", "external", "unattributed"]
 _CLIPBOARD_OPT_IN = "VALKAMA_BROWSER_CLIPBOARD"
 _POLL_SECONDS = 0.05
-_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
 def observes(words: Sequence[str]) -> bool:
@@ -49,8 +48,6 @@ class WindowsClipboard:
             ctypes.POINTER(wintypes.DWORD),
         ]
         self.user.GetWindowThreadProcessId.restype = wintypes.DWORD
-        self.kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        self.kernel.OpenProcess.restype = wintypes.HANDLE
         self.kernel.GetProcessTimes.argtypes = [
             wintypes.HANDLE,
             *[ctypes.POINTER(wintypes.FILETIME)] * 4,
@@ -82,8 +79,9 @@ class WindowsClipboard:
         return self._ticks(value)
 
     def started(self, pid: int) -> int | None:
-        handle = self.kernel.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-        if not handle:
+        try:
+            handle = windows_handle(pid)
+        except OSError:
             return None
         try:
             times = [wintypes.FILETIME() for _ in range(4)]

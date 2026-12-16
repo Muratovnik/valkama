@@ -91,19 +91,36 @@ def _exists(executable: str) -> bool:
     return shutil.which(executable) is not None
 
 
+def _open_command(winreg: ModuleType, root: int, scheme: str) -> str | None:
+    """The scheme's `shell\\open\\command` value, or None where it has none."""
+
+    try:
+        with winreg.OpenKey(root, rf"{scheme}\shell\open\command") as key:
+            return str(winreg.QueryValueEx(key, "")[0])
+    except OSError:
+        return None
+
+
 def _registered(winreg: ModuleType, scheme: str) -> bool:
     try:
         with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, scheme) as key:
             winreg.QueryValueEx(key, "URL Protocol")
     except OSError:
         return False
-    try:
-        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{scheme}\shell\open\command") as key:
-            command = str(winreg.QueryValueEx(key, "")[0])
-    except OSError:
+    command = _open_command(winreg, winreg.HKEY_CLASSES_ROOT, scheme)
+    if command is None:
         return True
     executable = command_executable(command)
     return not executable or _exists(executable)
+
+
+def user_open_command(scheme: str) -> str | None:
+    """The literal command a per-user installer wrote, without a machine fallback."""
+
+    winreg = _winreg()
+    if winreg is None:
+        return None
+    return _open_command(winreg, winreg.HKEY_CURRENT_USER, rf"Software\Classes\{scheme}")
 
 
 def registered_schemes() -> frozenset[str]:

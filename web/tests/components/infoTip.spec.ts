@@ -6,9 +6,9 @@
  * is room, below it otherwise, and never closer than 12px to an edge of the viewport, measured
  * again when the window changes size.
  */
-import { defineComponent, nextTick, ref } from 'vue'
+import { defineComponent, ref } from 'vue'
 
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import InfoTip from '@/shared/ui/InfoTip.vue'
@@ -38,6 +38,8 @@ describe('Escape on an InfoTip', () => {
     expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1)
     expect(first.trigger.attributes('aria-expanded')).toBe('false')
     expect(second.trigger.attributes('aria-expanded')).toBe('true')
+    expect(first.trigger.attributes('aria-controls')).toBeUndefined()
+    expect(second.trigger.attributes('aria-controls')).toBe(panel()?.id)
     first.wrapper.unmount()
     await second.trigger.trigger('keydown', { key: 'Escape' })
     expect(panel()).toBeNull()
@@ -65,10 +67,16 @@ describe('Escape on an InfoTip', () => {
   })
 })
 
-/** The viewport's size, as the window gives it. */
+/**
+ * The viewport's size, as the window and its root element give it: the DOM here lays nothing
+ * out, so both are set to what a browser without scrollbars would report.
+ */
 function viewport(width: number, height: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
+  const root = document.documentElement
+  Object.defineProperty(root, 'clientWidth', { configurable: true, value: width })
+  Object.defineProperty(root, 'clientHeight', { configurable: true, value: height })
 }
 
 /** Where the open tip stands, in viewport pixels. */
@@ -85,6 +93,7 @@ describe('an open InfoTip in the viewport', () => {
   const GAP = 8
   const sizes = ['innerWidth', 'innerHeight'] as const
   const saved = sizes.map((name) => Object.getOwnPropertyDescriptor(window, name))
+  const rootSizes = ['clientWidth', 'clientHeight'] as const
 
   /** Opens a tip whose control stands at `control` in a viewport of 400 by 300. */
   async function openAt(control: DOMRect) {
@@ -95,13 +104,21 @@ describe('an open InfoTip in the viewport', () => {
       if (this.getAttribute('role') === 'tooltip') return new DOMRect(0, 0, TIP.width, TIP.height)
       return this.matches('button') ? control : new DOMRect()
     })
+    // The tip's layout box, which is how a placed element's own size is read.
+    const tipSide = (side: number) =>
+      function (this: HTMLElement) {
+        return this.getAttribute('role') === 'tooltip' ? side : 0
+      }
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(tipSide(TIP.width))
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(tipSide(TIP.height))
     const wrapper = mount(InfoTip, {
       props: { label: 'About this' },
       slots: { default: 'Why it is so' },
       attachTo: document.body,
     })
     await wrapper.get('button').trigger('click')
-    await nextTick()
+    // The tip is placed once its boxes are measured, after the panel renders.
+    await flushPromises()
     return wrapper
   }
 
@@ -112,6 +129,8 @@ describe('an open InfoTip in the viewport', () => {
       if (descriptor) Object.defineProperty(window, name, descriptor)
       else Reflect.deleteProperty(window, name)
     }
+    // The root element's own sizes stand behind the ones set on it.
+    for (const name of rootSizes) Reflect.deleteProperty(document.documentElement, name)
   })
 
   it('stands centred over its control, the gap above it, where there is room', async () => {
@@ -137,7 +156,7 @@ describe('an open InfoTip in the viewport', () => {
     expect(placed().left).toBe(100)
     viewport(300, 300)
     window.dispatchEvent(new Event('resize'))
-    await nextTick()
+    await flushPromises()
     expect(placed().left).toBe(300 - GUTTER - TIP.width)
   })
 })

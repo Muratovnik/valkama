@@ -393,6 +393,28 @@ class CodexRootTests(CodexCase):
         self.read()
         self.assertEqual(7, self.tokens("input_tokens"))
 
+    def test_rollout_metadata_after_a_preamble_and_nested_spawn_identify_children(self) -> None:
+        parent = self.rollout()
+        for name in ("later", "nested"):
+            path = parent.path.with_name(f"rollout-{name}.jsonl")
+            child = CodexRun(path, name, "sess-1")
+            if name == "later":
+                path.write_bytes(
+                    b'{"type":"event_msg","payload":{"id":"other"}}\n' + path.read_bytes()
+                )
+                child.compress()
+            else:
+                meta = json.loads(path.read_bytes())
+                payload = meta["payload"]
+                spawn = {"parent_thread_id": payload.pop("parent_thread_id")}
+                payload["source"] = {"subagent": {"thread_spawn": spawn}}
+                path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
+        targets = Finder(self.conn, str(self.root)).targets(set())
+        self.assertEqual(
+            {(t.session, t.agent, t.parent_thread) for t in targets if t.agent},
+            {("sess-1", "later", "sess-1"), ("sess-1", "nested", "sess-1")},
+        )
+
     def test_replacing_an_unregistered_rollout_changes_its_target_after_the_next_walk(self) -> None:
         self.one_turn(self.rollout(), 1)
         path = self.root / "codex" / "2030/03/05" / "rollout-stray.jsonl"

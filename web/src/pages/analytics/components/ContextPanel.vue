@@ -92,7 +92,7 @@ const selectedProject = computed(() => props.projectId ?? '')
 reportAnalyticsUse('context_open')
 
 const { className, name, isCode, reason, t } = useContextWords()
-const { locale } = useI18n()
+const { locale, n } = useI18n()
 const words = useSpendingWords()
 const usageWords = useUsageWords()
 
@@ -115,7 +115,7 @@ const composition = computed(() => (usage.value ? contextComposition(usage.value
 
 const ABSENT = '—'
 const tokens = (count: number) => (count > 0 ? words.scale('tokens', count) : ABSENT)
-const counted = (value: number) => new Intl.NumberFormat(locale.value).format(value)
+const counted = (value: number) => n(value)
 const cost = (figures: ContextFigures) => usageWords.cost(dollars(figures))
 
 /* «Not attributed» has one name, its class's; the rows and the note that name it take it from

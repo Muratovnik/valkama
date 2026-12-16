@@ -9,7 +9,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from . import atomic_files, store, store_backups, store_guard, store_lock
+from . import atomic_files, store, store_backups, store_guard, store_lock, utc
 from .hooks.light import UnwritableError, open_light
 from .ops import configuration
 
@@ -49,7 +49,7 @@ def _report(path: str, folder: Path, now: dt.datetime) -> dict[str, Any]:
         and store_backups.standalone(folder / name)
     ):
         with contextlib.suppress(ValueError, TypeError):
-            age = now - dt.datetime.fromisoformat(stamp)
+            age = now - utc.parse(stamp)
             snapshot = str(folder / name)
             try:
                 # The same path can now hold a different store. A previous owner's
@@ -89,7 +89,7 @@ def _report(path: str, folder: Path, now: dt.datetime) -> dict[str, Any]:
 def status(path: str) -> dict[str, Any]:
     """Match the last check to the store read-only, without hashing file contents."""
 
-    return _report(path, _folder(path), dt.datetime.now(dt.UTC))
+    return _report(path, _folder(path), utc.now())
 
 
 def run(path: str, *, force: bool = False, now: dt.datetime | None = None) -> dict[str, Any]:
@@ -103,7 +103,7 @@ def run(path: str, *, force: bool = False, now: dt.datetime | None = None) -> di
         if not store_lock.try_lock(handle):
             raise RuntimeError("another backup is in progress")
         try:
-            return _run_locked(path, folder, now or dt.datetime.now(dt.UTC), force=force)
+            return _run_locked(path, folder, now or utc.now(), force=force)
         finally:
             store_lock.unlock(handle)
 
@@ -126,7 +126,7 @@ def _run_locked(path: str, folder: Path, now: dt.datetime, *, force: bool) -> di
                 check_foreign_keys=True,
             )
         previous = report["verified_at"]
-        periods = (now - dt.datetime.fromisoformat(previous)) // INTERVAL if previous else 0
+        periods = (now - utc.parse(previous)) // INTERVAL if previous else 0
         report.update(
             snapshot=Path(snapshot).name,
             verified_at=now.isoformat(),

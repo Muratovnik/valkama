@@ -13,7 +13,7 @@ import sqlite3
 from collections.abc import Mapping
 from typing import NamedTuple
 
-from ..sqlite_snapshot import read_snapshot
+from ..sqlite_snapshot import read_snapshot, write_lock
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import (
     planning_work_item_entity,
@@ -614,8 +614,7 @@ def request_command(routing: PlanningRouting, path: str, payload: dict) -> dict:
     parameters = {key: [payload[key]] for key in scope_fields}
     parameters["scope_kind"] = ["space"]
     with routing.conn:
-        if not routing.conn.in_transaction:
-            routing.conn.execute("BEGIN IMMEDIATE")
+        write_lock(routing.conn)
         space_ref = _exact_parameters(parameters, set())
         if space_ref["data_scope_id"] != routing.metadata["data_scope_id"]:
             raise api.PlanningHttpError(409, "unavailable", "attached_store_readonly")

@@ -24,15 +24,15 @@ import contextlib
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
-from .. import runner, sessions
+from .. import runner, sessions, utc
 from ..planning import calls as planning_calls
 from ..planning import deferral as planning_deferral
 from ..planning import item_projects
 from ..planning import model as planning_model
 from ..planning import service as planning_service
 from ..sessions import op_ingest_session_event
+from ..sqlite_snapshot import immediate_write, savepoint
 from . import results
 from . import service as execution_service
 from .drivers import capabilities_for
@@ -72,8 +72,7 @@ def _launch_reserved(
     # be taken from before the launch. The claim, move and attempt must commit
     # together, so an attempt-insert failure cannot strand an active item.
     execution_id = execution_service.new_execution_id()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with immediate_write(conn):
         record = planning_service.get_work_item(conn, reference)
         # Nobody works a goal or a stage: it is refused before its state is read,
         # since an accepted open one shows none, with the refusal every claim gives.
@@ -112,10 +111,6 @@ def _launch_reserved(
             packet=packet.as_dict(),
             adapter_lineage_id=capabilities_for(packet.client).adapter_lineage_id,
         )
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
 
     try:
         # The same rule applied to the checkout, which is why it is resolved
@@ -197,6 +192,7 @@ def _record_start(
     # or after the reservation, when it reads that link in the transaction it writes
     # in (`_end_sessions`) and leaves the session be. Between the claim and this
     # start it would end the session and leave the claim abandoned to any caller.
+    # A replay of an acknowledged start must roll back on a normal return.
     conn.execute("BEGIN IMMEDIATE")
     try:
         # The commit may have succeeded despite a lost reply. A late start
@@ -225,14 +221,12 @@ def _record_start(
         )
         # The claim already opened the session. If its event or the card's
         # note fails again, preserve at least the exact link and running row.
-        if recovering:
-            conn.execute("SAVEPOINT start_details")
         try:
-            _describe_start(conn, packet, started, str(row[0]))
+            with savepoint(conn) if recovering else contextlib.nullcontext():
+                _describe_start(conn, packet, started, str(row[0]))
         except Exception as failure:
             if not recovering:
                 raise
-            conn.execute("ROLLBACK TO start_details")
             runner.warn_launch(
                 f"incomplete start record for launch {started['launch_id']!r}"
                 f" on {reference}: {type(failure).__name__}"
@@ -467,6 +461,8 @@ def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
             "structured": result["structured"],
         }
 
+    # _record_handed_over checks in_transaction before rollback to distinguish
+    # a blocked commit from a lost reply after the commit succeeded.
     conn.execute("BEGIN IMMEDIATE")
     _end_sessions(conn, item, client, status=status, detail=detail)
     _keep_announced_session(conn, item, client)
@@ -678,8 +674,7 @@ def _restore(
     goes back with `deferred`, the condition it stood there on.
     """
 
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with immediate_write(conn):
         current = planning_service.get_work_item(conn, reference)
         held_as = session.holder(actor)
         owned = (
@@ -734,10 +729,6 @@ def _restore(
         if not owned:
             note += "; compensation skipped because the work item changed after launch"
         planning_service.comment_work_item(conn, reference, note, author=actor)
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
 
 
 @dataclass(frozen=True)
@@ -807,7 +798,7 @@ _TOOL = "launch_work_item"
 
 
 def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc.seconds(utc.now())
 
 
 def _start_note(packet: runner.LaunchPacket, started: dict, resumed_from: str) -> str:

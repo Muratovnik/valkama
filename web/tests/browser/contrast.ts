@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 
+import { contrastRatio, relativeLuminance } from '../paletteColors.ts'
+
 /**
  * An element's text and fill as they are drawn, and the WCAG 2 contrast
  * between the two.
@@ -23,7 +25,8 @@ import type { Page } from '@playwright/test'
  */
 export function drawnColours(node: Element, ground: 'drawer' | 'own' = 'drawer'): DrawnColours {
   // This body is serialized and evaluated in the page, so a module-scope
-  // helper would not be in scope here.
+  // helper would not be in scope here: not even `relativeLuminance`
+  // (`paletteColors`), which is the middle row of `toXyz` below.
   // eslint-disable-next-line unicorn/consistent-function-scoping -- see above
   const rgba = (value: string) => {
     const parts = (value.match(/[0-9.]+/gu) ?? []).map(Number)
@@ -107,18 +110,12 @@ export interface DrawnColours {
  * a line's stroke and the ground it is drawn on.
  */
 export function ratioOf(one: string, other: string): number {
-  const [light = 0, dark = 0] = [luminanceOf(one), luminanceOf(other)].toSorted((a, b) => b - a)
-  return (light + 0.05) / (dark + 0.05)
+  return contrastRatio(luminanceOf(one), luminanceOf(other))
 }
 
 /** The WCAG 2 relative luminance of a colour as a computed style reports it. */
-function luminanceOf(colour: string): number {
-  const [r = 0, g = 0, b = 0] = (colour.match(/[\d.]+/gu) ?? []).slice(0, 3).map((part) => {
-    const unit = Number(part) / 255
-    return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
+const luminanceOf = (colour: string) =>
+  relativeLuminance((colour.match(/[\d.]+/gu) ?? []).map(Number))
 
 /**
  * A colour in the form a computed style reports it, read through a probe: a token (`var(--…)`)

@@ -29,7 +29,7 @@ and so has a run whose state keeps them in a layout this build does not read
 (`usage_timeline.SavedLayoutError`): its tracks are emptied and it is made stale.
 
 Which run launched a subagent's or a child thread's run, and by which call, is told from the
-launching run's records (`LAUNCHES`) and from a Codex child's first line (`Target`): written
+launching run's records (`LAUNCHES`) and from a Codex child's session metadata (`Target`): written
 to the child's row when the launching run's chunk is read, or when the child's row is new.
 A Claude subagent whose launching call never returned is named by no record of its parent:
 the client's metadata beside its transcript names that call (`Parsed.launch_call`), and the
@@ -48,9 +48,11 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from functools import cache
 from typing import BinaryIO
 
 from .. import sessions, transcript_roots, transcripts
+from ..executions.drivers.claude_transcript import agent_transcript
 from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
 from . import liveness, rollouts, usage_claims, usage_timeline
@@ -335,7 +337,7 @@ def write_launches(
 
 
 def _spawner(target: Target) -> tuple[str, str] | None:
-    """The run a Codex child thread's first line names as the one that spawned it, as
+    """The run a Codex child thread's session metadata names as the one that spawned it, as
     `(session, agent)`: the session's own run when that is the session's own thread."""
 
     if target.client != CODEX or not target.agent or not target.parent_thread:
@@ -567,6 +569,7 @@ class Collector:
             ),
             run_id,
         )
+        # Losing a claim rolls back even on a normal return of False.
         conn.execute("BEGIN IMMEDIATE")
         try:
             # A claim lost since parsing fails the chunk; the next pass reads it again.
@@ -786,7 +789,7 @@ class Collector:
         """
 
         clock = parsed.clock
-        # A Codex child thread's spawner, from its first line, while no launch named one.
+        # A Codex child thread's spawner, from its session metadata, while no launch named one.
         spawner = _spawner(target) or (None, None)
         moved = (
             self.conn.execute(
@@ -980,24 +983,21 @@ class Collector:
         both runs.
         """
 
-        known: dict[str, bool] = {}
-
+        # One reading shares a lookup. The next may find a new file, archive or segment.
+        @cache
         def keeps(agent: str) -> bool:
             if target.client != CLAUDE or not target.parent:
                 return True
-            if agent not in known:
-                path = agents.agent_transcript(target.parent, target.session, agent)
-                archive = self.finder.archives.get(target.session, {}).get(agent, "")
-                known[agent] = (
-                    (bool(path) and os.path.isfile(path))
-                    or (bool(archive) and os.path.isfile(archive))
-                    or self.conn.execute(
-                        "SELECT 1 FROM usage_segments WHERE session_id = ? AND agent_id = ?"
-                        " LIMIT 1",
-                        (target.session, agent),
-                    ).fetchone()
-                    is not None
-                )
-            return known[agent]
+            path = agent_transcript(target.parent, target.session, agent)
+            archive = self.finder.archives.get(target.session, {}).get(agent, "")
+            return (
+                (bool(path) and os.path.isfile(path))
+                or (bool(archive) and os.path.isfile(archive))
+                or self.conn.execute(
+                    "SELECT 1 FROM usage_segments WHERE session_id = ? AND agent_id = ? LIMIT 1",
+                    (target.session, agent),
+                ).fetchone()
+                is not None
+            )
 
         return keeps

@@ -43,6 +43,7 @@ from . import (
     calls,
     consent,
     deferral,
+    event_detail,
     item_projects,
     item_tree,
     model,
@@ -605,7 +606,7 @@ def _blocked_for(conn: sqlite3.Connection, identity: str) -> str:
         " AND action IN ('created', 'transitioned') ORDER BY id DESC LIMIT 1",
         (identity,),
     ).fetchone()
-    return "" if found is None else str(found[0]).partition(": ")[2]
+    return "" if found is None else event_detail.event_parts(str(found[0]))[1]
 
 
 def _listed(projects: list[str], used: int) -> str:

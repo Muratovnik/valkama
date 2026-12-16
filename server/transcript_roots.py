@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 
+from . import git_worktrees
 from .hooks.normalize import normalize_path
 from .ops import configuration
 
@@ -60,8 +61,8 @@ def readable(path: str, roots: tuple[str, ...] | None = None) -> bool:
             root = os.path.normcase(bound)
             if candidate != root and not candidate.startswith(root.rstrip(os.sep) + os.sep):
                 continue
-            actual = os.path.normcase(os.path.realpath(normalize_path(path)))
-            directory = os.path.normcase(os.path.realpath(root))
+            actual = git_worktrees.canonical(normalize_path(path))
+            directory = git_worktrees.canonical(root)
             if actual == directory or actual.startswith(directory.rstrip(os.sep) + os.sep):
                 return True
     except OSError, ValueError:

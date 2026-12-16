@@ -18,6 +18,7 @@ import { useOpenNotice } from '@/features/session-open/openNotice.ts'
 
 import { opens, useDocumentOpener } from '@/entities/project-document/documentLinks.ts'
 
+import { toClipboard } from '@/shared/lib/copyNote.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -52,13 +53,12 @@ const busy = ref(false)
 const busyMark = computed(() => busy.value || undefined)
 
 async function copyPath(path: string, why: string) {
-  try {
-    await navigator.clipboard.writeText(path)
+  if (await toClipboard(path)) {
     say(
       why ? t('documentLinks.openRefused', { reason: why }) : t('documentLinks.openFailed'),
       'refused',
     )
-  } catch {
+  } else {
     say(t('documentLinks.copyFailed'), 'refused')
   }
 }

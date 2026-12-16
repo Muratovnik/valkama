@@ -1,4 +1,6 @@
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
+
+import { useEventListener } from '@vueuse/core'
 
 import {
   currentEnough,
@@ -11,6 +13,7 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry, InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import { coverageIncomplete } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
 
 /**
  * The questions still waiting, and whether they are all of them: a source that
@@ -29,6 +32,8 @@ export type AnswerRead = 'checking' | 'failed'
 const writeVersion = ref(0)
 const QUESTION_WRITE = 'valkama:question-write'
 
+// A receipt can outlive every mounted reader. A component's useBroadcastChannel
+// closes on disposal, but the other windows still need that final notification.
 export function announceRequestWrite() {
   try {
     window.localStorage.setItem(QUESTION_WRITE, crypto.randomUUID())
@@ -83,7 +88,6 @@ export function useInputRequests(
   const fresh = new Set<string>()
   let controller: AbortController | undefined
   let generation = 0
-  let timer: ReturnType<typeof setInterval> | undefined
   let seenWrites = writeVersion.value
   const partial = computed(() => coverageIncomplete(result.value?.coverage ?? []))
   const entries = computed(() => {
@@ -355,24 +359,13 @@ export function useInputRequests(
     },
     { immediate: true },
   )
-  function otherWindow(event: StorageEvent) {
+  useEventListener(window, 'storage', (event) => {
     if (event.key === QUESTION_WRITE) readAgain()
-  }
-  onMounted(() => {
-    window.addEventListener('storage', otherWindow)
-    timer = setInterval(() => {
-      void refresh()
-    }, 30_000)
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', refresh)
   })
+  useBackgroundRefresh(refresh)
   onUnmounted(() => {
     generation++
     controller?.abort()
-    clearInterval(timer)
-    window.removeEventListener('storage', otherWindow)
-    window.removeEventListener('focus', refresh)
-    document.removeEventListener('visibilitychange', refresh)
   })
   return {
     result,

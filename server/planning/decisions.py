@@ -24,6 +24,7 @@ import sqlite3
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 
+from .. import utc
 from . import calls, composed, item_projects, model
 from . import store as planning_store
 
@@ -55,7 +56,6 @@ PAGE_DEFAULT = 50
 
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 #: The form events record their time in, which a bound of a period is compared in.
-_STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def mark(conn: sqlite3.Connection, event_id: int, point: str, what: composed.Text | str) -> None:
@@ -107,9 +107,9 @@ def _bound(value: str, field: str, *, end: bool) -> str:
         except ValueError as error:
             raise model.PlanningError(f"{field} must be a day or an ISO timestamp") from error
         start = datetime(day.year, day.month, day.day, tzinfo=UTC)
-        return (start + timedelta(days=1, seconds=-1) if end else start).strftime(_STAMP)
+        return utc.seconds(start + timedelta(days=1, seconds=-1) if end else start)
     try:
-        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        moment = utc.parse(value)
     except ValueError as error:
         raise model.PlanningError(f"{field} must be a day or an ISO timestamp") from error
     if moment.tzinfo is None:
@@ -117,7 +117,7 @@ def _bound(value: str, field: str, *, end: bool) -> str:
     moment = moment.astimezone(UTC)
     if moment.microsecond and not end:
         moment += timedelta(seconds=1)
-    return moment.replace(microsecond=0).strftime(_STAMP)
+    return utc.seconds(moment)
 
 
 _FROM = (

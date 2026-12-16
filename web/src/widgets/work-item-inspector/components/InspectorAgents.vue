@@ -25,8 +25,10 @@
  * first, whether the record names them or not: the session's own run, which no row of the record
  * is, and on a goal the goal's own runs, while its children's time stands in the chain.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useIntervalFn, useTimestamp } from '@vueuse/core'
 
 import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
 import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
@@ -62,21 +64,19 @@ const { local, open } = useTranscriptOpening()
  * What «3 minutes ago» is measured from. It moves on its own only while a row
  * without an end says how long ago something was; it fetches nothing.
  */
-const now = ref(Date.now())
-let clock: ReturnType<typeof setInterval> | undefined
-function stopClock() {
-  if (clock !== undefined) clearInterval(clock)
-  clock = undefined
-}
+const {
+  timestamp: now,
+  resume,
+  pause,
+} = useTimestamp({
+  controls: true,
+  scheduler: (tick) => useIntervalFn(tick, 30_000, { immediate: false }),
+})
 watch(
   () => props.agents.some((agent) => agent.ended_at === null),
-  (open) => {
-    stopClock()
-    if (open) clock = setInterval(() => (now.value = Date.now()), 30_000)
-  },
+  (open) => (open ? resume() : pause()),
   { immediate: true },
 )
-onBeforeUnmount(stopClock)
 // A live read can bring a row whose activity is newer than the last tick.
 watch(
   () => props.agents,

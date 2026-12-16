@@ -51,11 +51,11 @@ before it is itself read again: that request is then counted in no run.
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
+from . import rollouts
 from .usage_store import READING
 
 _HOLDER = (
@@ -104,14 +104,21 @@ class _Holder:
     def rereadable(self) -> bool:
         """Whether reading it again can give the claim up: its row allows it and the bytes
         it was read from are still there. A run whose file is gone with no archive keeps
-        being read in name only, since no reader finds it again."""
+        being read in name only, since no reader finds it again.
 
-        return (
-            self.readable
-            and self.path is not None
-            and os.path.isfile(self.path)
-            and os.path.getsize(self.path) >= self.read_offset
-        )
+        The bytes are counted as reading gives them (`rollouts.size`), and a rollout Codex
+        compressed since is the same file (`rollouts.located`): `read_offset` counts the
+        decompressed stream."""
+
+        if not self.readable or self.path is None:
+            return False
+        found = rollouts.located(self.path)
+        if found is None:
+            return False
+        try:
+            return rollouts.size(found) >= self.read_offset
+        except (OSError, *rollouts.DAMAGED):
+            return False
 
 
 def _holder(conn: sqlite3.Connection, number: int) -> _Holder | None:

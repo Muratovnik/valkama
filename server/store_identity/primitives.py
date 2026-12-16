@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+from ..project_ids import PROJECT_ID as _PROJECT_ID_RE
 from .ownership import canonical_uuid
 
 ENTITY_KINDS = frozenset(
@@ -30,7 +31,7 @@ ENTITY_KINDS = frozenset(
 SCOPE_KINDS = frozenset({"global", "space"})
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _SAFE_TEXT = re.compile(r"^[^\x00\r\n]{0,512}$")
-_PROJECT_ID_RE = re.compile(r"^[a-z][a-z0-9-]{0,159}$")
+
 # A planning space key and the work-item reference built from it. Both belong to
 # the Planning domain's grammar, restated here because an identity contract may
 # not import a module that sits above it.

@@ -52,12 +52,14 @@ from . import (
     documents,
     launcher,
     launcher_queries,
+    listener_ensure,
     on_demand,
     released,
     static_assets,
     store,
     store_steps,
     transcripts,
+    utc,
 )
 from .analytics import context as usage_context
 from .analytics import pauses as usage_pauses
@@ -82,7 +84,7 @@ from .projects import project_registry, registry_owner, scopes, space_binding
 from .quota import history as quota_history
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import connect, data_root, db_path, open_read_only
-from .telemetry import journal, usage_rebuild, usage_reread
+from .telemetry import usage_rebuild, usage_reread, usage_targets
 
 # --- session-probe summary and routa import ---------------------------------
 
@@ -396,20 +398,10 @@ def _adapter_report(options) -> tuple[dict, dict | None]:
 
 
 def _expected_owner(raw: str) -> dict[str, object]:
-    """A previous listener status may narrow a stop, never authorize one."""
-    owner = json.loads(raw)
-    if (
-        not isinstance(owner, dict)
-        or owner.get("state") != "managed"
-        or type(owner.get("port")) is not int
-        or type(owner.get("pid")) is not int
-        or owner["pid"] <= 0
-        or not isinstance(owner.get("process_identity"), str)
-        or not isinstance(owner.get("executable_path"), str)
-        or ("on_demand" in owner and owner["on_demand"] is not True)
-    ):
-        raise argparse.ArgumentTypeError("expected a managed launcher listener status")
-    return owner
+    try:
+        return launcher_queries.expected_owner(raw)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 def _launcher_parser(commands: argparse._SubParsersAction) -> None:
@@ -443,6 +435,29 @@ def _launcher_parser(commands: argparse._SubParsersAction) -> None:
                 metavar="JSON",
                 help="refuse if the managed process in this earlier listener status has changed",
             )
+    ensure = actions.add_parser(
+        "ensure-listener",
+        help="reuse, start or restart the managed HTTP listener; prints one JSON outcome",
+    )
+    ensure.add_argument("--directory", default=None)
+    ensure.add_argument("--port", type=int, default=None)
+    ensure.add_argument(
+        "--restart",
+        choices=listener_ensure.RESTART_POLICIES,
+        default=None,
+        help="stale: restart a listener of another runtime; always: restart it whatever it serves",
+    )
+    ensure.add_argument(
+        "--expected-owner",
+        type=_expected_owner,
+        metavar="JSON",
+        help="refuse the restart if the managed process in this earlier listener status has changed",
+    )
+    ensure.add_argument(
+        "--serve",
+        action="store_true",
+        help="when the port is free, hold it and serve in this process instead of starting another",
+    )
     autostart = actions.add_parser(
         "autostart",
         help="start the on-demand listener at Windows login; off unless you turn it on",
@@ -465,6 +480,18 @@ def _autostart_main(options: argparse.Namespace) -> dict[str, object]:
     return launcher.autostart_status(options.directory)
 
 
+def _ensure_listener_main(parser: argparse.ArgumentParser, options: argparse.Namespace) -> None:
+    port = configuration.listener_port() if options.port is None else options.port
+    if not 1 <= port <= 65535:
+        parser.error(f"invalid listener port {port}")
+    owner = options.expected_owner
+    if owner is not None and owner["port"] != port:
+        parser.error("the expected owner belongs to another port")
+    launcher_queries.ensure_listener(
+        options.directory, port, restart=options.restart, expected_owner=owner, serve=options.serve
+    )
+
+
 def _uninstalled_git_hook() -> dict[str, object]:
     """`git-hook uninstall`'s answer for `launcher uninstall`, or the failure named in it."""
     try:
@@ -482,6 +509,9 @@ def _launcher_main(parser: argparse.ArgumentParser, options: argparse.Namespace)
     def take_out_the_hook() -> None:
         uninstalled_hook.update(_uninstalled_git_hook())
 
+    if options.launcher_action == "ensure-listener":
+        _ensure_listener_main(parser, options)
+        return
     try:
         if options.launcher_action == "autostart":
             result = _autostart_main(options)
@@ -830,7 +860,7 @@ def _pauses_moment(text: str) -> float:
     try:
         if len(text) == len("2030-03-04"):
             return dt.datetime.combine(dt.date.fromisoformat(text), dt.time(), dt.UTC).timestamp()
-        moment = dt.datetime.fromisoformat(text)
+        moment = utc.parse(text)
     except ValueError as error:
         raise argparse.ArgumentTypeError("a date or a time with its offset") from error
     if moment.tzinfo is None:
@@ -1518,13 +1548,14 @@ def _config_main(options: argparse.Namespace) -> None:
     # The effective values come from the modules that own them rather than
     # from a second copy here: a configuration report that computed its own
     # store path would be exactly the disagreement it exists to find.
-    journals = journal.LocalJournalUsageProvider()
     reading = configuration.report(
         {
             "store": db_path(),
             "document_roots": os.pathsep.join(documents.doc_roots()),
-            "claude_session_root": os.pathsep.join(journals.claude_roots),
-            "codex_rollout_root": os.pathsep.join(journals.codex_roots),
+            **{
+                key: os.pathsep.join(usage_targets.configured_roots(key))
+                for key in (usage_targets.CLAUDE_ROOT, usage_targets.CODEX_ROOT)
+            },
             # Planning owns the `agent` fallback, so the name in use comes from it.
             "author": planning_model.actor(configuration.configured("author")),
         }

@@ -15,6 +15,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useTimeoutFn } from '@vueuse/core'
+
 import {
   draftGap,
   draftOf,
@@ -138,7 +140,8 @@ export function useSpaceWindowForm(
       keyRefusal.value = null
       if (!name) return
       const controller = new AbortController()
-      const keyTimer = setTimeout(() => {
+      // Invalidate results and abort immediately. Only the next read waits for typing to stop.
+      const { stop } = useTimeoutFn(() => {
         fetchDerivedKey(name, controller.signal)
           .then((answer) => {
             if (controller.signal.aborted || draft.value.keyTyped) return
@@ -150,7 +153,7 @@ export function useSpaceWindowForm(
           })
       }, KEY_PAUSE_MS)
       onCleanup(() => {
-        clearTimeout(keyTimer)
+        stop()
         controller.abort()
       })
     },

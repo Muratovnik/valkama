@@ -16,7 +16,7 @@ import { useVolumesWords } from '@/pages/volumes/composables/useVolumesWords.ts'
 import { useChainForecast } from '@/widgets/work-item-inspector/utils/useChainForecast.ts'
 
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
-import { localDay } from '@/shared/lib/periodDays.ts'
+import { dayFrom, localDay } from '@/shared/lib/periodDays.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 
 const props = defineProps<{
@@ -26,7 +26,7 @@ const props = defineProps<{
   period: Volumes['period']
 }>()
 
-const { locale, t } = useI18n()
+const { d, t } = useI18n()
 const words = useVolumesWords()
 const selectedPeriod = computed(() =>
   t('volumes.flow.selectedPeriod', { range: words.dateRange(props.period) }),
@@ -53,15 +53,9 @@ const totals = computed(() =>
   })),
 )
 
-const dayWords = computed(
-  () => new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', weekday: 'short' }),
-)
 /** The days newest first, as a reader looks back from today. */
 const days = computed(() =>
-  [...props.flow.days].reverse().map((day) => {
-    const [year, month, date] = day.day.split('-').map(Number)
-    return { ...day, label: dayWords.value.format(new Date(year, month - 1, date)) }
-  }),
+  [...props.flow.days].reverse().map((day) => ({ ...day, label: d(dayFrom(day.day), 'weekDay') })),
 )
 /** A shared scale for task counts; decisions and commits have their own units. */
 const peaks = computed(() => {

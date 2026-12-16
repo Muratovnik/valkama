@@ -7,7 +7,8 @@
  * days here, so two places never disagree over where this week began. `periodDays` is how a read
  * by days is asked for one: from the first day to the day after the last, which the read does
  * not take in, at the reader's offset from UTC that day, as the Volumes read's grammar names a
- * period. So whatever counts by a period here counts the days the Volumes read counts.
+ * period. So whatever counts by a period here counts the days the Volumes read counts. A moment
+ * a read is asked for at an offset is written here too (`momentAtOffset`), one way for every read.
  */
 
 export const PERIODS = ['today', 'week', 'weeks4', 'custom'] as const
@@ -27,8 +28,20 @@ export const dayFrom = (text: string) => {
 }
 
 /** The day `days` after (or before) `day`, at its midnight. */
-const shiftDays = (day: Date, days: number) =>
+export const shiftDays = (day: Date, days: number) =>
   new Date(day.getFullYear(), day.getMonth(), day.getDate() + days)
+
+/**
+ * An instant as a moment at an offset, to the second, by default the browser's own at that instant:
+ * `2030-03-04T10:00:00+03:00`. A record the store wrote in UTC is said at the offset a read and
+ * its time axis are at, so its clock time is the one the axis reads. `offset` is in minutes east
+ * of UTC.
+ */
+export function momentAtOffset(at: number, offset = -new Date(at).getTimezoneOffset()) {
+  const wall = new Date(at + offset * 60_000).toISOString().slice(0, 19)
+  const size = Math.abs(offset)
+  return `${wall}${offset < 0 ? '-' : '+'}${pad(Math.floor(size / 60))}:${pad(size % 60)}`
+}
 
 /** A custom period starts with the days already on display, or seven days without a prior period. */
 export function customDays(now: Date, current?: PeriodView) {
@@ -40,7 +53,8 @@ export function customDays(now: Date, current?: PeriodView) {
 }
 
 /** A day a text names, or none where it names something else. */
-export const dayOf = (value: unknown) => (typeof value === 'string' && DAY.test(value) ? value : '')
+export const dayOf = (value: unknown) =>
+  typeof value === 'string' && DAY.test(value) && localDay(dayFrom(value)) === value ? value : ''
 
 /**
  * The midnight a preset period starts at, on the day of `now`: today's, Monday's of this week, or
@@ -96,7 +110,7 @@ export function periodDays(
 ): { from: string; to: string; utcOffset: number } | null {
   const utcOffset = -now.getTimezoneOffset()
   if (view.period === 'custom') {
-    return !view.from || !view.to || view.to < view.from
+    return !dayOf(view.from) || !dayOf(view.to) || view.to < view.from
       ? null
       : { from: view.from, to: localDay(shiftDays(dayFrom(view.to), 1)), utcOffset }
   }

@@ -1,5 +1,3 @@
-import { createI18n } from 'vue-i18n'
-
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
@@ -7,7 +5,7 @@ import RequestReviewSources from '@/features/input-requests/components/RequestRe
 
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
 
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 import { requestEntry } from '../support/inputRequests.ts'
@@ -32,7 +30,7 @@ const run = {
   project_id: 'p',
   state: 'stale' as const,
 }
-const plugins = (locale: 'ru' | 'en') => [createI18n({ legacy: false, locale, messages })]
+const plugins = (locale: 'ru' | 'en') => [createAppI18n(locale)]
 
 describe('evidence before the owner gives a verdict', () => {
   it.each([
@@ -81,6 +79,30 @@ describe('evidence before the owner gives a verdict', () => {
       wrapper.unmount()
     },
   )
+
+  it('writes when a check was recorded as the browser writes a moment, and a value no time as it came', () => {
+    const item = workItemFixture('Review', 8)
+    item.checklist = [step]
+    const unreadable = { ...run, id: 9, recorded_at: 'not a time' }
+    const wrapper = mount(WorkItemChecks, {
+      props: {
+        item: {
+          ...item,
+          verification: {
+            runs: [run, unreadable],
+            conditions: { [id]: run },
+            unmentioned_paths: [],
+            incomplete: false,
+          },
+        },
+      },
+      global: { plugins: plugins('en') },
+    })
+    expect(wrapper.get('dd').text()).toContain(new Date(run.recorded_at).toLocaleString('en'))
+    expect(wrapper.text()).toContain('· not a time ·')
+    expect(wrapper.text()).not.toContain('Invalid Date')
+    wrapper.unmount()
+  })
 
   it('links an open condition and question to their exact source and distinguishes unchecked ticks', async () => {
     const item = workItemFixture('Review', 8)

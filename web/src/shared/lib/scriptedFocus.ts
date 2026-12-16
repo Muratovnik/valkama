@@ -20,18 +20,14 @@
  * A library's own focus and the browser's are left as the platform makes them.
  */
 
+import { scrollable } from '@/shared/lib/scrollBox.ts'
+
 /** The boxes around `node` that scroll across, each with where it stands now. */
 function scrolledAcross(node: Element): [Element, number][] {
   const held: [Element, number][] = []
   for (let box = node.parentElement; box !== null; box = box.parentElement)
     if (box.scrollWidth > box.clientWidth) held.push([box, box.scrollLeft])
   return held
-}
-
-/** A box the reader can scroll across themselves, as against one that only clips. */
-function scrollable(box: Element): boolean {
-  const { overflowX } = getComputedStyle(box)
-  return overflowX === 'auto' || overflowX === 'scroll'
 }
 
 const pixels = (value: string) => Number.parseFloat(value) || 0
@@ -66,7 +62,7 @@ function nearest(from: number, to: number, start: number, end: number): number {
  */
 export function showAcross(node: Element, reach = 0): void {
   for (let box = node.parentElement; box !== null; box = box.parentElement) {
-    if (box.scrollWidth <= box.clientWidth || !scrollable(box)) continue
+    if (box.scrollWidth <= box.clientWidth || !scrollable(box, 'overflowX')) continue
     const style = getComputedStyle(box)
     const left = box.getBoundingClientRect().left + box.clientLeft
     const shown = node.getBoundingClientRect()

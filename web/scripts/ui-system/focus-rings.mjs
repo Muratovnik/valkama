@@ -13,7 +13,6 @@
 import { parse as parseCss } from 'postcss'
 import selectorParser from 'postcss-selector-parser'
 
-import { uncommented } from './comments.mjs'
 import { styleBlocks } from './sfc.mjs'
 
 const FOCUS_STATES = new Set([':focus', ':focus-visible', ':focus-within'])
@@ -59,10 +58,9 @@ function forFocus(declaration) {
  * blocks come from its SFC parse, so a `<style>` written inside its script is no block.
  */
 function stylesOf(file, source) {
-  const code = uncommented(file, source)
   return file.endsWith('.css')
-    ? [{ css: code, line: 1 }]
-    : styleBlocks(code).map(({ content, line }) => ({ css: content, line }))
+    ? [{ css: source, line: 1 }]
+    : styleBlocks(source).map(({ content, line }) => ({ css: content, line }))
 }
 
 export function scanFocusRingWidths(sources) {

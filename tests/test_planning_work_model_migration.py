@@ -34,7 +34,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from server import cli, store, store_backups, store_steps
+from server import cli, store, store_backups, store_steps, utc
 from server.planning import decisions, model, participation, words
 from server.planning import images as planning_images
 from server.planning import service as planning_service
@@ -2259,6 +2259,41 @@ class ClosedItemRequestsTests(StoreCase):
         self.assertEqual(("expired", "item_completed"), held["on-done"][:2])
         self.assertEqual("current", self.migrate()["status"])
 
+    def test_deadlines_around_the_migration_second_and_their_recovery_point(self) -> None:
+        now = "2030-01-02T12:00:00Z"
+        deadlines = [
+            ("before", "2030-01-02T11:59:59.999999Z"),
+            ("equal", "2030-01-02T12:00:00.000000Z"),
+            ("whole", now),
+            ("after", "2030-01-02T12:00:00.000001Z"),
+        ]
+        add_requests(
+            self.path,
+            self.ids,
+            tuple((key, "WM-5", "question", "pending", None) for key, _ in deadlines),
+        )
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.executemany(
+                "UPDATE work_item_requests SET expires_at = ? WHERE request_id = ?",
+                [(stamp, key) for key, stamp in deadlines],
+            )
+            conn.commit()
+        with mock.patch.object(utc, "now", return_value=datetime.datetime.fromisoformat(now)):
+            report = self.migrate()
+        self.assertEqual("migrated", report["status"])
+        reasons = dict(self.read("SELECT request_id, expired_reason FROM work_item_requests"))
+        for key, _ in deadlines:
+            self.assertEqual(reasons[key], "item_completed" if key == "after" else "deadline", key)
+        restored = os.path.join(self.directory.name, "restored.sqlite3")
+        shutil.copyfile(report["recovery_point"], restored)
+        with contextlib.closing(sqlite3.connect(restored)) as conn:
+            pending = dict(
+                conn.execute(
+                    "SELECT request_id, expires_at FROM work_item_requests WHERE status='pending'"
+                )
+            )
+        self.assertEqual([(key, pending[key]) for key, _ in deadlines], deadlines)
+
     def test_a_stored_task_closed_on_an_item_open_again_is_refused_and_nothing_written(
         self,
     ) -> None:
@@ -3262,14 +3297,6 @@ class MigratedFromEighteenTests(MigratedStoreTests):
     SCHEMA = 18
 
 
-class _MigrationMoment(datetime.datetime):
-    """The moment of every migration `EitherStartTests` runs."""
-
-    @classmethod
-    def now(cls, tz: datetime.tzinfo | None = None) -> _MigrationMoment:
-        return cls(2026, 11, 18, 12, 0, tzinfo=tz)
-
-
 class EitherStartTests(unittest.TestCase):
     """A store a 2.9 build left at 17 and the same store carried to 18 by 2.9.0, each
     migrated at one moment, are one store at this build's schema, the quota names
@@ -3286,9 +3313,9 @@ class EitherStartTests(unittest.TestCase):
                 model, "new_id", lambda: f"00000000-0000-4000-9000-{next(minted):012d}"
             ),
             mock.patch.object(
-                store,
-                "datetime",
-                mock.Mock(datetime=_MigrationMoment, UTC=datetime.UTC),
+                utc,
+                "now",
+                return_value=datetime.datetime(2026, 11, 18, 12, tzinfo=datetime.UTC),
             ),
         ):
             report = store.migrate_work_model(path, item_projects=file)

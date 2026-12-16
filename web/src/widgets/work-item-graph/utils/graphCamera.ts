@@ -3,7 +3,7 @@
  * layout placed — a card, a frame, a frame's header — rather than a card size,
  * because a frame is as large as the work it holds.
  */
-import { getTransformForBounds } from '@vue-flow/core'
+import { getBoundsofRects, getTransformForBounds, rendererPointToPoint } from '@vue-flow/core'
 import type { Dimensions, ViewportTransform } from '@vue-flow/core'
 
 import { FOUND_FRAME, NODE_HEIGHT } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
@@ -41,11 +41,14 @@ function extent(boxes: readonly Box[]): {
   right: number
   top: number
 } {
+  let bounds = boxes[0]
+  for (let i = 1; i < boxes.length; i += 1) bounds = getBoundsofRects(bounds, boxes[i])
+  const { x, y, width, height } = bounds
   return {
-    left: Math.min(...boxes.map((box) => box.x)),
-    top: Math.min(...boxes.map((box) => box.y)),
-    right: Math.max(...boxes.map((box) => box.x + box.width)),
-    bottom: Math.max(...boxes.map((box) => box.y + box.height)),
+    left: x,
+    top: y,
+    right: x + width,
+    bottom: y + height,
   }
 }
 
@@ -478,13 +481,12 @@ export function headerOnScreen(
   camera: ViewportTransform,
 ): { x: number; y: number } | null {
   const frame = graph.frames.find((entry) => entry.id === frameId)
-  return frame ? { x: frame.x * camera.zoom + camera.x, y: frame.y * camera.zoom + camera.y } : null
+  return frame ? rendererPointToPoint(frame, camera) : null
 }
 
 /** Whether all of a box stands inside the field at this camera. */
 function whole(box: Box, camera: ViewportTransform, dimensions: Dimensions): boolean {
-  const x = box.x * camera.zoom + camera.x
-  const y = box.y * camera.zoom + camera.y
+  const { x, y } = rendererPointToPoint(box, camera)
   return (
     x >= 0 &&
     y >= 0 &&
@@ -496,8 +498,7 @@ function whole(box: Box, camera: ViewportTransform, dimensions: Dimensions): boo
 /** Whether a box's centre stands inside the field at this camera. */
 function seen(box: Box, camera: ViewportTransform, dimensions: Dimensions): boolean {
   const centre = nodeCentre(box)
-  const x = centre.x * camera.zoom + camera.x
-  const y = centre.y * camera.zoom + camera.y
+  const { x, y } = rendererPointToPoint(centre, camera)
   return x >= 0 && y >= 0 && x <= dimensions.width && y <= dimensions.height
 }
 

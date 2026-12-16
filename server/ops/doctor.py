@@ -31,11 +31,21 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
-from urllib import error, request
+from urllib import error
 
-from .. import launcher, runner, static_assets, store, store_backups, store_lock, transcripts
+from .. import (
+    launcher,
+    runner,
+    static_assets,
+    store,
+    store_backups,
+    store_lock,
+    transcripts,
+    utc,
+    utc_time,
+)
 from ..alerts import readiness as alert_readiness
 from ..executions import drivers as execution_drivers
 from ..hooks import commit_records, ingest, input_diagnostics, pairs, spool
@@ -43,13 +53,12 @@ from ..memory import service as memory_service
 from ..planning import calls as planning_calls
 from ..planning import commits as planning_commits
 from ..platform import installed
+from ..platform.transports import http_opener
 from ..projects import project_registry, scopes
 from ..quota import poll as quota_poll
 from ..quota import settings as quota_settings
 from ..store_identity import metadata as store_metadata
-from ..telemetry import journal as telemetry_journal
-from ..telemetry import usage_reread, usage_store
-from ..telemetry.projections import JOURNAL_ADAPTERS
+from ..telemetry import usage_reread, usage_store, usage_targets
 from . import configuration, desktop_app, git_hook, skills, toast
 
 #: What a check can conclude. `warn` is a real answer, not a soft failure: a
@@ -195,7 +204,7 @@ def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
     every = [check for level in levels for check in level["checks"]]
     return {
         "interface_version": "valkama-doctor",
-        "checked_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "checked_at": utc.auto(utc.now()),
         # Levels rather than a flat list with a level field: the grouping is the
         # answer, and a reader that had to assemble it would be assembling a
         # second one that could differ from this.
@@ -211,6 +220,9 @@ def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
     }
 
 
+_SEVERITY = ("fail", "warn", "unknown", "ok")
+
+
 def worst_of(checks: list[dict]) -> str:
     """One word for a set of checks, chosen by its worst member.
 
@@ -222,12 +234,7 @@ def worst_of(checks: list[dict]) -> str:
     if not checks:
         return "unknown"
     asked = [check for check in checks if check["status"] != "off"]
-    if not asked:
-        return "off"
-    for status in ("fail", "warn", "unknown"):
-        if any(check["status"] == status for check in asked):
-            return status
-    return "ok"
+    return min((check["status"] for check in asked), key=_SEVERITY.index, default="off")
 
 
 def _guarded(identifier: str, title: str, run: Callable[[], list[dict]]) -> list[dict]:
@@ -526,10 +533,10 @@ def _execution_event_checks(path: str) -> list[dict]:
                 (ingest.IDENTITY_SOURCE,),
             ).fetchall()
             fallbacks = conn.execute(
-                "SELECT identity_source, COUNT(*), MAX(received_at) FROM execution_events"
+                "SELECT identity_source, COUNT(*), MAX(received_at) FROM execution_events"  # noqa: S608 - only the fixed UTC format
                 " WHERE kind = 'planning_write' AND identity_state = ?"
                 " AND identity_source NOT IN (?,?,?)"
-                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)"
+                f" AND received_at >= strftime('{utc_time.SQL_MILLISECONDS}', 'now', ?)"
                 " GROUP BY identity_source ORDER BY identity_source",
                 (
                     planning_calls.UNCONFIRMED,
@@ -662,14 +669,14 @@ def _event_facts(path: str) -> list[dict]:
     try:
         with store.read_only(path) as conn:
             spooled = conn.execute(
-                "SELECT COUNT(*) FROM execution_events WHERE delivery = 'spooled'"
-                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)",
+                "SELECT COUNT(*) FROM execution_events WHERE delivery = 'spooled'"  # noqa: S608 - only the fixed UTC format
+                f" AND received_at >= strftime('{utc_time.SQL_MILLISECONDS}', 'now', ?)",
                 (since,),
             ).fetchone()[0]
             identities = conn.execute(
-                "SELECT identity_state, identity_source, COUNT(*) FROM execution_events"
+                "SELECT identity_state, identity_source, COUNT(*) FROM execution_events"  # noqa: S608 - only the fixed UTC format
                 " WHERE kind = 'planning_write'"
-                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)"
+                f" AND received_at >= strftime('{utc_time.SQL_MILLISECONDS}', 'now', ?)"
                 " GROUP BY identity_state, identity_source ORDER BY 1, 2",
                 (since,),
             ).fetchall()
@@ -677,7 +684,7 @@ def _event_facts(path: str) -> list[dict]:
         return []
     window = f"in the last {EVENT_WINDOW_DAYS} days"
     writes = ", ".join(f"{state}/{source} {count}" for state, source, count in identities)
-    left = pairs.summary(path, now=datetime.now(UTC).timestamp())
+    left = pairs.summary(path, now=utc.now().timestamp())
     identity_detail = (
         f"Planning writes {window} by identity and source: {writes}"
         if writes
@@ -953,9 +960,7 @@ def _usage_context_check(path: str) -> dict:
     up are a defect of the reader, and so warn.
     """
 
-    since = (datetime.now(UTC) - timedelta(days=EVENT_WINDOW_DAYS)).strftime(
-        "%Y-%m-%dT%H:%M:%S.000Z"
-    )
+    since = utc.milliseconds((utc.now() - timedelta(days=EVENT_WINDOW_DAYS)).replace(microsecond=0))
     try:
         with store.read_only(path) as conn:
             uneven = conn.execute(usage_store.PARTS_UNEVEN, {"since": since}).fetchall()
@@ -1310,13 +1315,9 @@ def status_line_command(settings: Path) -> str | None:
     object raises `OSError` or `ValueError`.
     """
 
-    try:
-        text = settings.read_text(encoding="utf-8")
-    except FileNotFoundError:
+    document = _json_object(settings)
+    if document is None:
         return None
-    document = json.loads(text)
-    if not isinstance(document, dict):
-        raise ValueError("the settings file is not a JSON object")
     status_line = document.get("statusLine")
     if not isinstance(status_line, dict) or status_line.get("type") != "command":
         return None
@@ -1340,8 +1341,8 @@ def _last_reading(path: str, source: str) -> str | None:
 
 
 def _silent(last: str | None) -> bool:
-    since = datetime.now(UTC) - timedelta(days=STATUSLINE_SILENT_DAYS)
-    return last is None or last < since.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    since = utc.now() - timedelta(days=STATUSLINE_SILENT_DAYS)
+    return last is None or last < utc.milliseconds(since)
 
 
 def _quota_source_checks() -> list[dict]:
@@ -1921,7 +1922,7 @@ def _read_listener_identity(port: int, timeout: float) -> dict:
     url = f"http://127.0.0.1:{int(port)}/api/runtime"
     # A loopback URL built from an integer port. No caller supplies a scheme.
     # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-    with request.urlopen(url, timeout=timeout) as response:
+    with http_opener(direct=True).open(url, timeout=timeout) as response:
         return json.loads(response.read(64 * 1024).decode("utf-8"))
 
 
@@ -2234,8 +2235,8 @@ def _driver_checks() -> list[dict]:
 #: the case an operator can actually fix in one line.
 _ADAPTER_FIXES = {
     "source_not_configured": (
-        "The journal readers are opt-in by design and never crawl a home directory."
-        " Point them at the clients' own folders. For good, in"
+        "Valkama can read transcripts at paths reported by sessions without a configured folder."
+        " To check the clients' folders, set these keys in"
         " ~/.valkama/config.json:"
         # A tilde rather than `${USERPROFILE}`, which exists only on Windows:
         # a clean Linux run printed this advice verbatim and following it would
@@ -2245,7 +2246,6 @@ _ADAPTER_FIXES = {
         ' {"claude_session_root": "~/.claude/projects",'
         ' "codex_rollout_root": "~/.codex/sessions"}.'
         " For one run, VALKAMA_CLAUDE_SESSION_ROOT and VALKAMA_CODEX_ROLLOUT_ROOT."
-        " Until then Usage reads `not observed` rather than zero."
     ),
     "provider_unavailable": (
         "The capability this adapter provides is unavailable until it answers;"
@@ -2292,7 +2292,7 @@ def _unavailable(code: str, message: str) -> tuple[str, dict]:
 
 def _journal_health(roots: list[str]) -> tuple[str, dict | None]:
     if not roots:
-        return _unavailable("source_not_configured", "No local telemetry source is configured")
+        return _unavailable("source_not_configured", "No journal directory is configured")
     try:
         if not any(Path(root).exists() for root in roots[:32]):
             return _unavailable("provider_unavailable", "The configured journal is unavailable")
@@ -2305,7 +2305,7 @@ def _adapter_checks() -> list[dict]:
     """Each local source Valkama reads, then each adapter an owner installed.
 
     Built from the sources themselves rather than from a registry of them: the
-    two journal readers, Git, and the declarations under the installed-adapters
+    configured journal directories, Git, and the declarations under the installed-adapters
     directory. A declaration whose destination the policy refuses builds no
     provider and is not listed, as before; a record the contract refuses is
     listed as a warning of its own.
@@ -2315,11 +2315,12 @@ def _adapter_checks() -> list[dict]:
     made one missing client two findings in two levels.
     """
 
-    journal = telemetry_journal.LocalJournalUsageProvider()
-    roots = {"claude": journal.claude_roots, "codex": journal.codex_roots}
     checks = [
-        _adapter_check(adapter_id, *_journal_health(roots[client]))
-        for client, adapter_id in JOURNAL_ADAPTERS.items()
+        _adapter_check(adapter_id, *_journal_health(usage_targets.configured_roots(key)))
+        for key, adapter_id in (
+            (usage_targets.CLAUDE_ROOT, "claude-journal-telemetry"),
+            (usage_targets.CODEX_ROOT, "codex-rollout-telemetry"),
+        )
     ]
     checks.append(
         _adapter_check(
@@ -2504,12 +2505,11 @@ def render(report: dict) -> str:
     the levels, since they answer no question a level asks.
     """
 
-    order = {"fail": 0, "warn": 1, "unknown": 2, "ok": 3}
     lines = [f"valkama doctor: {report['status']}"]
     for level in report.get("levels", []):
         lines.append(f"  {level['title']} [{level['status']}]")
         asked = [check for check in level["checks"] if check["status"] != "off"]
-        for check in sorted(asked, key=lambda item: order[item["status"]]):
+        for check in sorted(asked, key=lambda item: _SEVERITY.index(item["status"])):
             lines.append(f"    [{check['status']:<7}] {check['title']}: {check['detail']}")
             if check["fix"] and check["status"] != "ok":
                 lines.append(f"              fix: {check['fix']}")

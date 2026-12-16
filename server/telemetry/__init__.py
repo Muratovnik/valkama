@@ -1,1 +1,1 @@
-"""Telemetry: normalized projections over whatever observed one attempt."""
+"""Usage collection from local client transcripts and activity records."""

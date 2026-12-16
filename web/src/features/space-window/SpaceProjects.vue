@@ -257,7 +257,7 @@ const headLeast = (project: string) => {
         :data-project="project.project_id"
       >
         <input
-          :id="`${group}-${project.project_id}`"
+          :id="`${group}-choice-${project.project_id}`"
           class="project-default"
           data-part="default"
           type="radio"
@@ -265,17 +265,17 @@ const headLeast = (project: string) => {
           :value="project.project_id"
           :checked="isDefault(project.project_id)"
           :disabled="disabled"
-          :aria-describedby="`${group}-${project.project_id}-root`"
+          :aria-describedby="`${group}-root-${project.project_id}`"
           @change="draft = withDefault(draft, project.project_id)"
         />
         <label
           class="project-name"
           data-part="name"
-          :for="`${group}-${project.project_id}`"
+          :for="`${group}-choice-${project.project_id}`"
           >{{ project.display_name }}</label
         >
         <span
-          :id="`${group}-${project.project_id}-root`"
+          :id="`${group}-root-${project.project_id}`"
           ref="roots"
           v-tooltip.clipped="project.root"
           class="project-root"

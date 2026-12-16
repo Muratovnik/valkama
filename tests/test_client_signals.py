@@ -15,7 +15,8 @@ from unittest import mock
 from server import store
 from server.hooks import entry, input_diagnostics, statusline
 from server.ops import doctor
-from server.telemetry.journal import LocalJournalUsageProvider
+from server.telemetry.usage_collect import steps_of
+from server.telemetry.usage_targets import CLAUDE, CODEX, Target
 
 
 class ClientSignalsTests(unittest.TestCase):
@@ -117,31 +118,32 @@ class ClientSignalsTests(unittest.TestCase):
             "type": "event_msg",
             "payload": {"type": "token_count", "info": {"total_token_usage": usage}},
         }
-        for client, row, changed, parser in (
+
+        def inputs(target: Target, record: dict) -> list[int]:
+            stamped = {"timestamp": "2026-01-01T12:00:00Z", **record}
+            lines = [json.dumps(stamped).encode() + b"\n", b'{"cut":']
+            steps = steps_of(lines, target, {})
+            return [part.tokens["input"] for step in steps for part in step.parts]
+
+        for client, row, changed in (
             (
-                "claude",
+                CLAUDE,
                 claude,
                 {"type": "assistant", "message": {"id": "fiction", "new_usage": usage}},
-                LocalJournalUsageProvider._claude_usage,
             ),
             (
-                "codex",
+                CODEX,
                 codex,
                 {
                     "type": "event_msg",
                     "payload": {"type": "token_count", "info": {"new_usage": usage}},
                 },
-                LocalJournalUsageProvider._codex_usage,
             ),
         ):
             with self.subTest(client=client):
-                journal = self.folder / (client + ".jsonl")
-                journal.write_text(json.dumps(row) + '\n{"cut":', encoding="utf-8")
-                observed = parser(journal)
-                self.assertTrue(observed["observed"])
-                self.assertEqual(13, observed["tokens"]["input_tokens"])
-                journal.write_text(json.dumps(changed) + '\n{"cut":', encoding="utf-8")
-                self.assertFalse(parser(journal)["observed"])
+                target = Target("fiction", "", client, "journal.jsonl")
+                self.assertEqual([13], inputs(target, row))
+                self.assertEqual([], inputs(target, changed))
 
     def test_quota_shape_drift_is_unknown_and_reported_zero_is_measured(self) -> None:
         now = datetime(2026, 1, 1, tzinfo=UTC)

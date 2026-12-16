@@ -200,6 +200,23 @@ describe('the shell layer of reference links', () => {
     expect(remote.attributes('target')).toBe('_blank')
   })
 
+  it.each([
+    { space_ref: { ...space, space_key: 'ELSE' }, reason: 'store_unreadable' },
+    { space_ref: space, reason: 'space_missing' },
+  ] as const)(
+    'reports a missing task when $reason cannot hide it',
+    async ({ space_ref, reason }) => {
+      const { wrapper, say } = mountShell('MAIN-12')
+      vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValueOnce({
+        ...search([]),
+        coverage: [{ status: 'unavailable', space_ref, reason }],
+      })
+      await wrapper.get('a[href="/open/MAIN-12"]').trigger('click')
+      await flushPromises()
+      expect(say).toHaveBeenCalledExactlyOnceWith('Task MAIN-12 was not found.', 'refused')
+    },
+  )
+
   it('reports an incomplete or failed lookup separately from a missing task', async () => {
     const { wrapper, openTarget, say } = mountShell('MAIN-12')
     const incomplete: GlobalPlanningSearch = {

@@ -256,6 +256,7 @@ describe('the hint of a mark', () => {
     // Four named parts, then eight that fold into the rest: 7, 6, 5, 4, 3 by name, and 2 + 1 + 1
     // as one line of three more. The whole is 98.
     const ring = ringOf(
+      'en',
       [
         ranked('w', 30),
         ranked('x', 20),

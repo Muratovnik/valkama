@@ -7,6 +7,7 @@
  */
 
 import { uncommented } from './comments.mjs'
+import { rulesOf, stylesOf } from './css-rules.mjs'
 import { SEMANTIC_COLOR_NAMES } from './semantic-colors.mjs'
 
 /**
@@ -231,63 +232,16 @@ const HAIRLINE_SEAM_GAP = /(?:^|[;{])\s*(?:row-|column-)?gap\s*:\s*[^;{}]*var\(\
 const RULE_AS_GROUND =
   /(?:^|[;{])\s*background(?:-color)?\s*:\s*var\(\s*--color-rule(?:-strong)?\s*\)/
 /**
- * The declarations a rule makes itself, with every nested rule taken out.
- *
- * A depth scan rather than a substitution. `/[^{}]*\{[^{}]*\}/` looks like it
- * removes a nested rule, and it removes the parent's declarations along with it:
- * the leading `[^{}]*` is greedy and reaches back to the start of the body.
- * Dropping the nested selector matters too — leave `& > .cell` behind and it
- * runs into the next declaration, which then no longer follows a `;`.
+ * Every rule is read at any depth with the declarations it makes itself (`rulesOf`). One regex
+ * over flat rules once found nothing under native nesting and reported a clean pass, and a brace
+ * walk after it had to take a nested rule out of its parent's text by hand.
  */
-function ownDeclarations(body) {
-  let depth = 0
-  let kept = ''
-  for (const character of body) {
-    if (character === '{') {
-      if (depth === 0) kept = kept.slice(0, kept.lastIndexOf(';') + 1)
-      depth += 1
-    } else if (character === '}') {
-      depth -= 1
-    } else if (depth === 0) {
-      kept += character
-    }
-  }
-  return kept
-}
-
-/**
- * Every rule in a stylesheet, at any depth, paired with its own declarations.
- *
- * This used to be one regex, `/([^{}]*)\{([^{}]*)\}/g`, which can only read a
- * flat stylesheet: a rule containing another rule does not match it. Under
- * native nesting that regex found nothing at all and the guard reported a clean
- * pass, which is the worst way for a check to fail. A brace walk has no opinion
- * about depth.
- */
-function* eachRule(css) {
-  const open = []
-  let mark = 0
-  for (let index = 0; index < css.length; index += 1) {
-    const character = css[index]
-    if (character === '{') {
-      open.push({ selector: css.slice(mark, index), start: index + 1 })
-      mark = index + 1
-    } else if (character === '}') {
-      const rule = open.pop()
-      if (rule) yield { selector: rule.selector, body: css.slice(rule.start, index) }
-      mark = index + 1
-    }
-  }
-}
-
 export function scanHiddenRules(sources) {
   const violations = []
   for (const { file, source } of sources) {
-    if (!/\.(?:vue|css)$/.test(file)) continue
-    for (const { selector, body } of eachRule(uncommented(file, source))) {
-      const declarations = ownDeclarations(body)
-      if (!HAIRLINE_SEAM_GAP.test(declarations) || !RULE_AS_GROUND.test(declarations)) continue
-      const rule = (selector.split('\n').pop() ?? '').trim().replaceAll(/\s+/g, ' ')
+    for (const { chain, own } of rulesOf(stylesOf(file, source))) {
+      if (!HAIRLINE_SEAM_GAP.test(own) || !RULE_AS_GROUND.test(own)) continue
+      const rule = chain.at(-1).replaceAll(/\s+/g, ' ')
       violations.push(
         `${file}: ${rule} draws a hairline at every seam by letting a rule-colored ground through a one-pixel gap, and the line ledger counts none of them; separate with air and a ground of its own`,
       )

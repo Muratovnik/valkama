@@ -54,6 +54,7 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .. import utc
 from . import forecast, samples
 
 #: What an account known by its weekly reset alone is called after its organization.
@@ -160,7 +161,7 @@ _OF_SEATS = _OF_SEATS_READ_FOR.format(working=WORKING_FOR.format(session="q.sess
 
 
 def _millis(text: str) -> int:
-    return (dt.datetime.fromisoformat(text) - _EPOCH) // _MS
+    return (utc.parse(text) - _EPOCH) // _MS
 
 
 class _Mixed:

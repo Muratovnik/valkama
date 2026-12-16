@@ -57,11 +57,16 @@ export function useWorkFilter(input: {
   /** The work the bar counts, whose labels and holders the menu offers. */
   items: () => readonly WorkItemBrief[]
 }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const { filter } = input
   const tokens = computed(() => filterTokens(filter.value))
 
-  const source = workFilterSource({ ...input, filter: () => filter.value, t })
+  const source = workFilterSource({
+    ...input,
+    filter: () => filter.value,
+    locale: () => locale.value,
+    t,
+  })
   /** A project's name and a goal's title, where a chip would say only an id or a reference. */
   const words = computed(() => filterWords(input.items()))
 

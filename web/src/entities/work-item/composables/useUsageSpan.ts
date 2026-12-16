@@ -4,7 +4,7 @@ import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 
 /** Card, list and Volumes compare measured durations before shortening them. */
 export function useUsageSpan() {
-  const { locale, t } = useI18n()
+  const { n, t } = useI18n()
   const span = (seconds: number) => spanWords(seconds * 1000, spanWordsOf(t))
 
   /** Restore just the units the two-unit duration hid. Usage is measured in milliseconds. */
@@ -14,8 +14,7 @@ export function useUsageSpan() {
     const rest = (millis % MINUTE) / 1000
     const parts = seconds >= 60 ? [span(seconds)] : []
     if (seconds >= 86_400 && minutes) parts.push(spanWordsOf(t).minutes(minutes))
-    if (rest)
-      parts.push(t('time.seconds', { count: new Intl.NumberFormat(locale.value).format(rest) }))
+    if (rest) parts.push(t('time.seconds', { count: n(rest) }))
     return parts.join('\u{A0}')
   }
 

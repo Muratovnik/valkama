@@ -32,6 +32,7 @@ import os
 import sys
 
 from ..store_shape import SCHEMA_VERSION as SCHEMA_VERSION
+from .light_json import dumps
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -296,6 +297,7 @@ def _record(raw: bytes, source: str) -> str:
         _spool(path, found, now_ns, refusal.reason)
         return refusal.reason
     try:
+        # The status line avoids importing sqlite3 and uses only the native extension.
         conn.execute("BEGIN IMMEDIATE")
         try:
             samples.record(conn, found, now=now)
@@ -321,46 +323,23 @@ def _spool(path: str, found: Reading, now_ns: int, reason: str) -> None:
     spool.write_line(spool.directory(path), line, occurred_ns=now_ns, uid=os.urandom(16).hex())
 
 
-def _json(value: object) -> str:
-    if value is None:
-        return "null"
-    if isinstance(value, str):
-        try:
-            from _json import encode_basestring_ascii
-        except ImportError:
-            import json
-
-            return json.dumps(value)
-        return str(encode_basestring_ascii(value))
-    if isinstance(value, float):
-        return repr(value)
-    if isinstance(value, int):
-        return str(value)
-    raise TypeError(f"a spool line holds no {type(value).__name__}")
-
-
 def spool_line(found: Reading, *, spooled_at: str, reason: str) -> bytes:
     """One spool line for a reading the store could not take: the reading as validated."""
 
-    windows = ",".join(
-        "{"
-        + ",".join(
-            f'"{name}":{_json(getattr(window, name))}' for name in _WINDOW_TEXT + _WINDOW_NUMBERS
-        )
-        + "}"
-        for window in found.windows
-    )
-    fields = (
-        f'"{SPOOL_KEY}":{SPOOL_VERSION}',
-        f'"source":{_json(found.source)}',
-        f'"at":{_json(found.at)}',
-        f'"session_id":{_json(found.session_id)}',
-        f'"seat":{_json(found.seat)}',
-        f'"windows":[{windows}]',
-        f'"spooled_at":{_json(spooled_at)}',
-        f'"spool_reason":{_json(reason)}',
-    )
-    return ("{" + ",".join(fields) + "}\n").encode("ascii")
+    record = {
+        SPOOL_KEY: SPOOL_VERSION,
+        "source": found.source,
+        "at": found.at,
+        "session_id": found.session_id,
+        "seat": found.seat,
+        "windows": [
+            {name: getattr(window, name) for name in _WINDOW_TEXT + _WINDOW_NUMBERS}
+            for window in found.windows
+        ],
+        "spooled_at": spooled_at,
+        "spool_reason": reason,
+    }
+    return (dumps(record, floats=True) + "\n").encode("ascii")
 
 
 def read_spool_line(line: dict) -> tuple[Reading, str] | None:
@@ -370,6 +349,7 @@ def read_spool_line(line: dict) -> tuple[Reading, str] | None:
     writes and the reading to what `samples.validated` keeps.
     """
 
+    from .. import utc
     from ..quota import samples
 
     if line.get(SPOOL_KEY) != SPOOL_VERSION or type(line.get(SPOOL_KEY)) is not int:
@@ -405,13 +385,12 @@ def read_spool_line(line: dict) -> tuple[Reading, str] | None:
                 raw.get("currency"),
             )
         )
-    import datetime as dt
 
     found = samples.Reading(
         str(source), str(line["at"]), tuple(windows), seat, session_id=str(line["session_id"])
     )
     try:
-        kept = samples.validated(found, dt.datetime.now(dt.UTC))
+        kept = samples.validated(found, utc.now())
     except samples.SampleError:
         return None
     return kept, str(line["spooled_at"])
@@ -509,9 +488,9 @@ def _start(command: str) -> AbstractContextManager[subprocess.Popen[bytes]]:
 
     argv = shell_argv(command, parent=parent_program())
     # Inherit stderr so `claude --debug` still receives the previous command's diagnostics.
-    if sys.platform == "win32":
-        from .. import processes
+    from .. import processes
 
+    if sys.platform == "win32":
         # Windows can terminate the receiver alone. It owns this job's only handle,
         # so the previous command and its descendants are stopped when the handle closes.
         return processes.contained(
@@ -530,7 +509,7 @@ def _start(command: str) -> AbstractContextManager[subprocess.Popen[bytes]]:
             argv,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            creationflags=processes.NO_WINDOW,
         )
     )
 

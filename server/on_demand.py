@@ -171,7 +171,7 @@ def _give_output_a_home() -> None:
         sys.stdout = stream
 
 
-def _bind(port: int) -> socket.socket:
+def bind(port: int) -> socket.socket:
     """The listening socket, on the terms `PlatformHTTPServer` binds its own."""
 
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -277,7 +277,7 @@ def _bind_when_free(port: int, retry_seconds: float, *, was_pinned: bool) -> soc
     told = False
     while True:
         try:
-            return _bind(port)
+            return bind(port)
         except OSError as error:
             if not told:
                 _log(f"port {port} is taken ({error}); trying every {retry_seconds:g} s")

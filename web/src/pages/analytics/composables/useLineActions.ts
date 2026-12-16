@@ -27,7 +27,7 @@ import { valueKind } from '@/pages/analytics/utils/usageValues.ts'
 
 import type { UsageDimension, UsageGroupValue } from '@/shared/api/analyticsApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
-import { opensInPlace } from '@/shared/lib/linkPress.ts'
+import { opensInPlace, plainPress } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { ReferenceLink } from '@/shared/lib/referenceLinks.ts'
 import type { MarkAction } from '@/shared/ui/chartGeometry.ts'
@@ -45,12 +45,6 @@ function inspectsTo(by: UsageDimension, value: UsageGroupValue | null): string |
   if (kind === 'category') return value.id
   return kind === 'none' && NONE_ADMITTED.has(by) ? null : undefined
 }
-
-/** A press with the primary button and no modifier: the page's to answer, in a browser too. */
-const plainPress = (event: MouseEvent) =>
-  !event.defaultPrevented &&
-  event.button === 0 &&
-  !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
 
 /**
  * A press on a task's link: a plain one opens the value's panel (`inspect`); any other is the

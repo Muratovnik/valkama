@@ -94,8 +94,12 @@ _HEX = frozenset("0123456789abcdef")
 
 
 def _quoted(path: str) -> str:
-    text = path.replace("\\", "/")
-    return f'"{text}"' if any(ch in text for ch in " \t'\"$`") else text
+    """`path` as one sh word that sh expands nothing in, with forward slashes."""
+
+    # Here, not at the top: a hook run never builds its command and need not load it.
+    import shlex
+
+    return shlex.quote(path.replace("\\", "/"))
 
 
 def command(python: str, script: str, event: str) -> str:

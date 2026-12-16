@@ -17,9 +17,9 @@ import { useI18n } from 'vue-i18n'
 import UntilChoice, { untilProblem } from '@/entities/work-item/components/UntilChoice.vue'
 import UntilReason from '@/entities/work-item/components/UntilReason.vue'
 import type { CardSearchScope } from '@/entities/work-item/composables/useCardSearch.ts'
+import { useUntilDay } from '@/entities/work-item/composables/useUntilDay.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
-import { localDay } from '@/shared/api/analyticsAddress.ts'
 import { deferWorkItem } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
@@ -42,7 +42,7 @@ const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
   () => props.open && props.item.work_item_id,
 )
 const error = ref('')
-const today = ref(localDay(new Date()))
+const { today, refreshDay } = useUntilDay()
 const hintId = useId()
 
 // Each open starts from nothing chosen.
@@ -53,7 +53,7 @@ watch(
     until.value = ''
     reason.value = ''
     error.value = ''
-    today.value = localDay(new Date())
+    refreshDay()
   },
   { immediate: true },
 )
@@ -70,6 +70,7 @@ const describedBy = computed(() => (blocked.value ? hintId : undefined))
 const ownReasons = computed(() => [t('workItem.closeActions.defer.reasonMissing')])
 
 async function submit() {
+  refreshDay()
   if (busy.value || unconfirmed.value || blocked.value) return
   error.value = ''
   await run(

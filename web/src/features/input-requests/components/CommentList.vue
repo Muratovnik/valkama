@@ -30,14 +30,13 @@ import RequestNote from '@/features/input-requests/components/RequestNote.vue'
 import RequestOption from '@/features/input-requests/components/RequestOption.vue'
 import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
 import { useAnswerChange } from '@/features/input-requests/composables/useAnswerChange.ts'
-import { useFolds } from '@/features/input-requests/composables/useFolds.ts'
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
+import { useOptionDescriptions } from '@/features/input-requests/composables/useOptionDescriptions.ts'
 import { useRequestFocus } from '@/features/input-requests/composables/useRequestFocus.ts'
 import { useRequestNote } from '@/features/input-requests/composables/useRequestNote.ts'
 import { useRequestWrites } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { differsFromAnswer, unsentWords } from '@/features/input-requests/utils/answerChange.ts'
 import { unsentChoices } from '@/features/input-requests/utils/answerDisplay.ts'
-import { descriptionViews } from '@/features/input-requests/utils/optionDescriptions.ts'
 import {
   editField,
   hasDraft,
@@ -118,14 +117,19 @@ const {
 /** The one field of ticks a list is, and what it offers. */
 const field = computed(() => request.value.fields[0])
 const options = computed(() => field.value?.options ?? [])
-const views = computed(() => descriptionViews(options.value))
-const viewOf = (option: string) => views.value.get(option) ?? 'none'
 const fieldId = computed(() => field.value?.id ?? '')
 const ticked = computed(() => {
   const value = props.draft.answers[fieldId.value]
   return Array.isArray(value) ? value : []
 })
-const isTicked = (option: string) => ticked.value.includes(option)
+const {
+  isOpen,
+  toggle: toggleDescription,
+  isChosen: isTicked,
+  viewOf,
+  chosenFolded,
+  detailsOf,
+} = useOptionDescriptions(options, () => ticked.value)
 
 /** Closed under it: by the card's own read, or by the list's, whichever came first. */
 const frozen = computed(() => props.itemClosed || endedByClose(request.value))
@@ -205,20 +209,6 @@ function pick(option: string, event: Event) {
 const onward = () => void resolve(changing.value ? 'change' : 'answer')
 const writeNote = (note: string) => emit('update:draft', { ...props.draft, note })
 
-const { isOpen, toggle: toggleDescription } = useFolds()
-/** What is ticked and still folded stands whole under the rows, as a question's choice does. */
-const chosenFolded = computed(() =>
-  options.value.flatMap(({ id: option, label, description }) =>
-    description &&
-    ['excerpt', 'folded'].includes(viewOf(option)) &&
-    isTicked(option) &&
-    !isOpen(option)
-      ? [{ id: `${id}-details-${option}`, label, description }]
-      : [],
-  ),
-)
-const detailsOf = (option: string) =>
-  chosenFolded.value.find((entry) => entry.id === `${id}-details-${option}`)?.id
 defineExpose({ uploading })
 </script>
 

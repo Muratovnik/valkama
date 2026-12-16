@@ -22,8 +22,8 @@ import type { Ref } from 'vue'
 import { computed, nextTick, ref } from 'vue'
 
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { horizontalStep } from '@/shared/lib/navigationKeys.ts'
 
-const FORWARD: Record<string, 1 | -1> = { ArrowRight: 1, ArrowLeft: -1 }
 const DOWN: Record<string, 1 | -1> = { ArrowDown: 1, ArrowUp: -1 }
 
 interface Place {
@@ -34,7 +34,7 @@ interface Place {
 export function useMarkWalk(
   root: Ref<Element | null>,
   lines: () => readonly (readonly string[])[],
-  { round = false }: { round?: boolean } = {},
+  { round = false, vertical = false }: { round?: boolean; vertical?: boolean } = {},
 ) {
   const stood = ref<string | null>(null)
   const flat = computed(() => lines().flat())
@@ -64,10 +64,9 @@ export function useMarkWalk(
     const keys = flat.value
     const index = keys.indexOf(key)
     if (index < 0) return undefined
-    if (pressed === 'Home') return keys[0]
-    if (pressed === 'End') return keys.at(-1)
-    const forward = FORWARD[pressed]
-    if (forward !== undefined) return keys[along(index, forward, keys.length)]
+    if (vertical && (pressed === 'ArrowLeft' || pressed === 'ArrowRight')) return undefined
+    const to = horizontalStep(index, keys.length, pressed)
+    if (to !== undefined) return keys[along(index, to - index, keys.length)]
     const down = DOWN[pressed]
     const place = placeOf(key)
     if (down === undefined || !place) return undefined

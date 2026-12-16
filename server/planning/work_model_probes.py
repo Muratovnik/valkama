@@ -745,6 +745,7 @@ def probes(fresh: Mapping[str, list[str]]) -> tuple[list[Probe], list[str]]:
 def _answer(conn: sqlite3.Connection, probe: Probe) -> str | None:
     """None when `conn` takes the probe's write, or the refusal; every write taken back."""
 
+    # Undo even a successful probe without ending the surrounding migration.
     conn.execute("SAVEPOINT work_model_probe")
     try:
         for statement in probe.setup:

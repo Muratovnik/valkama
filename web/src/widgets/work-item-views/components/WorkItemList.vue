@@ -119,7 +119,9 @@ const { t, locale } = useI18n()
 const source = computed(() => props.tree?.scope ?? props.items)
 const stateName = useStandingName()
 const space = () => props.spaceItems ?? source.value
-const sorted = computed(() => orderedWork(source.value, props.sort, stateName, { space: space() }))
+const sorted = computed(() =>
+  orderedWork(source.value, props.sort, stateName, { locale: locale.value, space: space() }),
+)
 
 /** The tree by goal shows where a row stands by its place, so it draws no «Goal and stage». */
 const drawsGoal = !props.tree || props.tree.grouping === 'project'

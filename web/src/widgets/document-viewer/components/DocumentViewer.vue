@@ -30,6 +30,7 @@ import {
 } from '@/entities/project-document/documentLinks.ts'
 
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
+import { toClipboard } from '@/shared/lib/copyNote.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { blockAtLine } from '@/shared/lib/richText.ts'
 import type { RichDocument } from '@/shared/lib/richText.ts'
@@ -235,12 +236,9 @@ function leaveForLink() {
 }
 
 async function copyPath() {
-  try {
-    await navigator.clipboard.writeText(path.value)
-    await say(t('documentLinks.copied'))
-  } catch {
-    await say(t('documentLinks.copyFailed'))
-  }
+  await say(
+    t((await toClipboard(path.value)) ? 'documentLinks.copied' : 'documentLinks.copyFailed'),
+  )
 }
 </script>
 

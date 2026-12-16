@@ -29,6 +29,7 @@ import { useI18n } from 'vue-i18n'
 
 import RequestOptionActions from '@/features/input-requests/components/RequestOptionActions.vue'
 import RequestOptionText from '@/features/input-requests/components/RequestOptionText.vue'
+import { canExpand } from '@/features/input-requests/utils/optionDescriptions.ts'
 import type { DescriptionView } from '@/features/input-requests/utils/optionDescriptions.ts'
 
 import type { InputRequestOption } from '@/shared/api/inputRequestModel.ts'
@@ -63,7 +64,7 @@ const id = useId()
 const labelId = `${id}-label`
 const noteId = `${id}-note`
 const descriptionId = `${id}-description`
-const opens = computed(() => props.view === 'excerpt' || props.view === 'folded')
+const opens = computed(() => canExpand(props.view))
 const lineTag = computed(() => (props.pressable ? 'label' : 'div'))
 const toggleLabel = computed(() =>
   t(open.value ? 'platform.actions.collapse' : 'platform.actions.expand'),

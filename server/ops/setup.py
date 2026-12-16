@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
+import subprocess
 import sys
 
 from .. import launcher, processes
@@ -571,7 +573,11 @@ def render(reading: dict, applied: dict | None = None) -> str:
 
 
 def _quoted(command: list[str]) -> str:
-    return " ".join(json.dumps(part) if " " in str(part) else str(part) for part in command)
+    """A command as a person reads and runs it: split back into these arguments by
+    CreateProcess on Windows, by sh elsewhere, with every letter as it is."""
+
+    parts = [str(part) for part in command]
+    return subprocess.list2cmdline(parts) if os.name == "nt" else shlex.join(parts)
 
 
 __all__ = [

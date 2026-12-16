@@ -238,6 +238,7 @@ describe('comments', () => {
     vi.mocked(answerInputRequest).mockResolvedValue(given([route, why], {}))
     const wrapper = card(entry)
     expect(wrapper.text()).toContain('Route · Required')
+    expect(wrapper.find('[aria-label^="Comment on the block of questions:"]').exists()).toBe(true)
     await press(wrapper, /^Comment on the block of questions: /u)
     await textareaNamed(wrapper, 'Comment on the block of questions').setValue('On the whole')
     expect(wrapper.text()).toContain('Route · Required')

@@ -22,6 +22,7 @@
 import type { LiveSession } from '@/shared/api/liveFrameModel.ts'
 import { firstInSession, onView } from '@/shared/lib/liveWorkRows.ts'
 import type { ShownRow } from '@/shared/lib/liveWorkRows.ts'
+import { holdsTerm } from '@/shared/lib/textFold.ts'
 
 /** An item as the list draws it, with the title of the item it belongs to, if any. */
 export interface ItemEntry {
@@ -152,7 +153,7 @@ export function liveList(
 /** Filter the ordered snapshot. Derive a task’s parent from the full list even if that
  * parent does not match. A match on the space itself shows all of its work. */
 export function matchingWork(list: LiveList, query: string, space = ''): LiveList {
-  if (!query || space.toLowerCase().includes(query)) return list
+  if (!query || holdsTerm(space, query)) return list
   const matches = (entry: LiveEntry) => {
     const words =
       entry.kind === 'item'
@@ -169,7 +170,7 @@ export function matchingWork(list: LiveList, query: string, space = ''): LiveLis
             entry.session.executor.family,
             entry.session.session,
           ]
-    return words.some((word) => word?.toLowerCase().includes(query))
+    return words.some((word) => word && holdsTerm(word, query))
   }
   return {
     live: list.live.filter((entry) => matches(entry)),

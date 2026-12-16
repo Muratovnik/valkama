@@ -5,7 +5,6 @@
  */
 import { computed, defineComponent, h, ref } from 'vue'
 import type { Component } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 
@@ -14,7 +13,7 @@ import { provideInspectorUsage } from '@/widgets/work-item-inspector/utils/useIn
 import type { InspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
-import { i18n as appI18n, messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 const settled = () => Promise.resolve()
 export function mountSummary(
@@ -45,15 +44,6 @@ export function mountSummary(
       return draw
     },
   })
-  const i18n = createI18n({
-    legacy: false,
-    locale: options.locale ?? 'en',
-    messages,
-    pluralRules,
-    datetimeFormats: {
-      en: appI18n.global.getDateTimeFormat('en'),
-      ru: appI18n.global.getDateTimeFormat('ru'),
-    },
-  })
+  const i18n = createAppI18n(options.locale ?? 'en')
   return mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
 }

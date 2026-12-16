@@ -65,16 +65,22 @@ it('moves the reading position only by explicit action and keeps equal times apa
     const first = view.get('li:first-child a')
     const second = view.get('li:last-child a')
     expect(first.attributes('href')).not.toBe(second.attributes('href'))
-    await second.trigger('click')
+    await second.trigger('click', { ctrlKey: true })
+    expect(view.emitted('open')).toBeUndefined()
+    vi.stubGlobal('valkamaDesktop', {})
+    await second.trigger('auxclick', { button: 1 })
     expect(view.emitted('open')?.[0]?.[0]).toMatchObject({
       scope: { space_ref: scope.space },
       state: { history_event: 'DEMO-2:7' },
     })
+    await second.trigger('click')
+    expect(view.emitted('open')?.[1]).toEqual(view.emitted('open')?.[0])
     expect(localStorage.getItem(key)).toBe(`5.${'a'.repeat(64)}`)
     await click(1)
     expect(localStorage.getItem(key)).toBe(`7.${'b'.repeat(64)}`)
     expect(api.mock.calls.map((call) => call[1])).toEqual([null, 5, 7])
   } finally {
+    vi.unstubAllGlobals()
     view.unmount()
     localStorage.removeItem(key)
   }

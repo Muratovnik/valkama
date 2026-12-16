@@ -17,7 +17,9 @@ from __future__ import annotations
 import os
 import stat
 
-from . import processes
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from . import processes
 
 # `re` and `tempfile` load where they are used: the Git commit hook runs `git_text`
 # after every commit an agent makes, and those two are a third of what it imports.
@@ -46,11 +48,33 @@ def canonical(path: str | os.PathLike[str]) -> str:
     return os.path.normcase(os.path.realpath(os.path.abspath(os.fspath(path))))
 
 
+def read_environment() -> dict[str, str]:
+    """Isolate evidence reads from the caller's repository, index and network settings."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
+    return env
+
+
 def git_text(
-    repo: str, *args: str, timeout: float | None = None, errors: str = "strict"
+    repo: str | os.PathLike[str],
+    *args: str,
+    timeout: float | None = None,
+    errors: str = "strict",
+    stdin: bytes | None = None,
+    env: dict[str, str] | None = None,
+    check: bool = False,
 ) -> processes.TextResult:
     """Run git in `repo` and decode its output as the UTF-8 it declares, by `errors`."""
-    return processes.run_text(["git", "-C", repo, *args], timeout=timeout, errors=errors)
+    from . import processes
+
+    return processes.run_text(
+        ["git", "-C", os.fspath(repo), *args],
+        timeout=timeout,
+        errors=errors,
+        stdin=stdin,
+        env=env,
+        check=check,
+    )
 
 
 def committer_address(repo: str, timeout: float | None = None) -> str | None:
@@ -66,37 +90,34 @@ def committer_address(repo: str, timeout: float | None = None) -> str | None:
     return own if ident.returncode == 0 and own else None
 
 
-def is_reparse_point(path: str) -> bool:
-    """Whether a path redirects elsewhere. Windows junctions are not always
-    reported by `os.path.islink`, so the attribute bit is consulted too."""
-    if not os.path.lexists(path):
-        return False
-    if os.path.islink(path):
-        return True
-    is_junction = getattr(os.path, "isjunction", None)
-    if is_junction is not None and is_junction(path):
-        return True
+def linked_info(info: os.stat_result) -> bool:
+    """Check a single observation, including junctions that aren't symlinks."""
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def is_reparse_point(path: str | os.PathLike[str]) -> bool:
     try:
-        attributes = os.lstat(path).st_file_attributes
-    except AttributeError, OSError:
+        return linked_info(os.lstat(path))
+    except OSError:
         return False
-    return bool(attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def registered_worktrees(repo: str) -> dict[str, dict[str, str]]:
     """Every worktree git has registered for `repo`, keyed by canonical path.
 
-    `git worktree list --porcelain` writes one `key value` line per attribute
-    and a blank line between records; the trailing empty string closes the last
-    one so it is not dropped.
+    `git worktree list --porcelain -z` ends each `key value` attribute with a NUL
+    and each record with one more, so a path is read whole: one that ends in a
+    space, or holds a line break, is the path Git registered. The trailing empty
+    string closes the last record so it is not dropped.
     """
-    listed = git_text(repo, "worktree", "list", "--porcelain")
+    listed = git_text(repo, "worktree", "list", "--porcelain", "-z")
     if listed.returncode:
         raise WorktreeListError(listed.stderr.strip())
     found: dict[str, dict[str, str]] = {}
     current: dict[str, str] = {}
-    for raw in [*listed.stdout.splitlines(), ""]:
-        line = raw.strip()
+    for line in [*listed.stdout.split("\0"), ""]:
         if not line:
             if current.get("worktree"):
                 found[canonical(current["worktree"])] = dict(current)
@@ -191,6 +212,8 @@ __all__ = [
     "git_text",
     "is_reparse_point",
     "lexical_path",
+    "linked_info",
+    "read_environment",
     "registered_worktrees",
     "safe_ref",
     "safe_temp_root",

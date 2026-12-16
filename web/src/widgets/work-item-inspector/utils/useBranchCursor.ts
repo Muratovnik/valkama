@@ -8,6 +8,7 @@ import type { BranchLane } from '@/widgets/work-item-inspector/utils/chainBranch
 
 import type { ChainMember } from '@/shared/api/planningChainApi.ts'
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
+import { scrollBox } from '@/shared/lib/scrollBox.ts'
 
 interface Pointed {
   index: number
@@ -157,9 +158,7 @@ export function useBranchCursor({ canvas, describe, drawing, open }: CursorOptio
   function roomAbove(lane: LaneDrawing): number {
     const node = canvas.value
     if (!node) return 0
-    let scroller = node.parentElement
-    while (scroller && !/auto|scroll/u.test(getComputedStyle(scroller).overflowY))
-      scroller = scroller.parentElement
+    const scroller = scrollBox(node)
     const edge = scroller ? scroller.getBoundingClientRect().top : 0
     return node.getBoundingClientRect().top + lane.top - edge
   }

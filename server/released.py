@@ -42,7 +42,7 @@ import sqlite3
 import subprocess
 from dataclasses import dataclass
 
-from . import git_worktrees, processes, store
+from . import git_worktrees, store
 from .planning import item_tree, model, read_model, states
 from .planning import service as planning_service
 from .projects import project_registry, scopes
@@ -85,8 +85,9 @@ def _git(repository: str, *args: str, stdin: bytes | None = None) -> str:
     """
 
     try:
-        done = processes.run_text(
-            ["git", "-C", repository, *args],
+        done = git_worktrees.git_text(
+            repository,
+            *args,
             errors="surrogateescape",
             timeout=_GIT_TIMEOUT,
             stdin=stdin,
@@ -300,7 +301,7 @@ def released_items(
         item = items.setdefault(
             int(row["number"]),
             {
-                "reference": f"{key}-{row['number']}",
+                "reference": model.human_id(key, row["number"]),
                 "title": row["title"],
                 "state": public["name"]
                 if public is not None

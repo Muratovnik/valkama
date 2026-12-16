@@ -18,23 +18,19 @@
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import RequestField from '@/features/input-requests/components/RequestField.vue'
 import RequestGroup from '@/features/input-requests/components/RequestGroup.vue'
-import RequestVerdictRow from '@/features/input-requests/components/RequestVerdictRow.vue'
+import RequestReviewRow from '@/features/input-requests/components/RequestReviewRow.vue'
 import { useFolds } from '@/features/input-requests/composables/useFolds.ts'
 import {
   childrenOf,
-  chooseVerdict,
   fillRecommended,
+  runOf,
   sections,
   shortName,
   shownVerdicts,
   undecidedVerdicts,
-  wayOf,
 } from '@/features/input-requests/utils/reviewForm.ts'
-import type { Verdict } from '@/features/input-requests/utils/reviewForm.ts'
-import { editField, isShown } from '@/features/input-requests/utils/validateAnswers.ts'
-import type { FieldEdit, RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
+import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import { plainText } from '@/shared/lib/richText.ts'
@@ -81,11 +77,6 @@ function fill() {
   if (filled) emit('edit', draft)
 }
 
-/**
- * A run of fields is known by its first field, since two runs apart may share a heading: by the
- * heading, they shared a key and folded together.
- */
-const runOf = (section: { fields: readonly InputRequestField[] }) => section.fields[0]?.id ?? ''
 const closed = ref<ReadonlySet<string>>(new Set())
 const isOpen = (run: string) => !closed.value.has(run)
 function setOpen(run: string, open: boolean) {
@@ -103,44 +94,12 @@ function groupCount(fields: readonly InputRequestField[]) {
   const open = undecidedVerdicts(shown, props.draft).length
   return { decided: shown.length - open, total: shown.length }
 }
-/** A field drawn as a plain one, and what its answer opens under it while that holds. */
-function plainFields(field: InputRequestField) {
-  if (field.type === 'verdict') return []
-  const under = childrenOf(props.fields, field.id).filter((child) =>
-    isShown(child, props.draft.answers),
-  )
-  return [field, ...under]
+const points = useFolds()
+const controls = new Map<string, { takeFocus: () => void }>()
+function register(id: string, control: { takeFocus: () => void } | null) {
+  if (control) controls.set(id, control)
+  else controls.delete(id)
 }
-/** What hangs from a point: every field under it, shown or held. */
-const hanging = (point: InputRequestField) => childrenOf(props.fields, point.id)
-/** The verdict that lets a field hanging from a point be answered. */
-const afterOf = (field: InputRequestField) =>
-  field.under ? t(`requests.review.verdict.${field.under.option}`) : ''
-const isHeld = (field: InputRequestField) => !isShown(field, props.draft.answers)
-const wayOn = (point: InputRequestField) => wayOf(props.fields, point, props.draft)
-/** What Accept opens on a point, by its label. */
-function opensOn(field: InputRequestField) {
-  const opened = childrenOf(props.fields, field.id).find(
-    (child) => child.under?.option === 'accept',
-  )
-  return opened ? plainText(opened.label) : ''
-}
-const { isOpen: isPointOpen, show: showPoint, toggle: togglePoint } = useFolds()
-
-function fieldError(field: InputRequestField) {
-  if (!props.refused.includes(field.id)) return ''
-  if (field.type === 'verdict') return t('requests.review.missingVerdict')
-  return field.under
-    ? t('requests.review.missingUnder', { field: plainText(field.label) })
-    : t(`requests.missing.${field.type}`)
-}
-
-const edit = (field: InputRequestField, change: FieldEdit) =>
-  emit('edit', editField(props.draft, field.id, change))
-const choose = (field: InputRequestField, verdict: Verdict) =>
-  emit('edit', chooseVerdict(props.fields, props.draft, field, verdict))
-
-const controls: Record<string, { takeFocus: () => void } | null> = {}
 /** Takes focus to one field, opening its group first, and its point where it hangs from one. */
 async function focusField(id: string) {
   const field = props.fields.find((candidate) => candidate.id === id)
@@ -148,10 +107,10 @@ async function focusField(id: string) {
   const top = parent ?? field
   const section = groups.value.find((run) => run.fields.some(({ id: shown }) => shown === top?.id))
   if (section) setOpen(runOf(section), true)
-  if (parent?.type === 'verdict') showPoint(parent.id)
+  if (parent?.type === 'verdict') points.show(parent.id)
   preview.value = false
   await nextTick()
-  controls[id]?.takeFocus()
+  controls.get(id)?.takeFocus()
 }
 defineExpose({ focusField, undecided: computed(() => undecided.value.length) })
 </script>
@@ -187,68 +146,17 @@ defineExpose({ focusField, undecided: computed(() => undecided.value.length) })
       :title="section.group"
       @update:open="setOpen(runOf(section), $event)"
     >
-      <template
+      <RequestReviewRow
         v-for="field in section.fields"
         :key="field.id"
-      >
-        <RequestVerdictRow
-          v-if="field.type === 'verdict'"
-          :ref="(row) => (controls[field.id] = row as { takeFocus: () => void } | null)"
-          v-model:preview="preview"
-          :comment="draft.comments[field.id]"
-          :disabled="disabled"
-          :error="fieldError(field)"
-          :field="field"
-          :open="isPointOpen(field.id)"
-          :opens="opensOn(field)"
-          :suggest="suggest"
-          :value="draft.answers[field.id]"
-          :way="wayOn(field)"
-          @edit="edit(field, $event)"
-          @submit="emit('submit')"
-          @update:open="togglePoint(field.id)"
-          @verdict="choose(field, $event)"
-        >
-          <template
-            v-if="hanging(field).length"
-            #under
-          >
-            <RequestField
-              v-for="child in hanging(field)"
-              :key="child.id"
-              :ref="(control) => (controls[child.id] = control as { takeFocus: () => void } | null)"
-              v-model:preview="preview"
-              :after="afterOf(child)"
-              :held="isHeld(child)"
-              :comment="draft.comments[child.id]"
-              :disabled="disabled"
-              :error="fieldError(child)"
-              :field="child"
-              :model-value="draft.answers[child.id]"
-              :prompt-id="promptId"
-              :suggest="suggest"
-              @edit="edit(child, $event)"
-              @submit="emit('submit')"
-            />
-          </template>
-        </RequestVerdictRow>
-        <RequestField
-          v-for="shown in plainFields(field)"
-          :key="shown.id"
-          :ref="(control) => (controls[shown.id] = control as { takeFocus: () => void } | null)"
-          v-model:preview="preview"
-          :class="{ 'request-review-under': shown.under }"
-          :field="shown"
-          :model-value="draft.answers[shown.id]"
-          :comment="draft.comments[shown.id]"
-          :disabled="disabled"
-          :error="fieldError(shown)"
-          :prompt-id="promptId"
-          :suggest="suggest"
-          @edit="edit(shown, $event)"
-          @submit="emit('submit')"
-        />
-      </template>
+        v-model:preview="preview"
+        :form="props"
+        :field="field"
+        :points="points"
+        :register="register"
+        @edit="emit('edit', $event)"
+        @submit="emit('submit')"
+      />
     </RequestGroup>
   </div>
 </template>
@@ -286,11 +194,5 @@ defineExpose({ focusField, undecided: computed(() => undecided.value.length) })
   min-width: 0;
   margin: 0;
   font: var(--font-strong);
-}
-
-/* What a point's answer opens stands under it, set in as an answer to it: by the step the
-   point's own words stand in from its edge, so the opened rows start under those words. */
-.request-review-under {
-  margin-inline-start: var(--space-set-in);
 }
 </style>

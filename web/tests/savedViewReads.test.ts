@@ -66,6 +66,9 @@ describe('a Work state read as this build reads it', () => {
   })
 
   it('knows a saved view with any value it leaves out as unread', () => {
+    expect(readsSavedView({ view: 'graph', chain: 'bad' })).toBe(false)
+    expect(readsSavedView({ chain: 'MAIN-1', branch: 'bad' })).toBe(false)
+    expect(readsSavedView({ chain: 'MAIN-1', branch: 'none' })).toBe(true)
     expect(readsSavedView({ group: 'former' })).toBe(false)
     expect(readsSavedView({ cat: 'queued' })).toBe(false)
     expect(readsSavedView({ chain: 'MAIN-1', chain_scope: 'former' })).toBe(false)

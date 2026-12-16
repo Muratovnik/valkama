@@ -133,15 +133,8 @@ export function useSpendingWords() {
         : answered,
     )
 
-  const compact = (value: number) =>
-    new Intl.NumberFormat(i18n.locale.value, {
-      notation: 'compact',
-      maximumFractionDigits: 1,
-    }).format(value)
-  const percent = (ratio: number) =>
-    new Intl.NumberFormat(i18n.locale.value, { style: 'percent', maximumFractionDigits: 0 }).format(
-      Math.abs(ratio),
-    )
+  const compact = (value: number) => i18n.n(value, 'compact')
+  const percent = (ratio: number) => i18n.n(Math.abs(ratio), 'percent')
 
   /**
    * A share of a whole in whole percents, never claiming more or less than it holds: «100 %»
@@ -156,7 +149,11 @@ export function useSpendingWords() {
 
   const measure = (name: Measure) => t(`analytics.measures.${name}`)
 
-  /** Dates as `named` holds them: the date a moment names, read in UTC. */
+  /**
+   * Dates as `named` holds them: the date a moment names, read in UTC. Its own formatter rather
+   * than a named format, because a period is also written as a range (`formatRange`), which
+   * `d()` cannot write, and both must read alike.
+   */
   const dayFormat = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(i18n.locale.value, { ...options, timeZone: 'UTC' })
 
@@ -483,9 +480,7 @@ export function useSpendingWords() {
     if (name === 'time') return duration(amount * HOUR_SECONDS)
     if (amount <= 0) return '0'
     if (name === 'tokens') return compact(amount)
-    return new Intl.NumberFormat(i18n.locale.value, { style: 'currency', currency: 'USD' }).format(
-      amount,
-    )
+    return i18n.n(amount, 'usd')
   }
 
   /**

@@ -21,13 +21,13 @@ alone handles requests for tool names and descriptions from visible agent rows.
 from __future__ import annotations
 
 import os
-import re
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from .. import sessions, transcript_roots
+from .. import sessions, transcript_roots, utc_time
+from ..executions.drivers.claude_transcript import agent_transcript as agent_transcript
 from . import calls, executors
 
 EXACT = "exact"
@@ -45,8 +45,6 @@ _STARTED_KINDS = frozenset({"subagent_start", "agent_launch"})
 _NOT_ITS_ACTIVITY = frozenset({"transcript_archived", "transcript_purged", "agent_launch"})
 
 _SECOND = 19
-#: The ids that may name a file: letters, digits, `_` and `-`, nothing that could be a path part.
-_FILE_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def _moment(value: object) -> str:
@@ -57,20 +55,6 @@ def _moment(value: object) -> str:
 
 def _stamp(moment: str) -> str | None:
     return f"{moment}Z" if moment else None
-
-
-def agent_transcript(parent_transcript: str, session_id: str, agent_id: str) -> str:
-    """Where Claude Code keeps one subagent's transcript; empty when there is none to name.
-
-    The subagent's file sits in a folder named for the parent session, beside the
-    parent's own transcript: `<dir>/<sessionId>/subagents/agent-<agentId>.jsonl`.
-    """
-
-    if not (parent_transcript and _FILE_ID.fullmatch(session_id) and _FILE_ID.fullmatch(agent_id)):
-        return ""
-    return os.path.join(
-        os.path.dirname(parent_transcript), session_id, "subagents", f"agent-{agent_id}.jsonl"
-    )
 
 
 def _file_moment(path: str) -> str:
@@ -85,7 +69,7 @@ def _file_moment(path: str) -> str:
         written = os.stat(path).st_mtime
     except OSError:
         return ""
-    return datetime.fromtimestamp(int(written), UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    return datetime.fromtimestamp(int(written), UTC).strftime(utc_time.PREFIX)
 
 
 def session_transcript_moment(transcript: str) -> str:
@@ -410,7 +394,7 @@ class AgentSignal:
 def _recent_writes(conn: sqlite3.Connection) -> dict[tuple[str, str], str]:
     """Bound file checks to the last day of unfinished agents, as in live work."""
 
-    since = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    since = (datetime.now(UTC) - timedelta(days=1)).strftime(utc_time.PREFIX)
     rows = conn.execute(
         "SELECT a.parent_session_id, a.agent_id, a.client, a.last_seen, p.transcript_path"
         " FROM sessions a JOIN sessions p ON p.id = a.parent_session_id"

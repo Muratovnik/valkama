@@ -133,6 +133,7 @@ const liveFoldId = `${liveListId}-fold`
 const liveExpanded = computed(() => navOpen.isOpen('work'))
 const queueArrow = computed(() => (liveExpanded.value ? 'chevron-down' : 'chevron-right'))
 const liveStore = useLiveWorkStore()
+const liveControls = computed(() => (liveStore.frame === null ? undefined : liveListId))
 const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.list')))
 const liveName = computed(() =>
   liveStore.stale ? liveLabel.value : t('liveWork.open', { count: liveStore.count }),
@@ -153,6 +154,7 @@ const railId = `nav-rail-${useId()}`
 const menuId = `${railId}-menu`
 const menuOpen = ref(false)
 const menuBody = useTemplateRef<HTMLElement>('menu-body')
+const menuControls = computed(() => (menuBody.value ? menuId : undefined))
 const menuTarget = computed(() => menuBody.value ?? undefined)
 const {
   beginResize,
@@ -208,18 +210,6 @@ const toggleName = computed(() => t(folded.value ? 'workspace.expandNav' : 'work
 const spacesInMenu = computed(() => folded.value && props.paired && !besidePair(openWidth.value))
 const spacesBox = useTemplateRef<HTMLElement>('spaces-box')
 const spacesOpen = ref(false)
-// A document can take the second pane and give it back. Keep the rail mounted through both
-// changes. If a resize changes the available action under focus, follow it to its other button.
-watch(spacesInMenu, async (menu) => {
-  const active = document.activeElement
-  const within = spacesOpen.value || spacesBox.value?.contains(active)
-  spacesOpen.value = false
-  if (!within) return
-  await nextTick()
-  if (!folded.value || (document.activeElement !== active && !focusOnNothing())) return
-  const selector = menu ? 'button[aria-haspopup]' : 'button:not([aria-haspopup])'
-  placeFocus(spacesBox.value?.querySelector<HTMLElement>(selector))
-})
 const { arrange } = useNavOrder()
 const spaceGroups = useSpaceGroups({
   currentSpace: () => props.currentSpace,
@@ -246,12 +236,24 @@ async function showSpaces() {
 const navPlacement = computed(() => (across.value ? 'top' : 'side'))
 const commandLayout = computed(() => (across.value ? 'menu' : 'rail'))
 const homeLabel = computed(() => (across.value || folded.value ? t('navigation.home') : undefined))
-watch(across, async (top) => {
-  const within = rail.value?.contains(document.activeElement) || menuOpen.value
+// The spaces menu lives outside the rail. Capture its focus before closing it
+// because resizing can replace both the menu and the rail in the same render.
+watch([across, spacesInMenu], async ([top, menu], [wasTop]) => {
+  const active = document.activeElement
+  const inSpaces = spacesOpen.value || spacesBox.value?.contains(active)
+  const moved = top !== wasTop
+  const within = inSpaces || (moved && (menuOpen.value || rail.value?.contains(active)))
+  spacesOpen.value = false
   if (!top) menuOpen.value = false
   if (!within) return
   await nextTick()
-  if (focusOnNothing()) settle()
+  if (moved) {
+    if (focusOnNothing()) settle()
+    return
+  }
+  if (!folded.value || (document.activeElement !== active && !focusOnNothing())) return
+  const selector = menu ? 'button[aria-haspopup]' : 'button:not([aria-haspopup])'
+  placeFocus(spacesBox.value?.querySelector<HTMLElement>(selector))
 })
 
 /** The chosen width as a property, not the width itself: inline, it would outrank the top bar's. */
@@ -365,7 +367,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         variant="ghost"
         :aria-label="t('modules.label')"
         :aria-expanded="menuOpen"
-        :aria-controls="menuId"
+        :aria-controls="menuControls"
         @click="menuOpen = true"
       >
         <VIcon
@@ -439,7 +441,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 variant="ghost"
                 :aria-label="liveName"
                 :aria-expanded="liveExpanded"
-                :aria-controls="liveListId"
+                :aria-controls="liveControls"
                 @click="toggleLive"
               >
                 <VIcon

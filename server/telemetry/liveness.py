@@ -35,7 +35,9 @@ import os
 import sqlite3
 from collections.abc import Sequence
 
-from .. import store_backups
+from .. import atomic_files, store_backups, utc
+from ..intervals import outside
+from ..sqlite_snapshot import immediate_write
 
 TICK_SECONDS = 60.0
 #: A tick this much later than the last one starts a new interval: two missed ticks, so
@@ -56,7 +58,6 @@ _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS liveness("
     " id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, last_at TEXT NOT NULL)"
 )
-_STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def path_for(store_path: str) -> str:
@@ -131,18 +132,18 @@ def _copy(source: str, destination: str) -> None:
                 held.execute("COMMIT")
         if store_backups.snapshot_identity(partial) != identity:
             raise RuntimeError("the liveness copy does not hold what the liveness file holds")
-        os.replace(partial, destination)
+        atomic_files.replace_when_free(partial, destination)
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.remove(partial)
 
 
 def _text(moment: float) -> str:
-    return dt.datetime.fromtimestamp(moment, dt.UTC).strftime(_STAMP)
+    return utc.seconds(dt.datetime.fromtimestamp(moment, dt.UTC))
 
 
 def _moment(text: str) -> float:
-    return dt.datetime.strptime(text, _STAMP).replace(tzinfo=dt.UTC).timestamp()
+    return utc.parse_seconds(text).timestamp()
 
 
 def tick(store_path: str, now: float) -> None:
@@ -157,16 +158,17 @@ def tick(store_path: str, now: float) -> None:
     conn = sqlite3.connect(path_for(store_path), timeout=1.0, isolation_level=None)
     try:
         conn.execute(_SCHEMA)
-        conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT id, last_at FROM liveness ORDER BY id DESC LIMIT 1").fetchone()
-        if row is None or now - _moment(row[1]) > BREAK_SECONDS:
-            conn.execute(
-                "INSERT INTO liveness(started_at, last_at) VALUES (?, ?)",
-                (_text(now), _text(now)),
-            )
-        elif now - _moment(row[1]) >= _LEAST_ADVANCE:
-            conn.execute("UPDATE liveness SET last_at = ? WHERE id = ?", (_text(now), row[0]))
-        conn.execute("COMMIT")
+        with immediate_write(conn):
+            row = conn.execute(
+                "SELECT id, last_at FROM liveness ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            if row is None or now - _moment(row[1]) > BREAK_SECONDS:
+                conn.execute(
+                    "INSERT INTO liveness(started_at, last_at) VALUES (?, ?)",
+                    (_text(now), _text(now)),
+                )
+            elif now - _moment(row[1]) >= _LEAST_ADVANCE:
+                conn.execute("UPDATE liveness SET last_at = ? WHERE id = ?", (_text(now), row[0]))
     finally:
         conn.close()
 
@@ -234,15 +236,7 @@ class Coverage:
         if self._first is None or end <= self._first:
             return []
         start = max(start, self._first)
-        found: list[tuple[float, float]] = []
-        cursor = start
-        for part_start, part_end, _quality in self._observed(start, end):
-            if part_start > cursor:
-                found.append((cursor, part_start))
-            cursor = part_end
-        if cursor < end:
-            found.append((cursor, end))
-        return found
+        return self._dark(start, end)
 
     def quality_at(self, moment: float) -> str:
         """Whether a tick can speak for this moment."""
@@ -252,8 +246,10 @@ class Coverage:
     def _observed(self, start: float, end: float) -> list[tuple[float, float, str]]:
         if end - start <= BREAK_SECONDS:
             return [(start, end, OBSERVED)]
-        parts: list[tuple[float, float, str]] = []
-        cursor = start
+        return [(a, b, OBSERVED) for a, b in outside(start, end, self._dark(start, end))]
+
+    def _dark(self, start: float, end: float) -> list[tuple[float, float]]:
+        parts: list[tuple[float, float]] = []
         index = bisect.bisect_right(self._ends, start)
         for hole_start, hole_end in self._holes[index:]:
             if hole_start >= end:
@@ -261,9 +257,5 @@ class Coverage:
             dark_start, dark_end = max(hole_start, start), min(hole_end, end)
             if dark_end - dark_start <= BREAK_SECONDS:
                 continue
-            if dark_start > cursor:
-                parts.append((cursor, dark_start, OBSERVED))
-            cursor = dark_end
-        if cursor < end:
-            parts.append((cursor, end, OBSERVED))
+            parts.append((dark_start, dark_end))
         return parts

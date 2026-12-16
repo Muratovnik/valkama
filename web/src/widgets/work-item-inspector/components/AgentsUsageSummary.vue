@@ -46,7 +46,7 @@ import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import WhyWords from '@/shared/ui/WhyWords.vue'
 
-const { locale, t, te } = useI18n()
+const { n, t, te } = useI18n()
 const {
   cost,
   durations,
@@ -163,10 +163,7 @@ const who = computed(() => {
   }))
 })
 
-const percent = (whole: number) =>
-  new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 0 }).format(
-    whole / 100,
-  )
+const percent = (whole: number) => n(whole / 100, 'percent')
 
 /** A source by its name as the client wrote it, or the words that name it. */
 function sourceName(row: ContextRow): string {

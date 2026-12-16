@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest'
 import UsageAccounts from '@/widgets/work-item-inspector/components/UsageAccounts.vue'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { i18n, messages, pluralRules } from '@/shared/i18n/index.ts'
 
 import { NO_TOKENS, noUsage } from '../fixtures/usage.ts'
 import { hintOf } from '../support/hint.ts'
@@ -67,11 +67,12 @@ function usageOf(stretches: Stretch[]): ItemUsage {
 }
 
 function mountAccounts(usage: ItemUsage) {
-  const i18n = createI18n({
+  const plugin = createI18n({
     legacy: false,
     locale: 'en',
     messages,
     pluralRules,
+    numberFormats: { en: i18n.global.getNumberFormat('en') },
     datetimeFormats: {
       en: {
         day: {
@@ -87,7 +88,7 @@ function mountAccounts(usage: ItemUsage) {
   })
   return mount(UsageAccounts, {
     attachTo: document.body,
-    global: { plugins: [i18n] },
+    global: { plugins: [plugin] },
     props: { usage, estimated: false },
   })
 }

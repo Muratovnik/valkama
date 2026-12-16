@@ -22,7 +22,7 @@ import { useI18n } from 'vue-i18n'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { lastingEnd, runsOutAt, stands, stateAt } from '@/pages/analytics/utils/quotaFigures.ts'
 import type { QuotaLine } from '@/pages/analytics/utils/quotaLine.ts'
-import { dayOf, momentAtOffset, named, offsetOf } from '@/pages/analytics/utils/readMoments.ts'
+import { dayOf, named, offsetOf } from '@/pages/analytics/utils/readMoments.ts'
 
 import type { QuotaSection } from '@/shared/api/analyticsAddress.ts'
 import type {
@@ -32,6 +32,7 @@ import type {
   QuotaShareWindow,
   QuotaWindow,
 } from '@/shared/api/analyticsApi.ts'
+import { momentAtOffset } from '@/shared/lib/periodDays.ts'
 import { sentences } from '@/shared/lib/sentences.ts'
 import { agoWords, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { useChartLayersStore } from '@/shared/stores/chartLayersStore.ts'

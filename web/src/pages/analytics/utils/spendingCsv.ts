@@ -120,6 +120,7 @@ interface CsvSource {
   by: UsageDimension
   /** The filters the answer was read with, its scope's project among them. */
   filters: UsageFilters
+  locale: string
   measure: Measure
   usage: Usage
   /** The second dimension the section is split by; `usage` is then the read by `by` and it. */
@@ -183,6 +184,7 @@ export function spendingCsv(source: CsvSource): string {
   ]
   const kinds = kindsByValue(usage.rows, by, across)
   const lines = comparedLines({
+    locale: source.locale,
     rows: usage.rows,
     before: comparison?.rows ?? null,
     dimension: by,

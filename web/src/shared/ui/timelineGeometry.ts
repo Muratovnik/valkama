@@ -9,6 +9,7 @@
  * value or knows a word.
  */
 import type { SeriesSlot, SeriesTone } from '@/shared/lib/seriesColors.ts'
+import { LABEL_ROOM } from '@/shared/ui/axisLabels.ts'
 
 /**
  * The five states a track is busy in, in the order the legend names them: four of work and the
@@ -468,9 +469,6 @@ const TICK_STEPS = [
   ...[1, 2, 3, 6, 12, 24].map((hours) => hours * HOUR),
 ]
 
-/** The room one name of the axis needs, in pixels, as a period chart's (`chartGeometry`). */
-const TICK_ROOM = 72
-
 /** A moment the axis could name, and where it stands in the field. */
 export interface AxisTick {
   at: number
@@ -478,76 +476,52 @@ export interface AxisTick {
 }
 
 /**
+ * The round moment of the clock after `at`, a step of the clock later. A step of hours is counted
+ * on the local clock, since the day the clocks change on is an hour shorter or longer: there 3:00
+ * follows 0:00, not 4:00 or 2:00. A shorter step divides the half hour every change of a zone's
+ * offset is a multiple of, so it stays round counted in milliseconds.
+ */
+function nextRound(at: number, step: number): number {
+  if (step < HOUR) return at + step
+  const hours = step / HOUR
+  const date = new Date(at)
+  date.setHours(Math.floor(date.getHours() / hours) * hours + hours, 0, 0, 0)
+  return date.getTime()
+}
+
+/** The first round moment of the clock a step apart at or after `from`, counted from its local midnight. */
+function roundFrom(from: number, step: number): number {
+  const midnight = new Date(from)
+  midnight.setHours(0, 0, 0, 0)
+  let at = midnight.getTime()
+  if (step < HOUR) return at + Math.ceil((from - at) / step) * step
+  while (at < from) at = nextRound(at, step)
+  return at
+}
+
+/**
  * The moments the axis could name: round moments of the local day outside the folds, a step apart
  * that leaves each name its room. Which of them it does name, beside the folds' lengths, is
- * `placeLabels`'s to say, since only the drawn words know how wide each name is.
+ * `placeLabels`'s (`axisLabels`) to say, since only the drawn words know how wide each name is.
  */
 export function axisTicks(field: TimeField, view: TimeView): AxisTick[] {
   const scale = scaleOf(field, view)
-  const step = TICK_STEPS.find((size) => size * view.perMs >= TICK_ROOM) ?? DAY
+  const step = TICK_STEPS.find((size) => size * view.perMs >= LABEL_ROOM) ?? DAY
   const shown = shownSpan(view, field)
-  const midnight = new Date(shown.start)
-  midnight.setHours(0, 0, 0, 0)
   const ticks: AxisTick[] = []
-  let at = midnight.getTime() + Math.ceil((shown.start - midnight.getTime()) / step) * step
+  let at = roundFrom(shown.start, step)
   while (at <= shown.end) {
     // At second resolution skip a whole night at once. Its exact edges are valid ticks.
     const gap = field.folds.find((fold) => at > fold.start && at < fold.end)
     if (gap) {
-      at += Math.ceil((gap.end - at) / step) * step
+      at = roundFrom(gap.end, step)
       continue
     }
     const x = xAt(scale, at) - view.offset
     if (x >= 0 && x <= field.width) ticks.push({ at, x })
-    at += step
+    at = nextRound(at, step)
   }
   return ticks
-}
-
-/**
- * A word the axis could write: a moment's name or a fold's length. The words of one `group` are
- * one thing said at more or less length, a fold's length or its bare mark, and at most one of
- * them is written.
- */
-export interface AxisLabel {
-  group: string
-  key: string
-  /** Which word is written first where two would touch: the lower rank. */
-  rank: number
-  /** How wide the word is drawn, in pixels. */
-  width: number
-  /** Where the word's middle stands in the field. */
-  x: number
-}
-
-/** The room kept between two words on the axis, in pixels: a space of the page's grid. */
-const LABEL_GAP = 8
-
-/**
- * Where each word the axis writes starts in the field, by its key: each word in rank order, by
- * its middle where the field holds it whole and moved in from an end where it would hang past it,
- * the way `ChartTicks` places a name, written where it keeps `gap` from every word written
- * before it and left out where it does not. A word wider than the field is never written.
- */
-export function placeLabels(
-  labels: readonly AxisLabel[],
-  width: number,
-  gap = LABEL_GAP,
-): Map<string, number> {
-  const written = new Map<string, number>()
-  const boxes: Span[] = []
-  const groups = new Set<string>()
-  const order = [...labels].sort((left, right) => left.rank - right.rank || left.x - right.x)
-  for (const label of order) {
-    if (groups.has(label.group) || label.width > width) continue
-    const start = Math.min(Math.max(0, label.x - label.width / 2), width - label.width)
-    const end = start + label.width
-    if (boxes.some((box) => start < box.end + gap && end + gap > box.start)) continue
-    boxes.push({ end, start })
-    groups.add(label.group)
-    written.set(label.key, start)
-  }
-  return written
 }
 
 /** How busy one column of the overview is: its share of the work the busiest column holds. */
@@ -584,15 +558,6 @@ export function workColumns(
   }
   const most = Math.max(0, ...columns.map((column) => column.amount))
   return columns.map(({ amount, width, x }) => ({ share: most ? amount / most : 0, width, x }))
-}
-
-/**
- * Where an arrow key takes the keyboard along a track's stretches, by index: the next or the one
- * before, Home and End to the first and the last. Null for a key that moves nothing, and at an end.
- */
-export function nextStretch(count: number, at: number, key: string): number | null {
-  const to = { ArrowLeft: at - 1, ArrowRight: at + 1, End: count - 1, Home: 0 }[key]
-  return to === undefined || to < 0 || to >= count || to === at ? null : to
 }
 
 /** Whether a stretch lies inside one fold, where nothing of it is drawn and no key stops on it. */

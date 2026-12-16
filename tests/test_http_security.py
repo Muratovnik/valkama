@@ -262,7 +262,7 @@ class HttpSecurityBoundaryTests(unittest.TestCase):
                 super().listen(backlog)
 
         with mock.patch.object(on_demand.socket, "socket", Recording):
-            on_demand._bind(0).close()
+            on_demand.bind(0).close()
         self.assertEqual([http_surface.PlatformHTTPServer.request_queue_size], listened)
 
     def test_a_closed_listener_port_can_be_bound_again_at_once(self) -> None:
@@ -509,6 +509,13 @@ class HttpSecurityBoundaryTests(unittest.TestCase):
                         self.assertEqual("launch_refused", json.loads(body)["error"])
             launch.assert_not_called()
             stop.assert_not_called()
+
+    def test_execution_history_remains_available_after_retiring_attempt_usage(self) -> None:
+        status, _, body = self.request("GET", "/api/execution/history", host=self.authority)
+        self.assertEqual(400, status, body)
+        self.assertEqual("invalid_request", json.loads(body)["error"]["code"])
+        status, _, body = self.request("GET", "/api/execution/usage", host=self.authority)
+        self.assertEqual(404, status, body)
 
     def test_post_and_put_not_found_responses_use_the_bounded_error_envelope(self) -> None:
         request_headers = self.browser_headers(self.server.security_context.browser_session_token)

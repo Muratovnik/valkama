@@ -3,6 +3,7 @@
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { fetchSessionContext } = require('./open_plan_request')
 const { EDITORS, editorExecutable, findExecutable, programOnPath } = require('./opener_catalog')
 
 // Carrying out what a click on a session, a file or a folder opens.
@@ -399,18 +400,38 @@ async function planWithLiveness(context, parsed) {
   return fetchPlan(context, { ...parsed.query, liveness: verdict })
 }
 
-/** Split the owner's template into argv, honoring double quotes, then substitute. */
-function customArgv(template, target) {
+/**
+ * Split the owner's template into argv, honoring double quotes, then substitute
+ * `{session}`, `{cwd}` (the mapped root) and `{session_cwd}` (the session's folder).
+ * The page's copy for a browser (`web/src/features/session-open/openPlan.ts`) is the
+ * same rule: both read `web/tests/fixtures/custom-command-samples.json`.
+ */
+function customArgv(template, values) {
   const tokens = template.match(/"[^"]*"|\S+/g) || []
   return tokens
     .map((token) => (token.startsWith('"') && token.endsWith('"') ? token.slice(1, -1) : token))
     .map((token) =>
-      token
-        .replaceAll('{session}', target.session)
-        .replaceAll('{cwd}', target.folder)
-        .replaceAll('{session_cwd}', target.folder),
+      token.replaceAll(/\{(session|cwd|session_cwd)\}/g, (_, field) => values[field]),
     )
     .filter((token) => token.length > 0)
+}
+
+/**
+ * The root the session's planning space is mapped to, as the server resolved it for
+ * `GET /api/session`; '' when it is not mapped or is no folder the terminal's rule takes.
+ */
+async function mappedRoot(context, session, checks) {
+  const answer = await context.fetchSession(session)
+  if (answer?.status !== 200) return ''
+  let found
+  try {
+    found = JSON.parse(answer.body)
+  } catch {
+    return ''
+  }
+  const root = plainObject(found) && plainObject(found.space_root) ? found.space_root : {}
+  const folder = root.status === 'mapped' && root.resource_ref ? root.canonical_root : ''
+  return usableFolder(folder, checks.isDirectory, { terminal: true }) ? folder : ''
 }
 
 async function runCustom(context, parsed, checks) {
@@ -431,8 +452,12 @@ async function runCustom(context, parsed, checks) {
     steps
       .map((step) => (plainObject(step) ? step.folder : ''))
       .find((candidate) => usableFolder(candidate, checks.isDirectory, { terminal: true })) || ''
-  if (!folder && /\{(?:session_)?cwd\}/.test(template)) return refused('no-folder')
-  const argv = customArgv(template, { session, folder })
+  const root = template.includes('{cwd}') ? await mappedRoot(context, session, checks) : ''
+  // An empty folder would change what the command means, so it is refused, as the page does.
+  if ((template.includes('{cwd}') && !root) || (template.includes('{session_cwd}') && !folder)) {
+    return refused('no-folder')
+  }
+  const argv = customArgv(template, { session, cwd: root, session_cwd: folder })
   if (!argv.length) return refused('no-command')
   // A bare name is found on the PATH here, so the folder the command starts in,
   // a repository, cannot supply a program of that name. A path the owner wrote stands.
@@ -481,6 +506,7 @@ async function openSessionRequest(options) {
     clipboard: options.clipboard,
     spawn: options.spawn,
     fetchPlan: options.fetchPlan,
+    fetchSession: options.fetchSession || ((session) => fetchSessionContext(appUrl, session)),
     liveness: options.liveness || (() => ''),
     editorExecutable: options.editorExecutable || editorExecutable,
     findExecutable: options.findExecutable || findExecutable,

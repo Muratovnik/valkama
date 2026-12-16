@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import math
 import sqlite3
+import tempfile
 import unittest
 from collections.abc import Collection
+from compression import zstd
+from pathlib import Path
 from unittest import mock
 
 from server import store
@@ -223,6 +226,40 @@ class HolderThatCannotBeReadAgainTests(ClaimCase):
             "UPDATE usage_runs SET reread_refused = 'shorter',"
             f" refused_reading = {READING} WHERE id = ?"
         )
+
+
+class CompressedHolderTests(unittest.TestCase):
+    """A holder read from a rollout Codex compressed: the offset counts the decompressed
+    bytes, so the compressed file being shorter than it says nothing."""
+
+    #: Repetitive records, so the compressed file is far shorter than what it gives.
+    DATA = b'{"type":"event_msg","payload":{}}\n' * 200
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(directory.cleanup)
+        self.plain = Path(directory.name) / "rollout-2026-01-02T03-04-05-thread.jsonl"
+        self.packed = self.plain.with_name(self.plain.name + ".zst")
+        self.packed.write_bytes(zstd.compress(self.DATA))
+        self.assertLess(self.packed.stat().st_size, len(self.DATA))
+
+    def holder(self, path: Path, offset: int) -> usage_claims._Holder:
+        return usage_claims._Holder(Claimant(1, False, None), True, True, str(path), offset)
+
+    def test_a_compressed_file_longer_than_the_offset_once_decompressed_can_be_read_again(
+        self,
+    ) -> None:
+        self.assertTrue(self.holder(self.packed, len(self.DATA)).rereadable())
+        self.assertFalse(self.holder(self.packed, len(self.DATA) + 1).rereadable())
+
+    def test_a_plain_path_compressed_since_can_be_read_again(self) -> None:
+        self.assertFalse(self.plain.exists())
+        self.assertTrue(self.holder(self.plain, len(self.DATA)).rereadable())
+        self.assertFalse(self.holder(self.plain, len(self.DATA) + 1).rereadable())
+
+    def test_a_path_with_neither_file_cannot(self) -> None:
+        self.packed.unlink()
+        self.assertFalse(self.holder(self.plain, 0).rereadable())
 
 
 class LeftInPartsTests(ClaimCase):

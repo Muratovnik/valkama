@@ -13,14 +13,16 @@
  * the screen; everything else here is in pixels from the field's top left.
  */
 
+import { rendererPointToPoint } from '@vue-flow/core'
+
 import type { GraphLayout, RoutedEdge } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { endBox } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
 import type { FieldPoint } from '@/widgets/work-item-graph/utils/graphLineReach.ts'
+import { clipSegment } from '@/widgets/work-item-graph/utils/graphSight.ts'
+import type { EdgeSide } from '@/widgets/work-item-graph/utils/graphSight.ts'
 import type { Box } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 
-/** The edge of the field a label stands on. */
-export type EdgeSide = 'bottom' | 'left' | 'right' | 'top'
-
+import { tabularWidth } from '@/shared/lib/textWidth.ts'
 /** Where the camera stands: a point of the field at `p` is at `p * zoom + (x, y)` on the screen. */
 export interface Camera {
   x: number
@@ -60,7 +62,7 @@ export interface Leaving {
 export interface LabelPlace {
   /** The crossing it was placed for, before it was held inside the field. */
   at: Leaving
-  /** As wide as its words are estimated (`labelWidth`), so never narrower than it is drawn. */
+  /** As wide as its words are measured (`labelWidth`), so never narrower than it is drawn. */
   box: Box
   side: EdgeSide
   /** The middle of the label's side that faces the field's edge. */
@@ -123,66 +125,15 @@ function lineEnds(layout: GraphLayout, edge: RoutedEdge, task: string): TaskEnd[
     .map((id) => ({ box, end, folded: id !== end, id, route }))
 }
 
-const onScreen = (point: FieldPoint, camera: Camera): FieldPoint => ({
-  x: point.x * camera.zoom + camera.x,
-  y: point.y * camera.zoom + camera.y,
-})
-
 /** Whether any of a box of the field shows on the screen. */
 export function inSight(box: Box, camera: Camera, size: FieldSize): boolean {
-  const { x, y } = onScreen(box, camera)
+  const { x, y } = rendererPointToPoint(box, camera)
   return (
     x + box.width * camera.zoom > 0 &&
     x < size.width &&
     y + box.height * camera.zoom > 0 &&
     y < size.height
   )
-}
-
-interface Rect {
-  bottom: number
-  left: number
-  right: number
-  top: number
-}
-
-/** The sides a run can leave through, in the order `exit` reads them. */
-const SIDES: readonly EdgeSide[] = ['left', 'right', 'top', 'bottom']
-
-/**
- * How far along the run from `start` to `end` it leaves `rect`, and through which side; the
- * side is null when the run ends inside. Null when no part of the run is inside (Liang–Barsky).
- */
-function exit(
-  start: FieldPoint,
-  end: FieldPoint,
-  rect: Rect,
-): { along: number; side: EdgeSide | null } | null {
-  const dx = end.x - start.x
-  const dy = end.y - start.y
-  const towards = [-dx, dx, -dy, dy]
-  const room = [
-    start.x - rect.left,
-    rect.right - start.x,
-    start.y - rect.top,
-    rect.bottom - start.y,
-  ]
-  let enters = 0
-  let leaves = 1
-  let side: EdgeSide | null = null
-  for (const [index, step] of towards.entries()) {
-    if (step === 0) {
-      if (room[index] < 0) return null
-      continue
-    }
-    const along = room[index] / step
-    if (step < 0) enters = Math.max(enters, along)
-    else if (along < leaves) {
-      leaves = along
-      side = SIDES[index]
-    }
-  }
-  return enters <= leaves ? { along: leaves, side } : null
 }
 
 /**
@@ -199,17 +150,17 @@ export function leaving(
 ): Leaving | null {
   const rect = { left: inset, top: inset, right: size.width - inset, bottom: size.height - inset }
   if (rect.right <= rect.left || rect.bottom <= rect.top) return null
-  const points = route.map((point) => onScreen(point, camera))
+  const points = route.map((point) => rendererPointToPoint(point, camera))
   for (let index = points.length - 1; index > 0; index -= 1) {
     const start = points[index - 1]
     const end = points[index]
-    const found = exit(start, end, rect)
+    const found = clipSegment(start, end, rect)
     if (!found) continue
     if (found.side === null) return null
     return {
       side: found.side,
-      x: start.x + (end.x - start.x) * found.along,
-      y: start.y + (end.y - start.y) * found.along,
+      x: start.x + (end.x - start.x) * found.leaves,
+      y: start.y + (end.y - start.y) * found.leaves,
     }
   }
   let nearest = points[0]
@@ -366,13 +317,11 @@ export function withKept<Label extends { key: string; place: LabelPlace }>(
   return drawn
 }
 
-/**
- * How wide a label of these words is drawn, at most: its sides' room, its arrow and the gap
- * after it, and the words at 13px (`--font-chip`), each figure at its tabular width and every
- * other sign at the width of the widest capital, so a label is never wider than its estimate
- * says. A label's words are a task's number or «+N», one UTF-16 unit a sign.
- */
+/** Room for both sides, the arrow, the gap and the reference or merged count. */
 export function labelWidth(words: string): number {
   const figures = words.match(/\d/gu)?.length ?? 0
-  return 2 * 8 + 12 + 4 + figures * 8.2 + (words.length - figures) * 12.4
+  const estimate = figures * 8.2 + (words.length - figures) * 12.4
+  return 2 * 8 + 12 + 4 + tabularWidth(words, '--font-chip', estimate)
 }
+
+export { type EdgeSide } from '@/widgets/work-item-graph/utils/graphSight.ts'

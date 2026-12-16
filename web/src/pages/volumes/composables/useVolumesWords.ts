@@ -34,7 +34,10 @@ export function useVolumesWords() {
   const spendOf = (goal: VolumesGoal, measuredFrom: string | null) =>
     comparison(goal, measuredFrom !== null)
 
-  /** The inclusive dates pictured by the read, in the caller's calendar. */
+  /**
+   * The inclusive dates pictured by the read, in the caller's calendar. Its own formatter
+   * rather than a named format: a range is written by `formatRange`, which `d()` cannot write.
+   */
   function dateRange(period: Volumes['period']): string {
     const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeZone: 'UTC' })
     const offset = period.utc_offset * MINUTE

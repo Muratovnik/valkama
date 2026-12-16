@@ -1,4 +1,5 @@
 import { computed, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { useSettingFailureText } from '@/pages/settings/composables/useParticipation.ts'
 import { useStoredRecord } from '@/pages/settings/composables/useStoredRecord.ts'
@@ -20,6 +21,7 @@ import { byUse } from '@/shared/lib/byUse.ts'
  */
 export function useSpacePlace(space: () => PlanningSpaceRef | null) {
   const failureText = useSettingFailureText()
+  const { locale } = useI18n()
   const records = new Map<string, ReturnType<typeof placeRecord>>()
 
   function placeRecord(ref: PlanningSpaceRef) {
@@ -31,8 +33,7 @@ export function useSpacePlace(space: () => PlanningSpaceRef | null) {
         const request = ++latest
         const model = await fetchPlanning(ref)
         if (model.planning_space === null) throw new Error('the space is not there')
-        if (request === latest)
-          labels.value = byUse(model.work_items.flatMap((item) => item.labels))
+        if (request === latest) labels.value = model.work_items.flatMap((item) => item.labels)
         return model.planning_space.launch_place
       },
       write: (place) => writeLaunchPlace(ref, place),
@@ -65,7 +66,7 @@ export function useSpacePlace(space: () => PlanningSpaceRef | null) {
     /** Null until it has been read, and with no space chosen. */
     place: computed(() => stored.value?.record.value ?? null),
     loadFailed: computed(() => stored.value?.loadFailed.value ?? false),
-    labels: computed(() => stored.value?.labels.value ?? []),
+    labels: computed(() => byUse(stored.value?.labels.value ?? [], locale.value)),
     load: () => stored.value?.load(),
     choose: (place: LaunchPlace) => stored.value?.put('launch', place),
     failure: computed(() => stored.value?.failureOf('launch') ?? ''),

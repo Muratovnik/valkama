@@ -283,7 +283,9 @@ export function contextComposition(usage: ContextUsage): ContextComposition {
   const byClass = new Map<string, ContextRow[]>()
   for (const row of attributed) {
     const klass = sourceOf(row).class
-    byClass.set(klass, [...(byClass.get(klass) ?? []), row])
+    const group = byClass.get(klass)
+    if (group) group.push(row)
+    else byClass.set(klass, [row])
   }
   const tree = [...byClass].map(([klass, rows]) => {
     const id = `class:${klass}`

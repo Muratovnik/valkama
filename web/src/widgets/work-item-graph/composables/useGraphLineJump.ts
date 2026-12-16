@@ -26,7 +26,7 @@
  */
 import type { MaybeRefOrGetter, Ref } from 'vue'
 
-import { useVueFlow } from '@vue-flow/core'
+import { pointToRendererPoint, useVueFlow } from '@vue-flow/core'
 import { useEventListener } from '@vueuse/core'
 
 import { PRESS_SLOP } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
@@ -114,11 +114,10 @@ export function useGraphLineJump(input: LineJumpInput) {
       press = null
       release = null
       if (!found) return
-      const { x, y, zoom } = viewport.value
-      const centre = {
-        x: (dimensions.value.width / 2 - x) / zoom,
-        y: (dimensions.value.height / 2 - y) / zoom,
-      }
+      const centre = pointToRendererPoint(
+        { x: dimensions.value.width / 2, y: dimensions.value.height / 2 },
+        viewport.value,
+      )
       const end = farEnd(found.placed, found.line, centre)
       // A far end in sight moves nothing: the click goes on to the ground.
       if (!end || !input.reveal(end)) return

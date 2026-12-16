@@ -36,10 +36,10 @@ import stat
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
-from . import store
+from . import atomic_files, store, utc
 from .hooks.normalize import HookEvent, normalize_path, timestamp
+from .sqlite_snapshot import immediate_write
 from .transcript_roots import read_roots, readable
 
 ROOT_NAME = "transcripts"
@@ -216,7 +216,7 @@ def copy(
         if os.path.exists(final):
             os.remove(partial)
         else:
-            os.replace(partial, final)
+            atomic_files.replace_when_free(partial, final)
     except BaseException:
         _discard(partial)
         raise
@@ -244,8 +244,7 @@ def _append(
 ) -> None:
     """One row of the execution tree in its own transaction, committed before returning."""
 
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with immediate_write(conn):
         conn.execute(
             "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
             " occurred_at, client, session_id, agent_id, transcript_path, archive_path,"
@@ -265,10 +264,6 @@ def _append(
                 reason,
             ),
         )
-        conn.commit()
-    except BaseException:
-        conn.rollback()
-        raise
 
 
 def _record_copy(
@@ -829,10 +824,8 @@ def before_argument(text: str) -> str:
     UTC; one without is read as UTC, the zone every stored time is in.
     """
 
-    moment = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    moment = utc.parse(text.strip())
+    return utc.seconds(moment)
 
 
 @dataclass

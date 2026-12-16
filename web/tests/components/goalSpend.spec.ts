@@ -5,7 +5,6 @@
  * them, and they read as the Volumes page reads the same goal; the list asks for the rows of the
  * goals it draws in one read, never one per row and never for a task.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +13,7 @@ import InspectorCardUsage from '@/widgets/work-item-inspector/components/Inspect
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { boardItem } from '../fixtures/board.ts'
 import { noUsage } from '../fixtures/usage.ts'
@@ -74,7 +73,7 @@ const items: WorkItemBrief[] = [
 ]
 
 async function list(locale: 'en' | 'ru' = 'en', goalVolumesRead = true) {
-  const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages, pluralRules })
+  const i18n = createAppI18n(locale)
   const wrapper = mount(WorkItemList, {
     attachTo: document.body,
     global: { plugins: [i18n] },

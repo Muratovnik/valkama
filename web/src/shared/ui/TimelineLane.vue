@@ -33,13 +33,13 @@
 import { computed, defineComponent, h, nextTick, ref } from 'vue'
 
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { horizontalStep, nextStretch } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { laidOutWidth } from '@/shared/lib/textWidth.ts'
 import type { TimeField, TimeView } from '@/shared/ui/timelineGeometry.ts'
 import {
   drawnFolds,
   drawnParts,
-  nextStretch,
   pixelColumns,
   stripParts,
   withinFold,
@@ -263,6 +263,7 @@ function drawRing() {
 const LaneRing = defineComponent({ setup: () => drawRing })
 
 /** Where a key goes along the stretches, past any a fold holds whole, which draws nothing of it. */
+// Unlike useListKeys, this walk skips folded time and returns to the row at its left edge.
 function nextShown(from: number, key: string): number | null {
   const onward = { End: 'ArrowLeft', Home: 'ArrowRight' }[key] ?? key
   let to = nextStretch(props.marks.length, from, key)
@@ -280,7 +281,6 @@ const ZOOMS: Readonly<Record<string, number>> = {
   '=': ZOOM_STEP,
   '-': 1 / ZOOM_STEP,
 }
-const WALKS = new Set(['ArrowLeft', 'ArrowRight', 'End', 'Home'])
 
 async function walk(event: KeyboardEvent, index: number, center: number) {
   if (event.altKey || event.ctrlKey || event.metaKey) return
@@ -295,7 +295,7 @@ async function walk(event: KeyboardEvent, index: number, center: number) {
     backToRow(event)
     return
   }
-  if (event.shiftKey || !WALKS.has(event.key)) return
+  if (event.shiftKey || horizontalStep(index, props.marks.length, event.key) === undefined) return
   const to = nextShown(index, event.key)
   if (to === null && event.key === 'ArrowLeft') {
     backToRow(event)

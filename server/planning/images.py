@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .. import atomic_files
+from ..sqlite_snapshot import write_lock
 from ..store_identity import metadata as store_metadata
 from ..store_identity import pictures
 from . import calls, model, read_model
@@ -181,8 +182,7 @@ def store(conn: sqlite3.Connection, reference: object, data: bytes) -> dict:
         raise ImageRefusedError(
             415, "not_an_image", "only a PNG, JPEG, WebP or GIF picture can be attached"
         )
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     folder = ""
     digest = sha256(data).hexdigest()
     wrote = False
@@ -343,6 +343,7 @@ def _remove_unheld(conn: sqlite3.Connection, folder: str, hashes: set[str]) -> i
     try:
         if conn.in_transaction:
             return 0
+        # Exclude uploads during file removal and always roll back the read.
         conn.execute("BEGIN IMMEDIATE")
         try:
             if directory(conn) == folder and _owns(conn, folder):

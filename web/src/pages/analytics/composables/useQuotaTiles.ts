@@ -28,6 +28,7 @@ import {
   answerMoment,
   runOut,
   sectionWindows,
+  stands,
   stateAt,
   tightest,
   withoutFiveHours,
@@ -65,6 +66,8 @@ export function useQuotaTiles(options: {
       }
     }
     const windows = quota.accounts.flatMap((account) => sectionWindows(account, section))
+    if (windows.some((window) => stands(window, now)))
+      return standing('empty', t('analytics.quota.uncollected.lead'))
     if (windows.length) return standing('empty', t('analytics.quota.tile.reset'))
     if (quota.accounts.some((account) => account.no_source))
       return standing('empty', t('analytics.quota.tile.noSource'))

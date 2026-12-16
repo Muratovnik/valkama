@@ -33,8 +33,8 @@ import json
 import sqlite3
 import unicodedata
 from collections.abc import Iterable, Mapping
-from datetime import UTC, datetime
 
+from .. import utc
 from . import accounts
 from .store import MAX_KEY_LENGTH, MAX_NAME_LENGTH
 
@@ -167,7 +167,7 @@ def write(conn: sqlite3.Connection, payload: object) -> dict[str, str]:
     """
 
     names, replace = validate(payload)
-    now = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    now = utc.milliseconds(utc.now())
     try:
         for key, name in names.items():
             if not name:

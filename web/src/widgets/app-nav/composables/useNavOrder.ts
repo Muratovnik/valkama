@@ -3,8 +3,9 @@ import { useI18n } from 'vue-i18n'
 
 import { useStorage } from '@vueuse/core'
 
+import { listOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
-import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import { listOrderActions } from '@/shared/ui/listOrderActions.ts'
 
 // Keep only order hints on the device, never titles, folders or session ids.
 // The hash is for ordering only. Opening a row always uses its full target.
@@ -23,29 +24,19 @@ function token(value: string) {
 export function useNavOrder() {
   const { t } = useI18n()
   const announcement = ref('')
-  const stored = useStorage<Record<string, string[]>>('valkama-nav-order', {}, undefined, {
-    writeDefaults: false,
-    onError() {
-      // The order still works for the life of the page without browser storage.
-    },
-  })
+  const stored = useStorage<Record<string, string[]>>(
+    'valkama-nav-order',
+    {},
+    undefined,
+    orderStorage,
+  )
 
   function arrange<T>(scope: string, rows: readonly T[], identify: (row: T) => string) {
     const bucket = token(scope)
     const saved: unknown = stored.value?.[bucket]
-    const prior = Array.isArray(saved)
-      ? [...new Set(saved.filter((item): item is string => typeof item === 'string'))]
-      : []
-    const rank = new Map(prior.map((key, index) => [key, index]))
-    const entries = rows.map((row) => ({ row, key: token(identify(row)) }))
-    const keys = new Set(entries.map(({ key }) => key))
-    const available = keys.size === rows.length
-    const sorted = available
-      ? entries
-          .slice()
-          .sort((a, b) => (rank.get(a.key) ?? prior.length) - (rank.get(b.key) ?? prior.length))
-      : entries
-    const order = sorted.map(({ key }) => key)
+    const keys = rows.map((row) => token(identify(row)))
+    const { indices, order, available, hasOrder, merge } = listOrder(keys, saved)
+    const sorted = indices.map((index) => rows[index])
 
     function controls(index: number, label: string, reveal?: () => void) {
       function move(to: number | null) {
@@ -55,15 +46,13 @@ export function useNavOrder() {
         const next = { ...stored.value }
         if (to === null) {
           delete next[bucket]
-          position = entries.findIndex((entry) => entry.key === key)
+          position = indices[index]
         } else {
           if (to < 0 || to === index || to >= order.length) return
           const moved = order.slice()
           moved.splice(index, 1)
           moved.splice(to, 0, key)
-          let cursor = 0
-          const merged = prior.map((id) => (keys.has(id) ? moved[cursor++] : id))
-          next[bucket] = [...merged, ...moved.slice(cursor)]
+          next[bucket] = merge(moved)
           position = to
         }
         reveal?.()
@@ -85,38 +74,20 @@ export function useNavOrder() {
         if (from instanceof HTMLElement) void nextTick(() => placeFocus(from))
       }
 
-      const actions: MenuEntry[] =
-        !available || (order.length < 2 && !prior.length)
+      const actions =
+        !available || (order.length < 2 && !hasOrder)
           ? []
-          : [
-              {
-                key: 'order-up',
-                kind: 'action',
-                icon: 'arrow-up',
-                label: t('liveWork.up'),
-                disabled: index === 0,
-                select: () => move(index - 1),
-              },
-              {
-                key: 'order-down',
-                kind: 'action',
-                icon: 'arrow-down',
-                label: t('liveWork.down'),
-                disabled: index + 1 === order.length,
-                select: () => move(index + 1),
-              },
-              {
-                key: 'order-reset',
-                kind: 'action',
-                label: t('liveWork.resetOrder'),
-                disabled: !prior.length,
-                select: () => move(null),
-              },
-            ]
+          : listOrderActions(index, order.length, {
+              up: t('liveWork.up'),
+              down: t('liveWork.down'),
+              reset: t('liveWork.resetOrder'),
+              canReset: hasOrder,
+              move,
+            })
       return { actions, shortcut }
     }
 
-    return { rows: sorted.map(({ row }) => row), controls }
+    return { rows: sorted, controls }
   }
   return { arrange, announcement }
 }

@@ -220,7 +220,7 @@ def validate_packet(payload: dict) -> LaunchPacket:
             " senior model, and this one is not in the local table"
         )
     if environment == "worktree":
-        check = processes.run_text(["git", "-C", repo, "rev-parse", "--show-toplevel"])
+        check = git_worktrees.git_text(repo, "rev-parse", "--show-toplevel")
         if check.returncode != 0:
             raise LaunchError("a worktree environment needs a Git repository")
     if environment == "wsl" and not _text(payload, "distro", 64):
@@ -398,9 +398,8 @@ def prepare_worktree(repo: str, reference: str, branch: str = "") -> tuple[str, 
     if preflight["registered"]:
         return target, preflight
     name = branch or f"card/{reference}"
-    command = ["git", "-C", repo, "worktree", "add"]
-    command += [target, name] if preflight["branch_exists"] else [target, "-b", name]
-    completed = processes.run_text(command)
+    command = [target, name] if preflight["branch_exists"] else [target, "-b", name]
+    completed = git_worktrees.git_text(repo, "worktree", "add", *command)
     if completed.returncode != 0:
         raise LaunchError(
             f"cannot create a worktree for card {reference}: {completed.stderr.strip()}"
@@ -721,13 +720,21 @@ class Runner:
 
     @staticmethod
     def _default_spawn(argv: list[str], cwd: str, environment: dict[str, str]):
+        """Start a launch as a tree that a stop ends whole and that outlives this process.
+
+        On Windows the tree is the launch's Job Object, which does not kill on
+        close: a launch outlives this platform process, as it did before the job,
+        and the next start records it as cancelled
+        (`executions.service.close_open_executions`). On POSIX the tree is a session
+        of its own, below.
+        """
+
         creation = 0
         if sys.platform == "win32":
-            # Its own group, so stopping a launch stops the tree it started and
-            # not this platform process with it. On POSIX the same is a session
-            # of its own, below.
+            # A process group of its own, which also turns Ctrl+C off in the launch.
+            # The stop does not rely on it: it ends the job.
             creation = subprocess.CREATE_NEW_PROCESS_GROUP | processes.NO_WINDOW
-        return subprocess.Popen(
+        return processes.TreeProcess(
             argv,
             cwd=cwd,
             env=environment,

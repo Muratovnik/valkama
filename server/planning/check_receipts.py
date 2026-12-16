@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from .. import processes
-from ..git_worktrees import canonical
+from ..git_worktrees import canonical, read_environment
 from . import model
 
 TABLE = "work_item_check_receipts"
@@ -46,11 +46,11 @@ MAX_BYTES = 8 * 1024 * 1024
 
 def git(root: str, *args: str) -> bytes:
     """Read Git without refreshing the index or consulting external diff drivers."""
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
+    # Receipts inspect raw bytes without ambient Git overrides. Commits and hooks
+    # must keep the caller's Git environment, including its selected index.
     return subprocess.run(
         ["git", "--no-replace-objects", "-c", "core.fsmonitor=false", "-C", root, *args],
-        env=env,
+        env=read_environment(),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,

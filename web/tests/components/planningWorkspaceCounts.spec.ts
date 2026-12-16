@@ -7,7 +7,6 @@ import { createPinia, setActivePinia } from 'pinia'
  * workspace's: every view's `filter` event reaches it, and the address keeps it.
  */
 import { defineComponent, h, nextTick, shallowRef } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,7 +18,7 @@ import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningReadModel, WorkItemRow } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n, messages } from '@/shared/i18n/index.ts'
 
 import { boardGoal, boardItem, boardWorkflow } from '../fixtures/board.ts'
 import { emptyChain } from '../fixtures/chain.ts'
@@ -119,7 +118,7 @@ function workspace(props: Partial<InstanceType<typeof PlanningWorkspace>['$props
         wrapper.setProps({ routeState: state }),
       ...props,
     },
-    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    global: { plugins: [createAppI18n('en')] },
   })
   return wrapper
 }

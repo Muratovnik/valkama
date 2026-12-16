@@ -17,6 +17,8 @@ import sqlite3
 import stat
 import sys
 
+from .. import git_worktrees
+from ..sqlite_snapshot import immediate_write
 from ..sqlite_uri import file_uri
 from ..store_identity import metadata
 
@@ -43,11 +45,7 @@ def _path(database: str, key: str) -> str:
 
 def _regular(path: str) -> None:
     info = os.stat(path, follow_symlinks=False)
-    if (
-        not stat.S_ISREG(info.st_mode)
-        or info.st_nlink != 1
-        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    ):
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or git_worktrees.linked_info(info):
         raise OSError("not a private counter file")
 
 
@@ -73,14 +71,13 @@ def record(database: str, key: str, minute: int) -> None:
     with contextlib.closing(
         sqlite3.connect(file_uri(path, "rw"), uri=True, timeout=0.25, isolation_level=None)
     ) as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        _check_schema(conn, create=True)
-        conn.execute(
-            "INSERT INTO missed(minute, count) VALUES (?, 1)"
-            " ON CONFLICT(minute) DO UPDATE SET count = count + 1",
-            (minute,),
-        )
-        conn.execute("COMMIT")
+        with immediate_write(conn):
+            _check_schema(conn, create=True)
+            conn.execute(
+                "INSERT INTO missed(minute, count) VALUES (?, 1)"
+                " ON CONFLICT(minute) DO UPDATE SET count = count + 1",
+                (minute,),
+            )
 
 
 def unavailable() -> None:

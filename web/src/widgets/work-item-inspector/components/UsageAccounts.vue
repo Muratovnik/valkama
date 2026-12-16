@@ -23,6 +23,8 @@ import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
+import { tabularWidth } from '@/shared/lib/textWidth.ts'
+import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import type { PlacedTick } from '@/shared/ui/chartGeometry.ts'
 import ChartTicks from '@/shared/ui/ChartTicks.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -105,7 +107,9 @@ function edgeOf(offset: number): PlacedTick['edge'] {
 
 /** The changes' numbers over the strip; the first and the last keep inside its edges. */
 const { width } = useElementSize(useTemplateRef('plot'))
+const fonts = useFontRevision()
 const marks = computed<PlacedTick[]>(() => {
+  void fonts.value
   // A brief switch can put successive ticks at the same pixel. Only skip the
   // overlapping number. The timeline keeps the boundary and the list keeps every event.
   const visible: PlacedTick[] = []
@@ -113,7 +117,7 @@ const marks = computed<PlacedTick[]>(() => {
   for (const change of strip.value.changes) {
     const text = String(change.number)
     const edge = edgeOf(change.start)
-    const size = text.length * 10
+    const size = tabularWidth(text, '--font-count', text.length * 10)
     const shift = { start: 0, middle: size / 2, end: size }
     const left = Math.max(0, Math.min(width.value - size, width.value * change.start - shift[edge]))
     if (width.value && left < right) continue

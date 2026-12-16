@@ -1,3 +1,5 @@
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
+
 /** Ordering and search over recorded values, without deriving additional telemetry. */
 function recordedText(value: unknown): string {
   if (value === null || value === undefined) return ''
@@ -12,7 +14,7 @@ function recordedText(value: unknown): string {
 }
 
 export function matchesRecorded(value: unknown, query: string): boolean {
-  return recordedText(value).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  return holdsTerm(recordedText(value), termOf(query))
 }
 
 export function groupHistory<T>(records: readonly T[], timestamp: (record: T) => string) {

@@ -37,6 +37,7 @@ import type {
   PlanQuery,
   Surface,
 } from '@/shared/api/openPlanModel.ts'
+import { toClipboard } from '@/shared/lib/copyNote.ts'
 import { DEFAULT_SETTINGS, sessionFamilyOf } from '@/shared/lib/settings.ts'
 import type { PlatformSettings, SessionFamily } from '@/shared/lib/settings.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
@@ -207,8 +208,12 @@ function requestFor(target: OpenTarget, places: Places, step?: number): BridgeOp
   return { path, ...extra }
 }
 
-/** Split a custom template into argv, honoring double quotes, then substitute. */
-function customArgv(
+/**
+ * Split a custom template into argv, honoring double quotes, then substitute. The app's
+ * copy (`desktop/session_opener.js`) is the same rule: both read
+ * `web/tests/fixtures/custom-command-samples.json`.
+ */
+export function customArgv(
   template: string,
   values: { cwd: string; session: string; session_cwd: string },
 ): string[] {
@@ -216,10 +221,10 @@ function customArgv(
   return tokens
     .map((token) => (token.startsWith('"') && token.endsWith('"') ? token.slice(1, -1) : token))
     .map((token) =>
-      token
-        .replaceAll('{session}', values.session)
-        .replaceAll('{cwd}', values.cwd)
-        .replaceAll('{session_cwd}', values.session_cwd),
+      token.replaceAll(
+        /\{(session|cwd|session_cwd)\}/g,
+        (_, field: keyof typeof values) => values[field],
+      ),
     )
     .filter((token) => token.length > 0)
 }
@@ -237,12 +242,7 @@ function boundRoot(context: ResolvedRef): string {
 }
 
 async function copyText(text: string, notice: Refusal | null = null): Promise<Outcome> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return { status: 'copied', text, notice }
-  } catch {
-    return refused('copy-failed')
-  }
+  return (await toClipboard(text)) ? { status: 'copied', text, notice } : refused('copy-failed')
 }
 
 async function ask(app: AppCall, request: BridgeOpenRequest): Promise<BridgeOpenAnswer | null> {

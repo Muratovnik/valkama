@@ -26,6 +26,28 @@ class ReadSpaceTests(CardCase):
         )
         self.conn.commit()
 
+    def test_fresh_and_stale_title_stems_in_a_read_only_store(self) -> None:
+        from server.planning import words
+
+        ref = self.item("Ёлочные игрушки")
+        self.item("Unrelated", description="Ёлочные игрушки")
+        words.bring_current(self.conn)
+        self.conn.commit()
+        conn = store.open_read_only()
+        self.addCleanup(conn.close)
+        reader = space_reader.Reader(conn, "CRD")
+
+        def search() -> list[str]:
+            page = reader.call("search_work_items", {"q": "игрушка елочная"})
+            return [item["reference"] for item in page["work_items"]]
+
+        self.assertEqual([ref], search())
+        self.conn.execute("UPDATE work_items SET title='Other' WHERE title='Ёлочные игрушки'")
+        fresh = self.item("Игрушки ёлочные")
+        self.conn.commit()
+        self.assertEqual([fresh], search())
+        self.assertEqual(0, conn.total_changes)
+
     def test_search_links_and_writes_cannot_escape(self) -> None:
         conn = store.open_read_only()
         self.addCleanup(conn.close)

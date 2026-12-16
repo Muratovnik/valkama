@@ -37,8 +37,6 @@ import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
-import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
-import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { visitNeighbours } from '@/widgets/work-item-views/utils/listVisit.ts'
 import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
@@ -54,6 +52,7 @@ import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
+import { termOf } from '@/shared/lib/textFold.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
@@ -162,7 +161,7 @@ watch(
 )
 onBeforeUnmount(() => clearTimeout(releaseTimer))
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
 
 /**
  * A space switch clears the filter where the switch is written, so it leaves
@@ -193,11 +192,13 @@ const census = usePlanningCensus(() => ({
   chain: props.chain ?? null,
   filter: filter.value,
   grouping: boardGrouping.value,
+  projects: props.model.planning_space?.projects,
   space: props.model.work_items,
   view: stageView.value,
   workflow: props.model.workflow,
 }))
 const {
+  boardMatches,
   counted: countedItems,
   counts,
   filtered,
@@ -260,7 +261,7 @@ const graphFilter = computed(() => {
   if (!filtered.value) return ''
   return JSON.stringify([
     filterTokens(filter.value),
-    filter.value.text.trim().toLocaleLowerCase(),
+    termOf(filter.value.text),
     // How labels combine narrows nothing until there are two to combine.
     (filter.value.labels?.length ?? 0) > 1 ? filter.value.labelsMatch : undefined,
   ])
@@ -304,7 +305,10 @@ const bulkItems = computed(() => {
     (item) =>
       !item.other_space && item.planning_space_id === props.model.planning_space?.planning_space_id,
   )
-  return orderedWork(own, sort.value, standingName, { space: props.model.work_items })
+  return orderedWork(own, sort.value, standingName, {
+    locale: locale.value,
+    space: props.model.work_items,
+  })
 })
 const canBulk = computed(() =>
   Boolean(
@@ -338,28 +342,6 @@ const listKind = computed(
  */
 const barExclusion = computed(() => census.exclusion.value)
 
-/** Matches outside local columns: foreign states and containers not named by a lane. */
-const boardMatches = computed(() => {
-  if (stageView.value !== 'kanban') return []
-  if (!filtered.value) return matchedItems.value.filter((item) => census.aboveBoard(item))
-  const grouping = boardGrouping.value
-  const lanes =
-    grouping === 'none'
-      ? []
-      : boardLanes({
-          filtered: filtered.value,
-          grouping,
-          projects: props.model.planning_space?.projects,
-          scope: scopeItems.value,
-          space: props.model.work_items,
-          visible: visibleItems.value.filter(standsAsTile),
-        })
-  const heads = new Set(lanes.map((lane) => lane.goal?.work_item_id))
-  return matchedItems.value.filter(
-    (item) => census.aboveBoard(item) || (!standsAsTile(item) && !heads.has(item.work_item_id)),
-  )
-})
-
 /**
  * What the stage stands for: a read under way, or the views. The panel holds the stage for
  * the whole life of the workspace and draws the views in its slot, so the rule of a wait
@@ -382,6 +364,7 @@ const standingName = useStandingName()
 const triageQueue = computed(() =>
   filter.value.triage
     ? orderedWork(matchedItems.value, sort.value, standingName, {
+        locale: locale.value,
         space: props.model.work_items,
       }).map((item) => item.reference)
     : null,

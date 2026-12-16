@@ -553,9 +553,8 @@ export const en = {
       },
       'adapter-unconfigured': {
         title: '{adapter} — Directory not set',
-        detail:
-          'This optional source observes local usage and activity. Its journal directory has not been configured.',
-        fix: 'Configure the journal directory only if you want these observations. Until then, usage is not observed rather than zero; other Valkama functions remain available.',
+        detail: 'Valkama can still read transcripts at paths reported by sessions.',
+        fix: 'Set the journal directory if you want Valkama to check that it exists.',
       },
       'adapter-unavailable': {
         title: '{adapter} — Not answering',

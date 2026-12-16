@@ -7,7 +7,7 @@ const reading = new WeakMap<Document, () => void>()
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
-import { useEventListener } from '@vueuse/core'
+import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
@@ -43,7 +43,7 @@ const isOpen = ref(false)
  */
 const popup = computed(() =>
   props.active
-    ? { controls: panelId, expanded: isOpen.value }
+    ? { controls: isOpen.value ? panelId : undefined, expanded: isOpen.value }
     : { controls: undefined, expanded: undefined },
 )
 const panelRole = computed(() => (props.interactive ? 'dialog' : 'tooltip'))
@@ -52,7 +52,6 @@ const panelName = computed(() => (props.interactive ? props.label : undefined))
 const anchor = ref<HTMLElement | null>(null)
 const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
-const panelStyle = ref<Record<string, string>>({})
 
 /** Opens the panel from the control that asked, or closes it when it is open. */
 function toggle(event?: Event) {
@@ -106,37 +105,38 @@ function closeWhenFocusLeaves(event: FocusEvent) {
   close()
 }
 
-function updatePosition() {
-  if (!anchor.value || !panel.value) return
-  const trigger = anchor.value.getBoundingClientRect()
-  const tooltip = panel.value.getBoundingClientRect()
-  const gap = 8
-  const gutter = 12
-  const left = Math.min(
-    window.innerWidth - tooltip.width - gutter,
-    Math.max(gutter, trigger.left + trigger.width / 2 - tooltip.width / 2),
-  )
-  const above = trigger.top - tooltip.height - gap
-  const top =
-    above >= gutter
-      ? above
-      : Math.min(window.innerHeight - tooltip.height - gutter, trigger.bottom + gap)
-  panelStyle.value = {
-    left: `${Math.round(left)}px`,
-    top: `${Math.round(Math.max(gutter, top))}px`,
-  }
-}
+/** The panel's distance from its control, and the margin it keeps from the viewport's edges. */
+const GAP = 8
+const GUTTER = 12
+
+/**
+ * Centred over its control where there is room above it, below it otherwise, and kept inside
+ * the viewport on both axes. `autoUpdate` measures again when the window, a scrolled ancestor
+ * or either box changes size.
+ */
+const { x, y } = useFloating(anchor, panel, {
+  open: isOpen,
+  placement: 'top',
+  strategy: 'fixed',
+  whileElementsMounted: autoUpdate,
+  middleware: [
+    offset(GAP),
+    flip({ padding: GUTTER, crossAxis: false }),
+    shift({ padding: GUTTER, crossAxis: true }),
+  ],
+})
+
+const panelStyle = computed(() => ({
+  left: `${Math.round(x.value)}px`,
+  top: `${Math.round(y.value)}px`,
+}))
 
 watch(isOpen, async (open) => {
   if (!open) return
   await nextTick()
-  updatePosition()
   // A dialog's first control takes focus, so the keyboard reaches it at once; a tooltip never takes focus.
   if (props.interactive) placeFocus(panel.value?.querySelector('button'))
 })
-
-useEventListener(window, 'resize', updatePosition)
-useEventListener(window, 'scroll', updatePosition, true)
 
 defineExpose({ close })
 </script>

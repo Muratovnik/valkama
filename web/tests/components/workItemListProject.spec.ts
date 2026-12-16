@@ -8,7 +8,6 @@
  * the title.
  */
 import { createPinia, setActivePinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +17,7 @@ import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import { boardId, boardItem, boardWorkflow } from '../fixtures/board.ts'
@@ -60,7 +59,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const i18n = () => createI18n({ legacy: false, locale: 'en', messages })
+const i18n = () => createAppI18n('en')
 const rows = () => [...document.querySelectorAll<HTMLElement>('tbody tr')]
 const referenceOf = (row: HTMLElement) =>
   row.dataset.reference ?? row.querySelector<HTMLElement>('[data-reference]')?.dataset.reference
@@ -73,10 +72,13 @@ const projectCells = () =>
     ]),
   )
 
-async function list(props: Partial<InstanceType<typeof WorkItemList>['$props']>) {
+async function list(
+  props: Partial<InstanceType<typeof WorkItemList>['$props']>,
+  language = i18n(),
+) {
   const wrapper = mount(WorkItemList, {
     attachTo: document.body,
-    global: { plugins: [i18n()] },
+    global: { plugins: [language] },
     props: { items: space, links: [], sort: BY_REFERENCE, ...props },
   })
   await flushPromises()
@@ -84,6 +86,28 @@ async function list(props: Partial<InstanceType<typeof WorkItemList>['$props']>)
 }
 
 describe('the project column', () => {
+  it('reorders the displayed projects when the interface language changes', async () => {
+    const language = i18n()
+    const projects = [
+      { project_id: 'apple', display_name: 'Apple' },
+      { project_id: 'fruit', display_name: 'Яблоко' },
+    ]
+    await list(
+      {
+        projects,
+        items: projects.map(({ project_id, display_name }, index) =>
+          boardItem(index + 1, 'backlog', { projects: [named(project_id, display_name)] }),
+        ),
+        sort: { key: 'project', descending: false },
+      },
+      language,
+    )
+    expect(rows().map((row) => referenceOf(row))).toEqual(['MAIN-1', 'MAIN-2'])
+    language.global.locale.value = 'ru'
+    await flushPromises()
+    expect(rows().map((row) => referenceOf(row))).toEqual(['MAIN-2', 'MAIN-1'])
+  })
+
   it('stands after «Goal and stage» and names what each row changes', async () => {
     await list({ projects: PROJECTS })
     expect(heads().slice(0, 4)).toEqual(['Ref', 'Title', 'Goal and stage', 'Project'])

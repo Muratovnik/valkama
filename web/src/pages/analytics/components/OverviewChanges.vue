@@ -47,7 +47,7 @@ const props = defineProps<{
 /** Read the answer again, for a period before that could not be read; a value pressed. */
 const emit = defineEmits<{ inspect: [value: string | null, label: string]; retry: [] }>()
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
 const words = useSpendingWords()
 const overviewWords = useOverviewWords()
 const actions = useLineActions()
@@ -68,6 +68,7 @@ const SHOWN = 4
 
 const lines = computed(() =>
   comparedLines({
+    locale: locale.value,
     before: comparison.value?.rows ?? null,
     unplaced: comparison.value?.unplaced?.rows ?? null,
     dimension: 'work_item',

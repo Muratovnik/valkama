@@ -127,6 +127,8 @@ afterEach(() => {
 describe('a group of findings', () => {
   it('shows the proposed goal with its conditions and every finding ticked', () => {
     const wrapper = list(group())
+    // The same button opens a plain form's editor in inputRequestAnswer.spec.ts.
+    expect(wrapper.find('[aria-label^="Comment on the block of questions:"]').exists()).toBe(false)
     expect(wrapper.get('[data-kind-part="conditions"]').text()).toContain(
       'The export writes every field',
     )

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from itertools import islice
 from pathlib import Path
 
+from .. import git_worktrees
 from ..ops.skills import client_home
 
 _MAX_ENTRIES = 512
@@ -34,11 +35,7 @@ def _mode(path: Path) -> int:
         info = path.lstat()
     except FileNotFoundError:
         return 0
-    if (
-        (stat.S_ISREG(info.st_mode) and info.st_nlink != 1)
-        or stat.S_ISLNK(info.st_mode)
-        or (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
-    ):
+    if (stat.S_ISREG(info.st_mode) and info.st_nlink != 1) or git_worktrees.linked_info(info):
         raise ValueError("linked source")
     return info.st_mode
 

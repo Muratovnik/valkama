@@ -61,7 +61,14 @@ function name(value: UsageGroupValue) {
 const FILTERS = { work_item: [null], project: ['=sum'] }
 
 const csv = (before: Stretch[] | null) =>
-  spendingCsv({ by: 'work_item', filters: FILTERS, measure: 'time', usage: answer(before), name })
+  spendingCsv({
+    locale: 'en',
+    by: 'work_item',
+    filters: FILTERS,
+    measure: 'time',
+    usage: answer(before),
+    name,
+  })
 
 const HEADER =
   'breakdown,value_id,value_reference,value_name,value_kind,time_seconds,tokens,cost_usd,unpriced_tokens,before_time_seconds,before_tokens,before_cost_usd,before_unpriced_tokens,period_from,period_to,before_from,before_to,filters,input_tokens,cached_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens'
@@ -76,9 +83,14 @@ const titledRow = (title: string) => {
     stretches: [{ day: 0, group: { work_item: task(7, title) }, spend: { seconds: 60 } }],
     before: null,
   }).usage
-  return spendingCsv({ by: 'work_item', filters: {}, measure: 'time', usage, name }).split(
-    '\r\n',
-  )[1]
+  return spendingCsv({
+    locale: 'en',
+    by: 'work_item',
+    filters: {},
+    measure: 'time',
+    usage,
+    name,
+  }).split('\r\n')[1]
 }
 const rowNamed = (cell: string) =>
   `work_item,00000000-0000-4000-8000-000000000007,MAIN-7,${cell},category,60,,,0,,,,,2026-11-09T00:00:00+03:00,2026-11-10T00:00:00+03:00,,,,,,,,,`
@@ -96,9 +108,14 @@ const valueCellsOf = (by: 'model' | 'project' | 'role', group: UsageGroupValue) 
   // The page's names: a project by its name, a role by its words, any other value by its id.
   const pageName = (one: UsageGroupValue) =>
     one.id === 'main' ? 'Main session' : (one.name ?? one.id ?? 'Unknown')
-  const row = spendingCsv({ by, filters: {}, measure: 'time', usage, name: pageName }).split(
-    '\r\n',
-  )[1]
+  const row = spendingCsv({
+    locale: 'en',
+    by,
+    filters: {},
+    measure: 'time',
+    usage,
+    name: pageName,
+  }).split('\r\n')[1]
   return row?.split(',').slice(1, 5)
 }
 
@@ -112,10 +129,10 @@ describe('the breakdown as a CSV file', () => {
       name,
     } as const
     const visibleKeys = [valueKey(BEFORE_ONLY), valueKey(FORMULA)]
-    const lines = spendingCsv({ ...source, visibleKeys }).split('\r\n')
+    const lines = spendingCsv({ locale: 'en', ...source, visibleKeys }).split('\r\n')
     expect(lines).toHaveLength(4)
     expect(lines.slice(1, -1).map((line) => line.split(',')[2])).toEqual(['MAIN-3', 'MAIN-2'])
-    expect(spendingCsv({ ...source, visibleKeys: [] })).toBe(`\u{FEFF}${HEADER}\r\n`)
+    expect(spendingCsv({ locale: 'en', ...source, visibleKeys: [] })).toBe(`\u{FEFF}${HEADER}\r\n`)
   })
 
   it('keeps only the selected pair of a project when the comparison is absent', () => {
@@ -131,6 +148,7 @@ describe('the breakdown as a CSV file', () => {
       before: null,
     }).usage
     const file = spendingCsv({
+      locale: 'en',
       by: 'project',
       across: 'model',
       filters: {},
@@ -167,6 +185,7 @@ describe('the breakdown as a CSV file', () => {
 
   it('leaves the filters empty for a view with none, and quotes nothing that needs no quotes', () => {
     const text = spendingCsv({
+      locale: 'en',
       by: 'model',
       filters: {},
       measure: 'cost',

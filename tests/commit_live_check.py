@@ -42,7 +42,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from server import store
+from server import git_worktrees, processes, store
 from server.hooks import git_hook
 from tests import CALLER_LOCAL_APP_DATA
 from tests.registry_fixtures import project_entry, registry_bytes
@@ -87,10 +87,9 @@ def _slashed(path: Path | str) -> str:
 
 
 def _git(cwd: Path, *arguments: str, environ: dict[str, str] | None = None) -> str:
-    done = subprocess.run(
-        ["git", *arguments], cwd=cwd, env=environ, capture_output=True, check=True
-    )
-    return done.stdout.decode("utf-8", "replace").strip()
+    return git_worktrees.git_text(
+        cwd, *arguments, env=environ, errors="replace", check=True
+    ).stdout.strip()
 
 
 def _sha256(path: str) -> str:
@@ -119,12 +118,11 @@ def _clean_environment() -> dict[str, str]:
 def real_global_file() -> str:
     """The file `git config --global` reads for the caller, from Git's own answer."""
 
-    listing = subprocess.run(
+    listing = processes.run_text(
         ["git", "config", "--global", "--show-origin", "--list"],
         env=_clean_environment(),
-        capture_output=True,
-        check=False,
-    ).stdout.decode("utf-8", "replace")
+        errors="replace",
+    ).stdout
     for line in listing.splitlines():
         if line.startswith("file:"):
             return line[len("file:") :].split("\t", 1)[0]

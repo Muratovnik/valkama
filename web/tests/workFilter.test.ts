@@ -104,6 +104,17 @@ describe('which items pass', () => {
     assert.deepEqual(passing(items, { text: 'TILE' }), [1])
   })
 
+  test('the text is found as every search finds it: «ё» is «е», and «й» is not «и»', () => {
+    const tree = [
+      boardItem(5, 'todo', { title: 'Ёлка во дворе' }),
+      boardItem(6, 'todo', { title: 'Мой план' }),
+    ]
+    assert.deepEqual(passing(tree, { text: 'елка' }), [5])
+    assert.deepEqual(passing(tree, { text: 'ЁЛКА' }), [5])
+    assert.deepEqual(passing(tree, { text: 'мои' }), [])
+    assert.deepEqual(passing(tree, { text: 'мой' }), [6])
+  })
+
   test('workable is the server’s answer; held means held and still open', () => {
     assert.deepEqual(passing(items, { text: '', ready: true }), [1, 2])
     assert.deepEqual(passing(items, { text: '', held: true }), [3])

@@ -19,9 +19,14 @@ A click always ends in something the owner can see. This surface has failed the
 same way twice -- once when ELECTRON_RUN_AS_NODE made the app exit without a
 window, once when a rebuilt front end left the running server on its startup
 snapshot and the identity check refused it -- and both times the only trace was
-a line in a log file nobody reads, so the icon looked frozen. The decision is
-therefore a pure function of runtime, ownership and app availability; the
-effect is separate, and anything that is not an opened window is said out loud.
+a line in a log file nobody reads, so the icon looked frozen. Anything that is
+not an opened window is therefore said out loud.
+
+Whether the server runs, may be reused, must be restarted or may be started is
+not decided here. The managed launcher's `launcher ensure-listener` decides it,
+for this script and the desktop app alike; this script verifies the launcher's
+files against their recorded hashes first, which is the trust root of the code it
+then runs, and acts on the answer.
 
 When the desktop app is installed, a click starts it and that is all: the app
 opens its window at once and owns every server decision, the stale-server
@@ -33,9 +38,9 @@ restart of the server the app had just started. An explicit tray restart
 replaces and verifies the listener off the icon's thread before opening the app
 or browser; an already-running app may only raise its existing window.
 
--PrintPlan resolves that decision from supplied identities and prints it,
-touching no network and no process, which is what tests/test_tray_contract.py
-drives. -SelfTest performs a real open and prints the outcome.
+-LoadOnly defines the functions and does nothing else, which is how the
+off-thread worker gets them. -SelfTest performs a real open and prints the
+outcome.
 #>
 
 [CmdletBinding(DefaultParameterSetName = "Run")]
@@ -43,31 +48,46 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = "Run")][string]$IconPath,
     [Parameter(Mandatory = $true, ParameterSetName = "Run")][string]$SessionMutex,
     [Parameter(Mandatory = $true, ParameterSetName = "SelfTest")][switch]$SelfTest,
-    [Parameter(Mandatory = $true, ParameterSetName = "Plan")][switch]$PrintPlan,
+    [Parameter(Mandatory = $true, ParameterSetName = "Load")][switch]$LoadOnly,
     [Parameter(Mandatory = $true, ParameterSetName = "Launcher")][switch]$PrintLauncher,
-    [Parameter(ParameterSetName = "Plan")][string]$ExpectedJson = "",
-    [Parameter(ParameterSetName = "Plan")][string]$ListenerJson = "",
-    [Parameter(ParameterSetName = "Plan")]
-    [ValidateSet("free", "managed", "foreign", "unavailable")]
-    [string]$ListenerOwner = "free",
-    [Parameter(ParameterSetName = "Plan")][string]$ListenerDetail = "",
-    # A switch, not a [bool]: `pwsh -File` hands every argument over as a string
-    # and [bool]"false" is $true, so a bool here would silently answer the wrong
-    # half of the table for the caller that matters most, the test.
-    [Parameter(ParameterSetName = "Plan")][switch]$AppExists,
-    [string]$AppPath = "$env:LOCALAPPDATA\Programs\valkama-desktop\Valkama.exe",
+    # Empty: the app the installer registered for valkama: links, if any.
+    [string]$AppPath = "",
     [string]$LauncherDirectory = "$env:LOCALAPPDATA\Valkama\bin",
     [ValidateRange(1, 65535)][int]$Port = 8642
 )
 
 $ErrorActionPreference = "Stop"
-# A session passes its port explicitly. A direct run follows the same decimal
-# setting as configuration.listener_port and the desktop app.
-if (-not $PSBoundParameters.ContainsKey('Port') -and
-    $env:VALKAMA_PORT -cmatch '\A[0-9]{1,5}\z' -and [int]$env:VALKAMA_PORT -ge 1 -and [int]$env:VALKAMA_PORT -le 65535) {
-    $Port = [int]$env:VALKAMA_PORT
-}
+# The session passes the port `configuration.listener_port` resolved; this
+# script reads no setting of its own. The app it starts is told the same port.
 $env:VALKAMA_PORT = [string]$Port
+
+function Get-RegisteredApp {
+    <#
+    The program the installer registered for valkama: links
+    (desktop/build/installer.nsh), so the path follows a renamed package or
+    product. The installer writes it as `"<program>" "%1"`; any other form is
+    not its registration. As for the server's desktop_app.installed_path, only a
+    program in a folder directly under this user's Programs counts.
+    #>
+    try {
+        $command = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\valkama\shell\open\command' -ErrorAction Stop).'(default)'
+        if ($command -notmatch '^"([^"]+\.exe)" "%1"\z') { return "" }
+        $path = $Matches[1]
+        if (-not [IO.Path]::IsPathFullyQualified($path)) { return "" }
+        $programs = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs'))
+        $folder = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($path)))
+        if ($folder -eq $programs) { return $path }
+    }
+    catch { }
+    return ""
+}
+
+function Get-InstalledApp {
+    # Keep an explicit override, but let a running tray follow installs and renames.
+    $path = if ($AppPath) { $AppPath } else { Get-RegisteredApp }
+    if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) { return $path }
+}
+
 $logDirectory = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
 $LogPath = Join-Path $logDirectory "valkama-tray.log"
 $script:Busy = $false
@@ -77,11 +97,10 @@ $script:Notify = $null
 # click, or one that queued while a dialog was up. The app focuses its window
 # on a second start anyway, so swallowing it loses nothing.
 $ClickQuietMilliseconds = 1500
-# A refused loopback connect costs Windows its whole SYN retry, about two
-# seconds; a live listener accepts in well under one millisecond.
-$ConnectTimeoutMilliseconds = 300
 # One launcher query has the same bounds as the desktop's runJsonProcess.
 $LauncherTimeoutMilliseconds = 10000
+# Ensuring the listener may stop one and wait for a new one to answer.
+$EnsureTimeoutMilliseconds = 90000
 $LauncherOutputLimit = 1MB
 # What the off-thread worker dot-sources to get these same functions.
 $TrayScriptPath = $PSCommandPath
@@ -202,7 +221,7 @@ function Get-ManagedLauncher {
     }
 }
 
-function Read-LauncherReply($Launcher, [string[]]$Arguments) {
+function Read-LauncherReply($Launcher, [string[]]$Arguments, [int]$TimeoutMilliseconds = $LauncherTimeoutMilliseconds) {
     $start = [Diagnostics.ProcessStartInfo]::new($Launcher.Python)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -222,19 +241,19 @@ function Read-LauncherReply($Launcher, [string[]]$Arguments) {
         $err = $process.StandardError.BaseStream.ReadAtLeastAsync([Memory[byte]]::new($stderr), $stderr.Length, $false).AsTask()
         $pending = @($out, $err)
         while ($pending.Count) {
-            $remaining = $LauncherTimeoutMilliseconds - $watch.ElapsedMilliseconds
-            if ($remaining -le 0) { throw "The launcher timed out after $LauncherTimeoutMilliseconds ms." }
+            $remaining = $TimeoutMilliseconds - $watch.ElapsedMilliseconds
+            if ($remaining -le 0) { throw "The launcher timed out after $TimeoutMilliseconds ms." }
             $index = [Threading.Tasks.Task]::WaitAny($pending, [int]$remaining)
-            if ($index -lt 0) { throw "The launcher timed out after $LauncherTimeoutMilliseconds ms." }
+            if ($index -lt 0) { throw "The launcher timed out after $TimeoutMilliseconds ms." }
             $done = $pending[$index]
             if ($done.GetAwaiter().GetResult() -gt $LauncherOutputLimit) {
                 throw "Launcher output exceeded $LauncherOutputLimit bytes."
             }
             $pending = @($pending | Where-Object { $_ -ne $done })
         }
-        $remaining = $LauncherTimeoutMilliseconds - $watch.ElapsedMilliseconds
+        $remaining = $TimeoutMilliseconds - $watch.ElapsedMilliseconds
         if ($remaining -le 0 -or -not $process.WaitForExit([int]$remaining)) {
-            throw "The launcher timed out after $LauncherTimeoutMilliseconds ms."
+            throw "The launcher timed out after $TimeoutMilliseconds ms."
         }
         if ($process.ExitCode -ne 0) {
             # Only a human reads diagnostics. The JSON below must be valid UTF-8.
@@ -254,79 +273,39 @@ function Read-LauncherReply($Launcher, [string[]]$Arguments) {
     }
 }
 
-function Invoke-ManagedLauncherJson($Launcher, [string[]]$Arguments) {
-    try { return Read-LauncherReply $Launcher $Arguments }
+function Invoke-ManagedLauncherJson($Launcher, [string[]]$Arguments, [int]$TimeoutMilliseconds = $LauncherTimeoutMilliseconds) {
+    try { return Read-LauncherReply $Launcher $Arguments $TimeoutMilliseconds }
     catch {
         $detail = $_.Exception.Message
         if ($detail.Length -gt 4000) { $detail = $detail.Substring($detail.Length - 4000) }
-        if ($Arguments[2] -eq 'stop') {
+        if ($Arguments -contains '--restart') {
             throw "$detail`nThe stop outcome is unknown. Check the owner of port $Port before trying again."
         }
         throw "$detail`nNo process was stopped by this check. Inspect the reported port owner or choose another port, then try again."
     }
 }
 
-function Get-ExpectedRuntime($Launcher) {
-    $payload = Invoke-ManagedLauncherJson $Launcher @("runtime")
-    if ($payload.interface_version -ne "runtime" -or [string]$payload.identity -notmatch '^[0-9a-f]{64}$') {
-        throw "the managed launcher returned a malformed runtime identity"
+function Invoke-EnsureListener($Launcher, [switch]$Restart, $Owner) {
+    <#
+    The launcher's decision: reused, started, stale or failed. With -Restart it
+    replaces the managed listener, and with an -Owner only that one: the stop is
+    refused when the port changed hands since the owner saw it.
+    #>
+    $arguments = @("launcher", "ensure-listener", "--directory", $LauncherDirectory, "--port", [string]$Port)
+    if ($Restart) {
+        $arguments += @("--restart", "always")
+        if ($Owner) { $arguments += @("--expected-owner", ($Owner | ConvertTo-Json -Compress)) }
     }
-    return $payload
-}
-
-function Get-ListenerOwnership($Launcher) {
-    $reading = Invoke-ManagedLauncherJson $Launcher @(
-        "launcher", "listener", "status", "--directory", $LauncherDirectory, "--port", [string]$Port)
-    if ($reading.port -ne $Port -or $reading.state -notin @("free", "managed", "foreign") -or
-        ($reading.state -eq "managed" -and
-            (-not $reading.pid -or -not $reading.process_identity -or -not $reading.executable_path))) {
+    $answer = Invoke-ManagedLauncherJson $Launcher $arguments $EnsureTimeoutMilliseconds
+    if ($answer.port -ne $Port -or $answer.outcome -cnotin @("reused", "started", "stale", "failed")) {
         throw "The managed launcher could not verify ownership of port $Port."
     }
     # PowerShell 7.4 turns process_reads' seven-digit UTC token into a
     # DateTime. Normal JSON formatting would drop its trailing zeros.
-    if ($reading.process_identity -is [DateTime]) {
-        $reading.process_identity = $reading.process_identity.ToUniversalTime().ToString('o', [cultureinfo]::InvariantCulture)
+    if ($answer.owner.process_identity -is [DateTime]) {
+        $answer.owner.process_identity = $answer.owner.process_identity.ToUniversalTime().ToString('o', [cultureinfo]::InvariantCulture)
     }
-    return $reading
-}
-
-function Stop-ManagedListener($Launcher, $Owner) {
-    return Invoke-ManagedLauncherJson $Launcher @(
-        "launcher", "listener", "stop", "--directory", $LauncherDirectory, "--port", [string]$Port,
-        "--expected-owner", ($Owner | ConvertTo-Json -Compress))
-}
-
-function Get-ListenerRuntime {
-    # The connect is held to a short timeout of its own: nothing listening is
-    # the common case here, and Windows takes about two seconds to report a
-    # refused loopback connect.
-    $handler = [Net.Http.SocketsHttpHandler]::new()
-    $handler.ConnectTimeout = [TimeSpan]::FromMilliseconds($ConnectTimeoutMilliseconds)
-    $client = [Net.Http.HttpClient]::new($handler)
-    $client.Timeout = [TimeSpan]::FromSeconds(2)
-    try {
-        $response = $client.GetAsync("http://127.0.0.1:$Port/api/runtime").GetAwaiter().GetResult()
-        # An HTTP error proves that something owns the port; do not treat an
-        # older listener with no runtime endpoint as an unused port.
-        $unreadable = [pscustomobject]@{ interface_version = ""; identity = "" }
-        if (-not $response.IsSuccessStatusCode) { return $unreadable }
-        $text = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-        try { $payload = $text | ConvertFrom-Json } catch { return $unreadable }
-        if ($null -eq $payload -or $payload -isnot [pscustomobject]) { return $unreadable }
-        return $payload
-    }
-    catch {
-        return $null
-    }
-    finally {
-        $client.Dispose()
-    }
-}
-
-function Test-RuntimeMatch($Expected, $Actual) {
-    return $null -ne $Actual -and
-        $Actual.interface_version -eq "runtime" -and
-        [string]$Expected.identity -eq [string]$Actual.identity
+    return $answer
 }
 
 function Get-TrayLocale {
@@ -380,125 +359,29 @@ function Get-TrayWords([string]$Locale = (Get-TrayLocale)) {
     }
 }
 
-function Get-StaleReason($Expected, $Actual, $Words) {
-    # Name the half that drifted. A bare "identity differs" is what made this
-    # unreadable: the owner cannot tell a rebuilt front end from changed server
-    # code, and only one of those is usually theirs to expect.
-    $parts = @()
-    if ([string]$Expected.static.sha256 -ne [string]$Actual.static.sha256) {
-        $parts += $Words.Frontend
+function Get-StaleMessage($Reasons, $Words) {
+    # Name the half that drifted, as the launcher found it. A bare "identity
+    # differs" is what made this unreadable: the owner cannot tell a rebuilt
+    # front end from changed server code, and only one of those is usually
+    # theirs to expect.
+    $parts = foreach ($reason in @($Reasons)) {
+        switch ($reason) {
+            "front-end" { $Words.Frontend }
+            "server-code" { $Words.Backend }
+        }
     }
-    if ([string]$Expected.backend.sha256 -ne [string]$Actual.backend.sha256) {
-        $parts += $Words.Backend
-    }
-    if ($parts.Count -eq 0) {
-        $parts += $Words.Identity
-    }
-    return "$($Words.Stale): $($parts -join '; ')."
+    if (-not $parts) { $parts = @($Words.Identity) }
+    return "$($Words.Stale): $(@($parts) -join '; ')."
 }
 
-function Resolve-OpenPlan($Expected, $Listener, [string]$Ownership, [bool]$AppIsInstalled, [string]$OwnershipDetail = "", $Words = (Get-TrayWords "en")) {
-    <#
-    The whole decision, as a pure function of runtime, ownership and app
-    availability. Six actions:
-
-      open-app          the app is installed; it decides everything else itself
-      open-browser      no app is installed, so the page opens in a browser
-      start-server      nothing is listening and there is no app to start one
-      in-transition     the two readings disagree: the port is changing hands
-      restart-required  a managed server is stale and may be stopped safely
-      refuse            managed launcher ownership could not be proven
-
-    A refusal of a foreign owner says what the launcher said about it, which
-    names the program and process holding the port; the text here is only for
-    a reading that carries none.
-
-    `restart-required` is separate from `refuse` on purpose: only one of them
-    has a remedy this script may carry out, and stopping a stranger's process
-    is never that remedy. `in-transition` is separate from both: an answer
-    from a port the table calls free, or a managed owner that has not answered
-    yet, is what a server starting or stopping looks like between two reads,
-    and neither a refusal nor a restart is the right answer to it.
-    #>
-    if ($AppIsInstalled) {
-        return [pscustomobject]@{ action = "open-app"; reason = "the app finds or starts the server itself" }
+function Get-FailureMessage($Answer) {
+    # A refusal of a foreign owner says what the launcher said about it, which
+    # names the program and process holding the port.
+    if ($Answer.kind -eq "unverified") {
+        return "Valkama could not verify who owns port $Port, so it left the listener untouched. Verify the managed launcher, then click again.`n`n$($Answer.detail)".Trim()
     }
-    if ($Ownership -eq "foreign") {
-        return [pscustomobject]@{
-            action = "refuse"
-            reason = if ($OwnershipDetail) { $OwnershipDetail } else { "Port $Port is held by a process not started by the managed Valkama launcher. Valkama left it untouched. Stop that process or choose another port, then click again." }
-        }
-    }
-    if ($Ownership -notin @("free", "managed")) {
-        return [pscustomobject]@{
-            action = "refuse"
-            reason = "Valkama could not verify who owns port $Port, so it left the listener untouched. Verify the managed launcher, then click again."
-        }
-    }
-    if ($null -eq $Listener -and $Ownership -eq "managed") {
-        return [pscustomobject]@{
-            action = "in-transition"
-            reason = "the managed listener holds port $Port but has not answered yet"
-        }
-    }
-    if ($null -eq $Listener) {
-        return [pscustomobject]@{ action = "start-server"; reason = "nothing is listening and no app is installed" }
-    }
-    if ($Ownership -eq "free") {
-        return [pscustomobject]@{
-            action = "in-transition"
-            reason = "a listener answered on port $Port but none holds it now"
-        }
-    }
-    if (Test-RuntimeMatch $Expected $Listener) {
-        return [pscustomobject]@{ action = "open-browser"; reason = "the managed server has the current runtime identity; no app is installed" }
-    }
-    return [pscustomobject]@{
-        action = "restart-required"
-        reason = Get-StaleReason $Expected $Listener $Words
-    }
-}
-
-function Restart-Server($Launcher, $Owner) {
-    # Only the HTTP listener goes down. Agent sessions are their own
-    # managed-shim MCP processes reading the store directly, so none of them is
-    # interrupted. The launcher re-reads the listener command line immediately
-    # before stop; an HTTP runtime payload is never stop authority.
-    $before = if ($Owner) { $Owner } else { Get-ListenerOwnership $Launcher }
-    if ($before.state -eq "free") { return }
-    if ($before.state -ne "managed") { throw $before.detail }
-    $stopped = Stop-ManagedListener $Launcher $before
-    if ($stopped.port -ne $Port) { throw "The stop outcome is unknown. Check the owner of port $Port." }
-    if ($stopped.state -eq "refused") {
-        throw $stopped.detail
-    }
-    if ($stopped.state -notin @("stopped", "free")) {
-        throw "The stop outcome is unknown. Check the owner of port $Port."
-    }
-    for ($attempt = 0; $attempt -lt 25; $attempt++) {
-        Start-Sleep -Milliseconds 200
-        $ownership = Get-ListenerOwnership $Launcher
-        if ($ownership.state -eq "free") { return }
-        if ($ownership.state -eq "foreign") { throw $ownership.detail }
-        # A concurrent start won the port. Verify its runtime below, never
-        # stop it a second time or launch a competing server.
-        if ($ownership.pid -ne $before.pid -or $ownership.process_identity -cne $before.process_identity) { return }
-    }
-    throw "the old server on port $Port did not stop"
-}
-
-function Start-ManagedServer($Launcher, $Expected) {
-    Start-Process -FilePath $Launcher.Python -ArgumentList "`"$($Launcher.Shim)`"", "serve", "--port", $Port -WindowStyle Hidden -Environment @{ VALKAMA_PORT = [string]$Port }
-    for ($attempt = 0; $attempt -lt 20; $attempt++) {
-        Start-Sleep -Milliseconds 300
-        $listener = Get-ListenerRuntime
-        $ownership = Get-ListenerOwnership $Launcher
-        if ($ownership.state -eq "managed" -and (Test-RuntimeMatch $Expected $listener)) {
-            return
-        }
-        if ($ownership.state -eq "foreign") { throw $ownership.detail }
-    }
-    throw "The Valkama server did not become ready on port $Port. The tray log is $LogPath."
+    if ($Answer.detail) { return [string]$Answer.detail }
+    return "Port $Port is held by a process not started by the managed Valkama launcher. Valkama left it untouched. Stop that process or choose another port, then click again."
 }
 
 function Measure-Step([System.Collections.Generic.List[string]]$Steps, [string]$Name, [scriptblock]$Work) {
@@ -507,22 +390,23 @@ function Measure-Step([System.Collections.Generic.List[string]]$Steps, [string]$
     finally { $Steps.Add("$Name=$($watch.ElapsedMilliseconds)ms") }
 }
 
-function Open-App {
+function Open-App([string]$Program) {
     $steps = [System.Collections.Generic.List[string]]::new()
     try {
         Measure-Step $steps "start-app" {
-            Start-Process -FilePath $AppPath -Environment @{ VALKAMA_PORT = [string]$Port }
+            Start-Process -FilePath $Program -Environment @{ VALKAMA_PORT = [string]$Port }
         } | Out-Null
-        return New-TrayResult "opened" "opened $AppPath" ($steps -join " ")
+        return New-TrayResult "opened" "opened $Program" ($steps -join " ")
     }
     catch {
-        return New-TrayResult "failed" "Could not start $AppPath.`n`n$($_.Exception.Message)" ($steps -join " ")
+        return New-TrayResult "failed" "Could not start $Program.`n`n$($_.Exception.Message)" ($steps -join " ")
     }
 }
 
-function Open-ReadyWindow([bool]$Desktop, [string]$Message, [string]$Steps) {
-    if ($Desktop) {
-        $app = Open-App
+function Open-ReadyWindow([string]$Message, [string]$Steps) {
+    $program = Get-InstalledApp
+    if ($program) {
+        $app = Open-App $program
         return New-TrayResult $app.outcome $app.message "$Steps $($app.steps)"
     }
     Start-Process "http://127.0.0.1:$Port/"
@@ -535,35 +419,26 @@ function Open-ManagedValkama([switch]$Restart, $Owner) {
     $steps = [System.Collections.Generic.List[string]]::new()
     try {
         $launcher = Measure-Step $steps "launcher" { Get-ManagedLauncher }
-        $expected = Measure-Step $steps "runtime" { Get-ExpectedRuntime $launcher }
-        if ($Restart) { Measure-Step $steps "restart" { Restart-Server $launcher $Owner } }
-        $desktop = $Restart -and (Test-Path -LiteralPath $AppPath -PathType Leaf)
-        $listener = Measure-Step $steps "http" { Get-ListenerRuntime }
-        $ownership = Measure-Step $steps "owner" { Get-ListenerOwnership $launcher }
+        $answer = Measure-Step $steps "ensure" { Invoke-EnsureListener $launcher -Restart:$Restart -Owner $Owner }
         $words = Get-TrayWords
-        $plan = Resolve-OpenPlan $expected $listener $ownership.state $false $ownership.detail $words
-        if ($plan.action -eq "in-transition") {
-            # Read both again, once. A start or stop in progress settles within
-            # a moment; a reading that still disagrees is said, not acted on.
-            Start-Sleep -Milliseconds 400
-            $listener = Measure-Step $steps "http-again" { Get-ListenerRuntime }
-            $ownership = Measure-Step $steps "owner-again" { Get-ListenerOwnership $launcher }
-            $plan = Resolve-OpenPlan $expected $listener $ownership.state $false $ownership.detail $words
-        }
-        $trace = { "$($steps -join ' ') plan=$($plan.action)" }
-        switch ($plan.action) {
-            "open-browser" {
-                return Open-ReadyWindow $desktop "opened Valkama in a browser; no app at $AppPath" (& $trace)
+        $trace = "$($steps -join ' ') outcome=$($answer.outcome)"
+        switch ($answer.outcome) {
+            "reused" {
+                return Open-ReadyWindow "opened Valkama in a browser; no app is installed" $trace
             }
-            "start-server" {
-                Measure-Step $steps "start-server" { Start-ManagedServer $launcher $expected }
-                return Open-ReadyWindow $desktop "started the server and opened Valkama in a browser" (& $trace)
+            "started" {
+                return Open-ReadyWindow "started the server and opened Valkama in a browser" $trace
             }
-            "in-transition" {
-                return New-TrayResult "starting" $words.Transition (& $trace)
+            "stale" {
+                # A managed listener that never answered is most likely one that is
+                # starting or stopping: a moment settles it, a restart does not.
+                if (-not $Restart -and (@($answer.reasons) -join ",") -ceq "unreadable") {
+                    return New-TrayResult "starting" $words.Transition $trace
+                }
+                $message = "$(Get-StaleMessage $answer.reasons $words)`n`n$($words.ConfirmRestart)"
+                return New-TrayResult "stale" $message $trace $answer.owner
             }
-            "restart-required" { return New-TrayResult "stale" "$($plan.reason)`n`n$($words.ConfirmRestart)" (& $trace) $ownership }
-            default { return New-TrayResult "failed" $plan.reason (& $trace) }
+            default { return New-TrayResult "failed" (Get-FailureMessage $answer) $trace }
         }
     }
     catch {
@@ -573,13 +448,10 @@ function Open-ManagedValkama([switch]$Restart, $Owner) {
     }
 }
 
-function Open-ValkamaWithoutApp {
-    return Open-ManagedValkama
-}
-
 function Open-Valkama {
-    if (Test-Path -LiteralPath $AppPath) { return Open-App }
-    return Open-ValkamaWithoutApp
+    $program = Get-InstalledApp
+    if ($program) { return Open-App $program }
+    return Open-ManagedValkama
 }
 
 function Invoke-RestartWork($Owner) {
@@ -595,10 +467,7 @@ if ($PrintLauncher) {
     return
 }
 
-if ($PrintPlan) {
-    $expected = if ($ExpectedJson) { $ExpectedJson | ConvertFrom-Json } else { $null }
-    $listener = if ($ListenerJson) { $ListenerJson | ConvertFrom-Json } else { $null }
-    Resolve-OpenPlan $expected $listener $ListenerOwner $AppExists.IsPresent $ListenerDetail | ConvertTo-Json -Compress
+if ($LoadOnly) {
     return
 }
 
@@ -654,13 +523,13 @@ function Start-TrayWork([string]$Name, [string]$Then, $Context, $Owner = $null) 
     <#
     Run one of this script's functions on a thread of its own and hand its
     result to the function named $Then back on the icon's thread, where dialogs
-    belong. The worker dot-sources this same file in its side-effect-free
-    -PrintPlan mode, so it runs exactly the code the tests drive.
+    belong. The worker dot-sources this same file with -LoadOnly, so it runs
+    exactly the code the tests drive.
     #>
     $worker = [powershell]::Create()
     $null = $worker.AddScript({
             param($Script, $Directory, $ListenPort, $App, $Function, $ApprovedOwner)
-            . $Script -PrintPlan -LauncherDirectory $Directory -Port $ListenPort -AppPath $App | Out-Null
+            . $Script -LoadOnly -LauncherDirectory $Directory -Port $ListenPort -AppPath $App | Out-Null
             & $Function $ApprovedOwner
         }).AddArgument($TrayScriptPath).AddArgument($LauncherDirectory).AddArgument($Port).AddArgument($AppPath).AddArgument($Name).AddArgument($Owner)
     $script:Work = [pscustomobject]@{
@@ -744,11 +613,12 @@ function Invoke-Open {
     $script:Busy = $true
     $watch = [Diagnostics.Stopwatch]::StartNew()
     Write-TrayLog "click"
-    if (Test-Path -LiteralPath $AppPath) {
-        Complete-Open (Open-App) $watch
+    $program = Get-InstalledApp
+    if ($program) {
+        Complete-Open (Open-App $program) $watch
         return
     }
-    Start-TrayWork "Open-ValkamaWithoutApp" "Complete-Open" $watch
+    Start-TrayWork "Open-Valkama" "Complete-Open" $watch
 }
 
 function Invoke-MenuRestart {

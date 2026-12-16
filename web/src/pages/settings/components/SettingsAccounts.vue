@@ -34,12 +34,13 @@ import { failureMessage } from '@/shared/api/typedFailure.ts'
 import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
 import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
 import { accountLabel, idStart, resetWords } from '@/shared/lib/accountLabel.ts'
+import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-const { t, locale } = useI18n()
+const { t, n, locale } = useI18n()
 const namesStore = useAccountNamesStore()
 const { names, known, state: namesState } = storeToRefs(namesStore)
 const { organizations, read, state, failures: readFailures } = useSeenAccounts()
@@ -55,11 +56,7 @@ const fieldId = (key: string) => `${id}-${key}`
 
 function shareWords(share: number | null) {
   if (share === null) return t('settings.accountAliases.unseen')
-  const digits = share > 0 && share < 0.01 ? 1 : 0
-  const said = new Intl.NumberFormat(locale.value, {
-    style: 'percent',
-    maximumFractionDigits: digits,
-  }).format(share)
+  const said = n(share, share > 0 && share < 0.01 ? 'percentTenths' : 'percent')
   return t('settings.accountAliases.share', { share: said })
 }
 
@@ -178,7 +175,7 @@ async function commit(key: string, retry = false) {
 }
 
 function press(key: string, event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.isComposing) void commit(key)
+  if (enterCommits(event)) void commit(key)
 }
 
 function clear(key: string) {

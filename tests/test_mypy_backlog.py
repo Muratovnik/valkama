@@ -66,7 +66,6 @@ BASELINE = frozenset(
         "tests.test_hooks_tree_cost",
         "tests.test_hooks_tree_notices",
         "tests.test_http_security",
-        "tests.test_journal",
         "tests.test_launcher_on_demand",
         "tests.test_mcp_front",
         "tests.test_mcp_surface",

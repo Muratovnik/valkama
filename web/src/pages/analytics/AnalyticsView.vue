@@ -87,7 +87,6 @@ import {
   addressFits,
   CONTEXT_SECTION,
   isQuotaSection,
-  localDay,
   MCP_ACTIVITY_SECTION,
   OVERVIEW,
   PAUSES_SECTION,
@@ -104,6 +103,7 @@ import { unsupportedMcpFilters } from '@/shared/api/analyticsMcpApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { localDay } from '@/shared/lib/periodDays.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -290,13 +290,7 @@ function showResizedRow(row: HTMLElement) {
     )
       return
 
-    // Reveal the table inside the report before positioning its row inside both scrollports.
-    panel.scrollTop += tableBox.top - report.top
-    const table = frame.getBoundingClientRect()
-    const top = Math.max(report.top, table.top + head)
-    const bottom = Math.min(report.bottom, table.bottom - foot)
-    const target = row.getBoundingClientRect()
-    frame.scrollTop += (target.top + target.bottom - top - bottom) / 2
+    row.scrollIntoView({ block: 'center', inline: 'nearest' })
   })
 }
 const sectionOpen = computed(() => view.value.open || retainedForResize.value)

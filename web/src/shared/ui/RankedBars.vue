@@ -46,6 +46,7 @@
  * large.
  */
 import { computed, ref, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
 import type { PlacedRow, RankedRow, RankedWords } from '@/shared/ui/chartGeometry.ts'
@@ -75,13 +76,16 @@ const props = defineProps<{
   /** The denominator of the share next to each bar, including unlisted values. */
   whole?: number | null
 }>()
-
 const emit = defineEmits<{ follow: [key: string, press: MouseEvent]; select: [key: string] }>()
-
+const { locale } = useI18n()
 const placed = computed(() => {
   const { distributionMax, whole } = props
   const scale = distributionMax === undefined ? undefined : { distributionMax }
-  return rankRows(props.rows, props.rankAll, props.freeText, whole == null ? scale : { whole })
+  return rankRows(props.rows, locale.value, {
+    rankAll: props.rankAll,
+    drawApart: props.freeText,
+    scale: whole == null ? scale : { whole },
+  })
 })
 /** Whether the rows are pairs, whose names take a line of their own; a dense chart keeps its. */
 const pairs = computed(() => !props.dense && props.rows.some((row) => row.labelEnd))

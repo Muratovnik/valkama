@@ -46,6 +46,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
+from .. import utc
 from . import accounts, samples
 from . import store as quota_store
 
@@ -273,8 +274,8 @@ def _holding(
 def _later(moment: str, by: dt.timedelta) -> str:
     """A moment in the store's form, `by` later, in the same form."""
 
-    later = dt.datetime.fromisoformat(moment).astimezone(dt.UTC) + by
-    return later.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    later = utc.parse(moment).astimezone(dt.UTC) + by
+    return utc.milliseconds(later)
 
 
 def _seat(state: _State, basis: str) -> Seat:

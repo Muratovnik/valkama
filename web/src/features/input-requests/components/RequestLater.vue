@@ -24,8 +24,8 @@ import RequestButtons from '@/features/input-requests/components/RequestButtons.
 
 import UntilChoice, { untilProblem } from '@/entities/work-item/components/UntilChoice.vue'
 import UntilReason from '@/entities/work-item/components/UntilReason.vue'
+import { useUntilDay } from '@/entities/work-item/composables/useUntilDay.ts'
 
-import { localDay } from '@/shared/api/analyticsAddress.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
@@ -51,7 +51,7 @@ const { t } = useI18n()
 const reasonId = useId()
 const root = ref<HTMLElement | null>(null)
 /** The first day it can be put off to, as the calendar names it. */
-const today = localDay(new Date())
+const { today, refreshDay } = useUntilDay()
 const scope = computed(() => ({
   own: props.entry.request.work_item_id,
   space: props.entry.target.space_ref,
@@ -59,7 +59,7 @@ const scope = computed(() => ({
 /** Why it cannot be put off yet; empty once it can. */
 const reason = computed(() => {
   if (props.blocked) return props.blocked
-  const problem = untilProblem(props.value, today)
+  const problem = untilProblem(props.value, today.value)
   return problem ? t(problem) : ''
 })
 /** The answer's own reason, whose room the one shown holds too while it is given. */
@@ -70,6 +70,11 @@ const pressDisabled = computed(() => props.disabled || reason.value !== '')
 const shownId = computed(() => (props.blocked && props.blockedId) || reasonId)
 const reasonRef = computed(() => (reason.value ? shownId.value : undefined))
 const fieldsDisabled = computed(() => props.disabled || props.busy)
+
+function putOff() {
+  refreshDay()
+  if (!props.busy && !pressDisabled.value) emit('put-off')
+}
 
 defineExpose({
   takeFocus: () => root.value?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true }),
@@ -99,7 +104,7 @@ defineExpose({
           :aria-describedby="reasonRef"
           :aria-disabled="busyMark"
           :disabled="pressDisabled"
-          @click="emit('put-off')"
+          @click="putOff"
           >{{ t('requests.record.putOff') }}</VButton
         >
       </RequestButtons>

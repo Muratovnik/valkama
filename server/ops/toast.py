@@ -35,11 +35,10 @@ import sys
 import tempfile
 import uuid
 from collections.abc import Callable, Iterator, Mapping
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
 
-from .. import processes, static_assets
+from .. import processes, static_assets, utc
 
 #: The application identity the desktop installer puts on the Start menu
 #: shortcut. Windows shows a toast only for an identity a shortcut carries, and
@@ -123,7 +122,7 @@ def log_path() -> str:
 def log(message: str) -> None:
     """One line in the shared alerts log; a log that cannot be written costs nothing."""
 
-    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = utc.seconds(utc.now())
     with contextlib.suppress(OSError):
         # Python opens a file shared for reading and writing on Windows, which
         # is what lets the helper append to the same log at the same time.
@@ -233,6 +232,7 @@ def helper(root: str | None = None) -> str:
             detail = " ".join((built.stdout + built.stderr).split())[:400]
             raise HelperUnavailableError(f"the helper did not compile: {detail}")
         try:
+            # The compiler wrote the executable. If another builder won, use it immediately.
             os.replace(scratch, target)
         except OSError:
             if not target.is_file():

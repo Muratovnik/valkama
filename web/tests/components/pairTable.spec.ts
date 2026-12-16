@@ -111,11 +111,13 @@ describe('a table split by a second dimension', () => {
   it('counts the pairs of the period in the measure, and says the rest apart', () => {
     // Five pairs of two placed values spent agent time; the adviser's two spent only tokens; the
     // two with an unknown model are no value of the dimension, so they are named.
-    expect(tableIn('time').counts).toBe(
+    const time = tableIn('time')
+    expect(time.countWords(time.lines)).toBe(
       '5 in the period · 2 with no agent time · and «Subagent · Unknown», «Main agent · Unknown»',
     )
     // Under the cost the adviser's pairs have a figure; the unknown model has no price.
-    expect(tableIn('cost').counts).toMatch(/^7 in the period/u)
+    const cost = tableIn('cost')
+    expect(cost.countWords(cost.lines)).toMatch(/^7 in the period/u)
   })
 
   it('names the table by both dimensions', () => {

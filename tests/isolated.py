@@ -162,20 +162,15 @@ POLL_SECONDS = 0.1
 BUNDLE = "web/dist"
 BUNDLE_SOURCES = ("web/src", "web/index.html", "web/public")
 
-#: What a lockfile entry pins. The rest of an entry is npm's bookkeeping about the
-#: tree, and the top of the file carries the package's own version, which a release
-#: bumps with nothing installed changing.
-_PINNED = ("version", "resolved", "integrity")
 _SHOWN_DIFFERENCES = 3
 #: The code page `cmd.exe` writes in. A step has a console of its own, made with
-#: `_NO_WINDOW`, so this is the system's default and not that of the caller's console.
+#: `processes.NO_WINDOW`, so this is the system's default and not that of the caller's console.
 _CONSOLE_CODEC = "oem" if sys.platform == "win32" else "utf-8"
 
 #: What the server says once it holds its port. It binds port 0 and names the
 #: one it got, so no other process can take the port between a check and the bind.
 _LISTENING = re.compile(rb"Valkama on http://127\.0\.0\.1:(\d+)/")
 # Without a console window: a console child of a process with none gets its own.
-_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 _NEW_GROUP = 0x00000200 if sys.platform == "win32" else 0
 _STILL_ACTIVE = 259
 #: The supervisors this process started and has not seen end, by process number.
@@ -276,7 +271,7 @@ def _git_settings() -> dict[str, str]:
 
     settings = {"safe.directory": ROOT.as_posix()}
     for key in ("user.name", "user.email"):
-        found = processes.run_text(["git", "-C", str(ROOT), "config", "--get", key])
+        found = git_worktrees.git_text(str(ROOT), "config", "--get", key)
         if found.returncode == 0 and found.stdout.strip():
             settings[key] = found.stdout.strip()
     return settings
@@ -327,48 +322,6 @@ def remove_tree(path: Path) -> bool:
 # --- the installed modules ---------------------------------------------------
 
 
-def _packages(lockfile: Path) -> dict[str, dict]:
-    """A lockfile's `packages`, or ValueError when it holds nothing to compare."""
-
-    data = json.loads(lockfile.read_text(encoding="utf-8"))
-    packages = data.get("packages") if isinstance(data, dict) else None
-    if not isinstance(packages, dict) or not packages:
-        raise ValueError(f"{lockfile} lists no packages")
-    for name, entry in packages.items():
-        if not isinstance(entry, dict) or (name and not any(pin in entry for pin in _PINNED)):
-            raise ValueError(f"{lockfile} pins nothing for {name!r}")
-    return packages
-
-
-def _differences(locked: Mapping[str, dict], installed: Mapping[str, dict]) -> list[str]:
-    """How the hidden lockfile npm wrote differs from what the lockfile pins.
-
-    The root entry `""` is in the lockfile alone. A package npm left out is in the
-    lockfile alone too, and that is no difference when it is optional: on one
-    platform npm skips the binaries of all the others and whatever only they need.
-    """
-
-    found = []
-    for name, entry in locked.items():
-        if not name:
-            continue
-        short = name.removeprefix("node_modules/")
-        have = installed.get(name)
-        if have is None:
-            if not entry.get("optional"):
-                found.append(f"{short} is not installed")
-        elif have.get("version") != entry.get("version"):
-            found.append(f"{short} is {have.get('version')}, locked {entry.get('version')}")
-        elif any(have.get(pin) != entry.get(pin) for pin in _PINNED):
-            found.append(f"{short} {have.get('version')} came from another source than locked")
-    found += [
-        f"{name.removeprefix('node_modules/')} is not in the lockfile"
-        for name in installed
-        if name not in locked
-    ]
-    return found
-
-
 def _modules_problem(package: Path) -> str | None:
     modules = package / "node_modules"
     if not modules.is_dir():
@@ -376,16 +329,16 @@ def _modules_problem(package: Path) -> str | None:
     if not (modules / ".package-lock.json").is_file():
         return "its node_modules has no .package-lock.json, so no install finished there"
     try:
-        found = _differences(
-            _packages(package / "package-lock.json"),
-            _packages(modules / ".package-lock.json"),
+        result = processes.run_text(
+            ["node", str(ROOT / "web/scripts/check-install.mjs"), "--problem"],
+            cwd=package,
+            timeout=15,
         )
-    except (OSError, ValueError) as error:
+    except (OSError, subprocess.TimeoutExpired) as error:
         return f"its modules could not be compared with its lockfile: {error}"
-    if not found:
+    if not result.returncode:
         return None
-    more = len(found) - _SHOWN_DIFFERENCES
-    return "; ".join(found[:_SHOWN_DIFFERENCES]) + (f"; and {more} more" if more > 0 else "")
+    return result.stderr.strip() or "its modules could not be compared with its lockfile"
 
 
 def modules_refusal(package: Path) -> str | None:
@@ -451,7 +404,7 @@ def _run_step(run: Run, log: Path, environment: Mapping[str, str]) -> int:
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=subprocess.STDOUT,
-                creationflags=_NO_WINDOW,
+                creationflags=processes.NO_WINDOW,
             ) as step:
                 return step.wait()
         except OSError as error:
@@ -642,9 +595,7 @@ def gates(steps: Sequence[Step], out: Path, *, allow_dirty: bool = False) -> int
     home = out / HOME
     prepare_home(home)
     environment = release.tool_environment(interpreter, isolated_environment(home))
-    head = processes.run_text(
-        ["git", "-C", str(ROOT), "--git-dir=.git", "rev-parse", "--short", "HEAD"]
-    )
+    head = git_worktrees.git_text(str(ROOT), "--git-dir=.git", "rev-parse", "--short", "HEAD")
     _say(f"root: {ROOT}  head: {head.stdout.strip()}")
     runs = [
         Run(
@@ -699,14 +650,12 @@ def bundle_lag(root: Path) -> str | None:
 
     def paths(*arguments: str) -> list[str]:
         # Paths are only shown, so bytes Git cannot render as UTF-8 are replaced.
-        found = processes.run_text(["git", "-C", str(root), *arguments], errors="replace")
+        found = git_worktrees.git_text(str(root), *arguments, errors="replace")
         return [path for path in found.stdout.split("\0") if path]
 
     page = f"{BUNDLE}/index.html"
     try:
-        built = processes.run_text(
-            ["git", "-C", str(root), "log", "-1", "--format=%h", "--", BUNDLE]
-        )
+        built = git_worktrees.git_text(str(root), "log", "-1", "--format=%h", "--", BUNDLE)
         commit = built.stdout.strip()
         if built.returncode != 0 or not commit:
             return f"no commit of {BUNDLE} was found to compare its sources with"
@@ -978,14 +927,16 @@ def supervise(
                 raise ServeError(f"browser fixture exited with {seeded.returncode}; see seed.log")
         argv = command or [sys.executable, "valkama.py", "serve", "--port", "0"]
         with log.open("wb") as output:
-            server = subprocess.Popen(
+            # A tree `stop_process_tree` ends whole: on Windows a Job Object, which
+            # does not kill on close, so the server outlives a supervisor that dies.
+            server = processes.TreeProcess(
                 argv,
                 cwd=ROOT,
                 env=environment,
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=subprocess.STDOUT,
-                creationflags=_NO_WINDOW,
+                creationflags=processes.NO_WINDOW,
                 # The process group `stop_process_tree` kills on POSIX.
                 start_new_session=sys.platform != "win32",
             )
@@ -1032,7 +983,7 @@ def alive(pid: int) -> bool:
         import _winapi
 
         try:
-            handle = _winapi.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+            handle = processes.windows_handle(pid)
         except OSError:
             return False
         try:
@@ -1101,7 +1052,7 @@ def start(
             stdin=subprocess.DEVNULL,
             stdout=output,
             stderr=subprocess.STDOUT,
-            creationflags=_NO_WINDOW | _NEW_GROUP,
+            creationflags=processes.NO_WINDOW | _NEW_GROUP,
             start_new_session=sys.platform != "win32",
         )
     _STARTED[supervisor.pid] = supervisor
@@ -1154,6 +1105,9 @@ class _RecordedProcess:
 
 def _stop_orphan(state: Mapping[str, object]) -> list[str]:
     """Stop a server whose supervisor died: the one case with only a number to go on.
+
+    On Windows only the supervisor held the server's job, so this stop ends the
+    server process alone.
 
     The number is trusted only together with the port the server was recorded
     on. Both matching by chance is not a real risk; either alone would be.

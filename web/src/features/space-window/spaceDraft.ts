@@ -19,6 +19,7 @@ import type {
   SpaceSave,
 } from '@/shared/api/spaceWindowApi.ts'
 import { collatorOf } from '@/shared/lib/collator.ts'
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 
 export const SPACE_KEY_FORM = /^[A-Z][A-Z0-9]{1,7}$/u
 const PROJECT_ID_FORM = /^[a-z][a-z0-9-]{0,159}$/u
@@ -191,10 +192,9 @@ export function projectChoices(
  * search for a name found it last, behind every project whose folder held the same word.
  */
 export function namesFirst(choices: readonly ProjectChoice[], query: string): ProjectChoice[] {
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = termOf(query)
   if (!needle) return [...choices]
-  const named = (choice: ProjectChoice) =>
-    choice.project.display_name.toLocaleLowerCase().includes(needle) ? 0 : 1
+  const named = (choice: ProjectChoice) => (holdsTerm(choice.project.display_name, needle) ? 0 : 1)
   return [...choices].sort((one, two) => named(one) - named(two))
 }
 

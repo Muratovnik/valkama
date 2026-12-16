@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { readingWarning } from '@/entities/work-item/utils/fileReview.ts'
+import { useFileReview } from '@/entities/work-item/composables/useFileReview.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
@@ -21,7 +21,11 @@ const props = defineProps<{
 const emit = defineEmits<{ condition: [id: string]; question: [entry: InputRequestEntry] }>()
 const { t } = useI18n()
 const composed = useComposedText()
-const warning = computed(() => (props.space ? readingWarning(props.item, props.space) : undefined))
+const reading = useFileReview(
+  () => props.item,
+  () => props.space ?? '',
+)
+const warning = computed(() => (props.space ? reading.warning.value : undefined))
 const threads = computed(() =>
   props.item.comments.filter(
     (comment) =>

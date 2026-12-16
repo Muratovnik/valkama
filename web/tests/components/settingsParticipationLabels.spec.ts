@@ -10,6 +10,21 @@ afterEach(() => {
 })
 
 describe('label rules', () => {
+  it('orders rules in the language of the open tab', async () => {
+    const rule = { ready: true, description: null }
+    const { wrapper } = mountTab(
+      { labels: { '': { apple: rule, яблоко: rule, ёлка: rule } } },
+      null,
+      { locale: 'ru' },
+    )
+    await flushPromises()
+    expect(
+      wrapper
+        .findAll('[data-participation-label]')
+        .map((row) => row.attributes('data-participation-label')),
+    ).toEqual(['ёлка', 'яблоко', 'apple'])
+  })
+
   const FLOW = { labels: { '': { flow: { ready: true, description: 'The main line of work' } } } }
 
   it('keeps a refused new label and its reason and can retry the same label', async () => {
@@ -71,6 +86,30 @@ describe('label rules', () => {
       expect(field().element.value).toBe(description)
     },
   )
+
+  it('keeps a refused description across a successful change of readiness', async () => {
+    const { wrapper, held, writes } = mountTab(FLOW, null, { hold: true })
+    await flushPromises()
+    const flow = wrapper.get('[data-participation-label="flow"]')
+    const field = () => flow.get<HTMLInputElement>('input')
+    await field().setValue(' Retry this ')
+    await field().trigger('focusout')
+    await flushPromises()
+    held[0].release(REFUSED('Busy'))
+    await flushPromises()
+    await flow.get('[role="switch"]').trigger('click')
+    await flushPromises()
+    expect(writes[1]).toMatchObject({ ready: false, description: 'The main line of work' })
+    held[1].release()
+    await flushPromises()
+    expect(field().element.value).toBe(' Retry this ')
+    await field().trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(writes[2]).toMatchObject({ ready: false, description: 'Retry this' })
+    held[2].release()
+    await flushPromises()
+    expect(field().element.value).toBe('Retry this')
+  })
 
   it('keeps newer typing when the previous description fails', async () => {
     const { wrapper, held, writes } = mountTab(FLOW, null, { hold: true })

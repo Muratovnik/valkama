@@ -5,12 +5,10 @@ Capturing a child's output as text does the opposite: the failure lands in a
 reader thread, that thread dies, and the stream comes back as None with the
 exit code intact. Nothing raises, so nothing is noticed.
 
-The Windows process-tree kill is where this repository meets that: `taskkill`
-writes its diagnostics in the console OEM code page, which is not UTF-8 on a
-localized Windows. It runs from one place — `processes.stop_process_tree` — and
-reads only the exit code, so it captures bytes and decodes nothing. The guard
-counted three call sites when the launch runner, the evaluation sandbox and the
-job supervisor each kept their own copy of that kill.
+A console tool writes its diagnostics in the console OEM code page, which is
+not UTF-8 on a localized Windows; the tests below use such bytes. The guards
+read every child the server starts, through `subprocess` or as a
+`processes.TreeProcess`, which is `subprocess.Popen` with a tree of its own.
 """
 
 from __future__ import annotations
@@ -32,9 +30,9 @@ SERVER = os.path.join(ROOT, "server")
 #: The directories this module reads whole, as tests/affected.py takes them.
 READS_DIRECTORIES = ("server",)
 DECODING_KEYWORDS = ("text", "universal_newlines", "encoding", "errors")
-# The first bytes of taskkill's "process not found" message on a Russian
-# Windows, in CP866. Written by a child this test controls, because pointing a
-# real taskkill at a PID to provoke the message means guessing a PID.
+# The first bytes of a console tool's "process not found" message on a Russian
+# Windows, in CP866. Written by a child this test controls, because provoking the
+# message from a real tool means pointing it at a guessed process number.
 OEM_BYTES = b"\x8e\xe8\xa8\xa1\xaa\xa0: \x8d\xa5 \xe3\xa4\xa0\xa5\xe2\xe1\xef"
 
 
@@ -54,35 +52,21 @@ def child_process_calls(tree: ast.AST) -> list[ast.Call]:
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        function = node.func
-        is_subprocess_attr = (
-            isinstance(function, ast.Attribute)
-            and function.attr in ("run", "Popen")
-            and isinstance(function.value, ast.Name)
-            and function.value.id == "subprocess"
-        )
+        is_subprocess_attr = starts_a_child(node.func, {"run", "Popen"})
         has_capture_output = any(keyword.arg == "capture_output" for keyword in node.keywords)
         if is_subprocess_attr or has_capture_output:
             found.append(node)
     return found
 
 
-def taskkill_calls(tree: ast.AST) -> list[ast.Call]:
-    """Every `subprocess.run(["taskkill", ...], ...)` in one parsed module."""
-    found = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or not node.args:
-            continue
-        function = node.func
-        if not isinstance(function, ast.Attribute) or function.attr != "run":
-            continue
-        argv = node.args[0]
-        if not isinstance(argv, ast.List) or not argv.elts:
-            continue
-        first = argv.elts[0]
-        if isinstance(first, ast.Constant) and first.value == "taskkill":
-            found.append(node)
-    return found
+def starts_a_child(function: ast.expr, names: set[str]) -> bool:
+    """Whether a call's function is `subprocess.<one of names>` or `processes.TreeProcess`."""
+    if not isinstance(function, ast.Attribute) or not isinstance(function.value, ast.Name):
+        return False
+    owner, name = function.value.id, function.attr
+    return (owner == "subprocess" and name in names) or (
+        owner == "processes" and name == "TreeProcess"
+    )
 
 
 def subprocess_text_problem(call: ast.Call) -> str | None:
@@ -127,29 +111,14 @@ def server_modules():
 class SourceGuardTests(unittest.TestCase):
     """Keep byte capture and explicit caller decoding at the source boundary."""
 
-    def test_no_server_module_decodes_what_taskkill_writes(self) -> None:
-        calls = 0
-        for relative, tree in server_modules():
-            for call in taskkill_calls(tree):
-                calls += 1
-                self.assertIsNone(
-                    subprocess_text_problem(call),
-                    f"{relative}:{call.lineno} decodes taskkill output, which is console OEM text",
-                )
-        self.assertGreaterEqual(calls, 1, "the guard found no taskkill call to check")
-
     def test_every_child_the_server_starts_is_told_not_to_open_a_window(self) -> None:
         # Under `pythonw.exe` a console child opens a window on the owner's screen
         # unless its call names `creationflags`, as `processes.NO_WINDOW` is passed.
         calls, unguarded = 0, []
         for relative, tree in server_modules():
             for node in ast.walk(tree):
-                if (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr in {"run", "Popen", "check_output", "check_call", "call"}
-                    and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "subprocess"
+                if isinstance(node, ast.Call) and starts_a_child(
+                    node.func, {"run", "Popen", "check_output", "check_call", "call"}
                 ):
                     calls += 1
                     if not any(keyword.arg == "creationflags" for keyword in node.keywords):

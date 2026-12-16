@@ -1,0 +1,49 @@
+{
+  "about": "The owner's own command for opening a session: a template, the values it is filled with and the argv it gives. desktop/session_opener.js (customArgv), which runs it, and web/src/features/session-open/openPlan.ts (customArgv), which copies it in a browser, both read these, so the two cannot split a command or fill a folder differently. {cwd} is the mapped root, {session_cwd} the session's own folder.",
+  "values": {
+    "session": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
+    "cwd": "C:\\work\\Mapped Root\\$&\\{session_cwd}",
+    "session_cwd": "C:\\work\\repo\\packages\\$&\\app"
+  },
+  "samples": [
+    {
+      "template": "x {cwd} {session_cwd}",
+      "argv": ["x", "C:\\work\\Mapped Root\\$&\\{session_cwd}", "C:\\work\\repo\\packages\\$&\\app"]
+    },
+    {
+      "template": "tool --root \"{cwd}\" --session {session}",
+      "argv": [
+        "tool",
+        "--root",
+        "C:\\work\\Mapped Root\\$&\\{session_cwd}",
+        "--session",
+        "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f"
+      ]
+    },
+    {
+      "template": "\"C:\\Program Files\\tool\\tool.exe\" {session}",
+      "argv": ["C:\\Program Files\\tool\\tool.exe", "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f"]
+    },
+    {
+      "template": "t --in={session_cwd}/{session}",
+      "argv": ["t", "--in=C:\\work\\repo\\packages\\$&\\app/3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f"]
+    },
+    {
+      "template": "  tool   \"\"   a  ",
+      "argv": ["tool", "a"]
+    },
+    {
+      "template": "wt -d \"{session_cwd}\" cmd /k claude --resume {session}",
+      "argv": [
+        "wt",
+        "-d",
+        "C:\\work\\repo\\packages\\$&\\app",
+        "cmd",
+        "/k",
+        "claude",
+        "--resume",
+        "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f"
+      ]
+    }
+  ]
+}

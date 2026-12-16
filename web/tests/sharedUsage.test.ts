@@ -6,8 +6,13 @@
  * that failed is asked again.
  */
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 
-import { afterEach, describe, test, vi } from 'vitest'
+import { createPinia } from 'pinia'
+import { createApp, effectScope } from 'vue'
+
+import { useQueryCache } from '@pinia/colada'
+import { afterEach, beforeEach, describe, test, vi } from 'vitest'
 
 import { createSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
 
@@ -71,6 +76,10 @@ const query = (by: UsageDimension): UsageQuery => ({
 
 /** Lets every answer in flight reach its readers. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+beforeEach(() => {
+  createApp({}).use(createPinia())
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -139,25 +148,57 @@ describe('the shared reads of the Analytics page', () => {
     const shared = createSharedUsage(() => 'week')
     const leaving = new AbortController()
     const left = shared.read(query('model'), leaving.signal)
-    const staying = shared.read(query('model'), new AbortController().signal)
+    const remaining = new AbortController()
+    const staying = shared.read(query('model'), remaining.signal)
     await settle()
-    leaving.abort()
-    await assert.rejects(left)
+    const reason = new Error('left the tile')
+    leaving.abort(reason)
+    await assert.rejects(left, (error) => error === reason)
+    assert.equal(getEventListeners(leaving.signal, 'abort').length, 0)
     assert.equal(asked[0]?.signal?.aborted, false)
     asked[0]?.answer()
     const kept = await staying
+    assert.equal(getEventListeners(remaining.signal, 'abort').length, 0)
     assert.equal(kept.period.step, 'day')
 
     const alone = new AbortController()
     const dropped = shared.read(query('role'), alone.signal)
     await settle()
     alone.abort()
+    const replacement = shared.read(query('role'))
+    const stopped = asked[1]?.signal?.aborted
     await assert.rejects(dropped)
-    assert.equal(asked[1]?.signal?.aborted, true)
-    // Dropped, it is asked again by the next reader.
-    void shared.read(query('role'))
+    assert.equal(stopped, true)
     await settle()
     assert.equal(asked.length, 3)
+    asked[2]?.answer()
+    assert.equal(await replacement, await shared.read(query('role')))
+  })
+
+  test('closing one page releases even its previous reads, leaving another page untouched', async () => {
+    const asked = server()
+    const page = effectScope()
+    const first = page.run(() => createSharedUsage(() => 'week'))
+    assert.ok(first)
+    const other = createSharedUsage(() => 'week')
+    const current = query('model')
+    const pending = first.read(current)
+    const outcome = Promise.allSettled([pending])
+    first.renew()
+    const renewed = first.read(current)
+    const separate = other.read(current)
+    await settle()
+    assert.equal(asked.length, 3)
+    asked[1]?.answer()
+    await renewed
+    page.stop()
+    assert.equal(asked[0]?.signal?.aborted, true)
+    assert.equal(asked[2]?.signal?.aborted, false)
+    asked[2]?.answer()
+    const [closed] = await outcome
+    assert.equal(closed.status, 'rejected')
+    assert.equal(await separate, other.peek(current))
+    assert.equal(useQueryCache().getEntries().length, 1)
   })
 
   test('ask again for a read that failed', async () => {
@@ -258,12 +299,35 @@ describe('the shared reads of the Analytics page', () => {
     await assert.rejects(main)
     assert.equal(asked[0]?.signal?.aborted, false)
     tile.abort()
+    const replacement = shared.read({ ...current, compare: true })
+    const stopped = asked[0]?.signal?.aborted
     await assert.rejects(waiting)
-    assert.equal(asked[0]?.signal?.aborted, true)
+    assert.equal(stopped, true)
     await assert.rejects(shared.read(current, tile.signal))
     await settle()
-    assert.equal(asked.length, 1)
+    assert.equal(asked.length, 2)
     assert.equal(shared.peek(current), undefined)
+    asked[1]?.answer()
+    const fresh = await replacement
+    assert.ok(fresh.comparison)
+  })
+
+  test('a late answer stays with the reader who asked before refresh', async () => {
+    const asked = server()
+    const shared = createSharedUsage(() => 'week')
+    const current = query('model')
+    const old = shared.read(current)
+    shared.renew()
+    const latest = shared.read(current)
+    await settle()
+    assert.equal(asked.length, 2)
+    asked[1]?.answer()
+    const fresh = await latest
+    asked[0]?.answer()
+    assert.notEqual(await old, fresh)
+    assert.equal(shared.peek(current), fresh)
+    assert.equal(await shared.read(current), fresh)
+    assert.equal(asked.length, 2)
   })
 
   test('do not ask for the failed period again after refresh', async () => {

@@ -13,7 +13,7 @@
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import SectionHeading from '@/shared/ui/SectionHeading.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 defineProps<{
@@ -25,7 +25,6 @@ defineProps<{
 const open = defineModel<boolean>('open', { default: true })
 const { t } = useI18n()
 const id = useId()
-const bodyId = `${id}-body`
 </script>
 
 <template>
@@ -34,40 +33,34 @@ const bodyId = `${id}-body`
     class="request-group"
     :aria-labelledby="id"
   >
-    <SectionHeading
-      as="h4"
-      level="panel"
-      rank="group"
-      class="request-group-heading"
+    <VDisclosure
+      v-model:open="open"
+      heading="h4"
     >
-      <button
-        :id="id"
-        class="request-group-toggle"
-        type="button"
-        :aria-controls="bodyId"
-        :aria-expanded="open"
-        @click="open = !open"
-      >
-        <span class="request-group-title">{{ title }}</span>
-        <span
-          v-if="total"
-          class="request-group-count"
-          >{{ t('requests.review.groupDecided', { done: decided, total }) }}</span
+      <template #trigger="{ bodyId }">
+        <button
+          :id="id"
+          class="request-group-toggle heading-group"
+          type="button"
+          :aria-controls="bodyId"
         >
-        <VIcon
-          class="request-group-glyph"
-          name="chevron-down"
-          :size="16"
-        />
-      </button>
-    </SectionHeading>
-    <div
-      v-show="open"
-      :id="bodyId"
-      class="request-group-body"
-    >
-      <slot />
-    </div>
+          <span class="request-group-title">{{ title }}</span>
+          <span
+            v-if="total"
+            class="request-group-count"
+            >{{ t('requests.review.groupDecided', { done: decided, total }) }}</span
+          >
+          <VIcon
+            class="request-group-glyph"
+            name="chevron-down"
+            :size="16"
+          />
+        </button>
+      </template>
+      <div class="request-group-body">
+        <slot />
+      </div>
+    </VDisclosure>
   </section>
   <div
     v-else
@@ -77,14 +70,10 @@ const bodyId = `${id}-body`
   </div>
 </template>
 
+<style scoped src="@/shared/ui/headingLevels.css"></style>
+
 <style scoped>
 .request-group {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.request-group-heading {
   min-width: 0;
 }
 
@@ -105,7 +94,6 @@ const bodyId = `${id}-body`
   padding: 0;
   border: 0;
   color: inherit;
-  font: inherit;
   text-align: start;
   background: transparent;
   cursor: pointer;

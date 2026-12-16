@@ -127,6 +127,7 @@
 import { computed, nextTick, ref } from 'vue'
 
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { horizontalStep } from '@/shared/lib/navigationKeys.ts'
 import { useChartLayersStore } from '@/shared/stores/chartLayersStore.ts'
 import ChartTouchSummary from '@/shared/ui/ChartTouchSummary.vue'
 import { hintsWithNearby, readingHint } from '@/shared/ui/markHints.ts'
@@ -417,13 +418,6 @@ async function takeBack() {
   moveFocus(field.value?.querySelector<HTMLElement>(`[data-stop="${stop.value}"]`))
 }
 
-const MOVES: Record<string, (at: number, last: number) => number> = {
-  ArrowLeft: (at) => Math.max(0, at - 1),
-  ArrowRight: (at, last) => Math.min(last, at + 1),
-  Home: () => 0,
-  End: (_, last) => last,
-}
-
 /**
  * A key on a place: the arrows, Home and End walk the readings and the places past them, and
  * Shift with an arrow stretches the frame from the place stood on as it walks (`useKeyFrame`).
@@ -432,10 +426,11 @@ async function move(event: KeyboardEvent) {
   const count = walk.count.value
   if (!count) return
   const stretched = keys.stretch(event, stop.value, count)
-  const to = MOVES[event.key]
-  if (stretched === null && !to) return
+  // Step lines start at the latest reading and Shift extends a frame, unlike useMarkWalk.
+  const to = horizontalStep(stop.value, count, event.key)
+  if (stretched === null && to === undefined) return
   event.preventDefault()
-  stood.value = stretched ?? to?.(stop.value, count - 1) ?? stop.value
+  stood.value = stretched ?? Math.max(0, Math.min(count - 1, to ?? stop.value))
   await nextTick()
   moveFocus(field.value?.querySelector<HTMLElement>(`[data-stop="${stood.value}"]`))
 }

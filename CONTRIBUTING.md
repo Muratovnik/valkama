@@ -229,8 +229,8 @@ something once.
    Planning history is in that SQLite file.
 
 7. **No utility CSS framework.** The web app is semantic tokens plus named
-   classes, laid out in Feature-Sliced Design layers. `npm run check:ui-system`
-   rejects a layering breach and a utility framework reappearing.
+   classes, laid out in Feature-Sliced Design layers. `npm run lint` rejects a
+   layering breach and a utility framework reappearing.
    [`DESIGN.md`](DESIGN.md) is the authority for anything visual.
 
 8. **Never test a schema or data change against a live Planning store.** Use a
@@ -440,13 +440,16 @@ run first, by the same commands, and `prepare` runs as soon as they pass:
    .venv/Scripts/python windows/release.py build-smoke
    ```
 
-   It copies the committed files of `HEAD`, or of `--commit <rev>`, with no
-   `.git`, into a new directory under `tmp/build-smoke/`, fills the placeholders
-   as Release Kit does, with `{python}` the interpreter that runs it, and runs
-   there every `build` command of `relkit.toml`, then every `smoke` command. The
-   first command that fails stops it and is named, and its directory is kept
-   for inspection; when all pass, the directory is removed. Like `prepare`, it
-   refuses a checkout with any uncommitted or untracked change.
+   Start in a clean checkout with its own `.git` directory. The pinned Release
+   Kit runs `release rehearse` on `HEAD`, or on the trusted revision you name
+   with `--commit <rev>`. The version, build and smoke commands come from that
+   commit. On Windows, `{python}` is the interpreter running this script.
+   The commands run in a fresh copy without `.git`. If a command fails, look
+   for `rehearsal.log` and retained outputs under `.git/relkit/tmp/`. When a
+   path is too long for the installer compiler, the desktop build uses a short
+   temporary directory and removes it even on failure.
+   An existing tag is fine for this check. Publication still requires a full
+   `release prepare`.
 5. An upgrade rehearsal, for a release that changes the store's schema: its
    migration and the way back run on a copy of a real store, in a home that
    `tests/isolated.py profile --out DIR --store-copy [SOURCE]` makes, before

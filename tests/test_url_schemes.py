@@ -19,8 +19,8 @@ from server.ops import url_schemes
 
 
 class _Key:
-    def __init__(self, path: str) -> None:
-        self.path = path
+    def __init__(self, values: dict[str, str]) -> None:
+        self.values = values
 
     def __enter__(self) -> _Key:
         return self
@@ -29,23 +29,30 @@ class _Key:
         return None
 
 
-def registry(keys: dict[str, dict[str, str]]) -> types.SimpleNamespace:
-    """A stand-in `winreg` holding one hive, the merged one a scheme is resolved through."""
+def registry(
+    keys: dict[str, dict[str, str]], *, user: dict[str, dict[str, str]] | None = None
+) -> types.SimpleNamespace:
+    """A stand-in registry with independent merged and per-user views."""
 
-    hive = object()
+    merged, current_user = object(), object()
 
     def open_key(root: object, path: str) -> _Key:
-        if root is not hive or path not in keys:
+        entries = keys if root is merged else user if root is current_user else None
+        if entries is None or path not in entries:
             raise FileNotFoundError(path)
-        return _Key(path)
+        return _Key(entries[path])
 
     def query(key: _Key, name: str) -> tuple[str, int]:
-        values = keys[key.path]
-        if name not in values:
+        if name not in key.values:
             raise FileNotFoundError(name)
-        return values[name], 1
+        return key.values[name], 1
 
-    return types.SimpleNamespace(HKEY_CLASSES_ROOT=hive, OpenKey=open_key, QueryValueEx=query)
+    return types.SimpleNamespace(
+        HKEY_CLASSES_ROOT=merged,
+        HKEY_CURRENT_USER=current_user,
+        OpenKey=open_key,
+        QueryValueEx=query,
+    )
 
 
 class WhoHandlesASchemeTests(unittest.TestCase):
@@ -87,6 +94,15 @@ class WhoHandlesASchemeTests(unittest.TestCase):
 
     def test_a_key_outside_the_closed_list_is_never_asked_for(self) -> None:
         self.assertEqual(frozenset(), self.schemes({"http": {"URL Protocol": ""}}))
+
+    def test_the_user_command_is_read_verbatim_or_absent(self) -> None:
+        command = f'"{self.program}" --open-url -- "%1"'
+        user = {r"Software\Classes\example\shell\open\command": {"": command}}
+        with mock.patch.object(url_schemes, "_winreg", return_value=registry({}, user=user)):
+            self.assertEqual(command, url_schemes.user_open_command("example"))
+            self.assertIsNone(url_schemes.user_open_command("missing"))
+        with mock.patch.object(url_schemes, "_winreg", return_value=None):
+            self.assertIsNone(url_schemes.user_open_command("example"))
 
     def test_off_windows_nothing_says_a_scheme_is_missing(self) -> None:
         with mock.patch.object(url_schemes, "_winreg", return_value=None):

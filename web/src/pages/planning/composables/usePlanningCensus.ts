@@ -2,7 +2,7 @@ import { computed } from 'vue'
 
 import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
-import type { BoardGrouping } from '@/widgets/work-item-views/utils/boardLanes.ts'
+import type { BoardGrouping, SpaceProject } from '@/widgets/work-item-views/utils/boardLanes.ts'
 
 import {
   isWorkFilterEmpty,
@@ -23,6 +23,7 @@ type CensusInput = () => {
   space: WorkItemBrief[]
   view: 'graph' | 'kanban' | 'list'
   workflow: PlanningWorkflow | null
+  projects?: readonly SpaceProject[] | null
 }
 
 const isOpen = (item: WorkItemBrief) => item.open
@@ -99,6 +100,30 @@ export function usePlanningCensus(input: CensusInput) {
     }
   })
 
+  /** Lane headings and tile counts both depend on which containers head a visible lane. */
+  const lanes = computed(() => {
+    const { grouping, projects, space } = input()
+    if (grouping === 'none') return []
+    return boardLanes({
+      filtered: filtered.value,
+      grouping,
+      projects,
+      scope: scope.value,
+      space,
+      visible: visible.value.filter(standsAsTile),
+    })
+  })
+
+  /** Matches outside local columns: foreign states and containers not named by a lane. */
+  const boardMatches = computed(() => {
+    if (input().view !== 'kanban') return []
+    if (!filtered.value) return matched.value.filter((item) => aboveBoard(item))
+    const heads = new Set(lanes.value.map((lane) => lane.goal?.work_item_id))
+    return matched.value.filter(
+      (item) => aboveBoard(item) || (!standsAsTile(item) && !heads.has(item.work_item_id)),
+    )
+  })
+
   /**
    * Columns omit accepted goals and stages in every grouping. Grouped lanes can
    * also use an unaccepted container as their heading. Name the difference between
@@ -106,34 +131,36 @@ export function usePlanningCensus(input: CensusInput) {
    * The list and graph draw containers themselves, as rows, nodes or frames.
    */
   const exclusion = computed<CensusExclusion | null>(() => {
-    const { grouping, space, view } = input()
+    const { grouping, view } = input()
+    if (view !== 'kanban') return null
     const items = (filtered.value ? matched.value : counted.value).filter(
       (item) => !isElsewhere(item),
     )
-    if (view === 'kanban') {
-      const candidates = items.filter(standsAsTile)
-      const tiles =
-        grouping === 'none'
-          ? candidates
-          : boardLanes({
-              filtered: filtered.value,
-              grouping,
-              scope: scope.value,
-              space,
-              visible: candidates,
-            }).flatMap((lane) => lane.items)
-      const shown = new Set(tiles.map((item) => item.work_item_id))
-      const heads = items.filter((item) => !shown.has(item.work_item_id))
-      return heads.length
-        ? {
-            kind: 'containers',
-            count: heads.length,
-            open: heads.filter((item) => isOpen(item)).length,
-          }
-        : null
-    }
-    return null
+    const tiles =
+      grouping === 'none'
+        ? items.filter(standsAsTile)
+        : lanes.value.flatMap((lane) => lane.items).filter((item) => !isElsewhere(item))
+    const shown = new Set(tiles.map((item) => item.work_item_id))
+    const heads = items.filter((item) => !shown.has(item.work_item_id))
+    return heads.length
+      ? {
+          kind: 'containers',
+          count: heads.length,
+          open: heads.filter((item) => isOpen(item)).length,
+        }
+      : null
   })
 
-  return { aboveBoard, counted, counts, exclusion, filtered, matched, matches, scope, visible }
+  return {
+    aboveBoard,
+    boardMatches,
+    counted,
+    counts,
+    exclusion,
+    filtered,
+    matched,
+    matches,
+    scope,
+    visible,
+  }
 }

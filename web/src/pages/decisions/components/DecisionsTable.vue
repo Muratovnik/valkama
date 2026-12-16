@@ -32,7 +32,7 @@ import type { Decision } from '@/shared/api/decisionsApi.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
-import { opensInPlace } from '@/shared/lib/linkPress.ts'
+import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { parseRichInline } from '@/shared/lib/richText.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
@@ -53,7 +53,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
 
-const { locale, t } = useI18n()
+const { d, locale, t } = useI18n()
 const resolve = useReferenceLinks()
 /** What was decided in the reader's language, from the key it was composed of. */
 const composed = useComposedText()
@@ -69,9 +69,6 @@ const HEADINGS: Record<Column, string> = {
 }
 
 const pointWords = (decision: Decision) => t(`decisionPoints.${decision.point}`)
-const when = computed(
-  () => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }),
-)
 
 const { sort, sortBy, lines, marks } = useColumnSort({
   columns: () => COLUMNS.map((key) => ({ key, ascendingFirst: key !== 'at' })),
@@ -98,7 +95,7 @@ const rows = computed(() =>
     const eventRoute = props.eventRoute?.(decision)
     return {
       decision,
-      at: when.value.format(new Date(decision.at)),
+      at: d(new Date(decision.at), 'moment'),
       point: pointWords(decision),
       session: holderName(decision.session),
       sessionId: decision.session_id ?? sessionStart(actorSession(decision.session)),
@@ -121,22 +118,15 @@ const counts = computed(() => {
     : count
 })
 
-/** A plain press opens the card over the page; any other is the browser's. */
 const chronological = computed(() => sort.value.column === 'at')
 
 function follow(row: (typeof rows.value)[number], event: MouseEvent) {
   const link = row.link
-  if (!link) return
-  if (opensInPlace(event)) {
-    event.preventDefault()
-    link.open()
-  }
+  if (link && takeLinkPress(event)) link.open()
 }
 
 function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent) {
-  if (!route || !opensInPlace(event)) return
-  event.preventDefault()
-  emit('go', route)
+  if (route && takeLinkPress(event)) emit('go', route)
 }
 </script>
 
@@ -180,6 +170,7 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
               t('decisions.table.eventFor', { reference: row.decision.item.reference, at: row.at })
             "
             @click="(event) => followEvent(row.eventRoute, event)"
+            @auxclick="(event) => followEvent(row.eventRoute, event)"
             >{{ t('decisions.table.event') }}</a
           >
         </td>
@@ -194,6 +185,7 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
             :href="row.link.href"
             :aria-label="t('decisions.table.open', { reference: row.decision.item.reference })"
             @click="(event) => follow(row, event)"
+            @auxclick="(event) => follow(row, event)"
             >{{ row.decision.item.reference }}</a
           >
           <template v-else>{{ row.decision.item.reference }}</template>

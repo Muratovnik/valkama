@@ -7,6 +7,7 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { fetchSpaceChanges, historyEventRoute } from '@/shared/api/turnResultApi.ts'
+import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ scope: QuestionScope }>()
@@ -20,6 +21,11 @@ const pending = ref(false)
 const address = computed(() => `valkama.activity.1.${JSON.stringify(props.scope)}`)
 let request: AbortController | undefined
 
+/**
+ * The position the page was read from. Marking writes only while storage still holds it, read
+ * from storage at the moment of the mark, as `tabDraft`'s conditional write does; VueUse's
+ * `useStorage` would compare with a copy another window's storage event may not have reached.
+ */
 let loadedAt: string | null = null
 
 function position(value: string | null) {
@@ -158,7 +164,8 @@ defineExpose({
           >
             <a
               :href="entry.href"
-              @click.exact.prevent="emit('open', entry.route)"
+              @click="takeLinkPress($event) && emit('open', entry.route)"
+              @auxclick="takeLinkPress($event) && emit('open', entry.route)"
             >
               {{ entry.reference }} · {{ t(`requests.hub.event.${entry.action}`) }}
             </a>

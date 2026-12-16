@@ -81,9 +81,8 @@ and layout are `marks`', because the close guard reads the same file: what this
 hook told an agent counts as heard when that agent closes the item.
 
 What it costs. `PostToolUse` runs on every tool call, so this module imports
-nothing at module level beyond the standard library's C parts and `marks`, which
-imports only `os`, reads the input
-with the C scanner `json` itself is built on, opens the store read-only, and
+only the standard library's C parts and small helpers for marks, references and JSON.
+It reads the input with the C scanner `json` itself is built on, opens the store read-only, and
 when nothing changed on the session's items answers after two indexed queries.
 `person_events` and the configuration module load only when something changed
 or a configuration file exists, and the alert settings, for the language of the
@@ -104,13 +103,16 @@ import os
 import sys
 import time
 
+from ..reference_sql import format_reference, human_id_sql
 from . import marks as marks_file
+from .light_json import dumps
+from .light_json import loads as loads
 
 # `typing` is a few milliseconds this hook does not spend; the checker reads the name.
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     from .codex_notice import Notice
 
@@ -188,57 +190,6 @@ _PLAIN = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567
 # --- input and output ---------------------------------------------------------
 
 
-class _ScannerContext:
-    """What the C scanner reads from a `json.JSONDecoder`, as plain values."""
-
-    strict = True
-    object_hook = None
-    object_pairs_hook = None
-    array_hook = None
-    parse_float = float
-    parse_int = int
-
-    @staticmethod
-    def parse_constant(name: str) -> object:
-        raise ValueError(name)
-
-
-_SCAN: Callable[[str, int], tuple[object, int]] | bool | None = None
-
-
-def _scanner() -> Callable[[str, int], tuple[object, int]] | bool:
-    """The C scanner behind `json`, without loading `json`, `re` and `enum`; or False."""
-
-    global _SCAN  # one scanner per process, built on first use
-    if _SCAN is None:
-        try:
-            import _json
-
-            _SCAN = _json.make_scanner(_ScannerContext())  # type: ignore[arg-type]
-        except Exception:  # noqa: BLE001 -- any interpreter without it uses `json`
-            _SCAN = False
-    return _SCAN
-
-
-def loads(text: str) -> object:
-    """One JSON value, or None when the text is not exactly one."""
-
-    scan = _scanner()
-    if isinstance(scan, bool):
-        import json
-
-        try:
-            return json.loads(text)
-        except ValueError:
-            return None
-    start = len(text) - len(text.lstrip(" \t\r\n"))
-    try:
-        value, end = scan(text, start)
-    except Exception:  # noqa: BLE001 -- StopIteration and the decode errors alike
-        return None
-    return value if not text[end:].strip(" \t\r\n") else None
-
-
 def parse(raw: bytes) -> dict | None:
     """A hook input as an object, or None."""
 
@@ -249,16 +200,6 @@ def parse(raw: bytes) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
-def _quoted(text: str) -> str:
-    try:
-        from _json import encode_basestring_ascii
-    except ImportError:
-        import json
-
-        return json.dumps(text)
-    return encode_basestring_ascii(text)
-
-
 def output(hook_event: str, text: str, message: str | None = None) -> bytes:
     """The hook answer that adds `text` to the model's context.
 
@@ -267,15 +208,12 @@ def output(hook_event: str, text: str, message: str | None = None) -> bytes:
     Claude Code prints it in the chat, Codex surfaces it as a warning.
     """
 
-    return (
-        '{"hookSpecificOutput":{"hookEventName":'
-        + _quoted(hook_event)
-        + ',"additionalContext":'
-        + _quoted(text)
-        + "}"
-        + (',"systemMessage":' + _quoted(message) if message else "")
-        + "}"
-    ).encode("ascii")
+    answer: dict[str, object] = {
+        "hookSpecificOutput": {"hookEventName": hook_event, "additionalContext": text}
+    }
+    if message:
+        answer["systemMessage"] = message
+    return dumps(answer).encode("ascii")
 
 
 def _text(value: object, limit: int = 128) -> str | None:
@@ -527,6 +465,8 @@ def _in_scope(
 
     import _sqlite3
 
+    from .. import utc_time
+
     query = _SCOPE.format(
         agent=" AND agent_id = ?" if agent_id else "",
         follower=" AND agent_id = ?" if agent_id else "",
@@ -536,8 +476,8 @@ def _in_scope(
     now = time.time()
     stands = (
         session_id,
-        time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now - SUBSCRIPTION_QUIET_SECONDS)),
-        time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now - ENDED_GRACE_SECONDS)),
+        utc_time.prefix(now - SUBSCRIPTION_QUIET_SECONDS),
+        utc_time.prefix(now - ENDED_GRACE_SECONDS),
     )
     parameters = (
         (agent_id, session_id, agent_id, session_id, agent_id, *stands)
@@ -585,7 +525,7 @@ def _in_scope(
         found.append(
             (
                 item,
-                f"{row[1]}-{row[2]}",
+                format_reference(row[1], row[2]),
                 str(row[3]),
                 signature,
                 scope[item],
@@ -666,7 +606,7 @@ _WATCHED = (
 #: Items by their key, with their parent and what a notice names them by: a climb reads
 #: one level of every item it climbs at a time, so a parent shared by many is read once.
 _NODES = (
-    "SELECT w.work_item_id, w.parent_id, w.kind = 'container', s.key || '-' || w.number, w.title"
+    f"SELECT w.work_item_id, w.parent_id, w.kind = 'container', {human_id_sql('s.key', 'w.number')}, w.title"  # noqa: S608 - fixed SQL fragments, values bound separately
     " FROM work_items w JOIN planning_spaces s ON s.planning_space_id = w.planning_space_id"
     " WHERE w.work_item_id IN ({items})"
 )
@@ -684,8 +624,10 @@ def watched(conn: sqlite3.Connection, session_id: str) -> frozenset[str]:
     package, which it does not load to answer a tool call.
     """
 
+    from .. import utc_time
+
     quiet = lease_quiet_seconds(conn)
-    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - quiet))
+    since = utc_time.prefix(time.time() - quiet)
     if conn.execute(_LIVE, (session_id, since)).fetchone() is None:
         return frozenset()
     suffix = holder_suffix(session_id, None)
@@ -1043,22 +985,13 @@ class _Lock:
         self.handle = open(path, "a+b")  # held for the lock's lifetime
 
     def take(self, attempts: int) -> bool:
+        from .. import store_lock
+
         for attempt in range(attempts):
-            try:
-                if sys.platform == "win32":
-                    import msvcrt
-
-                    self.handle.seek(0)
-                    msvcrt.locking(self.handle.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-
-                    fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
-                if attempt + 1 < attempts:
-                    time.sleep(_LOCK_PAUSE)
-                continue
-            return True
+            if store_lock.try_lock(self.handle):
+                return True
+            if attempt + 1 < attempts:
+                time.sleep(_LOCK_PAUSE)
         return False
 
     def close(self) -> None:
@@ -2209,6 +2142,18 @@ _SHOWN = {
 _WHOSE = ("person", "agent", "subagent", "valkama")
 
 
+def plural(forms: tuple[str, str, str], count: int, language: str) -> str:
+    """The form *count* takes; Russian has one for 1, 21, 31, one for 2 to 4, 22 to 24."""
+
+    if language != "ru":
+        return forms[0] if count == 1 else forms[2]
+    if count % 10 == 1 and count % 100 != 11:
+        return forms[0]
+    if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14:
+        return forms[1]
+    return forms[2]
+
+
 def shown(told: list[tuple[str, str, dict]], language: str) -> str:
     """The lines the person sees beside a notice: per item it tells, its reference, title
     and whose news it is, from the events the notice shows (`notice`).
@@ -2246,9 +2191,8 @@ def shown(told: list[tuple[str, str, dict]], language: str) -> str:
         )
     rest = len(items) - MOST_SHOWN
     if rest > 0:
-        # Russian takes the singular after 1, 21, 31 and so on, but not after 11.
-        one = rest == 1 if language != "ru" else rest % 10 == 1 and rest % 100 != 11
-        lines.append(words["rest"].format(count=rest, items=words["one" if one else "many"]))
+        noun = plural((words["one"], words["many"], words["many"]), rest, language)
+        lines.append(words["rest"].format(count=rest, items=noun))
     return "\n".join(lines)
 
 

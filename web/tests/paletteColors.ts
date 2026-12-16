@@ -20,24 +20,47 @@ export const token = (name: string) => {
 
 const longHex = (hex: string) => (hex.length === 4 ? hex.replaceAll(/[0-9a-f]/giu, '$&$&') : hex)
 
-export const linear = (hex: string) =>
-  [1, 3, 5].map((start) => {
-    const unit = Number.parseInt(longHex(hex).slice(start, start + 2), 16) / 255
-    return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
-  }) as [number, number, number]
+type Rgb = [number, number, number]
 
-function luminance(hex: string) {
-  const [red, green, blue] = linear(hex)
+/** A colour written `#rgb` or `#rrggbb` as its red, green and blue, each from 0 to 255. */
+const channelsOf = (hex: string) =>
+  [1, 3, 5].map((start) => Number.parseInt(longHex(hex).slice(start, start + 2), 16))
+
+/** A channel of sRGB, from 0 to 255, as the light it gives, from 0 to 1 (WCAG 2). */
+const lit = (channel: number) => {
+  const unit = channel / 255
+  return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
+}
+
+export const linear = (hex: string) => channelsOf(hex).map((channel) => lit(channel)) as Rgb
+
+/**
+ * The WCAG 2 relative luminance of a colour by its red, green and blue, each from 0 to 255: what
+ * a page reports in `rgb(…)` and a canvas reads back. Every contrast a test measures is taken in
+ * it.
+ */
+export function relativeLuminance(channels: readonly number[]): number {
+  const [red = 0, green = 0, blue = 0] = channels.slice(0, 3).map((channel) => lit(channel))
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
-export function contrast(first: string, second: string) {
-  const [high, low] = [luminance(first), luminance(second)].sort((a, b) => b - a) as [
-    number,
-    number,
-  ]
-  return (high + 0.05) / (low + 0.05)
-}
+/** The WCAG 2 relative luminance of a colour written `#rgb` or `#rrggbb`. */
+export const luminanceOf = (hex: string) => relativeLuminance(channelsOf(hex))
+
+/**
+ * The WCAG 2 contrast ratio of two relative luminances, lighter over darker, from 1 to 21.
+ *
+ * The `+ 0.05` in it is a model of the glare on a real screen, and it is why this is the measure
+ * for the surface ladder rather than a channel difference: at the dark end of the ramp a step of
+ * eight hex units is a large ratio of two tiny luminances, which a good panel in a dark room shows
+ * and an office monitor in daylight does not. The ladder that blended was eight units a step.
+ */
+export const contrastRatio = (one: number, other: number) =>
+  (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05)
+
+/** The WCAG 2 contrast ratio of two colours written in hex. */
+export const contrast = (first: string, second: string) =>
+  contrastRatio(luminanceOf(first), luminanceOf(second))
 
 /** A translucent token laid over an opaque ground, mixed the way the screen mixes them. */
 export function over(top: string, ground: string): string {

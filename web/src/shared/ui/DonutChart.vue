@@ -37,6 +37,7 @@
  * chart's empty state. Its table twin is `RankedBarsTable`, which the host shows instead.
  */
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { PeriodSeries, RankedRow } from '@/shared/ui/chartGeometry.ts'
 import ChartLegend from '@/shared/ui/ChartLegend.vue'
@@ -80,10 +81,9 @@ const props = defineProps<{
   /** A figure as the reader reads it, for the rest, whose sum no row carries. */
   formatValue: (value: number) => string
 }>()
-
 const emit = defineEmits<{ follow: [key: string, press: MouseEvent]; select: [key: string] }>()
-
-const ring = computed(() => ringOf(props.rows, undefined, props.whole))
+const { locale } = useI18n()
+const ring = computed(() => ringOf(locale.value, props.rows, undefined, props.whole))
 /** The sectors drawn, each with its outline; one too thin to show past its gap is in the legend. */
 const drawn = computed(() =>
   ring.value.sectors

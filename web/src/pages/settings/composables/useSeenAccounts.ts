@@ -12,6 +12,7 @@ import { computed, onMounted, ref } from 'vue'
 import { readAccountId } from '@/shared/api/accountIds.ts'
 import { fetchQuota, fetchUsage } from '@/shared/api/analyticsApi.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
+import { localDay, shiftDays } from '@/shared/lib/periodDays.ts'
 
 type AccountSource = 'usage' | 'quota'
 
@@ -42,13 +43,6 @@ export interface SeenOrganization {
   share: number | null
 }
 
-const pad = (part: number) => String(part).padStart(2, '0')
-
-/** A day of the local calendar as the read takes it, `2026-11-12`. */
-function localDay(moment: Date) {
-  return `${moment.getFullYear()}-${pad(moment.getMonth() + 1)}-${pad(moment.getDate())}`
-}
-
 /** The most agent time first, then by id; one the year saw no work on after every one it did. */
 const bySpent = (left: { id: string; share: number | null }, right: typeof left) =>
   (right.share ?? -1) - (left.share ?? -1) || left.id.localeCompare(right.id)
@@ -64,8 +58,7 @@ export function useSeenAccounts(now: () => Date = () => new Date()) {
     const today = now()
     const utcOffset = -today.getTimezoneOffset()
     // By the calendar, not by 24 hours, so a change of the clock moves no day.
-    const day = (offset: number) =>
-      localDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset))
+    const day = (offset: number) => localDay(shiftDays(today, offset))
     const [usage, quota] = await Promise.allSettled([
       fetchUsage({
         from: day(1 - SEEN_DAYS),

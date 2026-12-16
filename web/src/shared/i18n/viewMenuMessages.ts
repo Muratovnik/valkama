@@ -76,6 +76,8 @@ export const viewMenuMessages = {
       delete: 'Delete view “{name}”',
       dropped:
         'Removed a view with values this version does not know: {names} | Removed views with values this version does not know: {names}',
+      unavailable:
+        'An invalid chain or branch prevents opening {names}. Save under the same name to replace a view.',
       droppedName: '“{name}”',
     },
     grouped: {
@@ -167,6 +169,8 @@ export const viewMenuMessages = {
       delete: 'Удалить вид «{name}»',
       dropped:
         'Убран вид со значениями, которых эта версия не знает: {names} | Убраны виды со значениями, которых эта версия не знает: {names} | Убраны виды со значениями, которых эта версия не знает: {names}',
+      unavailable:
+        'Из-за ошибки в ссылке на цепочку или ветку нельзя открыть {names}. Чтобы заменить вид, сохраните его под тем же именем.',
       droppedName: '«{name}»',
     },
     grouped: {

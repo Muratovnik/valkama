@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import datetime
 import math
 import os
 import platform
@@ -36,6 +35,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 from . import (
+    git_worktrees,
     store_adoption,
     store_backups,
     store_guard,
@@ -43,6 +43,7 @@ from . import (
     store_rename,
     store_shape,
     store_steps,
+    utc,
 )
 from .analytics import store as analytics_store
 from .executions import store as execution_store
@@ -54,6 +55,8 @@ from .planning import words as planning_words
 from .platform import core as platform_core
 from .platform import migrations as platform_migrations
 from .quota import store as quota_store
+from .schema_script import execute_script
+from .sqlite_snapshot import immediate_write
 from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 from .store_identity import ownership
@@ -638,21 +641,6 @@ def adopt_legacy_store() -> str | None:
     )
 
 
-def _execute_script(conn: sqlite3.Connection, script: str) -> None:
-    """Execute a schema script without sqlite3.executescript's implicit commit."""
-
-    statement = ""
-    for character in script:
-        statement += character
-        if character == ";" and sqlite3.complete_statement(statement):
-            sql = statement.strip()
-            statement = ""
-            if sql:
-                conn.execute(sql)
-    if statement.strip():
-        raise RuntimeError("incomplete SQL statement in schema")
-
-
 SCHEMA_TABLES = (
     *planning_store.SCHEMA_TABLES,
     check_receipts.TABLE,
@@ -1061,7 +1049,7 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 # upgraded store inside this transaction and under its recovery
                 # point, the script creates it exactly as in a fresh store, and
                 # `_assert_current_catalog` checks it by that name.
-                _execute_script(conn, SCHEMA)
+                execute_script(conn, SCHEMA)
                 if before_schema9:
                     # The steps below were written against schema 8's catalog, which
                     # this build no longer declares; the last step drops it again.
@@ -1240,8 +1228,8 @@ def copy_store(source: str, directory: str) -> str:
     # source, is never the copy's to remove.
     if os.path.lexists(copies):
         raise FileExistsError(f"{copies} already exists")
-    if os.path.normcase(os.path.realpath(copies)) == os.path.normcase(
-        os.path.realpath(planning_images.directory_beside(source))
+    if git_worktrees.canonical(copies) == git_worktrees.canonical(
+        planning_images.directory_beside(source)
     ):
         raise FileExistsError(f"{directory} holds the store it would copy")
     unopened = not os.path.lexists(f"{source}-wal")
@@ -1691,9 +1679,8 @@ def migrate_work_model(
         return _preconditions(conn, item_projects, report)
 
     def after(conn: sqlite3.Connection) -> None:
-        conn.execute("BEGIN IMMEDIATE")
-        planning_words.bring_current(conn)
-        conn.commit()
+        with immediate_write(conn):
+            planning_words.bring_current(conn)
 
     return _migrate(
         path,
@@ -1996,7 +1983,7 @@ def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> 
                     _require_primary(conn)
                     before = store_backups.logical_identity(conn)
                 context = store_steps.Context(
-                    now=datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    now=utc.seconds(utc.now()),
                     recovery_point=recovery_point,
                     source_identity=source_identity,
                     identity_before=before,

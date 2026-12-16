@@ -16,6 +16,8 @@
 import { computed, inject, onBeforeUnmount, provide, reactive, ref, watch } from 'vue'
 import type { InjectionKey } from 'vue'
 
+import { useEventListener, useTimeoutFn } from '@vueuse/core'
+
 import { registerLeaveCheck } from '@/shared/lib/leaveGuard.ts'
 
 const DRAFT_KINDS = [
@@ -121,8 +123,7 @@ export function provideDraftGuard() {
   watch(asking, () => {
     storageError.value = false
   })
-  window.addEventListener('pagehide', saveOnReload)
-  onBeforeUnmount(() => window.removeEventListener('pagehide', saveOnReload))
+  useEventListener(window, 'pagehide', saveOnReload)
 
   /**
    * A discard the operator already answered, for the navigation it starts. The
@@ -131,15 +132,20 @@ export function provideDraftGuard() {
    * navigation has consulted it, and no longer than the current task.
    */
   let released = false
+  const release = useTimeoutFn(
+    () => {
+      released = false
+    },
+    0,
+    { immediate: false },
+  )
 
   /** Leave by the inspector's own hand, asking first when that drops a draft. */
   async function leave(action: () => void) {
     if (unsaved.value.length) {
       if (!(await ask())) return
       released = true
-      setTimeout(() => {
-        released = false
-      })
+      release.start()
     }
     action()
   }
@@ -155,19 +161,11 @@ export function provideDraftGuard() {
   })
 
   const dirty = computed(() => unsaved.value.length > 0)
-  watch(
-    dirty,
-    (holding) => {
-      if (holding) window.addEventListener('beforeunload', holdUnload)
-      else window.removeEventListener('beforeunload', holdUnload)
-    },
-    { immediate: true },
-  )
+  useEventListener(() => (dirty.value ? window : null), 'beforeunload', holdUnload)
 
   onBeforeUnmount(() => {
     unregister()
     keep()
-    window.removeEventListener('beforeunload', holdUnload)
   })
 
   // Opening a different task replaces a modal editor, but a tab remains mounted.

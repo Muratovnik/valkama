@@ -56,6 +56,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .. import store, store_backups
+from ..sqlite_snapshot import immediate_write
 from . import liveness, rollouts, usage_claims, usage_collect, usage_timeline
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT
 from .usage_collect import Collector, Reading, Rereading
@@ -389,8 +390,7 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
 
     conn = collector.conn
     run_id = int(run["id"])
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with immediate_write(conn):
         status = conn.execute(
             "SELECT status FROM usage_runs WHERE id = ? AND read_offset = ?",
             (run_id, run["read_offset"]),
@@ -407,12 +407,10 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
                 )
             )
         ):
-            conn.execute("ROLLBACK")
             raise _RefusedError("moved")
         if reading.last is not None:
             former = usage_claims.held(conn, run_id)
             if _strands(collector, usage_claims.yielders(conn, run_id, former, reading.requests)):
-                conn.execute("ROLLBACK")
                 raise _RefusedError("stranded")
             conn.execute("DELETE FROM usage_segments WHERE run_id = ?", (run_id,))
             conn.execute("DELETE FROM usage_requests WHERE run_id = ?", (run_id,))
@@ -430,7 +428,6 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
             if not usage_claims.write(
                 conn, reading.last.claimant, reading.requests, reading.yielded, whole=True
             ):
-                conn.execute("ROLLBACK")
                 raise _RefusedError("claimed")
             usage_claims.release(conn, run_id, former, reading.requests)
         conn.execute(
@@ -438,11 +435,6 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
             " reread_at = ?, priced_with = ? WHERE id = ?",
             (READING, stamp(time.time()), PRICE_BOOK, run_id),
         )
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
 
 
 # -- the report ---------------------------------------------------------------

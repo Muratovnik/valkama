@@ -17,6 +17,7 @@ import { goalPath } from '@/entities/work-item/utils/workTree.ts'
 
 import { PRIORITIES } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { collatorOf } from '@/shared/lib/collator.ts'
 import type { StandingItem } from '@/shared/lib/standing.ts'
 
 export type SortKey =
@@ -133,17 +134,20 @@ export function levelFor(
 
 const urgency = new Map(PRIORITIES.map((priority, index) => [priority, index + 1]))
 
-/** Past every name, so the work naming several projects sorts after each project's. */
+/**
+ * Past every name, so the work naming several projects sorts after each project's: a
+ * collator puts a noncharacter after every letter, as code units do.
+ */
 const SEVERAL = String.fromCodePoint(0x10_ff_ff)
 
 /**
  * The projects a row sorts by, by name: work naming none first, as an empty string
  * sorts, then each project's, then work naming several, whose cell says so.
  */
-function projectsValue(item: WorkItemBrief): string {
+function projectsValue(item: WorkItemBrief, collator: Intl.Collator): string {
   const names = [
     ...new Set(item.projects.map((p) => (p.display_name ?? p.project_id).toLocaleLowerCase())),
-  ].sort((left, right) => left.localeCompare(right))
+  ].sort(collator.compare)
   return names.length > 1 ? `${SEVERAL}${names.join(' ')}` : (names[0] ?? '')
 }
 
@@ -164,13 +168,13 @@ function sortValue(
   item: WorkItemBrief,
   key: SortKey,
   stateName: StateName,
-  byId: ById,
+  { byId, collator }: { byId: ById; collator: Intl.Collator },
 ): number | string {
   if (key === 'reference') return item.number
   if (key === 'title') return item.title.toLocaleLowerCase()
   // Work under no goal sorts before every goal's, as an empty string does.
   if (key === 'goal') return goalPath(item, byId).join(' › ').toLocaleLowerCase()
-  if (key === 'project') return projectsValue(item)
+  if (key === 'project') return projectsValue(item, collator)
   if (key === 'state') return stateName(item).toLocaleLowerCase()
   if (key === 'priority') return urgency.get(item.priority) ?? 0
   if (key === 'claim') return holderRef(item).toLocaleLowerCase()
@@ -184,20 +188,29 @@ function sortValue(
 /**
  * The items ordered by `key`, ties broken by number so the order is stable; a row's
  * goal and stage are read from `space`, which holds them where a filter left them out.
+ * Words a row shows are compared as the interface's language (`locale`) orders them;
+ * the time of the last change, which the row shows otherwise written, by its code units.
  */
 export function sortedRows(
   items: readonly WorkItemBrief[],
   { descending, key }: { descending: boolean; key: SortKey },
   stateName: StateName,
-  space: readonly WorkItemBrief[] = items,
+  { locale, space = items }: { locale: string; space?: readonly WorkItemBrief[] },
 ): WorkItemBrief[] {
   const direction = descending ? -1 : 1
+  const collator = collatorOf(locale)
   const byId: ById =
     key === 'goal' ? new Map(space.map((item) => [item.work_item_id, item])) : new Map()
+  const context = { byId, collator }
+  const compare = (a: number | string, b: number | string): number => {
+    if (a === b) return 0
+    if (typeof a === 'number' && typeof b === 'number') return a - b
+    if (key === 'updated') return a > b ? 1 : -1
+    return collator.compare(String(a), String(b))
+  }
   return [...items].sort((left, right) => {
-    const a = sortValue(left, key, stateName, byId)
-    const b = sortValue(right, key, stateName, byId)
-    if (a === b) return left.number - right.number
-    return (a > b ? 1 : -1) * direction
+    const a = sortValue(left, key, stateName, context)
+    const b = sortValue(right, key, stateName, context)
+    return compare(a, b) * direction || left.number - right.number
   })
 }

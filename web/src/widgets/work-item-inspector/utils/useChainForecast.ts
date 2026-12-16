@@ -52,13 +52,11 @@ export function useChainForecast(
   todayOf: () => string = utcToday,
   factsKey = 'workItem.chain.forecast.facts',
 ) {
-  const { t, locale } = useI18n()
+  const { t, n, locale } = useI18n()
 
   /** A rate a day, to a tenth and rounded up, so "more than" it is enough. */
   function rate(perDay: number): string {
-    return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(
-      Math.ceil(perDay * 10) / 10,
-    )
+    return n(Math.ceil(perDay * 10) / 10, 'tenths')
   }
 
   /** The day or days a forecast lands on, kept on one line. */

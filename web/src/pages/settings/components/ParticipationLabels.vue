@@ -25,6 +25,8 @@ import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue
 import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
 
 import type { ParticipationEdit, ParticipationLabel } from '@/shared/api/participationApi.ts'
+import { collatorOf } from '@/shared/lib/collator.ts'
+import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
@@ -44,7 +46,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{ edit: [edit: LabelEdit, descriptionDraft?: string] }>()
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
+const orderedRules = computed(() => {
+  const { compare } = collatorOf(locale.value)
+  return [...props.rules].sort((a, b) => compare(a.label, b.label))
+})
 const labelError = useLabelError()
 
 /** What is typed into a description until it is left, by label. */
@@ -57,8 +63,9 @@ let focusedIn: string | null = null
 
 /* A focused control that leaves the page leaves the focus nowhere, on the body. */
 watch(
-  () => props.rules.map((rule) => rule.label),
-  async (labels) => {
+  () => orderedRules.value.map((rule) => rule.label),
+  async (labels, previous) => {
+    for (const label of previous) if (!labels.includes(label)) drafts.value.delete(label)
     if (focusedIn === null || labels.includes(focusedIn)) return
     focusedIn = null
     await nextTick()
@@ -70,7 +77,7 @@ watch(
 
 // Already configured labels must participate in matching. Otherwise typing
 // one by hand offers to create it and overwrites its description.
-const ruled = computed(() => new Set(props.rules.map((rule) => rule.label)))
+const ruled = computed(() => new Set(orderedRules.value.map((rule) => rule.label)))
 const failedAdds = computed(() =>
   props.failedLabels
     .filter(({ label }) => !ruled.value.has(label))
@@ -115,6 +122,10 @@ function isReady(value: boolean | null): boolean {
 }
 
 function write(label: string, ready: boolean | null, description: string | null) {
+  // A new write clears the whole row's failure, even when only readiness
+  // changes. Keep the rejected text until a retry or the row's removal.
+  const refused = refusedDrafts.value.get(label)
+  if (refused !== undefined && !drafts.value.has(label)) drafts.value.set(label, refused)
   emit('edit', { label, ready, description })
 }
 
@@ -158,7 +169,7 @@ function commitDescription(rule: ParticipationLabel) {
 }
 
 function press(event: KeyboardEvent, rule: ParticipationLabel) {
-  if (event.key === 'Enter') commitDescription(rule)
+  if (enterCommits(event)) commitDescription(rule)
 }
 
 /** Takes the shared rule away: both fields null. */
@@ -185,7 +196,7 @@ function retryAdd(edit: LabelEdit) {
 <template>
   <SettingsGroup :title="t('settings.participation.labels.title')">
     <SettingsScopedRow
-      v-for="rule in rules"
+      v-for="rule in orderedRules"
       :key="rule.label"
       :data-participation-label="rule.label"
       :label="rule.label"

@@ -9,6 +9,12 @@ import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { validateManifestRouteState } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
+/*
+ * Storage is read and written here directly, not through VueUse's `useStorage`: the filter is
+ * read once, as a route is restored, and written as the route changes, and no view shows it,
+ * so there is nothing to keep in step with another window; a `useStorage` made on each call
+ * would leave its listener behind on every navigation.
+ */
 const keys = new Set<string>(Object.values(WORK_FILTER_STATE_KEYS))
 const modes = new Set(['kanban', 'list', 'graph'])
 

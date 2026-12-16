@@ -11,6 +11,8 @@ import { ISO } from '@/shared/api/platformApiGuards.ts'
 
 interface Words {
   locale: string
+  /** vue-i18n's `d`, with the interface's named date formats. */
+  d: (value: Date, format: 'moment' | 'time') => string
   t: (key: string) => string
   te: (key: string) => boolean
 }
@@ -28,15 +30,16 @@ const ADAPTER_LABELS: Readonly<Record<string, string>> = {
 }
 
 /** A server time in the reader's locale; text that is not a time stays as it is. */
-export function formatMoment(value: string, locale: string): string {
+export function formatMoment(value: string, words: Pick<Words, 'd' | 'locale'>): string {
   const parsed = new Date(value)
   if (Number.isNaN(parsed.valueOf())) return value
   const today = new Date()
   if (parsed.toDateString() === today.toDateString()) {
-    const day = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(0, 'day')
-    return `${day}, ${new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(parsed)}`
+    // «today»: vue-i18n names no relative time, so the platform writes it.
+    const day = new Intl.RelativeTimeFormat(words.locale, { numeric: 'auto' }).format(0, 'day')
+    return `${day}, ${words.d(parsed, 'time')}`
   }
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(parsed)
+  return words.d(parsed, 'moment')
 }
 
 function shownText(
@@ -51,7 +54,7 @@ function shownText(
   // An enumerated value has its words beside the finding that sends it.
   const key = `health.finding.${check.presentation.code}.values.${name}.${value}`
   if (words.te(key)) return words.t(key)
-  return ISO.test(value) ? formatMoment(value, words.locale) : value
+  return ISO.test(value) ? formatMoment(value, words) : value
 }
 
 /** Each entry of a list by its title, or its id when it has none, and its time. */
@@ -70,7 +73,7 @@ function shownList(name: string, entries: readonly Record<string, Scalar>[], wor
         ].join(' · ')
       }
       const title = String(entry.title ?? entry.client ?? '')
-      const at = typeof entry.at === 'string' ? formatMoment(entry.at, words.locale) : ''
+      const at = typeof entry.at === 'string' ? formatMoment(entry.at, words) : ''
       return at ? `${title}: ${at}` : title
     })
     .join('; ')

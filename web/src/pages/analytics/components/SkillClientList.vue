@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /** Each row describes one client installation. The name alone can match several observations. */
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { SkillClient, SkillInstallation } from '@/shared/api/skillProfileApi.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
+import { useMoreRows } from '@/shared/lib/useMoreRows.ts'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
@@ -21,15 +23,12 @@ const clientName = computed(() => say(`client.${props.client.client}`))
 const preview = shallowRef<SkillInstallation | null>(null)
 const PAGE_SIZE = 6
 const nameBreaks = ':/_'
-const limit = ref(PAGE_SIZE)
 const results = useTemplateRef('results')
 
 const matches = computed(() => {
-  const phrase = props.query.trim().toLocaleLowerCase(locale.value)
+  const phrase = termOf(props.query)
   return props.client.entries
-    .filter(({ name, location }) =>
-      [name, location].some((value) => value.toLocaleLowerCase(locale.value).includes(phrase)),
-    )
+    .filter(({ name, location }) => [name, location].some((value) => holdsTerm(value, phrase)))
     .sort(
       (a, b) =>
         a.name.localeCompare(b.name, locale.value) ||
@@ -54,8 +53,9 @@ function changeLabel(item: SkillInstallation, label: string) {
   return say('fromTo', { current: label, next })
 }
 
+const { page, nextPage, revealMore } = useMoreRows(matches, PAGE_SIZE, [() => props.query])
 const rows = computed(() =>
-  matches.value.slice(0, limit.value).map((item) => {
+  page.value.map((item) => {
     const { name, location, state, rule, source } = item
     const label = say(`state.${state}`)
     const expanded = preview.value === item
@@ -81,7 +81,6 @@ const rows = computed(() =>
 watch(
   () => props.query,
   () => {
-    limit.value = PAGE_SIZE
     preview.value = null
   },
 )
@@ -98,7 +97,7 @@ function toggle(item: SkillInstallation) {
 
 async function showMore() {
   const first = rows.value.length
-  limit.value += PAGE_SIZE
+  revealMore()
   await nextTick()
   const row = results.value?.children[first]
   if (row instanceof HTMLElement) placeFocus(row)
@@ -174,7 +173,7 @@ async function showMore() {
       </li>
     </ul>
     <VButton
-      v-if="limit < matches.length"
+      v-if="nextPage"
       class="client-more"
       size="compact"
       @click="showMore"
