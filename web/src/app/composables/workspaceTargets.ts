@@ -19,7 +19,10 @@ export function workspaceTargets(horizontal: boolean, vertical: boolean, join: b
 function target(kind: Destination, [left, top, width, height]: [number, number, number, number]) {
   return {
     kind,
-    style: { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` },
+    left: `${left}%`,
+    top: `${top}%`,
+    width: `${width}%`,
+    height: `${height}%`,
     contains: (x: number, y: number) =>
       x >= left && x < left + width && y >= top && y < top + height,
   }

@@ -37,7 +37,12 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
       class="target"
       :class="{ current: isCurrent(target.kind), upper: hintAtTop }"
       :data-workspace-target="target.kind"
-      :style="target.style"
+      :style="{
+        left: target.left,
+        top: target.top,
+        width: target.width,
+        height: target.height,
+      }"
     >
       <span class="caption">{{ labels[target.kind] }}</span>
     </div>
@@ -72,14 +77,14 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
   content: '';
   position: absolute;
   inset: var(--space-1);
-  border: 1px dashed var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 4%, transparent);
   border-radius: var(--radius-control);
+  outline: 1px dashed var(--color-accent);
 }
 
 .current::before {
   background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  border-style: solid;
+  outline-style: solid;
 }
 
 .caption {
@@ -125,7 +130,7 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
 
 @media (forced-colors: active) {
   .caption {
-    border: 1px solid CanvasText;
+    outline: 1px solid CanvasText;
 
     .current & {
       color: HighlightText;
