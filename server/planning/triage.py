@@ -42,6 +42,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 
+from .. import utc_time
 from . import leases, lineage, model, participation, questions, standing, store
 
 #: The items of the spaces named, as one JSON array, that wait in the stack, each with
@@ -81,7 +82,7 @@ _SPACES_OF = (
 _ENTERED = f"SELECT {standing.ENTERED_AT} FROM work_items i WHERE i.work_item_id = ?"  # noqa: S608 - constant text
 _MARK = (
     "INSERT INTO triage_marks(work_item_id, seen_at, author, call_id)"
-    " VALUES(?, strftime('%Y-%m-%dT%H:%M:%SZ','now'), ?, ?)"
+    f" VALUES(?, {utc_time.SQL_NOW}, ?, ?)"
     " ON CONFLICT(work_item_id) DO UPDATE SET seen_at = excluded.seen_at,"
     " author = excluded.author, call_id = excluded.call_id"
 )

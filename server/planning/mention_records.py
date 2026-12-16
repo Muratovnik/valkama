@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from .. import utc_time
 from . import calls, mentions, model, read_model
 
 #: The most items one comment names: a person may tell every item at work at once.
@@ -44,9 +45,9 @@ UNPROVED = "nobody: this call proved no session"
 
 #: The mentions of an item one session's confirmed calls wrote within the last hour.
 _THIS_HOUR = (
-    "SELECT COUNT(*) FROM work_item_events e JOIN execution_events c ON c.id = e.call_id"
+    "SELECT COUNT(*) FROM work_item_events e JOIN execution_events c ON c.id = e.call_id"  # noqa: S608 - only the fixed UTC format
     " WHERE e.work_item_id = ? AND e.action = 'mentioned' AND c.session_id = ?"
-    " AND c.identity_state = ? AND e.created_at >= strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour')"
+    f" AND c.identity_state = ? AND e.created_at >= strftime('{utc_time.SECONDS}','now','-1 hour')"
 )
 
 

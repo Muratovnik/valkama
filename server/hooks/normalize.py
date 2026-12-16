@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 import unicodedata
 from dataclasses import asdict, dataclass
 
@@ -145,10 +144,11 @@ _SESSION_START = "session_start"
 
 
 def timestamp(nanoseconds: int) -> str:
-    """UTC with milliseconds, the format `execution_events` stores."""
+    """Load the clock only when a record needs writing."""
 
-    seconds, rest = divmod(nanoseconds, 1_000_000_000)
-    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds)) + f".{rest // 1_000_000:03d}Z"
+    from .. import utc_time
+
+    return utc_time.timestamp(nanoseconds)
 
 
 def parse_input(raw: bytes) -> dict | None:

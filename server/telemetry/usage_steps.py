@@ -110,7 +110,6 @@ in its own shape, as measured on Claude Code 2.1.330 and codex-cli 0.171.0:
 
 from __future__ import annotations
 
-import datetime as _dt
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -118,6 +117,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import NamedTuple, cast
 
+from .. import utc
 from ..hooks import place
 from ..hooks.normalize import AGENT_TOOLS
 from . import usage_commands
@@ -469,7 +469,7 @@ def claude_hook(line: bytes, own: bytes, start: int | None = None) -> Hook | Non
     if stamp is None:
         return None
     try:
-        moment = _dt.datetime.fromisoformat(stamp.decode("ascii")).timestamp()
+        moment = utc.as_utc(utc.parse(stamp.decode("ascii"))).timestamp()
     except ValueError, UnicodeDecodeError:
         return None
     if head is not None:

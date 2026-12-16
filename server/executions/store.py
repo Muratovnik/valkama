@@ -26,7 +26,9 @@ asked is what this attempt changed.
 
 from __future__ import annotations
 
-_NOW = "(strftime('%Y-%m-%dT%H:%M:%SZ','now'))"
+from .. import utc_time
+
+_NOW = f"({utc_time.SQL_NOW})"
 
 #: The durable lifecycle of an attempt. `queued` and `waiting` from the layer-2
 #: plan are deliberately absent: nothing schedules an attempt, so no row could

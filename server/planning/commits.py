@@ -78,7 +78,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from .. import git_worktrees
+from .. import git_worktrees, utc_time
 from ..hooks import commit_records, notify
 from ..projects import project_registry
 from ..sqlite_snapshot import immediate_write, read_snapshot, write_lock
@@ -1122,7 +1122,7 @@ _MADE_AT = "COALESCE(c.committed_at, c.reported_at)"
 _MADE = f"julianday({_MADE_AT})"
 #: The same moment as a UTC time to the second, `2030-03-04T21:30:00Z`, the form a day of
 #: the caller's is read from; null when the stored time cannot be read as one.
-MADE_UTC = f"strftime('%Y-%m-%dT%H:%M:%SZ', {_MADE_AT})"
+MADE_UTC = f"strftime('{utc_time.SECONDS}', {_MADE_AT})"
 
 
 def made_on_no_card(
@@ -1441,8 +1441,8 @@ def _commit_id(conn: sqlite3.Connection, project: dict[str, str], whole: str) ->
         return int(found[0])
     subject, committed_at = _described(project, whole)
     cursor = conn.execute(
-        "INSERT INTO commits(project_id, hash, subject, committed_at, reported_at)"
-        " VALUES (?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+        "INSERT INTO commits(project_id, hash, subject, committed_at, reported_at)"  # noqa: S608 - only the fixed UTC format
+        f" VALUES (?,?,?,?,strftime('{utc_time.SQL_MILLISECONDS}','now'))",
         (project["project_id"], whole, subject, committed_at),
     )
     if cursor.lastrowid is None:

@@ -58,6 +58,7 @@ from . import (
     store,
     store_steps,
     transcripts,
+    utc,
 )
 from .analytics import context as usage_context
 from .analytics import pauses as usage_pauses
@@ -830,7 +831,7 @@ def _pauses_moment(text: str) -> float:
     try:
         if len(text) == len("2030-03-04"):
             return dt.datetime.combine(dt.date.fromisoformat(text), dt.time(), dt.UTC).timestamp()
-        moment = dt.datetime.fromisoformat(text)
+        moment = utc.parse(text)
     except ValueError as error:
         raise argparse.ArgumentTypeError("a date or a time with its offset") from error
     if moment.tzinfo is None:

@@ -31,6 +31,7 @@ import json
 import sqlite3
 from collections.abc import Mapping, Sequence
 
+from .. import utc_time
 from . import item_tree, model
 from .closing import Stood
 
@@ -46,7 +47,7 @@ _ROWS = (
 )
 _TAKE = (
     "INSERT INTO work_item_baselines(work_item_id, tasks, basis, taken_at)"
-    " VALUES(?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))"
+    f" VALUES(?, ?, ?, {utc_time.SQL_NOW})"
     " ON CONFLICT(work_item_id) DO UPDATE SET tasks = excluded.tasks,"
     " basis = excluded.basis, taken_at = excluded.taken_at"
 )

@@ -23,6 +23,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import cast
 
+from .. import utc_time
 from ..sqlite_snapshot import read_snapshot, savepoint, write_lock
 from . import agents as planning_agents
 from . import (
@@ -55,7 +56,6 @@ from . import (
 )
 from . import participants as working
 
-_NOW = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
 #: How many questions to the owner are still pending on one item.
 _OWNER_QUESTIONS_ON = (
     "SELECT COUNT(*) FROM work_item_requests r WHERE r.work_item_id = ? AND "  # noqa: S608 - constant text
@@ -872,8 +872,8 @@ def set_launch_place(conn: sqlite3.Connection, space: str, launch_place: object)
     write_lock(conn)
     identity = read_model.space_identity(conn, space)
     conn.execute(
-        "UPDATE planning_spaces SET launch_place = ?,"
-        " updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')"
+        "UPDATE planning_spaces SET launch_place = ?,"  # noqa: S608 - only the fixed UTC format
+        f" updated_at = {utc_time.SQL_NOW}"
         " WHERE planning_space_id = ? AND launch_place != ?",
         (launch_place, identity, launch_place),
     )
@@ -1409,8 +1409,8 @@ def _insert_item(
         "INSERT INTO work_items(work_item_id,planning_space_id,number,workflow_id,state_id,kind,"
         "parent_id,priority,title,description,labels,source,claim_ref,claim_call_id,checklist,"
         "acceptance,accepted_at,started_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
-        f" CASE WHEN ? IS NULL THEN NULL ELSE {_NOW} END,"
-        f" CASE WHEN ? = 1 THEN {_NOW} ELSE ? END)",
+        f" CASE WHEN ? IS NULL THEN NULL ELSE {utc_time.SQL_NOW} END,"
+        f" CASE WHEN ? = 1 THEN {utc_time.SQL_NOW} ELSE ? END)",
         (
             identity,
             space_id,
@@ -3813,7 +3813,7 @@ def _accepting(
 
     updates: list[str] = []
     if gives is not None:
-        updates += ["acceptance = ?", f"accepted_at = {_NOW}"]
+        updates += ["acceptance = ?", f"accepted_at = {utc_time.SQL_NOW}"]
         parameters.append(gives)
     elif target["category"] in model.UNACCEPTED_CATEGORIES and row["acceptance"] is not None:
         updates += ["acceptance = NULL", "accepted_at = NULL"]
@@ -3822,7 +3822,7 @@ def _accepting(
         and row["started_at"] is None
         and target["category"] in model.STARTING_CATEGORIES
     ):
-        updates.append(f"started_at = {_NOW}")
+        updates.append(f"started_at = {utc_time.SQL_NOW}")
     return updates
 
 
@@ -4108,7 +4108,7 @@ def _starting(
         # takes the count of a goal or stage accepted empty (`baselines`).
         closing.note(conn, row["parent_id"])
     if current["category"] not in states.STARTABLE:
-        updates = [f"started_at = {_NOW}"] if row["started_at"] is None else []
+        updates = [f"started_at = {utc_time.SQL_NOW}"] if row["started_at"] is None else []
         return _Start(updates, parameters)
     reference = read_model.reference(conn, row)
     target = states.start_state(conn, row)
@@ -6487,7 +6487,9 @@ def _write(
     query = "UPDATE work_items SET"
     for index, update in enumerate(updates):
         query += f"{'' if index == 0 else ','} {update}"
-    query += (", " if updates else " ") + "revision = revision + 1, updated_at = " + _NOW
+    query += (
+        (", " if updates else " ") + "revision = revision + 1, updated_at = " + utc_time.SQL_NOW
+    )
     query += " WHERE work_item_id = ? AND revision = ?"
     identity = str(row["work_item_id"])
     expected = int(row["revision"])

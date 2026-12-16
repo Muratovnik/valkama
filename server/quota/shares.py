@@ -24,6 +24,7 @@ import json
 import sqlite3
 from collections.abc import Sequence
 
+from .. import utc
 from . import samples, seats
 
 #: The kind of sample whose percent is a week's.
@@ -48,7 +49,7 @@ _Place = tuple[str, str]
 def _before(moment: str, by: dt.timedelta) -> str:
     """A moment in the store's form, `by` earlier, in the same form."""
 
-    return samples.instant((dt.datetime.fromisoformat(moment) - by).isoformat())
+    return samples.instant((utc.parse(moment) - by).isoformat())
 
 
 def _segment(

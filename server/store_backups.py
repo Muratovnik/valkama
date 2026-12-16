@@ -36,6 +36,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import NamedTuple
 
+from . import utc
 from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 from .store_identity import ownership, pictures
@@ -219,10 +220,9 @@ def _snapshot(
     conn: sqlite3.Connection, backups: BackupLocation, label: str, names: set[str]
 ) -> str:
     """`snapshot`, for a caller that already holds the other writers off."""
-    import datetime
 
     os.makedirs(backups.directory, exist_ok=True)
-    stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
+    stamp = utc.now().strftime("%Y%m%dT%H%M%SZ")
     unique = uuid.uuid4().hex[:6]  # two upgrades in one second must not collide
     destination = os.path.join(
         backups.directory, f"{backups.prefix}-{label}-{stamp}-{unique}.sqlite3"

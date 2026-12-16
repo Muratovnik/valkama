@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 import shlex
 from collections.abc import Iterable
-from datetime import datetime
 from typing import TypeGuard
 from uuid import UUID
 
+from ... import utc
 from .contract import MAX_SESSION_ID_CHARS
 
 TEXT_LIMIT = 120 * 1024
@@ -54,7 +54,7 @@ def block(
     when = row.get("timestamp")
     if isinstance(when, str) and 0 < len(when) <= 48:
         try:
-            datetime.fromisoformat(when)
+            utc.parse(when)
         except ValueError:
             pass
         else:

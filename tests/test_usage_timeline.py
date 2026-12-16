@@ -467,6 +467,16 @@ class StepTest(unittest.TestCase):
         (step,) = steps_of(run.lines, run.target(), {})
         self.assertEqual(step.marks, (Hook(at(2), 40, "PreToolUse", "Bash", "check", True, "a"),))
 
+    def test_a_hook_without_a_zone_uses_the_journal_clock(self) -> None:
+        run = Claude()
+        run.hook(2, "PreToolUse:Bash", "a", 40)
+        row = json.loads(run.lines[-1])
+        row["timestamp"] = stamp(2).removesuffix("Z")
+        run.lines[-1] = _line(row)
+        run.prompt(3)
+        (step,) = steps_of(run.lines, run.target(), {})
+        self.assertEqual(step.marks, (Hook(at(2), 40, "PreToolUse", "Bash", "guard", False, "a"),))
+
     def test_a_hook_record_with_no_duration_is_no_mark(self) -> None:
         run = Claude()
         attachment = {"type": "hook_success", "hookName": "Stop", "toolUseID": "x"}

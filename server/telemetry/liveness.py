@@ -35,7 +35,7 @@ import os
 import sqlite3
 from collections.abc import Sequence
 
-from .. import store_backups
+from .. import store_backups, utc
 from ..intervals import outside
 from ..sqlite_snapshot import immediate_write
 
@@ -58,7 +58,6 @@ _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS liveness("
     " id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, last_at TEXT NOT NULL)"
 )
-_STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def path_for(store_path: str) -> str:
@@ -140,11 +139,11 @@ def _copy(source: str, destination: str) -> None:
 
 
 def _text(moment: float) -> str:
-    return dt.datetime.fromtimestamp(moment, dt.UTC).strftime(_STAMP)
+    return utc.seconds(dt.datetime.fromtimestamp(moment, dt.UTC))
 
 
 def _moment(text: str) -> float:
-    return dt.datetime.strptime(text, _STAMP).replace(tzinfo=dt.UTC).timestamp()
+    return utc.parse_seconds(text).timestamp()
 
 
 def tick(store_path: str, now: float) -> None:

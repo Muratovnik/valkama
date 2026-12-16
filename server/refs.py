@@ -13,9 +13,8 @@ import json
 import os
 import sqlite3
 import subprocess
-import time
 
-from . import processes
+from . import processes, utc_time
 from .documents import REF_RESOLVE_TIMEOUT
 from .planning import commits, model
 from .projects import project_registry
@@ -150,7 +149,7 @@ def resolve_ref(kind: str, value: str, conn: sqlite3.Connection | None = None) -
                         "client": "claude",
                         "client_family": "claude",
                         "detail": f"transcript present, {stat.st_size} bytes",
-                        "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stat.st_mtime)),
+                        "at": utc_time.prefix(stat.st_mtime) + "Z",
                     }
                     if cwd:
                         answer["cwd"] = cwd

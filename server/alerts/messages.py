@@ -34,9 +34,10 @@ import html
 import math
 import re
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TypedDict
 
+from .. import utc
 from ..ops import desktop_app
 from ..ops.toast import AUMID
 
@@ -192,10 +193,10 @@ def _phrases(settings: Mapping[str, object]) -> dict[str, str]:
 def _expiry(value: str | None) -> str | None:
     if value is None:
         return None
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = utc.parse(value)
     if parsed.tzinfo is None:
         raise ValueError("an alert's expiry must name its time zone")
-    return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc.seconds(parsed)
 
 
 def _attribute(value: str) -> str:

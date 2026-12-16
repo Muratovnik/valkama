@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import UTC, datetime
 
+from .. import utc
 from ..schema_script import execute_script
 from ..store_identity.metadata import (
     PLATFORM_OWNER_ID,
@@ -45,7 +45,7 @@ SCHEMA_TABLES = (
 
 
 def _now() -> str:
-    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    return utc.auto(utc.now())
 
 
 def _json(value) -> str:

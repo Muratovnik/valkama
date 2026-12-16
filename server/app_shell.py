@@ -14,8 +14,8 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Mapping
-from datetime import UTC, datetime
 
+from . import utc
 from .planning.routing import PlanningRouting, scope_parameters
 from .platform import modules as platform_modules
 from .platform.ui_prefs import validate_ui_prefs
@@ -70,7 +70,7 @@ def save_ui_prefs(conn: sqlite3.Connection, payload) -> dict:
         " record_json=excluded.record_json, updated_at=excluded.updated_at",
         (
             json.dumps(prefs, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
-            datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            utc.auto(utc.now()),
         ),
     )
     conn.commit()

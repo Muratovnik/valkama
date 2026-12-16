@@ -359,7 +359,7 @@ ASKS_FOR = "-1 day"
 _AGENT_COMMENTS = (
     "SELECT m.id, m.body, m.report, m.created_at, m.call_id, m.reply_to, m.reply_to_request,"
     " c.session_id, c.agent_id, m.awaits_reply,"
-    " m.created_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) FROM work_item_comments m"
+    " unixepoch(m.created_at) >= unixepoch('now', ?) FROM work_item_comments m"
     " JOIN execution_events c ON c.id = m.call_id"
     " WHERE m.work_item_id = ? AND m.call_id > ? AND c.identity_state = 'confirmed'"
     " AND c.identity_source NOT IN (?,?,?) AND c.session_id IS NOT NULL ORDER BY m.id"
@@ -498,7 +498,7 @@ _FEED_EVENTS = (
 _FEED_COMMENTS = (
     "SELECT m.id, m.body, m.report, m.created_at, m.call_id, m.reply_to, m.reply_to_request,"
     " m.work_item_id, c.identity_source, c.identity_state, c.tool, c.session_id, c.agent_id,"
-    " m.awaits_reply, m.created_at >= (SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?))"
+    " m.awaits_reply, unixepoch(m.created_at) >= (SELECT unixepoch('now', ?))"
     " FROM work_item_comments m LEFT JOIN execution_events c ON c.id = m.call_id"
     " WHERE m.id > ? ORDER BY m.id LIMIT ?"
 )
@@ -998,7 +998,7 @@ def _deferred_container(conn: sqlite3.Connection, work_item_id: str, detail: str
 
 _MENTIONING = (
     "SELECT m.body, m.report, s.key, w.number, m.awaits_reply,"
-    " m.created_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) FROM work_item_comments m"
+    " unixepoch(m.created_at) >= unixepoch('now', ?) FROM work_item_comments m"
     " JOIN work_items w ON w.work_item_id = m.work_item_id"
     " JOIN planning_spaces s ON s.planning_space_id = w.planning_space_id WHERE m.id = ?"
 )

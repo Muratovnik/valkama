@@ -94,12 +94,11 @@ def encode(value: object) -> bytes:
 
 
 def timestamp(nanoseconds: int) -> str:
-    """UTC with milliseconds, as `execution_events` stores a time."""
+    """Load the clock only when a record needs writing."""
 
-    import time
+    from .. import utc_time
 
-    seconds, rest = divmod(nanoseconds, 1_000_000_000)
-    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds)) + f".{rest // 1_000_000:03d}Z"
+    return utc_time.timestamp(nanoseconds)
 
 
 # --- the registry ------------------------------------------------------------

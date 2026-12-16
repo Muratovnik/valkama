@@ -18,7 +18,7 @@ import sqlite3
 import time
 from collections.abc import Callable, Mapping
 
-from .. import query_params
+from .. import query_params, utc
 from ..quota import accounts
 from . import context, mcp_activity, pauses, quota, skill_profile, timeline, usage, uses, waits
 
@@ -368,7 +368,7 @@ def _time(parameters: Mapping[str, list[str]], name: str) -> dt.datetime:
     text = query_params.required(parameters, name, error=AnalyticsHttpError)
     refusal = f"{name} must be a time with its offset"
     try:
-        moment = dt.datetime.fromisoformat(text)
+        moment = utc.parse(text)
     except ValueError as error:
         raise AnalyticsHttpError(400, "invalid_request", refusal) from error
     if moment.tzinfo is None:

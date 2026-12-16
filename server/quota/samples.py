@@ -23,6 +23,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 
+from .. import utc
 from . import store as quota_store
 
 TYPE_CHECKING = False
@@ -236,16 +237,15 @@ def instant(text: str) -> str:
     """An ISO 8601 time with an offset, as the store keeps it: UTC to the millisecond."""
 
     try:
-        parsed = dt.datetime.fromisoformat(text)
+        parsed = utc.parse(text)
     except (TypeError, ValueError) as error:
         raise SampleError(f"not an ISO 8601 time: {text!r}") from error
     if parsed.tzinfo is None:
         raise SampleError(f"a time without an offset: {text!r}")
     try:
-        stamped = parsed.astimezone(dt.UTC).isoformat(timespec="milliseconds")
+        return utc.milliseconds(parsed)
     except OverflowError as error:
         raise SampleError(f"a time outside the UTC range: {text!r}") from error
-    return stamped.replace("+00:00", "Z")
 
 
 def seat_for_week(resets_at: str) -> str:
@@ -256,7 +256,7 @@ def seat_for_week(resets_at: str) -> str:
     name one seat alike. A valid reset rounding beyond the last year has no seat.
     """
 
-    moment = dt.datetime.fromisoformat(instant(resets_at))
+    moment = utc.parse(instant(resets_at))
     seconds = (moment - _EPOCH) // dt.timedelta(seconds=1)
     try:
         rounded = _EPOCH + dt.timedelta(seconds=round(seconds / 600) * 600)
@@ -348,7 +348,7 @@ def validated(reading: Reading, now: dt.datetime) -> Reading:
     ):
         raise SampleError("a plan is a short name given with an account's UUID")
     at = instant(reading.at)
-    if dt.datetime.fromisoformat(at) > now + _AHEAD:
+    if utc.parse(at) > now + _AHEAD:
         raise SampleError(f"a reading dated ahead of this clock: {at}")
     if not reading.windows:
         raise SampleError("a reading with no window")
@@ -387,7 +387,7 @@ def record(conn: sqlite3.Connection, reading: Reading, *, now: dt.datetime | Non
     so a reading given twice, or history imported again, keeps nothing the second time.
     """
 
-    clock = now or dt.datetime.now(dt.UTC)
+    clock = now or utc.now()
     kept = validated(reading, clock)
     if kept.at < retained_from(clock):
         return 0
@@ -439,7 +439,7 @@ def record(conn: sqlite3.Connection, reading: Reading, *, now: dt.datetime | Non
 def prune(conn: sqlite3.Connection, *, now: dt.datetime | None = None) -> int:
     """Delete the samples older than the retention, in the caller's transaction; how many."""
 
-    cutoff = retained_from(now or dt.datetime.now(dt.UTC))
+    cutoff = retained_from(now or utc.now())
     return conn.execute("DELETE FROM quota_samples WHERE at < ?", (cutoff,)).rowcount
 
 

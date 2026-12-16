@@ -69,8 +69,9 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
+from .. import utc
 from . import calls, participation, questions, request_model
 
 #: How long an ended session may come back before Valkama releases its leases itself.
@@ -91,14 +92,13 @@ SESSION_MISSING = "session-missing"
 LEASE_EXPIRED = "lease-expired"
 _EXPIRY_REASONS = (SESSION_ENDED, SESSION_MISSING, LEASE_EXPIRED)
 
-_SECOND = "%Y-%m-%dT%H:%M:%S"
 _ENDED = ("ended", "failed")
 
 
 def utc_now() -> datetime:
     """The clock every lease is read against. Tests replace it through this module."""
 
-    return datetime.now(UTC)
+    return utc.now()
 
 
 @dataclass(frozen=True)
@@ -140,13 +140,13 @@ def moment(value: object) -> datetime | None:
     if not isinstance(value, str) or len(value) < len("YYYY-MM-DDTHH:MM:SS"):
         return None
     try:
-        return datetime.strptime(value[:19], _SECOND).replace(tzinfo=UTC)
+        return utc.parse_seconds(value[:19] + "Z")
     except ValueError:
         return None
 
 
 def _stamp(moment: datetime) -> str:
-    return moment.strftime(_SECOND) + "Z"
+    return utc.seconds(moment)
 
 
 def quiet_period(settings: participation.Settings, planning_space_id: str | None) -> timedelta:

@@ -147,7 +147,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .. import sessions
+from .. import sessions, utc, utc_time
 from ..hooks import turns
 from . import agents, calls, ladder, leases, participation
 
@@ -188,8 +188,6 @@ _WAIT_REASONS = {
 }
 
 _SECOND = 19
-_STAMP = "%Y-%m-%dT%H:%M:%SZ"
-_MOMENT = "%Y-%m-%dT%H:%M:%S"
 
 #: Whether this store holds every column the reads below ask for. A table that
 #: is not there has no rows here, so one answer covers a missing table as well.
@@ -279,8 +277,8 @@ _LIFECYCLE = (
     "   OR (t.kind = 'session_start' AND t.source = 'resume'))"
     " THEN (SELECT CASE WHEN json_valid(u.state)"
     "   THEN json_array("
-    "    strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(u.state, '$.codex.continued_at'), 'unixepoch'),"
-    "    strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(u.state, '$.clock.question_since'), 'unixepoch')"
+    f"    strftime('{utc_time.SQL_MILLISECONDS}', json_extract(u.state, '$.codex.continued_at'), 'unixepoch'),"
+    f"    strftime('{utc_time.SQL_MILLISECONDS}', json_extract(u.state, '$.clock.question_since'), 'unixepoch')"
     "   ) END"
     "  FROM usage_runs u JOIN sessions opened ON opened.id = u.session_id"
     "  WHERE u.session_id = l.session_id AND u.agent_id = '' AND u.client = t.client"
@@ -536,12 +534,12 @@ def _runs(subagent: sqlite3.Row, session: str, transcript: str, now: datetime) -
     """Whether a subagent started since its session really started has not fallen silent."""
 
     started = str(subagent["last_seen"])[:_SECOND]
-    if started >= (now - SUBAGENT_SILENT).strftime(_MOMENT):
+    if started >= (now - SUBAGENT_SILENT).strftime(utc_time.PREFIX):
         return True
     written = agents.transcript_moment(transcript, session, str(subagent["agent_id"]))
     if written:
-        return written >= (now - SUBAGENT_SILENT).strftime(_MOMENT)
-    return started >= (now - LIVE_QUIET).strftime(_MOMENT)
+        return written >= (now - SUBAGENT_SILENT).strftime(utc_time.PREFIX)
+    return started >= (now - LIVE_QUIET).strftime(utc_time.PREFIX)
 
 
 def _turn(read: _Lifecycle, transcript: str, heard: str, now: datetime) -> str:
@@ -553,15 +551,15 @@ def _turn(read: _Lifecycle, transcript: str, heard: str, now: datetime) -> str:
     it, so a client that fell does not read as at work for the day a silent session gets.
     """
 
-    limit = (now - TURN_SILENT).strftime(_MOMENT)
+    limit = (now - TURN_SILENT).strftime(utc_time.PREFIX)
     if read.turn_kind != "prompt" and not read.continued_at:
         return ""
-    if read.question_since and read.question_since <= now.strftime(_MOMENT):
+    if read.question_since and read.question_since <= now.strftime(utc_time.PREFIX):
         return _ASKS
     # The read counts only a notice that waits for the person.
     noticed = read.last_kind == turns.ATTENTION
     if read.turn_kind != "prompt":
-        if not limit <= read.continued_at <= now.strftime(_MOMENT):
+        if not limit <= read.continued_at <= now.strftime(utc_time.PREFIX):
             return ""
         if not noticed:
             return _RUNS
@@ -594,7 +592,7 @@ def _states(
     """
 
     now = leases.utc_now()
-    recent = (now - LIVE_QUIET).strftime(_STAMP)
+    recent = utc.seconds(now - LIVE_QUIET)
     live: dict[str, dict] = {}
     heard: dict[str, str] = {}
     subagents: dict[str, list[sqlite3.Row]] = {}
@@ -608,14 +606,14 @@ def _states(
         if row["status"] != "active" or seen is None or seen < now - horizon:
             continue
         if seen < now - LIVE_QUIET:
-            live[str(row["id"])] = {"state": QUIET, "quiet_since": seen.strftime(_STAMP)}
+            live[str(row["id"])] = {"state": QUIET, "quiet_since": utc.seconds(seen)}
         else:
             live[str(row["id"])] = {
                 "state": WAITING,
                 "long": seen < now - WAITING_LONG,
                 "asks": False,
             }
-            heard[str(row["id"])] = seen.strftime(_STAMP)
+            heard[str(row["id"])] = utc.seconds(seen)
     awake = sorted(heard)
     if not awake:
         return live, {}

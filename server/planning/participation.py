@@ -28,8 +28,8 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
+from .. import utc
 from ..sqlite_snapshot import write_lock
 from . import calls, model
 from . import store as planning_store
@@ -286,7 +286,7 @@ def _begin(conn: sqlite3.Connection) -> tuple[int | None, str]:
     """The write's transaction, the call that makes it and its moment."""
 
     write_lock(conn)
-    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = utc.seconds(utc.now())
     return calls.call_id(conn, None), now
 
 

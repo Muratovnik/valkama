@@ -12,6 +12,7 @@ import re
 import sqlite3
 from collections.abc import Iterable, Mapping
 
+from . import utc_time
 from .hooks import turns
 from .projects import project_registry
 from .reference_sql import human_id_sql
@@ -147,7 +148,7 @@ def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
             " ON CONFLICT(id) DO NOTHING",
             (session_id, client, cwd, label),
         )
-        updates = ["last_seen = strftime('%Y-%m-%dT%H:%M:%SZ','now')"]
+        updates = [f"last_seen = {utc_time.SQL_NOW}"]
         values: list = []
         for column, value in (("cwd", cwd), ("label", label)):
             if value:
@@ -179,8 +180,7 @@ def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
             updates.append("status = CASE WHEN status = 'failed' THEN 'failed' ELSE ? END")
             values.append(ended)
             updates.append(
-                "ended_at = CASE WHEN status = 'failed' THEN ended_at"
-                " ELSE strftime('%Y-%m-%dT%H:%M:%SZ','now') END"
+                f"ended_at = CASE WHEN status = 'failed' THEN ended_at ELSE {utc_time.SQL_NOW} END"
             )
             updates.append("attention = CASE WHEN status = 'failed' THEN 'failed' ELSE ? END")
             values.append(ended)
