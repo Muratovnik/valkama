@@ -1,10 +1,10 @@
 # relkit pin: written by `relkit update`; review a change like code.
 # .github/relkit and .github/relkit.ps1 read it.
 format 1
-version 1.1.0
-url https://github.com/Muratovnik/release-kit/releases/download/v1.1.0
-asset aarch64-apple-darwin relkit-aarch64-apple-darwin.tar.gz 4378679 cf023db4d7ae25d591590f46cfe360bf5dfc8a4dda38ed7d0ff12242f28706cb
-asset aarch64-unknown-linux-gnu relkit-aarch64-unknown-linux-gnu.tar.gz 4812324 5a4a5a55b5b73e91223d4dfa5f45975f0c1c32624ec3bcf39ff7bdf2aba26244
-asset x86_64-apple-darwin relkit-x86_64-apple-darwin.tar.gz 4558810 c3c7a06d839981369e5204a15762f6a8f61d8366b6790df2c775c7fd1c2414ba
-asset x86_64-pc-windows-msvc relkit-x86_64-pc-windows-msvc.zip 4477280 f793adac14f5292e022b33d9b3a238f8fd4013080b9a14ddf65d4befb9759c1e
-asset x86_64-unknown-linux-gnu relkit-x86_64-unknown-linux-gnu.tar.gz 4848299 84c1eeb735bb77f7e7237545636cc331fafbdd5402bd5ee4043dd8380ee16de0
+version 1.1.1
+url https://github.com/Muratovnik/release-kit/releases/download/v1.1.1
+asset aarch64-apple-darwin relkit-aarch64-apple-darwin.tar.gz 4381796 2352cfb9dbcddd5be0a4c72b0b1106add37d254c801025330ebb6e5f81f194c6
+asset aarch64-unknown-linux-gnu relkit-aarch64-unknown-linux-gnu.tar.gz 4813706 983ce5758541469bbc22ebbd1a71ab6e717c132cb142cb5fd9ca832bcff756c6
+asset x86_64-apple-darwin relkit-x86_64-apple-darwin.tar.gz 4561845 c36cf76a3b39a48cf20205c3053bdd0759ba551ef476abb13be51437562c1aaa
+asset x86_64-pc-windows-msvc relkit-x86_64-pc-windows-msvc.zip 4480608 39b6ae65113f06432e6668585e30fa2967e6e3f979c2d97fa63eab845b2dafcb
+asset x86_64-unknown-linux-gnu relkit-x86_64-unknown-linux-gnu.tar.gz 4850438 ac715b57015e4ff1030844bf33a617111ebc029c376aa1086e78ba2b25750c24
