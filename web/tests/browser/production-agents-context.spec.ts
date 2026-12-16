@@ -46,6 +46,7 @@ const WORDS = {
     caption: 'What the context went to',
     captionTree: 'What the context went to, with the contents',
     failed: 'Could not read how much work this took.',
+    stale: 'Could not update usage. Showing previous figures.',
     retry: 'Retry',
     running: ' · running',
     partial: 'Part of the item’s runs is still being re-read; it stands in “Not attributed”.',
@@ -72,6 +73,7 @@ const WORDS = {
     caption: 'На что ушёл контекст',
     captionTree: 'Контекст задачи и подзадач',
     failed: 'Не удалось прочитать, сколько заняла работа.',
+    stale: 'Не удалось обновить расходы. Показаны предыдущие значения.',
     retry: 'Повторить',
     running: ' · идёт',
     partial: 'Часть прогонов задачи ещё перечитывается; она стоит в «Не разнесено».',
@@ -385,7 +387,7 @@ for (const language of ['en', 'ru'] as const) {
       )
       await page.clock.fastForward('05:00')
       await stream.signal('agents')
-      await expect(section.getByRole('alert')).toContainText(words.failed)
+      await expect(section.getByRole('alert')).toContainText(words.stale)
       expect(await readRows(section)).toEqual(before)
       await requestedShot(page, `card-1280-refresh-failed-${language}`)
     })
