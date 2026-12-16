@@ -3430,7 +3430,10 @@ is on. The pin
 stood in the identity line between the link and the date, read as one more fact there. The
 link to copy stays beside the reference: it is the reference's twin, in the head as on the
 hover card, and what it did is said at the end of that line. The scroller holds the rest and moves it 1:1: the title, the facts, the
-tabs, the content. The facts are rows 4px apart, each led by its name in the quiet ink in
+tabs, the content. Keep 8px between facts and a fine rule with 8px on each side
+between the properties and the people working on the item. On a blocked item,
+keep the state, reason and person responsible together before the other properties.
+Each row starts with its name in the quiet ink in
 one column, «Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
 and «Родитель», with the value on the name's baseline; a run of chips with no names read as
 one heap of state, priority, holder and tags. The rows stand in the registry's order
@@ -3592,7 +3595,10 @@ heading and a sentence saying so on the first screen: the «Agents» tab and «C
 stand only while they have something in them, and a step arriving with the live stream's next
 frame brings its section back with no reload.
 Show time spent, estimated cost and newly processed tokens below the card's
-facts. Keep each label with its figure and wrap complete pairs. Time spent
+facts, separated by a rule. Align the first label and the timeline link with the
+fact labels. Keep each label with its figure and wrap complete pairs. Use two
+columns until the figures have room for four. Put any count of unpriced tokens
+directly under the cost it qualifies. Time spent
 counts overlapping intervals once. Show Agent time separately when parallel
 work makes the sum differ. Compare the measured durations first. Where two
 different values would have the same short label, show the smaller units for

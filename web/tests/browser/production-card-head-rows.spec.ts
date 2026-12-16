@@ -27,8 +27,9 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-/** The room the head keeps between its rows: `--space-1`. */
-const ROW_GAP = 4
+const ROW_GAP = 8
+/** A rule with one row gap on either side separates properties from people. */
+const GROUP_GAP = 2 * ROW_GAP + 1
 /** The height of a compact control, which every fact of a row stands at. */
 const ROW_HEIGHT = 36
 /** Below this drawer width the action stands under the facts at full width. */
@@ -203,7 +204,10 @@ for (const width of [WIDE, PHONE]) {
       expect(value.x, names[index]).toBeCloseTo(values[0].x, 0)
     }
     const gaps = values.slice(1).map((value, index) => value.y - values[index].bottom)
-    for (const gap of gaps) expect(gap).toBeCloseTo(ROW_GAP, 0)
+    for (const [index, gap] of gaps.entries()) {
+      const next = names[index + 1]
+      expect(gap, next).toBeCloseTo(next === 'Исполнитель' ? GROUP_GAP : ROW_GAP, 0)
+    }
     // Each name stands on its value's line, in the quiet ink.
     const quiet = await tokenInk(page, '--color-text-muted')
     for (const name of names) {
@@ -257,9 +261,9 @@ test('with no labels the row holds only the «+», and adds no room under it', a
   // The chips this row draws for labels: `production-card-head.spec.ts` counts two.
   await expect(labels.value.locator('.label-chip')).toHaveCount(0)
   await expect(labels.value.getByRole('button', { name: 'Добавить метку' })).toBeVisible()
-  // The holder's row follows the labels' in the registry's order, one gap under it.
+  // The holder still begins its own group when the labels only offer the add action.
   const holder = await box(row(drawer, 'Исполнитель').value)
-  expect(holder.y - (await bottomOf(labels.value))).toBeCloseTo(ROW_GAP, 0)
+  expect(holder.y - (await bottomOf(labels.value))).toBeCloseTo(GROUP_GAP, 0)
 })
 
 for (const width of [WIDE, PHONE]) {
@@ -284,7 +288,7 @@ for (const width of [WIDE, PHONE]) {
     ])
     const holderBox = await box(holder.value)
     const labelsBox = await box(row(drawer, 'Метки').value)
-    expect(holderBox.y - labelsBox.bottom).toBeCloseTo(ROW_GAP, 0)
+    expect(holderBox.y - labelsBox.bottom).toBeCloseTo(GROUP_GAP, 0)
     expect(holderBox.height).toBe(ROW_HEIGHT)
   })
 }

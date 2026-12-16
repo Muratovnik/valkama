@@ -5,7 +5,7 @@
 .card-facts-block {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-2) var(--space-4);
   align-items: baseline;
   min-width: 0;
 }
@@ -47,9 +47,12 @@
   grid-column: 1 / -1;
 }
 
-/* A note on the rows rather than a row: closer to them than they are to the tabs. */
 .card-usage {
   grid-column: 1 / -1;
+  min-width: 0;
+  padding-block-start: var(--space-1);
+  margin-block-start: var(--space-1);
+  border-block-start: 1px solid var(--color-rule);
 
   &:empty {
     display: none;

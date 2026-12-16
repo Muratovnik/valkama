@@ -161,6 +161,7 @@ defineExpose({ actionCell })
   <div
     v-if="!container || item.open || working.length"
     class="card-row card-holder"
+    :class="{ 'card-group-start': !isBlocked(item) }"
     :data-fact="rowFact"
   >
     <span class="card-row-label card-holder-label">{{ rowLabel }}</span>
