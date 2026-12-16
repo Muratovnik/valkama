@@ -109,16 +109,6 @@ function Test-OwnDirectory([string]$Directory, [string]$Product) {
     return [string]::Equals([IO.Path]::GetFullPath($Directory), $expected, [StringComparison]::OrdinalIgnoreCase)
 }
 
-function Get-InstallerId {
-    # app-builder-lib NsisTarget uses UUIDv5 of appId in its own namespace.
-    # Both registry keys use the same GUID for these per-user installers.
-    if ($package.build.nsis.guid) { return [string]$package.build.nsis.guid }
-    $derive = 'import sys, uuid; print(uuid.uuid5(uuid.UUID("50e065bc-3134-11e6-9bab-38c9862bdaf3"), sys.argv[1]))'
-    $id = python -I -B -c $derive $package.build.appId
-    if ($LASTEXITCODE -ne 0) { throw "Could not determine the installer registry key" }
-    return $id
-}
-
 function Get-InstallerFolders {
     # NSIS uses FOLDERID_UserProgramFiles and the user's Start Menu Programs.
     # Ask the shell without creating either directory, including under -WhatIf.
@@ -373,7 +363,7 @@ function Invoke-Installer([string]$File, [string]$Arguments) {
 }
 
 function Assert-DesktopSources([string]$Application) {
-    # Use the same ASAR and package.json comparison as launcher status and doctor.
+    # Use the same build stamp and archive check as launcher status and doctor.
     $compare = @'
 import json, sys
 from pathlib import Path
@@ -398,7 +388,7 @@ function Assert-InstallerIsCurrent {
         throw "The build did not produce a new installer"
     }
     $inputs = @($package.build.files) + @(
-        "package.json", "package-lock.json", $package.build.nsis.include, $package.build.win.icon
+        "package.json", "package-lock.json", $package.build.afterPack, $package.build.nsis.include, $package.build.win.icon
     )
     foreach ($inputName in ($inputs | Select-Object -Unique)) {
         $source = Get-Item -LiteralPath (Join-Path $DesktopRoot $inputName) -ErrorAction Stop
@@ -435,7 +425,7 @@ if (-not ($WhatIfPreference -and $Build)) {
     Write-Step "Installer: $Installer"
 }
 
-$CurrentId = Get-InstallerId
+$CurrentId = ([guid]$package.build.nsis.guid).ToString()
 $Folders = Get-InstallerFolders
 $StartMenu = $Folders::Path('a77f5d77-2e2b-44c3-a6a2-aba601054a51')
 $copies = @(Get-RegisteredCopies)

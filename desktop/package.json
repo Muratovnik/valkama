@@ -16,6 +16,8 @@
   "build": {
     "appId": "local.valkama",
     "productName": "Valkama",
+    "beforePack": "./build/stamp.js",
+    "afterPack": "./build/stamp.js",
     "files": [
       "main.js",
       "preload.js",
@@ -24,6 +26,7 @@
       "open_path.js",
       "open_plan_request.js",
       "listener_request.js",
+      "listener_port.json",
       "opener_catalog.js",
       "preferences.js",
       "runtime_contract.js",

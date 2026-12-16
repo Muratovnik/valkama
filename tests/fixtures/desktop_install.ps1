@@ -213,8 +213,10 @@ function Start-Process($FilePath, $ArgumentList) {
         Record-Effect 'install'
         if ($Scenario -eq 'install-failed') { $code = 11 }
         if ($Scenario -ne 'old-app') {
-            $archive = Join-Path $ProfileRoot 'desktop' 'release' 'win-unpacked' 'resources' 'app.asar'
-            [IO.File]::Copy($archive, (Join-Path $Destination 'resources' 'app.asar'), $true)
+            foreach ($file in 'app.asar', 'desktop-sources.json') {
+                $source = Join-Path $ProfileRoot 'desktop' 'release' 'win-unpacked' 'resources' $file
+                [IO.File]::Copy($source, (Join-Path $Destination 'resources' $file), $true)
+            }
         }
         if ($Scenario -ne 'old-exe') {
             $binary = Join-Path $ProfileRoot 'desktop' 'release' 'win-unpacked' "$($PackageData.build.productName).exe"

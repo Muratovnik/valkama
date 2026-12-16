@@ -26,7 +26,7 @@ import unittest
 import uuid
 from pathlib import Path
 
-from tests.test_desktop_app_sources import asar, packed_files
+from tests.test_desktop_app_sources import stamp_archive
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "windows", "install-desktop.ps1")
@@ -247,6 +247,7 @@ class InstallationTests(unittest.TestCase):
         self.inputs = [
             desktop / "package-lock.json",
             desktop / build["nsis"]["include"],
+            desktop / build["afterPack"],
             desktop / build["win"]["icon"],
         ]
         for path in [*self.inputs, self.staged, self.archive, self.shortcut]:
@@ -254,9 +255,11 @@ class InstallationTests(unittest.TestCase):
             path.touch()
         (desktop / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
         (desktop / "main.js").write_bytes(b"new")
-        self.staged.write_bytes(asar(packed_files({"main.js": b"new"}, manifest)))
+        self.staged.write_bytes(b"new archive")
+        stamp_archive(self.staged, {"main.js": b"new"}, manifest)
         (self.staged.parents[1] / self.executable.name).write_bytes(b"fresh program")
-        self.archive.write_bytes(asar(packed_files({"main.js": b"old"}, manifest)))
+        self.archive.write_bytes(b"old archive")
+        stamp_archive(self.archive, {"main.js": b"old"}, manifest)
         self.old.mkdir()
         for directory, product in ((self.old, "Agent Hub"), (self.current, self.product)):
             (directory / f"{product}.exe").touch()

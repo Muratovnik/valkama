@@ -31,6 +31,7 @@ import json
 import os
 import re
 from collections.abc import Mapping
+from pathlib import Path
 
 #: Where the owner's configuration lives. Beside the runtime state rather than
 #: beside the store, because one of the things it configures is where the store
@@ -123,8 +124,9 @@ SETTINGS: tuple[dict[str, str], ...] = (
 
 SETTING_KEYS = tuple(item["key"] for item in SETTINGS)
 
-#: The port `serve` listens on unless `--port` says otherwise.
-DEFAULT_LISTENER_PORT = 8642
+# The desktop needs the same rule before it can ask the launcher to start.
+_PORT_RULE = json.loads((Path(__file__).parents[2] / "desktop/listener_port.json").read_bytes())
+DEFAULT_LISTENER_PORT: int = _PORT_RULE["default"]
 
 
 def listener_port(environ: Mapping[str, str] | None = None) -> int:
@@ -140,8 +142,11 @@ def listener_port(environ: Mapping[str, str] | None = None) -> int:
 
     source = os.environ if environ is None else environ
     raw = source.get("VALKAMA_PORT", "")
-    if raw.isascii() and raw.isdigit() and len(raw) <= 5 and 1 <= int(raw) <= 65535:
-        return int(raw)
+    if (
+        re.fullmatch(_PORT_RULE["decimal"], raw)
+        and _PORT_RULE["min"] <= (port := int(raw)) <= _PORT_RULE["max"]
+    ):
+        return port
     return DEFAULT_LISTENER_PORT
 
 

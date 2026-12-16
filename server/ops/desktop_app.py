@@ -8,20 +8,18 @@ in the browser. This module owns the desktop launch and the fallback page.
 It also knows what the app was built from. `launcher install` publishes the server
 and the web build, but the window is a separate artifact, and its version does not
 move with its sources, so an app built long ago reads as current. `packed_sources`
-compares the files it packs with the `desktop/` sources of the release the launcher
+compares the build stamp with the `desktop/` sources of the release the launcher
 pins, for `launcher status` and `doctor` to say when the two drifted apart.
 """
 
 from __future__ import annotations
 
 import base64
-import fnmatch
 import hashlib
 import html
 import json
 import os
 import re
-import struct
 import sys
 from pathlib import Path
 
@@ -197,31 +195,6 @@ def handoff_page(
     return page.encode("utf-8"), policy
 
 
-#: The archive electron-builder packs the app's own files into, beside the executable.
-_ARCHIVE = ("resources", "app.asar")
-
-#: The keys electron-builder drops from the `package.json` it packs (app-builder-lib's
-#: `cleanupPackageJson`, with scripts and keywords removed as it does by default), so the
-#: packed manifest is compared with the source one without them.
-_BUILD_ONLY_KEYS = frozenset(
-    {
-        "ava",
-        "build",
-        "bundleDependencies",
-        "contributors",
-        "devDependencies",
-        "dist",
-        "eslintConfig",
-        "gitHead",
-        "jspm",
-        "keywords",
-        "nyc",
-        "scripts",
-        "tags",
-        "xo",
-    }
-)
-
 #: What to do when the app and the release differ, in one wording for both readers.
 REINSTALL = (
     "Install the desktop app from the commit the launcher pins: run"
@@ -231,137 +204,45 @@ REINSTALL = (
 )
 
 
-_INVALID_MANIFEST = (ValueError, RecursionError)
-
-
-class _UnreadableError(ValueError):
-    """An archive or a release whose layout this reading cannot follow."""
-
-
-def _archive_files(archive: Path) -> dict[str, bytes | None]:
-    """Every file an asar archive holds, by its path inside the archive.
-
-    The format is a header and the files' bytes after it: four bytes saying four, the
-    header's length, then the header as a length-prefixed JSON string whose tree gives
-    each file's size and its offset from the end of the header. A file kept outside the
-    archive (`unpacked`) is read from the `.unpacked` directory beside it.
-    """
-
-    data = archive.read_bytes()
-    if len(data) < 16:
-        raise _UnreadableError("the archive is shorter than its header")
-    marker, header_size, payload, length = struct.unpack_from("<4I", data)
-    base = 8 + header_size
-    # @electron/asar's inner Pickle holds a length word and the JSON padded
-    # to four bytes. Its payload size also determines where the reader starts.
-    padded = length + (-length % 4)
-    if marker != 4 or header_size != 4 + payload or payload != 4 + padded or base > len(data):
-        raise _UnreadableError("the archive's header does not fit the file")
-    header = json.loads(data[16 : 16 + length].decode("utf-8"))
-    unpacked = archive.with_name(archive.name + ".unpacked")
-    files: dict[str, bytes | None] = {}
-    pending: list[tuple[str, object]] = [("", header)]
-    while pending:
-        prefix, node = pending.pop()
-        children = node.get("files") if isinstance(node, dict) else None
-        if not isinstance(children, dict):
-            raise _UnreadableError(f"the archive's entry {prefix or '/'} is not a directory")
-        for name, entry in children.items():
-            if (
-                not isinstance(entry, dict)
-                or "link" in entry
-                or type(entry.get("unpacked", False)) is not bool
-                or ("files" in entry and ("offset" in entry or "size" in entry))
-                or name in {"", ".", ".."}
-                or any(separator in name for separator in "/\\:")
-            ):
-                raise _UnreadableError(f"the archive holds an entry it cannot name: {prefix}{name}")
-            path = f"{prefix}{name}"
-            if "files" in entry:
-                pending.append((f"{path}/", entry))
-                continue
-            size, offset = entry.get("size"), entry.get("offset")
-            if type(size) is not int or size < 0:
-                raise _UnreadableError(f"the archive does not say how large {path} is")
-            if entry.get("unpacked") is True:
-                contents = unpacked.joinpath(*path.split("/")).read_bytes()
-                # An external file can drift independently of the archive. Report
-                # the changed file even when its new bytes match the checkout.
-                files[path] = contents if len(contents) == size else None
-                continue
-            if not isinstance(offset, str) or not offset.isascii() or not offset.isdecimal():
-                raise _UnreadableError(f"the archive does not say where {path} is")
-            start = base + int(offset)
-            if start + size > len(data):
-                raise _UnreadableError(f"the archive's {path} lies past its end")
-            files[path] = data[start : start + size]
-    return files
-
-
-def _release_files(release: Path) -> dict[str, bytes]:
-    """The `desktop/` files a release's own build configuration says the app packs."""
-
+def _release_digests(release: Path) -> dict[str, str]:
     desktop = release / "desktop"
-    manifest = json.loads((desktop / "package.json").read_bytes().decode("utf-8"))
+    manifest = json.loads((desktop / "package.json").read_bytes())
     build = manifest.get("build") if isinstance(manifest, dict) else None
-    patterns = build.get("files") if isinstance(build, dict) else None
-    if not isinstance(patterns, list) or not all(isinstance(item, str) for item in patterns):
-        raise _UnreadableError("the release's desktop/package.json names no files to pack")
-    # The installer also compares a checkout, whose node_modules and build
-    # outputs can dwarf the app. Literal file lists need no tree traversal.
-    sources: list[str] | None = None
-    chosen = {"package.json"}
-    for pattern in patterns:
-        excluded = pattern.startswith("!")
-        name = pattern.lstrip("!")
-        if any(c in name for c in "*?["):
-            if sources is None:
-                sources = [
-                    path.relative_to(desktop).as_posix()
-                    for path in desktop.rglob("*")
-                    if path.is_file()
-                ]
-            matched = {path for path in sources if fnmatch.fnmatchcase(path, name)}
-        elif (
-            not name
-            or ".." in name.split("/")
-            or name.startswith("/")
-            or "\\" in name
-            or ":" in name
-        ):
-            raise _UnreadableError(f"invalid desktop package path: {name}")
-        else:
-            matched = {name}
-        chosen = chosen - matched if excluded else chosen | matched
-    return {path: (desktop / path).read_bytes() for path in chosen}
+    files = build.get("files") if isinstance(build, dict) else None
+    if not isinstance(files, list) or "package.json" not in files:
+        raise ValueError("expected build.files including package.json")
+    digests = {}
+    for name in files:
+        if not isinstance(name, str) or not re.fullmatch(r"[\w.-]+(?:/[\w.-]+)*", name):
+            raise ValueError("expected a literal desktop file name")
+        source = (desktop / name).resolve()
+        if not source.is_relative_to(desktop.resolve()):
+            raise ValueError("file outside desktop")
+        digests[name] = hashlib.sha256(source.read_bytes()).hexdigest()
+    return digests
 
 
-def _same_manifest(packed: bytes, source: bytes) -> bool:
-    """Whether the packed `package.json` is the source one less what the build drops."""
-
-    # JSON has one number type. Wrap numbers in a type JSON cannot express,
-    # so 1 and 1.0 compare equal without also equating them to True.
-    decoder = json.JSONDecoder(parse_int=lambda n: (int(n),), parse_float=lambda n: (float(n),))
-    packed_value = decoder.decode(packed.decode("utf-8"))
-    source_value = decoder.decode(source.decode("utf-8"))
-    if not isinstance(source_value, dict):
-        return False
-    kept = {
-        key: value
-        for key, value in source_value.items()
-        if key not in _BUILD_ONLY_KEYS and not key.startswith("_")
-    }
-    return bool(packed_value == kept)
+def _build_digests(app: Path) -> dict[str, str]:
+    resources = app.parent / "resources"
+    stamp = json.loads((resources / "desktop-sources.json").read_bytes())
+    files = stamp.get("files") if isinstance(stamp, dict) else None
+    if (
+        not isinstance(files, dict)
+        or not files
+        or not all(
+            isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+            for value in files.values()
+        )
+    ):
+        raise ValueError("invalid desktop build stamp")
+    with (resources / "app.asar").open("rb") as archive:
+        if hashlib.file_digest(archive, "sha256").hexdigest() != stamp.get("archive"):
+            raise ValueError("app.asar does not match its build stamp")
+    return files
 
 
 def packed_sources(release: Path | None) -> dict[str, object]:
     """Whether the installed app packs the `desktop/` sources of `release`; reads only.
-
-    The comparison is of the bytes themselves: each file the release's build
-    configuration packs against the same path in the archive, and a file on one side
-    only is a difference too. `package.json` is the one file the build rewrites, so it
-    is compared as JSON without the keys the build drops. The app's version is not
-    asked, because it stays the same across changes to everything it packs.
 
     `state` is `unsupported` off Windows, `absent` with no app installed, `no-release`
     when the launcher pins none, `current`, `differs` (with the paths in `differs`), or
@@ -382,31 +263,19 @@ def compare_sources(release: Path, app: Path) -> dict[str, object]:
     """Compare the archive beside a staged or installed executable with one source tree."""
 
     reading: dict[str, object] = {"app": str(app), "release": str(release)}
-    archive = app.parent.joinpath(*_ARCHIVE)
     try:
-        packed = _archive_files(archive)
+        packed = _build_digests(app)
     except (OSError, ValueError, RecursionError) as error:
-        detail = f"the app's {archive.name} cannot be read: {error}"
+        detail = f"the desktop build cannot be verified: {error}"
         return {**reading, "state": "unreadable", "detail": detail, "fix": REINSTALL}
     try:
-        expected = _release_files(release)
+        expected = _release_digests(release)
     except (OSError, ValueError, RecursionError) as error:
         detail = f"the release's desktop sources cannot be read: {error}"
         return {**reading, "state": "unreadable", "detail": detail, "fix": REINSTALL}
-    differs = []
-    for path in sorted(packed.keys() | expected.keys()):
-        contents = packed.get(path)
-        if contents is None or path not in expected:
-            differs.append(path)
-        elif path == "package.json":
-            try:
-                same = _same_manifest(contents, expected[path])
-            except _INVALID_MANIFEST:
-                same = False
-            if not same:
-                differs.append(path)
-        elif contents != expected[path]:
-            differs.append(path)
+    differs = sorted(
+        name for name in packed.keys() | expected.keys() if packed.get(name) != expected.get(name)
+    )
     if not differs:
         return {**reading, "state": "current"}
     return {**reading, "state": "differs", "differs": differs, "fix": REINSTALL}

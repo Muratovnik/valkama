@@ -135,15 +135,18 @@ in `desktop/package.json` stays the same while its sources change. So
 `launcher status` reports, in its `desktop_app` field, whether the installed app
 packs the `desktop/` sources of the release the launcher pins, and `doctor` shows
 the same answer as its Desktop app line. Neither installs, starts or changes
-anything. The check compares the bytes of each file the release's build
-configuration packs with the file in the app's `resources\app.asar`, and
-`package.json` without the keys the build drops:
+anything. The build records the SHA-256 digest of each file listed in
+`build.files`, including the original `package.json`, and the digest of the
+finished `app.asar` in `resources\desktop-sources.json`. The check trusts the
+builder to package those inputs. It checks the archive against the stamp and
+compares the recorded source digests with the pinned release. Rebuild older
+installations that have no stamp.
 
 | `desktop_app.state` | `doctor` | Meaning |
 | --- | --- | --- |
 | `current` | ok | the app packs the release's desktop sources |
 | `differs` | warn | the files in `differs` are not the release's; `fix` names the reinstall |
-| `unreadable` | warn | the app's archive or the release's desktop sources cannot be read; `detail` says which |
+| `unreadable` | warn | the archive, stamp or release sources could not be verified; `detail` says which |
 | `no-release` | unknown | the launcher pins no release to compare with |
 | `absent` | ok | no desktop app is installed |
 | `unsupported` | no line | not Windows |

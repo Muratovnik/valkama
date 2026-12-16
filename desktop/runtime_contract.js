@@ -7,19 +7,15 @@ const LAUNCHER_SCHEMA_VERSION = 1
 const LAUNCHER_COMMAND_NAME = 'valkama.cmd'
 const LAUNCHER_MANIFEST_NAME = 'valkama-launcher.json'
 const LAUNCHER_SHIM_NAME = 'valkama-launcher.py'
-const DEFAULT_PORT = 8642
+// The single-instance lock needs the address before a launcher child can
+// answer. Both packages ship the same rule and the window checks the reply.
+const portRule = require('./listener_port.json')
+const decimal = new RegExp('^' + portRule.decimal + '$')
 
-/**
- * The port `VALKAMA_PORT` names, or the default: `configuration.listener_port`'s
- * rule, read here only because the window needs its address before any child
- * can answer. The launcher resolves the port it acts on itself, and the answer
- * is refused when the two disagree; `tests/test_listener_ensure.py` runs both
- * readings over the same values.
- */
 function configuredPort(env) {
   const raw = String(env?.VALKAMA_PORT ?? '')
-  const port = /^[0-9]{1,5}$/.test(raw) ? Number(raw) : 0
-  return port >= 1 && port <= 65535 ? port : DEFAULT_PORT
+  const port = decimal.test(raw) ? Number(raw) : 0
+  return port >= portRule.min && port <= portRule.max ? port : portRule.default
 }
 
 function runtimeMatches(expected, actual) {
