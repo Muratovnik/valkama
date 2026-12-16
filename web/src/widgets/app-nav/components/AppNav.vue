@@ -131,6 +131,9 @@ function openSession(target: TranscriptTarget, title: string, space: string) {
 const liveListId = `nav-live-${useId()}`
 const liveFoldId = `${liveListId}-fold`
 const liveExpanded = computed(() => navOpen.isOpen('work'))
+const queueAction = computed(() =>
+  t(liveExpanded.value ? 'liveWork.hideQueue' : 'liveWork.showQueue'),
+)
 const queueArrow = computed(() => (liveExpanded.value ? 'chevron-down' : 'chevron-right'))
 const liveStore = useLiveWorkStore()
 const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.list')))
@@ -436,15 +439,16 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 v-tooltip.clipped="liveLabel"
                 class="nav-entry-fold"
                 size="inline"
-                variant="ghost"
+                variant="text"
                 :aria-label="liveName"
+                :aria-description="queueAction"
                 :aria-expanded="liveExpanded"
                 :aria-controls="liveListId"
                 @click="toggleLive"
               >
                 <VIcon
-                  name="live-work"
-                  :size="18"
+                  :name="queueArrow"
+                  :size="16"
                 />
                 <span class="one-line">{{ liveLabel }}</span>
                 <CountBadge
@@ -453,8 +457,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                   :value="liveStore.count"
                 />
                 <VIcon
-                  :name="queueArrow"
-                  :size="16"
+                  name="live-work"
+                  :size="18"
                 />
               </VButton>
               <NavWorkGroup
@@ -700,6 +704,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   flex: none;
   justify-content: flex-start;
   min-inline-size: 0;
+  font-weight: 600;
 }
 
 .nav-live {

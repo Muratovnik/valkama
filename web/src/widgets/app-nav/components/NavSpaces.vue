@@ -54,6 +54,9 @@ const createSpace = computed(() => (opener?.creatable() ? opener.create : null))
 const actionSize = computed(() => (props.touch ? 'default' : 'inline'))
 const prefix = useId()
 const expanded = computed(() => props.touch || props.open.isOpen('spaces'))
+const spaceAction = computed(() =>
+  t(expanded.value ? 'liveWork.hideChats' : 'workspace.showSpaces'),
+)
 const toggleSpaces = () => props.open.set('spaces', !expanded.value)
 const heading = useTemplateRef<HTMLElement>('heading')
 const words = ref('')
@@ -180,18 +183,20 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
       <span v-if="touch">{{ t('liveWork.spaces') }}</span>
       <VButton
         v-else
+        v-tooltip.name="spaceAction"
         class="spaces-toggle"
-        variant="ghost"
+        variant="text"
         size="inline"
+        :aria-description="spaceAction"
         :aria-expanded="expanded"
         :aria-controls="prefix"
         @click="toggleSpaces"
       >
-        {{ t('liveWork.spaces') }}
         <VIcon
           :name="arrow(expanded)"
           :size="16"
         />
+        {{ t('liveWork.spaces') }}
       </VButton>
       <VButton
         v-if="!touch"
@@ -259,9 +264,10 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
         :key="group.id"
         :data-nav-space="group.key"
       >
-        <header class="space-head reveal-row">
+        <header class="space-head">
           <button
             v-if="group.rows.length"
+            v-tooltip.name="t('liveWork.conversations', { name: group.label })"
             class="space-fold"
             type="button"
             :aria-label="t('liveWork.conversations', { name: group.label })"
@@ -278,6 +284,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
             v-if="group.route"
             v-tooltip.clipped="group.label"
             class="space-name one-line"
+            :aria-keyshortcuts="group.order?.keys"
             :href="serializePlatformRoute(group.route)"
             :aria-current="markedSpace(group)"
             @keydown="shortcut($event, group.order)"
@@ -290,16 +297,12 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
             class="space-name one-line"
             >{{ group.label }}</span
           >
-          <span
+          <VMenu
             v-if="group.actions.length"
-            :class="{ reveal: !touch }"
-          >
-            <VMenu
-              :label="group.menuLabel"
-              :entries="group.actions"
-              :size="actionSize"
-            />
-          </span>
+            :label="group.menuLabel"
+            :entries="group.actions"
+            :size="actionSize"
+          />
         </header>
         <div
           v-if="group.rows.length"
@@ -310,7 +313,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
           <div
             v-for="row in group.rows"
             :key="row.target.session_id"
-            class="conversation-row reveal-row"
+            class="conversation-row"
           >
             <button
               type="button"
@@ -318,6 +321,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
               :data-nav-session="row.target.session_id"
               :aria-current="currentSession(row.target.session_id)"
               :aria-description="describe(row)"
+              :aria-keyshortcuts="row.order?.keys"
               @keydown="shortcut($event, row.order)"
               @click="emit('open-session', row.target, row.label, group.key)"
             >
@@ -337,16 +341,13 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
                 :size="14"
               />
             </button>
-            <span
+            <VMenu
               v-if="row.order?.actions.length"
-              :class="{ reveal: !touch }"
-            >
-              <VMenu
-                :label="t('liveWork.move', { name: row.label })"
-                :entries="row.order.actions"
-                :size="actionSize"
-              />
-            </span>
+              icon="grip-vertical"
+              :label="t('liveWork.move', { name: row.label })"
+              :entries="row.order.actions"
+              :size="actionSize"
+            />
           </div>
           <button
             v-if="group.more"
@@ -368,7 +369,6 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   </section>
 </template>
 
-<style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped src="./navSearch.css"></style>
 <style scoped>
 .spaces-panel {
@@ -389,12 +389,14 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   flex: none;
   justify-content: space-between;
   align-items: center;
+  padding-top: var(--space-1);
   font: var(--font-control);
 }
 
 .spaces-toggle {
   flex: 1;
   justify-content: flex-start;
+  min-width: 0;
 }
 
 .nav-spaces {
@@ -486,7 +488,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
 }
 
 .conversations {
-  padding-inline-start: var(--space-3);
+  padding-inline-start: var(--space-1);
+  margin-inline-start: var(--space-3);
 }
 
 .conversation {
@@ -495,7 +498,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   min-width: 0;
   padding: var(--space-1);
   color: var(--color-text-on-dark);
-  font: var(--font-control);
+  font: var(--font-detail);
 }
 
 .conversation-label {

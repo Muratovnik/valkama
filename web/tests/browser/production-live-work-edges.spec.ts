@@ -66,6 +66,7 @@ interface RowBoxes {
   pin: Box | null
   reference: string
   sign: Box | null
+  stacked: boolean
   title: Box
   /** Where the row's words start: its goal's title, or its own. */
   words: Box
@@ -94,6 +95,7 @@ function rows(page: Page, within: string) {
         reference:
           row.querySelector('.nav-row-link')?.getAttribute('aria-label')?.split(' ')[0] ?? '',
         depth: row.style.getPropertyValue('--nav-row-depth'),
+        stacked: row.classList.contains('nav-row-stacked'),
       }
     }),
   ) as Promise<RowBoxes[]>
@@ -138,9 +140,18 @@ function titlesOneEdge(all: RowBoxes[], width: number, room: { gap: number; lead
   const closed = all.filter((row) => CLOSED_ROWS.has(row.reference))
   const open = all.filter((row) => !CLOSED_ROWS.has(row.reference))
   expect(closed.length, 'closed rows in the frame').toBeGreaterThan(0)
-  oneEdge(open, (row) => row.words.left, 'words')
+  oneEdge(
+    open.filter((row) => row.stacked),
+    (row) => row.words.left,
+    'active words',
+  )
+  oneEdge(
+    open.filter((row) => !row.stacked),
+    (row) => row.words.left,
+    'compact words',
+  )
   for (const row of closed) {
-    const peer = open.find((other) => other.depth === row.depth)
+    const peer = open.find((other) => !other.stacked && other.depth === row.depth)
     if (peer === undefined)
       throw new Error(`no open row at level ${row.depth} for ${row.reference}`)
     expect(
@@ -275,8 +286,10 @@ async function pinsUnderThePointer(page: Page) {
       wrong.push(`${reference}: no pin in sight`)
       continue
     }
-    if (shown.title.right > pin.left + 0.5) wrong.push(`${reference}: pin over the title`)
-    if (shown.meta && shown.meta.right > pin.left) wrong.push(`${reference}: pin over the count`)
+    if (shown.title.top < pin.bottom && shown.title.right > pin.left + 0.5)
+      wrong.push(`${reference}: pin over the title`)
+    if (shown.meta && shown.meta.top < pin.bottom && shown.meta.right > pin.left)
+      wrong.push(`${reference}: pin over the count`)
     const cut = await row.locator('.nav-row-title').evaluate((node) => ({
       over: node.scrollWidth > node.clientWidth,
       ellipsis: getComputedStyle(node).textOverflow,

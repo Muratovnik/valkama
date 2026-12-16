@@ -89,6 +89,7 @@ export function useNavOrder() {
         !available || (order.length < 2 && !prior.length)
           ? []
           : [
+              { key: 'order-keys', kind: 'note', label: t('liveWork.orderKeys') },
               {
                 key: 'order-up',
                 kind: 'action',
@@ -113,7 +114,8 @@ export function useNavOrder() {
                 select: () => move(null),
               },
             ]
-      return { actions, shortcut }
+      const keys = actions.length ? 'Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined
+      return { actions, shortcut, keys }
     }
 
     return { rows: sorted.map(({ row }) => row), controls }

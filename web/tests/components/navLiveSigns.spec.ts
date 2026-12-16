@@ -33,6 +33,20 @@ const signOf = (wrapper: Rail, name: string) => {
   return [...sign.classList].find((each) => each.startsWith('session-sign-')) ?? null
 }
 
+it('distinguishes conversations that differ only after a long common beginning in both lists', () => {
+  const title = 'Сверка отчёта по международным перевозкам за '
+  const sessions = ['март', 'апрель'].map((month, i) =>
+    liveSession(`chat-${101 + i}`, { title: `${title}${month}`, asks: i === 1 }),
+  )
+  const { wrapper } = rail(liveFrame([liveSpace('MAIN', [], { sessions })]), 'ru')
+  expect(signOf(wrapper, `chat-102 · ${title}апрель`)).toBe('session-sign-asks')
+  expect(signOf(wrapper, `chat-101 · ${title}март`)).toBe('session-sign-waiting')
+  for (const id of ['chat-101', 'chat-102']) {
+    expect(wrapper.get(`[data-nav-session="${id}"]`).text()).toContain(`${id} · ${title}`)
+    expect(wrapper.get('[data-nav-activity]').text()).toContain(`${id} · ${title}`)
+  }
+})
+
 describe('the sign of a row', () => {
   it('draws the sign of its session in the lead, one per live state, a session’s too', () => {
     const { wrapper } = rail(

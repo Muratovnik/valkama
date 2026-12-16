@@ -1,39 +1,10 @@
 <script setup lang="ts">
 /**
- * One row of the side panel's list: an item, or a session on no item. It leads with what its
- * session is doing, then says what it is (`NavWorkLink`): the item's number or the session's
- * glyph, its title, and how many agents are on it. A row of the work to follow now has a
- * second line under the title, smaller and muted: the state in a word, how long, and where it
- * belongs (`secondLine`). A row in a fold or among the pinned keeps to one line, an item's
- * goal before its title.
- *
- * An item's row is one link to its card and a session's row is one button that opens the
- * local conversation, with its native opener in the reader; an unsupported client uses the native
- * opener directly (`useRowOpen`). The link's box
- * is stretched over the whole row, so a press anywhere on it acts, and an item's link is an
- * address, so a press with a modifier opens it elsewhere as any link does. The lead is one width on every row, so the signs stand in one column and
- * the numbers in the next (`NavWorkTree`). On a phone a closed item with no sign has no lead
- * at all: its number stands a lead to the left of the open rows' numbers, and its title takes
- * the room.
- *
- * The first line is a row of one line, whatever follows it: the sign, the number, the title
- * and the controls at the end stand where they stand on a row that has no second line. The
- * row's accessible name says the whole row in a sentence (`rowSentence`). The row has no hint of
- * its own: the lead, the state's mark, says what the row does not draw (`rowHidden`) — a one-line
- * row's state with how long — and stands in the link, so focus on the link shows it together with
- * the cut words of its title (`focusDetailsOf`). Its hint on the row, which focus never reaches,
- * kept it from the keys. The title's own hint (`NavWorkLink`) says it while the row cuts it.
- *
- * The sign is the session's (`SessionSign`). An item pinned with no work, or gone from the
- * frame, has none. Quiet, pinned idle and gone rows are muted; a pinned item that has closed
- * says its state where the agents' count would stand. A colour is never all that says it. A
- * session that leaves the frame leaves at once; an item stays a while, muted (`liveWorkStore`).
- *
- * An item's row ends with the pin (`NavWorkPin`) in a column of its own that the rail keeps on
- * every row, so the title's ellipsis and the count stand clear of it and a session's row, which
- * has none, keeps its count where an item's stands. Before the pin, where a session stands behind
- * the item, comes «Open session» (`NavWorkOpen`): on the rail it takes its column only while it
- * is up, and the row's words shorten for it then. On a phone only a pinned row has a pin.
+ * The sign, reference and actions share a line so opening a transcript or pinning a task
+ * never takes room from its name. Short rows in the phone panel keep one line.
+ * The link covers the row under the controls. Both the lead and the words belong to it
+ * so keyboard focus can show the state and clipped text together.
+ * Pointer and focus hold a fading item until the reader leaves it.
  */
 import { computed, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -163,11 +134,13 @@ const leadless = computed(
   () => touch.value && row.value?.is_terminal === true && sign.value === null,
 )
 const depthStyle = { '--nav-row-depth': 1 }
+const stacked = computed(() => props.lines === 2 || !touch.value)
 const rowClass = computed(() => ({
   'current': props.current,
   'muted': muted.value,
   'pinned': pinned.value,
   'nav-row-two': props.lines === 2,
+  'nav-row-stacked': stacked.value,
   'nav-row-touch': touch.value,
   'nav-row-leadless': leadless.value,
 }))
@@ -240,6 +213,7 @@ function press(event: MouseEvent) {
       :aria-label="linkLabel"
       :detail="detail"
       :goal="goal"
+      :stacked="stacked"
       :led="!leadless"
       :meta="meta"
       :number="number"
@@ -262,43 +236,41 @@ function press(event: MouseEvent) {
         </span>
       </span>
     </NavWorkLink>
-    <TranscriptAction
-      v-if="opens"
-      class="nav-transcript-action"
-      :session="opens.session"
-      :client="opens.family"
-      :agent="opens.agent"
-      :label="spokenTitle"
-    />
-    <NavWorkOpen
-      v-if="row && opens"
-      :executor="opens"
-      :reference="row.reference"
-      :title="row.title"
-      :size="size"
-    />
-    <NavWorkPin
-      v-if="row && pinShown"
-      class="nav-row-pin"
-      :pinned="pinned"
-      :reference="row.reference"
-      :size="size"
-    />
+    <div
+      v-if="opens || pinShown"
+      class="nav-row-actions"
+    >
+      <TranscriptAction
+        v-if="opens"
+        class="nav-transcript-action"
+        :session="opens.session"
+        :client="opens.family"
+        :agent="opens.agent"
+        :label="spokenTitle"
+      />
+      <NavWorkOpen
+        v-if="row && opens"
+        :executor="opens"
+        :reference="row.reference"
+        :title="row.title"
+        :size="size"
+      />
+      <NavWorkPin
+        v-if="row && pinShown"
+        class="nav-row-pin"
+        :pinned="pinned"
+        :reference="row.reference"
+        :size="size"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* Lead, then the link holding the number, the words and the second line, then the controls at
-   the end, each in a column of its own. The lead is one width on every row and a row indents
-   one step from the space's start, so the signs stand in one column and the numbers in the
-   next (`NavWorkTree` keeps the space's head and the folds on the same values). The first line
-   is as tall as a row of one line (`--nav-row-line`), and the lead, the sign and the controls
-   stand on it; the second line tucks under it. */
 .nav-row {
   --nav-row-lead: 24px;
   --nav-row-sign: var(--nav-row-lead);
   --nav-row-line: var(--size-control-inline);
-  --nav-row-tuck: var(--space-1);
   --nav-row-depth: 0;
 
   position: relative;
@@ -315,7 +287,7 @@ function press(event: MouseEvent) {
 
   &:hover {
     color: var(--color-text-on-dark);
-    background: var(--color-navigation-raised);
+    background: var(--color-surface-hover);
   }
 
   &.current {
@@ -332,6 +304,22 @@ function press(event: MouseEvent) {
      takes the room (`leadless`). */
   &.nav-row-leadless {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.nav-row-actions {
+  display: contents;
+}
+
+.nav-row-stacked {
+  grid-template-columns: var(--nav-row-lead) minmax(0, 1fr) auto;
+  row-gap: 0;
+  padding-block-end: var(--space-1);
+  background: var(--color-navigation-raised);
+
+  .nav-row-actions {
+    display: flex;
+    grid-area: 1 / 3;
   }
 }
 
@@ -365,13 +353,10 @@ function press(event: MouseEvent) {
   align-self: start;
 }
 
-/* A phone: a finger's row and lead, the reading size, and the pin only where there is one.
-   The sign keeps to the lead's end, and the second line tucks further up the taller line. */
 .nav-row-touch {
   --nav-row-lead: var(--size-control-target);
   --nav-row-sign: var(--size-control-inline);
   --nav-row-line: var(--size-control-target);
-  --nav-row-tuck: var(--space-3);
 
   .nav-row-link {
     font: var(--font-control);
