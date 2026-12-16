@@ -20,10 +20,10 @@ type CensusInput = () => {
   /** What the views are narrowed to: text and facet tokens, one model. */
   filter: WorkFilter
   grouping: BoardGrouping
-  projects?: readonly SpaceProject[] | null
   space: WorkItemBrief[]
   view: 'graph' | 'kanban' | 'list'
   workflow: PlanningWorkflow | null
+  projects?: readonly SpaceProject[] | null
 }
 
 const isOpen = (item: WorkItemBrief) => item.open
@@ -117,7 +117,7 @@ export function usePlanningCensus(input: CensusInput) {
   /** Matches outside local columns: foreign states and containers not named by a lane. */
   const boardMatches = computed(() => {
     if (input().view !== 'kanban') return []
-    if (!filtered.value) return matched.value.filter(aboveBoard)
+    if (!filtered.value) return matched.value.filter((item) => aboveBoard(item))
     const heads = new Set(lanes.value.map((lane) => lane.goal?.work_item_id))
     return matched.value.filter(
       (item) => aboveBoard(item) || (!standsAsTile(item) && !heads.has(item.work_item_id)),
