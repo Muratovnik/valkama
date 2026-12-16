@@ -288,6 +288,16 @@ class ProfileTests(_Listener):
         self.assertEqual(expected, profiles.observe(self.conn))
         self.assertNotIn("private@", next(self.root.glob("*.profiles")).read_text())
 
+    def test_a_deeply_nested_profile_does_not_interrupt_a_session_or_the_directory(self) -> None:
+        self.profile.write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
+        event = sessions.op_ingest_session_event(
+            self.conn, {"event": "session_start", "session_id": "deep", "client": "claude"}
+        )
+        self.assertEqual("deep", event["session"])
+        self.assertEqual(
+            (200, {"names": {}, "profiles": {}}), self.call("GET", query="?profiles=1")
+        )
+
     def test_a_different_organization_or_unknown_account_cannot_name_a_neighbor(self) -> None:
         self.sign_in(MAIN, "North", org=SIDE)
         self.assertEqual({}, profiles.observe(self.conn))

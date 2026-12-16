@@ -26,10 +26,10 @@ describe('account name recovery in Settings', () => {
     vi.unstubAllGlobals()
   })
 
-  it('retries a rejected Analytics rename on the same account in Settings', async () => {
+  function mountQuotaAccount() {
     const account = quota().quota.accounts.find((row) => row.account === B)
     if (!account) throw new Error('missing quota account')
-    const card = mount(QuotaAccountCard, {
+    return mount(QuotaAccountCard, {
       props: {
         account,
         freshFor: 60,
@@ -41,6 +41,25 @@ describe('account name recovery in Settings', () => {
       },
       global: { plugins: [analyticsI18n()] },
     })
+  }
+
+  it('keeps the profile on its own quota card until its alias is saved', async () => {
+    names.profiles[A] = 'North'
+    names.profiles[B] = 'South'
+    const settings = await mountAccounts()
+    const card = mountQuotaAccount()
+    expect(card.text()).toContain('South')
+    expect(card.text()).not.toContain('North')
+    const field = accountField(settings, B)
+    await field.setValue('Desk')
+    await field.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(card.text()).toContain('Desk')
+    expect(card.text()).not.toContain('South')
+  })
+
+  it('retries a rejected Analytics rename on the same account in Settings', async () => {
+    const card = mountQuotaAccount()
     const rename = card
       .getComponent(VMenu)
       .props('entries')

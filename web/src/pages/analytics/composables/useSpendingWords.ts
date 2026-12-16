@@ -121,7 +121,7 @@ export function useSpendingWords() {
     answered: AnsweredNames | null = null,
   ) =>
     accountLabel(
-      names.value,
+      { names: names.value, profiles: labels.value },
       { id, weeklyReset },
       {
         locale: i18n.locale.value,
@@ -131,7 +131,6 @@ export function useSpendingWords() {
       known.value && answered
         ? { name: null, organization: null, email: answered.email ?? null }
         : answered,
-      labels.value,
     )
 
   const compact = (value: number) =>

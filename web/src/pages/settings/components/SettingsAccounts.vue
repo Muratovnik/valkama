@@ -32,7 +32,7 @@ import { accountNamesFailure } from '@/shared/api/quotaApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
 import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
-import { accountLabel, idStart, resetWords } from '@/shared/lib/accountLabel.ts'
+import { accountLabel, idStart, ownAccountName, resetWords } from '@/shared/lib/accountLabel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -64,17 +64,11 @@ function shareWords(share: number | null) {
 
 /** What Analytics calls an account by the names given (`accountLabel.ts`). */
 const labelOf = (row: Extract<AccountRow, { kind: 'account' }>, given: AccountAliases) =>
-  accountLabel(
-    given,
-    row,
-    {
-      locale: locale.value,
-      unplaced: (organization) => t('analytics.values.seat.unplaced', { organization }),
-      weekly: (organization, reset) => t('analytics.values.seat.weekly', { organization, reset }),
-    },
-    null,
-    labels.value,
-  )
+  accountLabel({ names: given, profiles: labels.value }, row, {
+    locale: locale.value,
+    unplaced: (organization) => t('analytics.values.seat.unplaced', { organization }),
+    weekly: (organization, reset) => t('analytics.values.seat.weekly', { organization, reset }),
+  })
 
 /** A row's words: what it is, its fields' names, and what the status line calls it. */
 function wordsOf(row: AccountRow) {
@@ -126,7 +120,9 @@ const fields = computed(() => {
     return {
       ...row,
       ...words,
-      profile: aliasOf(names.value, row.id) ? null : aliasOf(labels.value, row.id),
+      profile: ownAccountName(names.value, row.id, row.kind === 'account' ? row.weeklyReset : null)
+        ? null
+        : aliasOf(labels.value, row.id),
       fieldId: fieldId(row.id),
       placeholder: t('settings.accountAliases.placeholder', { short: words.shown }),
     }
@@ -238,7 +234,7 @@ onMounted(() => void namesStore.read())
         <span
           v-if="row.profile"
           class="account-profile"
-          >{{ row.profile }}</span
+          >{{ t('settings.accountAliases.profile', { name: row.profile }) }}</span
         >
         <span :class="{ 'account-id': row.isId }">{{ row.label }}</span>
       </template>

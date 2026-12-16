@@ -55,7 +55,7 @@ def observe(conn: sqlite3.Connection) -> dict[str, str]:
         scope = metadata.read_store_metadata(conn)
         if not scope["is_primary"] or not scope["is_writable"]:
             return {}
-        known = set()
+        known: set[str] = set()
         for org, user in conn.execute("SELECT organization, account_uuid FROM quota_accounts"):
             known.update((org, f"{org}/{user}"))
         if not known:

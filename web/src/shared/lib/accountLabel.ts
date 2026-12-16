@@ -70,6 +70,8 @@ export function ownAccountName(names: AccountAliases, id: string, weeklyReset: s
   return aliasOf(names, id) ?? inherited
 }
 
+const code = (key: string) => idStart(key.split('/')[1] ?? key)
+
 /** Only automatic labels get a code. Keep the owner’s text editable as given. */
 export function profileLabels(profiles: AccountAliases, aliases: AccountAliases): AccountAliases {
   const groups = new Map<string, string[]>()
@@ -83,7 +85,6 @@ export function profileLabels(profiles: AccountAliases, aliases: AccountAliases)
     Object.entries(profiles).map(([id, name]) => {
       const ids = groups.get(name.toLowerCase()) ?? []
       if (ids.length < 2) return [id, name]
-      const code = (key: string) => idStart(key.split('/')[1] ?? key)
       const short = code(id)
       const collision = ids.some((key) => key !== id && code(key) === short)
       const suffix = collision ? `${short}…${id.slice(-4)}` : short
@@ -97,11 +98,10 @@ export function profileLabels(profiles: AccountAliases, aliases: AccountAliases)
 
 /** An account by its id and the time of week its week resets, as the rule above says it. */
 export function accountLabel(
-  names: AccountAliases,
+  { names, profiles }: { names: AccountAliases; profiles: AccountAliases },
   { id, weeklyReset }: { id: string; weeklyReset: string | null },
   words: AccountWords,
   answered: AnsweredNames | null = null,
-  profiles: AccountAliases = {},
 ) {
   const read = readAccountId(id)
   if (!read) return idStart(id)

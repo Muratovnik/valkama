@@ -7,6 +7,7 @@ export const accountAliasMessages = {
   en: {
     title: 'Accounts',
     field: 'Name of account {id}',
+    profile: 'From profile · {name}',
     placeholder: 'No name: Analytics shows {short}',
     kept: 'Shown in Analytics and quota alerts. Kept in Valkama, so it is the same on every device.',
     share: '{share} of agent time in the past year',
@@ -40,6 +41,7 @@ export const accountAliasMessages = {
   ru: {
     title: 'Аккаунты',
     field: 'Имя аккаунта {id}',
+    profile: 'Из профиля · {name}',
     placeholder: 'Без имени: в Аналитике {short}',
     kept: 'Показывается в Аналитике и уведомлениях о квоте. Хранится в Valkama, поэтому одинаково на всех устройствах.',
     share: '{share} времени агентов за год',
