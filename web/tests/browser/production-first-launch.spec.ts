@@ -77,7 +77,13 @@ const ENTRIES = [
     shell: '.app-nav-frame .work-action',
     nth: 1,
   },
-  { part: 'work', skeleton: '.sk-list > .sk-work', shell: '.module-planning', nth: 0 },
+  // The destination and its move button share the row drawn at launch.
+  {
+    part: 'work',
+    skeleton: '.sk-list > .sk-work',
+    shell: '.nav-entry:has(> .module-planning)',
+    nth: 0,
+  },
   { part: 'settings', skeleton: '.sk-foot > .sk-entry', shell: '.module-settings', nth: 0 },
 ] as const
 

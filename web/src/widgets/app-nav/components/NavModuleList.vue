@@ -197,7 +197,8 @@ function currentState(module: ModuleManifest) {
      line. */
   position: relative;
   display: grid;
-  grid-template-columns: var(--nav-section-icon-width, 22px) minmax(0, auto) auto;
+  grid-template-columns: var(--nav-section-icon-width, 22px) minmax(0, auto);
+  grid-auto-flow: column;
   gap: var(--space-3);
   justify-content: start;
   align-items: center;
@@ -246,9 +247,9 @@ function currentState(module: ModuleManifest) {
     }
   }
 
+  /* The icon and label keep their launch positions. Give the grip room at the end. */
   @container nav (150px <= width < 260px) {
-    gap: var(--space-1);
-    padding-inline: var(--space-2);
+    padding-inline-end: var(--space-1);
   }
 
   .compact &:not(.module-planning) {
