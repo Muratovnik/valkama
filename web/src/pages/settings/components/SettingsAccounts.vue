@@ -117,10 +117,11 @@ const fields = computed(() => {
   const keys = new Set([...Object.keys(names.value), ...drafts.keys(), ...namesStore.edited])
   return seenAccountRows(organizations.value, [...keys]).map((row) => {
     const words = wordsOf(row)
+    const weeklyReset = row.kind === 'account' ? row.weeklyReset : null
     return {
       ...row,
       ...words,
-      profile: ownAccountName(names.value, row.id, row.kind === 'account' ? row.weeklyReset : null)
+      profile: ownAccountName(names.value, row.id, weeklyReset)
         ? null
         : aliasOf(labels.value, row.id),
       fieldId: fieldId(row.id),

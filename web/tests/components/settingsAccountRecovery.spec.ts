@@ -11,6 +11,23 @@ import { analyticsI18n, stubAnalyticsReads } from '../support/analyticsReads.ts'
 import { A, B, FORMER, quota, STRETCHES, TODAY } from '../support/seenAccounts.ts'
 import { accountField, clearOf, mountAccounts, retryOf, valueOf } from './settingsAccountsHost.ts'
 
+function mountQuotaAccount() {
+  const account = quota().quota.accounts.find((row) => row.account === B)
+  if (!account) throw new Error('missing quota account')
+  return mount(QuotaAccountCard, {
+    props: {
+      account,
+      freshFor: 60,
+      now: TODAY.getTime(),
+      poll: { on: false, only: [] },
+      section: 'quota_week',
+      shown: 'chart',
+      today: '2026-11-12',
+    },
+    global: { plugins: [analyticsI18n()] },
+  })
+}
+
 describe('account name recovery in Settings', () => {
   let names: ReturnType<typeof stubAccountNames>
 
@@ -25,23 +42,6 @@ describe('account name recovery in Settings', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
-
-  function mountQuotaAccount() {
-    const account = quota().quota.accounts.find((row) => row.account === B)
-    if (!account) throw new Error('missing quota account')
-    return mount(QuotaAccountCard, {
-      props: {
-        account,
-        freshFor: 60,
-        now: TODAY.getTime(),
-        poll: { on: false, only: [] },
-        section: 'quota_week',
-        shown: 'chart',
-        today: '2026-11-12',
-      },
-      global: { plugins: [analyticsI18n()] },
-    })
-  }
 
   it('keeps the profile on its own quota card until its alias is saved', async () => {
     names.profiles[A] = 'North'
