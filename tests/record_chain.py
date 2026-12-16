@@ -1117,6 +1117,9 @@ def _judge(
     plain: list[tuple[Link, Mapping[str, object], tuple[object, ...], str | None]] = []
     runs: list[tuple[Link, Mapping[str, object], _Ran, dict[str, str]]] = []
     browsed: list[_Browsed] = []
+    duplicate_inputs: list[tuple[Link, str]] = []
+    duplicate_checked = False
+    runtime = None
     for rank, link in enumerate(links):
         worktree = str(link.tree.get("worktree", ""))
         unplaced = next((path for path in link.changed if not placed(path)), link.unknown_inputs)
@@ -1125,6 +1128,15 @@ def _judge(
             unknown = unplaced
             if unknown is None and _step_gate_changed(placement.kind, entry, link.gate_kinds):
                 unknown = GATE_CONFIG
+            if entry.get("release_stage"):
+                if "windows/release.py" in link.changed:
+                    unknown = "windows/release.py"
+                elif "release-check" in link.gate_kinds:
+                    unknown = GATE_CONFIG
+                elif entry["release_stage"] == "web-build" and any(
+                    path.startswith(WEB_BUILD) for path in link.changed
+                ):
+                    unknown = WEB_BUILD
             if placement.kind == UNITS:
                 runs.append((link, entry, *_touched_units(link, placement, unknown, reached)))
                 continue
@@ -1134,9 +1146,36 @@ def _judge(
                 browsed.append(run)
                 continue
             touched = _touched(link, placement, unknown, web_names, reached)
+            if "npm_runtime" in entry:
+                if runtime is None:
+                    runtime = run_record.node_versions()
+                if runtime != entry["npm_runtime"]:
+                    touched = "ran with another node or npm version"
+            if placement.kind == WEB and touched is None:
+                # The duplicate check in npm test also reads the Python suite.
+                # Rerun that script alone when the rest of the web run still counts.
+                args = _argv(entry)[1:]
+                if args == ["run", "lint:dup"] or (
+                    args in (["test"], ["run", "test"]) and "lint:dup" in _test_expansion(top)
+                ):
+                    outside = next(
+                        (
+                            path
+                            for path in link.changed
+                            if path.startswith(("tests/", "server/", "desktop/"))
+                        ),
+                        None,
+                    )
+                    if outside:
+                        duplicate_inputs.append((link, outside))
+                    elif entry["exit"] == 0:
+                        duplicate_checked = True
             plain.append((link, entry, (placement.kind, *identity(entry, worktree)), touched))
 
     problems: list[str] = []
+    if not duplicate_checked:
+        for owner, path in duplicate_inputs:
+            problems.append(f"{owner.path}: rerun npm run lint:dup in web, which reads {path}")
     counting: list[tuple[Link, Mapping[str, object]]] = []
     valid = {key for _, _, key, touched in plain if touched is None}
     tested = _tested_by_npm(plain, top)

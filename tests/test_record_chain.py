@@ -201,6 +201,134 @@ class ChainCase(test_run_record.TreeCase):
         return made_at
 
 
+class ReleaseCheckTests(ChainCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.write("tests/test_app.py", "# first\n")
+        self.write("desktop/package.json", "{}")
+        self.write("windows/release.py", "# gate runner\n")
+        self.write("web/package-lock.json", "{}")
+        self.write(
+            "web/package.json",
+            json.dumps(
+                {"scripts": {"test": "npm run lint:dup && npm run test:unit", "lint:dup": "jscpd"}}
+            ),
+        )
+        self.commit("test: release inputs")
+        self.calls: list[str] = []
+        self.runtime = {"node": "v24", "npm": "11"}
+        versions = mock.patch.object(
+            run_record, "node_versions", side_effect=lambda *_: dict(self.runtime)
+        )
+        versions.start()
+        self.addCleanup(versions.stop)
+
+    def release_run(self, *, change_copy: bool = False, fail: str = "") -> Path:
+        out = self.repo / "tmp" / "release"
+
+        def execute(run: isolated.Run, log: Path, env: Mapping[str, str]) -> int:
+            self.calls.append(run.name)
+            log.write_text(f"ran {run.name}\n", encoding="utf-8")
+            if fail == "no-room" and run.name == "web-test":
+                log.write_bytes(b"heavy-gate: no room for valkama:vitest-suite: busy\n")
+                return 75
+            if run.argv[0] == release.NPM:
+                self.assertFalse(run.cwd.is_relative_to(self.repo))
+                self.assertEqual(str(self.repo), env[release.HEAVY_GATE_ROOT])
+                if change_copy and run.name == "web-ci":
+                    (run.cwd / "src/App.vue").write_text("different", encoding="utf-8")
+                if run.name == "web-build":
+                    (run.cwd / "dist").mkdir()
+            return 7 if run.name == fail else 0
+
+        tools = {name: (name,) for name in release.TOOLS}
+        with (
+            mock.patch.object(release, "ROOT", self.repo),
+            mock.patch.object(release, "task_parent", return_value=self.root),
+            mock.patch.object(release, "require_toolchain", return_value=tools),
+            mock.patch.object(release, "own_environments", return_value={}),
+            mock.patch.object(release, "version", return_value="1.0.0"),
+            mock.patch.object(release, "require_version"),
+            mock.patch.object(isolated, "_run_step", side_effect=execute),
+            mock.patch.object(isolated, "modules_refusal", return_value=None),
+            mock.patch.object(run_record, "tool_versions", return_value={}),
+            mock.patch.object(
+                unit_environment, "observe", side_effect=lambda *_: contextlib.nullcontext({})
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            code = run_record.run(
+                out,
+                ["python", "windows/release.py", "check"],
+                cwd=self.repo,
+                root=self.repo,
+                name=None,
+                environment=os.environ,
+            )
+        self.assertEqual(bool(fail or change_copy), bool(code))
+        return out
+
+    def test_release_check_carries_the_untouched_stages_after_a_test_edit(self) -> None:
+        old = self.release_run()
+        entries = json.loads((old / "record.json").read_bytes())["steps"]
+        expected = [s.name for s in release.runner_stages(release.CHECK)]
+        self.assertEqual(expected, self.calls)
+        self.assertEqual(expected, [s["name"] for s in entries])
+        for entry in entries:
+            self.assertEqual(f"ran {entry['name']}\n", (old / "logs" / entry["log"]).read_text())
+            self.assertLessEqual(entry["started"], entry["finished"])
+        self.change("tests/test_app.py")
+        scope: Step = ("scope", [sys.executable, "windows/release.py", "scope"], "", 0, "")
+        prices: Step = ("prices", [sys.executable, "windows/release.py", "prices"], "", 0, "")
+        static = [
+            (s["name"], s["argv"], "", 0, "")
+            for s in entries
+            if s["name"] in {"ruff", "format", "vulture", "mypy", "lint-imports", "coverage"}
+        ]
+        latest = self.record("latest", [TYPOS, UNIT, *static])
+        code, said = self.judged(latest, old)
+        self.assertEqual(run_record.REFUSED, code, said)
+        for name in ("scope", "prices", "lint:dup"):
+            self.assertIn(name, said)
+        help_only: Step = ("help", ["npm", "run", "lint:dup", "--", "--help"], "web", 0, "")
+        help_record = self.record("help", [scope, prices, help_only])
+        self.assertEqual(run_record.REFUSED, self.judged(latest, help_record, old)[0])
+        duplicate: Step = ("duplicate", ["npm", "run", "lint:dup"], "web", 0, "")
+        refreshed = self.record("refreshed", [scope, prices, duplicate])
+        code, said = self.judged(
+            latest, refreshed, old, required=["web-test", "desktop-test", "web-build"]
+        )
+        self.assertEqual(0, code, said)
+        self.change("web/src/App.vue")
+        code, said = self.judged(self.record("new", [TYPOS]), latest, refreshed, old)
+        self.assertEqual(run_record.REFUSED, code)
+        self.assertIn("web/src/App.vue", said)
+
+    def test_a_new_runtime_cannot_carry_an_install_on_the_same_commit(self) -> None:
+        old = self.release_run()
+        self.runtime["npm"] = "12"
+        for records in ([old], [self.record("latest", [TYPOS]), old]):
+            code, said = self.judged(*records)
+            self.assertEqual(run_record.REFUSED, code, said)
+            self.assertIn("npm", said)
+
+    def test_no_room_leaves_the_completed_steps_and_no_web_result(self) -> None:
+        old = self.release_run(fail="no-room")
+        entries = json.loads((old / "record.json").read_bytes())["steps"]
+        self.assertEqual(self.calls[:-1], [step["name"] for step in entries])
+        self.assertIn("unittest", self.calls[:-1])
+        self.assertEqual(run_record.REFUSED, self.judged(old, required=["web-test"])[0])
+
+    def test_a_changed_copy_and_a_failed_stage_stop_before_the_next_stage(self) -> None:
+        old = self.release_run(change_copy=True)
+        self.assertNotIn("web-test", self.calls)
+        self.assertNotEqual(0, self.judged(old)[0])
+        self.calls.clear()
+        failed = self.release_run(fail="prices")
+        self.assertEqual(["scope", "web-ci", "desktop-ci", "prices"], self.calls)
+        self.assertIn("prices", self.judged(failed)[1])
+
+
 class ConfigurationTests(ChainCase):
     def test_release_kit_attributes_leave_browser_evidence_valid(self) -> None:
         self.write(".github/relkit.ps1", "wrapper\n")
