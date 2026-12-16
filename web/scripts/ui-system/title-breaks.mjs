@@ -125,6 +125,10 @@ export const OTHER_TITLES = new Map([
     `a side panel's heading: the interface's words, ${ONE_LINE}`,
   ],
   [
+    'widgets/app-nav/components/NavModuleList.vue {{ title }} in span.nav-item-label.one-line',
+    "the module's name on one line",
+  ],
+  [
     'widgets/app-nav/components/NavWorkLink.vue v-slash-breaks="title" in span.nav-row-title',
     'the session glyph marks a session without a task. The other branch draws a task through v-work-item-title',
   ],

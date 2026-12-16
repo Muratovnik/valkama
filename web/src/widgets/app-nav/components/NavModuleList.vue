@@ -18,9 +18,9 @@ const props = withDefaults(
     badges?: Partial<Record<ModuleId, number>>
     compact?: boolean
     folded?: boolean
-    reorderable?: boolean
     /** Shown above the entries, and hidden from sight — never from readers — on a narrow rail. */
     heading?: string
+    reorderable?: boolean
     /**
      * The page on show is one of the entry's own rows, which says it is the page: the entry
      * then says only that the reader is inside it, so one element of the rail is the page.
@@ -62,6 +62,7 @@ const entries = computed(() => {
       groupHeading: rows[index - 1]?.navigation_group === group ? '' : heading,
       echo: rows[index + 1]?.navigation_group !== group && title === heading,
       controls,
+      shortcut: controls?.shortcut,
       moveLabel: t('liveWork.move', { name: title }),
     }
   })
@@ -93,7 +94,7 @@ function currentState(module: ModuleManifest) {
     :class="{ compact }"
   >
     <template
-      v-for="{ module, title, groupHeading, echo, controls, moveLabel } in entries"
+      v-for="{ module, title, groupHeading, echo, controls, shortcut, moveLabel } in entries"
       :key="module.module_id"
     >
       <h2
@@ -111,7 +112,7 @@ function currentState(module: ModuleManifest) {
           :class="`module-${module.module_id}`"
           v-bind="currentState(module)"
           :aria-keyshortcuts="controls?.keys"
-          @keydown="controls?.shortcut($event)"
+          @keydown="shortcut"
           @pointerenter="emit('prefetch', module.module_id, 'hover')"
           @focus="emit('prefetch', module.module_id, 'focus')"
           @click="emit('navigate', module.module_id)"
@@ -197,8 +198,8 @@ function currentState(module: ModuleManifest) {
   display: grid;
   grid-template-columns: var(--nav-section-icon-width, 22px) minmax(0, auto) auto;
   gap: var(--space-3);
-  align-items: center;
   justify-content: start;
+  align-items: center;
   width: 100%;
   min-width: 0;
   min-height: var(--size-control-height);

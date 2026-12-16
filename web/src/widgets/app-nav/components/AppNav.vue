@@ -425,13 +425,13 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             @requests="openCommand('requests')"
           />
           <NavModuleList
-            reorderable
             :active="active"
             :badges="badges"
             :compact="!across"
             :folded="folded"
             :modules="destinations"
             :within="liveWithin"
+            reorderable
             @navigate="forwardNavigate"
             @prefetch="forwardPrefetch"
           />
