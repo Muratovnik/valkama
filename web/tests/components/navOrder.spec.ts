@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
 import { busyFrame, liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
-import { mountRail, rail, SCOPE, unmountRails } from '../support/navRail.ts'
+import { foldRail, mountRail, rail, SCOPE, unmountRails } from '../support/navRail.ts'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -15,6 +15,41 @@ beforeEach(() => {
 
 afterEach(() => {
   unmountRails()
+})
+
+it('moves modules across headings and keeps the order on the folded rail', async () => {
+  let wrapper = mountRail('live')
+  const labels = () => wrapper.findAll('.app-nav .nav-item-label').map((item) => item.text())
+  const moveDown = { key: 'ArrowDown', altKey: true, shiftKey: true }
+  const original = labels()
+  expect(original.slice(0, 4)).toEqual(['Work', 'Analytics', 'Agent decisions', 'Volumes'])
+  const work = wrapper.get<HTMLButtonElement>('.module-planning')
+  expect(wrapper.find('[aria-label="Move Work"]').exists()).toBe(true)
+  expect(wrapper.get('.module-settings').attributes('aria-keyshortcuts')).toBeUndefined()
+  for (const id of ['planning', 'analytics', 'decisions', 'volumes']) {
+    const destination = wrapper.get(`.module-${id}`)
+    expect(destination.attributes('aria-keyshortcuts')).toContain('Alt+Shift+ArrowUp')
+  }
+  work.element.focus()
+  await work.trigger('keydown', moveDown)
+  await flushPromises()
+  expect(labels().slice(0, 3)).toEqual(['Analytics', 'Work', 'Agent decisions'])
+  expect(document.activeElement).toBe(work.element)
+  expect(work.attributes('aria-current')).toBe('page')
+  expect(wrapper.emitted('navigate')).toBeUndefined()
+  unmountRails()
+  foldRail()
+  wrapper = mountRail('live')
+  expect(labels().slice(0, 3)).toEqual(['Analytics', 'Work', 'Agent decisions'])
+  expect(wrapper.find('[aria-label="Move Work"]').exists()).toBe(false)
+  const analytics = wrapper.get<HTMLButtonElement>('.module-analytics')
+  analytics.element.focus()
+  await analytics.trigger('keydown', moveDown)
+  await flushPromises()
+  expect(labels()).toEqual(original)
+  expect(document.activeElement).toBe(analytics.element)
+  await analytics.trigger('click')
+  expect(wrapper.emitted('navigate')).toEqual([['analytics']])
 })
 
 it('moves either list by its heading and remembers the order and folds', async () => {

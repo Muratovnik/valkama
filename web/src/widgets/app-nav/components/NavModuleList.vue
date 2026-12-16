@@ -1,20 +1,14 @@
 <script setup lang="ts">
-/**
- * One group of destinations on the rail, under its own heading.
- *
- * The group is the unit because a heading and the entries under it are one
- * thing: the heading gives up its line when the rail has no room for a word, and
- * the entries stay. The list owns the entry — its icon, its label, its count and
- * what "current" looks like — so a rail that grows a second list of entries gets
- * the same button without a stylesheet knowing about it.
- */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -23,6 +17,8 @@ const props = withDefaults(
     modules: readonly ModuleManifest[]
     badges?: Partial<Record<ModuleId, number>>
     compact?: boolean
+    folded?: boolean
+    reorderable?: boolean
     /** Shown above the entries, and hidden from sight — never from readers — on a narrow rail. */
     heading?: string
     /**
@@ -45,14 +41,30 @@ function moduleTitle(module: ModuleManifest): string {
   return te(module.title_key) ? t(module.title_key) : module.module_id
 }
 
-/**
- * A group whose only entry is already called by the group's name. The heading
- * still names the group for a reader; it just gives up its line, because the
- * entry under it says the same words.
- */
-const headingRepeatsEntry = computed(() => {
-  const [only] = props.modules
-  return props.modules.length === 1 && only !== undefined && moduleTitle(only) === props.heading
+const { arrange, announcement } = useNavOrder()
+const actionSize = computed(() => (props.compact ? 'inline' : 'default'))
+
+// Keep the same button and menu when a move crosses a heading. Each run of
+// adjacent destinations in the same group gets its own heading in reading order.
+const entries = computed(() => {
+  const order = props.reorderable
+    ? arrange('modules', props.modules, (module) => module.module_id)
+    : undefined
+  const rows = order?.rows ?? props.modules
+  return rows.map((module, index) => {
+    const group = module.navigation_group
+    const title = moduleTitle(module)
+    const heading = order ? t(`platform.navigation.groups.${group}`) : props.heading
+    const controls = order?.controls(index, title)
+    return {
+      module,
+      title,
+      groupHeading: rows[index - 1]?.navigation_group === group ? '' : heading,
+      echo: rows[index + 1]?.navigation_group !== group && title === heading,
+      controls,
+      moveLabel: t('liveWork.move', { name: title }),
+    }
+  })
 })
 
 /** How many things want attention in a module, or nothing when none do. */
@@ -69,7 +81,8 @@ function moduleBadge(module: ModuleManifest): number {
  */
 function currentState(module: ModuleManifest) {
   const current = props.active === module.module_id
-  const mark = props.within ? ('true' as const) : ('page' as const)
+  const within = props.within && module.module_id === 'planning'
+  const mark = within ? ('true' as const) : ('page' as const)
   return { 'class': { active: current }, 'aria-current': current ? mark : undefined }
 }
 </script>
@@ -79,42 +92,58 @@ function currentState(module: ModuleManifest) {
     class="nav-group"
     :class="{ compact }"
   >
-    <h2
-      v-if="heading"
-      class="nav-group-heading"
-      :class="{ 'nav-group-heading-echo': headingRepeatsEntry || compact }"
-    >
-      {{ heading }}
-    </h2>
-    <div
-      v-for="module in modules"
+    <template
+      v-for="{ module, title, groupHeading, echo, controls, moveLabel } in entries"
       :key="module.module_id"
-      class="nav-entry"
     >
-      <button
-        v-tooltip.clipped="moduleTitle(module)"
-        type="button"
-        class="nav-item"
-        :class="`module-${module.module_id}`"
-        v-bind="currentState(module)"
-        @pointerenter="emit('prefetch', module.module_id, 'hover')"
-        @focus="emit('prefetch', module.module_id, 'focus')"
-        @click="emit('navigate', module.module_id)"
+      <h2
+        v-if="groupHeading"
+        class="nav-group-heading"
+        :class="{ 'nav-group-heading-echo': echo || compact }"
       >
-        <VIcon
-          class="nav-item-icon"
-          :name="module.icon_key"
-          :size="20"
+        {{ groupHeading }}
+      </h2>
+      <div class="nav-entry">
+        <button
+          v-tooltip.clipped="title"
+          type="button"
+          class="nav-item"
+          :class="`module-${module.module_id}`"
+          v-bind="currentState(module)"
+          :aria-keyshortcuts="controls?.keys"
+          @keydown="controls?.shortcut($event)"
+          @pointerenter="emit('prefetch', module.module_id, 'hover')"
+          @focus="emit('prefetch', module.module_id, 'focus')"
+          @click="emit('navigate', module.module_id)"
+        >
+          <VIcon
+            class="nav-item-icon"
+            :name="module.icon_key"
+            :size="20"
+          />
+          <span class="nav-item-label one-line">{{ title }}</span>
+          <CountBadge
+            v-if="moduleBadge(module)"
+            class="nav-item-count"
+            placement="inline"
+            :value="moduleBadge(module)"
+          />
+        </button>
+        <VMenu
+          v-if="!folded && controls?.actions.length"
+          icon="grip-vertical"
+          :size="actionSize"
+          :label="moveLabel"
+          :entries="controls.actions"
         />
-        <span class="nav-item-label one-line">{{ moduleTitle(module) }}</span>
-        <CountBadge
-          v-if="moduleBadge(module)"
-          class="nav-item-count"
-          placement="inline"
-          :value="moduleBadge(module)"
-        />
-      </button>
-    </div>
+      </div>
+    </template>
+    <span
+      v-if="reorderable"
+      class="visually-hidden"
+      role="status"
+      >{{ announcement }}</span
+    >
   </section>
 </template>
 
@@ -128,7 +157,10 @@ function currentState(module: ModuleManifest) {
 
 .nav-entry {
   position: relative;
+  display: flex;
   flex: none;
+  gap: var(--space-half);
+  align-items: center;
 }
 
 /* 13px, not 12px. A group heading is read to decide where to go, which is the
@@ -163,9 +195,10 @@ function currentState(module: ModuleManifest) {
      line. */
   position: relative;
   display: grid;
-  grid-template-columns: var(--nav-section-icon-width, 22px) minmax(0, auto) minmax(0, 1fr);
+  grid-template-columns: var(--nav-section-icon-width, 22px) minmax(0, auto) auto;
   gap: var(--space-3);
   align-items: center;
+  justify-content: start;
   width: 100%;
   min-width: 0;
   min-height: var(--size-control-height);
@@ -211,7 +244,12 @@ function currentState(module: ModuleManifest) {
     }
   }
 
-  .compact & {
+  @container nav (150px <= width < 260px) {
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+  }
+
+  .compact &:not(.module-planning) {
     min-height: var(--size-control-inline);
   }
 }
