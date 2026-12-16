@@ -106,10 +106,10 @@ export function useSpendingWords() {
   const { t } = i18n
   const usage = useUsageWords()
   const { executionName, valueDetail } = useExecutionWords()
-  const { names, known } = storeToRefs(useAccountNamesStore())
+  const { names, labels, known } = storeToRefs(useAccountNamesStore())
 
   /** The owner's name for an account or an organization, by its id, or null where it has none. */
-  const accountName = (id: string) => aliasOf(names.value, id)
+  const accountName = (id: string) => aliasOf(names.value, id) ?? aliasOf(labels.value, id)
 
   /**
    * An account by its id, as the app says one (`accountLabel.ts`); `answered` is what the quota's
@@ -131,6 +131,7 @@ export function useSpendingWords() {
       known.value && answered
         ? { name: null, organization: null, email: answered.email ?? null }
         : answered,
+      labels.value,
     )
 
   const compact = (value: number) =>

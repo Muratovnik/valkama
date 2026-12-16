@@ -314,6 +314,21 @@ describe('the name of an executor and an account', () => {
     expect(words.valueDetail('account', account)).toBeUndefined()
   })
 
+  it('uses the exact profile in spend and quota until an alias overrides it', () => {
+    const words = wordsIn('ru')
+    const known = seat(UUID, '4T09:00Z')
+    const store = useAccountNamesStore()
+    store.known = true
+    store.profiles = { [account.id]: 'Команда', [known.id]: 'Анна' }
+    expect(words.valueLabel('account', account)).toBe('Команда')
+    expect(words.valueLabel('seat', known)).toBe('Анна')
+    expect(words.seatLabel(known.id, '4T09:00Z', { name: null, organization: null })).toBe('Анна')
+    store.names = { [`${account.id}/weekly:4T09:00Z`]: 'Стол' }
+    expect(words.valueLabel('seat', known)).toBe('Стол')
+    store.names = { [known.id]: 'Дом' }
+    expect(words.valueLabel('seat', known)).toBe('Дом')
+  })
+
   it('uses the quota’s older names only until the store answers', () => {
     const words = wordsIn('en')
     const id = seat(UUID, null).id

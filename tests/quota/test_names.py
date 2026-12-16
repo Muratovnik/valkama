@@ -22,8 +22,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from server import http_surface, store
-from server.quota import accounts, names
+from server import http_surface, sessions, store
+from server.quota import accounts, names, profiles
 
 MAIN = "f0f0f0f0-1111-4222-8333-444455556666"
 SIDE = "9c0de5b1-2222-4333-8444-555566667777"
@@ -203,24 +203,105 @@ class _Listener(_Store):
         self.addCleanup(port.stop)
 
     def call(
-        self, method: str, payload: object = None, *, browser: bool = True
+        self,
+        method: str,
+        payload: object = None,
+        *,
+        browser: bool = True,
+        query: str = "",
+        site: str = "same-origin",
     ) -> tuple[int, dict]:
         client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
         headers = {
             "Content-Type": "application/json",
             "Origin": f"http://127.0.0.1:{self.server.server_port}",
-            "Sec-Fetch-Site": "same-origin",
+            "Sec-Fetch-Site": site,
         }
         if browser:
             headers["X-Valkama-Session"] = self.server.security_context.browser_session_token
         body = None if payload is None else json.dumps(payload)
         try:
-            client.request(method, "/api/quota/account-names", body=body, headers=headers)
+            client.request(method, "/api/quota/account-names" + query, body=body, headers=headers)
             response = client.getresponse()
             raw = response.read()
             return response.status, json.loads(raw) if raw else {}
         finally:
             client.close()
+
+
+class ProfileTests(_Listener):
+    def setUp(self) -> None:
+        super().setUp()
+        self.profile = self.root / ".claude.json"
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.root)}))
+        self.enterContext(
+            mock.patch.object(
+                profiles.configuration, "config_path", return_value=str(self.root / "config.json")
+            )
+        )
+        self.conn.executemany(
+            "INSERT INTO quota_accounts(organization, account_uuid) VALUES (?,?)",
+            [(MAIN, MAIN), (MAIN, SIDE)],
+        )
+        self.conn.commit()
+
+    def sign_in(self, user: str, name: str, org: str = MAIN) -> None:
+        self.profile.write_text(
+            json.dumps(
+                {
+                    "oauthAccount": {
+                        "organizationUuid": org,
+                        "accountUuid": user,
+                        "organizationName": "Lab",
+                        "displayName": name,
+                        "fullName": "North",
+                        "emailAddress": "private@example.invalid",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def test_only_the_local_browser_reads_profiles_and_names_remain_editable(self) -> None:
+        self.sign_in(MAIN, " River  Bank ")
+        sessions.op_ingest_session_event(
+            self.conn,
+            {
+                "event": "session_start",
+                "session_id": "first",
+                "client": "claude",
+            },
+        )
+        self.sign_in(SIDE, "private@example.invalid")
+        key = f"{MAIN}/{MAIN}"
+        self.assertEqual(
+            (200, {"names": {key: "Alias"}}), self.call("PUT", {"names": {key: "Alias"}})
+        )
+        self.assertEqual((200, {"names": {key: "Alias"}}), self.call("GET"))
+        self.assertEqual(403, self.call("GET", query="?profiles=1", site="cross-site")[0])
+        expected = {MAIN: "Lab", key: "River Bank", f"{MAIN}/{SIDE}": "North"}
+        self.assertEqual(
+            (200, {"names": {key: "Alias"}, "profiles": expected}),
+            self.call("GET", query="?profiles=1"),
+        )
+        self.profile.unlink()
+        self.assertEqual(expected, profiles.observe(self.conn))
+        self.assertNotIn("private@", next(self.root.glob("*.profiles")).read_text())
+
+    def test_a_different_organization_or_unknown_account_cannot_name_a_neighbor(self) -> None:
+        self.sign_in(MAIN, "North", org=SIDE)
+        self.assertEqual({}, profiles.observe(self.conn))
+        self.sign_in("cf0e8924-3a4b-4533-89a8-967748317105", "East")
+        self.assertEqual({MAIN: "Lab"}, profiles.observe(self.conn))
+        self.profile.write_text("{", encoding="utf-8")
+        self.assertEqual({MAIN: "Lab"}, profiles.observe(self.conn))
+        self.sign_in(SIDE, "West")
+        with mock.patch.object(
+            profiles.atomic_files, "replace_checked", side_effect=PermissionError
+        ):
+            self.assertEqual({MAIN: "Lab", f"{MAIN}/{SIDE}": "West"}, profiles.observe(self.conn))
+        self.conn.execute("UPDATE platform_store_metadata SET is_primary=0")
+        self.assertEqual({}, profiles.observe(self.conn))
 
 
 class RouteTests(_Listener):
