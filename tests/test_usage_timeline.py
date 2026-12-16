@@ -21,6 +21,7 @@ from server.telemetry.usage_clock import BACKGROUND, GAP, LEFT_OUT, WORK, Clock
 from server.telemetry.usage_collect import steps_of
 from server.telemetry.usage_commands import CLASSES, LINT, PROGRAM, SEARCH, TEST, VCS
 from server.telemetry.usage_ledger import Ledger
+from server.telemetry.usage_pauses import requests_of
 from server.telemetry.usage_steps import Call, Compaction, Hook, Ran, Step
 from server.telemetry.usage_targets import CLAUDE, CODEX, Target
 from server.telemetry.usage_timeline import (
@@ -792,6 +793,22 @@ class HeldTest(unittest.TestCase):
         )
         self.assertEqual(calls["cmd-lint"].ran_seconds, 23.0)
         self.assertTrue(calls["cmd-lint"].nested)
+
+    def test_late_completion_and_repeated_notice_end_the_same_call_once(self) -> None:
+        run = Claude()
+        run.prompt(0)
+        run.reply(10, ("one", "Bash", {"run_in_background": True}))
+        run.result(12, "one", backgroundTaskId="task-1")
+        run.end_turn(200)
+        notice = "<task-notification><task-id>task-1</task-id><status>completed</status></task-notification>"
+        run._record(30, "queue-operation", operation="enqueue", content=notice)
+        run.prompt(210)
+        run.end_turn(220)
+        run.notice(230, "task-1")
+        done = read(run.lines, run.target())
+        self.assertEqual(done.clock.background, {})
+        self.assertEqual(_calls(done.timeline)["one"].background_end, at(30))
+        self.assertEqual([r.background for r in requests_of(done.steps)], [False, True, False])
 
     def test_background_time_goes_to_the_task_whose_notice_ended_it(self) -> None:
         run = Claude()

@@ -21,13 +21,13 @@ alone handles requests for tool names and descriptions from visible agent rows.
 from __future__ import annotations
 
 import os
-import re
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from .. import sessions, transcript_roots
+from ..executions.drivers.claude_transcript import agent_transcript as agent_transcript
 from . import calls, executors
 
 EXACT = "exact"
@@ -45,8 +45,6 @@ _STARTED_KINDS = frozenset({"subagent_start", "agent_launch"})
 _NOT_ITS_ACTIVITY = frozenset({"transcript_archived", "transcript_purged", "agent_launch"})
 
 _SECOND = 19
-#: The ids that may name a file: letters, digits, `_` and `-`, nothing that could be a path part.
-_FILE_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def _moment(value: object) -> str:
@@ -57,20 +55,6 @@ def _moment(value: object) -> str:
 
 def _stamp(moment: str) -> str | None:
     return f"{moment}Z" if moment else None
-
-
-def agent_transcript(parent_transcript: str, session_id: str, agent_id: str) -> str:
-    """Where Claude Code keeps one subagent's transcript; empty when there is none to name.
-
-    The subagent's file sits in a folder named for the parent session, beside the
-    parent's own transcript: `<dir>/<sessionId>/subagents/agent-<agentId>.jsonl`.
-    """
-
-    if not (parent_transcript and _FILE_ID.fullmatch(session_id) and _FILE_ID.fullmatch(agent_id)):
-        return ""
-    return os.path.join(
-        os.path.dirname(parent_transcript), session_id, "subagents", f"agent-{agent_id}.jsonl"
-    )
 
 
 def _file_moment(path: str) -> str:

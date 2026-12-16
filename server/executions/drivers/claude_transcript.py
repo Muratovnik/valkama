@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -25,6 +26,36 @@ def transcript_identity(row: dict) -> tuple[str, str | None] | None:
     return session, agent
 
 
+_FILE_ID = re.compile(r"[A-Za-z0-9_-]+")
+_AGENT_PREFIX = "agent-"
+_SUFFIX = ".jsonl"
+_SUBAGENTS = "subagents"
+
+
+def agent_folder(parent_path: str, session_id: str) -> str:
+    if not parent_path or not _FILE_ID.fullmatch(session_id):
+        return ""
+    return os.path.join(os.path.dirname(parent_path), session_id, _SUBAGENTS)
+
+
+def agent_from_name(name: str) -> str | None:
+    if name.startswith(_AGENT_PREFIX) and name.endswith(_SUFFIX):
+        return name[len(_AGENT_PREFIX) : -len(_SUFFIX)]
+    return None
+
+
+def _agent_name(agent_id: str) -> str:
+    return f"{_AGENT_PREFIX}{agent_id}{_SUFFIX}"
+
+
+def agent_transcript(parent_transcript: str, session_id: str, agent_id: str) -> str:
+    """Planning and usage also follow reported parent paths with custom filenames."""
+    folder = agent_folder(parent_transcript, session_id)
+    if not folder or not _FILE_ID.fullmatch(agent_id):
+        return ""
+    return os.path.join(folder, _agent_name(agent_id))
+
+
 def transcript_filename(
     path: str, *, session_id: str, agent_id: str | None = None, allow_custom: bool = False
 ) -> bool:
@@ -35,13 +66,13 @@ def transcript_filename(
         return source.name == f"{session_id}.jsonl"
     if not file_token(agent_id):
         return False
-    expected = f"agent-{agent_id}.jsonl"
-    if not allow_custom or source.parent.name.casefold() == "subagents":
-        return source.parts[-3:] == (session_id, "subagents", expected)
+    expected = _agent_name(agent_id)
+    if not allow_custom or source.parent.name.casefold() == _SUBAGENTS:
+        return source.parts[-3:] == (session_id, _SUBAGENTS, expected)
     name = source.name.casefold()
     if name == f"{session_id.casefold()}.jsonl" or thread_uuid(name.removesuffix(".jsonl")):
         return False
-    return not name.startswith("agent-") or source.name in (expected, f"{agent_id}.jsonl")
+    return not name.startswith(_AGENT_PREFIX) or source.name in (expected, f"{agent_id}.jsonl")
 
 
 def subagent_transcript_path(
@@ -49,7 +80,7 @@ def subagent_transcript_path(
 ) -> str | None:
     if not file_token(agent_id) or not transcript_filename(parent_path, session_id=session_id):
         return None
-    return str(Path(parent_path).with_suffix("") / "subagents" / f"agent-{agent_id}.jsonl")
+    return agent_transcript(str(Path(parent_path)), session_id, agent_id)
 
 
 def read_transcript_record(
