@@ -121,13 +121,14 @@ for (const locale of LOCALES) {
     }
     // The store reports 3,480 tool tokens including Bash's 2,440. The 161 which have no
     // source belong to the same whole. Neither reasoning nor a skill window is added again.
-    const expected = async (count: number, share: number) =>
-      `${await compact(page, count)} · ${new Intl.NumberFormat(locale, { style: 'percent' }).format(share)}`
-    const tools = await expected(3480, 0.5)
+    const expected = (count: number, share: number) =>
+      `${new Intl.NumberFormat(locale).format(count)} · ${new Intl.NumberFormat(locale, { style: 'percent' }).format(share)}`
+    const tools = expected(3480, 0.5)
+    await expect(views.locator('[data-key="tool"]')).toContainText(tools)
     const tool = rowsOf(page, 'class').and(page.locator('[data-klass="tool"]'))
     await expect(tool.locator('[data-part="tokens"]')).toHaveText(tools)
     await expect(rowsOf(page, 'unattributed').locator('[data-part="tokens"]')).toHaveText(
-      await expected(161, 0.02),
+      expected(161, 0.02),
     )
     await bars.press('ArrowRight')
     await expect(ring).toBeFocused()
@@ -144,7 +145,7 @@ for (const locale of LOCALES) {
     await expect(bars).toBeChecked()
     await openAll(page)
     const bash = rowsOf(page, 'source').filter({ hasText: 'Bash' })
-    await expect(bash.locator('[data-part="tokens"]')).toHaveText(await expected(2440, 0.35))
+    await expect(bash.locator('[data-part="tokens"]')).toHaveText(expected(2440, 0.35))
   })
 
   test(`${locale}: six columns at every width, the names held as the table scrolls, the window outside the sum`, async ({
