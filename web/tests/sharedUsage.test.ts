@@ -165,12 +165,14 @@ describe('the shared reads of the Analytics page', () => {
     const dropped = shared.read(query('role'), alone.signal)
     await settle()
     alone.abort()
+    const replacement = shared.read(query('role'))
+    const stopped = asked[1]?.signal?.aborted
     await assert.rejects(dropped)
-    assert.equal(asked[1]?.signal?.aborted, true)
-    // Dropped, it is asked again by the next reader.
-    void shared.read(query('role'))
+    assert.equal(stopped, true)
     await settle()
     assert.equal(asked.length, 3)
+    asked[2]?.answer()
+    assert.equal(await replacement, await shared.read(query('role')))
   })
 
   test('closing one page releases even its previous reads, leaving another page untouched', async () => {
@@ -297,12 +299,17 @@ describe('the shared reads of the Analytics page', () => {
     await assert.rejects(main)
     assert.equal(asked[0]?.signal?.aborted, false)
     tile.abort()
+    const replacement = shared.read({ ...current, compare: true })
+    const stopped = asked[0]?.signal?.aborted
     await assert.rejects(waiting)
-    assert.equal(asked[0]?.signal?.aborted, true)
+    assert.equal(stopped, true)
     await assert.rejects(shared.read(current, tile.signal))
     await settle()
-    assert.equal(asked.length, 1)
+    assert.equal(asked.length, 2)
     assert.equal(shared.peek(current), undefined)
+    asked[1]?.answer()
+    const fresh = await replacement
+    assert.ok(fresh.comparison)
   })
 
   test('a late answer stays with the reader who asked before refresh', async () => {

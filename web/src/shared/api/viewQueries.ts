@@ -34,16 +34,21 @@ export function createViewQueries<T>() {
     const subscribed = revision
     const reader = effectScope(true)
     cache.track(entry, reader)
-    try {
-      const state = await waitForAnswer(cache.refresh(entry), signal)
-      if (state.status !== 'success') throw state.error
-      return state.data
-    } finally {
-      cache.untrack(entry, reader)
+    // A replacement may subscribe in the same turn as abort(), before finally runs.
+    function release() {
+      if (!reader.active) return
       reader.stop()
+      cache.untrack(entry, reader)
       if (!entry.active && (subscribed !== revision || entry.state.value.status !== 'success')) {
         cache.remove(entry)
       }
+    }
+    try {
+      const state = await waitForAnswer(cache.refresh(entry), signal, release)
+      if (state.status !== 'success') throw state.error
+      return state.data
+    } finally {
+      release()
     }
   }
 
@@ -76,10 +81,17 @@ export function createViewQueries<T>() {
 }
 
 /** End only this wait. The shared request belongs to all readers. */
-function waitForAnswer<T>(answer: Promise<T>, signal?: AbortSignal): Promise<T> {
+function waitForAnswer<T>(
+  answer: Promise<T>,
+  signal: AbortSignal | undefined,
+  release: () => void,
+): Promise<T> {
   if (!signal) return answer
   return new Promise<T>((resolve, reject) => {
-    const leave = () => reject(signal.reason)
+    const leave = () => {
+      release()
+      reject(signal.reason)
+    }
     if (signal.aborted) leave()
     else signal.addEventListener('abort', leave, { once: true })
     answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', leave))
