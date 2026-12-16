@@ -75,7 +75,9 @@ test('joining and splitting again gives the rail back the space the pair release
   const destinations = page.getByRole('button', { name: 'Product areas' })
   await destinations.press('Enter')
   await expect(
-    page.getByRole('dialog', { name: 'Product areas' }).getByRole('button', { name: 'Analytics' }),
+    page
+      .getByRole('dialog', { name: 'Product areas' })
+      .getByRole('button', { name: 'Analytics', exact: true }),
   ).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(destinations).toBeFocused()

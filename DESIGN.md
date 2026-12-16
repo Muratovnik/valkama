@@ -2478,7 +2478,7 @@ address a negated value rides its facet's own key behind `%-`, which no older li
 is on, so the work does not move as a filter turns on. Identify the population behind
 each count. Distinguish matches from displayed rows and from work available to take.
 If closed matches are hidden, account for them even when open items also match.
-Let the reader use the count of filtered results to bring the first card
+Offer an action beside the filtered counts to bring the first card
 in an expanded lane into view and focus it. Keep empty lanes within reach
 and respect a manual scroll.
 Opening a task from current work keeps the project on the board behind it,
@@ -3620,7 +3620,9 @@ Show time spent, estimated cost and newly processed tokens below the card's
 facts, separated by a rule. Align the first label and the timeline link with the
 fact labels. Keep each label with its figure and wrap complete pairs. Use two
 columns until the figures have room for four. Put any count of unpriced tokens
-directly under the cost it qualifies. Time spent
+directly under the cost it qualifies. Say that this count includes cache reads,
+which the new token count excludes. Offer a retry on a failed read and mark
+any figures still shown as previous readings. Time spent
 counts overlapping intervals once. Show Agent time separately when parallel
 work makes the sum differ. Compare the measured durations first. Where two
 different values would have the same short label, show the smaller units for

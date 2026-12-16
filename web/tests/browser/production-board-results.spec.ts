@@ -9,7 +9,7 @@ for (const width of [390, 1280])
     ['MAIN-610', 1],
     ['blocker', 2],
   ] as const)
-    test(`the count reveals the first of ${count} cards without pulling a swipe back at ${width}`, async ({
+    test(`the action reveals the first of ${count} cards without pulling a swipe back at ${width}`, async ({
       page,
     }) => {
       await serve(page, 'en', width)
@@ -24,6 +24,7 @@ for (const width of [390, 1280])
       await expect(tiles).toHaveCount(count)
       await page.setViewportSize({ width: 390, height: 844 })
       await expect(tiles.first()).not.toBeInViewport()
+      await expect(reveal).toHaveText('Go to the first card on the board')
       await reveal.click()
       await expect(tiles.first()).toBeInViewport({ ratio: 0.98 })
       const opener = tiles.first().getByRole('button', { name: /MAIN-6(09|10) /u })

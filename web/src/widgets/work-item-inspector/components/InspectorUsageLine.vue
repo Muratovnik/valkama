@@ -14,6 +14,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
+import WorkUsageFailure from '@/widgets/work-item-inspector/components/WorkUsageFailure.vue'
 import { itemTimelineLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
@@ -51,10 +52,12 @@ const facts = computed(() => {
     {
       key: 'tokens',
       text: props.separateAgentTotals ? '' : tokenFigure(shown.tokens),
-      label: t('workItem.usage.tokensLabel'),
+      label: t('workItem.usage.newTokens'),
     },
   ].filter((fact) => fact.text)
 })
+
+const stale = computed(() => facts.value.length > 0)
 
 const explanation = computed(() => {
   const shown = usage.value
@@ -113,6 +116,11 @@ const explanation = computed(() => {
     :measured="false"
     :scope="usage.scope"
     :value="usage.work_item_id"
+  />
+  <WorkUsageFailure
+    v-if="read?.failed.value"
+    :stale="stale"
+    @retry="read.read"
   />
 </template>
 

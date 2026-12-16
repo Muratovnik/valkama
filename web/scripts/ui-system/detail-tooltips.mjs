@@ -27,10 +27,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'the key that opens the composer while a task has focus',
   ],
   [
-    `pages/planning/PlanningWorkspaceBar.vue <VButton> v-tooltip.detail="t('workItem.revealFirst')"`,
-    'that pressing the count brings the first card into view',
-  ],
-  [
     `entities/work-item/components/WorkItemCopyButtons.vue <button> v-tooltip.detail="t('workItem.head.copyReferenceHint')"`,
     'that a press copies the number, which reads as a number and not as a control',
   ],

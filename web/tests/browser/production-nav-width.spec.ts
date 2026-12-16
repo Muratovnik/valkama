@@ -209,7 +209,7 @@ test('the phone gives the workspace its full width and opens labelled destinatio
   const menu = page.getByRole('button', { name: 'Product areas' })
   await menu.click()
   const destinations = page.getByRole('dialog', { name: 'Product areas' })
-  await expect(destinations.getByRole('button', { name: 'Analytics' })).toBeVisible()
+  await expect(destinations.getByRole('button', { name: 'Analytics', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(destinations).toHaveCount(0)
   await expect(menu).toBeFocused()

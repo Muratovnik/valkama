@@ -51,7 +51,11 @@ test('platformRoute is the sole route owner for the six-module shell', () => {
   // route checked against the manifest that answers it is platformModules.test.ts.
   assert.doesNotMatch(app, /builtinManifest|OFFLINE_MODULE_FALLBACK/)
   assert.match(nav, /\bnavigation_group\b/)
-  assert.match(nav, /platform\.navigation\.groups/)
+  assert.match(nav, renders('NavModuleList'))
+  assert.match(
+    sourceCode('widgets/app-nav/components/NavModuleList.vue'),
+    /platform\.navigation\.groups/,
+  )
   assert.doesNotMatch(app, /moduleRoute|kanban-scope:|improvements_scope/)
   assert.doesNotMatch(nav, /useStorage|localStorage|navigation-collapsed|goal-index-collapsed/)
 })

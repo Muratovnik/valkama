@@ -266,19 +266,10 @@ defineExpose({ focusField, scopeTarget })
         role="status"
         :aria-busy="countsBusy"
       >
-        <VButton
-          v-if="!reading && canReveal"
-          v-tooltip.detail="t('workItem.revealFirst')"
-          size="inline"
-          variant="ghost"
-          class="workspace-fact workspace-reveal"
-          :aria-label="`${countsText} · ${t('workItem.revealFirst')}`"
-          @click="emit('reveal')"
-          >{{ countsText }}</VButton><span
-          v-else-if="!reading"
+        <span
+          v-if="!reading"
           class="workspace-fact"
-          >{{ countsText }}</span
-        ><template v-if="!reading && elsewhereText"
+          >{{ countsText }}</span><template v-if="!reading && elsewhereText"
           >{{ BETWEEN }}<span class="workspace-fact">{{ elsewhereText }}</span></template
         ><span
           v-if="closedText"
@@ -290,6 +281,15 @@ defineExpose({ focusField, scopeTarget })
           class="workspace-rows"
         >
           · <span class="workspace-fact">{{ rowsText }}</span></span
+        ><template v-if="filtered && !reading && canReveal">
+          ·
+          <VButton
+            size="inline"
+            variant="ghost"
+            class="workspace-fact workspace-reveal"
+            @click="emit('reveal')"
+            >{{ t('workItem.revealFirst') }}</VButton
+          ></template
         ><template v-if="filtered">
           ·
           <VButton

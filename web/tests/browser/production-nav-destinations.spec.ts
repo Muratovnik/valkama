@@ -27,7 +27,7 @@ test('keeps moved destinations in order on the rail, its icons and the phone', a
   await page.getByRole('menuitem', { name: 'Move up' }).click()
   await expect(move).toBeFocused()
   await expect(first).toHaveText('Analytics')
-  await expect(page.locator('.module-settings')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.nav-item.module-settings')).toHaveAttribute('aria-current', 'page')
   await page.reload()
   await expect(first).toHaveText('Analytics')
   await edge.press('End')
