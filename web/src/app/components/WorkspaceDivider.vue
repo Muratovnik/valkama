@@ -75,7 +75,7 @@ useEventListener(
   computed(() => drag.value && window),
   'keydown',
   (event) => {
-    if (event.key !== 'Escape') return
+    if (!(event instanceof KeyboardEvent) || event.key !== 'Escape') return
     event.preventDefault()
     event.stopPropagation()
     cancel()
