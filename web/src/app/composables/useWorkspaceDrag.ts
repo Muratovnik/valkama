@@ -3,22 +3,23 @@ import type { Ref } from 'vue'
 
 import { useEventListener } from '@vueuse/core'
 
+import { workspaceTargets } from '@/app/composables/workspaceTargets'
+import type { Destination } from '@/app/composables/workspaceTargets'
+
 type Drop =
-  | { index: number; kind: 'order'; line: number }
-  | { hintAtTop: boolean; kind: 'join' | 'left' | 'right' }
+  | { group: string; index: number; kind: 'order'; line: number }
+  | { group: string; hintAtTop: boolean; kind: Destination }
 type Press = {
   box: DOMRect
   button: HTMLElement
+  group: string
   key: string
   pointer: number
   x: number
   y: number
 }
 
-// Crossing the strip by a few pixels is still a click or a reorder. Splitting
-// needs a deliberate move down into the outer part of the reading area.
 const THRESHOLD = 8
-const BELOW_STRIP = 24
 const SCROLL_EDGE = 32
 
 // Keep the initial grab point even when the real strip scrolls underneath.
@@ -35,30 +36,49 @@ function buttons(frame: HTMLElement) {
 }
 
 /** Place a marker between the tabs that will remain after the move. */
-function insertion(frame: HTMLElement, press: Press, x: number, left: number): Drop | null {
+function insertion(
+  frame: HTMLElement,
+  press: Press,
+  x: number,
+  { left, group }: { group: string; left: number },
+): Drop | null {
   const choices = buttons(frame)
   const from = choices.indexOf(press.button)
-  if (from < 0) return null
-  choices.splice(from, 1)
+  if (from >= 0) choices.splice(from, 1)
   const boxes = choices.map((button) => button.getBoundingClientRect())
   const before = boxes.findIndex((box) => x < box.left + box.width / 2)
   const index = before < 0 ? boxes.length : before
-  const offset = boxes[index]?.left ?? boxes.at(-1)?.right
-  if (offset === undefined || index === from) return null
+  if (index === from) return null
   const bounds = frame.getBoundingClientRect()
+  const offset = boxes[index]?.left ?? boxes.at(-1)?.right ?? bounds.left
   const line = Math.max(bounds.left, Math.min(offset, bounds.right)) - left
-  return { kind: 'order', index, line }
+  return { kind: 'order', index, line, group }
 }
 
-function placement(area: DOMRect, event: PointerEvent, joining: boolean): Drop | null {
-  const { clientX: x, clientY: y } = event
-  if (x < area.left || x > area.right || y < area.top + BELOW_STRIP || y > area.bottom) return null
-  const edge = Math.min(160, area.width / 5)
-  // Keep the landing instruction at the end farthest from the carried tab.
-  const hintAtTop = y > area.top + area.height / 2
-  if (x <= area.left + edge) return { kind: 'left', hintAtTop }
-  if (x >= area.right - edge) return { kind: 'right', hintAtTop }
-  return joining ? { kind: 'join', hintAtTop } : null
+function hit(host: HTMLElement, selector: string, x: number, y: number) {
+  for (const element of host.querySelectorAll<HTMLElement>(selector)) {
+    const box = element.getBoundingClientRect()
+    if (x >= box.left && x < box.right && y >= box.top && y < box.bottom) return { element, box }
+  }
+  return null
+}
+
+function placement(
+  host: HTMLElement,
+  { clientX: x, clientY: y }: PointerEvent,
+  source: string,
+  join: boolean,
+): Drop | null {
+  const zone = hit(host, '[data-workspace-zone]', x, y)
+  if (!zone) return null
+  const { element, box } = zone
+  const { workspaceZone: group, splitX, splitY } = element.dataset
+  if (!group) return null
+  const targets = workspaceTargets(splitX === 'true', splitY === 'true', join && group !== source)
+  const dx = (100 * (x - box.left)) / box.width
+  const dy = (100 * (y - box.top)) / box.height
+  const target = targets.find((area) => area.contains(dx, dy))
+  return target ? { kind: target.kind, group, hintAtTop: dy > 50 } : null
 }
 
 /**
@@ -99,17 +119,18 @@ export function useWorkspaceDrag(
   function aim(event: PointerEvent) {
     cancelAnimationFrame(scrolling)
     const host = root.value
-    const strip = header.value?.querySelector<HTMLElement>('[data-choice-strip]')
-    const panes = host?.querySelector<HTMLElement>('[data-workspace-panes]')
-    if (!host || !strip || !panes || !press || !strip.contains(press.button)) {
+    if (!host || !press || !host.contains(press.button)) {
       cancel()
       return
     }
-    const bounds = strip.getBoundingClientRect()
     dragging.value = carry(press, event)
     const { clientX: x, clientY: y } = event
-    if (y >= bounds.top && y <= bounds.bottom && x >= bounds.left && x <= bounds.right) {
-      preview.value = insertion(strip, press, x, host.getBoundingClientRect().left)
+    const tabs = hit(host, '[data-workspace-tabs]', x, y)
+    const group = tabs?.element.dataset.group
+    if (tabs && group) {
+      const strip = tabs.element.querySelector<HTMLElement>('[data-choice-strip]') ?? tabs.element
+      const bounds = strip.getBoundingClientRect()
+      preview.value = insertion(strip, press, x, { left: tabs.box.left, group })
       let step = 0
       if (x < bounds.left + SCROLL_EDGE) step = -12
       else if (x > bounds.right - SCROLL_EDGE) step = 12
@@ -121,9 +142,7 @@ export function useWorkspaceDrag(
         })
       }
     } else {
-      preview.value = canSplit()
-        ? placement(panes.getBoundingClientRect(), event, canJoin(press.key))
-        : null
+      preview.value = canSplit() ? placement(host, event, press.group, canJoin(press.key)) : null
     }
   }
 
@@ -133,8 +152,10 @@ export function useWorkspaceDrag(
     const button =
       event.target instanceof Element ? event.target.closest<HTMLElement>('[aria-selected]') : null
     const key = button?.querySelector<HTMLElement>('[data-workspace-tab]')?.dataset.workspaceTab
-    if (!key || !button) return
+    const group = button?.closest<HTMLElement>('[data-workspace-tabs]')?.dataset.group
+    if (!key || !button || !group) return
     press = {
+      group,
       key,
       button,
       box: button.getBoundingClientRect(),
