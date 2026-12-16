@@ -8,6 +8,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 export { serve } from './boardBackend.ts'
+import { requireBackend } from './browserDoubles.ts'
 import { spaceScope } from './planningFixtures.ts'
 
 export function boardRoute(state: Record<string, unknown> = {}) {
@@ -42,6 +43,7 @@ export const tiles = (where: Locator) =>
     .evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.reference))
 
 export async function openBoard(page: Page, state: Record<string, string> = { group: 'goal' }) {
+  requireBackend(page, 'openBoard')
   await page.goto(boardRoute(state))
   await expect(page.locator('.work-item-board')).toBeVisible()
   await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
@@ -112,6 +114,7 @@ export async function centre(what: Locator) {
 /** The same space as a list, once its rows are drawn. */
 /** The list, in the order `state` names; the queue's where it names none. */
 export async function openList(page: Page, state: Record<string, unknown> = {}) {
+  requireBackend(page, 'openList')
   await page.goto(boardRoute({ view: 'list', ...state }))
   await expect(page.locator('.work-item-list tbody tr').first()).toBeVisible()
 }

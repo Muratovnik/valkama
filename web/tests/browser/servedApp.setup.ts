@@ -1,16 +1,20 @@
 import { readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { appBuild, appPort, staleAppReason } from './browserRun.ts'
+import { bundleCache, bundleDirectory } from './browserBundle.ts'
+import { appPort, bundleReceipt, staleAppReason } from './browserRun.ts'
 
 /**
  * Refuses the run before its first spec unless the app port serves the bundle this run
- * has just built. It runs once the servers are up, in the runner's own process, so that
- * process's start is the moment the build has to be newer than.
+ * prepared. The receipt is written after a fresh build or verification of cached bytes.
  */
 export default async function servedAppIsThisRunsBuild(): Promise<void> {
-  const index = fileURLToPath(new URL(`../../${appBuild}/index.html`, import.meta.url))
-  const [html, written] = await Promise.all([readFile(index, 'utf8'), stat(index)])
+  const web = fileURLToPath(new URL('../..', import.meta.url))
+  const receipt = join(web, bundleReceipt)
+  const [name, written] = await Promise.all([readFile(receipt, 'utf8'), stat(receipt)])
+  const directory = bundleDirectory(join(web, bundleCache), name.trim())
+  const html = await readFile(join(directory, 'index.html'), 'utf8')
   const response = await fetch(`http://127.0.0.1:${appPort}/`)
   const reason = staleAppReason(
     await response.text(),

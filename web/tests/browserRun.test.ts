@@ -1,18 +1,59 @@
 /**
  * The check a browser run makes before its first spec: the app port has to serve the
- * bundle the run has just built. A preview left on another directory, or a build step
+ * bundle the run has prepared. A preview left on another directory, or a build step
  * that no longer runs, would otherwise test an old bundle and pass.
  */
 
+import { createServer } from 'node:net'
+
 import { describe, expect, it } from 'vitest'
 
+import { harnessPortFor, portVariable, reserveBrowserPorts } from './browser/browserPorts.ts'
 import { staleAppReason } from './browser/browserRun.ts'
 
 const page = '<script type="module" src="/assets/index-Bx81fQ2a.js"></script>'
 const runStartedAt = 1_000_000
 
+describe('the browser ports', () => {
+  it('keeps the explicit harness port and the default for direct runs', () => {
+    expect(harnessPortFor({})).toBe(4174)
+    expect(harnessPortFor({ [portVariable]: '9530' })).toBe(9530)
+  })
+
+  it('gives concurrent automatic runs distinct free pairs and skips an occupied app port', async () => {
+    const first = await reserveBrowserPorts()
+    if (!first) throw new Error('test needs a browser port pair')
+    const app = createServer()
+    try {
+      const second = await reserveBrowserPorts()
+      if (!second) throw new Error('test needs a second browser port pair')
+      try {
+        expect(Math.abs(first.port - second.port)).toBeGreaterThan(1)
+        await new Promise<void>((ready, fail) => {
+          app.once('error', fail)
+          app.listen(first.port + 1, '127.0.0.1', ready)
+        })
+      } finally {
+        await second.lease[Symbol.asyncDispose]()
+        await first.lease[Symbol.asyncDispose]()
+      }
+
+      const next = await reserveBrowserPorts()
+      if (!next) throw new Error('test needs a browser port pair beside the incumbent')
+      try {
+        expect(next.port).not.toBe(first.port)
+      } finally {
+        await next.lease[Symbol.asyncDispose]()
+      }
+    } finally {
+      if (first.lease.listening) await first.lease[Symbol.asyncDispose]()
+      if (app.listening) await app[Symbol.asyncDispose]()
+    }
+  })
+})
+
 describe('the app a browser run serves', () => {
-  it('passes when the port serves the page built after the run started', () => {
+  it('passes when the port serves the page verified after the run started', () => {
     expect(
       staleAppReason(page, { html: page, writtenAt: runStartedAt + 1 }, runStartedAt),
     ).toBeNull()
@@ -22,10 +63,10 @@ describe('the app a browser run serves', () => {
     const other = '<script type="module" src="/assets/index-C4kq0e1P.js"></script>'
     expect(
       staleAppReason(other, { html: page, writtenAt: runStartedAt + 1 }, runStartedAt),
-    ).toMatch(/serves a page other than .*index\.html/)
+    ).toMatch(/serves a different index\.html/)
   })
 
-  it('refuses a build left by an earlier run, even when the port serves it', () => {
+  it('refuses a receipt left by an earlier run, even when the port serves that page', () => {
     expect(staleAppReason(page, { html: page, writtenAt: runStartedAt - 1 }, runStartedAt)).toMatch(
       /written before this run started/,
     )

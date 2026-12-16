@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     import datetime as dt
     import subprocess
     from collections.abc import Mapping
+    from contextlib import AbstractContextManager
     from typing import BinaryIO
 
     from ..quota.samples import Reading, Window
@@ -125,25 +126,37 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> None:
     source, rest = source_of(arguments)
     previous = previous_command(rest)
     raw = stdin.read(MAX_INPUT_BYTES + 1)
-    child = None
-    if previous is not None:
+    if previous is None:
+        _record_if_small(raw, source)
+        return
+
+    from contextlib import ExitStack
+
+    with ExitStack() as lifetime:
+        child = None
         try:
-            child = _start(previous)
+            child = lifetime.enter_context(_start(previous))
         except Exception as error:  # noqa: BLE001 -- the reading is still recorded
             _note(f"the previous command did not start: {type(error).__name__}: {error}")
-    if len(raw) <= MAX_INPUT_BYTES:
-        if source is not None:
-            try:
-                _record(raw, source)
-            except Exception as error:  # noqa: BLE001 -- the previous command still shows
-                _note(f"{type(error).__name__}: {error}")
-    elif child is not None:
-        raw += stdin.read()
-    if child is not None:
+
+        _record_if_small(raw, source)
+        if child is None:
+            return
+        if len(raw) > MAX_INPUT_BYTES:
+            raw += stdin.read()
         printed = _finish(child, raw)
         if printed:
             stdout.write(printed)
             stdout.flush()
+
+
+def _record_if_small(raw: bytes, source: str | None) -> None:
+    if source is None or len(raw) > MAX_INPUT_BYTES:
+        return
+    try:
+        _record(raw, source)
+    except Exception as error:  # noqa: BLE001 -- the previous command still shows
+        _note(f"{type(error).__name__}: {error}")
 
 
 def source_of(arguments: list[str]) -> tuple[str | None, list[str]]:
@@ -491,23 +504,34 @@ def parent_program() -> str | None:
         kernel32.CloseHandle(handle)
 
 
-def _start(command: str) -> subprocess.Popen[bytes]:
+def _start(command: str) -> AbstractContextManager[subprocess.Popen[bytes]]:
     import subprocess
 
     argv = shell_argv(command, parent=parent_program())
-    return subprocess.Popen(
-        argv,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        # The previous command's diagnostics stay on stderr, where `claude --debug`
-        # reads them, as they did before this command replaced it.
-        stderr=None,
-        shell=False,
-        # Left in this command's process group: Claude Code cancels a run still going
-        # when the next refresh comes, far more often than the time limit below
-        # stops one, and a stop it sends to the group then reaches this child too.
-        start_new_session=False,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    # Inherit stderr so `claude --debug` still receives the previous command's diagnostics.
+    if sys.platform == "win32":
+        from .. import processes
+
+        # Windows can terminate the receiver alone. It owns this job's only handle,
+        # so the previous command and its descendants are stopped when the handle closes.
+        return processes.contained(
+            argv,
+            allow_breakaway=False,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            creationflags=processes.NO_WINDOW,
+        )
+
+    from contextlib import nullcontext
+
+    # On POSIX, the client's cancellation of the receiver's group still reaches its child.
+    return nullcontext(
+        subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
     )
 
 

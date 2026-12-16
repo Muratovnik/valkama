@@ -25,6 +25,7 @@ import {
   failRead,
   focusedByKey,
   heldWrites,
+  inSightClear,
   onThePage,
   onwardFrom,
   pressHeld,
@@ -36,6 +37,18 @@ import { blockedWorkItem, spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const STEP = 'Frontend contract'
+
+const runningExecutionHistory = () => ({
+  ...structuredClone(executionHistory),
+  executions: executionHistory.executions.map((attempt) => ({
+    ...attempt,
+    status: 'running',
+    presence: 'live',
+    outcome: '',
+    exit_code: null,
+    result: null,
+  })),
+})
 
 const WORDS = {
   en: {
@@ -184,17 +197,7 @@ for (const width of [1440, 1024] as const)
 
       test('Stop pressed with Enter has the focus back once refused', async ({ page }) => {
         await enableExecutionTab(page)
-        const live = {
-          ...structuredClone(executionHistory),
-          executions: executionHistory.executions.map((attempt) => ({
-            ...attempt,
-            status: 'running',
-            presence: 'live',
-            outcome: '',
-            exit_code: null,
-            result: null,
-          })),
-        }
+        const live = runningExecutionHistory()
         const { drawer } = await openCard(page, () =>
           page.route('**/api/execution/history*', (route) => route.fulfill({ json: live })),
         )
@@ -220,6 +223,44 @@ for (const width of [1440, 1024] as const)
         expect(sent).toEqual([
           { work_item: 'MAIN-264', execution_id: 'exec-0f1e2d3c4b5a69788796a5b4c3d2e1f0' },
         ])
+      })
+
+      test('Stop leaves focus in Execution once the stopped attempt replaces its button', async ({
+        page,
+      }) => {
+        await enableExecutionTab(page)
+        const live = runningExecutionHistory()
+        let stopped = false
+        const { drawer } = await openCard(page, async () => {
+          await page.route('**/api/execution/history*', (route) =>
+            route.fulfill({ json: stopped ? executionHistory : live }),
+          )
+          await page.route('**/api/execution/stop', (route) => {
+            stopped = true
+            // A confirmation names the launch it stopped, as the request named it.
+            const { work_item: reference, execution_id } = route.request().postDataJSON() as {
+              execution_id: string
+              work_item: string
+            }
+            return route.fulfill({
+              json: { reference, execution_id, stopped: true, exit_code: 0 },
+            })
+          })
+        })
+        await drawer.getByRole('tab', { name: words.execution, exact: true }).click()
+        const stop = drawer.getByRole('button', { name: words.stop, exact: true })
+        await stop.focus()
+        await page.keyboard.press('Enter')
+
+        await expect(stop).toHaveCount(0)
+        const section = drawer.locator('.executions')
+        await frames(section)
+        const landing = drawer.locator('.executions:focus, .executions :is(h2,h3):focus')
+        await expect(landing).toHaveCount(1)
+        await focusedByKey(landing)
+        expect(await inSightClear(landing)).toBe(true)
+        await page.keyboard.press('Tab')
+        await expect(section.locator('.execution-actions > button').first()).toBeFocused()
       })
 
       test('a report made the outcome with Enter has the focus back once refused', async ({

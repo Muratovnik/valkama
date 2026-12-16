@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type { ReporterDescription } from '@playwright/test'
 import { defineConfig, devices } from '@playwright/test'
 
-import { appBuild, appPort, harnessPort, runResults } from './tests/browser/browserRun.ts'
+import { appPort, harnessPort, runResults } from './tests/browser/browserRun.ts'
 import { clipboardIgnore } from './tests/browser/clipboardSpecs.ts'
 import { python, serverStore, storeEnvironment } from './tests/browser/serverStore.ts'
 import { timedProject, timedSpecs, timedTitle } from './tests/browser/timedChecks.ts'
@@ -21,10 +21,6 @@ const outputDir = join(web, runResults)
 const harness = `http://127.0.0.1:${harnessPort}`
 const app = `http://127.0.0.1:${appPort}`
 const vite = 'node node_modules/vite/bin/vite.js'
-// The mocked app is built into this run's own ignored directory rather than the tracked
-// `dist/`, and without the type check: `npm run typecheck` is the gate for types, and a
-// spec's type error here only read as a server that would not start.
-const appBundle = `${vite} build --outDir ${appBuild}`
 // The build writes its errors to standard output, which Playwright drops by default.
 const appServer = {
   url: `${app}/`,
@@ -52,6 +48,14 @@ const inEnglish = { ...devices['Desktop Chrome'], baseURL: app, locale: 'en-US' 
 // command line replaces both, as the suite runner's does.
 const reporter: ReporterDescription[] = [['line'], [join(specs, 'lockHolderReporter.ts')]]
 
+// A blocked action should report its locator while the test can still finish. A spec
+// that deliberately waits longer sets its own action timeout.
+const use = {
+  actionTimeout: 10_000,
+  trace: 'retain-on-failure',
+  screenshot: 'only-on-failure',
+} as const
+
 export default store
   ? defineConfig({
       testDir: specs,
@@ -62,7 +66,7 @@ export default store
       fullyParallel: false,
       retries: 0,
       reporter,
-      use: { trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+      use,
       projects: [
         {
           name: 'server',
@@ -86,15 +90,12 @@ export default store
       testIgnore,
       outputDir,
       // Before the first spec: this run's directory of kept files (`keptShots.ts`), and the
-      // app port serving the bundle this run has just built.
+      // app port serving the bundle this run prepared by content.
       globalSetup: [join(specs, 'keptShots.setup.ts'), join(specs, 'servedApp.setup.ts')],
       fullyParallel: false,
       retries: 0,
       reporter,
-      use: {
-        trace: 'retain-on-failure',
-        screenshot: 'only-on-failure',
-      },
+      use,
       projects: [
         {
           name: 'harness',
@@ -144,7 +145,7 @@ export default store
         },
         {
           ...appServer,
-          command: `${appBundle} && ${vite} preview --config tests/browser/vite.config.ts --outDir ${appBuild} --host 127.0.0.1 --port ${appPort} --strictPort`,
+          command: 'node tests/browser/serveBrowserApp.ts',
         },
       ],
     })

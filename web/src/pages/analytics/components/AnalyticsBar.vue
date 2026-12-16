@@ -14,17 +14,21 @@
  *
  * How fresh the figures are is one element of one width: a live period's mark and the age of the
  * newest record the store holds, of any session, counted on each second (`useFreshness`), «● 15 s
- * ago». Its room is that of the widest age, in figures of one width, so the age counting up moves
- * nothing beside it, and the sentence whole — the record's moment and, for a live period, how
- * often it reads itself again — is its hint. The mark claims a live period only while its reads
- * stand: after a read that failed, with figures kept or none to show, it is not drawn, its room
- * kept. A read again that failed says so in words before the age (`RefreshFailed`).
+ * ago». Its room is that of the live mark and the widest age, in figures of one width and in every
+ * period whose line has the mark's room to spare, so neither the age counting up nor another
+ * period moves anything beside it, and the sentence whole — the record's moment and, for a live
+ * period, how often it reads itself again — is its hint. The mark claims a live period only while
+ * its reads stand: after a read that failed, with figures kept or none to show, it is not drawn,
+ * its room kept. A read again that failed says so in words before the age (`RefreshFailed`).
  *
  * A line with no room for all of that gives up what matters least first, and never runs past its
- * end: the filter shortens its placeholder, then the room
- * between its parts narrows, then the age is said by its span, «● 15 s», in the room of the widest
- * span, and then a failure's retry gives up its own word, the failure's words then being the retry
- * (`RefreshFailed`). Past all of that a span's name is cut at its end, its hint saying it whole.
+ * end. A period that is not live gives up the live mark's room before anything (`spare`), and
+ * takes it back wherever the line still fits with it, so the room costs the bar nothing it has
+ * without it: kept until the words went, it cost the line parts the line without it keeps, the one
+ * line beside a span of days among them. Then the filter shortens its placeholder, then the room
+ * between its parts narrows, then the age is said by its span, «● 15 s», which the freshness tells
+ * (`data-age`), in the room of the widest span, and then a failure's retry gives up its own word,
+ * the failure's words then being the retry (`RefreshFailed`). Past all of that a span's name is cut at its end, its hint saying it whole.
  * The age's span is never given up, nor a failure's words, nor a day of the period: its fields are
  * as wide as a date needs. The one line needs 50rem in Russian once it has given up all it can
  * beside a failure and an age of hours: at 48rem it ran 13px past its end; the reader's own days
@@ -131,10 +135,16 @@ const spanName = computed(() =>
 )
 
 /**
- * What the line gives up while it has no room for all it holds: its buttons' words, the room
- * between its parts, the word around the age, a failure's retry's own word, and a span's name.
+ * What the line gives up while it has no room for all it holds: the filter's long placeholder,
+ * the room between its parts, the word around the age, a failure's retry's own word, and a span's name.
  */
 const ORDER = ['words', 'gaps', 'ago', 'retry', 'span'] as const
+/**
+ * What the line gives up before all of that and takes back wherever it still fits with it: the
+ * live mark's room in a period that is not live, which costs the line nothing else that way. A
+ * live period keeps it whatever the line gave up (`markRoom`).
+ */
+const SPARE = ['mark'] as const
 /**
  * What else the line is fitted again for: whether the period is live. The filters set stand in a
  * row of their own, so they change nothing on the line.
@@ -147,6 +157,8 @@ const bar = useTemplateRef<{ gave: (part: string) => boolean }>('bar')
 const bare = computed(() => bar.value?.gave('ago') ?? false)
 /** Whether a failure's words are its retry, the retry having given up its own word. */
 const brief = computed(() => bar.value?.gave('retry') ?? false)
+/** Whether the line gave up the live mark's room, which a live period keeps regardless. */
+const unmarked = computed(() => bar.value?.gave('mark') ?? false)
 
 /** On a phone the failure's words wrap rather than run past the row's end, a last resort. */
 function wrapped(line: HTMLElement) {
@@ -172,6 +184,10 @@ const liveWords = computed(() =>
 const { fresh, widest } = useFreshness(() => props.lastEventAt)
 /** The forms of the age whose widest the freshness keeps the room of, as the line says it. */
 const freshRoom = computed(() => (bare.value ? widest.value.bare : widest.value.whole))
+/** Whether the freshness keeps the live mark's room: always in a live period, else if it fits. */
+const markRoom = computed(() => props.live || !unmarked.value)
+/** Which form of the age the freshness says, whole or by its span alone, as `data-age` tells. */
+const ageForm = computed(() => (bare.value ? 'span' : 'whole'))
 /** The freshness's hint, a fact a line: the sentence of the newest record; the period live. */
 const freshHint = computed(() =>
   [fresh.value?.at ? fresh.value.words : '', liveShown.value ? liveWords.value : '']
@@ -191,6 +207,7 @@ const freshHint = computed(() =>
     :period="view.period"
     :periods="periodOptions"
     :refused="filtersRefused"
+    :spare="SPARE"
     :span-name="spanName"
     :to="view.to"
     :today="today"
@@ -219,7 +236,8 @@ const freshHint = computed(() =>
       <p
         v-tooltip.detail="freshHint"
         class="analytics-bar-fresh"
-        :class="{ 'analytics-bar-fresh-live': live, 'analytics-bar-fresh-cell': cell }"
+        :class="{ 'analytics-bar-fresh-marked': markRoom, 'analytics-bar-fresh-cell': cell }"
+        :data-age="ageForm"
         :data-widest="freshRoom"
       >
         <span class="analytics-bar-fresh-shown">
@@ -275,9 +293,12 @@ const freshHint = computed(() =>
 
 <style scoped>
 /* The freshness, one element of one width: the room of the widest age (`data-widest`, one form a
-   line, drawn by nobody and as high as nothing), and a live period's mark before it, a line high
-   before the first answer brings its words. What it shows stands at its end, against the read
-   again, in figures of one width, so the age counting up moves and resizes nothing beside it. */
+   line, drawn by nobody and as high as nothing) with the live mark's room before it in every
+   period that has room for it (`analytics-bar-fresh-marked`), a line high before the first answer
+   brings its words. What it shows stands at its end, against the read again, in figures of one
+   width, so the age counting up and a period becoming live or not move and resize nothing beside
+   it: with the mark's room kept only while the period was live, «Now» and «Today» stood 12px wider
+   and took those 12px from the filter's field. */
 .analytics-bar-fresh {
   display: grid;
   flex: none;
@@ -299,9 +320,7 @@ const freshHint = computed(() =>
   }
 }
 
-/* A live period's mark takes its room in the widest's too, so the mark and the age keep one
-   width whether the period reads itself again or not. */
-.analytics-bar-fresh-live::before {
+.analytics-bar-fresh-marked::before {
   padding-inline-start: calc(var(--space-2) + var(--space-1));
 }
 
@@ -412,7 +431,7 @@ const freshHint = computed(() =>
     padding-inline-start: calc(1em + var(--space-1));
   }
 
-  .analytics-bar-fresh-cell.analytics-bar-fresh-live::before {
+  .analytics-bar-fresh-cell.analytics-bar-fresh-marked::before {
     padding-inline-start: calc(1em + var(--space-2) + 2 * var(--space-1));
   }
 }

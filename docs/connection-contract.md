@@ -67,7 +67,7 @@ Every tool carries a `title`, a description, a JSON Schema, and MCP behaviour
 
 | Set | `readOnlyHint` | `destructiveHint` | `idempotentHint` | Tools |
 | --- | --- | --- | --- | --- |
-| read-only | `true` | — | `true` | the reading tools: `list_planning_spaces`, `get_planning_space`, `get_work_item`, `get_work_item_chain`, `read_work_item_image`, `list_work_items`, `search_work_items`, `list_platform_modules`, `read_context_usage` |
+| read-only | `true` | — | `true` | the reading tools: `list_planning_spaces`, `get_planning_space`, `get_work_item`, `get_work_item_chain`, `get_plan_section`, `read_work_item_image`, `list_work_items`, `search_work_items`, `list_platform_modules`, `read_context_usage` |
 | writing | `false` | `false` | — | everything else |
 | destructive | `false` | `true` | — | `delete_work_item` |
 
@@ -2126,6 +2126,64 @@ row per open member: `reference`, `title`, `state` (the key, or `null`),
 members in review, then workable ones, then the rest,
 each group in the order of `members`. The rows are paged like a list: at most `limit` per answer, 50
 by default and at most 200, with `truncated` and `next_offset`.
+
+### Reading a plan section
+
+An item that comes from a plan carries `source` as `path#kb:<id>`, pointing at a
+`<!-- kb:<id> -->` comment in a Markdown file. The MCP tool `get_plan_section`
+reads the section that comment marks in one call. It takes `id`, an item whose
+`source` is read, or `space` and `source`, held to the length of an item's
+`source`; naming both or neither is `invalid_request`. It only reads: no file is
+written.
+
+The path is resolved as the document viewer resolves it, through
+`GET /api/documents/resolve` from the root of the project the registry binds to
+the space, and the file is read as `GET /api/documents/read` reads it, with the
+same boundary and the same refusal codes (`outside_root`, `not_markdown`,
+`not_found`, `directory`, `space_unbound`, `too_large` and the rest, listed in
+`docs/guides/project-documents.md`). There is no other way from this tool to the
+disk.
+
+```json
+{"project": "example-project", "path": "docs/plan.md", "revision": "9f2c41d0a7b3e655",
+ "anchor": "kb:a7f3", "heading": "Stage two", "lines": [41, 96],
+ "markdown": "## Stage two <!-- kb:a7f3 -->\n...", "truncated": false}
+```
+
+- **What an anchor is.** A comment that holds the anchor alone, as the page's
+  plan-section check reads one: `<!-- see kb:a7f3 -->` and a comment escaped
+  with a backslash are text. The two read the same anchors in every text of
+  `web/tests/fixtures/kb-anchor-samples.json`. They still differ on two forms:
+  a comment in a code block indented by four spaces counts here and not on the
+  page, and a comment spanning lines counts on the page and not here.
+- **What a section is.** An anchor on a heading's line takes that heading's
+  section: up to the next heading of the same or a higher level, its
+  subsections included. A comment on a line of its own hands its anchor to the
+  next block, as the viewer places it: when that block is a heading, the section
+  is the heading's and starts at the comment; otherwise it runs from the comment
+  to the next heading. A section ends where the next one starts, so an anchor
+  on its own line above the next heading belongs to that heading. Headings and
+  comments in fenced code, in a code span or in the front matter are text. Only
+  `#` headings count; an underlined heading is read as text.
+- **`lines`** are the first and the last line shown, counted from 1 in the whole
+  file. `markdown` is those lines joined with `\n`, without trailing blank lines.
+- **The limit.** An answer carries at most 48 KiB of the section as UTF-8. A
+  longer one stops before the last subsection start that fits, a heading or the
+  anchor above it, and says `truncated: true`, `continue_at` (the first anchor not
+  shown, null when none follows) and `next_line` (the first line not shown). A
+  section with no subsection start inside the limit stops at the last whole line
+  that fits.
+- **`outline: true`** answers `outline` instead of the text: the anchors in the
+  section, or in the whole file when `source` names no anchor, each as `anchor`,
+  `heading`, `level` (null for an anchor without a heading), `line` and `lines`,
+  the section's length in lines. It lists at most 300, with `truncated`.
+
+| Code | When |
+| --- | --- |
+| `anchor_missing` | The file has no such anchor. `closest` names up to five of its anchors, the most similar first, and is empty when it has none |
+| `anchor_repeated` | The anchor stands in the file more than once. `lines` names every line it is on |
+| `no_source` | The item has no `source` |
+| `invalid_request` | `id` with `space` or `source`, neither, a `source` whose `#` part is not `kb:`, or an anchorless `source` without `outline` |
 
 ### How much work an item took
 

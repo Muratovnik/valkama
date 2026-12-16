@@ -31,6 +31,7 @@ import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
 import type { MultiplesWords, SmallMultiple } from '@/shared/ui/multiplesGeometry.ts'
 import SmallMultiples from '@/shared/ui/SmallMultiples.vue'
 import SmallMultiplesTable from '@/shared/ui/SmallMultiplesTable.vue'
+import { useChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 
 const props = defineProps<{
   by: UsageDimension
@@ -45,6 +46,7 @@ const props = defineProps<{
 const emit = defineEmits<{ inspect: [value: string | null, label: string] }>()
 
 const { t } = useI18n()
+const summaryLabels = useChartSummaryLabels()
 const words = useSpendingWords()
 
 const heading = computed(() =>
@@ -119,6 +121,7 @@ const valueAxis = computed(() => words.axis(props.measure))
   >
     <template #chart>
       <SmallMultiples
+        :summary-labels="summaryLabels"
         :label="title"
         :multiples="multiples"
         :periods="periods"

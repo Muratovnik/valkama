@@ -38,7 +38,9 @@ Select **Agent results · primary store** to
    If both panes are occupied, the conversation takes the card's place.
 3. Close the conversation to return to the card. Select the board tab to
    continue with the same filter. If the window is too narrow for two panes,
-   widening it restores the pair.
+   widening it restores the pair. Navigation moves to the top when the two
+   panes need the full width. The side bar returns at the width you chose
+   when it fits again or you switch to one pane.
 
 Drag a tab along the strip to reorder it. Drag it to a highlighted side of
 the workspace to split the view, or to the centre of a split view to show

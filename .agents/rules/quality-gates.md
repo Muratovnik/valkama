@@ -12,12 +12,16 @@ adds the axe pass over the harness surfaces,
 and `desktop`'s own `npm test` asserts the renderer options and the packaged
 fuse set as text, because configuration is what silently reverts.
 
-The browser suite serves the harness on 4174 and the built app on 4175 and never
-reuses a server, so a second checkout running it at the same time sets
-`VALKAMA_BROWSER_PORT` to another harness port; the app takes the next one. It
-builds the app into the ignored `web/test-results/<port>/app` and keeps the run's
-traces in `web/test-results/<port>/results`, so a run leaves the committed
-`web/dist` as it was. Playwright empties `results` when the next run starts and
+The browser suite starts its own servers. For a test run,
+`npm run test:browser:allowed` reserves a free pair of loopback ports unless
+`VALKAMA_BROWSER_PORT` names the harness port. The app takes the next port.
+Direct Playwright invocations use 4174 and 4175 by default. For concurrent direct
+runs, set `VALKAMA_BROWSER_PORT` to a free harness port whose next port is also free.
+The app builds into the checkout's ignored `web/test-results/browser-bundles`.
+It reuses a bundle when the build inputs match and the output passes verification.
+`web/test-results/<port>/app.txt` records the verified bundle for this run. Traces
+go into `web/test-results/<port>/results`. Playwright empties `results` when the
+next run on its port starts and
 writes an attachment given as a body nowhere, so the suite's `test` copies what
 each test wrote into its output directory and every body attachment into
 `web/test-results/<port>/shots/<run>/`, named `<spec>__<name>`; the ten newest
@@ -56,6 +60,12 @@ Each command below runs in `web/`:
   the run has already loaded, through the configuration or the global setup,
   fails. `web/tests/probeConfig.test.ts` lists such a probe through the
   configuration.
+- Browser specs and probes have a 10-second limit per Playwright action.
+  An action that deliberately waits longer sets its own `timeout`.
+- To check that committed browser specs detect a defect on a baseline, run
+  `python tests/isolated.py browser-at --revision REV --specs FILE --out tmp/NAME`.
+  It runs the current commit's tests with the baseline's app and removes its
+  disposable checkout after the run. The output holds both revisions and the browser log.
 - The whole suite, or a batch of it: `npm run test:browser:allowed`, never
   Playwright handed a list of names. Playwright given no spec runs every spec
   its configuration selects, and the list of the whole suite does not fit a
@@ -165,6 +175,10 @@ finished. The report groups quota freshness by width so runs can be compared on 
 overflow remark is closed by its group's number falling on a store copy, not
 by a test on the spot the remark named: such a test passes while the same
 defect stands at the next mark, period or width.
+
+For a browser check that needs reproducible data, use `serve --seed` in place
+of `serve --store-copy`. The disposable store contains a `DEMO` Planning space,
+threaded comments, questions in each status and a named quota account.
 
 semgrep is the only dataflow analysis here: ruff matches patterns, semgrep
 follows a tainted value through a function. It reads the Python server alone,
@@ -316,9 +330,12 @@ After a change, keep the original record and give `check` both records.
   list. Keep the default selection and omit filters. A missing spec still
   requires a rerun.
 
-If interrupted while waiting for the gate, retry in the same directory.
-The recorder leaves out a cancelled wait when the log contains only
-gate progress and an optional runner preamble. Check the record before retrying.
+After an interrupted wait, check the record before retrying. A cancelled wait
+with only gate progress and an optional runner preamble in the log leaves no
+step in the record. `run_record.py run` can retry in the same directory.
+`isolated.py gates` writes a new summary and logs. If `record.json` already
+exists, it stops before the first step. Give it a fresh `--out NEW` and use
+`python tests/run_record.py check NEW OLD` to check both records together.
 
 Heavy runs beside one another fail tests that pass alone, so each goes through
 the machine's heavy-process gate, `heavy-gate`, which Host Runtime installs with
@@ -510,3 +527,41 @@ machine where `requirements-dev.txt` was never installed.
 Discovery starts at the repository root because that is the import root: it is
 not itself a package, so unittest puts it on `sys.path`, which is what makes
 `server` and `tests` importable. Every test lives under `tests/`.
+
+## Between commits in a parallel worktree
+
+A worker in a parallel worktree runs only the targeted checks `AGENTS.md` names
+for `handoff`. Each line below is a case where a targeted run passed and the next
+worker, or a step the record chain sent to `integration`, found the failure.
+
+- `python tests/affected.py BASE..HEAD` selects and runs the targeted tests;
+  `--staged --list --why` before a commit shows the selection and why each
+  module is in it. Do not trim the selection by hand: hand-picked runs left a
+  module that imports the change red for the next worker. For `web/` it prints
+  the `npx vitest related` command; it selects no browser spec.
+- A change that refuses a call it used to let through — a new guard, a new
+  refusal, a narrower claim — breaks the tests whose setup makes that call,
+  whatever they test. Find them with `git grep -l <tool or route> -- tests` and
+  run them with the selection.
+- A field the server adds to a record the web reads goes into the web's strict
+  schema under `web/src/shared/api/` and into the web's test records in the same
+  commit; otherwise `npm test` fails with `unknown field` for whoever runs it next.
+- Format only the files the commit changed (`ruff format <path> …`,
+  `npx prettier --write <path> …`), never a directory or a glob: other branches
+  of the same tree are being edited in other worktrees.
+- Size ratchets fail only when their check runs, so check the room before
+  editing: the body of `server/skill/valkama/SKILL.md` under 500 lines as
+  `tests.test_skill_content` counts them, and a web file within the limits of
+  `web/eslint-line-limits.js` — the `max-lines` ceiling, a file's entry in
+  `LINE_DEBT`, and `vue/max-lines-per-block` for a component's script and
+  template. Count web lines after `npx prettier --write`, which can add them.
+  Make room by moving a coherent piece out, not by squeezing lines.
+- Type-check the web with `npm run typecheck -- --force` before `npm test`:
+  Vitest does not type-check, and the incremental `npm run typecheck` passed
+  while an untouched test file lacked a newly required field.
+- Run `mypy` before handing off: targeted tests do not type-check, so a type error
+  otherwise surfaces in the next worker's run.
+- A probe or script outside the suite that runs a hook command or opens a store
+  sets `VALKAMA_DB` to a scratch store and `VALKAMA_PROTECTED_STORE` to the real
+  one, as `tests/__init__.py` does for the suite: where a store would fall back
+  to that path, `store.db_path` refuses it and the hooks skip it.

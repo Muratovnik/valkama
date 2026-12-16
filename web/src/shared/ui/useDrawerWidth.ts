@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, readonly, ref } from 'vue'
 
 import { useEventListener } from '@vueuse/core'
 
@@ -206,6 +206,7 @@ export function useDrawerWidth(options: {
     drawerMinimum,
     drawerWidth,
     measureViewport,
+    preferredDrawerWidth: readonly(preferredDrawerWidth),
     resizeFromKeyboard,
     resizing,
     restoreDrawerWidth,

@@ -97,7 +97,11 @@ const WIDEST_IN_ROW = 2 * WIDEST
 export const OFFSET = 6
 export const EDGE = 8
 
-/** When the sides are full, keep the chart's own heading readable if the hint fits below. */
+/**
+ * When the sides are full, keep the chart's own heading readable if the hint fits below. The
+ * heading is the child of the frame marked `data-hint-heading`, whatever it holds: a line's head
+ * row, and on a touch screen the chart's summary under it.
+ */
 export function clearsHeadingBelow(
   mark: Element,
   { top, bottom }: Box,
@@ -105,7 +109,7 @@ export function clearsHeadingBelow(
   windowHeight: number,
 ): boolean {
   if (bottom + OFFSET + height > windowHeight - EDGE) return false
-  const head = mark.closest('[data-hint-frame]')?.querySelector(':scope > [data-region="head"]')
+  const head = mark.closest('[data-hint-frame]')?.querySelector(':scope > [data-hint-heading]')
   if (!head) return false
   const heading = head.getBoundingClientRect()
   const end = top - OFFSET

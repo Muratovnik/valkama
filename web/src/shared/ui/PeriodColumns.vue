@@ -97,6 +97,7 @@ import {
   markActs,
   markTag,
   markType,
+  periodName,
   roundAxis,
   segmentPlace,
   segmentSummary,
@@ -104,11 +105,13 @@ import {
 } from '@/shared/ui/chartGeometry.ts'
 import ChartLegend from '@/shared/ui/ChartLegend.vue'
 import ChartTicks from '@/shared/ui/ChartTicks.vue'
+import ChartTouchSummary from '@/shared/ui/ChartTouchSummary.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { periodHint, seriesHint } from '@/shared/ui/markHints.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { FRAME_KEYS } from '@/shared/ui/useAxisFrame.ts'
 import { cellId, useChartCursor } from '@/shared/ui/useChartCursor.ts'
+import type { ChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import { usePeriodFrame } from '@/shared/ui/usePeriodFrame.ts'
 import { usePeriodLayers } from '@/shared/ui/usePeriodLayers.ts'
 import { usePlotFrame } from '@/shared/ui/usePlotFrame.ts'
@@ -125,6 +128,7 @@ const props = withDefaults(
        * (`incomplete`), its last where none is, rather than on its first.
        */
       live?: boolean
+      summaryLabels?: ChartSummaryLabels
     }
   >(),
   {
@@ -217,7 +221,20 @@ const days = computed(() => {
 })
 
 const segmentActs = (segment: StackSegment) => markActs(segment.series)
-const { move, standOn, tabStop } = useChartCursor(() => chart.value.columns, segmentActs, field)
+const { active, move, standOn, tabStop } = useChartCursor(
+  () => chart.value.columns,
+  segmentActs,
+  field,
+)
+const summaryPeriods = computed(() =>
+  chart.value.columns.map((one) => ({ value: one.column.key, label: periodName(one) })),
+)
+const summaryInitial = computed(() => summaryPeriods.value[active.value?.column ?? -1]?.value ?? '')
+
+function summaryBody(key: string) {
+  const period = chart.value.columns.find((one) => one.column.key === key)
+  return period && periodHint(period, props).body
+}
 
 /** A span of periods, by their places, sent out by their keys. */
 function sendSpan(first: number, last: number) {
@@ -340,6 +357,13 @@ function focus(event: FocusEvent, index: number, at: number | null) {
         @point="(key) => (legendSeries = key)"
         @follow="(key, event) => emit('follow', key, event)"
         @select="(key) => emit('series', key)"
+      />
+      <ChartTouchSummary
+        v-if="summaryLabels"
+        :labels="summaryLabels"
+        :options="summaryPeriods"
+        :initial="summaryInitial"
+        :body-for="summaryBody"
       />
       <!-- The chart's frame: a period's hint stands at its stack inside it. -->
       <div

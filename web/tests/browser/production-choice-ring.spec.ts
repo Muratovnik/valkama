@@ -10,6 +10,7 @@ import type { Locator, Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { boardRoute, serve } from './boardPage.ts'
 import { frames } from './frames.ts'
+import { projectId, spaceRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { openBoardScope } from './workspacePage.ts'
 
@@ -159,3 +160,32 @@ for (const width of [1280, 390]) {
     await expectRinged(page, 'combobox')
   })
 }
+
+for (const width of [1280, 390])
+  test(`at ${width}px the search inside a choice shows where the keyboard focus went`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const contextSpaces = Array.from({ length: 8 }, (_, index) => ({
+      ...spaceRef,
+      space_key: index ? `SPACE${index}` : spaceRef.space_key,
+      name: index ? `Example space ${index}` : 'Main space',
+      default_project: projectId,
+      projects: [{ project_id: projectId, display_name: 'Example Project' }],
+      other_space_projects: [],
+    }))
+    await installBackend(page, { contextSpaces })
+    await serve(page)
+    await page.goto(boardRoute())
+    const dialog = await openBoardScope(page)
+    const space = dialog.getByRole('combobox', { name: 'Space', exact: true })
+    await space.press('Enter')
+    const search = page.getByRole('searchbox', { name: 'Find a space' })
+    const field = page.locator('.choice-search').filter({ has: search })
+    await expect(search).toBeFocused()
+    await expect(field).toHaveCSS('outline-style', 'solid')
+    await expect(field).toHaveCSS('outline-width', '2px')
+    await search.fill('Example space 7')
+    await expect(page.getByRole('option')).toHaveCount(1)
+    await expect(field).toHaveCSS('outline-style', 'solid')
+  })

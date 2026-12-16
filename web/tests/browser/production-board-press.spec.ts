@@ -124,7 +124,7 @@ test('a double click on a tile leaves its card open, its keys alive', async ({ p
   await expect(page.locator('.drawer')).toHaveCount(0)
 })
 
-for (const width of [820, 1680]) {
+for (const width of [731, 1680]) {
   const split = width === 1680
   const target = split ? '.work-item-board' : '[data-workspace-card]'
   const returnToReader = async (page: Page) => {

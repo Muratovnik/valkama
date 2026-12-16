@@ -183,7 +183,9 @@ from .usage_states import BACKGROUND, CALL, HOOK, HOOK_EVENTS, STATES, TOOL
 #: the intervals a call held in the foreground or background (`usage_run_call_holds`).
 #: 9 reads a wait between an unconfirmed notice and a new input as a gap.
 #: 10 also attaches confirmed Codex writes reported with a parent and a child thread.
-READING = 10
+#: 11 corrects context attribution for date, language, silent reminders and empty
+#: asynchronous hook completions.
+READING = 11
 
 #: The usage rows with tokens and no cost, by model, the most tokens first. A row's
 #: tokens are its priced kinds; `reasoning_tokens` is part of `output_tokens`.

@@ -557,9 +557,11 @@ class DispatchTests(McpSurfaceTestCase):
         [answer] = self.converse(
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": params()}
         )
-        names = {tool["name"] for tool in answer["result"]["tools"]}
-        self.assertIn("create_work_item", names)
-        self.assertEqual(len(mcp_surface.catalogue()), len(names))
+        tools = {tool["name"]: tool for tool in answer["result"]["tools"]}
+        self.assertIn("create_work_item", tools)
+        self.assertEqual(len(mcp_surface.catalogue()), len(tools))
+        # Reading a plan section only reads.
+        self.assertTrue(tools["get_plan_section"]["annotations"]["readOnlyHint"])
 
     def test_human_request_tools_work_in_both_protocol_eras(self) -> None:
         item = planning_service.create_work_item(self.conn, space=SPACE_KEY, title="Need an answer")
@@ -3923,6 +3925,7 @@ KEPT_TOOLS = {
     "answer_work_item_request",
     "expire_work_item_request",
     "read_context_usage",
+    "get_plan_section",
 }
 # Each removed tool with the call that now makes its write: the tool, and the
 # group of the batch that takes it where the tool is the batch.

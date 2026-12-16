@@ -10,6 +10,7 @@ import {
   graphReadableView,
   graphWholeView,
 } from '@/widgets/work-item-graph/utils/graphCamera.ts'
+import { graphFilterCamera } from '@/widgets/work-item-graph/utils/graphFilterCamera.ts'
 import { NODE_HEIGHT, NODE_WIDTH } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { GRAPH_ZOOM_MIN, layout } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import { readingZoom } from '@/widgets/work-item-graph/utils/graphZoomFloor.ts'
@@ -235,6 +236,20 @@ test('on a phone-wide field the whole view stops at the floor, from the drawingâ
   assert.ok((graphCameraView(placed, phone, { selectedId })?.zoom ?? 0) >= phone.floor)
 })
 
+test('a folded header uses the phone field when there is no room for side margins', async () => {
+  const goal = { ...base, kind: 'goal' as const }
+  const graph = await layout({ nodes: [goal], edges: [] }, engine, true)
+  const frame = graph.frames[0]
+  assert.ok(frame?.folded)
+
+  const held = { frameId: frame.id, screen: { x: 32, y: 36 } }
+  const camera = { x: 32 - frame.x * phone.floor, y: 36 - frame.y * phone.floor, zoom: phone.floor }
+  const moved = graphCameraMove('toggled', graph, { camera, dimensions: phone, held })
+  assert.ok(moved)
+  assert.equal(moved.zoom, phone.floor)
+  assert.equal(moved.y, camera.y)
+  assert.equal(Math.round((frame.x + frame.width) * moved.zoom + moved.x), phone.width)
+})
 test('a drawing that fits at the floor, and any wide field, keep the whole fit', async () => {
   // One card and the air round it at the floor: 264 Ã— 12/13 + 64 pixels.
   const room = { ...phone, width: 340 }
@@ -250,4 +265,31 @@ test('a drawing that fits at the floor, and any wide field, keep the whole fit',
     Math.abs((graphWholeView(large, dimensions)?.zoom ?? 0) - fillingZoom(large, dimensions)) <
       1e-9,
   )
+})
+
+test('a filtered-out target leaves the camera with the nearest visible survivor', async () => {
+  const graph = await chain(3)
+  const [first, second, third] = graph.nodes
+  assert.ok(first && second && third)
+  const removed = { ...first, x: 470, y: 280 }
+  const nearest = { ...second, x: 520, y: 305 }
+  const farther = { ...third, x: 820, y: 440 }
+  const before = {
+    camera: { x: 0, y: 0, zoom: 1 },
+    dimensions,
+    graph: { ...graph, frames: [], nodes: [removed, nearest, farther] },
+    origin: { x: 80, y: 120 },
+    overview: false,
+    target: removed.work_item_id,
+  }
+  const movedNearest = { ...nearest, x: 1500, y: 480 }
+  const after = { ...graph, frames: [], nodes: [movedNearest, { ...farther, x: 2300, y: 620 }] }
+  const origin = { x: 80, y: 150 }
+  const moved = graphFilterCamera(before, after, dimensions, origin)
+  assert.ok(moved)
+  assert.equal(moved.zoom, before.camera.zoom)
+  const old = onScreen(nearest, before.camera)
+  const now = onScreen(movedNearest, moved)
+  assert.equal(now.x, old.x)
+  assert.equal(now.y + origin.y, old.y + before.origin.y)
 })

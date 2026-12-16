@@ -412,25 +412,25 @@ test('on a phone a long holder gives way with an ellipsis and stays whole in its
 })
 
 for (const width of [WIDE, PHONE]) {
-  test(`the bar takes the action over only once its row has gone, at ${width}px`, async ({
+  test(`the bar takes the action over once the scroller starts to clip its row, at ${width}px`, async ({
     page,
   }) => {
     const drawer = await openHead(page, { card: ownCard, longRead: true, width })
     const body = drawer.locator('.drawer-frame-body')
     const inBar = drawer.locator('.drawer-frame-bar .drawer-frame-action').getByRole('button')
     await expect(inBar).toBeHidden()
-    const gone = await drawer.locator('.card-action').evaluate((cell) => {
+    const clips = await drawer.locator('.card-action').evaluate((cell) => {
       const scroller = cell.closest('.drawer-frame-body')
       return (
-        cell.getBoundingClientRect().bottom -
+        cell.getBoundingClientRect().top -
         (scroller?.getBoundingClientRect().top ?? 0) +
         (scroller?.scrollTop ?? 0)
       )
     })
-    await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.floor(gone) - 2)
-    await expect(drawer.locator('.card-action').getByRole('button')).toBeInViewport()
+    await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.floor(clips) - 2)
+    await expect(drawer.locator('.card-action').getByRole('button')).toBeInViewport({ ratio: 1 })
     await expect(inBar).toBeHidden()
-    await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.ceil(gone) + 2)
+    await body.evaluate((node, at) => node.scrollTo({ top: at }), Math.ceil(clips) + 2)
     await expect(inBar).toBeVisible()
     await expect(inBar).toHaveText('Отпустить')
     // The bar takes the head's action as it is: the same bare, quiet release.

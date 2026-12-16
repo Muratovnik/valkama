@@ -2,7 +2,7 @@
 /**
  * The navigation rail: the brand, the destinations, and whether the app is live.
  *
- * The viewport determines placement. The rail and the menu each declare a
+ * A pair keeps its two panes when the rail can move above them. The rail and the menu each declare a
  * `nav` container so their entries can respond to the width actually available.
  *
  * Its width is the reader's: its right edge is a window splitter, dragged or stepped
@@ -33,6 +33,7 @@ import type {
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import {
   NAV_DEFAULT_WIDTH,
@@ -42,6 +43,7 @@ import {
   NAV_TOP_BAR_WIDTH,
   NAV_WIDTH_STORAGE_KEY,
   NAV_WORKSPACE_ROOM,
+  WORKSPACE_PAIR_WIDTH,
 } from '@/shared/lib/shellLayout.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import BrandMark from '@/shared/ui/BrandMark.vue'
@@ -68,10 +70,12 @@ const props = withDefaults(
     liveShown?: NavShown | null
     /** Where a row of that list leads; without it the list is not drawn. */
     liveTarget?: NavTarget | null
+    paired?: boolean
     pendingRequestCount?: PendingCount | null
     refreshing?: boolean
   }>(),
   {
+    paired: false,
     currentSpace: null,
     activeSession: null,
     badges: () => ({}),
@@ -150,26 +154,42 @@ const {
   drawerMaximum,
   drawerMinimum,
   drawerWidth,
+  preferredDrawerWidth,
   resizeFromKeyboard,
   resizing,
   restoreDrawerWidth,
   toggleCollapsed,
   viewportWidth,
 } = useDrawerWidth({
-  active: () => !iconsOnly.value,
+  active: () => !across.value,
   collapsible: true,
   defaultWidth: () => NAV_DEFAULT_WIDTH,
   edge: 'end',
   foldedWidth: NAV_ICON_WIDTH,
-  maxWidth: (viewport) => Math.min(NAV_MAX_WIDTH, viewport - NAV_WORKSPACE_ROOM),
+  maxWidth: (viewport) =>
+    Math.min(
+      NAV_MAX_WIDTH,
+      Math.max(
+        NAV_MIN_WIDTH,
+        viewport - (props.paired ? WORKSPACE_PAIR_WIDTH : NAV_WORKSPACE_ROOM),
+      ),
+    ),
   minWidth: () => NAV_MIN_WIDTH,
   resizable: () => true,
   storageKey: () => NAV_WIDTH_STORAGE_KEY,
 })
 restoreDrawerWidth()
-/** The same question the style block's one viewport query asks. */
-const iconsOnly = computed(() => viewportWidth.value <= NAV_TOP_BAR_WIDTH)
-const folded = computed(() => !iconsOnly.value && collapsed.value)
+// Use the reader's choice here. The width available to a drag already
+// stops at the edge of the two panes and would always appear to fit.
+const across = computed(() => {
+  if (viewportWidth.value <= NAV_TOP_BAR_WIDTH) return true
+  if (!props.paired) return false
+  const chosen = collapsed.value
+    ? NAV_ICON_WIDTH
+    : Math.min(NAV_MAX_WIDTH, Math.max(NAV_MIN_WIDTH, preferredDrawerWidth.value))
+  return viewportWidth.value < WORKSPACE_PAIR_WIDTH + chosen
+})
+const folded = computed(() => !across.value && collapsed.value)
 const widthIcon = computed(() => (folded.value ? 'chevron-right' : 'chevron-left'))
 const minimum = computed(() => (folded.value ? NAV_ICON_WIDTH : drawerMinimum.value))
 const toggleName = computed(() => t(folded.value ? 'workspace.expandNav' : 'workspace.foldNav'))
@@ -177,23 +197,29 @@ const spacesToggle = useTemplateRef<{ focusHeading: () => void }>('spaces')
 async function showSpaces() {
   if (folded.value) toggleCollapsed()
   navOpen.set('spaces', true)
+  if (across.value) {
+    // The open rail does not fit beside the two panes, so the spaces open in the menu on top.
+    // The control pressed went with the rail: the menu's own button stands in for it, which
+    // is where focus comes back to when the menu closes.
+    await nextTick()
+    placeFocus(rail.value?.querySelector<HTMLElement>('.nav-destinations'))
+    menuOpen.value = true
+  }
   await nextTick()
   spacesToggle.value?.focusHeading()
 }
-const navPlacement = computed(() => (iconsOnly.value ? 'top' : 'side'))
-const commandLayout = computed(() => (iconsOnly.value ? 'menu' : 'rail'))
-const homeLabel = computed(() =>
-  iconsOnly.value || folded.value ? t('navigation.home') : undefined,
-)
-watch(iconsOnly, (narrow) => {
-  if (!narrow) menuOpen.value = false
+const navPlacement = computed(() => (across.value ? 'top' : 'side'))
+const commandLayout = computed(() => (across.value ? 'menu' : 'rail'))
+const homeLabel = computed(() => (across.value || folded.value ? t('navigation.home') : undefined))
+watch(across, async (top) => {
+  const within = rail.value?.contains(document.activeElement) || menuOpen.value
+  if (!top) menuOpen.value = false
+  if (!within) return
+  await nextTick()
+  if (focusOnNothing()) settle()
 })
-/**
- * The width the reader chose, which only a rail with words stands at. It is handed to the style
- * block rather than set as the width: an inline width outranks the viewport query, and between
- * a window narrowing and this file hearing of it the rail stood at the chosen width over a
- * workspace a phone leaves 130px.
- */
+
+/** The chosen width as a property, not the width itself: inline, it would outrank the top bar's. */
 const railStyle = computed(() => ({ '--size-navigation-chosen-width': `${drawerWidth.value}px` }))
 
 /** The foot draws its rule only while it holds the lost connection's control. */
@@ -202,7 +228,7 @@ const rail = useTemplateRef<HTMLElement>('rail')
 const railPointerOpen = computed(overlayAllowsPagePointer)
 /** The connection came back under focus: focus goes to the entry on show, else the first one. */
 function settle() {
-  if (iconsOnly.value && !menuOpen.value) {
+  if (across.value && !menuOpen.value) {
     placeFocus(rail.value?.querySelector<HTMLElement>('.nav-destinations'))
     return
   }
@@ -245,13 +271,13 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     v-scrim-opening="railPointerOpen"
     class="app-nav-shell"
     data-hint-list="rows"
-    :class="{ 'is-resizing': resizing, 'nav-across': iconsOnly, 'nav-icons': folded }"
+    :class="{ 'is-resizing': resizing, 'nav-across': across, 'nav-icons': folded }"
     :data-navigation="navPlacement"
     :style="railStyle"
   >
     <div
       class="nav-head"
-      :class="{ 'has-warning': iconsOnly && troubled }"
+      :class="{ 'has-warning': across && troubled }"
     >
       <button
         v-tooltip.detail="t('navigation.home')"
@@ -272,7 +298,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
       </button>
       <!-- The menu is unmounted when closed. The connection must still announce a loss. -->
       <NavConnectionButton
-        v-if="iconsOnly"
+        v-if="across"
         :connection="connection"
         :refreshing="refreshing"
         top
@@ -280,7 +306,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         @settled="settle"
       />
       <NavWorkGroup
-        v-if="iconsOnly && liveTarget"
+        v-if="across && liveTarget"
         :beside-warning="troubled"
         :fold-id="liveFoldId"
         :list-id="liveListId"
@@ -291,13 +317,13 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         @go="go"
       />
       <NavWorkActions
-        v-if="iconsOnly"
+        v-if="across"
         layout="top"
         :pending-count="pendingRequestCount"
         @requests="openCommand('requests')"
       />
       <VButton
-        v-if="iconsOnly"
+        v-if="across"
         v-tooltip.name="t('modules.label')"
         class="nav-destinations"
         size="compact"
@@ -317,7 +343,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     </div>
 
     <SidePanel
-      v-if="iconsOnly"
+      v-if="across"
       :open="menuOpen"
       :title="t('modules.label')"
       :close-label="t('liveWork.close')"
@@ -333,9 +359,9 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     <!-- One landmark from the actions down to the foot: Settings stands in the foot, so it
          is still a destination of the navigation wherever the list above it ends. -->
     <Teleport
-      v-if="!iconsOnly || menuBody"
+      v-if="!across || menuBody"
       :to="menuTarget"
-      :disabled="!iconsOnly"
+      :disabled="!across"
     >
       <nav
         class="app-nav-frame"
@@ -343,7 +369,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
       >
         <div
           class="app-nav"
-          :class="{ 'app-nav-compact': iconsOnly }"
+          :class="{ 'app-nav-compact': across }"
         >
           <NavWorkActions
             :pending-count="pendingRequestCount"
@@ -356,7 +382,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             :key="entry.group"
             :active="active"
             :badges="badges"
-            :compact="!iconsOnly && !entry.planning"
+            :compact="!across && !entry.planning"
             :heading="entry.heading"
             :modules="entry.modules"
             :within="entry.planning && liveWithin"
@@ -368,7 +394,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             class="nav-live-group"
             :aria-label="t('liveWork.title')"
           >
-            <template v-if="!iconsOnly">
+            <template v-if="!across">
               <VButton
                 v-show="!folded"
                 :id="liveFoldId"
@@ -429,7 +455,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
               :open="navOpen"
               :shown="liveShown"
               :target="liveTarget"
-              :touch="iconsOnly"
+              :touch="across"
               @go="go"
               @open-session="openSession"
             />
@@ -443,10 +469,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
            and a lost connection said above it does not move it. -->
         <div
           class="nav-utility"
-          :class="{ 'is-quiet': iconsOnly || !troubled }"
+          :class="{ 'is-quiet': across || !troubled }"
         >
           <NavConnectionButton
-            v-if="!iconsOnly"
+            v-if="!across"
             :connection="connection"
             :refreshing="refreshing"
             @refresh="emit('refresh')"
@@ -462,7 +488,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
               @prefetch="forwardPrefetch"
             />
             <VButton
-              v-if="!iconsOnly"
+              v-if="!across"
               v-tooltip.name="toggleName"
               class="nav-width-toggle"
               size="compact"
@@ -484,7 +510,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     </Teleport>
 
     <OverlayResizer
-      v-if="!iconsOnly"
+      v-if="!across"
       at="after"
       class="nav-resizer"
       :label="t('navigation.resize')"
@@ -569,10 +595,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   min-height: 0;
 }
 
-/* In a short window the middle can scroll past the fixed brand and footer. */
+/* In a short window the middle can scroll past the fixed brand and footer. It is the
+   containing block of what it positions, a visually hidden label among them, so its
+   scroll clips those too: placed against the rail, they ran past the window's floor and
+   scrolled the whole page. */
 .app-nav {
   --nav-section-icon-width: 22px;
 
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

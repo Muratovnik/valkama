@@ -335,7 +335,7 @@ class _Job:
     which it does however the process ends.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, allow_breakaway: bool) -> None:
         import ctypes
         from ctypes import wintypes
 
@@ -371,11 +371,10 @@ class _Job:
         self._handle = kernel32.CreateJobObjectW(None, None)
         if not self._handle:
             raise _windows_error("CreateJobObjectW")
-        limits = ExtendedLimit(
-            BasicLimitInformation=BasicLimit(
-                LimitFlags=_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | _JOB_OBJECT_LIMIT_BREAKAWAY_OK
-            )
-        )
+        flags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if allow_breakaway:
+            flags |= _JOB_OBJECT_LIMIT_BREAKAWAY_OK
+        limits = ExtendedLimit(BasicLimitInformation=BasicLimit(LimitFlags=flags))
         if not kernel32.SetInformationJobObject(
             self._handle,
             _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -419,7 +418,9 @@ class _Job:
 
 
 @contextlib.contextmanager
-def contained(argv: list[str], **options: Any) -> Iterator[subprocess.Popen[bytes]]:
+def contained(
+    argv: list[str], *, allow_breakaway: bool = True, **options: Any
+) -> Iterator[subprocess.Popen[bytes]]:
     """Start `argv` as `subprocess.Popen` does, in a tree that ends with this block.
 
     Whatever the child started and left running is stopped when the block ends,
@@ -429,16 +430,16 @@ def contained(argv: list[str], **options: Any) -> Iterator[subprocess.Popen[byte
 
     Windows: the child runs in a Job Object that kills on close, whose only handle
     this process holds, and it starts suspended and runs only once it is in the
-    job, so nothing it starts can leave before. A job in a job needs Windows 8. The
-    job allows breakaway: without that a program that starts a child with
-    `CREATE_BREAKAWAY_FROM_JOB` fails with access denied, and such a child is
-    outside the job at its own request. POSIX: the child gets a session of its own
+    job, so nothing it starts can leave before. A job in a job needs Windows 8.
+    By default a child may request `CREATE_BREAKAWAY_FROM_JOB`. Pass
+    `allow_breakaway=False` when the entire tree belongs to the caller's lifetime.
+    POSIX: the child gets a session of its own
     and its process group is killed at the block's end; a caller killed with
     `SIGKILL` runs no code, so there the tree outlives it.
     """
 
     if sys.platform == "win32":
-        job = _Job()
+        job = _Job(allow_breakaway=allow_breakaway)
         started: subprocess.Popen[bytes] | None = None
         try:
             flags = int(options.pop("creationflags", 0)) | _CREATE_SUSPENDED

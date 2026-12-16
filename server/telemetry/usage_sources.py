@@ -138,10 +138,11 @@ REACHING = frozenset(
         "total_tokens_reminder",
     }
 )
-#: Claude attachments that reach the model about half the time: their source is estimated.
-HALF_REACHING = frozenset({"file", "output_style"})
-#: Claude attachments that never reach the model, or carry no text that could. A
-#: `hook_success` is among them but for a `SessionStart` hook's plain output.
+#: Claude attachments that reach the model in only some requests: their source is estimated.
+HALF_REACHING = frozenset({"file", "output_style", "silent_turn_reminder"})
+#: Claude attachments that add no separate text to the request. Date and language are
+#: already part of its system text. A `hook_success` adds context only when a
+#: `SessionStart` hook has plain output.
 NOT_READ = frozenset(
     {
         "deferred_tools_record",
@@ -153,6 +154,8 @@ NOT_READ = frozenset(
         "thinking_drop",
         "credential_org",
         "command_permissions",
+        "date",
+        "language",
         "auto_mode",
         "advisor_tool",
         "thinking_stripped",
@@ -164,6 +167,20 @@ _PARSED_KINDS = frozenset(
     {b"instructions", b"nested_memory", b"skill_listing", b"invoked_skills", b"hook_success"}
 )
 _HOOK_KINDS = frozenset({b"hook_additional_context", b"hook_blocking_error"})
+#: The fields of an observed asynchronous hook completion. Its stderr is diagnostic.
+_ASYNC_HOOK_FIELDS = frozenset(
+    {
+        "type",
+        "hookEvent",
+        "hookName",
+        "toolName",
+        "processId",
+        "exitCode",
+        "response",
+        "stdout",
+        "stderr",
+    }
+)
 _NOT_READ = frozenset(kind.encode() for kind in NOT_READ)
 #: A reminder's kind as its line names it: the subject, and whether its size is estimated.
 _REMINDER_KINDS = {kind.encode(): (kind, False) for kind in REACHING} | {
@@ -471,6 +488,15 @@ def unparsed(line: bytes, own: bytes, memo: SourceMemo | None = None) -> Sequenc
     if kind in _PARSED_KINDS:
         attachment = _object_at(line, opened)
         return attachment_sources(attachment) if attachment is not None else _NOTHING
+    if kind == b"async_hook_response":
+        completion = _object_at(line, opened)
+        if (
+            completion is not None
+            and completion.keys() <= _ASYNC_HOOK_FIELDS
+            and completion.get("response") == {}
+            and completion.get("stdout") == ""
+        ):
+            return _NOTHING
     end = line.rfind(_ATTACHMENT_END)
     chars = end - opened if end > name_at else len(line)
     reminder = _REMINDER_KINDS.get(kind)
@@ -478,6 +504,7 @@ def unparsed(line: bytes, own: bytes, memo: SourceMemo | None = None) -> Sequenc
         return (Source(REMINDER, reminder[0], ATTACHMENT, chars, reminder[1]),)
     if kind in _HOOK_KINDS:
         return (Source(HOOK, _hook_event(line, name_end), CONTEXT, chars),)
+    # Nonempty asynchronous responses and critical reminders have no verified request match.
     return (Source(UNATTRIBUTED, UNKNOWN_KIND, None, chars),)
 
 

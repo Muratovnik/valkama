@@ -17,6 +17,7 @@ import { openBoard, serve } from './boardPage.ts'
 import { answersTap } from './commentListBackend.ts'
 import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
+import { expectReach } from './reach.ts'
 import { test } from './test.ts'
 import { talkedOn } from './threadFixtures.ts'
 
@@ -90,7 +91,8 @@ test.describe('where a finger presses', () => {
     await serve(page)
     await openBoard(page)
     const add = page.locator('.workspace-head').getByRole('button', { name: 'New work item' })
-    expect(await answersTap(add)).toBe(true)
+    await expect(add).toBeVisible()
+    await expectReach(add, 44, 18)
   })
 })
 

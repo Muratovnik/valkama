@@ -821,6 +821,32 @@ class GateTests(Workspace):
                 self.assertFalse(started.exists(), "a step ran")
                 self.assertFalse((self.out / run_record.NAME).exists())
 
+    def test_gates_require_a_fresh_record_even_when_dirty_work_is_allowed(self) -> None:
+        code, said, _, started = self.gates_on_tree(self.tree())
+        self.assertEqual(0, code, said)
+        started.unlink()
+        log = self.out / isolated.LOGS / "mark.log"
+        log.write_bytes(b"the first run")
+        paths = [self.out / run_record.NAME, self.out / isolated.SUMMARY, log]
+        before = [path.read_bytes() for path in paths]
+
+        code, said, tools, _ = self.gates_on_tree(self.tree("server/app.py"), "--allow-dirty")
+        self.assertEqual(1, code, said)
+        self.assertIn("record.json", said)
+        self.assertIn("--out", said)
+        self.assertIn("run_record.py check", said)
+        self.assertIn("no gate step ran", said)
+        tools.assert_not_called()
+        self.assertFalse(started.exists())
+        self.assertEqual(before, [path.read_bytes() for path in paths])
+
+        self.out = self.root / "fresh"
+        code, said, _, started = self.gates_on_tree(self.tree())
+        self.assertEqual(0, code, said)
+        self.assertTrue(started.exists())
+        self.assertTrue((self.out / run_record.NAME).is_file())
+        self.assertEqual(before, [path.read_bytes() for path in paths])
+
     def test_gates_run_on_a_clean_tree_with_no_flag(self) -> None:
         clean = self.tree()
 
@@ -1700,6 +1726,46 @@ class ThroughTheCommandTests(Workspace):
         self.assertFalse(self.home.exists())
         self.assertEqual([], [p for p in files_under(self.out) if "sqlite3" in p.name])
         self.assertEqual(before, source.read_bytes())
+
+    def test_seed_serves_a_disposable_store_with_planning_and_quota(self) -> None:
+        served = self.serve("--seed")
+        port = served["port"]
+        rows = self.get_json(port, "/api/planning/work-items?space=DEMO")["work_items"]
+        self.assertEqual({"task", "bug", "improvement", "goal", "stage"}, {r["kind"] for r in rows})
+        self.assertEqual(
+            {"triage", "deferred", "ready", "dev", "review", "done", "blocked", "cancelled"},
+            {r["state"]["key"] for r in rows if r["state"] is not None},
+        )
+        item = next(r for r in rows if r["title"].startswith("Согласовать воспроизводимую"))
+        with contextlib.closing(
+            sqlite3.connect(f"{isolated.store_path(self.home).as_uri()}?mode=ro", uri=True)
+        ) as held:
+            requests = set(
+                held.execute(
+                    "SELECT kind,status FROM work_item_requests WHERE work_item_id=?",
+                    (item["work_item_id"],),
+                )
+            )
+            threads = held.execute(
+                "SELECT reply_to,COUNT(*) FROM work_item_comments"
+                " WHERE work_item_id=? AND reply_to IS NOT NULL GROUP BY reply_to",
+                (item["work_item_id"],),
+            ).fetchall()
+        self.assertEqual(
+            {
+                (kind, status)
+                for kind in ("question", "decision")
+                for status in ("pending", "answered", "declined", "expired")
+            },
+            requests,
+        )
+        self.assertEqual([2, 2], [count for _, count in threads])
+        names = self.get_json(port, "/api/quota/account-names")["names"]
+        self.assertEqual(["Учётная запись стенда"], list(names.values()))
+        self.assertEqual([], files_under(self.real))
+        code, said = self.stop()
+        self.assertEqual(0, code, said)
+        self.assertFalse(self.home.exists())
 
     def test_the_default_copy_serves_the_profile_store_when_valkama_db_is_unset(self) -> None:
         # The command as a caller runs it, with no VALKAMA_DB. In this process the

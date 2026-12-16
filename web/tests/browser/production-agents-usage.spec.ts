@@ -49,6 +49,39 @@ test('the tab counts the session’s own run with the agents the record names', 
   await expect(rows.nth(1)).toContainText('3.7M\u{A0}tokens')
 })
 
+test('a time under a minute reads «<1 min» at the head and in an agent’s row', async ({ page }) => {
+  const usage = richUsage()
+  const [built, own] = usage.agents
+  // The clock and the agents' sum are one: two different times under a minute are told apart in
+  // seconds at the head, which is not this case.
+  await serve(
+    page,
+    richUsage({
+      elapsed_seconds: 20,
+      agent_seconds: 20,
+      quality: 'observed',
+      agents: [
+        { ...built, seconds: 12 },
+        { ...own, seconds: 8 },
+      ],
+    }),
+  )
+  await page.goto(CARD)
+  const section = await openAgents(page)
+  await section
+    .getByRole('button', { name: /^(?:Usage breakdown|How usage is calculated)$/u })
+    .click()
+  const head = section.locator('.work-usage-totals')
+  await expect(head.getByRole('button', { name: /^Time spent/u })).toHaveText(
+    'Time spent <1\u{A0}min',
+  )
+  const rows = section.locator('.agent')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('Build the export')
+  await expect(rows.nth(0)).toContainText('<1\u{A0}min')
+  await expect(section).not.toContainText('minute')
+})
+
 test('the head says the whole, and each figure says what it counts', async ({ page }) => {
   const { item, sessions } = noCacheWriteUsage()
   await serve(page, item, sessions)

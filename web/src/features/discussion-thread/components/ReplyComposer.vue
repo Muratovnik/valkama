@@ -97,13 +97,7 @@ defineExpose({ uploading, takeFocus: () => editor.value?.focusAtTop() })
     >
       <template #actions>
         <VButton
-          v-if="recovery"
-          :disabled="pending"
-          @click="emit('edit')"
-          >{{ t('workItem.intent.edit') }}</VButton
-        >
-        <VButton
-          v-else-if="error"
+          v-if="error && !recovery"
           :disabled="pending"
           @click="emit('refresh')"
           >{{ t('workItem.refreshDraft') }}</VButton
@@ -118,6 +112,12 @@ defineExpose({ uploading, takeFocus: () => editor.value?.focusAtTop() })
           variant="primary"
           :disabled="!canSend"
           >{{ recovery || t('threads.send') }}</VButton
+        >
+        <VButton
+          v-if="recovery"
+          :disabled="pending"
+          @click="emit('edit')"
+          >{{ t('workItem.intent.edit') }}</VButton
         >
       </template>
     </MarkdownEditor>

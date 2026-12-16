@@ -11,7 +11,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   closeLabel: string
   title: string
-  /** What the `action` slot stands in for: it shows once this has scrolled away. */
+  /** What the `action` slot stands in for: it shows as this starts to scroll out. */
   actionAnchor?: HTMLElement | null
   embedded?: boolean
   /** The record has not been read, so there is no head yet: no title, no facts. */
@@ -30,8 +30,8 @@ const emit = defineEmits<{ close: [] }>()
  * No layout here depends on where the scroller stands. The tabs stick to its top, and
  * the bar answers the head leaving with two fades and no reflow: the title takes the
  * identity's place once the big title has passed under the bar, and the action fades
- * in beside the controls once its anchor has too. Both have their room from the start,
- * so that nothing around them moves when they arrive. It used to be one head outside
+ * in beside the controls as the scroller begins to clip its anchor. Both have their room
+ * from the start, so that nothing moves when they arrive. It used to be one head outside
  * the scroller with two layouts flipped at the first scrolled pixel, and each thing
  * that flip took from under a reader — a press, a focus, a position — had its own
  * repair. A tall pinned head ate the drawer, which is what the flip was for; a bar and
@@ -51,7 +51,7 @@ const tabs = ref<HTMLElement | null>(null)
 const content = ref<HTMLElement | null>(null)
 
 const titleAway = useScrolledPast(name, body)
-const actionAway = useScrolledPast(() => props.actionAnchor, body)
+const actionAway = useScrolledPast(() => props.actionAnchor, body, 'start')
 
 /**
  * What a press went down on stays until the press ends. A fade that began under it took

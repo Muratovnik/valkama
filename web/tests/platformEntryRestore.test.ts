@@ -320,7 +320,9 @@ test('an explicit address or Back keeps its own conditions, and corrupt local da
   localStorage.clear()
 })
 
-function preferenceWrites() {
+const GLOBAL: OperatingScope = { kind: 'global' }
+
+function preferenceWrites(contextReady = ref<ContextReady | null>(preferred)) {
   vi.useFakeTimers()
   const route = ref<PlatformRoute>({ module_id: 'settings', scope: { kind: 'global' } })
   const blocked = ref(false)
@@ -329,7 +331,7 @@ function preferenceWrites() {
     usePlatformEntryRestore({
       route,
       blocked,
-      contextReady: ref(preferred),
+      contextReady,
       contextState: ref({
         interface_version: 'valkama-ui-state',
         status: 'ready',
@@ -342,8 +344,8 @@ function preferenceWrites() {
       writeRoute: () => {},
     }),
   )
-  const visit = async (module_id: PlatformRoute['module_id'], ms = 500) => {
-    route.value = { module_id, scope: { kind: 'global' } }
+  const visit = async (module_id: PlatformRoute['module_id'], ms = 500, scope = GLOBAL) => {
+    route.value = { module_id, scope }
     await nextTick()
     await vi.advanceTimersByTimeAsync(ms)
   }
@@ -352,6 +354,7 @@ function preferenceWrites() {
     visit,
     stop: () => scope.stop(),
     written: () => vi.mocked(savePlatformUiPrefs).mock.calls.map(([prefs]) => prefs.module_id),
+    scopes: () => vi.mocked(savePlatformUiPrefs).mock.calls.map(([prefs]) => prefs.scope),
   }
 }
 
@@ -405,6 +408,28 @@ test('a failed preference is retried on a later visit', async () => {
     await visit('analytics', 40)
     await visit('planning')
     assert.deepEqual(written(), ['planning', 'planning'])
+  } finally {
+    stop()
+  }
+})
+
+// The address of a space or project the context does not list stays on screen, so the page
+// can say what is missing, and is never saved as the place to come back to.
+test('only a scope the context lists as it is becomes the place to come back to', async () => {
+  const contextReady = ref<ContextReady | null>(null)
+  const { visit, scopes, stop } = preferenceWrites(contextReady)
+  const known = { kind: 'space' as const, space_ref: alpha, project_ref: { project_id: 'one' } }
+  try {
+    await visit('planning', 500, known)
+    assert.deepEqual(scopes(), [])
+    contextReady.value = { ...preferred, spaces: [listed(alpha, ['one'])] }
+    await visit('planning', 500, known)
+    assert.deepEqual(scopes(), [known])
+    await visit('planning', 500, { kind: 'space', space_ref: beta })
+    await visit('planning', 500, { ...known, project_ref: { project_id: 'gone' } })
+    assert.deepEqual(scopes(), [known])
+    await visit('planning')
+    assert.deepEqual(scopes(), [known, { kind: 'global' }])
   } finally {
     stop()
   }

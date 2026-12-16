@@ -1050,7 +1050,12 @@ button at the foot toggles that icon strip. Remember both the folded state
 and the last expanded width across reloads, including the startup screen. A
 name the rail still cuts short says itself whole over its own place, reading on past the
 rail's edge from where it stands (Hints). At 760px and narrower the top bar
-leaves the workspace its full width. Its two labelled controls open the
+leaves the workspace its full width. With two panes, keep navigation on top
+until both 360px panes, the 12px divider and the rail can fit together.
+Allow 64px for the folded rail or the reader's chosen width for the open
+rail. Dragging its edge stops where the pair needs the remaining width.
+Return the rail when space permits or the reader joins the panes.
+The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
 On the narrow Work bar the current view keeps its name. The task actions
@@ -1144,7 +1149,7 @@ rows of one line and of two and inside the folds. The shape says the state where
 is lost, the second line and the hint say it in words, and the ring stops turning under
 reduced motion.
 
-In the Work list's phone panel (the navigation at most 760px wide), a closed item with
+In the Work list opened from the top bar, a closed item with
 no sign loses its lead column, so its title takes that room; an item with a sign keeps
 it. There only a pinned row has a pin, and «Открыть сессию» is a finger wide.
 
@@ -1622,8 +1627,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   it. A ring's legend entry pointed at or focused lifts its sector. The hint lies over the page, so pointing and leaving move nothing. Pressing a mark does what its entity
   does, the same as its row of the table: a task opens its card, any other value narrows the
   view to itself and a period narrows it to that period. The folded tail, unknown work and a
-  period that only shows lead nowhere: their marks show a hint and do nothing when pressed. A
-  frame dragged along a time axis, or stretched from the
+  period that only shows lead nowhere: their marks show a hint and do nothing when pressed.
+  On a touch screen, **Chart summary** opens the figures for a selected period in a period
+  chart or a small-multiples chart, or for a selected moment on a quota line. A tap on a mark
+  still performs its usual action.
+  A frame dragged along a time axis, or stretched from the
   focused period with Shift and an arrow, becomes the page's own period, bounded by the moments
   it covers and not only by whole days, and every chart and table of the page follows it; it is
   a step of the history, so Back returns the period before. No line stands over the plot. A
@@ -2896,15 +2904,17 @@ opens on its root and an open card on its item, and no opening frame leaves
 empty ground beside work it cuts. Over the whole space the first screen holds open
 work: when the field's beginning shows none, the camera begins at its first open
 work as it is read instead (see the frames below). The camera is the operator's. A data refresh
-and any change of queue, search or switch never moves or zooms it; it moves
-only when a different scope opens — another project, another chain, a branch
+keeps the camera in place. Switching between «Open» and «All» keeps the last visible header or
+card the operator pointed at or focused in the same position if it survives. If it disappears,
+the camera follows a nearby target that was visible and survives. A pan or zoom made while the
+layout is changing takes precedence. The camera also moves when a different scope opens — another project, another chain, a branch
 from a card's «Show on graph» — by the opening frame above, on the explicit
 «Fit whole graph», when the operator folds or opens a frame (`toggled`, below),
 and when after a narrowing not one drawn node is left in
 sight, and then only across, at the operator's zoom: onto the whole of what is
-drawn where that fits, else onto its first node as it is read. A field that
-changes size follows the last rule, and leaving the graph for another view
-and coming back to the same scope finds the camera where it was left. The camera
+drawn where that fits, else onto its first node as it is read. A resize or a return to the
+same scope keeps that position while it still shows some of the drawing. A camera at
+«Fit whole graph» fits the new field size in both cases. The camera
 goes no further out than the zoom «Fit whole graph» gives for what is drawn now in
 the size the field has now: past it a header is a pixel or two and the map a smudge.
 The button, the wheel and a pinch stop there and the button says so, and a narrowing,
@@ -2921,7 +2931,13 @@ field would move the camera the operator had placed. Where fitting the whole gra
 would require going below the reading limit, show its beginning at that limit.
 Name the partial view visibly and in the accessible description. The rest is a pan
 away. Zoom out, the wheel and pinch stop at the limit. The framing action stays
-available. A drawing that fits at that zoom is fitted whole, as anywhere, and a
+available and is named for where it goes: «Go to graph start» («К началу графа»), which
+brings the camera back to that beginning, at that zoom, after any pan. Where the drawing
+fits, it stays «Fit whole graph» («Весь граф»): on a phone that name promised a whole graph
+the press never showed, so the press seemed to do nothing. The status beside it, shown only
+there, says why the whole graph is not on screen, «The whole graph is too large to show with
+readable cards» («Целиком граф не помещается на экране при читаемых карточках»), then that
+dragging shows the rest; it names no fitting, an action the control there does not offer. A drawing that fits at that zoom is fitted whole, as anywhere, and a
 wider workspace keeps the rule above unchanged. The
 2.1.0 rule that framed the field afresh on every new queue or search was
 withdrawn by the owner after use: each narrowing cost the operator their place
@@ -3095,7 +3111,15 @@ together; `box` packs them, a piece holding open work at a higher priority. Wher
 the space has five or more lone frames with open work, they stand on a shelf of
 their own, then the linked open work on a second, then the finished frames on a
 third, and each shelf stacks its small frames to fill its rows (`GROUP_MIXED`).
-Without shelves a row is as wide as the widest piece and as tall as its tallest, so
+Five or more pieces with no open work also get a finished shelf when there are
+too few lone open frames to need their own. The open pieces keep their place
+at the start of the field. Beside a shelf of many finished pieces, the frames
+in a piece with open work and routed lines use ELK's linear segment placement
+and closer gaps between nodes and between lines and nodes. Separate ports and
+the usual space between lines remain, so the whole view can contain a tall
+connected piece without combining its routes.
+Without shelves a row is as wide as the widest piece
+and as tall as its tallest, so
 a dozen small goals beside one linked piece thousands of pixels wide made one thin
 strip with empty field under it, and the first screen at 1500 px was 83 % empty;
 `box` ignores priorities in its grouping modes, which is why the priority stands on
@@ -3469,9 +3493,9 @@ itself where it has to, the one shown and the one focused brought into it, and w
 is scrolled into view comes to rest under them. The bar answers with two fades on the
 surface motion tokens, at once under reduced motion, and moves nothing: the title takes
 the identity's place once the big title has passed under the bar, and the action fades
-in beside Close once its own place has. Each has its room from the start, so its arrival
-cuts no word and shifts no neighbour; a reason goes with the facts and leaves the title
-its room. A control the keyboard holds in the bar stays until the keyboard moves on, and
+in beside Close as the scroller starts to clip its place among the facts. Each has its
+room from the start, so its arrival cuts no word and shifts no neighbour; a reason goes
+with the facts and leaves the title its room. A control the keyboard holds in the bar stays until the keyboard moves on, and
 one a press went down on until the press ends; what has begun to fade takes no press, and
 what is fading in takes one once it is half there.
 Pinned, the bar and the tabs are no taller than the title and tabs of 2.1.0, and they say
@@ -3548,6 +3572,13 @@ MAIN-12 из MAIN-3?» names the triage state it lands in at the top level and a
 field first, the caret in it, since the goal keeps that reason. After each the card reads its item
 again. A task that conditions left says where they went in «Связи», under «Условия ушли в»: each
 card that took some, by its number, with how many, a press opening it.
+
+The same menu moves an item directly to another open goal or stage in its
+space. The chooser searches the name, reference and path, leaving out the
+current parent, the item and descendants. It writes the new parent at the
+revision the dialog read. A refusal keeps the chosen destination, and a
+newer revision requires reopening the dialog before a second move.
+
 Overview opens with the next condition, when there is one: a quiet line, «Следующее условие
 · 3 из 9», whose number is the condition's place in the list and not how many are done, then
 its words as a description reads, with no heading over one sentence. «Все условия» at the end
@@ -4153,8 +4184,9 @@ live period only while its reads stand: after a read that failed it is not drawn
 since a green mark with no age beside a panel saying the read failed claimed a liveness the page
 did not have. Said twice, as
 «every 30 s» and «Last record 14:17 · 15 s ago», it held 21em of the bar, and the air after
-the first part still changed as the record aged. A line short of room gives up its buttons'
-words, then the air between its parts, then the word around the age, «● 15 s», in the room of
+the first part still changed as the record aged. A line short of room gives up first, in a
+period that is not live, the live mark's room, kept wherever the line fits with it; then the
+filter's long placeholder, then the air between its parts, then the word around the age, «● 15 s», in the room of
 the widest span, then a failed refresh's retry's own word, the failure's words then being the
 retry, and never a failure's words or a day of the reader's own period, whose fields are as wide as a date of
 the widest figures needs: beside a span of days in Russian the line ran «Refresh» 92px past the
@@ -4561,7 +4593,9 @@ nothing under the chart either. Under the measure «tokens» each value's tokens
 its change: the name,
 the three measures, the period before and the change stand in the table's width as it opens,
 at 1024px and wider and under every measure, in the section and in the side panel of every
-value, their headings taking a second line rather than that width, and the kinds are reached by
+value, their headings taking a second line rather than that width; only figures so wide that no
+step brings the table in leave its change past the frame, at `close`, as the wide tables above
+say. The kinds are reached by
 the table's own sideways scroll. A change cell that
 says why it has no figure says it in a figure's width, in every language: «Ранее без цены»,
 «Без токенов», «Оба без цены», «No price before»; the heading over it names the period it is

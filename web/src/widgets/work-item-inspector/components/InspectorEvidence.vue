@@ -16,11 +16,11 @@ import { checkPlanSection, planSection } from '@/entities/project-document/planS
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { safeHref } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
-import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
@@ -53,6 +53,13 @@ const sourceNodes = computed<RichInline[]>(() => {
     ? [{ kind: 'reference', code: false, reference }]
     : [{ kind: 'text', text: props.item.source }]
 })
+
+/** A label names what was attached. The saved address determines where it opens. */
+function urlNodes(reference: WorkItem['refs'][number]): RichInline[] {
+  const words: RichInline[] = [{ kind: 'text', text: reference.label || reference.value }]
+  const href = safeHref(reference.value)
+  return href ? [{ kind: 'link', href, children: words }] : words
+}
 
 const section = computed(() => planSection(props.item.source))
 const result = ref<Awaited<ReturnType<typeof checkPlanSection>> | 'checking' | null>(null)
@@ -145,12 +152,11 @@ const sectionStatus = computed(() =>
           :value="reference.value"
           attached
         />
-        <RichText
+        <span
           v-else
           class="ref-value"
-          :source="reference.label || reference.value"
-          inline
-        />
+          ><RichInlines :nodes="urlNodes(reference)"
+        /></span>
         <span class="ref-meta">{{
           t('workItem.refAttached', {
             author: actorName(reference.author),

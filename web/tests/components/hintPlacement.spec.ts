@@ -175,18 +175,19 @@ describe('a hint aside of a list', () => {
   })
 
   it('keeps a wrapped chart heading clear when the centred hint fits below its mark', () => {
+    // As a step line lays it: the head row inside the heading, a summary beside it on touch.
     document.body.innerHTML = `
       <figure data-hint-frame>
-        <div data-region="head"></div>
+        <div data-hint-heading><div data-region="head"></div></div>
         <div><span data-hint-mark></span></div>
       </figure>`
-    at(one('[data-region="head"]'), [10, 100, 320, 52])
+    at(one('[data-hint-heading]'), [10, 100, 320, 52])
     const mark = one('[data-hint-mark]')
     const box = new DOMRect(160, 200, 3, 80)
     expect(clearsHeadingBelow(mark, box, 54, 348)).toBe(true)
     expect(clearsHeadingBelow(mark, box, 54, 347)).toBe(false)
     expect(clearsHeadingBelow(mark, box, 42, 348)).toBe(false)
-    one('[data-region="head"]').remove()
+    one('[data-hint-heading]').remove()
     expect(clearsHeadingBelow(mark, box, 54, 348)).toBe(false)
   })
 

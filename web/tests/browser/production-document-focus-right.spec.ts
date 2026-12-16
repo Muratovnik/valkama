@@ -249,7 +249,7 @@ for (const locale of ['en-US', 'ru-RU'])
     test('in a single document tab, focus moved during the read stays in the reader', async ({
       page,
     }) => {
-      const { drawer, link } = await openFromCard(page, LINK, 950)
+      const { drawer, link } = await openFromCard(page, LINK, 731)
       const letGo = await heldReads(page)
       await pressLink(link, 'key')
       const { pane: over } = paneOf(page)
@@ -266,7 +266,7 @@ for (const locale of ['en-US', 'ru-RU'])
     test('in a single document tab, with nothing moved, focus goes to the anchor', async ({
       page,
     }) => {
-      const { drawer, link } = await openFromCard(page, LINK, 950)
+      const { drawer, link } = await openFromCard(page, LINK, 731)
       const letGo = await heldReads(page)
       await pressLink(link, 'key')
       const { pane: over } = paneOf(page)

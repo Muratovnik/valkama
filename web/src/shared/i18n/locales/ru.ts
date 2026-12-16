@@ -23,6 +23,7 @@ import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
+import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
@@ -59,6 +60,7 @@ import { workItemUsageMessages } from '@/shared/i18n/workItemUsageMessages.ts'
 import { workItemWatchMessages } from '@/shared/i18n/workItemWatchMessages.ts'
 
 export const ru = {
+  chartSummary: { label: 'Сводка графика', period: 'Период', moment: 'Момент' },
   choiceStrip: { before: 'Показать вкладки слева', after: 'Показать вкладки справа' },
   dialogWrite: {
     waiting: 'Ожидаем подтверждения…',
@@ -243,14 +245,7 @@ export const ru = {
       held: 'у сессии, по задаче нет признаков работы',
       quiet: 'молчит больше суток',
     },
-    zoom: 'Масштаб графа',
-    zoomIn: 'Приблизить',
-    zoomOut: 'Отдалить',
-    zoomReset: 'Весь граф',
-    zoomFloor:
-      'При вписывании часть графа остаётся за краем. Перетащите граф, чтобы увидеть остальное.',
-    zoomOverview: 'В общем виде текст карточек мельче. Приблизьте, чтобы прочитать названия.',
-    readNode: 'Перейти к узлу',
+    ...graphZoomMessages.ru,
     options: 'Параметры и легенда графа',
     chainChip: 'Цепочка {reference} · {count}',
     returnView: 'Вернуться · {view}',
@@ -680,7 +675,7 @@ export const ru = {
     agents: workItemAgentMessages.ru.agents,
     executorQuestions: workItemAgentMessages.ru.executorQuestions,
     closeActions: workItemClosingMessages.ru.closeActions,
-    dividing: workItemDividingMessages.ru.dividing,
+    ...workItemDividingMessages.ru,
     usage: workItemUsageMessages.ru.usage,
     preview: workItemPreviewMessages.ru.preview,
     addDescription: 'Добавить описание',

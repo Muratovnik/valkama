@@ -38,6 +38,7 @@ import type { QuotaAccount, QuotaEndedWindow, QuotaShareWindow } from '@/shared/
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import StepLine from '@/shared/ui/StepLine.vue'
 import StepLineTable from '@/shared/ui/StepLineTable.vue'
+import { useChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
@@ -59,6 +60,7 @@ const props = defineProps<{
 const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n()
+const summaryLabels = useChartSummaryLabels('moment')
 const words = useQuotaWords()
 const stepWordsOf = useQuotaStepWords()
 
@@ -261,6 +263,7 @@ async function close() {
       <StepLine
         v-if="shown === 'chart'"
         class="quota-past-readings quota-past-line-of"
+        :summary-labels="summaryLabels"
         :label="readingsLabel"
         :from="plot.from"
         :to="plot.to"

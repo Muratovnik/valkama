@@ -190,11 +190,11 @@ export function multiplePeriodHint(chart: Named, period: string, figure: string)
 }
 
 /** A reading of a step line: its moment and value beside its line's hue, and its source. */
-export function readingHint(point: StepPoint, slot: SeriesSlot): TooltipValue {
+export function readingHint(point: StepPoint, slot: SeriesSlot) {
   return {
     text: point.text,
     body: seriesBody({ label: point.timeText, slot }, point.valueText, notesOf(point.noteText)),
-  }
+  } satisfies TooltipValue
 }
 
 /** A place of a step line in its hint: its words, and the grid that draws them. */

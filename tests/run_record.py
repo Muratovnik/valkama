@@ -64,6 +64,7 @@ import time
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -71,6 +72,9 @@ sys.path.insert(0, str(ROOT))
 from server import git_worktrees, processes, store_lock
 from server.executions import artifacts
 from windows import release
+
+if TYPE_CHECKING:
+    from tests.run_record_wait import RunStatus
 
 NAME = "record.json"
 #: 2 judges uncommitted changes by the files' content, which 1 did by Git's status.
@@ -612,6 +616,26 @@ def write_specs(path: Path, *, whole: bool, specs: Collection[str]) -> None:
     path.write_bytes("".join(f"{line}\n" for line in lines).encode("utf-8"))
 
 
+def failed_specs(path: Path, name: str, tree: Path, out: Path | None = None) -> int:
+    """Print a list that the browser runner can read with `--specs` for one failed step."""
+
+    from tests import record_chain
+
+    if path.is_dir():
+        path /= NAME
+    record, why = _describing(path, tree)
+    if record is not None:
+        specs, why = record_chain.failed_browser_specs(path, record, name)
+        if specs:
+            if out is None:
+                _say("\n".join(sorted(specs)))
+            else:
+                write_specs(out, whole=False, specs=specs)
+            return PASSED
+    sys.stderr.write(f"refused: {why}\n")
+    return REFUSED
+
+
 def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, str]:
     """Whether the record at `path` was made in `tree` as it is now and passed, and what to say.
 
@@ -694,6 +718,7 @@ def run(
     environment: Mapping[str, str],
     root: Path = ROOT,
     allow_dirty: bool = False,
+    status: RunStatus | None = None,
 ) -> int:
     """Run `command` in `cwd` as `gates` runs a step, record it in `out`, and return its exit code.
 
@@ -724,7 +749,7 @@ def run(
     """
 
     # Imported here, not at the top, for the reason `tests/isolated.py` gives `_refusal`.
-    from tests import heavy_gate, isolated, worktree
+    from tests import heavy_gate, isolated, unit_environment, worktree
 
     warning = placement_warning(root, out)
     if warning is not None:
@@ -743,10 +768,14 @@ def run(
     lists = named_lists(command, cwd)  # as the step reads them, before it can change them
     # A step's name never starts with a dot, so no step's log has this name.
     running = logs / f".{_step_name(words, ())}.{os.getpid()}.log"
+    if status is not None:
+        status.log = running
+        status.write()
     argv = _resolved(command)
     started = now("microseconds")
     given = {**environment, RECORD_VARIABLE: str(out)}
-    code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
+    with unit_environment.observe(argv, cwd, given) as evidence:
+        code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
     finished = now("microseconds")
     if (refusal := refused_before_start(code, running.read_bytes())) is not None:
         _say(
@@ -757,12 +786,17 @@ def run(
     try:
         with _locked(out / LOCK):
             label, written = _add_step(
-                out, root, tree, started, finished, words, argv, cwd, running, code, lists
+                out, root, tree, started, finished, words, argv, cwd, running, code, lists, evidence
             )
     except LockTimeoutError as error:
         _say(f"not recorded: {error}; the log is {running}")
         return REFUSED
     log = logs / f"{label}.log"
+    if status is not None:
+        status.log = log
+        status.record = written
+        status.step = label
+        status.tree = tree
     _say(f"{label:<14} exit={code}  {isolated._tail(log)}")
     note = heavy_gate.load_note() if code != 0 else None
     if note is not None:
@@ -828,6 +862,7 @@ def _add_step(
     running: Path,
     code: int,
     lists: Mapping[str, list[str] | None],
+    evidence: Mapping[str, object],
 ) -> tuple[str, Path]:
     """Add the step that ran on `tree` to the record in `out` as it is now: its name and the record.
 
@@ -849,7 +884,7 @@ def _add_step(
     log = running.with_name(f"{label}.log")
     os.replace(running, log)
     entry = step(label, argv, cwd, log, code)
-    entry.update(started=started, finished=finished)
+    entry.update(evidence, started=started, finished=finished)
     if "tests" not in entry and (counted := tests_said(log)) is not None:
         entry["tests"] = counted
     if lists:
@@ -884,6 +919,18 @@ def _say(line: str) -> None:
     sys.stdout.flush()
 
 
+def _watch_key(value: str) -> str:
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", value):
+        raise argparse.ArgumentTypeError("use 1 to 64 letters, digits, underscores or hyphens")
+    return value
+
+
+def _waited(value: str) -> int:
+    if not value.isascii() or not value.isdecimal() or len(value) > 4:
+        raise argparse.ArgumentTypeError("use the whole number of seconds from the previous wait")
+    return int(value)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     # Read before anything imports the `tests` package, which changes it for the suite.
     environment = dict(os.environ)
@@ -899,6 +946,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     running.add_argument("--out", type=Path, required=True, help="where the record and logs go")
     running.add_argument("--name", help="the step's name in the record; by default its words")
+    running.add_argument("--watch", type=_watch_key, metavar="KEY", help="enable wait for this run")
     running.add_argument(
         "--cwd", type=Path, default=Path.cwd(), help="where COMMAND runs; by default here"
     )
@@ -908,6 +956,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="run in a tree with uncommitted changes, whose record holds only for those changes",
     )
     running.add_argument("argv", nargs=argparse.REMAINDER, metavar="-- COMMAND ...")
+    retrying = commands.add_parser(
+        "failed-specs",
+        help="print the known failed browser specs of a recorded step, one per line",
+        epilog=(
+            "With --out FILE, write a list for test:browser:allowed --specs=FILE. "
+            "Keep the original selection flags and use --workers=1 for a single-worker repeat."
+        ),
+    )
+    retrying.add_argument("record", type=Path, help=f"{NAME} or its result directory")
+    retrying.add_argument("step", help="the exact recorded step name")
+    retrying.add_argument(
+        "--tree", type=Path, default=ROOT, help="the worktree the record describes"
+    )
+    retrying.add_argument(
+        "--out", type=Path, help="write the list to a UTF-8 file instead of stdout"
+    )
+    waiting = commands.add_parser(
+        "wait",
+        help="wait for a run started with --watch and find its record",
+        epilog=(
+            "Wait up to 170 seconds per call and 30 minutes total. When still running, repeat "
+            "with the elapsed seconds it prints. If queued or at the total limit, hand over the "
+            "status file it prints. This command neither starts nor stops the check."
+        ),
+    )
+    waiting.add_argument("--out", type=Path, required=True)
+    waiting.add_argument("key", type=_watch_key)
+    waiting.add_argument("--waited", type=_waited, default=0, metavar="SECONDS")
     checking = commands.add_parser(
         "check",
         help="accept a record made in this tree as it is now",
@@ -937,18 +1013,38 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="also write what of the browser suite the records need run again; see below",
     )
     options = parser.parse_args(argv)
+    if options.command == "failed-specs":
+        return failed_specs(options.record, options.step, options.tree, options.out)
     if options.command == "run":
         command = options.argv[1:] if options.argv[:1] == ["--"] else options.argv
         if not command:
             parser.error("name the command to run after --")
-        return run(
-            options.out.resolve(),
+        out = options.out.resolve()
+        status = None
+        if options.watch is not None:
+            from tests.run_record_wait import RunStatus
+
+            try:
+                status = RunStatus.create(out, options.watch)
+            except FileExistsError:
+                _say(f"watch key already used in {out}: {options.watch}; choose a new key")
+                return REFUSED
+        code = run(
+            out,
             command,
             cwd=options.cwd.resolve(),
             name=options.name,
             environment=environment,
             allow_dirty=options.allow_dirty,
+            status=status,
         )
+        if status is not None:
+            status.write(code)
+        return code
+    if options.command == "wait":
+        from tests import run_record_wait
+
+        return run_record_wait.wait(options.out.resolve(), options.key, options.waited, _say)
     code, said = check_records(options.record, options.tree, options.require, options.specs_out)
     _say(said)
     return code

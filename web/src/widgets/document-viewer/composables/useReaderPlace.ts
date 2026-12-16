@@ -3,8 +3,10 @@
  * back after a link, to stay put as the text changes under them, and to go on from the same
  * place in the viewer of another host. The line it comes to is where the editor opens.
  */
-import { nextTick, onBeforeUnmount, onMounted } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import type { Ref, ShallowRef } from 'vue'
+
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 
 import type {
   DocumentView,
@@ -24,6 +26,9 @@ interface DocumentBlocks {
 }
 
 const nothing = () => {}
+
+/** A block of the text and how far down it the scroller's top edge stands. */
+type TextPlace = Pick<ReaderPlace, 'block' | 'within'>
 
 /**
  * What in a block takes focus by itself: the links and the copy buttons of its text. A
@@ -81,8 +86,28 @@ export function useReaderPlace(options: {
   }
 
   /** The block at the scroller's top and how far down it, which outlasts a change of width. */
-  function leavePlace(): ReaderPlace {
+  function placeInText(): TextPlace {
     const body = scroller.value
+    const blocks = text.value
+    const block = body && blocks ? blocks.topIndex(body) : -1
+    const box = block === -1 ? null : blocks?.box(block)
+    const edge = body?.getBoundingClientRect().top ?? 0
+    const measure = box?.getBoundingClientRect()
+    const within = measure?.height ? (edge - measure.top) / measure.height : 0
+    return { block, within }
+  }
+
+  /** That block back at the top, as far down it as before, at whatever width the text has now. */
+  function goTo(place: TextPlace) {
+    const body = scroller.value
+    const box = place.block === -1 ? null : text.value?.box(place.block)
+    if (!body || !box) return
+    const measure = box.getBoundingClientRect()
+    const top = measure.top - body.getBoundingClientRect().top
+    body.scrollTop += top + place.within * measure.height
+  }
+
+  function leavePlace(): ReaderPlace {
     const blocks = text.value
     const active = document.activeElement
     let focus: ReaderPlace['focus'] = 'outside'
@@ -90,12 +115,7 @@ export function useReaderPlace(options: {
       const holding = blocks?.indexOf(active) ?? -1
       focus = holding === -1 ? 'head' : holding
     }
-    const block = body && blocks ? blocks.topIndex(body) : -1
-    const box = block === -1 ? null : blocks?.box(block)
-    const edge = body?.getBoundingClientRect().top ?? 0
-    const measure = box?.getBoundingClientRect()
-    const within = measure?.height ? (edge - measure.top) / measure.height : 0
-    return { block, focus, marked: [...marked.value], missing: anchorMissing.value, within }
+    return { ...placeInText(), focus, marked: [...marked.value], missing: anchorMissing.value }
   }
 
   /** The reader as the host before this one left them, at this host's width. */
@@ -103,17 +123,39 @@ export function useReaderPlace(options: {
     marked.value = new Set(place.marked)
     anchorMissing.value = place.missing
     await nextTick()
-    const body = scroller.value
-    const box = place.block === -1 ? null : text.value?.box(place.block)
-    if (body && box) {
-      const measure = box.getBoundingClientRect()
-      const top = measure.top - body.getBoundingClientRect().top
-      body.scrollTop += top + place.within * measure.height
-    }
+    goTo(place)
     if (place.focus === 'head') options.focusHead()
     else if (typeof place.focus === 'number')
       text.value?.box(place.focus)?.focus({ preventScroll: true })
   }
+
+  /**
+   * The same viewer made narrower or wider, as when the pane beside it moves, wraps its text
+   * again, and the browser's own anchoring does not keep the reader's block where it stood.
+   * The place is kept at each width the text stands at, and a change of width brings it back.
+   * A scroll heard after the width changed and before that is the wrapping, not the reader.
+   */
+  let held: { place: TextPlace; width: number } | null = null
+  useEventListener(
+    scroller,
+    'scroll',
+    () => {
+      const width = scroller.value?.clientWidth ?? 0
+      if (!width || (held && held.width !== width)) return
+      held = { place: placeInText(), width }
+    },
+    { passive: true },
+  )
+  useResizeObserver(scroller, () => {
+    const width = scroller.value?.clientWidth ?? 0
+    if (!held || !width || held.width === width) return
+    goTo(held.place)
+    held = { place: held.place, width }
+  })
+  // Another text, or the same one read again, numbers its blocks anew.
+  watch(parsed, () => {
+    held = null
+  })
 
   /** The control in the text that holds focus, by its block and its place in it. */
   function heldLink(): HeldLink | null {

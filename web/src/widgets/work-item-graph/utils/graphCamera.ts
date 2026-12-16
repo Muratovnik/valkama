@@ -455,12 +455,20 @@ export function zoomGivenBack(
   camera: ViewportTransform,
 ): number | undefined {
   if (taken?.frameId !== frameId) return undefined
-  const left = taken.camera
-  const still =
-    Math.abs(camera.x - left.x) < 0.5 &&
-    Math.abs(camera.y - left.y) < 0.5 &&
-    Math.abs(camera.zoom - left.zoom) < 1e-3
-  return still ? taken.zoom : undefined
+  return sameCamera(camera, taken.camera, 1e-3) ? taken.zoom : undefined
+}
+
+/** Whether two cameras stand in the same place, to half a screen pixel and the caller's zoom tolerance. */
+export function sameCamera(
+  camera: ViewportTransform,
+  reference: ViewportTransform,
+  zoomTolerance: number,
+): boolean {
+  return (
+    Math.abs(camera.x - reference.x) < 0.5 &&
+    Math.abs(camera.y - reference.y) < 0.5 &&
+    Math.abs(camera.zoom - reference.zoom) < zoomTolerance
+  )
 }
 
 /** Where on the screen a frame's header stands at a camera; null when it is not drawn. */
@@ -532,14 +540,15 @@ function keptWhole(
   const { padding } = graphFitViewOptions()
   const { left, top, right, bottom } = extent(drawing(graph))
   const axis = (offset: number, [start, end]: number[], size: number, gaps: string[]) => {
-    const [gapStart, gapEnd] = gaps.map((gap) => pixels(gap))
-    // Its start no nearer the field's start than the gap, its end no nearer the field's end.
-    return (end - start) * camera.zoom > size - gapStart - gapEnd
-      ? offset
-      : Math.max(
-          gapStart - start * camera.zoom,
-          Math.min(size - gapEnd - end * camera.zoom, offset),
-        )
+    const span = (end - start) * camera.zoom
+    if (span > size) return offset
+    const [startGap, endGap] = gaps.map((gap) => pixels(gap))
+    // Keep the usual gaps when they fit. In a tight field, keep the drawing itself in sight.
+    const [before, after] = span + startGap + endGap <= size ? [startGap, endGap] : [0, 0]
+    return Math.max(
+      before - start * camera.zoom,
+      Math.min(size - after - end * camera.zoom, offset),
+    )
   }
   return {
     x: axis(camera.x, [left, right], dimensions.width, [padding.left, padding.right]),
