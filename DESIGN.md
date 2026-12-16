@@ -1055,6 +1055,9 @@ until both 360px panes, the 12px divider and the rail can fit together.
 Allow 64px for the folded rail or the reader's chosen width for the open
 rail. Dragging its edge stops where the pair needs the remaining width.
 Return the rail when space permits or the reader joins the panes.
+Beside a pair that leaves no room for the open rail, «Show spaces» on the folded rail opens the
+spaces as a menu beside the rail and leaves the rail folded, its stored width and both panes as
+they were; with room it opens the rail on its spaces.
 The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
