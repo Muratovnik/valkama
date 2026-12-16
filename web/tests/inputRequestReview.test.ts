@@ -399,6 +399,10 @@ describe('the difference between two answers', () => {
 
   test('reads in the person’s words, with labels and verdicts', () => {
     i18n.global.locale.value = 'en'
+    const prefix = `${'x'.repeat(58)}😀`
+    expect(diffText(offered, { field: null, part: 'note', text: `${prefix}ab` }, t)).toBe(
+      `Comment on the block of questions: ${prefix}…`,
+    )
     const lines = answerDiff(offered, before, { ...after, note: 'x'.repeat(80) }).map((row) =>
       diffText(offered, row, t),
     )

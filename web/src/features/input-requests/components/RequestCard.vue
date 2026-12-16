@@ -289,7 +289,7 @@ const { noteToggle, pressNote } = useBlockNote({
   disabled: fieldsDisabled,
   fields: answerFields,
   request,
-  shown: () => inForm.value && supported.value,
+  shown: () => inForm.value && supported.value && !byAnswers.value,
 })
 /** Why an answered question offers no change, where that is something to know. */
 const changeFact = computed(() => {

@@ -46,10 +46,9 @@ import RequestChosen from '@/features/input-requests/components/RequestChosen.vu
 import RequestNote from '@/features/input-requests/components/RequestNote.vue'
 import RequestNoteToggle from '@/features/input-requests/components/RequestNoteToggle.vue'
 import RequestOption from '@/features/input-requests/components/RequestOption.vue'
-import { useFolds } from '@/features/input-requests/composables/useFolds.ts'
+import { useOptionDescriptions } from '@/features/input-requests/composables/useOptionDescriptions.ts'
 import { useRequestNote } from '@/features/input-requests/composables/useRequestNote.ts'
 import { fieldOptions } from '@/features/input-requests/utils/answerDisplay.ts'
-import { descriptionViews } from '@/features/input-requests/utils/optionDescriptions.ts'
 import { moveRadioChoice } from '@/features/input-requests/utils/radioArrows.ts'
 import type { FieldEdit } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -123,22 +122,12 @@ const legendIdOf = (legend: { shown: boolean }) => (legend.shown ? legendId : un
 const legendHidden = (legend: { shown: boolean }) => (legend.shown ? undefined : 'true')
 const textValue = computed(() => (typeof props.modelValue === 'string' ? props.modelValue : ''))
 const options = computed(() => fieldOptions(props.field, t))
-const views = computed(() => descriptionViews(options.value))
 const errorId = computed(() => (props.error ? `${id}-error` : undefined))
 const invalidMark = computed(() => (props.error ? 'true' : undefined))
 /** A single answer is a radiogroup, which is where `aria-invalid` is defined; ticks are a group. */
 const groupRole = computed(() => (isMulti.value || props.held ? undefined : 'radiogroup'))
 const groupInvalid = computed(() => (isMulti.value ? undefined : invalidMark.value))
 const groupName = computed(() => [props.promptId, legendId].filter(Boolean).join(' '))
-const viewOf = (option: string) => views.value.get(option) ?? 'none'
-const opens = (option: string) => ['excerpt', 'folded'].includes(viewOf(option))
-
-function isChosen(option: string) {
-  if (props.held) return false
-  const value = props.modelValue
-  if (Array.isArray(value)) return value.includes(option)
-  return typeof value === 'boolean' ? String(value) === option : value === option
-}
 function pick(option: string, event: Event) {
   const { checked } = event.target as HTMLInputElement
   if (isMulti.value) {
@@ -151,18 +140,14 @@ function pick(option: string, event: Event) {
   emit('edit', { value: isYesNo.value ? option === 'true' : option })
 }
 
-const { isOpen, toggle: toggleDescription } = useFolds()
-const detailsId = (option: string) => `${id}-details-${option}`
-/** What is chosen and still folded in its row, in the options' order. */
-const chosenFolded = computed(() =>
-  options.value.flatMap(({ id: option, label: name, description }) =>
-    description && opens(option) && isChosen(option) && !isOpen(option)
-      ? [{ id: detailsId(option), label: name, description }]
-      : [],
-  ),
-)
-const detailsOf = (option: string) =>
-  chosenFolded.value.some((entry) => entry.id === detailsId(option)) ? detailsId(option) : undefined
+const {
+  isOpen,
+  toggle: toggleDescription,
+  isChosen,
+  viewOf,
+  chosenFolded,
+  detailsOf,
+} = useOptionDescriptions(options, () => (props.held ? undefined : props.modelValue))
 const moveChoice = (event: KeyboardEvent) => moveRadioChoice(event, '.request-option')
 
 /** The row the keyboard stands on, or where it would land. */

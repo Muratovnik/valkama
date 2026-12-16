@@ -21,9 +21,8 @@ import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestOption from '@/features/input-requests/components/RequestOption.vue'
-import { useFolds } from '@/features/input-requests/composables/useFolds.ts'
+import { useOptionDescriptions } from '@/features/input-requests/composables/useOptionDescriptions.ts'
 import { fieldOptions } from '@/features/input-requests/utils/answerDisplay.ts'
-import { descriptionViews } from '@/features/input-requests/utils/optionDescriptions.ts'
 
 import type { InputAnswers, InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import type { OptionActionResult } from '@/shared/api/optionActionModel.ts'
@@ -44,8 +43,6 @@ const { t } = useI18n()
 const labelId = useId()
 const isText = computed(() => props.field.type === 'text')
 const options = computed(() => fieldOptions(props.field, t))
-const views = computed(() => descriptionViews(options.value))
-const viewOf = (option: string) => views.value.get(option) ?? 'none'
 const ownOption = computed(() => ({ id: '_own', label: t('requests.ownVariant') }))
 const given = computed(() => {
   const value = props.value
@@ -54,14 +51,9 @@ const given = computed(() => {
 })
 const textValue = computed(() => (typeof props.value === 'string' ? props.value : ''))
 
-function isChosen(option: string) {
-  const value = props.value
-  if (Array.isArray(value)) return value.includes(option)
-  return typeof value === 'boolean' ? String(value) === option : value === option
-}
+const { isOpen, toggle, isChosen, viewOf } = useOptionDescriptions(options, () => props.value)
 /** How the writes of an option ended: only the chosen option's carried any out. */
 const resultsOf = (option: string) => (isChosen(option) ? props.results : undefined)
-const { isOpen, toggle } = useFolds()
 </script>
 
 <template>

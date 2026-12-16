@@ -89,6 +89,12 @@ describe('the page behind a work item address that led nowhere', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it.each(['a', '😀'])('keeps 64 whole characters ending in %s', async (last) => {
+    const prefix = 'x'.repeat(63) + last
+    const wrapper = await mountPanel(`${prefix}ab`)
+    expect(wrapper.text()).toContain(`${prefix}…`)
+  })
+
   it('says what a task link looks like when the address stops before the number', async () => {
     serve()
     const wrapper = await mountPanel('')

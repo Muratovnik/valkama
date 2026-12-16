@@ -3,6 +3,7 @@ import { rowName } from '@/features/input-requests/utils/reviewForm.ts'
 
 import type { InputAnswers, InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import { plainText } from '@/shared/lib/richText.ts'
+import { textPreview } from '@/shared/lib/textPreview.ts'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 type Fields = readonly InputRequestField[]
@@ -68,7 +69,7 @@ export function answerDiff(fields: Fields, before: AnswerSide, after: AnswerSide
 const QUOTE = 60
 function cut(text: string) {
   const plain = plainText(text).replaceAll(/\s+/gu, ' ').trim()
-  return plain.length > QUOTE ? `${plain.slice(0, QUOTE - 1)}…` : plain
+  return textPreview(plain, QUOTE, QUOTE - 1)
 }
 
 function optionLabel(field: InputRequestField, id: string) {
