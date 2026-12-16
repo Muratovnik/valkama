@@ -130,6 +130,22 @@ describe('spaces and conversations', () => {
     expect(activity()).toBe('working')
   })
 
+  it('keeps the short id in the rail while passing the original title to the tab', async () => {
+    const title = 'Return to the report on Tuesday'
+    const sessions = [
+      liveSession('chat-101', { title }),
+      liveSession('chat-102', { title: 'Return to the report on Friday' }),
+    ]
+    useLiveWorkStore().accept(liveFrame([liveSpace('MAIN', [], { sessions })]))
+    const wrapper = mountRail('live')
+    const entry = wrapper.get('[data-nav-session="chat-101"]')
+    expect(entry.text()).toContain(`chat-101 · ${title}`)
+    await entry.trigger('click')
+    expect(wrapper.emitted('open-session')).toEqual([
+      [{ session_id: 'chat-101', client: 'claude' }, title, 'MAIN'],
+    ])
+  })
+
   it('finds conversations beyond the preview independently of the visible queue', async () => {
     const sessions = Array.from({ length: 7 }, (_, i) =>
       liveSession(`chat-${i}`, { title: `Topic ${i}` }),

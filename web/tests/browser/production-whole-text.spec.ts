@@ -23,7 +23,7 @@ import { openReport, pageAt, record, serve as serveAnalytics, serveTask } from '
 import { installBackend } from './backend.ts'
 import { openBoard, openList } from './boardPage.ts'
 import { tokenInk } from './contrast.ts'
-import { openRail } from './cutRailPage.ts'
+import { openRail, openSingleLine } from './cutRailPage.ts'
 import { pass, watched, watchHints, wholeText as whole } from './hintFramesPage.ts'
 import { identity } from './planningFixtures.ts'
 import { worked } from './served/overviewPage.ts'
@@ -235,7 +235,7 @@ for (const width of [1440, 1024]) {
     test('a title the rail cuts reads on over the rail, holds while pointed at and opens its row', async ({
       page,
     }, info) => {
-      const { row, title } = await openRail(page, width)
+      const { row, title } = await openSingleLine(page, width)
       const rows = '.nav-row, .nav-tree-head'
       const { laid } = await pointAt(page, title, rows)
       expectLaid(laid, width)

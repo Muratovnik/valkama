@@ -186,7 +186,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
       <span v-if="touch">{{ t('liveWork.spaces') }}</span>
       <VButton
         v-else
-        v-tooltip.name="spaceAction"
+        v-tooltip.clipped="t('liveWork.spaces')"
         class="spaces-toggle"
         variant="text"
         size="inline"
@@ -335,7 +335,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
               :aria-description="describe(row)"
               :aria-keyshortcuts="row.order?.keys"
               @keydown="shortcut($event, row.order)"
-              @click="emit('open-session', row.target, row.label, group.key)"
+              @click="emit('open-session', row.target, row.title, group.key)"
             >
               <SessionSign
                 v-if="row.sign && !store.stale"

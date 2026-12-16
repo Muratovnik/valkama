@@ -10,7 +10,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { busyFrame, liveRow as frameRow } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { pass } from './hintFramesPage.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
+import { installLiveStreams, liveRow } from './liveWorkPage.ts'
 import { globalScope } from './planningFixtures.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
@@ -44,4 +44,17 @@ export async function openRail(page: Page, width: number) {
   await pass(page, 300)
   await expect(row).toBeVisible()
   return { edge, row, title: row.locator('.nav-row-title') }
+}
+
+/** A quiet row keeps one line. The words of an active row wrap onto a second one. */
+export async function openSingleLine(page: Page, width: number) {
+  await openRail(page, width)
+  await page.getByRole('button', { name: /more silent for over a day/u }).click()
+  const row = liveRow(page, 'MAIN-118')
+  await row.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await expect(row).toBeInViewport({ ratio: 1 })
+  const title = row.locator('.nav-row-title')
+  await page.evaluate(() => document.fonts.ready)
+  expect(await title.evaluate((node) => node.scrollWidth > node.clientWidth + 1)).toBe(true)
+  return { row, title }
 }

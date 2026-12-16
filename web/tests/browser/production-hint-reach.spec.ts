@@ -12,10 +12,9 @@ import { expect } from '@playwright/test'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 
 import { pageAt as analyticsAt, record, serve as serveAnalytics } from './analyticsPage.ts'
-import { openRail } from './cutRailPage.ts'
+import { openSingleLine } from './cutRailPage.ts'
 import type { Move } from './hintFramesPage.ts'
 import { pass, stroke, wholeText } from './hintFramesPage.ts'
-import { liveRow } from './liveWorkPage.ts'
 import { test } from './test.ts'
 
 /** A point on `anchor` where the pointer is on the anchor itself, not on an element inside it. */
@@ -100,14 +99,7 @@ function expectWayKept({ steps, words }: Awaited<ReturnType<typeof reach>>) {
  */
 async function cutRow(page: Page, width: number) {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
-  await openRail(page, width)
-  await page.getByRole('button', { name: /more silent for over a day/u }).click()
-  const row = liveRow(page, 'MAIN-118')
-  await row.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
-  await expect(row).toBeInViewport({ ratio: 1 })
-  const title = row.locator('.nav-row-title')
-  await page.evaluate(() => document.fonts.ready)
-  expect(await title.evaluate((node) => node.scrollWidth > node.clientWidth + 1)).toBe(true)
+  const { row } = await openSingleLine(page, width)
   const lead = row.locator('.nav-row-lead')
   await expect(lead).toHaveAttribute('data-tooltip', /silent since/u)
   return { lead, row }
