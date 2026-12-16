@@ -53,6 +53,7 @@ async function desktop({
     files: { 'valkama-launcher.py': digest, 'valkama.cmd': digest },
   }
   let visible = installed
+  let listenerPid = 70
   let focus = 0
   let page = ''
   let letSend = true
@@ -65,7 +66,7 @@ async function desktop({
       state: observedPort === 8123 ? otherOwner : owner,
       detail: owner === 'foreign' ? 'foreign listener' : '',
       port: observedPort,
-      pid: 70,
+      pid: listenerPid,
       executable_path: file,
       process_identity: identity,
     }
@@ -73,29 +74,33 @@ async function desktop({
   function launch(file, args) {
     return Promise.resolve({ payload: answer(file, args), detail: '' })
   }
-  function decide(args) {
+  function decide(args, pid) {
     const at = wrongPort ? 9999 : answerPort
     if (owner === 'foreign') {
       return { outcome: 'failed', port: at, kind: 'foreign', detail: 'foreign listener' }
     }
-    const current = { state: 'managed', port: at, pid: 70, process_identity: identity }
+    const current = { state: 'managed', port: at, pid: listenerPid, process_identity: identity }
     const seen = args.includes('--expected-owner')
       ? JSON.parse(args[args.indexOf('--expected-owner') + 1])
       : null
     if (args.includes('--restart') && seen && seen.process_identity !== identity) {
       return { outcome: 'failed', port: at, kind: 'foreign', detail: 'changed' }
     }
-    if (free) return { outcome: 'serving', port: at, pid: 71, runtime }
+    if (free) {
+      free = false
+      listenerPid = pid
+      return { outcome: 'serving', port: at, pid: listenerPid, runtime }
+    }
     if (stale && !args.includes('--restart')) {
       return { outcome: 'stale', port: at, owner: current, reasons: ['front-end'], detail: 'stale' }
     }
-    return { outcome: 'reused', port: at, pid: 70 }
+    return { outcome: 'reused', port: at, pid: listenerPid }
   }
   function spawnEnsure(file, [script, ...args]) {
     commands.push({ file, script, args })
     const child = new EventEmitter()
     Object.assign(child, {
-      pid: 71,
+      pid: 71 + children.length,
       exitCode: null,
       signalCode: null,
       stdout: new EventEmitter(),
@@ -115,7 +120,7 @@ async function desktop({
         child.end(1)
         return
       }
-      const outcome = decide(args)
+      const outcome = decide(args, child.pid)
       child.stdout.emit('data', Buffer.from(garbled ? 'not json\n' : JSON.stringify(outcome) + '\n'))
       if (outcome.outcome === 'serving') {
         child.stderr.emit('data', 'Valkama on http://127.0.0.1:' + answerPort + '/\n')
@@ -220,6 +225,7 @@ async function desktop({
     repair() { owner = 'managed'; stale = false },
     commands, sent, visits, requests, startupPages, contents, log, locks, external, errors,
     children,
+    quit() { app.emit('before-quit') },
     ensures: () => commands.filter(({ args }) => args[1] === 'ensure-listener'),
     focused: () => focus,
     install() { visible = true },
@@ -461,6 +467,23 @@ test('a free port is served by the launcher child itself, which the app keeps', 
     'launcher', 'ensure-listener', '--directory', 'C:\\local\\Valkama\\bin', '--serve',
   ])
   assert.equal(run.children[0].exitCode, null)
+})
+
+test('quit stops the child that serves even when Retry only reused it', async () => {
+  const run = await desktop({ free: true })
+  await turn()
+  await turn()
+  run.visits[0].failed()
+  await turn()
+  run.action('retry')
+  await turn()
+  assert.equal(run.visits.length, 2)
+  const [server, retry] = run.children
+  assert.equal(retry.exitCode, 0)
+  assert.equal(server.signalCode, null)
+  run.quit()
+  assert.equal(server.signalCode, 'SIGTERM')
+  assert.equal(retry.signalCode, null)
 })
 
 test('another launch rechecks a repaired launcher without reloading a healthy page', async () => {

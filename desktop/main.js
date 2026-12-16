@@ -104,8 +104,8 @@ function readLauncherBootstrap() {
   })
 }
 
-/** A process we started ourselves, and are therefore allowed to stop. */
-let serverProcess = null
+/** Retry can reuse a listener an earlier child still serves. Keep each child until it exits. */
+const serverProcesses = new Set()
 let mainWindow = null
 /** What the starting page offers right now; a remedy link outside it is ignored. */
 let offeredActions = []
@@ -213,7 +213,7 @@ function spawnEnsure(launcher, { restart, expectedOwner }) {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   })
-  serverProcess = child
+  serverProcesses.add(child)
   const watched = watchEnsure(child, { marker: `Valkama on ${URL}`, log })
   void watched.exited.then((exit) => {
     log('server-exited', {
@@ -222,7 +222,7 @@ function spawnEnsure(launcher, { restart, expectedOwner }) {
       signal: exit.signal,
       error: exit.error,
     })
-    if (serverProcess === child) serverProcess = null
+    serverProcesses.delete(child)
   })
   return watched
 }
@@ -575,13 +575,10 @@ if (refusesLaunch(process.argv)) {
   // Leave a server that was already running alone: the session hook and the
   // agents share it, and closing the window must not take the server down.
   app.on('before-quit', () => {
-    if (
-      serverProcess &&
-      serverProcess.exitCode === null &&
-      Number.isInteger(serverProcess.pid) &&
-      !serverProcess.killed
-    ) {
-      serverProcess.kill()
+    for (const child of serverProcesses) {
+      if (child.exitCode === null && child.signalCode === null && Number.isInteger(child.pid) && !child.killed) {
+        child.kill()
+      }
     }
   })
 }
