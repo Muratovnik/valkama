@@ -195,6 +195,13 @@ function readLiveFrame(event: MessageEvent<string>): LiveFrame {
  * `since` is the revision of the model the page has just read. The stream then sends
  * no first frame that would repeat it, only `current` in its place, which says the
  * stream is open as a frame would. A change that landed after that read still comes.
+ *
+ * Both streams are a bare `EventSource`, not VueUse's `useEventSource`, because that one
+ * hands frames over as refs holding the latest `event` and `data`: a frame equal to the one
+ * before it, such as an `agents` signal or the model resent after a reconnect, changes
+ * neither ref and reaches no watcher, and a watcher sees one value for frames that land
+ * before it runs. Here every frame reaches its listener, in the order it arrived. Its
+ * `status` also turns `CLOSED` on every error, while the browser is still reconnecting.
  */
 export function subscribePlanning(
   target: PlanningSpaceTarget,
