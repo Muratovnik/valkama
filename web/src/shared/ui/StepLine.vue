@@ -458,7 +458,10 @@ function stand(index: number) {
     :aria-label="label"
     data-hint-frame
   >
-    <div class="step-line-header">
+    <div
+      class="step-line-header"
+      data-hint-heading
+    >
       <StepLineHead
         :framed="narrowed"
         :whole="words.whole"
