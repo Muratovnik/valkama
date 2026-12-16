@@ -23,6 +23,7 @@ import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
@@ -282,7 +283,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
             :href="serializePlatformRoute(group.route)"
             :aria-current="markedSpace(group)"
             @keydown="shortcut($event, group.order)"
-            @click.exact.prevent="emit('go', group.route)"
+            @click="takeLinkPress($event) && emit('go', group.route)"
+            @auxclick="takeLinkPress($event) && emit('go', group.route)"
             >{{ group.label }}</a
           >
           <span

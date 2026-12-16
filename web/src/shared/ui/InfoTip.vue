@@ -43,7 +43,7 @@ const isOpen = ref(false)
  */
 const popup = computed(() =>
   props.active
-    ? { controls: panelId, expanded: isOpen.value }
+    ? { controls: isOpen.value ? panelId : undefined, expanded: isOpen.value }
     : { controls: undefined, expanded: undefined },
 )
 const panelRole = computed(() => (props.interactive ? 'dialog' : 'tooltip'))

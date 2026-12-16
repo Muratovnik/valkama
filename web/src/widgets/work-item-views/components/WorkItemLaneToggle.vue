@@ -44,6 +44,7 @@ const parts = computed(() => {
 })
 const partLabel = (part: { reference: string; title: string }) =>
   t('workItem.lanes.openPart', { reference: part.reference, title: part.title })
+const controls = computed(() => (props.open ? props.bodyId : undefined))
 const chevron = computed(() => (props.open ? 'chevron-down' : 'chevron-right'))
 const toggleLabel = computed(() =>
   t(props.open ? 'workItem.lanes.fold' : 'workItem.lanes.unfold', { lane: props.title }),
@@ -60,7 +61,7 @@ const toggleLabel = computed(() =>
       class="lane-fold"
       type="button"
       :aria-expanded="props.open"
-      :aria-controls="props.bodyId"
+      :aria-controls="controls"
       :aria-label="toggleLabel"
       @click="emit('toggle')"
     >
@@ -108,7 +109,7 @@ const toggleLabel = computed(() =>
     type="button"
     :class="{ crowded: props.crowded }"
     :aria-expanded="props.open"
-    :aria-controls="props.bodyId"
+    :aria-controls="controls"
     :aria-label="toggleLabel"
     @click="emit('toggle')"
   >

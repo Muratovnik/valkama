@@ -18,7 +18,7 @@
  *
  * The event and the card have separate links. Back from either keeps the report and its filters.
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import DecisionsTable from '@/pages/decisions/components/DecisionsTable.vue'
@@ -28,12 +28,11 @@ import type { DecisionsView } from '@/pages/decisions/utils/decisionsView.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 import PeriodRefresh from '@/widgets/period-bar/components/PeriodRefresh.vue'
+import { useReportPeriod } from '@/widgets/period-bar/composables/useReportPeriod.ts'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
 import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { customDays, localDay, PERIODS } from '@/shared/lib/periodDays.ts'
-import type { Period } from '@/shared/lib/periodDays.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
@@ -62,22 +61,11 @@ function change(next: Partial<DecisionsView>) {
   emit('state', writeView({ ...view.value, ...next }))
 }
 
-/** The day the page was opened or last read on, the last a day of the reader's own can name. */
-const now = ref(new Date())
-const today = computed(() => localDay(now.value))
-
-const periods = computed(() =>
-  PERIODS.map((value) => ({ value, label: t(`decisions.period.${value}`) })),
+const { barWords, choosePeriod, order, periods, readDate, today } = useReportPeriod(
+  'decisions',
+  () => view.value,
+  change,
 )
-const barWords = computed(() => ({
-  from: t('decisions.period.from'),
-  label: t('decisions.period.label'),
-  reversed: t('decisions.period.reversed'),
-  to: t('decisions.period.to'),
-}))
-function choosePeriod(period: Period) {
-  change(period === 'custom' ? { period, ...customDays(now.value, view.value) } : { period })
-}
 
 const ALL = 'all'
 const points = computed(() => [
@@ -88,14 +76,10 @@ function choosePoint(value: string) {
   change({ point: DECISION_POINTS.find((point) => point === value) ?? null })
 }
 
-/** What the line gives up while it has no room for all it holds. */
-const ORDER = ['words', 'gaps', 'span'] as const
-
 const read = useDecisionsRead({
   view: () => ({ ...view.value, space: props.space, project: props.projectId }),
   query: () => {
-    now.value = new Date()
-    const bounds = periodBounds(view.value, now.value)
+    const bounds = periodBounds(view.value, readDate())
     if (!bounds) return null
     return {
       ...bounds,
@@ -118,7 +102,7 @@ defineExpose({ refresh: read.refresh })
       class="decisions-bar"
       :from="view.from"
       :line-room="0"
-      :order="ORDER"
+      :order="order"
       :period="view.period"
       :periods="periods"
       :to="view.to"

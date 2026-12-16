@@ -133,6 +133,7 @@ const liveFoldId = `${liveListId}-fold`
 const liveExpanded = computed(() => navOpen.isOpen('work'))
 const queueArrow = computed(() => (liveExpanded.value ? 'chevron-down' : 'chevron-right'))
 const liveStore = useLiveWorkStore()
+const liveControls = computed(() => (liveStore.frame === null ? undefined : liveListId))
 const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.list')))
 const liveName = computed(() =>
   liveStore.stale ? liveLabel.value : t('liveWork.open', { count: liveStore.count }),
@@ -153,6 +154,7 @@ const railId = `nav-rail-${useId()}`
 const menuId = `${railId}-menu`
 const menuOpen = ref(false)
 const menuBody = useTemplateRef<HTMLElement>('menu-body')
+const menuControls = computed(() => (menuBody.value ? menuId : undefined))
 const menuTarget = computed(() => menuBody.value ?? undefined)
 const {
   beginResize,
@@ -351,7 +353,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         variant="ghost"
         :aria-label="t('modules.label')"
         :aria-expanded="menuOpen"
-        :aria-controls="menuId"
+        :aria-controls="menuControls"
         @click="menuOpen = true"
       >
         <VIcon
@@ -425,7 +427,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 variant="ghost"
                 :aria-label="liveName"
                 :aria-expanded="liveExpanded"
-                :aria-controls="liveListId"
+                :aria-controls="liveControls"
                 @click="toggleLive"
               >
                 <VIcon

@@ -168,12 +168,8 @@ watch([() => props.requestsOpen, () => props.suspended], ([open, hidden], [wasOp
   if (!open && !hidden && (wasOpen || wasHidden) && portfolioShown.value) void directory.load()
 })
 /**
- * Planning's own read model, held beside its status rather than inside one.
- *
- * `PlatformUiState` bounds an adapter payload at 256KB, which is the right rule
- * for a state an adapter supplies and the wrong container for a first-party read
- * model that legitimately carries two thousand items. The status drives the
- * panel; the model is what the views read.
+ * The panel reads the status. Keep the model beside it so status changes do not
+ * copy the whole space into the panel's payload.
  */
 const resource = shallowRef(createResource<PlanningReadModel>())
 const model = computed(() => resource.value.data)

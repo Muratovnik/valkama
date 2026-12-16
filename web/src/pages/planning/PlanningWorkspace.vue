@@ -37,8 +37,6 @@ import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
-import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
-import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { visitNeighbours } from '@/widgets/work-item-views/utils/listVisit.ts'
 import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
@@ -194,11 +192,13 @@ const census = usePlanningCensus(() => ({
   chain: props.chain ?? null,
   filter: filter.value,
   grouping: boardGrouping.value,
+  projects: props.model.planning_space?.projects,
   space: props.model.work_items,
   view: stageView.value,
   workflow: props.model.workflow,
 }))
 const {
+  boardMatches,
   counted: countedItems,
   counts,
   filtered,
@@ -341,28 +341,6 @@ const listKind = computed(
  * says as a sentence, and the grouped board's goals, which it says as rows.
  */
 const barExclusion = computed(() => census.exclusion.value)
-
-/** Matches outside local columns: foreign states and containers not named by a lane. */
-const boardMatches = computed(() => {
-  if (stageView.value !== 'kanban') return []
-  if (!filtered.value) return matchedItems.value.filter((item) => census.aboveBoard(item))
-  const grouping = boardGrouping.value
-  const lanes =
-    grouping === 'none'
-      ? []
-      : boardLanes({
-          filtered: filtered.value,
-          grouping,
-          projects: props.model.planning_space?.projects,
-          scope: scopeItems.value,
-          space: props.model.work_items,
-          visible: visibleItems.value.filter(standsAsTile),
-        })
-  const heads = new Set(lanes.map((lane) => lane.goal?.work_item_id))
-  return matchedItems.value.filter(
-    (item) => census.aboveBoard(item) || (!standsAsTile(item) && !heads.has(item.work_item_id)),
-  )
-})
 
 /**
  * What the stage stands for: a read under way, or the views. The panel holds the stage for

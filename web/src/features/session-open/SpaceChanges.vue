@@ -7,6 +7,7 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { fetchSpaceChanges, historyEventRoute } from '@/shared/api/turnResultApi.ts'
+import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ scope: QuestionScope }>()
@@ -163,7 +164,8 @@ defineExpose({
           >
             <a
               :href="entry.href"
-              @click.exact.prevent="emit('open', entry.route)"
+              @click="takeLinkPress($event) && emit('open', entry.route)"
+              @auxclick="takeLinkPress($event) && emit('open', entry.route)"
             >
               {{ entry.reference }} · {{ t(`requests.hub.event.${entry.action}`) }}
             </a>
