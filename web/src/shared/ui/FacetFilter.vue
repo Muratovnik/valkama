@@ -41,6 +41,14 @@
  * hints of what lies under it keep quiet, and its own rows' hints speak.
  * The root carries `data-facet-values` only while the values step is visible,
  * so a bar can keep the chips from moving the menu between picks.
+ *
+ * The keys and the highlight are this file's, not Reka's combobox that `SearchCombobox`
+ * wraps. Reka's field takes Home and End for the list, lights the first row at every
+ * letter typed, and opens a closed list on ↑. Here Home and End move in the text, typing
+ * lights no row until an arrow does, ↑ leaves a closed menu closed, and the step taken
+ * places the highlight: on the first value going into a facet, on the facet coming out of
+ * it, on the value picked as the list grows back round it. Under Reka both would set the
+ * highlight, each in its own state.
  */
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
