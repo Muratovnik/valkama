@@ -42,7 +42,7 @@ def _profile() -> dict[str, str]:
     }
 
 
-def observe(conn: sqlite3.Connection) -> dict[str, str]:
+def observe(conn: sqlite3.Connection, *, expected: str | None = None) -> dict[str, str]:
     """Remember a current profile only for known keys in this primary store.
 
     The cache is disposable. A missing profile, corrupt cache or failed write
@@ -74,6 +74,8 @@ def observe(conn: sqlite3.Connection) -> dict[str, str]:
             if isinstance(stored, dict):
                 result = {k: label for k in known if (label := _label(stored.get(k)))}
         current = _profile()
+        if expected is not None and expected not in current:
+            return result
         fresh = {k: v for k, v in current.items() if k in known and v}
         if fresh and not fresh.items() <= result.items():
             result.update(fresh)

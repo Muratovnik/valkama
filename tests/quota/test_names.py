@@ -12,6 +12,7 @@ Every id and name is invented.
 
 from __future__ import annotations
 
+import datetime as dt
 import http.client
 import json
 import os
@@ -22,8 +23,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from server import http_surface, sessions, store
-from server.quota import accounts, names, profiles
+from server import http_surface, store
+from server.hooks import ingest, normalize
+from server.quota import accounts, names, poll, profiles, samples
 
 MAIN = "f0f0f0f0-1111-4222-8333-444455556666"
 SIDE = "9c0de5b1-2222-4333-8444-555566667777"
@@ -262,16 +264,79 @@ class ProfileTests(_Listener):
             encoding="utf-8",
         )
 
-    def test_only_the_local_browser_reads_profiles_and_names_remain_editable(self) -> None:
-        self.sign_in(MAIN, " River  Bank ")
-        sessions.op_ingest_session_event(
+    def start(self, session_id: str) -> None:
+        event = normalize.lifecycle_event(
+            "claude",
+            "session-start",
+            {"session_id": session_id},
+            event_uid=MAIN,
+            occurred_at="2026-10-31T10:00:00.000Z",
+        )
+        assert event is not None
+        self.assertEqual(
+            "direct",
+            ingest.deliver(
+                event,
+                store_path=self.path,
+                schema_version=store.STORE_SCHEMA_VERSION,
+                occurred_ns=0,
+                now=event.occurred_at,
+            ),
+        )
+
+    def record_poll(self, user: str) -> None:
+        now = dt.datetime(2026, 10, 31, 10, tzinfo=dt.UTC)
+        reading = samples.Reading(
+            "poll",
+            now.isoformat(),
+            (samples.Window("five_hour", 12),),
+            None,
+            organization=MAIN,
+            account_uuid=user,
+        )
+        poll._record(self.conn, reading, now)
+
+    def test_the_first_reading_after_start_remembers_the_name_before_a_switch(self) -> None:
+        self.conn.execute("DELETE FROM quota_accounts")
+        self.conn.commit()
+        self.sign_in(MAIN, "Dawn")
+        self.start("first")
+        self.assertEqual({}, profiles.observe(self.conn))
+        self.record_poll(MAIN)
+        self.sign_in(SIDE, "Dusk")
+        self.record_poll(SIDE)
+        self.profile.unlink()
+        self.assertEqual(
+            {MAIN: "Lab", f"{MAIN}/{MAIN}": "Dawn", f"{MAIN}/{SIDE}": "Dusk"},
+            self.call("GET", query="?profiles=1")[1]["profiles"],
+        )
+
+    def test_a_switch_during_a_poll_does_not_capture_a_different_profile(self) -> None:
+        self.sign_in(SIDE, "Dusk")
+        self.record_poll(MAIN)
+        self.profile.unlink()
+        self.assertEqual({}, profiles.observe(self.conn))
+
+    def test_the_adapter_observes_an_already_known_account_before_switching(self) -> None:
+        self.sign_in(MAIN, "Dawn")
+        call = http_surface._Call(
             self.conn,
+            "/api/ingest",
+            "",
+            {},
             {
                 "event": "session_start",
-                "session_id": "first",
+                "session_id": "posted",
                 "client": "claude",
             },
         )
+        http_surface._ingest_write(call)
+        self.profile.unlink()
+        self.assertEqual({MAIN: "Lab", f"{MAIN}/{MAIN}": "Dawn"}, profiles.observe(self.conn))
+
+    def test_only_the_local_browser_reads_profiles_and_names_remain_editable(self) -> None:
+        self.sign_in(MAIN, " River  Bank ")
+        self.start("first")
         self.sign_in(SIDE, "private@example.invalid")
         key = f"{MAIN}/{MAIN}"
         self.assertEqual(
@@ -290,10 +355,10 @@ class ProfileTests(_Listener):
 
     def test_a_deeply_nested_profile_does_not_interrupt_a_session_or_the_directory(self) -> None:
         self.profile.write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
-        event = sessions.op_ingest_session_event(
-            self.conn, {"event": "session_start", "session_id": "deep", "client": "claude"}
+        self.start("deep")
+        self.assertIsNotNone(
+            self.conn.execute("SELECT id FROM sessions WHERE id='deep'").fetchone()
         )
-        self.assertEqual("deep", event["session"])
         self.assertEqual(
             (200, {"names": {}, "profiles": {}}), self.call("GET", query="?profiles=1")
         )

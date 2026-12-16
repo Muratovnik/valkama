@@ -72,7 +72,7 @@ from .quota import profiles as quota_profiles
 from .quota import settings as quota_settings
 from .quota import shares as quota_shares
 from .refs import resolve_ref, show_commit
-from .sessions import op_ingest_session_event, session_context
+from .sessions import client_family, op_ingest_session_event, session_context
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import STORE_SCHEMA_VERSION, connect, connect_for_read, db_path, open_read_only
 from .store_identity import metadata as store_metadata
@@ -678,6 +678,8 @@ def _shell_write(call: _Call) -> _Answer | None:
 
 def _ingest_write(call: _Call) -> _Answer | None:
     result = op_ingest_session_event(call.store(), call.payload)
+    if result["event"] == "session_start" and client_family(call.payload["client"]) == "claude":
+        quota_profiles.observe(call.store())
     return _Raw(200, json.dumps(result).encode("utf-8"), "application/json")
 
 
