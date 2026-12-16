@@ -43,6 +43,7 @@ import type { UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import { DEFAULT_MODULE_STATE_BYTES } from '@/shared/api/platformModuleContract.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
+import { localDay } from '@/shared/lib/periodDays.ts'
 
 export const PERIODS = ['now', 'today', 'week', 'weeks4', 'custom'] as const
 export type PeriodPreset = (typeof PERIODS)[number]
@@ -203,10 +204,6 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/u
 const MOMENT = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/u
 
 const pad = (value: number) => String(value).padStart(2, '0')
-
-/** A day as the browser's calendar names it and a custom period holds it: `2030-03-04`. */
-export const localDay = (day: Date) =>
-  `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 
 /**
  * A moment as the browser's clock names it and a custom period holds it, `2030-03-04T10:00`: its

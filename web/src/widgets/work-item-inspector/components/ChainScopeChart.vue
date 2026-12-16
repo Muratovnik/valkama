@@ -17,13 +17,19 @@ import { dayFormat, seriesDate } from '@/widgets/work-item-inspector/utils/chain
 
 import type { ChainDay } from '@/shared/api/planningChainApi.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
+import {
+  STEP_HEIGHT,
+  STEP_WIDTH,
+  stepAcross,
+  stepPath,
+  stepX,
+  stepY,
+} from '@/shared/ui/windowGeometry.ts'
+import type { StepFrame } from '@/shared/ui/windowGeometry.ts'
 
 const props = defineProps<{ series: readonly ChainDay[] }>()
 
 const { t, locale } = useI18n()
-
-const WIDTH = 300
-const HEIGHT = 96
 
 const ceiling = computed(() => Math.max(1, ...props.series.map((day) => day.total)))
 
@@ -31,31 +37,25 @@ const ceiling = computed(() => Math.max(1, ...props.series.map((day) => day.tota
  * Time runs along the x axis by calendar day. The series lists only the days
  * something changed, so spacing points evenly would squeeze a quiet month into
  * one step; and because the totals are cumulative, each value holds until the
- * next change, which is why the lines are drawn as steps.
+ * next change, which is why the lines are drawn as steps: the step line's own
+ * plot and path (`windowGeometry`), from the first day to the last.
  */
-const DAY_MS = 86_400_000
-const offsets = computed(() => {
-  const first = props.series[0] ? seriesDate(props.series[0].day).valueOf() : 0
-  return props.series.map((day) => (seriesDate(day.day).valueOf() - first) / DAY_MS)
-})
-const span = computed(() => Math.max(1, offsets.value.at(-1) ?? 0))
+const moments = computed(() => props.series.map((day) => seriesDate(day.day).valueOf()))
+const frame = computed<StepFrame>(() => ({
+  from: moments.value[0] ?? 0,
+  to: moments.value.at(-1) ?? 0,
+  top: ceiling.value,
+}))
 
-function x(index: number): number {
-  return (offsets.value[index] / span.value) * WIDTH
-}
-
-function y(value: number): number {
-  return HEIGHT - (value / ceiling.value) * HEIGHT
-}
+const x = (index: number) => stepX(frame.value, moments.value[index] ?? frame.value.from)
+const y = (value: number) => stepY(frame.value, value)
 
 function line(read: (day: ChainDay) => number): string {
-  return props.series
-    .map((day, index) => {
-      const level = y(read(day)).toFixed(2)
-      const at = x(index).toFixed(2)
-      return index === 0 ? `M${at},${level}` : `H${at} V${level}`
-    })
-    .join(' ')
+  const points = props.series.map((day, index) => ({
+    at: moments.value[index] ?? frame.value.from,
+    value: read(day),
+  }))
+  return stepPath(frame.value, points, frame.value.to)
 }
 
 const totalPath = computed(() => line((day) => day.total))
@@ -63,7 +63,9 @@ const closedPath = computed(() => line((day) => day.closed_total))
 
 /**
  * The open gap: forward along the scope steps, down to the closed line at the
- * last day, then back along the closed steps undone in reverse.
+ * last day, then back along the closed steps undone in reverse. A forecast's
+ * range (`corridorIn`) runs between two straight edges, not steps, so it is
+ * not this shape.
  */
 const gapPath = computed(() => {
   const closed = props.series.map((day) => y(day.closed_total).toFixed(2))
@@ -82,7 +84,9 @@ function dayLabel(day: string): string {
 const hovered = ref<number | null>(null)
 const shown = computed(() => hovered.value ?? props.series.length - 1)
 const point = computed(() => props.series[shown.value])
-const crosshair = computed(() => `${(x(shown.value) / WIDTH) * 100}%`)
+const crosshair = computed(() =>
+  stepAcross(frame.value, moments.value[shown.value] ?? frame.value.from),
+)
 
 function readout(day: ChainDay) {
   return {
@@ -109,10 +113,11 @@ function track(event: PointerEvent) {
   const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
   if (box.width === 0 || props.series.length < 2) return
   const ratio = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width))
-  const target = ratio * span.value
+  const { from, to } = frame.value
+  const target = from + ratio * (to - from)
   // The value on a day is the last change on or before it.
-  const after = offsets.value.findIndex((offset) => offset > target)
-  hovered.value = after === -1 ? offsets.value.length - 1 : Math.max(0, after - 1)
+  const after = moments.value.findIndex((at) => at > target)
+  hovered.value = after === -1 ? moments.value.length - 1 : Math.max(0, after - 1)
 }
 </script>
 
@@ -159,15 +164,15 @@ function track(event: PointerEvent) {
         class="chain-svg"
         preserveAspectRatio="none"
         focusable="false"
-        :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
+        :viewBox="`0 0 ${STEP_WIDTH} ${STEP_HEIGHT}`"
       >
         <line
           class="chain-baseline"
           x1="0"
           vector-effect="non-scaling-stroke"
-          :y1="HEIGHT"
-          :x2="WIDTH"
-          :y2="HEIGHT"
+          :y1="STEP_HEIGHT"
+          :x2="STEP_WIDTH"
+          :y2="STEP_HEIGHT"
         />
         <path
           class="chain-gap"

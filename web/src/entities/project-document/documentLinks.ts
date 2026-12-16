@@ -18,6 +18,7 @@ import type { Confirmed } from '@/entities/project-document/pathMemory.ts'
 
 import type { DocumentBase } from '@/shared/api/documentApi.ts'
 import { documentPageHref } from '@/shared/api/documentPage.ts'
+import { toClipboard } from '@/shared/lib/copyNote.ts'
 import type { NoticeKind, SayNotice } from '@/shared/lib/notice.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { ReferenceLink } from '@/shared/lib/referenceLinks.ts'
@@ -117,12 +118,8 @@ export function useDocumentLinks(
   }
 
   async function copy(text: string, said = t('documentLinks.copied'), kind: NoticeKind = 'done') {
-    try {
-      await navigator.clipboard.writeText(text)
-      opener.say(said, kind)
-    } catch {
-      opener.say(t('documentLinks.copyFailed'), 'refused')
-    }
+    if (await toClipboard(text)) opener.say(said, kind)
+    else opener.say(t('documentLinks.copyFailed'), 'refused')
   }
 
   function attemptFor(answer: Confirmed): OpenAttempt | undefined {

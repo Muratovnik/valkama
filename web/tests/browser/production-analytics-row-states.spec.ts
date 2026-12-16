@@ -11,16 +11,13 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { contrastRatio } from '../paletteColors.ts'
 import { pageAt, record, serve } from './analyticsPage.ts'
 import { drawnColours } from './contrast.ts'
 import { test } from './test.ts'
 
 /** The contrast two grounds side by side owe each other (DESIGN.md, System rules). */
 const SEAM = 1.15
-
-/** WCAG 2 contrast of two relative luminances. */
-const contrast = (one: number, two: number) =>
-  (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05)
 
 /** One entry of the rail as it is drawn: its box, corners, ground, mark and name. */
 const entryState = (entry: Locator) =>
@@ -174,7 +171,7 @@ for (const [language, locale] of [
         }
         // A box at rest: its ground a step over the rail's.
         expect(
-          contrast(rest.luminance, rail.fillLuminance),
+          contrastRatio(rest.luminance, rail.fillLuminance),
           `${rest.section}: no box at rest over the rail's ground`,
         ).toBeGreaterThanOrEqual(SEAM)
       }
@@ -187,7 +184,7 @@ for (const [language, locale] of [
       const { states } = await walkRail(page)
       const marks = states.map(({ chosen, hover, chosenHover }) => ({
         section: chosen.section,
-        grounds: contrast(chosen.luminance, hover.luminance),
+        grounds: contrastRatio(chosen.luminance, hover.luminance),
         chosen: chosen.mark,
         hovered: hover.mark,
         chosenHovered: chosenHover.ground.join(',') === chosen.ground.join(','),

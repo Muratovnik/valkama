@@ -237,6 +237,16 @@ describe('the time axis', () => {
     assert.deepEqual(named, ['h3', 'h7', 'h11', 'h14', 'h19', 'h23'])
   })
 
+  test('leaves out a name wider than the plot, which no place inside it holds', () => {
+    // «Mon, 9» is 42 pixels at seven a character: whole in a plot of 42, in none of 41.
+    const one = [{ ...column('d0', {}, true), label: 'Mon, 9' }]
+    assert.deepEqual(
+      dayTicks(one, 42, sevenWide).map((tick) => tick.key),
+      ['d0'],
+    )
+    assert.deepEqual(dayTicks(one, 41, sevenWide), [])
+  })
+
   test('keeps more than a space between any two names at every width', () => {
     const spans = [7, 24, 30, 60, 90]
     for (const count of spans)

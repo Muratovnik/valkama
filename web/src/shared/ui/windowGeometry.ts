@@ -257,9 +257,10 @@ const fixed = (value: number) => value.toFixed(2)
  * then flat to `end`, the moment the last reading holds to. At each of `zeros` after the first
  * reading the count falls to nothing with no reading there, before a reading at that moment: the
  * reset between two windows of one line. What stands at the frame's start is carried in from its
- * edge, and nothing past its end is drawn. No readings draw no path.
+ * edge, and nothing past its end is drawn. No readings draw no path. Its runs go across and up
+ * or down (`H`, `V`), each one number, where a line through corners (`polylinePath`) takes two.
  */
-function stepPath(
+export function stepPath(
   frame: StepFrame,
   points: readonly Pick<StepPoint, 'at' | 'value'>[],
   end: number,

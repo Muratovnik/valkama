@@ -46,11 +46,12 @@ import type { ElkPoint } from 'elkjs/lib/elk-api'
 import { useGraphCameraRest } from '@/widgets/work-item-graph/composables/useGraphCameraRest.ts'
 import { useGraphFarDash } from '@/widgets/work-item-graph/composables/useGraphFarDash.ts'
 import { useGraphLineCrowd } from '@/widgets/work-item-graph/composables/useGraphLineCrowd.ts'
-import { ROUTE_DASH, routePath, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
+import { ROUTE_DASH, routeRuns } from '@/widgets/work-item-graph/utils/graphEdgeRoute.ts'
 import { chevronStands, lineChevronsOf } from '@/widgets/work-item-graph/utils/graphLineChevrons.ts'
 import { widened } from '@/widgets/work-item-graph/utils/graphSight.ts'
 
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
+import { polylinePath } from '@/shared/ui/polylinePath.ts'
 
 const props =
   defineProps<
@@ -61,7 +62,8 @@ const props =
   >()
 const farDash = useGraphFarDash()
 const points = computed(() => props.data?.points ?? [])
-const path = computed(() => routePath(points.value))
+/** The route as one path, as a solid line and a line's arrow, length and hit area take it. */
+const path = computed(() => polylinePath(points.value))
 const runs = computed(() => (props.data?.kind === 'blocks' ? [] : routeRuns(points.value)))
 const RUN_DASH = `${ROUTE_DASH} ${ROUTE_DASH}`
 /** Far out, a context line is its route, dashed, and its runs are not drawn. A block never reads the dash. */

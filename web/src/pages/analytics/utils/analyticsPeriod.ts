@@ -4,9 +4,10 @@
  */
 import { dayOf, lastDayBefore, named } from '@/pages/analytics/utils/readMoments.ts'
 
-import { isMomentSpan, localDay, momentSpan } from '@/shared/api/analyticsAddress.ts'
+import { isMomentSpan, momentSpan } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageStep } from '@/shared/api/analyticsApi.ts'
+import { dayFrom, localDay, presetStart, shiftDays } from '@/shared/lib/periodDays.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -29,11 +30,6 @@ const MINUTE_SPAN = 2 * HOUR
  */
 const HOUR_SPAN = 3 * DAY
 
-const dayFrom = (text: string) => {
-  const [year, month, date] = text.split('-').map(Number)
-  return new Date(year, month - 1, date)
-}
-
 /** A local moment as a custom period holds it, `2030-03-04T10:00`, at the browser's clock. */
 const momentFrom = (text: string) => {
   const [day = '', time = ''] = text.split('T')
@@ -42,9 +38,6 @@ const momentFrom = (text: string) => {
   date.setHours(hour, minute)
   return date
 }
-
-const shiftDays = (day: Date, days: number) =>
-  new Date(day.getFullYear(), day.getMonth(), day.getDate() + days)
 
 /** What the read is asked for: `from` and `to` as the contract takes them, at this offset. */
 export interface PeriodBounds {
@@ -64,7 +57,6 @@ export interface PeriodBounds {
  */
 export function periodBounds(view: AnalyticsView, now: Date): PeriodBounds | null {
   const utcOffset = -now.getTimezoneOffset()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const untilNow = now.toISOString()
   // A whole minute of the clock is one of UTC too: every offset is whole minutes.
   const running = Math.ceil(now.getTime() / MINUTE) * MINUTE
@@ -75,15 +67,9 @@ export function periodBounds(view: AnalyticsView, now: Date): PeriodBounds | nul
       utcOffset,
     }
   if (view.period === 'today')
-    return { from: localDay(today), to: localDay(shiftDays(today, 1)), utcOffset }
-  if (view.period === 'week')
-    return {
-      from: localDay(shiftDays(today, -((today.getDay() + 6) % 7))),
-      to: untilNow,
-      utcOffset,
-    }
-  if (view.period === 'weeks4')
-    return { from: localDay(shiftDays(today, -27)), to: untilNow, utcOffset }
+    return { from: localDay(now), to: localDay(shiftDays(now, 1)), utcOffset }
+  if (view.period === 'week' || view.period === 'weeks4')
+    return { from: localDay(presetStart(view.period, now)), to: untilNow, utcOffset }
   if (!view.from || !view.to || view.to < view.from) return null
   if (isMomentSpan(view)) {
     const [from, to] = [momentFrom(view.from), momentFrom(view.to)]
@@ -149,6 +135,5 @@ export function stepsSpan(usage: Usage, first: number, last: number): OwnPeriod 
 
 /** A custom period's start and end, as they first stand when it is chosen: this week's days. */
 export function customDays(now: Date): { from: string; to: string } {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  return { from: localDay(shiftDays(today, -((today.getDay() + 6) % 7))), to: localDay(today) }
+  return { from: localDay(presetStart('week', now)), to: localDay(now) }
 }

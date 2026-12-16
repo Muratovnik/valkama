@@ -35,6 +35,8 @@ function windowBars(page: Page) {
     canvas.height = 1
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context) throw new Error('no canvas to read colours with')
+    // The WCAG measure of `relativeLuminance` (`paletteColors`), written again: this body runs in
+    // the page, which resolves each paint through its canvas, and no module's helper is there.
     const luminance = (color: string) => {
       context.clearRect(0, 0, 1, 1)
       context.fillStyle = color

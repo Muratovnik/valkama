@@ -13,6 +13,8 @@
  */
 import type { ElkPoint } from 'elkjs/lib/elk-api'
 
+import { polylinePath } from '@/shared/ui/polylinePath.ts'
+
 /** A context line's dash, and the gap after it, in the field's units. */
 export const ROUTE_DASH = 4
 
@@ -91,11 +93,6 @@ export function routeAt(turns: readonly RouteTurn[], reach: number): RoutePlace 
   }
 }
 
-/** The route as one path, as a solid line and a line's arrow, length and hit area take it. */
-export function routePath(points: readonly ElkPoint[]): string {
-  return points.map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ')
-}
-
 /** One straight run of a route, and how far along the route it starts. */
 export interface RouteRun {
   d: string
@@ -112,7 +109,7 @@ export function routeRuns(points: readonly ElkPoint[]): RouteRun[] {
     if (!start || !end) continue
     const length = Math.hypot(end.x - start.x, end.y - start.y)
     if (length === 0) continue
-    runs.push({ d: `M ${start.x} ${start.y} L ${end.x} ${end.y}`, from })
+    runs.push({ d: polylinePath([start, end]), from })
     from += length
   }
   return runs

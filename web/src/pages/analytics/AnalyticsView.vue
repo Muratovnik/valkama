@@ -87,7 +87,6 @@ import {
   addressFits,
   CONTEXT_SECTION,
   isQuotaSection,
-  localDay,
   MCP_ACTIVITY_SECTION,
   OVERVIEW,
   PAUSES_SECTION,
@@ -104,6 +103,7 @@ import { unsupportedMcpFilters } from '@/shared/api/analyticsMcpApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { localDay } from '@/shared/lib/periodDays.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'

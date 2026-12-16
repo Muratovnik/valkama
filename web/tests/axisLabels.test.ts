@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { describe, test } from 'vitest'
 
-import { placeLabels } from '@/shared/ui/timelineGeometry.ts'
+import { placeLabels } from '@/shared/ui/axisLabels.ts'
 
 const WIDTH = 376
 

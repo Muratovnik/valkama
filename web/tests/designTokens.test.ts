@@ -7,7 +7,7 @@ import { test } from 'vitest'
 // @ts-expect-error - the generator is a plain script, and the tokens it reads
 // are the same ones this file asserts relationships about.
 import { readTokens } from '../scripts/sync-tokens.mjs'
-import { over } from './paletteColors.ts'
+import { contrast, luminanceOf, over } from './paletteColors.ts'
 import { declarationsOf, sourceCode } from './support/source.ts'
 
 /**
@@ -47,36 +47,10 @@ const spread = (hex: string) =>
   Math.max(channel(hex, 0), channel(hex, 1), channel(hex, 2)) -
   Math.min(channel(hex, 0), channel(hex, 1), channel(hex, 2))
 
-/** WCAG 2 relative luminance: the measure a contrast ratio is taken in. */
-function relativeLuminance(hex: string): number {
-  const linear = (index: number) => {
-    const unit = channel(hex, index) / 255
-    return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * linear(0) + 0.7152 * linear(1) + 0.0722 * linear(2)
-}
-
-/**
- * The WCAG 2 contrast ratio of two colours, lighter over darker.
- *
- * The `+ 0.05` in it is a model of the glare on a real screen, and it is why
- * this is the measure for the surface ladder rather than a channel difference:
- * at the dark end of the ramp a step of eight hex units is a large ratio of two
- * tiny luminances, which a good panel in a dark room shows and an office
- * monitor in daylight does not. The ladder that blended was eight units a step.
- */
-function contrast(first: string, second: string): number {
-  const [light, dark] = [relativeLuminance(first), relativeLuminance(second)].sort(
-    (left, right) => right - left,
-  )
-  return (light + 0.05) / (dark + 0.05)
-}
-
 /** The contrast of two tokens, by name. */
 const between = (upper: string, lower: string) => contrast(token(upper), token(lower))
 
-const lighter = (upper: string, lower: string) =>
-  relativeLuminance(upper) > relativeLuminance(lower)
+const lighter = (upper: string, lower: string) => luminanceOf(upper) > luminanceOf(lower)
 
 /** One token stands visibly above another: lighter, and by a ratio a control can be told by. */
 const above = (upper: string, lower: string) =>
