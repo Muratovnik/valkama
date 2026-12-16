@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import datetime
 import math
 import os
 import platform
@@ -43,6 +42,7 @@ from . import (
     store_rename,
     store_shape,
     store_steps,
+    utc,
 )
 from .analytics import store as analytics_store
 from .executions import store as execution_store
@@ -1996,7 +1996,7 @@ def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> 
                     _require_primary(conn)
                     before = store_backups.logical_identity(conn)
                 context = store_steps.Context(
-                    now=datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    now=utc.seconds(utc.now()),
                     recovery_point=recovery_point,
                     source_identity=source_identity,
                     identity_before=before,

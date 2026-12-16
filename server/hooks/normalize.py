@@ -17,10 +17,10 @@ from __future__ import annotations
 
 import json
 import re
-import time
 import unicodedata
 from dataclasses import asdict, dataclass
 
+from ..utc_time import timestamp as timestamp
 from . import place as places
 from . import turns
 
@@ -142,13 +142,6 @@ _FIELDS = frozenset(HookEvent.__dataclass_fields__)
 _PLACELESS_FIELDS = _FIELDS - frozenset(_PLACE_FIELDS)
 _SPOOL_ONLY = frozenset({"v", "spooled_at", "spool_reason"})
 _SESSION_START = "session_start"
-
-
-def timestamp(nanoseconds: int) -> str:
-    """UTC with milliseconds, the format `execution_events` stores."""
-
-    seconds, rest = divmod(nanoseconds, 1_000_000_000)
-    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds)) + f".{rest // 1_000_000:03d}Z"
 
 
 def parse_input(raw: bytes) -> dict | None:

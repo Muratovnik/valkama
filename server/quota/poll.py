@@ -65,7 +65,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from .. import atomic_files, store_lock
+from .. import atomic_files, store_lock, utc
 from ..ops import skills
 from . import samples, seats
 from . import settings as quota_settings
@@ -125,7 +125,7 @@ _PLANS = {"claude_team": "Team", "claude_enterprise": "Enterprise"}
 
 
 def _utc_now() -> dt.datetime:
-    return dt.datetime.now(dt.UTC)
+    return utc.now()
 
 
 def _stamp(moment: dt.datetime | None) -> str | None:

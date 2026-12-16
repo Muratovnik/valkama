@@ -370,6 +370,7 @@ def read_spool_line(line: dict) -> tuple[Reading, str] | None:
     writes and the reading to what `samples.validated` keeps.
     """
 
+    from .. import utc
     from ..quota import samples
 
     if line.get(SPOOL_KEY) != SPOOL_VERSION or type(line.get(SPOOL_KEY)) is not int:
@@ -405,13 +406,12 @@ def read_spool_line(line: dict) -> tuple[Reading, str] | None:
                 raw.get("currency"),
             )
         )
-    import datetime as dt
 
     found = samples.Reading(
         str(source), str(line["at"]), tuple(windows), seat, session_id=str(line["session_id"])
     )
     try:
-        kept = samples.validated(found, dt.datetime.now(dt.UTC))
+        kept = samples.validated(found, utc.now())
     except samples.SampleError:
         return None
     return kept, str(line["spooled_at"])

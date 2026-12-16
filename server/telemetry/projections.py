@@ -26,10 +26,9 @@ own sessions answered and says how many of them did.
 
 from __future__ import annotations
 
-import datetime as dt
 import sqlite3
 
-from .. import sessions
+from .. import sessions, utc
 from . import contracts
 from .journal import LocalJournalUsageProvider
 
@@ -173,8 +172,8 @@ def _span_ms(started: str, ended: object) -> int | None:
     if not ended:
         return None
     try:
-        start = dt.datetime.fromisoformat(started.replace("Z", "+00:00"))
-        finish = dt.datetime.fromisoformat(str(ended).replace("Z", "+00:00"))
+        start = utc.parse(started)
+        finish = utc.parse(str(ended))
     except ValueError:
         return None
     return max(0, int((finish - start).total_seconds() * 1000))

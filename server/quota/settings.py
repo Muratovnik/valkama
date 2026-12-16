@@ -16,8 +16,9 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Mapping
-from datetime import UTC, datetime
 from typing import TypedDict
+
+from .. import utc
 
 _ROW_KEY = "poll"
 
@@ -87,7 +88,7 @@ def stage(conn: sqlite3.Connection, payload: object) -> Settings:
         (
             _ROW_KEY,
             json.dumps(settings, sort_keys=True, separators=(",", ":")),
-            datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            utc.auto(utc.now()),
         ),
     )
     return settings

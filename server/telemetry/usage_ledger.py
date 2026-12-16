@@ -60,6 +60,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from .. import utc
 from ..planning import ladder
 from . import liveness
 from .usage_context import MICROS, Split
@@ -99,12 +100,11 @@ Fallback = Callable[[float], tuple[str | None, str | None]]
 def stamp(moment: float) -> str:
     """A moment as `execution_events` stores one."""
 
-    text = dt.datetime.fromtimestamp(moment, dt.UTC).isoformat(timespec="milliseconds")
-    return text.replace("+00:00", "Z")
+    return utc.milliseconds(dt.datetime.fromtimestamp(moment, dt.UTC))
 
 
 def moment(text: str) -> float:
-    return dt.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    return utc.parse(text).timestamp()
 
 
 def request_key(request: str) -> int:

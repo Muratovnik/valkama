@@ -80,7 +80,7 @@ from itertools import batched
 from typing import Any, NamedTuple
 from urllib.parse import quote
 
-from .. import sessions
+from .. import sessions, utc
 from ..planning import executors, item_projects, live_sessions
 from ..planning import usage as item_usage
 from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
@@ -712,7 +712,7 @@ def source_of(value: str) -> tuple[str, str | None]:
 def _stored(text: str) -> int:
     """A moment as the usage rows store it, in microseconds since the epoch."""
 
-    return item_usage.micro(dt.datetime.fromisoformat(text))
+    return item_usage.micro(utc.parse(text))
 
 
 def stored_bound(micro: int, *, up: bool) -> str:
@@ -720,7 +720,7 @@ def stored_bound(micro: int, *, up: bool) -> str:
 
     milliseconds = -(-micro // _MILLISECOND) if up else micro // _MILLISECOND
     moment = item_usage.EPOCH + dt.timedelta(milliseconds=milliseconds)
-    return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return utc.milliseconds(moment)
 
 
 def scoped_runs(

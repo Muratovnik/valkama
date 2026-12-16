@@ -52,8 +52,8 @@ import json
 import sqlite3
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
+from .. import utc
 from . import (
     calls,
     item_tree,
@@ -244,7 +244,7 @@ def deliver(conn: sqlite3.Connection, row: sqlite3.Row) -> int:
     task = str(row["work_item_id"])
     call = calls.call_id(conn, task)
     over = [found for found, _kind, _category in item_tree.above(conn, task) if found != task]
-    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    at = utc.seconds(utc.now())
     return conn.execute(
         _DELIVER,
         (

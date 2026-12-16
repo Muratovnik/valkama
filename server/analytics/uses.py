@@ -14,7 +14,7 @@ import datetime as dt
 import re
 import sqlite3
 
-from .. import store
+from .. import store, utc
 from ..hooks import light
 from ..planning import usage
 from ..store_identity import metadata
@@ -29,7 +29,7 @@ class UseError(ValueError):
 
 
 def _now() -> dt.datetime:
-    return dt.datetime.now(dt.UTC)
+    return utc.now()
 
 
 def add(conn: sqlite3.Connection, kind: str, day: dt.date) -> int:

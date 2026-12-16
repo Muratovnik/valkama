@@ -20,6 +20,7 @@ import sqlite3
 import uuid
 from collections.abc import Mapping, Sequence
 
+from .. import utc_time
 from . import artifacts, store
 
 #: How many attempts one work item shows before the rest are history.
@@ -219,8 +220,8 @@ def close_execution(
     if status not in store.STATUSES:
         raise ValueError(f"unknown execution status {status!r}")
     cursor = conn.execute(
-        "UPDATE executions SET status=?, outcome=?, exit_code=?, result_json=?,"
-        " final_artifact_json=?, ended_at=strftime('%Y-%m-%dT%H:%M:%SZ','now'),"
+        "UPDATE executions SET status=?, outcome=?, exit_code=?, result_json=?,"  # noqa: S608 - only the fixed UTC format
+        f" final_artifact_json=?, ended_at={utc_time.SQL_NOW},"
         " revision = revision + 1 WHERE execution_id = ? AND ended_at IS NULL",
         (
             status,

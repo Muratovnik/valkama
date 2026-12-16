@@ -37,6 +37,8 @@ from __future__ import annotations
 
 import os
 
+from ..utc_time import timestamp as timestamp
+
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -111,15 +113,6 @@ def encode(value: object) -> bytes:
         raise TypeError(f"a record holds no {type(item).__name__}")
 
     return part(value).encode("ascii")
-
-
-def timestamp(nanoseconds: int) -> str:
-    """UTC with milliseconds, as `execution_events` stores a time."""
-
-    import time
-
-    seconds, rest = divmod(nanoseconds, 1_000_000_000)
-    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds)) + f".{rest // 1_000_000:03d}Z"
 
 
 # --- the registry ------------------------------------------------------------

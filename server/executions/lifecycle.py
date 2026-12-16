@@ -24,9 +24,8 @@ import contextlib
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
-from .. import runner, sessions
+from .. import runner, sessions, utc
 from ..planning import calls as planning_calls
 from ..planning import deferral as planning_deferral
 from ..planning import item_projects
@@ -807,7 +806,7 @@ _TOOL = "launch_work_item"
 
 
 def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc.seconds(utc.now())
 
 
 def _start_note(packet: runner.LaunchPacket, started: dict, resumed_from: str) -> str:

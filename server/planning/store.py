@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import sqlite3
 
+from .. import utc_time
 from . import model, request_model
 
 _EVENT_ACTION_SQL = ",".join(f"'{action}'" for action in model.EVENT_ACTIONS)
@@ -24,7 +25,7 @@ _PRIORITY_SQL = ",".join(f"'{value}'" for value in model.PRIORITIES)
 _LINK_SQL = ",".join(f"'{kind}'" for kind in sorted(model.LINK_KINDS))
 _REF_SQL = ",".join(f"'{kind}'" for kind in sorted(model.REF_KINDS))
 
-_NOW = "(strftime('%Y-%m-%dT%H:%M:%SZ','now'))"
+_NOW = f"({utc_time.SQL_NOW})"
 
 #: What schemas 10, 12 and 13 append, by table, in the order they append it. A comment
 #: is the root of a thread when it names no parent and a reply when it names one --
@@ -1420,7 +1421,7 @@ def rename_space(conn: sqlite3.Connection, space_id: str, name: str) -> bool:
         return False
     _name_free(conn, space_name, space_id)
     conn.execute(
-        "UPDATE planning_spaces SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')"
+        f"UPDATE planning_spaces SET name = ?, updated_at = {utc_time.SQL_NOW}"  # noqa: S608 - only the fixed UTC format
         " WHERE planning_space_id = ?",
         (space_name, space_id),
     )
@@ -1447,7 +1448,7 @@ def rekey_space(conn: sqlite3.Connection, space_id: str, key: str) -> bool:
     if conn.execute("SELECT 1 FROM planning_spaces WHERE key = ?", (chosen,)).fetchone():
         raise model.SpaceRefusedError("key_taken", f"planning space key {chosen} is already in use")
     conn.execute(
-        "UPDATE planning_spaces SET key = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')"
+        f"UPDATE planning_spaces SET key = ?, updated_at = {utc_time.SQL_NOW}"  # noqa: S608 - only the fixed UTC format
         " WHERE planning_space_id = ?",
         (chosen, space_id),
     )
@@ -1576,8 +1577,8 @@ def next_number(conn: sqlite3.Connection, planning_space_id: str) -> int:
     """
 
     changed = conn.execute(
-        "UPDATE planning_spaces SET next_number = next_number + 1, updated_at ="
-        " strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE planning_space_id = ?",
+        "UPDATE planning_spaces SET next_number = next_number + 1, updated_at ="  # noqa: S608 - only the fixed UTC format
+        f" {utc_time.SQL_NOW} WHERE planning_space_id = ?",
         (planning_space_id,),
     )
     if changed.rowcount != 1:

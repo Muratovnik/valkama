@@ -43,6 +43,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
+from .. import utc
 from . import calls, composed, deferral, leases, model, states
 from .store import WATCH_ACTIONS, WATCH_CONDITIONS, WATCH_EVENTS, WATCH_WAKES
 
@@ -307,7 +308,7 @@ def _moment(
             raise model.PlanningError(
                 f"{TAG} {text} is no moment: send a day YYYY-MM-DD or a time with its zone"
             )
-        found, source = datetime.fromisoformat(at), None
+        found, source = utc.parse(at), None
     else:
         window = model.enum_field(entry.get("quota"), frozenset(QUOTA_WINDOWS), "watch.quota")
         found, source = _quota_reset(conn, window), "quota"
@@ -333,7 +334,7 @@ def _quota_reset(conn: sqlite3.Connection, window: str) -> datetime:
     ).fetchone()
     if found is None:
         raise _impossible(f"no quota sample says when the {window} window resets")
-    moment = datetime.fromisoformat(str(found[0])).astimezone(UTC)
+    moment = utc.parse(str(found[0])).astimezone(UTC)
     # A reset read to the millisecond comes no earlier than the second after it.
     if moment.microsecond:
         moment = moment.replace(microsecond=0) + timedelta(seconds=1)
@@ -675,7 +676,7 @@ def _timed(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> Due |
             return Due(watch, "expired", _deleted())
         last = conn.execute(_LAST_ON_ITEM, (str(watch["target_item_id"]),)).fetchone()[0]
         start = max(str(watch["since"]), str(last or ""))
-    began = datetime.fromisoformat(start[:19] + "+00:00")
+    began = utc.parse(start[:19] + "Z")
     if began + timedelta(days=days) <= now:
         asked = None if watch["request_id"] is None else str(watch["request_id"])
         what = "the item" if asked is None else "the question"

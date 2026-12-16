@@ -26,8 +26,9 @@ import locale
 import sqlite3
 import sys
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
 from typing import TypedDict
+
+from .. import utc
 
 #: The events an alert can be raised for. `question` is an agent's question or
 #: decision; `review` is work moved to a review state; `launchFailed` is a launch
@@ -157,7 +158,7 @@ def write(
         (
             _ROW_KEY,
             json.dumps(settings, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
-            datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            utc.auto(utc.now()),
         ),
     )
     conn.commit()

@@ -55,9 +55,8 @@ import sqlite3
 import uuid
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
-from .. import sessions
+from .. import sessions, utc
 from ..hooks import place as places
 from . import model
 
@@ -651,7 +650,7 @@ def _heartbeat(conn: sqlite3.Connection, identity: Identity) -> None:
 
     if identity.state != CONFIRMED or identity.session_id is None:
         return
-    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    at = utc.seconds(utc.now())
     if sessions.touch(conn, identity.session_id, client=identity.client or "", at=at):
         # A call made now, after the session's end, is that session resumed.
         sessions.resume(conn, identity.session_id, at=at)

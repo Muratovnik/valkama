@@ -29,6 +29,8 @@ Imports nothing: the tool hooks load this on every call.
 
 from __future__ import annotations
 
+from .. import utc_time
+
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     import sqlite3
@@ -123,7 +125,7 @@ def arrived_before(session: str, at: str, below: str = "", *, margin: bool = Tru
     """
 
     under = f" AND arrived.id < {below}" if below else ""
-    bound = f"strftime('%Y-%m-%dT%H:%M:%fZ', {at}, '-1 seconds')" if margin else at
+    bound = f"strftime('{utc_time.SQL_MILLISECONDS}', {at}, '-1 seconds')" if margin else at
     return (
         "COALESCE((SELECT arrived.id FROM execution_events arrived"  # noqa: S608 - SQL of this code only
         f" WHERE arrived.session_id = {session} AND arrived.session_id IS NOT NULL{under}"

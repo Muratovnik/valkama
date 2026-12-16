@@ -104,6 +104,7 @@ import os
 import sys
 import time
 
+from .. import utc_time
 from . import marks as marks_file
 
 # `typing` is a few milliseconds this hook does not spend; the checker reads the name.
@@ -536,8 +537,8 @@ def _in_scope(
     now = time.time()
     stands = (
         session_id,
-        time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now - SUBSCRIPTION_QUIET_SECONDS)),
-        time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now - ENDED_GRACE_SECONDS)),
+        utc_time.prefix(now - SUBSCRIPTION_QUIET_SECONDS),
+        utc_time.prefix(now - ENDED_GRACE_SECONDS),
     )
     parameters = (
         (agent_id, session_id, agent_id, session_id, agent_id, *stands)
@@ -685,7 +686,7 @@ def watched(conn: sqlite3.Connection, session_id: str) -> frozenset[str]:
     """
 
     quiet = lease_quiet_seconds(conn)
-    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - quiet))
+    since = utc_time.prefix(time.time() - quiet)
     if conn.execute(_LIVE, (session_id, since)).fetchone() is None:
         return frozenset()
     suffix = holder_suffix(session_id, None)

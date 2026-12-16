@@ -31,11 +31,21 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from urllib import error, request
 
-from .. import launcher, runner, static_assets, store, store_backups, store_lock, transcripts
+from .. import (
+    launcher,
+    runner,
+    static_assets,
+    store,
+    store_backups,
+    store_lock,
+    transcripts,
+    utc,
+    utc_time,
+)
 from ..alerts import readiness as alert_readiness
 from ..executions import drivers as execution_drivers
 from ..hooks import commit_records, ingest, input_diagnostics, pairs, spool
@@ -195,7 +205,7 @@ def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
     every = [check for level in levels for check in level["checks"]]
     return {
         "interface_version": "valkama-doctor",
-        "checked_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "checked_at": utc.auto(utc.now()),
         # Levels rather than a flat list with a level field: the grouping is the
         # answer, and a reader that had to assemble it would be assembling a
         # second one that could differ from this.
@@ -526,10 +536,10 @@ def _execution_event_checks(path: str) -> list[dict]:
                 (ingest.IDENTITY_SOURCE,),
             ).fetchall()
             fallbacks = conn.execute(
-                "SELECT identity_source, COUNT(*), MAX(received_at) FROM execution_events"
+                "SELECT identity_source, COUNT(*), MAX(received_at) FROM execution_events"  # noqa: S608 - only the fixed UTC format
                 " WHERE kind = 'planning_write' AND identity_state = ?"
                 " AND identity_source NOT IN (?,?,?)"
-                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)"
+                f" AND received_at >= strftime('{utc_time.SQL_MILLISECONDS}', 'now', ?)"
                 " GROUP BY identity_source ORDER BY identity_source",
                 (
                     planning_calls.UNCONFIRMED,
@@ -662,14 +672,14 @@ def _event_facts(path: str) -> list[dict]:
     try:
         with store.read_only(path) as conn:
             spooled = conn.execute(
-                "SELECT COUNT(*) FROM execution_events WHERE delivery = 'spooled'"
-                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)",
+                "SELECT COUNT(*) FROM execution_events WHERE delivery = 'spooled'"  # noqa: S608 - only the fixed UTC format
+                f" AND received_at >= strftime('{utc_time.SQL_MILLISECONDS}', 'now', ?)",
                 (since,),
             ).fetchone()[0]
             identities = conn.execute(
-                "SELECT identity_state, identity_source, COUNT(*) FROM execution_events"
+                "SELECT identity_state, identity_source, COUNT(*) FROM execution_events"  # noqa: S608 - only the fixed UTC format
                 " WHERE kind = 'planning_write'"
-                " AND received_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)"
+                f" AND received_at >= strftime('{utc_time.SQL_MILLISECONDS}', 'now', ?)"
                 " GROUP BY identity_state, identity_source ORDER BY 1, 2",
                 (since,),
             ).fetchall()
@@ -677,7 +687,7 @@ def _event_facts(path: str) -> list[dict]:
         return []
     window = f"in the last {EVENT_WINDOW_DAYS} days"
     writes = ", ".join(f"{state}/{source} {count}" for state, source, count in identities)
-    left = pairs.summary(path, now=datetime.now(UTC).timestamp())
+    left = pairs.summary(path, now=utc.now().timestamp())
     identity_detail = (
         f"Planning writes {window} by identity and source: {writes}"
         if writes
@@ -953,9 +963,7 @@ def _usage_context_check(path: str) -> dict:
     up are a defect of the reader, and so warn.
     """
 
-    since = (datetime.now(UTC) - timedelta(days=EVENT_WINDOW_DAYS)).strftime(
-        "%Y-%m-%dT%H:%M:%S.000Z"
-    )
+    since = utc.milliseconds((utc.now() - timedelta(days=EVENT_WINDOW_DAYS)).replace(microsecond=0))
     try:
         with store.read_only(path) as conn:
             uneven = conn.execute(usage_store.PARTS_UNEVEN, {"since": since}).fetchall()
@@ -1340,8 +1348,8 @@ def _last_reading(path: str, source: str) -> str | None:
 
 
 def _silent(last: str | None) -> bool:
-    since = datetime.now(UTC) - timedelta(days=STATUSLINE_SILENT_DAYS)
-    return last is None or last < since.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    since = utc.now() - timedelta(days=STATUSLINE_SILENT_DAYS)
+    return last is None or last < utc.milliseconds(since)
 
 
 def _quota_source_checks() -> list[dict]:

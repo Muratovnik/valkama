@@ -79,6 +79,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from .. import utc
 from . import (
     calls,
     composed,
@@ -372,7 +373,7 @@ def _container(conn: sqlite3.Connection, identity: str) -> sqlite3.Row:
 
 
 def _stamp(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc.seconds(moment)
 
 
 def _leave(conn: sqlite3.Connection, identity: str, author: str | None) -> None:

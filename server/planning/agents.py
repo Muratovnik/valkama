@@ -27,7 +27,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from .. import sessions, transcript_roots
+from .. import sessions, transcript_roots, utc_time
 from . import calls, executors
 
 EXACT = "exact"
@@ -85,7 +85,7 @@ def _file_moment(path: str) -> str:
         written = os.stat(path).st_mtime
     except OSError:
         return ""
-    return datetime.fromtimestamp(int(written), UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    return datetime.fromtimestamp(int(written), UTC).strftime(utc_time.PREFIX)
 
 
 def session_transcript_moment(transcript: str) -> str:
@@ -410,7 +410,7 @@ class AgentSignal:
 def _recent_writes(conn: sqlite3.Connection) -> dict[tuple[str, str], str]:
     """Bound file checks to the last day of unfinished agents, as in live work."""
 
-    since = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    since = (datetime.now(UTC) - timedelta(days=1)).strftime(utc_time.PREFIX)
     rows = conn.execute(
         "SELECT a.parent_session_id, a.agent_id, a.client, a.last_seen, p.transcript_path"
         " FROM sessions a JOIN sessions p ON p.id = a.parent_session_id"

@@ -57,6 +57,7 @@ import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
+from .. import utc
 from ..projects import project_registry
 from ..sqlite_snapshot import read_snapshot
 from . import chain, mcp_activity, model, read_model
@@ -128,8 +129,8 @@ def _elapsed(rows: Iterable[sqlite3.Row]) -> float:
 
     spans = sorted(
         (
-            dt.datetime.fromisoformat(str(row["started_at"])).timestamp(),
-            dt.datetime.fromisoformat(str(row["ended_at"])).timestamp(),
+            utc.parse(str(row["started_at"])).timestamp(),
+            utc.parse(str(row["ended_at"])).timestamp(),
         )
         for row in rows
         if float(row["seconds"]) > 0
@@ -664,10 +665,8 @@ def micro(moment: dt.datetime) -> int:
 def stored_micro(text: str) -> int:
     """A moment as the store writes it, in microseconds since the epoch; one with no offset is UTC."""
 
-    moment = dt.datetime.fromisoformat(text)
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=dt.UTC)
-    return micro(moment)
+    moment = utc.parse(text)
+    return micro(utc.as_utc(moment))
 
 
 #: When usage was first counted to an item in this store, as `first`: work begun before
@@ -695,7 +694,7 @@ def _moment(text: str, name: str, zone: dt.tzinfo) -> int:
     try:
         if _DATE.fullmatch(text):
             return micro(dt.datetime.combine(dt.date.fromisoformat(text), dt.time(), zone))
-        moment = dt.datetime.fromisoformat(text)
+        moment = utc.parse(text)
         if moment.tzinfo is None:
             raise UsageQueryError(f"{name} must be a date or a time with its offset")
         return micro(moment)

@@ -7,9 +7,10 @@ import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from itertools import pairwise
 
+from .. import utc
 from . import calls, item_tree, leases, model, questions
 
 # Only these states interrupt held idle. Calls overlay work, but a consumer
@@ -51,17 +52,17 @@ _STEP_EVENTS = (
 
 def _time(value: object) -> datetime | None:
     if isinstance(value, datetime):
-        return value.replace(tzinfo=value.tzinfo or UTC).astimezone(UTC)
+        return utc.as_utc(value)
     if not isinstance(value, str):
         return None
     try:
-        return _time(datetime.fromisoformat(value))
+        return _time(utc.parse(value))
     except ValueError:
         return None
 
 
 def _stamp(value: datetime) -> str:
-    return value.isoformat().replace("+00:00", "Z")
+    return utc.auto(value)
 
 
 @dataclass(frozen=True)
@@ -268,7 +269,7 @@ def _idle(item: str, span: _Span, holder: dict, activity: _Activity) -> list[dic
 
 
 def _ordered(records: Iterable[dict]) -> list[dict]:
-    return sorted(records, key=lambda record: datetime.fromisoformat(record["start_at"]))
+    return sorted(records, key=lambda record: utc.parse(record["start_at"]))
 
 
 def read_step_holds(

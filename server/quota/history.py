@@ -27,6 +27,7 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from .. import utc
 from . import samples
 
 _REQUIRED = ("organization", "at", "kind")
@@ -118,7 +119,7 @@ def import_lines(
     `SampleError` naming its number, and nothing is written.
     """
 
-    clock = now or dt.datetime.now(dt.UTC)
+    clock = now or utc.now()
     read: list[tuple[str, int, samples.Reading]] = []
     for number, line in enumerate(lines, start=1):
         if not line.strip():

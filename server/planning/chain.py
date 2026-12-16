@@ -38,8 +38,9 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
+from .. import utc
 from . import (
     item_projects,
     item_tree,
@@ -64,7 +65,7 @@ EDGE_KINDS = ("blocks", "discovered-from")
 def utc_now() -> datetime:
     """The clock the chain read takes `today` from. Tests replace it through this module."""
 
-    return datetime.now(UTC)
+    return utc.now()
 
 
 def chain(

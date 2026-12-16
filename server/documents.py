@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Literal, NamedTuple
 
-from . import git_worktrees
+from . import git_worktrees, utc
 from .ops import configuration
 from .projects import project_registry
 
@@ -435,7 +435,7 @@ def read_markdown(
         "path": located.relative,
         "markdown": text.removeprefix("\ufeff"),
         "size": len(data),
-        "modified_at": datetime.fromtimestamp(status.st_mtime, UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "modified_at": utc.seconds(datetime.fromtimestamp(status.st_mtime, UTC)),
         "revision": hashlib.sha256(data).hexdigest()[:16],
     }
 

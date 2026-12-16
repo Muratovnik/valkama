@@ -36,9 +36,8 @@ import stat
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
-from . import store
+from . import store, utc
 from .hooks.normalize import HookEvent, normalize_path, timestamp
 from .transcript_roots import read_roots, readable
 
@@ -829,10 +828,8 @@ def before_argument(text: str) -> str:
     UTC; one without is read as UTC, the zone every stored time is in.
     """
 
-    moment = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    moment = utc.parse(text.strip())
+    return utc.seconds(moment)
 
 
 @dataclass

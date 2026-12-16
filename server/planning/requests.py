@@ -31,6 +31,7 @@ import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
+from .. import utc_time
 from . import (
     calls,
     closing,
@@ -72,12 +73,12 @@ PAGE = 200
 #: hour, counted by their `request_created` events: from the requests asked of that
 #: session, each event found among its item's.
 _ASKED_THIS_HOUR = (
-    "SELECT COUNT(*) FROM work_item_requests r"
+    "SELECT COUNT(*) FROM work_item_requests r"  # noqa: S608 - only the fixed UTC format
     " JOIN work_item_events e ON e.work_item_id = r.work_item_id"
     " AND e.action = 'request_created' AND e.detail = r.request_id"
     " JOIN execution_events c ON c.id = e.call_id"
     " WHERE r.addressee = ? AND c.session_id = ? AND c.identity_state = ?"
-    " AND e.created_at >= strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour')"
+    f" AND e.created_at >= strftime('{utc_time.SECONDS}','now','-1 hour')"
 )
 
 #: The author of an outgoing question is the browser call that wrote it, never the

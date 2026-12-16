@@ -35,6 +35,7 @@ import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from .. import utc
 from ..planning import chain, model, read_model
 from ..planning import usage as item_usage
 from ..sqlite_snapshot import read_snapshot
@@ -132,7 +133,7 @@ def _moment(text: str) -> dt.datetime:
     try:
         if len(text) == len("2030-03-04"):
             return dt.datetime.combine(dt.date.fromisoformat(text), dt.time(), dt.UTC)
-        moment = dt.datetime.fromisoformat(text)
+        moment = utc.parse(text)
     except ValueError as error:
         raise UsageQueryError(f"{text} is neither a date nor a time with its offset") from error
     if moment.tzinfo is None:
