@@ -670,29 +670,6 @@ def space_read(
     return clauses, parameters
 
 
-def naming_like(conn: sqlite3.Connection, like: str) -> list[str]:
-    """The items that name a project whose id matches a `LIKE` pattern escaped with `!`
-    (`model.like_pattern`), by work item id.
-
-    An attached store an earlier build wrote is read as it is: it has no such
-    table, and none of its items names a project.
-    """
-
-    try:
-        return [
-            str(row[0])
-            for row in conn.execute(
-                "SELECT DISTINCT work_item_id FROM work_item_projects"
-                " WHERE project_id LIKE ? ESCAPE '!'",
-                (like,),
-            )
-        ]
-    except sqlite3.OperationalError as error:
-        if not str(error).startswith("no such table: work_item_projects"):
-            raise
-        return []
-
-
 def _walk(conn: sqlite3.Connection, identities: Sequence[str]) -> dict[str, dict[str, str]]:
     """Each item's projects with their strongest source, by work item id, in one walk.
 

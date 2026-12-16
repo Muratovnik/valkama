@@ -26,6 +26,7 @@ import codecs
 import os
 from pathlib import Path, PurePosixPath
 
+from .. import excerpts
 from . import contracts
 
 #: How many files a single search will look at. A large repository has more, and
@@ -35,6 +36,8 @@ MAX_FILES = 2000
 MAX_BYTES = 256 * 1024
 #: How many results one query answers with.
 MAX_RESULTS = 40
+#: How much of a snippet comes before what matched.
+SNIPPET_LEAD = 80
 
 SUFFIXES = (".md", ".markdown")
 
@@ -193,31 +196,17 @@ class MarkdownKnowledgeProvider:
 
     @staticmethod
     def _snippet(text: str, needle: str) -> str:
-        """The line that matched, cut at word boundaries rather than at offsets.
+        """The stretch around the first place the text holds the query, cut at words
+        as every search cuts it (`excerpts.window`); nothing when only the path held it."""
 
-        The window is chosen by character count, which lands mid-word at both
-        ends. One snippet in an inspector panel survives that; a page of them
-        reads like corrupted text, and a reader cannot tell a bad cut from a
-        bad document. Only a word the window already broke is dropped, so
-        nothing whole is lost, and a window with no space in it is kept as it
-        is rather than emptied.
-        """
-
-        lowered = text.lower()
-        index = lowered.find(needle)
+        index = text.lower().find(needle)
         if index < 0:
             return ""
-        start = max(0, index - 80)
-        window = " ".join(text[start : start + contracts.MAX_SNIPPET].split())
-        if start > 0:
-            head, _, rest = window.partition(" ")
-            # Keep a whole first word: dropping it would lose the match when the
-            # window opens inside the match itself.
-            window = rest or head
-        if start + contracts.MAX_SNIPPET < len(text):
-            body, _, tail = window.rpartition(" ")
-            window = body or tail
-        return window
+        return "".join(
+            excerpts.window(
+                text, index, index + len(needle), width=contracts.MAX_SNIPPET, lead=SNIPPET_LEAD
+            )
+        )
 
 
 __all__ = ["MAX_BYTES", "MAX_FILES", "MAX_RESULTS", "SUFFIXES", "MarkdownKnowledgeProvider"]

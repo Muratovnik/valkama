@@ -431,64 +431,6 @@ def list_work_items_page(
     return _page(found, size, offset)
 
 
-#: The items whose questions carry a phrase, each with the newest such prompt last.
-#: A search reads the prompt, the words of the fields and options, and what came back,
-#: through the JSON rather than across it, so the names of the stored keys match
-#: nothing and text that is not ASCII is read as written. Malformed JSON reads as
-#: empty: a search is no place to refuse a stored row.
-_QUESTION_HITS = (
-    "SELECT q.work_item_id, q.prompt FROM work_item_requests q"
-    " WHERE q.prompt LIKE ? ESCAPE '!'"
-    " OR EXISTS (SELECT 1 FROM json_tree("
-    "CASE WHEN json_valid(q.fields_json) THEN q.fields_json END) f"
-    " WHERE f.key IN ('label','description','why') AND f.atom LIKE ? ESCAPE '!')"
-    " OR EXISTS (SELECT 1 FROM json_tree("
-    "CASE WHEN json_valid(q.answers_json) THEN q.answers_json END) a"
-    " WHERE a.type = 'text' AND a.atom LIKE ? ESCAPE '!')"
-    " ORDER BY q.created_at"
-)
-
-
-def _question_hits(conn: sqlite3.Connection, like: str) -> dict[str, str]:
-    """Which items a phrase finds through their questions, and the prompt that says why.
-
-    An attached store is read as it is, and an old one has no requests to ask.
-    """
-
-    if (
-        conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_item_requests'"
-        ).fetchone()
-        is None
-    ):
-        return {}
-    return {str(row[0]): str(row[1]) for row in conn.execute(_QUESTION_HITS, (like, like, like))}
-
-
-def _decision_hits(conn: sqlite3.Connection, like: str) -> dict[str, str]:
-    """Which items a phrase finds through a resolved mark's decision, and the newest such.
-
-    Its own statement for the reason `_question_hits` is: an attached store is
-    read as it is, and one older than threads has no such column to ask.
-    """
-
-    if (
-        conn.execute(
-            "SELECT 1 FROM pragma_table_info('work_item_comments') WHERE name='resolution'"
-        ).fetchone()
-        is None
-    ):
-        return {}
-    return {
-        str(row[0]): str(row[1])
-        for row in conn.execute(
-            "SELECT work_item_id, resolution FROM work_item_comments"
-            " WHERE resolution LIKE ? ESCAPE '!' ORDER BY id",
-            (like,),
-        )
-    }
-
-
 def search_work_items(
     conn: sqlite3.Connection,
     query: str,
@@ -608,9 +550,7 @@ def _search_rows(
             among=among,
         )
         if rows is not None:
-            if finder:
-                return rows, lambda shown: _presented(conn, shown, finder=(text, found))
-            return rows, lambda shown: _presented(conn, shown, stems=found)
+            return rows, _showing(conn, text, words.Words(found), finder=finder)
     return _phrase_rows(
         conn,
         text,
@@ -627,26 +567,31 @@ def _search_rows(
 def _presented(
     conn: sqlite3.Connection,
     rows: Sequence[sqlite3.Row],
-    why: Callable[[sqlite3.Row], dict[str, object]] | None = None,
+    matcher: words.Words | words.Phrase | None = None,
     *,
-    stems: list[str] | None = None,
-    finder: tuple[str, list[str] | None] | None = None,
+    finder: str | None = None,
 ) -> list[dict]:
-    """The items a search found as a list shows them, each with what `why` says of it,
-    such as the lines that hold the words (`words.hits`)."""
+    """The items a search found as a list shows them, each saying where `matcher` finds
+    the query: the comment, question or summary holding it (`words.page_hits`), or, for
+    the finder that typed `finder`, the one field holding it (`words.finder_details`)."""
 
     tree = item_tree.of_spaces(conn, {str(row["planning_space_id"]) for row in rows})
     items = read_model.briefs(conn, rows, tree=tree, search=True)
+    if matcher is None:
+        return items
     if finder is not None:
-        words.finder_details(conn, rows, items, *finder)
-    elif stems is not None:
-        details = words.page_hits(conn, rows, stems)
-        for row, item in zip(rows, items, strict=True):
-            item.update(details[str(row["work_item_id"])])
-    elif why is not None:
-        for row, item in zip(rows, items, strict=True):
-            item.update(why(row))
+        words.finder_details(conn, rows, items, finder, matcher)
+        return items
+    details = words.page_hits(conn, rows, matcher)
+    for row, item in zip(rows, items, strict=True):
+        item.update(details[str(row["work_item_id"])])
     return items
+
+
+def _showing(
+    conn: sqlite3.Connection, text: str, matcher: words.Words | words.Phrase, *, finder: bool
+) -> Callable[[Sequence[sqlite3.Row]], list[dict]]:
+    return lambda shown: _presented(conn, shown, matcher, finder=text if finder else None)
 
 
 def _phrase_rows(
@@ -661,42 +606,26 @@ def _phrase_rows(
     among: list[str] | None,
     finder: bool = False,
 ) -> _Found:
-    """The search before the word index: the whole query as one substring."""
+    """The search before the word index: the whole query as one substring of any text
+    an item is found by (`words.phrase_clause`)."""
 
-    like = model.like_pattern(text)
-    questions = _question_hits(conn, like)
-    decisions = _decision_hits(conn, like)
-    projects_found = item_projects.naming_like(conn, like)
-    parameters: list[object] = [like, like]
-    clauses = [
-        "(i.title LIKE ? ESCAPE '!' OR i.description LIKE ? ESCAPE '!' OR i.labels LIKE ? ESCAPE '!' OR i.source LIKE ? ESCAPE '!'"
-        " OR i.summary LIKE ? ESCAPE '!'"
-        " OR (p.key || '-' || CAST(i.number AS TEXT)) LIKE ? ESCAPE '!'"
-        " OR EXISTS (SELECT 1 FROM work_item_comments m"
-        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? ESCAPE '!' OR m.report LIKE ? ESCAPE '!'))"
-        " OR i.work_item_id IN (SELECT value FROM json_each(?)))"
-    ]
-    parameters.extend([like] * 8)
-    parameters.append(json.dumps([*questions, *decisions, *projects_found]))
+    found_by, parameters = words.phrase_clause(conn, model.like_pattern(text))
+    clauses = [found_by]
+    values: list[object] = [*parameters]
     if space_id is not None:
         clauses.append("i.planning_space_id = ?")
-        parameters.append(space_id)
+        values.append(space_id)
     if label is not None:
         clauses.append(_CARRIES_LABEL)
-        parameters.append(label)
+        values.append(label)
     if closed is not None:
         clauses.append("s.is_terminal = ?")
-        parameters.append(int(closed))
+        values.append(int(closed))
     if among is not None:
         clauses.append("i.work_item_id IN (SELECT value FROM json_each(?))")
-        parameters.append(json.dumps(among))
+        values.append(json.dumps(among))
     query = with_clauses(
-        "SELECT i.*, p.key AS space_key, ("
-        "  SELECT CASE WHEN m.report != '' THEN m.report ELSE m.body END"
-        "  FROM work_item_comments m"
-        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? ESCAPE '!' OR m.report LIKE ? ESCAPE '!')"
-        "  ORDER BY m.id DESC LIMIT 1"
-        " ) AS comment_hit"
+        "SELECT i.*, p.key AS space_key"
         " FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"
         " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id",
         clauses,
@@ -707,32 +636,13 @@ def _phrase_rows(
     if reference is not None:
         key, number = model.parse_human_id(reference)
         order = "CASE WHEN p.key = ? AND i.number = ? THEN 0 ELSE 1 END, " + order
-        parameters.extend([key, number])
+        values.extend([key, number])
     elif number is not None:
         order = "CASE WHEN i.number = ? THEN 0 ELSE 1 END, " + order
-        parameters.append(number)
+        values.append(number)
     query += " ORDER BY " + order + " LIMIT ? OFFSET ?"
-    rows = conn.execute(query, (*parameters, limit, offset)).fetchall()
-
-    if finder:
-        return rows, lambda shown: _presented(conn, shown, finder=(text, None))
-
-    stems = words.stems(text)
-
-    def hits(row: sqlite3.Row) -> dict[str, object]:
-        answer: dict[str, object] = {}
-        identity = str(row["work_item_id"])
-        comment = row["comment_hit"] or decisions.get(identity)
-        if comment:
-            answer["comment_hit"] = words.excerpt(comment, stems)
-        question = questions.get(identity)
-        if question:
-            answer["question_hit"] = words.excerpt(question, stems)
-        if text.lower() in str(row["summary"] or "").lower():
-            answer["summary_hit"] = True
-        return answer
-
-    return rows, lambda shown: _presented(conn, shown, hits)
+    rows = conn.execute(query, (*values, limit, offset)).fetchall()
+    return rows, _showing(conn, text, words.Phrase(text), finder=finder)
 
 
 def search_work_items_page(
