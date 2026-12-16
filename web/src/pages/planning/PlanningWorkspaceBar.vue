@@ -268,7 +268,7 @@ defineExpose({ focusField, scopeTarget })
       >
         <VButton
           v-if="!reading && canReveal"
-          v-tooltip="t('workItem.revealFirst')"
+          v-tooltip.detail="t('workItem.revealFirst')"
           size="inline"
           variant="ghost"
           class="workspace-fact workspace-reveal"
