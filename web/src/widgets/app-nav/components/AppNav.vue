@@ -206,6 +206,20 @@ const toggleName = computed(() => t(folded.value ? 'workspace.expandNav' : 'work
  * folded rail instead, and the rail, its stored width and the panes stay as they are.
  */
 const spacesInMenu = computed(() => folded.value && props.paired && !besidePair(openWidth.value))
+const spacesBox = useTemplateRef<HTMLElement>('spaces-box')
+const spacesOpen = ref(false)
+// A document can take the second pane and give it back. Keep the rail mounted through both
+// changes. If a resize changes the available action under focus, follow it to its other button.
+watch(spacesInMenu, async (menu) => {
+  const active = document.activeElement
+  const within = spacesOpen.value || spacesBox.value?.contains(active)
+  spacesOpen.value = false
+  if (!within) return
+  await nextTick()
+  if (!folded.value || (document.activeElement !== active && !focusOnNothing())) return
+  const selector = menu ? 'button[aria-haspopup]' : 'button:not([aria-haspopup])'
+  placeFocus(spacesBox.value?.querySelector<HTMLElement>(selector))
+})
 const { arrange } = useNavOrder()
 const spaceGroups = useSpaceGroups({
   currentSpace: () => props.currentSpace,
@@ -455,17 +469,20 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             </template>
             <div
               v-if="folded"
+              ref="spaces-box"
               class="nav-show-spaces-box"
             >
               <VMenu
-                v-if="spacesInMenu"
+                v-model:open="spacesOpen"
                 align="start"
                 side="right"
+                :keep-focus="!spacesInMenu"
                 :entries="spaceEntries"
                 :label="t('workspace.spacesMenu')"
               >
                 <template #trigger>
                   <VButton
+                    v-show="spacesInMenu"
                     v-tooltip.name="t('workspace.spacesMenu')"
                     class="nav-show-spaces"
                     variant="ghost"
@@ -481,7 +498,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 </template>
               </VMenu>
               <VButton
-                v-else
+                v-show="!spacesInMenu"
                 v-tooltip.name="t('workspace.showSpaces')"
                 class="nav-show-spaces"
                 variant="ghost"

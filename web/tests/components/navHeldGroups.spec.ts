@@ -4,48 +4,24 @@
  * from the top bar.
  */
 import { createPinia, setActivePinia } from 'pinia'
-import { createI18n } from 'vue-i18n'
 
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import AppNav from '@/widgets/app-nav/components/AppNav.vue'
-
-import { planningSpaceRoute, planningTargetRoute } from '@/shared/api/planningTarget.ts'
-import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { planningSpaceRoute } from '@/shared/api/planningTarget.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
 import { busyFrame, liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
-import { drawn, foldRail, kept, menuEntries, rail, unmountRails } from '../support/navRail.ts'
-
-const SCOPE = '123e4567-e89b-42d3-a456-426614174000'
-
-function target(place: { key: string; reference: string | null }) {
-  if (place.reference === null)
-    return planningSpaceRoute({ data_scope_id: SCOPE, space_key: place.key })
-  return planningTargetRoute({
-    space_ref: { data_scope_id: SCOPE, space_key: place.key },
-    reference: place.reference,
-    writable: true,
-  })
-}
-
-function mountRail(connection: 'connecting' | 'live' | 'reconnecting', paired = false) {
-  return mount(AppNav, {
-    attachTo: document.body,
-    props: {
-      active: 'planning',
-      connection,
-      liveTarget: target,
-      modules: OFFLINE_MODULE_FALLBACK,
-      paired,
-    },
-    global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages, pluralRules })],
-    },
-  })
-}
+import {
+  drawn,
+  foldRail,
+  kept,
+  menuEntries,
+  mountRail,
+  rail,
+  SCOPE,
+  unmountRails,
+} from '../support/navRail.ts'
 
 const modulesBeforeQueue = (wrapper: ReturnType<typeof mountRail>) => {
   const queue = wrapper.get('button[aria-controls][aria-expanded]').element
@@ -129,7 +105,6 @@ describe('spaces and conversations', () => {
     expect(rows()[0].attributes('aria-current')).toBe('page')
     await search.setValue('')
     expect(fold.attributes('aria-expanded')).toBe('false')
-    wrapper.unmount()
   })
 
   it('keeps an empty board reachable and clears stale activity on disconnect', async () => {
@@ -153,7 +128,6 @@ describe('spaces and conversations', () => {
     store.accept(frame)
     await flushPromises()
     expect(activity()).toBe('working')
-    wrapper.unmount()
   })
 
   it('finds conversations beyond the preview independently of the visible queue', async () => {
@@ -188,7 +162,6 @@ describe('spaces and conversations', () => {
     await wrapper.get('.nav-entry-fold').trigger('click')
     expect(wrapper.get('.nav-work-list').isVisible()).toBe(false)
     expect(rows()[0].isVisible()).toBe(true)
-    wrapper.unmount()
   })
 
   it('keeps a personal order without changing queue urgency, scope or selection', async () => {
@@ -231,7 +204,7 @@ describe('spaces and conversations', () => {
     await flushPromises()
     expect(spaces()).toEqual(['NEXT', 'MAIN'])
     expect(chats()).toEqual(['second', 'first'])
-    wrapper.unmount()
+    unmountRails()
     wrapper = mountRail('live')
     await wrapper.setProps({
       activeSession: 'first',
@@ -241,7 +214,6 @@ describe('spaces and conversations', () => {
     expect(chats()).toEqual(['second', 'first'])
     expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
     expect(localStorage.getItem('valkama-nav-order')).not.toMatch(/Release notes|first|second/u)
-    wrapper.unmount()
   })
 
   it('restores a folded rail at its previous width and cancels an unfinished gesture', async () => {
@@ -263,7 +235,7 @@ describe('spaces and conversations', () => {
     await pull()
     await edge().trigger('pointerup', { ...down, clientX: 102 })
     expect(localStorage.getItem(width)).toBe('64')
-    wrapper.unmount()
+    unmountRails()
     wrapper = mountRail('live')
     expect(now()).toBe('64')
     await edge().trigger('keydown', { key: 'Enter' })
@@ -272,7 +244,6 @@ describe('spaces and conversations', () => {
     expect(now()).toBe('64')
     await wrapper.get('[aria-label="Expand navigation"]').trigger('click')
     expect(now()).toBe('348')
-    wrapper.unmount()
   })
 
   // 900px: two 360px panes, the 12px divider and the 64px strip fit (796px); the 260px open
@@ -319,10 +290,35 @@ describe('spaces and conversations', () => {
     expect(menuEntries()).toHaveLength(2)
     menuEntries()[1]?.click()
     await flushPromises()
-    expect(wrapper.emitted('go')).toEqual([[target({ key: 'OPS', reference: null })]])
+    expect(wrapper.emitted('go')).toEqual([
+      [planningSpaceRoute({ data_scope_id: SCOPE, space_key: 'OPS' })],
+    ])
     expect(menuEntries()).toHaveLength(0)
     stillFolded()
-    wrapper.unmount()
+  })
+
+  it('keeps the folded rail mounted and focus on the available action as a pair comes and goes', async () => {
+    vi.stubGlobal('innerWidth', 800)
+    foldRail()
+    useLiveWorkStore().accept(liveFrame([liveSpace('MAIN', [liveRow('MAIN-1')])]))
+    const wrapper = mountRail('live', true)
+    const menu = wrapper.get('button[aria-label="Show spaces"]')
+    const unfold = wrapper.get('button[aria-label="Show spaces and conversations"]')
+    expect(unfold.isVisible()).toBe(false)
+    await menu.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(menuEntries()).toHaveLength(1)
+    await wrapper.setProps({ paired: false })
+    await flushPromises()
+    expect(menuEntries()).toHaveLength(0)
+    expect(menu.isVisible()).toBe(false)
+    expect(unfold.isVisible()).toBe(true)
+    expect(document.activeElement).toBe(unfold.element)
+    await wrapper.setProps({ paired: true })
+    await flushPromises()
+    expect(unfold.isVisible()).toBe(false)
+    expect(menu.isVisible()).toBe(true)
+    expect(document.activeElement).toBe(menu.element)
   })
 
   // With no pair, or with room for the open rail beside one, the strip opens on its spaces.
@@ -334,7 +330,7 @@ describe('spaces and conversations', () => {
     foldRail()
     useLiveWorkStore().accept(liveFrame([liveSpace('MAIN', [liveRow('MAIN-1')])]))
     const wrapper = mountRail('live', paired)
-    expect(wrapper.find('button[aria-label="Show spaces"]').exists()).toBe(false)
+    expect(wrapper.get('button[aria-label="Show spaces"]').isVisible()).toBe(false)
     const button = wrapper.get('button[aria-label="Show spaces and conversations"]')
     expect(button.attributes('aria-haspopup')).toBeUndefined()
     await button.trigger('click')
@@ -343,7 +339,6 @@ describe('spaces and conversations', () => {
     expect(wrapper.get('[role="separator"]').attributes('aria-valuenow')).toBe('260')
     expect(localStorage.getItem('valkama-navigation-width')).toBe('260')
     expect(menuEntries()).toHaveLength(0)
-    wrapper.unmount()
   })
 })
 
@@ -354,21 +349,18 @@ describe('destinations and the separate live queue', () => {
     useLiveWorkStore().accept(busyFrame())
     await flushPromises()
     expect(modulesBeforeQueue(wrapper)).toBeTruthy()
-    wrapper.unmount()
   })
 
   it('leaves navigation available when the queue loses its connection', async () => {
     const wrapper = mountRail('connecting')
     await wrapper.setProps({ connection: 'reconnecting' })
     expect(modulesBeforeQueue(wrapper)).toBeTruthy()
-    wrapper.unmount()
   })
 
   it('leaves navigation available with the queue folded', () => {
     localStorage.setItem('valkama-nav-open', JSON.stringify({ work: false }))
     const wrapper = mountRail('connecting')
     expect(modulesBeforeQueue(wrapper)).toBeTruthy()
-    wrapper.unmount()
   })
 
   it('distinguishes unnamed sessions from the same folder without using their age', async () => {
@@ -403,7 +395,6 @@ describe('destinations and the separate live queue', () => {
       expect.stringContaining('Session “00000846, Atlas”: Activity unavailable'),
       expect.stringContaining('Session “00000845, Atlas”: Activity unavailable'),
     ])
-    wrapper.unmount()
   })
 
   it('shows a labelled menu on a phone and closes it when a destination is chosen', async () => {
@@ -422,6 +413,5 @@ describe('destinations and the separate live queue', () => {
     await flushPromises()
     expect(wrapper.emitted('navigate')).toEqual([['analytics']])
     expect(menu.attributes('aria-expanded')).toBe('false')
-    wrapper.unmount()
   })
 })

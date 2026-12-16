@@ -9,13 +9,14 @@ import { mount } from '@vue/test-utils'
 import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 
 import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
-import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
+import { planningSpaceRoute, planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
+import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
-const SCOPE = '123e4567-e89b-42d3-a456-426614174000'
+export const SCOPE = '123e4567-e89b-42d3-a456-426614174000'
 const planning = {
   icon_key: 'board',
   module_id: 'planning',
@@ -33,6 +34,26 @@ function target(place: { key: string; reference: string | null }) {
 }
 
 const mounted: { unmount: () => void }[] = []
+
+/** The full list of destinations, with a board for each space even when none of its rows show. */
+export function mountRail(connection: 'connecting' | 'live' | 'reconnecting', paired = false) {
+  const wrapper = mount(AppNav, {
+    attachTo: document.body,
+    props: {
+      active: 'planning',
+      connection,
+      liveTarget: (place: Parameters<typeof target>[0]) =>
+        target(place) ?? planningSpaceRoute({ data_scope_id: SCOPE, space_key: place.key }),
+      modules: OFFLINE_MODULE_FALLBACK,
+      paired,
+    },
+    global: {
+      plugins: [createI18n({ legacy: false, locale: 'en', messages, pluralRules })],
+    },
+  })
+  mounted.push(wrapper)
+  return wrapper
+}
 
 /** Unmount every rail a spec mounted, so their rows let go of the list's one clock. */
 export function unmountRails() {
