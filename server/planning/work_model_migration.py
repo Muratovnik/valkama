@@ -310,7 +310,13 @@ def _release(conn: sqlite3.Connection, context: Context, item: str) -> bool:
     if row["claim_ref"]:
         _log(conn, context, item, "released", str(row["claim_ref"]))
     for step in claimed:
-        _log(conn, context, item, "checklist_released", str(step.get("text", ""))[:120])
+        _log(
+            conn,
+            context,
+            item,
+            "checklist_released",
+            str(step.get("text", ""))[: model.STEP_DETAIL_LIMIT],
+        )
     return True
 
 
@@ -342,7 +348,7 @@ def _move(
 
 def _references(conn: sqlite3.Connection) -> dict[str, str]:
     return {
-        str(row[0]): f"{row[1]}-{row[2]}"
+        str(row[0]): model.human_id(row[1], row[2])
         for row in conn.execute(
             "SELECT w.work_item_id, p.key, w.number FROM work_items w"
             " JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
@@ -715,7 +721,10 @@ def _read_oracle(conn: sqlite3.Connection, context: Context) -> Mapping[str, Any
             "parent": row["parent_id"],
             "claim": str(row["claim_ref"]),
             "call": row["claim_call_id"],
-            "steps": [str(step.get("text", ""))[:120] for step in _claimed_steps(row["checklist"])],
+            "steps": [
+                str(step.get("text", ""))[: model.STEP_DETAIL_LIMIT]
+                for step in _claimed_steps(row["checklist"])
+            ],
             "labels": labels,
         }
         oracle.containers += int(container)

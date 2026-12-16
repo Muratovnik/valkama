@@ -15,13 +15,14 @@ import time
 from collections.abc import Callable
 from typing import NamedTuple
 
-from . import housekeeping, launcher, static_assets, store_lock
+from . import housekeeping, launcher, mcp_wire, static_assets, store_lock
 from .alerts import emit as alert_emit
 from .analytics import api as analytics_api
 from .analytics import tools as analytics_tools
 from .analytics import usage as analytics_usage
 from .analytics import uses as analytics_uses
 from .hooks import pairs as call_pairs
+from .mcp_wire import UNSUPPORTED_PROTOCOL_VERSION as UNSUPPORTED_PROTOCOL_VERSION
 from .ops import configuration, tray
 from .planning import acknowledgements, space_reader
 from .planning import api as planning_api
@@ -61,9 +62,6 @@ from .store_identity import metadata as store_metadata
 # handshake versions are only selectable by performing the handshake.
 MODERN_PROTOCOL = "2026-07-28"
 LEGACY_PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
-# Reserved by the specification for exactly this refusal.
-UNSUPPORTED_PROTOCOL_VERSION = -32022
 
 # Behaviour hints clients use to decide what needs confirmation. Everything here
 # is local and offline, so openWorldHint is false throughout.
@@ -505,8 +503,7 @@ def tool_result(data: object) -> dict[str, object]:
 
 
 def _write_message(payload: dict) -> None:
-    # bytes, not text: Windows text stdout would turn \n into \r\n
-    sys.stdout.buffer.write((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
+    sys.stdout.buffer.write(mcp_wire.encode(payload))
     sys.stdout.buffer.flush()
 
 
@@ -526,20 +523,6 @@ STALE_BUILD_WARNING = (
     " client session so it spawns the current server, and treat anything"
     " surprising above as possibly stale."
 )
-
-
-def _unsupported_version(msg_id: object, requested: object) -> dict[str, object]:
-    """The one refusal a client can act on: what it asked for, and what exists."""
-
-    return {
-        "jsonrpc": "2.0",
-        "id": msg_id,
-        "error": {
-            "code": UNSUPPORTED_PROTOCOL_VERSION,
-            "message": "Unsupported protocol version",
-            "data": {"supported": [MODERN_PROTOCOL], "requested": requested},
-        },
-    }
 
 
 # How long a client may hold the answer to `tools/list` or `server/discover`.
@@ -673,14 +656,8 @@ def mcp_main(*, via_tunnel: bool = False) -> None:
 def _request(raw: bytes) -> dict | None:
     """Only requests have replies. An idless tool call must not perform a write."""
 
-    if not raw.strip():
-        return None
-    try:
-        message = json.loads(raw)
-    except ValueError, RecursionError:
-        # Includes invalid encodings, oversized integers and excessive JSON nesting.
-        return None
-    if not isinstance(message, dict) or message.get("id") is None or "method" not in message:
+    message = mcp_wire.frame(raw)
+    if message is None or message.get("id") is None or "method" not in message:
         return None
     return message
 
@@ -829,9 +806,9 @@ def _mcp_loop(
         if legacy_era is None:
             # Modern requests carry their own version on each frame.
             meta = params.get("_meta")
-            version = meta.get(PROTOCOL_VERSION_KEY) if isinstance(meta, dict) else None
+            version = meta.get(mcp_wire.PROTOCOL_VERSION_KEY) if isinstance(meta, dict) else None
             if version != MODERN_PROTOCOL:
-                _write_message(_unsupported_version(msg_id, version))
+                _write_message(mcp_wire.unsupported_version(msg_id, version, [MODERN_PROTOCOL]))
                 continue
         if method == "tools/list":
             _write_message(

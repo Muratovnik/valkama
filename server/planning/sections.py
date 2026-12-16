@@ -27,6 +27,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from . import model
+from .fences import Fence
 
 #: The key of the text before the first heading.
 START = "(start)"
@@ -41,7 +42,6 @@ STARTS = 60
 _HEADING = re.compile(r"(#{1,6}) (.*)")
 #: A closing run of `#`, which belongs to the heading's mark and not to its text.
 _CLOSING = re.compile(r"(?:^|\s)#+\s*$")
-_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 
 
 @dataclass(frozen=True)
@@ -117,20 +117,12 @@ def _lines(description: str) -> list[tuple[int, int, str, bool]]:
     heading), and whether it is blank outside a fenced block."""
 
     found: list[tuple[int, int, str, bool]] = []
-    fence = ""
+    fence = Fence()
     offset = 0
     for line in description.splitlines(keepends=True):
         content = line.rstrip("\r\n")
         level, title, blank = 0, "", False
-        opening = _FENCE.match(content)
-        if fence:
-            # A fence closes on a line of its own mark alone, at least as long.
-            run = opening.group(1) if opening else ""
-            if run.startswith(fence) and content.strip() == run:
-                fence = ""
-        elif opening:
-            fence = opening.group(1)
-        else:
+        if not fence.consume(content):
             heading = _HEADING.match(content)
             title = _spaced(_CLOSING.sub("", heading.group(2))) if heading else ""
             level = len(heading.group(1)) if heading and title else 0

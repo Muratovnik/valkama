@@ -169,7 +169,7 @@ def _space_view(routing: PlanningRouting, space_ref: dict) -> dict:
             {
                 "work_item_ref": {
                     "space_ref": space_ref,
-                    "reference": f"{space_ref['space_key']}-{int(row['number'])}",
+                    "reference": model.human_id(space_ref["space_key"], int(row["number"])),
                 },
                 "title": row["title"],
                 "state_key": state["key"] if state is not None else None,

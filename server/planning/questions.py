@@ -37,7 +37,7 @@ import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 
-from . import calls, composed, model, request_model, store
+from . import calls, composed, lineage, model, request_model, store
 
 #: A request row `r` that asks the owner, open or closed: neither a list on a
 #: comment nor a request asked of an agent session.
@@ -226,9 +226,9 @@ ACCEPTANCE = {"return": "deferred", "goal": "triage", "task": "triage", "triage"
 #: third parameter. The first item's come first. `UNION` keeps each item once, so a
 #: cycle in a damaged store ends instead of looping.
 _ACCEPTANCE = (
-    "WITH RECURSIVE over(id) AS (SELECT ?"  # noqa: S608 - constant text
-    " UNION SELECT w.parent_id FROM over o JOIN work_items w ON w.work_item_id = o.id"
-    " WHERE w.parent_id IS NOT NULL AND ?) "
+    "WITH RECURSIVE "  # noqa: S608 - fixed SQL fragments, values bound separately
+    + lineage.up("over", "SELECT ?", " AND ?")
+    + " "
     + _PENDING
     + " AND r.work_item_id IN (SELECT id FROM over)"
     " AND EXISTS (SELECT 1 FROM workflow_states s JOIN json_each(?) a"

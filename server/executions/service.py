@@ -20,6 +20,7 @@ import sqlite3
 import uuid
 from collections.abc import Mapping, Sequence
 
+from ..reference_sql import human_id_sql
 from . import artifacts, store
 
 #: How many attempts one work item shows before the rest are history.
@@ -319,7 +320,7 @@ def execution_for_session(conn: sqlite3.Connection, session_id: str) -> dict | N
     """The attempt one session belongs to, when a link says so and nothing else does."""
 
     row = conn.execute(
-        "SELECT e.*, p.key || '-' || w.number AS reference FROM execution_sessions l"
+        f"SELECT e.*, {human_id_sql('p.key', 'w.number')} AS reference FROM execution_sessions l"  # noqa: S608 - fixed SQL fragments, values bound separately
         " JOIN executions e ON e.execution_id = l.execution_id"
         " JOIN work_items w ON w.work_item_id = e.work_item_id"
         " JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"

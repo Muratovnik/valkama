@@ -148,16 +148,4 @@ def _reached(conn: sqlite3.Connection, marked: Mapping[str, Stood | None]) -> li
 def _tasks_under(tree: item_tree.Tree, identity: str) -> int:
     """The tasks under a goal or stage, at any depth and in any state."""
 
-    count = 0
-    pending = list(tree.children.get(identity, ()))
-    seen = set(pending)
-    while pending:
-        current = pending.pop()
-        if not tree.nodes[current].container:
-            count += 1
-        for child in tree.children.get(current, ()):
-            # A cycle is a damaged store; the count still ends.
-            if child not in seen:
-                seen.add(child)
-                pending.append(child)
-    return count
+    return sum(not tree.nodes[item].container for item in tree.descendants(identity))

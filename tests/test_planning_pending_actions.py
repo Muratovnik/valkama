@@ -2202,6 +2202,20 @@ class ConditionTests(SettingHarness):
         )
         return goal, answer["waits_for_owner"]
 
+    def test_long_removals_count_hidden_lines_and_keep_the_reason(self) -> None:
+        self.at(participation.DEFAULT)
+        goal = self.filed("A long list", kind="goal", by=calls.browser())
+        steps = [f"{i} " + "x" * 900 for i in range(12)]
+        self.person("/api/planning/work-item/apply", id=goal, checklist=steps)
+        waits = self.edit(goal, [], checklist_reason=STEPS_REASON)["waits_for_owner"]
+        prompt = self.request(waits["question"])["prompt"]
+        self.assertLessEqual(len(prompt), 8000)
+        shown = [line for line in prompt.splitlines() if line.startswith("- ")]
+        self.assertGreater(len(shown), 0)
+        self.assertEqual([f"- remove «{text}»" for text in steps[: len(shown)]], shown)
+        self.assertIn(f"({len(steps) - len(shown)} more line(s) not shown: see {goal})", prompt)
+        self.assertIn(STEPS_REASON, prompt)
+
     def test_an_agent_removes_a_condition_when_it_decides(self) -> None:
         self.at(participation.MINIMAL)
         goal, ids = self.goal()

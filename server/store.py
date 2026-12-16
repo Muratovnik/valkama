@@ -54,6 +54,7 @@ from .planning import words as planning_words
 from .platform import core as platform_core
 from .platform import migrations as platform_migrations
 from .quota import store as quota_store
+from .schema_script import execute_script
 from .sqlite_snapshot import immediate_write
 from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
@@ -639,21 +640,6 @@ def adopt_legacy_store() -> str | None:
     )
 
 
-def _execute_script(conn: sqlite3.Connection, script: str) -> None:
-    """Execute a schema script without sqlite3.executescript's implicit commit."""
-
-    statement = ""
-    for character in script:
-        statement += character
-        if character == ";" and sqlite3.complete_statement(statement):
-            sql = statement.strip()
-            statement = ""
-            if sql:
-                conn.execute(sql)
-    if statement.strip():
-        raise RuntimeError("incomplete SQL statement in schema")
-
-
 SCHEMA_TABLES = (
     *planning_store.SCHEMA_TABLES,
     check_receipts.TABLE,
@@ -1062,7 +1048,7 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 # upgraded store inside this transaction and under its recovery
                 # point, the script creates it exactly as in a fresh store, and
                 # `_assert_current_catalog` checks it by that name.
-                _execute_script(conn, SCHEMA)
+                execute_script(conn, SCHEMA)
                 if before_schema9:
                     # The steps below were written against schema 8's catalog, which
                     # this build no longer declares; the last step drops it again.

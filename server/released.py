@@ -300,7 +300,7 @@ def released_items(
         item = items.setdefault(
             int(row["number"]),
             {
-                "reference": f"{key}-{row['number']}",
+                "reference": model.human_id(key, row["number"]),
                 "title": row["title"],
                 "state": public["name"]
                 if public is not None

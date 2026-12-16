@@ -17,10 +17,10 @@ says it is older rather than broken, so a caller can name the upgrade it waits f
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Literal, TypedDict
 
+from ..project_ids import PROJECT_ID as _PROJECT_ID
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import planning_space_entity, planning_space_ref
 from . import registry_json
@@ -43,7 +43,7 @@ _DOCUMENT_KEYS = {"schema_version", "projects"}
 _ENTRY_KEYS = {"project_id", "display_name", "canonical_root", "planning_binding"}
 _BINDING_KEYS = {"kind", "resource_id", "default"}
 SCHEMA_VERSION = 4
-_PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{0,159}$")
+
 _MAX_NAME = 200
 _MAX_RESOURCE_ID = 512
 

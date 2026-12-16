@@ -207,6 +207,10 @@ scoped to a space that is one item, and without a space it is each space's item
 12. A store whose word index cannot be read -- a SQLite without FTS5, or an
 attached store an earlier build wrote -- reads every query as one phrase, and a
 phrase finds an item when it stands in the id of one of its projects as well.
+A phrase reads the same texts the words do, each as the words read it: a
+summary, a report, a question's fields and answer and the labels by the strings
+they hold, never by the keys or the JSON punctuation they are stored with,
+and its hit is the stretch around the place the phrase stands.
 
 `search_work_items` takes `queries`, a list of at most 10, as well as or instead
 of `query`, which is then the first of them; one of the two is required. Each is

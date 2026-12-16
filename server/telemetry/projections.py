@@ -30,6 +30,7 @@ import datetime as dt
 import sqlite3
 
 from .. import sessions
+from ..reference_sql import human_id_sql
 from . import contracts
 from .journal import LocalJournalUsageProvider
 
@@ -61,7 +62,7 @@ def execution_usage(
     """
 
     row = conn.execute(
-        "SELECT e.*, p.key || '-' || w.number AS reference FROM executions e"
+        f"SELECT e.*, {human_id_sql('p.key', 'w.number')} AS reference FROM executions e"  # noqa: S608 - fixed SQL fragments, values bound separately
         " JOIN work_items w ON w.work_item_id = e.work_item_id"
         " JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
         " WHERE e.execution_id = ?",

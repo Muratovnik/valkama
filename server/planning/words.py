@@ -44,7 +44,11 @@ import json
 import re
 import sqlite3
 from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
 
+from .. import excerpts
+from ..reference_sql import human_id_sql
+from ..schema_script import execute_script
 from ..sqlite_snapshot import read_snapshot
 from . import model
 
@@ -127,55 +131,146 @@ _INDEX_DDL = (
     "title, description, notes, content='', contentless_delete=1, tokenize='unicode61')"
 )
 
-#: An item's text as the index holds it. Its reference is a word of its notes, so a
-#: query for a space's key still finds the space's items, and so is the id of each
-#: project it names: a project's name is the registry's, which the index never reads,
-#: and a goal or stage, which names none, is not found by its tasks' projects. A
-#: summary and a report are read as the text of their fields, not their names; a
-#: question as its prompt, the labels, descriptions and reasons of its fields, and its
-#: current answer's text. The letter yo becomes ie in every column.
-_REFILL = """
-INSERT INTO work_item_search(rowid, title, description, notes)
-SELECT d.id,
-    replace(replace(i.title, char(1105), char(1077)), char(1025), char(1045)),
-    replace(replace(i.description, char(1105), char(1077)), char(1025), char(1045)),
-    replace(replace(
-        p.key || '-' || i.number || ' ' || i.labels || ' ' || i.source
-        || ' ' || coalesce((
-            SELECT group_concat(j.project_id, ' ') FROM work_item_projects j
-            WHERE j.work_item_id = i.work_item_id
-        ), '') || ' '
-        || CASE WHEN json_valid(i.summary) THEN coalesce((
-            SELECT group_concat(s.atom, ' ') FROM json_tree(i.summary) s WHERE s.type = 'text'
-        ), '') ELSE i.summary END
-        || ' ' || coalesce((
-            SELECT group_concat(
-                c.body || ' '
-                || CASE WHEN json_valid(c.report) THEN coalesce((
-                    SELECT group_concat(r.atom, ' ') FROM json_tree(c.report) r
-                    WHERE r.type = 'text'
-                ), '') ELSE c.report END
-                || ' ' || c.resolution, ' ')
-            FROM work_item_comments c WHERE c.work_item_id = i.work_item_id
-        ), '')
-        || ' ' || coalesce((
-            SELECT group_concat(
-                q.prompt || ' ' || coalesce((
-                    SELECT group_concat(f.atom, ' ')
-                    FROM json_tree(CASE WHEN json_valid(q.fields_json) THEN q.fields_json END) f
-                    WHERE f.key IN ('label', 'description', 'why')
-                ), '') || ' ' || coalesce((
-                    SELECT group_concat(a.atom, ' ')
-                    FROM json_tree(CASE WHEN json_valid(q.answers_json) THEN q.answers_json END) a
-                    WHERE a.type = 'text'
-                ), ''), ' ')
-            FROM work_item_requests q WHERE q.work_item_id = i.work_item_id
-        ), ''),
-        char(1105), char(1077)), char(1025), char(1045))
-FROM work_item_search_rows d JOIN work_items i ON i.work_item_id = d.work_item_id
-JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id
-WHERE d.stale = 1
-"""
+# -- what an item is found by --------------------------------------------------
+#
+# One declaration serves the three readers of an item's text: the index's refill,
+# the substring match that reads the store where the index cannot be read, and the
+# explanation that says which comment, question or field a hit stands in. Each
+# reads a field the same way, so what finds an item and what names the place it was
+# found cannot drift apart.
+
+#: How a stored column reads as text. `TEXT` as it is. `LIST` a JSON array of
+#: strings: the index takes the column whole, since the tokenizer drops the
+#: punctuation between them. `FIELDS` a summary or a report: the strings of a JSON
+#: value, or the text itself when it is no JSON. `KEYS` the strings of a JSON value
+#: held under one of `_FIELD_TEXT`'s keys, and `JSON` every string of a JSON value;
+#: malformed JSON reads as nothing there. `REFERENCE` the item's `KEY-NUMBER`.
+TEXT, LIST, FIELDS, KEYS, JSON, REFERENCE = "text", "list", "fields", "keys", "json", "reference"
+
+#: The keys of a question's fields and options whose text is read.
+_FIELD_TEXT = ("label", "description", "why")
+
+
+@dataclass(frozen=True)
+class Field:
+    """One text an item is found by: where a hit there is said to stand, the column
+    it is read from, and how it reads."""
+
+    source: str
+    column: str
+    reading: str = TEXT
+
+
+@dataclass(frozen=True)
+class Group:
+    """The rows under an item in one table, each found by its fields."""
+
+    table: str
+    alias: str
+    fields: tuple[Field, ...]
+
+
+TITLE = Field("title", "title")
+DESCRIPTION = Field("description", "description")
+SUMMARY = Field("summary", "summary", FIELDS)
+#: The ids of the projects an item names: a project's name is the registry's, which
+#: no search reads, and a goal or stage, which names none, is not found by its tasks'.
+PROJECTS = Group("work_item_projects", "j", (Field("project", "project_id"),))
+BODY = Field("comment", "body")
+REPORT = Field("report", "report", FIELDS)
+DECISION = Field("decision", "resolution")
+COMMENTS = Group("work_item_comments", "c", (BODY, REPORT, DECISION))
+#: A question: its prompt, the labels, descriptions and reasons of its fields and
+#: their options, and its current answer's text.
+QUESTIONS = Group(
+    "work_item_requests",
+    "q",
+    (
+        Field("question", "prompt"),
+        Field("question", "fields_json", KEYS),
+        Field("answer", "answers_json", JSON),
+    ),
+)
+
+#: Every text an item is found by, column by column of the index, each column in the
+#: order it holds them. The reference is a word of the notes, so a query for a space's
+#: key still finds the space's items.
+COLUMNS: dict[str, tuple[Field | Group, ...]] = {
+    "title": (TITLE,),
+    "description": (DESCRIPTION,),
+    "notes": (
+        Field("reference", "number", REFERENCE),
+        Field("label", "labels", LIST),
+        Field("source", "source"),
+        PROJECTS,
+        SUMMARY,
+        COMMENTS,
+        QUESTIONS,
+    ),
+}
+
+
+#: The tables under an item that it is found by.
+_GROUPS = tuple(part for parts in COLUMNS.values() for part in parts if isinstance(part, Group))
+
+
+def _text_sql(field: Field, alias: str) -> str:
+    """A field as the index reads it: one text, the strings of a JSON value joined by
+    spaces. The value a JSON value is walked under is named by the column's first
+    letter."""
+
+    column = f"{alias}.{field.column}"
+    walk = field.column[0]
+    if field.reading == REFERENCE:
+        return human_id_sql("p.key", "i.number")
+    if field.reading in (TEXT, LIST):
+        return column
+    if field.reading == FIELDS:
+        return (
+            f"CASE WHEN json_valid({column}) THEN coalesce(("  # noqa: S608 - this module's declared names, no value
+            f"SELECT group_concat({walk}.atom, ' ') FROM json_tree({column}) {walk}"
+            f" WHERE {walk}.type = 'text'), '') ELSE {column} END"
+        )
+    return (
+        f"coalesce((SELECT group_concat({walk}.atom, ' ')"  # noqa: S608 - this module's declared names, no value
+        f" FROM json_tree(CASE WHEN json_valid({column}) THEN {column} END) {walk}"
+        f" WHERE {_strings_sql(field, walk)}), '')"
+    )
+
+
+def _strings_sql(field: Field, walk: str) -> str:
+    """Which rows of `json_tree` over a JSON field hold its text."""
+
+    if field.reading == KEYS:
+        return f"{walk}.key IN ({', '.join(f"'{key}'" for key in _FIELD_TEXT)})"
+    return f"{walk}.type = 'text'"
+
+
+def _part_sql(part: Field | Group) -> str:
+    if isinstance(part, Field):
+        return _text_sql(part, "i")
+    texts = " || ' ' || ".join(_text_sql(field, part.alias) for field in part.fields)
+    return (
+        f"coalesce((SELECT group_concat({texts}, ' ') FROM {part.table} {part.alias}"  # noqa: S608 - this module's declared names, no value
+        f" WHERE {part.alias}.work_item_id = i.work_item_id), '')"
+    )
+
+
+def _folded_sql(parts: tuple[Field | Group, ...]) -> str:
+    """A column of the index: its parts joined by spaces, the letter yo read as ie."""
+
+    joined = " || ' ' || ".join(_part_sql(part) for part in parts)
+    return f"replace(replace({joined}, char(1105), char(1077)), char(1025), char(1045))"
+
+
+#: An item's text as the index holds it, every column folded.
+_REFILL = (
+    f"INSERT INTO work_item_search(rowid, {', '.join(COLUMNS)})"  # noqa: S608 - this module's declared names, no value
+    f" SELECT d.id, {', '.join(_folded_sql(parts) for parts in COLUMNS.values())}"
+    " FROM work_item_search_rows d JOIN work_items i ON i.work_item_id = d.work_item_id"
+    " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+    " WHERE d.stale = 1"
+)
 
 #: The items a match finds, narrowed by space, label and state. `{order}` is the
 #: ranking of the one query using it; the newest change breaks a tie, as it ordered
@@ -243,12 +338,7 @@ def migrate(conn: sqlite3.Connection) -> None:
     creates the index and reads them all.
     """
 
-    statement = ""
-    for character in SCHEMA:
-        statement += character
-        if character == ";" and sqlite3.complete_statement(statement):
-            conn.execute(statement.strip())
-            statement = ""
+    execute_script(conn, SCHEMA)
     # Every item the triggers have not seen: all of them in a store gaining the
     # index, none afterwards, since from then on the triggers see every write.
     conn.execute(
@@ -361,7 +451,7 @@ def _expression(found: list[str], joiner: str) -> str:
     return joiner.join(f'"{stem}"*' for stem in found)
 
 
-def _strings(value: object, keys: frozenset[str] | None = None) -> list[str]:
+def _strings(value: object, keys: tuple[str, ...] | None = None) -> list[str]:
     """Every string in a JSON value, as `json_tree` reads its text atoms; with `keys`,
     only the strings held under one of those keys."""
 
@@ -384,76 +474,150 @@ def _strings(value: object, keys: frozenset[str] | None = None) -> list[str]:
     return found
 
 
-def _json(text: object) -> object:
+#: What `_parsed` answers for text that is no JSON.
+_NO_JSON = object()
+
+
+def _parsed(text: str) -> object:
+    """A text's JSON value, or `_NO_JSON` where `json_valid` would say it is none."""
+
     try:
-        return json.loads(str(text or "null"))
+        return json.loads(text)
     except ValueError:
-        return None
+        return _NO_JSON
 
 
-def _plain(text: str) -> str:
-    """A summary or a report as the index reads it: the text of its fields."""
+def _texts(field: Field, value: object) -> list[str]:
+    """A stored value of `field` as the texts it is found by, read as the index reads it."""
 
-    if not text.startswith(("{", "[")):
-        return text
-    value = _json(text)
-    return text if value is None else " ".join(_strings(value))
-
-
-def holds(text: object, found: list[str]) -> bool:
-    """Whether a text has a word beginning with each of the stems, as the index reads it."""
-
-    words = set(_WORD.findall(_fold(_plain(str(text or "")))))
-    return all(any(word.startswith(stem) for word in words) for stem in found)
+    text = "" if value is None else str(value)
+    if field.reading in (TEXT, REFERENCE):
+        return [text]
+    parsed = _parsed(text)
+    if field.reading == FIELDS:
+        return [text if parsed is _NO_JSON else " ".join(_strings(parsed))]
+    if parsed is _NO_JSON:
+        return []
+    return _strings(parsed, _FIELD_TEXT if field.reading == KEYS else None)
 
 
-def excerpt(text: object, found: list[str], *, width: int = EXCERPT) -> str:
-    """The stretch of a text around the first word beginning with one of the stems.
+def _read(row: sqlite3.Row, field: Field) -> list[str]:
+    """A row's texts of `field`; none where the row has no such column, as a store an
+    earlier build wrote may not."""
 
-    Read as the index reads it -- a report or summary as the text of its fields --
-    on one line, at most `width` characters, an ellipsis standing where it was cut.
-    A text with none of the stems is cut from its start.
+    return _texts(field, row[field.column]) if field.column in row.keys() else []  # noqa: SIM118 - sqlite3.Row keys are not its values
+
+
+class Words:
+    """A word query: a text holds it when each stem begins one of its words."""
+
+    def __init__(self, found: Sequence[str]) -> None:
+        self.found = tuple(found)
+
+    def holds(self, said: Iterable[str]) -> bool:
+        """Whether the texts together hold a word beginning with each stem."""
+
+        held = {word for text in said for word in _WORD.findall(_fold(text))}
+        return all(any(word.startswith(stem) for word in held) for stem in self.found)
+
+    def first(self, text: str) -> tuple[int, int] | None:
+        """Where the first word beginning with one of the stems stands in `text`."""
+
+        return next(
+            (
+                word.span()
+                for word in _WORD.finditer(text)
+                if _fold(word.group()).startswith(self.found)
+            ),
+            None,
+        )
+
+
+class Phrase:
+    """A query read as one substring, ASCII letters in either case, as `LIKE` reads it."""
+
+    def __init__(self, query: str) -> None:
+        self._pattern = re.compile(re.escape(query), re.IGNORECASE | re.ASCII)
+
+    def holds(self, said: Iterable[str]) -> bool:
+        """Whether one of the texts holds the phrase."""
+
+        return any(self._pattern.search(text) for text in said)
+
+    def first(self, text: str) -> tuple[int, int] | None:
+        """Where the phrase first stands in `text`, as it is written there."""
+
+        match = self._pattern.search(text)
+        return None if match is None else match.span()
+
+
+def excerpt(text: str, matcher: Words | Phrase) -> str:
+    """The stretch of a text around the first place `matcher` finds in it, on one line
+    (`excerpts.window`). A text it finds nothing in is cut from its start."""
+
+    start, end = matcher.first(text) or (0, 0)
+    return "".join(excerpts.window(text, start, end, width=EXCERPT))
+
+
+def _like_sql(field: Field, alias: str) -> str:
+    """Whether a field of a row under `alias` holds the `LIKE` pattern: one of its texts
+    does, each string of a JSON value apart, so the names of the stored keys match
+    nothing and text that is not ASCII is read as written."""
+
+    column = f"{alias}.{field.column}"
+    if field.reading == REFERENCE:
+        return f"({human_id_sql('p.key', 'i.number')}) LIKE ? ESCAPE '!'"
+    if field.reading == TEXT:
+        return f"{column} LIKE ? ESCAPE '!'"
+    # Text that is no JSON is the one string a summary or a report holds.
+    other = f" ELSE json_quote({column})" if field.reading == FIELDS else ""
+    walk = field.column[0]
+    return (
+        f"EXISTS (SELECT 1 FROM json_tree(CASE WHEN json_valid({column}) THEN {column}{other}"  # noqa: S608 - this module's declared names, no value
+        f" END) {walk} WHERE {_strings_sql(field, walk)} AND {walk}.atom LIKE ? ESCAPE '!')"
+    )
+
+
+def phrase_clause(conn: sqlite3.Connection, like: str) -> tuple[str, list[str]]:
+    """The condition on an item `i` of a space `p` that a `LIKE` pattern escaped with `!`
+    (`model.like_pattern`) finds in a text the item is found by, and its parameters.
+
+    An attached store an earlier build wrote is read as it is: a table or a column it
+    lacks, such as the projects' or a comment's decision, holds nothing there.
     """
 
-    plain = " ".join(_plain(str(text or "")).split())
-    if len(plain) <= width:
-        return plain
-    folded = _fold(plain)
-    start = 0
-    if len(folded) == len(plain):  # a lowering that changes a length would shift the cut
-        start = next(
-            (
-                word.start()
-                for word in _WORD.finditer(folded)
-                if any(word.group().startswith(stem) for stem in found)
-            ),
-            0,
-        )
-    # A little of what leads up to the word, from a word's start.
-    begin = max(0, start - width // 4)
-    if begin:
-        space = plain.rfind(" ", 0, begin + 1)
-        begin = space + 1 if space >= 0 and start - space <= width // 2 else begin
-    end = min(len(plain), begin + width - (1 if begin else 0) - 1)
-    piece = plain[begin:end].rstrip()
-    return ("…" if begin else "") + piece + ("…" if end < len(plain) else "")
+    tables = ["work_items", *(part.table for part in _GROUPS)]
+    present: dict[str, set[str]] = {}
+    for table, column in conn.execute(
+        "SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c"
+        " WHERE m.type = 'table' AND m.name IN (SELECT value FROM json_each(?))",
+        (json.dumps(tables),),
+    ):
+        present.setdefault(str(table), set()).add(str(column))
+    clauses = []
+    for parts in COLUMNS.values():
+        for part in parts:
+            if isinstance(part, Field):
+                if part.column in present.get("work_items", ()):
+                    clauses.append(_like_sql(part, "i"))
+                continue
+            held = [
+                _like_sql(field, part.alias)
+                for field in part.fields
+                if field.column in present.get(part.table, ())
+            ]
+            if held:
+                clauses.append(
+                    f"EXISTS (SELECT 1 FROM {part.table} {part.alias}"  # noqa: S608 - this module's declared names, no value
+                    f" WHERE {part.alias}.work_item_id = i.work_item_id"
+                    f" AND ({' OR '.join(held)}))"
+                )
+    clause = "(" + " OR ".join(clauses) + ")"
+    return clause, [like] * clause.count("?")
 
 
-#: The keys of a question's fields and options whose text the index reads.
-_FIELD_TEXT = frozenset({"label", "description", "why"})
-
-
-def _question_text(request: sqlite3.Row) -> str:
-    """A question as the index reads it: its prompt, the labels, descriptions and
-    reasons of its fields and their options, and the text of its current answer."""
-
-    return " ".join(
-        [
-            str(request["prompt"]),
-            *_strings(_json(request["fields_json"]), _FIELD_TEXT),
-            *_strings(_json(request["answers_json"])),
-        ]
-    )
+#: The columns of a question that it is found by, as `_questions` reads them.
+_QUESTION_COLUMNS = ", ".join(field.column for field in QUESTIONS.fields)
 
 
 def _thread(conn: sqlite3.Connection, first: sqlite3.Row, older: str) -> Iterator[sqlite3.Row]:
@@ -504,16 +668,16 @@ def _questions(
         return
     # Preserve the former backwards index order for questions with equal timestamps.
     latest = conn.execute(
-        "SELECT EXISTS (SELECT 1 FROM work_item_requests"
+        "SELECT EXISTS (SELECT 1 FROM work_item_requests"  # noqa: S608 - this module's declared names, no value
         " WHERE work_item_id=q.work_item_id LIMIT 1 OFFSET 1) AS has_older,"
-        " work_item_id, prompt, fields_json, answers_json FROM work_item_requests q"
+        f" work_item_id, {_QUESTION_COLUMNS} FROM work_item_requests q"
         " WHERE q.rowid IN (SELECT (SELECT rowid FROM work_item_requests"
         " WHERE work_item_id=j.value ORDER BY created_at DESC, rowid DESC LIMIT 1)"
         " FROM json_each(?) j)",
         (json.dumps(keys),),
     )
     older = (
-        "SELECT work_item_id, prompt, fields_json, answers_json FROM work_item_requests"
+        f"SELECT work_item_id, {_QUESTION_COLUMNS} FROM work_item_requests"  # noqa: S608 - this module's own column names
         " WHERE work_item_id=? ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET 1"
     )
     for row in latest:
@@ -524,82 +688,72 @@ def _identity(row: sqlite3.Row) -> str:
     return str(row["work_item_id"])
 
 
-def _said(comments: Iterator[sqlite3.Row], found: list[str]) -> str | None:
+def _entries(group: Group, entries: Iterable[sqlite3.Row]) -> Iterator[tuple[str, str]]:
+    """The texts of rows under an item, newest first, each named by its field."""
+
+    for entry in entries:
+        for field in group.fields:
+            for text in _read(entry, field):
+                yield field.source, text
+
+
+def _said(comments: Iterator[sqlite3.Row], matcher: Words | Phrase) -> str | None:
     """A matching body or report takes precedence over even a more recent decision."""
 
     decision = None
     for comment in comments:
-        if holds(comment["body"], found) or holds(comment["report"], found):
-            return comment["report"] or comment["body"]
-        if decision is None and "resolution" in comment.keys():  # noqa: SIM118
-            resolution = comment["resolution"]
-            if resolution and holds(resolution, found):
-                decision = resolution
+        body, report = _read(comment, BODY), _read(comment, REPORT)
+        if matcher.holds(body) or matcher.holds(report):
+            return (report if comment["report"] else body)[0]
+        if decision is None:
+            resolution = _read(comment, DECISION)
+            if resolution and resolution[0] and matcher.holds(resolution):
+                decision = resolution[0]
     return decision
 
 
 def page_hits(
-    conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], found: list[str]
+    conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], matcher: Words | Phrase
 ) -> dict[str, dict[str, object]]:
-    """Keep only the selected fragments, even for items with long histories."""
+    """Where each item a search found holds the query, as a hit says it.
+
+    `comment_hit` is the newest comment or report holding it, else the newest
+    decision; `question_hit` the prompt of the newest question; `summary_hit` whether
+    the summary does. An item may hold the words only between them, and then none is
+    named. Only the history needed is read, even for items with long ones, and an
+    attached store is read as it is, so a missing table or column names nothing.
+    """
 
     answers: dict[str, dict[str, object]] = {_identity(row): {} for row in rows}
     with read_snapshot(conn):
         for identity, comments in _comments(conn, answers):
-            said = _said(comments, found)
+            said = _said(comments, matcher)
             if said:
-                answers[identity]["comment_hit"] = excerpt(said, found)
+                answers[identity]["comment_hit"] = excerpt(said, matcher)
         for identity, questions in _questions(conn, answers):
             for question in questions:
-                if holds(_question_text(question), found):
+                if matcher.holds(text for _, text in _entries(QUESTIONS, [question])):
                     if question["prompt"]:
-                        answers[identity]["question_hit"] = excerpt(question["prompt"], found)
+                        answers[identity]["question_hit"] = excerpt(question["prompt"], matcher)
                     break
     for row in rows:
-        if holds(row["summary"], found):
+        if matcher.holds(_read(row, SUMMARY)):
             answers[_identity(row)]["summary_hit"] = True
     return answers
 
 
-def hits(conn: sqlite3.Connection, row: sqlite3.Row, found: list[str]) -> dict[str, object]:
-    """Where an item a word search found holds every word, as a phrase hit says it.
-
-    `comment_hit` is the newest comment or report holding them, else the newest
-    decision; `question_hit` the prompt of the newest question; `summary_hit` whether
-    the summary does. The item may hold the words only between them, and then none is
-    named. An attached store is read as it is, so a missing table or column names
-    nothing there.
-    """
-
-    return page_hits(conn, [row], found)[_identity(row)]
-
-
 def _item_fields(row: sqlite3.Row, item: dict) -> Iterator[tuple[str, str]]:
-    yield "title", row["title"]
-    yield "description", row["description"]
-    yield "summary", _plain(row["summary"] or "")
-    for label in item["labels"]:
-        yield "label", label
-    yield "source", row["source"]
-    for project in item["projects"]:
-        yield "project", project["project_id"]
+    """An item's own texts in the order the index holds them: its projects as its brief
+    names them, and neither what was said under it nor its reference, which come later."""
 
-
-def _comment_fields(comments: Iterator[sqlite3.Row]) -> Iterator[tuple[str, str]]:
-    for comment in comments:
-        yield "report", _plain(comment["report"] or "")
-        yield "comment", comment["body"]
-        if "resolution" in comment.keys():  # noqa: SIM118 - sqlite3.Row keys are not its values
-            yield "decision", comment["resolution"]
-
-
-def _question_fields(questions: Iterator[sqlite3.Row]) -> Iterator[tuple[str, str]]:
-    for request in questions:
-        yield "question", request["prompt"]
-        for field in _strings(_json(request["fields_json"]), _FIELD_TEXT):
-            yield "question", field
-        for answer in _strings(_json(request["answers_json"])):
-            yield "answer", answer
+    for parts in COLUMNS.values():
+        for part in parts:
+            if part is PROJECTS:
+                for project in item["projects"]:
+                    yield "project", project["project_id"]
+            elif isinstance(part, Field) and part.reading != REFERENCE:
+                for text in _read(row, part):
+                    yield part.source, text
 
 
 def finder_details(
@@ -607,12 +761,10 @@ def finder_details(
     rows: Sequence[sqlite3.Row],
     items: list[dict],
     query: str,
-    found: list[str] | None,
+    matcher: Words | Phrase,
 ) -> None:
     """Explain local fields first, then load history only for unexplained matches."""
 
-    phrase = re.compile(re.escape(query), re.IGNORECASE | re.ASCII) if found is None else None
-    prefixes = tuple(found or ())
     waiting: dict[str, dict] = {}
     for row, item in zip(rows, items, strict=True):
         if model.names_exactly(query, item["reference"]):
@@ -623,7 +775,7 @@ def finder_details(
                 "after": "",
             }
             continue
-        detail = _match(_item_fields(row, item), phrase, prefixes)
+        detail = _match(_item_fields(row, item), matcher)
         if detail:
             item.update(detail)
         else:
@@ -631,47 +783,24 @@ def finder_details(
     if not waiting:
         return
     with read_snapshot(conn):
-        for history, fields in ((_comments, _comment_fields), (_questions, _question_fields)):
+        for history, group in ((_comments, COMMENTS), (_questions, QUESTIONS)):
             for identity, entries in history(conn, waiting):
-                detail = _match(fields(entries), phrase, prefixes)
+                detail = _match(_entries(group, entries), matcher)
                 if detail:
                     waiting.pop(identity).update(detail)
     for item in waiting.values():
-        item.update(_match([("reference", item["reference"])], phrase, prefixes))
+        item.update(_match([("reference", item["reference"])], matcher))
 
 
-def _match(
-    fields: Iterable[tuple[str, str]], phrase: re.Pattern[str] | None, prefixes: tuple[str, ...]
-) -> dict:
+def _match(fields: Iterable[tuple[str, str]], matcher: Words | Phrase) -> dict:
+    """The first field `matcher` finds anything in, and the stretch around it."""
+
     for source, value in fields:
-        if not value:
+        span = matcher.first(value) if value else None
+        if span is None:
             continue
-        if phrase is not None:
-            # SQLite LIKE saw the literal phrase before whitespace was collapsed for display.
-            match = phrase.search(value)
-        else:
-            match = next(
-                (
-                    word
-                    for word in _WORD.finditer(value)
-                    if _fold(word.group()).startswith(prefixes)
-                ),
-                None,
-            )
-        if match is None:
-            continue
-        left = max(0, match.start() - EXCERPT // 4)
-        right = min(len(value), left + EXCERPT - 2)
-        return {
-            "match": {
-                "source": source,
-                "before": ("…" if left else "") + re.sub(r"\s+", " ", value[left : match.start()]),
-                "hit": re.sub(r"\s+", " ", value[match.start() : min(match.end(), right)]),
-                "after": re.sub(r"\s+", " ", value[match.end() : right])
-                + ("…" if right < len(value) else ""),
-            }
-        }
-
+        before, hit, after = excerpts.window(value, *span, width=EXCERPT)
+        return {"match": {"source": source, "before": before, "hit": hit, "after": after}}
     return {}
 
 
@@ -838,31 +967,58 @@ def similar(
     )
     return [
         {
-            "reference": f"{found_row['space_key']}-{found_row['number']}",
+            "reference": model.human_id(found_row["space_key"], found_row["number"]),
             "title": str(found_row["title"]),
         }
         for found_row in rows or []
     ]
 
 
+def title_clause(conn: sqlite3.Connection, query: str) -> tuple[str, tuple]:
+    """The read-only profile cannot refresh the index. Match stale titles directly."""
+    found = stems(query)
+    if not found:
+        return "0", ()
+    matcher = Words(found)
+    conn.create_function(
+        "matches_title", 1, lambda text: matcher.holds((text,)), deterministic=True
+    )
+    try:
+        conn.execute("SELECT rowid FROM work_item_search LIMIT 0")
+    except sqlite3.OperationalError as error:
+        if not _unreachable(error):
+            raise
+        return "matches_title(i.title)", ()
+    return (
+        "(i.work_item_id IN (SELECT d.work_item_id FROM work_item_search"
+        " JOIN work_item_search_rows d ON d.id=work_item_search.rowid"
+        " WHERE work_item_search MATCH ? AND d.stale=0)"
+        " OR (i.work_item_id IN (SELECT work_item_id FROM work_item_search_rows WHERE stale=1)"
+        " AND matches_title(i.title)))",
+        ("title : (" + _expression(found, " AND ") + ")",),
+    )
+
+
 __all__ = [
+    "COLUMNS",
     "INDEX",
     "PROJECT_TRIGGERS",
     "PROJECT_TRIGGER_STATEMENTS",
     "ROWS",
     "SCHEMA",
+    "Phrase",
+    "Words",
     "any_rows",
     "any_stems",
     "bring_current",
-    "excerpt",
     "finder_details",
-    "hits",
-    "holds",
     "migrate",
     "migration_needed",
     "page_hits",
+    "phrase_clause",
     "search_rows",
     "similar",
     "stems",
     "terms",
+    "title_clause",
 ]

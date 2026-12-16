@@ -41,6 +41,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..hooks import notify, turns
+from ..reference_sql import format_reference
 from .acknowledgements import work_item_url
 
 #: Sessions whose place is kept; past this the oldest goes, so a session that ended
@@ -250,7 +251,7 @@ def _items(conn: sqlite3.Connection, written: list[sqlite3.Row]) -> list[_Item]:
         return []
     ids = json.dumps(acted_on)
     found = {
-        str(row[0]): _Item(f"{row[1]}-{row[2]}", str(row[3]), str(row[4]))
+        str(row[0]): _Item(format_reference(row[1], row[2]), str(row[3]), str(row[4]))
         for row in conn.execute(_ITEMS, (ids,))
     }
     listed = json.dumps([int(row[0]) for row in written])

@@ -19,6 +19,8 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import NamedTuple
 from uuid import UUID, uuid4
 
+from ..reference_sql import format_reference
+
 PLANNING_INTERFACE = "valkama-planning"
 STORE_SCHEMA_MISMATCH = "store_schema_mismatch"
 
@@ -294,6 +296,9 @@ MAX_CHECKLIST = 100
 # A step is a sentence, not a title. The store this migrates from holds one
 # of 213 characters, so borrowing the title's limit refused real work.
 MAX_CHECKLIST_TEXT = 1000
+
+#: Event writers and claim-history matching share this prefix length.
+STEP_DETAIL_LIMIT = 120
 #: An item's anchor into the document it was raised from.
 MAX_SOURCE = 512
 #: The name a caller gives itself as `author`, and a holder as a list filters by it.
@@ -732,7 +737,7 @@ def human_id(key: str, number: int) -> str:
 
     if number < 1:
         raise PlanningError("work_item.number starts at 1")
-    return f"{key}-{number}"
+    return format_reference(key, number)
 
 
 def parse_human_id(value: object) -> tuple[str, int]:

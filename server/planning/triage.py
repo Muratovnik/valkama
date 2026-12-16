@@ -42,22 +42,24 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 
-from . import leases, model, participation, questions, standing, store
+from . import leases, lineage, model, participation, questions, standing, store
 
 #: The items of the spaces named, as one JSON array, that wait in the stack, each with
 #: its entry and its mark. `accepted` climbs from each goal or stage with no parent
 #: down through accepted open ones only, so an item under it stands in accepted open
 #: goals and stages all the way up; `UNION` ends a cycle in a damaged store.
 _WAITING = (
-    "WITH RECURSIVE accepted(id) AS ("  # noqa: S608 - constant text
-    " SELECT i.work_item_id FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"
-    " WHERE i.planning_space_id IN (SELECT value FROM json_each(:spaces))"
-    f" AND i.parent_id IS NULL AND i.kind = '{model.CONTAINER_KIND}'"
-    f" AND s.category = '{model.SERVICE_CATEGORY}'"
-    " UNION SELECT w.work_item_id FROM accepted a JOIN work_items w ON w.parent_id = a.id"
-    " JOIN workflow_states s ON s.state_id = w.state_id"
-    f" WHERE w.kind = '{model.CONTAINER_KIND}' AND s.category = '{model.SERVICE_CATEGORY}')"
-    f" SELECT i.work_item_id, p.key, i.number, {standing.ENTERED_AT} AS since,"
+    "WITH RECURSIVE "  # noqa: S608 - fixed SQL fragments, values bound separately
+    + lineage.down(
+        "accepted",
+        " SELECT i.work_item_id FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"  # noqa: S608 - fixed SQL fragments, values bound separately
+        " WHERE i.planning_space_id IN (SELECT value FROM json_each(:spaces))"
+        f" AND i.parent_id IS NULL AND i.kind = '{model.CONTAINER_KIND}'"
+        f" AND s.category = '{model.SERVICE_CATEGORY}'",
+        " JOIN workflow_states s ON s.state_id = w.state_id"
+        f" WHERE w.kind = '{model.CONTAINER_KIND}' AND s.category = '{model.SERVICE_CATEGORY}'",
+    )
+    + f" SELECT i.work_item_id, p.key, i.number, {standing.ENTERED_AT} AS since,"  # noqa: S608 - fixed SQL fragments, values bound separately
     " m.seen_at, m.author"
     " FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"
     " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"

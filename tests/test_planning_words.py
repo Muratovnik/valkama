@@ -8,10 +8,12 @@ that kept a word an edit removed, fails here.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 import tempfile
 import unittest
 from collections.abc import Iterator
+from typing import ClassVar
 from unittest import mock
 
 from server import store
@@ -144,6 +146,64 @@ class EveryWriteKeepsTheIndexTests(_Store):
                 " (SELECT COUNT(*) FROM work_item_search)"
             ).fetchone()[:],
         )
+
+
+#: The statement that filled the index before its fields were declared in one list,
+#: kept here as it stood: what the index holds may change only with the store's schema.
+_REFILL_BEFORE = """
+INSERT INTO work_item_search(rowid, title, description, notes)
+SELECT d.id,
+    replace(replace(i.title, char(1105), char(1077)), char(1025), char(1045)),
+    replace(replace(i.description, char(1105), char(1077)), char(1025), char(1045)),
+    replace(replace(
+        p.key || '-' || i.number || ' ' || i.labels || ' ' || i.source
+        || ' ' || coalesce((
+            SELECT group_concat(j.project_id, ' ') FROM work_item_projects j
+            WHERE j.work_item_id = i.work_item_id
+        ), '') || ' '
+        || CASE WHEN json_valid(i.summary) THEN coalesce((
+            SELECT group_concat(s.atom, ' ') FROM json_tree(i.summary) s WHERE s.type = 'text'
+        ), '') ELSE i.summary END
+        || ' ' || coalesce((
+            SELECT group_concat(
+                c.body || ' '
+                || CASE WHEN json_valid(c.report) THEN coalesce((
+                    SELECT group_concat(r.atom, ' ') FROM json_tree(c.report) r
+                    WHERE r.type = 'text'
+                ), '') ELSE c.report END
+                || ' ' || c.resolution, ' ')
+            FROM work_item_comments c WHERE c.work_item_id = i.work_item_id
+        ), '')
+        || ' ' || coalesce((
+            SELECT group_concat(
+                q.prompt || ' ' || coalesce((
+                    SELECT group_concat(f.atom, ' ')
+                    FROM json_tree(CASE WHEN json_valid(q.fields_json) THEN q.fields_json END) f
+                    WHERE f.key IN ('label', 'description', 'why')
+                ), '') || ' ' || coalesce((
+                    SELECT group_concat(a.atom, ' ')
+                    FROM json_tree(CASE WHEN json_valid(q.answers_json) THEN q.answers_json END) a
+                    WHERE a.type = 'text'
+                ), ''), ' ')
+            FROM work_item_requests q WHERE q.work_item_id = i.work_item_id
+        ), ''),
+        char(1105), char(1077)), char(1025), char(1045))
+FROM work_item_search_rows d JOIN work_items i ON i.work_item_id = d.work_item_id
+JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id
+WHERE d.stale = 1
+"""
+
+
+def _tokens(sql: str) -> list[str]:
+    """A statement's tokens in order: each literal whole, each word, `||`, and each other
+    mark. Whitespace outside a literal means nothing to SQLite, so it is dropped."""
+
+    return re.findall(r"'[^']*'|\w+|\|\||\S", sql)
+
+
+class IndexDeclarationTests(unittest.TestCase):
+    def test_the_declared_fields_fill_the_index_with_the_same_statement(self) -> None:
+        self.assertEqual(_tokens(_REFILL_BEFORE), _tokens(words._REFILL))
 
 
 class WordSearchTests(_Store):
@@ -425,6 +485,139 @@ class WordSearchTests(_Store):
         self.conn.execute("DROP TABLE work_item_search")
         self.assertEqual([item["reference"]], self.found("words two"))
         self.assertEqual([], self.found("two together"))
+
+
+class EachFieldTests(_Store):
+    """Every text an item is found by finds it, by words and by a phrase, and says where.
+
+    Each item holds one made-up word in one field only. A word search reads the
+    index, an exact one the substring match, and the finder names the field: the
+    three have to agree on what an item is found by.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.by_word: dict[str, str] = {}
+
+        def put(word: str, item: dict) -> dict:
+            self.by_word[word] = item["reference"]
+            return item
+
+        put("quokka", self.item("Quokka title"))
+        put("wombat", self.item("Plain", description="A wombat below"))
+        put("dingo", self.item("Plain", labels=["dingo"]))
+        put("kookaburra", self.item("Plain", source="docs/kookaburra.md"))
+        project = put("numbat", self.item("Plain"))
+        self.conn.execute(
+            "INSERT INTO work_item_projects(work_item_id, project_id, source)"
+            " VALUES(?, 'numbat', 'commits')",
+            (project["work_item_id"],),
+        )
+        words.bring_current(self.conn)
+        summary = put("echidna", self.item("Plain"))
+        service.set_summary(
+            self.conn, summary["reference"], {"done": "echidna found", "next": "later"}
+        )
+        put("bilby", self.item("Plain"))
+        service.comment_work_item(self.conn, self.by_word["bilby"], "Spoke of a bilby")
+        put("dugong", self.item("Plain"))
+        service.report_work_item(
+            self.conn, self.by_word["dugong"], {"done": "dugong seen", "next": "later"}
+        )
+        decided = put("cassowary", self.item("Plain"))
+        comment = service.comment_work_item(self.conn, decided["reference"], "First")
+        service.resolve_comment(
+            self.conn,
+            decided["reference"],
+            comment["comment_id"],
+            resolution="Moved to cassowary",
+        )
+        for word, prompt, fields in (
+            ("platypus", "Which platypus?", [field("Name")]),
+            ("wallaby", "Pick one", [field("Name the wallaby")]),
+            (
+                "taipan",
+                "Pick one",
+                [
+                    {
+                        "id": "pick",
+                        "label": "Which",
+                        "type": "choice",
+                        "required": True,
+                        "options": [{"id": "a", "label": "taipan"}, {"id": "b", "label": "B"}],
+                    }
+                ],
+            ),
+        ):
+            asked = put(word, self.item("Plain"))
+            requests.create(
+                self.conn, asked["reference"], kind="question", prompt=prompt, fields=fields
+            )
+        answered = put("quoll", self.item("Plain"))
+        request = requests.create(
+            self.conn,
+            answered["reference"],
+            kind="question",
+            prompt="Pick one",
+            fields=[field("Name")],
+        )
+        requests.resolve(
+            self.conn,
+            request["request_id"],
+            status="answered",
+            expected_revision=0,
+            answers={"reply": "The quoll"},
+        )
+
+    #: Where each word stands: the field the finder names, and what a hit says.
+    WHERE: ClassVar[dict[str, tuple[str, dict[str, object]]]] = {
+        "quokka": ("title", {}),
+        "wombat": ("description", {}),
+        "dingo": ("label", {}),
+        "kookaburra": ("source", {}),
+        "numbat": ("project", {}),
+        "echidna": ("summary", {"comment_hit": "echidna found later", "summary_hit": True}),
+        "bilby": ("comment", {"comment_hit": "Spoke of a bilby"}),
+        "dugong": ("report", {"comment_hit": "dugong seen later"}),
+        "cassowary": ("decision", {"comment_hit": "Moved to cassowary"}),
+        "platypus": ("question", {"question_hit": "Which platypus?"}),
+        "wallaby": ("question", {"question_hit": "Pick one"}),
+        "taipan": ("question", {"question_hit": "Pick one"}),
+        "quoll": ("answer", {"question_hit": "Pick one"}),
+    }
+
+    def test_every_field_finds_its_item_and_names_itself(self) -> None:
+        self.assertEqual(set(self.WHERE), set(self.by_word))
+        hit_keys = ("comment_hit", "question_hit", "summary_hit")
+        for word, (source, said) in self.WHERE.items():
+            for exact in (False, True):
+                with self.subTest(word=word, exact=exact):
+                    [hit] = service.search_work_items(self.conn, word, exact=exact)
+                    self.assertEqual(self.by_word[word], hit["reference"])
+                    self.assertEqual(said, {key: hit[key] for key in hit_keys if key in hit})
+                    [found] = service.search_work_items(self.conn, word, exact=exact, finder=True)
+                    self.assertEqual(source, found["match"]["source"])
+                    self.assertEqual(word, found["match"]["hit"].lower())
+
+    def test_a_phrase_reads_the_strings_of_a_json_field_not_its_keys_or_marks(self) -> None:
+        """As the index reads them: a summary's or report's keys and a label list's
+        brackets and quotes are no text of the item."""
+
+        for query in ("next", '"done"', '["dingo"'):
+            with self.subTest(query=query):
+                self.assertEqual([], self.found(query, exact=True))
+        self.assertEqual([self.by_word["dingo"]], self.found("dingo", exact=True))
+
+    def test_a_reference_names_itself_last_and_first(self) -> None:
+        reference = self.by_word["wombat"]
+        [found, *_] = service.search_work_items(self.conn, reference, finder=True)
+        self.assertEqual(
+            {"source": "reference", "before": "", "hit": reference, "after": ""}, found["match"]
+        )
+        # What every item of the space holds only in its reference is named there.
+        found_all = service.search_work_items(self.conn, "WRD", exact=True, finder=True)
+        self.assertEqual(len(self.by_word), len(found_all))
+        self.assertEqual({"reference"}, {item["match"]["source"] for item in found_all})
 
 
 class SearchPageTests(_Store):
