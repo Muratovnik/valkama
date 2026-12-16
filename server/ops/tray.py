@@ -20,7 +20,7 @@ import time
 import uuid
 from typing import NamedTuple
 
-from .. import static_assets
+from .. import processes, static_assets
 from . import configuration
 
 # Overridable so a test can run in its own namespace instead of fighting the
@@ -127,7 +127,7 @@ def _spawn(script: str, icon: str, session_mutex: str) -> subprocess.Popen[bytes
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         env=environment,
-        creationflags=0x08000000,  # CREATE_NO_WINDOW
+        creationflags=processes.NO_WINDOW,
     )
 
 

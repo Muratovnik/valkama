@@ -77,7 +77,7 @@ class SampleTableTests(unittest.TestCase):
                     self.assertNotIn(row["suffix"], path)
 
     def test_no_path_sent_bare_holds_a_character_no_name_holds(self) -> None:
-        # The server refuses such a name (`documents._isreservedname`); the page does not ask.
+        # The server refuses such a name (`path_names.reserved_segment`); the page does not ask.
         for row in self.rows:
             if row["paths"]:
                 with self.subTest(text=row["text"]):

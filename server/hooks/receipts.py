@@ -8,10 +8,9 @@ import os
 import re
 import sqlite3
 from collections.abc import Iterable
-from datetime import UTC, datetime
 from pathlib import Path
 
-from .. import atomic_files
+from .. import atomic_files, utc
 from ..store_identity.metadata import ScopeError, read_store_metadata
 from . import marks
 
@@ -110,7 +109,7 @@ def record(
 ) -> None:
     """Persist the address, recipient and observed stage without copying quoted words."""
 
-    at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    at = utc.auto(utc.now())
     for reference, _title, event in shown:
         address = event.get("_receipt")
         if not address:
@@ -165,7 +164,7 @@ def _load(path: str) -> dict | None:
             r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,24}Z", at
         ):
             return None
-        datetime.fromisoformat(at)
+        utc.parse(at)
         return row
     except AttributeError, OSError, RecursionError, TypeError, ValueError:
         return None

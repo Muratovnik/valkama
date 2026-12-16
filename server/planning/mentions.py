@@ -29,18 +29,15 @@ parser's output: exact offsets into text that must otherwise come back unchanged
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
+from .fences import Fence
 from .model import HUMAN_ID_SHAPE
 
 _BEFORE = r"(?<![\w\\@-])"
 _AFTER = r"(?![\w@-]|[.\\][^\W_])"
 
-#: Anything a blockquote or a list item puts before a block on its line.
-_CONTAINER = r"[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*"
-_FENCE_OPEN = re.compile(rf"^{_CONTAINER}(?P<run>`{{3,}}|~{{3,}})(?P<info>.*)$")
-_FENCE_CLOSE = re.compile(r"^[ \t]*(?:>[ \t]*)*(?P<run>`{3,}|~{3,})[ \t]*$")
 _REFERENCE_DEFINITION = re.compile(r"^[ \t]*(?:>[ \t]*)*\[(?!\^)[^\]]+\]:")
 #: What cannot continue a paragraph, so whatever was left open in it has ended.
 _NEW_BLOCK = re.compile(r"^[ \t]*(?:#{1,6}[ \t]|(?:[-*+]|\d{1,9}[.)])[ \t])")
@@ -70,10 +67,9 @@ class Mention(NamedTuple):
 
 @dataclass(slots=True)
 class ScanState:
-    """What one message's scan knows between lines. Counters only, never its text."""
+    """What one message's scan knows between lines. Only delimiters and counters."""
 
-    fence_char: str = ""
-    fence_length: int = 0
+    fence: Fence = field(default_factory=Fence)
     #: The length of the backtick run an open code span waits for, 0 outside one.
     ticks: int = 0
     #: How many `[` and how many `(` of a link target are open.
@@ -170,13 +166,9 @@ def _scan_inline(line: str, offset: int, state: ScanState, found: list[Mention])
 
 
 def _scan_line(line: str, offset: int, state: ScanState, found: list[Mention]) -> None:
-    if state.fence_length:
-        closing = _FENCE_CLOSE.match(line)
-        if closing is not None:
-            run = closing.group("run")
-            if run[0] == state.fence_char and len(run) >= state.fence_length:
-                state.fence_char, state.fence_length = "", 0
-                state.between_blocks = True
+    if state.fence.mark:
+        state.fence.consume(line)
+        state.between_blocks = not state.fence.mark
         return
     if not line.strip():
         state.end_paragraph()
@@ -184,14 +176,10 @@ def _scan_line(line: str, offset: int, state: ScanState, found: list[Mention]) -
         return
     if state.between_blocks and _INDENTED.match(line) is not None:
         return
-    opening = _FENCE_OPEN.match(line)
-    if opening is not None:
-        run = opening.group("run")
-        if run[0] == "~" or "`" not in opening.group("info"):
-            state.end_paragraph()
-            state.fence_char, state.fence_length = run[0], len(run)
-            state.between_blocks = False
-            return
+    if state.fence.consume(line):
+        state.end_paragraph()
+        state.between_blocks = False
+        return
     state.between_blocks = False
     if _NEW_BLOCK.match(line) is not None:
         state.end_paragraph()

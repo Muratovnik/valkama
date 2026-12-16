@@ -18,6 +18,13 @@ READS_DIRECTORIES = ("web/dist",)
 
 
 class StaticAssetTests(unittest.TestCase):
+    def test_identity_json_preserves_both_stored_encodings(self) -> None:
+        value = {"z": [1, True], "a": "é"}
+        self.assertEqual('{"a":"é","z":[1,true]}', static_assets.canonical_json(value))
+        self.assertEqual(
+            r'{"a":"\u00e9","z":[1,true]}', static_assets.canonical_json(value, ensure_ascii=True)
+        )
+
     def test_every_file_type_the_build_ships_is_served_with_its_type(self) -> None:
         # A type missing here is sent as application/octet-stream: a font the
         # browser may refuse, a licence notice it offers to download.

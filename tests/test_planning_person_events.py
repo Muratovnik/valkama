@@ -719,7 +719,13 @@ class TheWindowTests(Harness):
             check=True,
         ).stdout.decode()
         self.assertEqual(
-            {"server", "server.planning", "server.planning.person_events"},
+            {
+                "server",
+                "server.planning",
+                "server.planning.person_events",
+                "server.planning.event_detail",
+                "server.reference_sql",
+            },
             set(loaded.split()),
         )
 

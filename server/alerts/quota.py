@@ -64,9 +64,11 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .. import utc
 from ..ops import toast
 from ..quota import accounts, forecast, names, samples, seats
 from ..quota import store as quota_store
+from ..sqlite_snapshot import immediate_write
 from . import emit, messages
 from . import settings as alert_settings
 
@@ -80,7 +82,7 @@ _WEEKS = ("week", "week_model")
 def _millis(text: str) -> int:
     """A stored time as the forecast takes it: whole milliseconds since the epoch."""
 
-    return (dt.datetime.fromisoformat(text) - _EPOCH) // dt.timedelta(milliseconds=1)
+    return (utc.parse(text) - _EPOCH) // dt.timedelta(milliseconds=1)
 
 
 @dataclass(frozen=True)
@@ -271,8 +273,7 @@ def _keep(conn: sqlite3.Connection, dues: Iterable[_Due], now: dt.datetime) -> l
 
     stamp = samples.instant(now.isoformat())
     shown: list[_Due] = []
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with immediate_write(conn):
         lapsed = now - dt.timedelta(milliseconds=forecast.RESET_SLACK)
         conn.execute(
             "DELETE FROM quota_alerts WHERE resets_at < ?",
@@ -300,10 +301,6 @@ def _keep(conn: sqlite3.Connection, dues: Iterable[_Due], now: dt.datetime) -> l
                 )
             if due.levels[-1] in new:
                 shown.append(due)
-    except BaseException:
-        conn.execute("ROLLBACK")
-        raise
-    conn.execute("COMMIT")
     return shown
 
 
@@ -338,8 +335,8 @@ def _show(
             tag=_tag(sample.series),
             window=sample.kind,
             percent=sample.percent,
-            resets_at=local(dt.datetime.fromisoformat(sample.resets_at)),
-            sample_at=local(dt.datetime.fromisoformat(sample.at)),
+            resets_at=local(utc.parse(sample.resets_at)),
+            sample_at=local(utc.parse(sample.at)),
             now=local(now),
             settings=settings,
             model=sample.model or None,
@@ -361,7 +358,7 @@ def due(
     `zone` is where the toast's times are read, this machine's own by default.
     """
 
-    moment = now or dt.datetime.now(dt.UTC)
+    moment = now or utc.now()
     settings = alert_settings.read(conn)
     if not alert_settings.wants(settings, "quota"):
         return []

@@ -28,7 +28,7 @@ nobody took for eleven minutes. The planning sweep takes the rest after an hour
 (`planning.commits.sweep`), and sets aside in `rejected/` a file it could not
 read for a week.
 
-This module imports only `os` at load: the Git hook runs it on every commit an
+This module loads only `os` and the hook JSON helper: the Git hook runs it on every commit an
 agent makes, and the client hook on every tool call. JSON comes in through the
 caller's `loads`, the C scanner the notice already reads its input with.
 """
@@ -36,6 +36,8 @@ caller's `loads`, the C scanner the notice already reads its input with.
 from __future__ import annotations
 
 import os
+
+from .light_json import dumps
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -48,7 +50,6 @@ DIRECTORY = "commits"
 #: Under the common Git directory of the repository, when the store's place takes nothing.
 FALLBACK = ("valkama", "commits")
 SUFFIX = ".json"
-_TEMPORARY = ".tmp"
 _SEPARATOR = "--"
 _HEX = frozenset("0123456789abcdef")
 #: The most a record file is read: a rebase of many commits is one record.
@@ -88,38 +89,15 @@ def encode(value: object) -> bytes:
     A record holds objects, lists, text, integers and nulls only.
     """
 
-    try:
-        from _json import encode_basestring_ascii as quoted
-    except ImportError:
-        import json
-
-        return json.dumps(value, separators=(",", ":")).encode("ascii")
-
-    def part(item: object) -> str:
-        if item is None:
-            return "null"
-        if isinstance(item, bool):
-            return "true" if item else "false"
-        if isinstance(item, int):
-            return str(item)
-        if isinstance(item, str):
-            return quoted(item)
-        if isinstance(item, list):
-            return "[" + ",".join(part(entry) for entry in item) + "]"
-        if isinstance(item, dict):
-            return "{" + ",".join(f"{quoted(str(k))}:{part(v)}" for k, v in item.items()) + "}"
-        raise TypeError(f"a record holds no {type(item).__name__}")
-
-    return part(value).encode("ascii")
+    return dumps(value).encode("ascii")
 
 
 def timestamp(nanoseconds: int) -> str:
-    """UTC with milliseconds, as `execution_events` stores a time."""
+    """Load the clock only when a record needs writing."""
 
-    import time
+    from .. import utc_time
 
-    seconds, rest = divmod(nanoseconds, 1_000_000_000)
-    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds)) + f".{rest // 1_000_000:03d}Z"
+    return utc_time.timestamp(nanoseconds)
 
 
 # --- the registry ------------------------------------------------------------
@@ -172,22 +150,15 @@ def registry_roots(environ: Mapping[str, str] | None = None) -> list[tuple[str, 
     return found
 
 
-def _same_path(path: str) -> str:
-    """One spelling of a path, as `git_worktrees.canonical` gives it, without importing it.
-
-    `realpath` spells an existing path as the disk does: Git prints a root in its long
-    form, and a registry may hold it in the 8.3 short form (`LONG-N~1` for `long-name`).
-    """
-    return os.path.normcase(os.path.realpath(os.path.abspath(path)))
-
-
 def project_of(root: str, projects: Iterable[tuple[str, str]]) -> str | None:
     """The registered project whose root is `root`, without case on Windows and in
     whichever form of its names, long or 8.3, either side holds it."""
 
-    wanted = _same_path(root)
+    from ..git_worktrees import canonical
+
+    wanted = canonical(root)
     for project_id, canonical_root in projects:
-        if _same_path(canonical_root) == wanted:
+        if canonical(canonical_root) == wanted:
             return project_id
     return None
 
@@ -257,6 +228,8 @@ def write(
     none, and the next is tried.
     """
 
+    from .. import atomic_files
+
     stem = f"{occurred_ns}-{os.urandom(8).hex()}"
     names = [f"{file_key(key)}{_SEPARATOR}{stem}{SUFFIX}" for key in dict.fromkeys(keys)]
     for directory, with_parent in where:
@@ -265,10 +238,7 @@ def write(
             _ensure(directory, with_parent)
             for name in names:
                 final = os.path.join(directory, name)
-                temporary = os.path.join(directory, f".{name}.{os.getpid()}{_TEMPORARY}")
-                with open(temporary, "wb") as handle:
-                    handle.write(content)
-                os.replace(temporary, final)
+                atomic_files.write(final, content, durable=False)
                 written.append(final)
         except OSError:
             for path in written:

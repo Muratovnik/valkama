@@ -7,10 +7,11 @@ import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from itertools import pairwise
 
-from . import calls, item_tree, leases, model, questions
+from .. import utc
+from . import calls, event_detail, item_tree, leases, model, questions
 
 # Only these states interrupt held idle. Calls overlay work, but a consumer
 # that supplies them separately can pass hook intervals as well.
@@ -23,24 +24,23 @@ _ITEMS = (
     " ORDER BY planning_space_id, number"
 )
 _EVENTS = (
-    "SELECT e.work_item_id, e.action, e.detail, e.created_at, s.category,"
+    "SELECT e.work_item_id, e.action, e.detail, e.created_at, s.category,"  # noqa: S608 - fixed SQL fragments, values bound separately
     " c.identity_state, c.identity_source, c.session_id, c.agent_id"
     " FROM work_item_events e JOIN work_items i ON i.work_item_id = e.work_item_id"
     " LEFT JOIN workflow_states s ON e.action IN ('created', 'transitioned')"
     "  AND s.workflow_id = i.workflow_id"
-    "  AND s.key = CASE WHEN instr(e.detail, ':') > 0"
-    "   THEN substr(e.detail, 1, instr(e.detail, ':') - 1) ELSE e.detail END"
+    f"  AND s.key = {event_detail.STATE_KEY_SQL}"
     " LEFT JOIN execution_events c ON c.id = e.call_id"
     " WHERE e.work_item_id IN (SELECT value FROM json_each(?))"
     " AND e.action IN ('created', 'transitioned', 'opened', 'claimed', 'taken_over', 'released')"
     " ORDER BY e.id"
 )
 _STEP_EVENTS = (
-    "SELECT e.work_item_id, e.action, e.detail, e.created_at, s.category,"
+    "SELECT e.work_item_id, e.action, e.detail, e.created_at, s.category,"  # noqa: S608 - fixed SQL fragments, values bound separately
     " c.identity_state, c.identity_source, c.session_id, c.agent_id"
     " FROM work_item_events e JOIN work_items i ON i.work_item_id = e.work_item_id"
     " LEFT JOIN workflow_states s ON e.action = 'transitioned' AND s.workflow_id = i.workflow_id"
-    " AND s.key = substr(e.detail || ':', 1, instr(e.detail || ':', ':') - 1)"
+    f" AND s.key = {event_detail.STATE_KEY_SQL}"
     " LEFT JOIN execution_events c ON c.id = e.call_id"
     " WHERE e.work_item_id IN (SELECT value FROM json_each(?))"
     " AND e.action IN ('checklist_claimed', 'checklist_taken_over', 'checklist_released',"
@@ -51,17 +51,17 @@ _STEP_EVENTS = (
 
 def _time(value: object) -> datetime | None:
     if isinstance(value, datetime):
-        return value.replace(tzinfo=value.tzinfo or UTC).astimezone(UTC)
+        return utc.as_utc(value)
     if not isinstance(value, str):
         return None
     try:
-        return _time(datetime.fromisoformat(value))
+        return _time(utc.parse(value))
     except ValueError:
         return None
 
 
 def _stamp(value: datetime) -> str:
-    return value.isoformat().replace("+00:00", "Z")
+    return utc.auto(value)
 
 
 @dataclass(frozen=True)
@@ -268,7 +268,7 @@ def _idle(item: str, span: _Span, holder: dict, activity: _Activity) -> list[dic
 
 
 def _ordered(records: Iterable[dict]) -> list[dict]:
-    return sorted(records, key=lambda record: datetime.fromisoformat(record["start_at"]))
+    return sorted(records, key=lambda record: utc.parse(record["start_at"]))
 
 
 def read_step_holds(
@@ -290,7 +290,8 @@ def read_step_holds(
         row["work_item_id"]: {
             text
             for text, count in Counter(
-                step["text"][:120] for step in model.checklist(row["checklist"])
+                step["text"][: model.STEP_DETAIL_LIMIT]
+                for step in model.checklist(row["checklist"])
             ).items()
             if count > 1
         }

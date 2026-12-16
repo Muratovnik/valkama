@@ -37,7 +37,7 @@ import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
-from . import model, questions, states
+from . import lineage, model, questions, states
 
 #: What an accepted open container derives, in the order the work goes through them.
 CONTAINER_STATES = ("not_started", "in_progress", "awaiting_confirmation")
@@ -56,24 +56,23 @@ _FACTS = (
 _SPACES = _FACTS + " WHERE i.planning_space_id IN (SELECT value FROM json_each(?))"  # noqa: S608 - constant text
 #: The items named, as one JSON array, and everything under each, at any depth.
 _BELOW = (
-    "WITH RECURSIVE below(id) AS (SELECT value FROM json_each(?)"  # noqa: S608 - constant text
-    " UNION SELECT w.work_item_id FROM below b JOIN work_items w ON w.parent_id = b.id)"
+    f"WITH RECURSIVE {lineage.down('below', 'SELECT value FROM json_each(?)')}"  # noqa: S608 - fixed SQL fragments, values bound separately
     + _FACTS
     + " JOIN below b ON b.id = i.work_item_id"
 )
 #: The read-only space must constrain both the seed and each descendant.
-_BELOW_IN_SPACE = (
-    "WITH RECURSIVE below(id) AS (SELECT work_item_id FROM work_items"
-    " WHERE planning_space_id = ? AND work_item_id IN (SELECT value FROM json_each(?))"
-    " UNION SELECT w.work_item_id FROM below b JOIN work_items w ON w.parent_id = b.id"
-    " WHERE w.planning_space_id = ?)"
+_BELOW_IN_SPACE = "WITH RECURSIVE " + lineage.down(  # noqa: S608 - fixed SQL fragments, values bound separately
+    "below",
+    "SELECT work_item_id FROM work_items WHERE planning_space_id = ? AND work_item_id IN (SELECT value FROM json_each(?))",
+    " WHERE w.planning_space_id = ?",
 )
 #: Every item over the one named, at any height. `UNION` keeps each once, so a cycle
 #: in a damaged store ends instead of looping.
 _OVER = (
-    "WITH RECURSIVE over(id) AS (SELECT parent_id FROM work_items WHERE work_item_id = ?"  # noqa: S608 - constant text
-    " UNION SELECT w.parent_id FROM over o JOIN work_items w ON w.work_item_id = o.id"
-    " WHERE w.parent_id IS NOT NULL)" + _FACTS + " JOIN over o ON o.id = i.work_item_id"
+    "WITH RECURSIVE "  # noqa: S608 - fixed SQL fragments, values bound separately
+    + lineage.up("over", "SELECT parent_id FROM work_items WHERE work_item_id = ?")
+    + _FACTS
+    + " JOIN over o ON o.id = i.work_item_id"
 )
 #: The items that block each item named and are open or cancelled, by reference, and
 #: whether each is open: the open ones are what it waits for, the cancelled ones what
@@ -187,6 +186,9 @@ class Tree:
                 current = self.nodes[current].parent_id
         return first
 
+    def descendants(self, identity: str) -> set[str]:
+        return lineage.descendants(identity, self.children)
+
     def container_state(self, identity: str) -> str | None:
         """What an accepted open container derives; None for any other item."""
 
@@ -249,13 +251,11 @@ class Tree:
     def ancestors(self, identity: str) -> list[str]:
         """Every item over this one up to its root, nearest first, as far as the tree holds them."""
 
-        found: list[str] = []
-        node = self.node(identity)
-        while node is not None and node.parent_id is not None and node.parent_id not in found:
-            # A cycle is a damaged store; the climb still ends.
-            found.append(node.parent_id)
-            node = self.node(node.parent_id)
-        return found
+        def parent(item: str) -> str | None:
+            node = self.node(item)
+            return node.parent_id if node else None
+
+        return list(lineage.ancestors(identity, parent))
 
     def question(self, identity: str) -> bool:
         """Whether an open question to the owner holds this item up."""
@@ -363,16 +363,11 @@ def below(conn: sqlite3.Connection, identities: Iterable[str]) -> Tree:
 
 
 #: An item and every item over it, nearest first: its id, its kind and its state's
-#: category. The climb stops after as many steps as its space has items, so a cycle
-#: in a damaged store ends instead of looping.
+#: category. Keep depth out of the recursive key so a cycle ends at the first repeat.
 _ABOVE = (
-    "WITH RECURSIVE above(id, depth) AS (SELECT ?, 0"
-    " UNION ALL SELECT w.parent_id, a.depth + 1 FROM above a"
-    " JOIN work_items w ON w.work_item_id = a.id"
-    " WHERE w.parent_id IS NOT NULL AND a.depth < (SELECT COUNT(*) FROM work_items"
-    "  WHERE planning_space_id = (SELECT planning_space_id FROM work_items WHERE work_item_id = ?)))"
-    " SELECT a.id, i.kind, s.category FROM above a JOIN work_items i ON i.work_item_id = a.id"
-    " JOIN workflow_states s ON s.state_id = i.state_id ORDER BY a.depth"
+    f"WITH RECURSIVE {lineage.up('above', 'SELECT ?')}"  # noqa: S608 - fixed SQL fragments, values bound separately
+    " SELECT a.id, i.kind, s.category, i.parent_id FROM above a JOIN work_items i ON i.work_item_id = a.id"
+    " JOIN workflow_states s ON s.state_id = i.state_id"
 )
 
 
@@ -384,17 +379,22 @@ def above(conn: sqlite3.Connection, identity: str) -> list[tuple[str, str, str]]
     containers an item inherits its acceptance from.
     """
 
+    rows = {row[0]: row for row in conn.execute(_ABOVE, (identity,))}
+
+    def parent(item: str) -> str | None:
+        return rows[item][3] if item in rows else None
+
     return [
-        (str(row[0]), str(row[1]), str(row[2]))
-        for row in conn.execute(_ABOVE, (identity, identity))
+        (item, str(rows[item][1]), str(rows[item][2]))
+        for item in (identity, *lineage.ancestors(identity, parent))
+        if item in rows
     ]
 
 
 #: The open items under one, at any depth, by reference in number order: open as the
 #: rule reads it, in a state of any category but completed and cancelled.
 _OPEN_UNDER = (
-    "WITH RECURSIVE under(id) AS (SELECT work_item_id FROM work_items WHERE parent_id = ?"
-    " UNION SELECT w.work_item_id FROM under u JOIN work_items w ON w.parent_id = u.id)"
+    f"WITH RECURSIVE {lineage.under()}"  # noqa: S608 - fixed SQL fragments, values bound separately
     " SELECT p.key, i.number FROM under u JOIN work_items i ON i.work_item_id = u.id"
     " JOIN workflow_states s ON s.state_id = i.state_id"
     " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"

@@ -79,12 +79,16 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from .. import utc
+from ..canonical_json import canonical_json
 from . import (
     calls,
     composed,
     deferral,
+    event_detail,
     item_tree,
     leases,
+    lineage,
     model,
     participants,
     questions,
@@ -372,7 +376,7 @@ def _container(conn: sqlite3.Connection, identity: str) -> sqlite3.Row:
 
 
 def _stamp(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc.seconds(moment)
 
 
 def _leave(conn: sqlite3.Connection, identity: str, author: str | None) -> None:
@@ -404,7 +408,7 @@ def _row(conn: sqlite3.Connection, identity: str) -> tuple[str, str | None, str 
 def _cancel_reason(detail: object, summary: object) -> str | None:
     """Why a child was cancelled: its move's reason, else its summary's `why`, else `done`."""
 
-    _key, _colon, reason = str(detail or "").partition(": ")
+    _key, reason = event_detail.event_parts(str(detail or ""))
     if reason.strip():
         return reason.strip()
     said = model.summary(summary, required=False)
@@ -425,7 +429,7 @@ def _moved_out(conn: sqlite3.Connection, identity: str) -> list[dict]:
     }
     left: dict[str, str | None] = {}
     for (said,) in conn.execute(_LEFT, (identity,)):
-        reference, _colon, reason = str(said).partition(": ")
+        reference, reason = event_detail.event_parts(str(said))
         left.pop(reference, None)
         left[reference] = reason.strip() or None
     return [
@@ -554,16 +558,7 @@ def prompt(
             ("", None, None),
             ("It has no steps: check what was done against its description.", None, None),
         ]
-    text = "\n".join([head, *(line for line, _, _ in lines)])
-    shown = len(lines)
-    if len(text) > PROMPT_LIMIT:
-        text = head
-        for index, (line, _, _) in enumerate(lines):
-            more = f"\n({len(lines) - index} more line(s) not shown: see {reference})"
-            if len(text) + 1 + len(line) + len(more) > PROMPT_LIMIT:
-                text, shown = text + more, index
-                break
-            text += "\n" + line
+    text, shown = bounded_prompt(reference, head, [line for line, _, _ in lines])
     kept = lines[:shown]
     values: dict[str, object] = {
         "reference": reference,
@@ -687,8 +682,7 @@ DEFERRED = "deferred"
 #: Every item under one, at any depth, with what its row of the list and its place in
 #: the tree need. `UNION` keeps each once, so a cycle in a damaged store ends.
 _UNDER = (
-    "WITH RECURSIVE under(id) AS (SELECT work_item_id FROM work_items WHERE parent_id = ?"
-    " UNION SELECT w.work_item_id FROM under u JOIN work_items w ON w.parent_id = u.id)"
+    f"WITH RECURSIVE {lineage.under()}"  # noqa: S608 - fixed SQL fragments, values bound separately
     " SELECT i.*, p.key AS space_key, s.key AS state_key, s.name AS state_name,"
     " s.category AS state_category FROM under u JOIN work_items i ON i.work_item_id = u.id"
     " JOIN workflow_states s ON s.state_id = i.state_id"
@@ -816,9 +810,7 @@ def token(cancels: list[dict], dependents: list[dict], *, container_id: str | No
     what is being confirmed.
     """
 
-    text = json.dumps(
-        projection(cancels, dependents), sort_keys=True, separators=(",", ":"), ensure_ascii=True
-    )
+    text = canonical_json(projection(cancels, dependents), ensure_ascii=True)
     if container_id is not None:
         text = f"{container_id}:{text}"
     return hashlib.sha256(text.encode("ascii")).hexdigest()[:TOKEN_DIGITS]
@@ -883,15 +875,11 @@ def _depths(root: str, under: list[sqlite3.Row]) -> dict[str, int]:
     """How far below `root` each item stands, 1 for its children."""
 
     parents = {str(entry["work_item_id"]): str(entry["parent_id"]) for entry in under}
-    depths: dict[str, int] = {}
-    for identity in parents:
-        steps, current = 0, identity
-        # The climb ends at the root, or after as many steps as there are items, which
-        # only a cycle in a damaged store would take.
-        while current != root and current in parents and steps <= len(parents):
-            steps, current = steps + 1, parents[current]
-        depths[identity] = steps
-    return depths
+    parents.pop(root, None)
+    return {
+        root: 0,
+        **{item: sum(1 for _ in lineage.ancestors(item, parents.get)) for item in parents},
+    }
 
 
 def _dependents(conn: sqlite3.Connection, closing: set[str]) -> list[dict]:
@@ -933,3 +921,17 @@ def _dependents(conn: sqlite3.Connection, closing: set[str]) -> list[dict]:
 def _reference_of(conn: sqlite3.Connection, identity: str) -> str:
     found = conn.execute(_REFERENCE, (identity,)).fetchone()
     return model.human_id(str(found[0]), int(found[1]))
+
+
+def bounded_prompt(reference: str, head: str, lines: list[str], tail: str = "") -> tuple[str, int]:
+    ending = "\n" + tail if tail else ""
+    text = "\n".join([head, *lines]) + ending
+    if len(text) <= PROMPT_LIMIT:
+        return text, len(lines)
+    text = head
+    for index, line in enumerate(lines):
+        more = f"\n({len(lines) - index} more line(s) not shown: see {reference})"
+        if len(text) + 1 + len(line) + len(more) + len(ending) > PROMPT_LIMIT:
+            return text + more + ending, index
+        text += "\n" + line
+    return text + ending, len(lines)

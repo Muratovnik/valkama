@@ -440,8 +440,6 @@ def _no_room(kind: str, why: object, say: Callable[[str], None]) -> int:
 
 #: How often a run waiting for room asks whether the process it waits for is there.
 WATCH_SECONDS = 0.25
-#: What `OpenProcess` needs to wait on a process and to read its start.
-_SYNCHRONIZE_AND_QUERY = 0x00100000 | 0x1000
 _ACCESS_DENIED = 5
 #: The launchers that start Python as their child and wait for it.
 _LAUNCHERS = ("py.exe", "pyw.exe")
@@ -469,10 +467,8 @@ class Watched(contextlib.AbstractContextManager["Watched"]):
         self._gone = False
         if sys.platform != "win32":
             return
-        import _winapi
-
         try:
-            self._handle = _winapi.OpenProcess(_SYNCHRONIZE_AND_QUERY, False, pid)
+            self._handle = processes.windows_handle(pid, synchronize=True)
         except OSError as error:
             self._gone = getattr(error, "winerror", None) != _ACCESS_DENIED
             return

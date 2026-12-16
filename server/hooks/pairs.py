@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import os
 
+from .. import atomic_files
+
 #: The pairs' directory, beside the store, so it follows `VALKAMA_DB` the way
 #: the spool does.
 DIRECTORY = "calls"
@@ -83,10 +85,7 @@ def write(store_path: str, tool_use_id: str, content: bytes) -> str | None:
     except FileExistsError:
         pass
     final = os.path.join(folder, tool_use_id + SUFFIX)
-    temporary = os.path.join(folder, f".{tool_use_id}.{os.getpid()}{_TEMPORARY}")
-    with open(temporary, "wb") as handle:
-        handle.write(content)
-    os.replace(temporary, final)
+    atomic_files.write(final, content, durable=False)
     return final
 
 

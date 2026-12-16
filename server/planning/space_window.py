@@ -482,6 +482,7 @@ def save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         )
     try:
         with registry_owner.binding_guard(registry_owner.projection_path()):
+            # Each registry operation commits at its own point relative to the file writes.
             conn.execute("BEGIN IMMEDIATE")
             try:
                 return _save(conn, payload)

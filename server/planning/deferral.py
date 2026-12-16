@@ -46,6 +46,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from .. import utc
 from . import item_tree, leases, model
 
 #: The longest `until` a caller may write: a day, a time, a count or a reference.
@@ -180,7 +181,7 @@ class Until:
 def stamp(moment: datetime) -> str:
     """A moment as the store writes it: ISO 8601, UTC, to the second."""
 
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc.seconds(moment)
 
 
 def moment(until: str, now: datetime) -> str | None:
@@ -198,7 +199,7 @@ def moment(until: str, now: datetime) -> str | None:
             raise model.PlanningError(f"[{TAG}] {until} is no day of the calendar") from error
     elif _TIME.match(until):
         try:
-            found = datetime.fromisoformat(until)
+            found = utc.parse(until)
         except ValueError as error:
             raise model.PlanningError(
                 f"[{TAG}] {until} is no time: send a day YYYY-MM-DD, or a time with its zone"

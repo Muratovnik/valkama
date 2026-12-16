@@ -27,6 +27,8 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from .. import utc
+from ..sqlite_snapshot import immediate_write
 from . import samples
 
 _REQUIRED = ("organization", "at", "kind")
@@ -118,7 +120,7 @@ def import_lines(
     `SampleError` naming its number, and nothing is written.
     """
 
-    clock = now or dt.datetime.now(dt.UTC)
+    clock = now or utc.now()
     read: list[tuple[str, int, samples.Reading]] = []
     for number, line in enumerate(lines, start=1):
         if not line.strip():
@@ -132,8 +134,7 @@ def import_lines(
     read.sort(key=lambda entry: (entry[0], entry[1]))
     report = Report()
     retained_from = samples.retained_from(clock)
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with immediate_write(conn):
         for at, number, reading in read:
             organization = str(reading.organization)
             counts = report.organizations.setdefault(organization, Organization())
@@ -151,10 +152,6 @@ def import_lines(
                 report.expired += 1
             elif not added:
                 report.unchanged += 1
-    except BaseException:
-        conn.rollback()
-        raise
-    conn.commit()
     return report
 
 

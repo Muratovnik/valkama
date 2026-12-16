@@ -61,7 +61,7 @@ JOURNAL_CACHE = _JournalCache()
 _RESOLUTION_ERRORS = (OSError, RuntimeError, TypeError, ValueError)
 
 
-def _canonical_path(path: str | Path) -> str:
+def _cache_path(path: str | Path) -> str:
     """Return a stable absolute path for cache keys without requiring exist."""
 
     try:

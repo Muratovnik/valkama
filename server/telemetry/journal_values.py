@@ -5,6 +5,8 @@ from __future__ import annotations
 import datetime as _dt
 from collections.abc import Mapping
 
+from .. import utc
+
 
 def _cache_time(value: object) -> str | None:
     parsed = parse_time(value)
@@ -18,23 +20,19 @@ def parse_time(value: object, *, default: _dt.datetime | None = None) -> _dt.dat
         result = value
     elif isinstance(value, str) and value.strip():
         text = value.strip()
-        if text.endswith("Z"):
-            text = text[:-1] + "+00:00"
         try:
-            result = _dt.datetime.fromisoformat(text)
+            result = utc.parse(text)
         except ValueError:
             return default
     else:
         return default
-    if result.tzinfo is None:
-        result = result.replace(tzinfo=_dt.UTC)
-    return result.astimezone(_dt.UTC)
+    return utc.as_utc(result)
 
 
 def iso_time(value: _dt.datetime | None) -> str | None:
     if value is None:
         return None
-    return value.astimezone(_dt.UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+    return utc.seconds(value)
 
 
 def _journal_timestamp(

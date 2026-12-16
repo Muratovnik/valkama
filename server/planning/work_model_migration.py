@@ -165,7 +165,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .. import store_steps
+from .. import store_steps, utc
 from ..store_steps import Context, Postcondition, Step, UnmetError
 from . import closing as closing_rules
 from . import (
@@ -310,7 +310,13 @@ def _release(conn: sqlite3.Connection, context: Context, item: str) -> bool:
     if row["claim_ref"]:
         _log(conn, context, item, "released", str(row["claim_ref"]))
     for step in claimed:
-        _log(conn, context, item, "checklist_released", str(step.get("text", ""))[:120])
+        _log(
+            conn,
+            context,
+            item,
+            "checklist_released",
+            str(step.get("text", ""))[: model.STEP_DETAIL_LIMIT],
+        )
     return True
 
 
@@ -342,7 +348,7 @@ def _move(
 
 def _references(conn: sqlite3.Connection) -> dict[str, str]:
     return {
-        str(row[0]): f"{row[1]}-{row[2]}"
+        str(row[0]): model.human_id(row[1], row[2])
         for row in conn.execute(
             "SELECT w.work_item_id, p.key, w.number FROM work_items w"
             " JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
@@ -572,6 +578,9 @@ def _read_requests(
         str(row[0]): states.get(str(row[1]))
         for row in conn.execute("SELECT work_item_id, state_id FROM work_items")
     }
+    # The migration clock is whole seconds. A fractional deadline in that
+    # second sorts before its Z, so compare it to the request clock instead.
+    precise = request_model.stamp(utc.parse(at))
     for row in conn.execute(
         "SELECT r.request_id, r.work_item_id, r.kind, r.status, r.expired_reason,"
         " r.expires_at, r.execution_id, x.execution_id IS NOT NULL AS execution_found,"
@@ -583,7 +592,8 @@ def _read_requests(
         state = places.get(str(row["work_item_id"]))
         if state is None or not state["is_terminal"]:
             continue
-        lapsed = questions.lapse(row, at) if row["status"] == "pending" else None
+        clock = at if row["expires_at"] == at else precise
+        lapsed = questions.lapse(row, clock) if row["status"] == "pending" else None
         if lapsed is not None:
             oracle.lapsed[identity] = lapsed
         elif row["status"] == "pending" or row["expired_reason"] == "task_closed":
@@ -715,7 +725,10 @@ def _read_oracle(conn: sqlite3.Connection, context: Context) -> Mapping[str, Any
             "parent": row["parent_id"],
             "claim": str(row["claim_ref"]),
             "call": row["claim_call_id"],
-            "steps": [str(step.get("text", ""))[:120] for step in _claimed_steps(row["checklist"])],
+            "steps": [
+                str(step.get("text", ""))[: model.STEP_DETAIL_LIMIT]
+                for step in _claimed_steps(row["checklist"])
+            ],
             "labels": labels,
         }
         oracle.containers += int(container)
@@ -1821,7 +1834,9 @@ def _lapse(now: str) -> str:
 
     return (
         "CASE WHEN r.status != 'pending' THEN NULL"
-        f" WHEN coalesce(r.expires_at, '') != '' AND r.expires_at <= '{now}' THEN 'deadline'"
+        " WHEN coalesce(r.expires_at, '') != ''"
+        f" AND (r.expires_at = '{now}' OR r.expires_at <= '{request_model.stamp(utc.parse(now))}')"
+        " THEN 'deadline'"
         " WHEN coalesce(r.execution_id, '') != '' AND (x.execution_id IS NULL"
         " OR coalesce(x.ended_at, '') != ''"
         " OR coalesce(x.status, '') NOT IN ('starting', 'running')) THEN 'execution_closed'"
@@ -3268,6 +3283,7 @@ def _holds_request_shapes(conn: sqlite3.Connection, context: Context) -> Mapping
     ]
     for what, change in _WAITING_REFUSED:
         row = {**_WAITING_PROBE, **change}
+        # Undo even a successful probe without ending the surrounding migration.
         conn.execute("SAVEPOINT waiting_probe")
         try:
             conn.execute(

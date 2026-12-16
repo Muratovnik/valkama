@@ -10,7 +10,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from .. import atomic_files
+from .. import atomic_files, utc
 from . import normalize
 
 REASONS = frozenset({"unsupported", "invalid-json", "event-mismatch", "session-id"})
@@ -59,11 +59,11 @@ def recent(store: str, client: str, days: int) -> tuple[str, str, str] | None:
     try:
         with _path(store, client).open("rb") as stream:
             seen = datetime.fromtimestamp(os.fstat(stream.fileno()).st_mtime, UTC)
-            if seen < datetime.now(UTC) - timedelta(days=days):
+            if seen < utc.now() - timedelta(days=days):
                 return None
             event, reason = stream.read(80).decode("ascii").split()
     except OSError, UnicodeError, ValueError, OverflowError:
         return None
     if (event != OTHER and event not in normalize.LIFECYCLE_EVENTS) or reason not in REASONS:
         return None
-    return event, reason, seen.isoformat(timespec="seconds").replace("+00:00", "Z")
+    return event, reason, utc.seconds(seen)

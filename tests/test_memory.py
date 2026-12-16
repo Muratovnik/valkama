@@ -175,10 +175,12 @@ class MarkdownProviderTests(unittest.TestCase):
         (result,) = MarkdownKnowledgeProvider(root).search("ratchet")["results"]
         snippet = result["snippet"]
         self.assertIn("RATCHET", snippet)
+        # The text goes on at both ends, and an ellipsis says so.
+        self.assertTrue(snippet.startswith("…") and snippet.endswith("…"), snippet)
         # Both ends are whole words of the source, not fragments of one.
         words = set(filler.split()) | {"RATCHET"}
-        self.assertIn(snippet.split()[0], words)
-        self.assertIn(snippet.split()[-1], words)
+        self.assertIn(snippet.strip("…").split()[0], words)
+        self.assertIn(snippet.strip("…").split()[-1], words)
 
     def test_a_window_with_no_space_in_it_is_kept_rather_than_emptied(self) -> None:
         root = os.path.join(self._dir.name, "unbroken")

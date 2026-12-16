@@ -23,7 +23,8 @@ import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import cast
 
-from ..sqlite_snapshot import read_snapshot
+from .. import utc_time
+from ..sqlite_snapshot import read_snapshot, savepoint, write_lock
 from . import agents as planning_agents
 from . import (
     baselines,
@@ -55,7 +56,6 @@ from . import (
 )
 from . import participants as working
 
-_NOW = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
 #: How many questions to the owner are still pending on one item.
 _OWNER_QUESTIONS_ON = (
     "SELECT COUNT(*) FROM work_item_requests r WHERE r.work_item_id = ? AND "  # noqa: S608 - constant text
@@ -428,65 +428,7 @@ def list_work_items_page(
         offset=offset,
         label=label,
     )
-    return _page(found, size, offset)
-
-
-#: The items whose questions carry a phrase, each with the newest such prompt last.
-#: A search reads the prompt, the words of the fields and options, and what came back,
-#: through the JSON rather than across it, so the names of the stored keys match
-#: nothing and text that is not ASCII is read as written. Malformed JSON reads as
-#: empty: a search is no place to refuse a stored row.
-_QUESTION_HITS = (
-    "SELECT q.work_item_id, q.prompt FROM work_item_requests q"
-    " WHERE q.prompt LIKE ? ESCAPE '!'"
-    " OR EXISTS (SELECT 1 FROM json_tree("
-    "CASE WHEN json_valid(q.fields_json) THEN q.fields_json END) f"
-    " WHERE f.key IN ('label','description','why') AND f.atom LIKE ? ESCAPE '!')"
-    " OR EXISTS (SELECT 1 FROM json_tree("
-    "CASE WHEN json_valid(q.answers_json) THEN q.answers_json END) a"
-    " WHERE a.type = 'text' AND a.atom LIKE ? ESCAPE '!')"
-    " ORDER BY q.created_at"
-)
-
-
-def _question_hits(conn: sqlite3.Connection, like: str) -> dict[str, str]:
-    """Which items a phrase finds through their questions, and the prompt that says why.
-
-    An attached store is read as it is, and an old one has no requests to ask.
-    """
-
-    if (
-        conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_item_requests'"
-        ).fetchone()
-        is None
-    ):
-        return {}
-    return {str(row[0]): str(row[1]) for row in conn.execute(_QUESTION_HITS, (like, like, like))}
-
-
-def _decision_hits(conn: sqlite3.Connection, like: str) -> dict[str, str]:
-    """Which items a phrase finds through a resolved mark's decision, and the newest such.
-
-    Its own statement for the reason `_question_hits` is: an attached store is
-    read as it is, and one older than threads has no such column to ask.
-    """
-
-    if (
-        conn.execute(
-            "SELECT 1 FROM pragma_table_info('work_item_comments') WHERE name='resolution'"
-        ).fetchone()
-        is None
-    ):
-        return {}
-    return {
-        str(row[0]): str(row[1])
-        for row in conn.execute(
-            "SELECT work_item_id, resolution FROM work_item_comments"
-            " WHERE resolution LIKE ? ESCAPE '!' ORDER BY id",
-            (like,),
-        )
-    }
+    return _page(found[:size], size, offset, truncated=len(found) > size)
 
 
 def search_work_items(
@@ -608,9 +550,7 @@ def _search_rows(
             among=among,
         )
         if rows is not None:
-            if finder:
-                return rows, lambda shown: _presented(conn, shown, finder=(text, found))
-            return rows, lambda shown: _presented(conn, shown, stems=found)
+            return rows, _showing(conn, text, words.Words(found), finder=finder)
     return _phrase_rows(
         conn,
         text,
@@ -627,26 +567,31 @@ def _search_rows(
 def _presented(
     conn: sqlite3.Connection,
     rows: Sequence[sqlite3.Row],
-    why: Callable[[sqlite3.Row], dict[str, object]] | None = None,
+    matcher: words.Words | words.Phrase | None = None,
     *,
-    stems: list[str] | None = None,
-    finder: tuple[str, list[str] | None] | None = None,
+    finder: str | None = None,
 ) -> list[dict]:
-    """The items a search found as a list shows them, each with what `why` says of it,
-    such as the lines that hold the words (`words.hits`)."""
+    """The items a search found as a list shows them, each saying where `matcher` finds
+    the query: the comment, question or summary holding it (`words.page_hits`), or, for
+    the finder that typed `finder`, the one field holding it (`words.finder_details`)."""
 
     tree = item_tree.of_spaces(conn, {str(row["planning_space_id"]) for row in rows})
     items = read_model.briefs(conn, rows, tree=tree, search=True)
+    if matcher is None:
+        return items
     if finder is not None:
-        words.finder_details(conn, rows, items, *finder)
-    elif stems is not None:
-        details = words.page_hits(conn, rows, stems)
-        for row, item in zip(rows, items, strict=True):
-            item.update(details[str(row["work_item_id"])])
-    elif why is not None:
-        for row, item in zip(rows, items, strict=True):
-            item.update(why(row))
+        words.finder_details(conn, rows, items, finder, matcher)
+        return items
+    details = words.page_hits(conn, rows, matcher)
+    for row, item in zip(rows, items, strict=True):
+        item.update(details[str(row["work_item_id"])])
     return items
+
+
+def _showing(
+    conn: sqlite3.Connection, text: str, matcher: words.Words | words.Phrase, *, finder: bool
+) -> Callable[[Sequence[sqlite3.Row]], list[dict]]:
+    return lambda shown: _presented(conn, shown, matcher, finder=text if finder else None)
 
 
 def _phrase_rows(
@@ -661,42 +606,26 @@ def _phrase_rows(
     among: list[str] | None,
     finder: bool = False,
 ) -> _Found:
-    """The search before the word index: the whole query as one substring."""
+    """The search before the word index: the whole query as one substring of any text
+    an item is found by (`words.phrase_clause`)."""
 
-    like = model.like_pattern(text)
-    questions = _question_hits(conn, like)
-    decisions = _decision_hits(conn, like)
-    projects_found = item_projects.naming_like(conn, like)
-    parameters: list[object] = [like, like]
-    clauses = [
-        "(i.title LIKE ? ESCAPE '!' OR i.description LIKE ? ESCAPE '!' OR i.labels LIKE ? ESCAPE '!' OR i.source LIKE ? ESCAPE '!'"
-        " OR i.summary LIKE ? ESCAPE '!'"
-        " OR (p.key || '-' || CAST(i.number AS TEXT)) LIKE ? ESCAPE '!'"
-        " OR EXISTS (SELECT 1 FROM work_item_comments m"
-        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? ESCAPE '!' OR m.report LIKE ? ESCAPE '!'))"
-        " OR i.work_item_id IN (SELECT value FROM json_each(?)))"
-    ]
-    parameters.extend([like] * 8)
-    parameters.append(json.dumps([*questions, *decisions, *projects_found]))
+    found_by, parameters = words.phrase_clause(conn, model.like_pattern(text))
+    clauses = [found_by]
+    values: list[object] = [*parameters]
     if space_id is not None:
         clauses.append("i.planning_space_id = ?")
-        parameters.append(space_id)
+        values.append(space_id)
     if label is not None:
         clauses.append(_CARRIES_LABEL)
-        parameters.append(label)
+        values.append(label)
     if closed is not None:
         clauses.append("s.is_terminal = ?")
-        parameters.append(int(closed))
+        values.append(int(closed))
     if among is not None:
         clauses.append("i.work_item_id IN (SELECT value FROM json_each(?))")
-        parameters.append(json.dumps(among))
+        values.append(json.dumps(among))
     query = with_clauses(
-        "SELECT i.*, p.key AS space_key, ("
-        "  SELECT CASE WHEN m.report != '' THEN m.report ELSE m.body END"
-        "  FROM work_item_comments m"
-        "  WHERE m.work_item_id = i.work_item_id AND (m.body LIKE ? ESCAPE '!' OR m.report LIKE ? ESCAPE '!')"
-        "  ORDER BY m.id DESC LIMIT 1"
-        " ) AS comment_hit"
+        "SELECT i.*, p.key AS space_key"
         " FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"
         " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id",
         clauses,
@@ -707,32 +636,13 @@ def _phrase_rows(
     if reference is not None:
         key, number = model.parse_human_id(reference)
         order = "CASE WHEN p.key = ? AND i.number = ? THEN 0 ELSE 1 END, " + order
-        parameters.extend([key, number])
+        values.extend([key, number])
     elif number is not None:
         order = "CASE WHEN i.number = ? THEN 0 ELSE 1 END, " + order
-        parameters.append(number)
+        values.append(number)
     query += " ORDER BY " + order + " LIMIT ? OFFSET ?"
-    rows = conn.execute(query, (*parameters, limit, offset)).fetchall()
-
-    if finder:
-        return rows, lambda shown: _presented(conn, shown, finder=(text, None))
-
-    stems = words.stems(text)
-
-    def hits(row: sqlite3.Row) -> dict[str, object]:
-        answer: dict[str, object] = {}
-        identity = str(row["work_item_id"])
-        comment = row["comment_hit"] or decisions.get(identity)
-        if comment:
-            answer["comment_hit"] = words.excerpt(comment, stems)
-        question = questions.get(identity)
-        if question:
-            answer["question_hit"] = words.excerpt(question, stems)
-        if text.lower() in str(row["summary"] or "").lower():
-            answer["summary_hit"] = True
-        return answer
-
-    return rows, lambda shown: _presented(conn, shown, hits)
+    rows = conn.execute(query, (*values, limit, offset)).fetchall()
+    return rows, _showing(conn, text, words.Phrase(text), finder=finder)
 
 
 def search_work_items_page(
@@ -810,11 +720,7 @@ def search_work_items_page(
             for text in texts
             if any_word and not (exact or similar or offset) and read[text] < ANY_WORD_BELOW
         ]
-        answer: dict = {
-            "work_items": list(page.values()),
-            "truncated": truncated,
-            "next_offset": offset + size if truncated else None,
-        }
+        answer = _page(list(page.values()), size, offset, truncated=truncated)
         loose: dict[str, dict] = {}
         for text in loosen:
             found = _any_word(
@@ -928,16 +834,15 @@ def _any_word(
     return _presented(conn, rows or [])
 
 
-def _page(found: list[dict], size: int, offset: int) -> dict:
-    """A page read one item past its size, so a cut is known rather than guessed.
+def _page(found: list[dict], size: int, offset: int, *, truncated: bool) -> dict:
+    """The displayed rows and the paging state. A merged page can hold size rows per query.
 
     `next_offset` is where the following page starts when this one was cut, and
     None when nothing follows: a caller pages until it is None.
     """
 
-    truncated = len(found) > size
     return {
-        "work_items": found[:size],
+        "work_items": found,
         "truncated": truncated,
         "next_offset": offset + size if truncated else None,
     }
@@ -959,12 +864,11 @@ def set_launch_place(conn: sqlite3.Connection, space: str, launch_place: object)
 
     if launch_place not in model.LAUNCH_PLACES:
         raise model.PlanningError("launch_place must be " + " or ".join(model.LAUNCH_PLACES))
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     identity = read_model.space_identity(conn, space)
     conn.execute(
-        "UPDATE planning_spaces SET launch_place = ?,"
-        " updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')"
+        "UPDATE planning_spaces SET launch_place = ?,"  # noqa: S608 - only the fixed UTC format
+        f" updated_at = {utc_time.SQL_NOW}"
         " WHERE planning_space_id = ? AND launch_place != ?",
         (launch_place, identity, launch_place),
     )
@@ -1090,7 +994,7 @@ def create_work_item(
         raise model.PlanningError("a stage is a container under a parent; without one it is a goal")
     changes = item_projects.named(projects) or []
     item_projects.require_nameable(changes, container=stored_kind == model.CONTAINER_KIND)
-    _write_lock(conn)
+    write_lock(conn)
     space_row = _placed_space(conn, space, changes, parent)
     space_id = str(space_row["planning_space_id"])
     workflow = store.workflow_for_space(conn, space_id)
@@ -1500,8 +1404,8 @@ def _insert_item(
         "INSERT INTO work_items(work_item_id,planning_space_id,number,workflow_id,state_id,kind,"
         "parent_id,priority,title,description,labels,source,claim_ref,claim_call_id,checklist,"
         "acceptance,accepted_at,started_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
-        f" CASE WHEN ? IS NULL THEN NULL ELSE {_NOW} END,"
-        f" CASE WHEN ? = 1 THEN {_NOW} ELSE ? END)",
+        f" CASE WHEN ? IS NULL THEN NULL ELSE {utc_time.SQL_NOW} END,"
+        f" CASE WHEN ? = 1 THEN {utc_time.SQL_NOW} ELSE ? END)",
         (
             identity,
             space_id,
@@ -1964,7 +1868,13 @@ def reform(
         _log(conn, identity, "released", held, author)
     for step in model.checklist(row["checklist"]):
         if step["claimed_by"]:
-            _log(conn, identity, "checklist_released", step["text"][:120], author)
+            _log(
+                conn,
+                identity,
+                "checklist_released",
+                step["text"][: model.STEP_DETAIL_LIMIT],
+                author,
+            )
     if change is not None:
         _log(conn, identity, "labels_changed", change, author, limit=model.LABELS_DETAIL_LIMIT)
     if state is not None and state["category"] == model.SERVICE_CATEGORY:
@@ -2021,7 +1931,9 @@ def file_leftover(
         _log(conn, identity, "claimed", "", author)
     for step in steps:
         if step["claimed_by"]:
-            _log(conn, identity, "checklist_claimed", step["text"][:120], author)
+            _log(
+                conn, identity, "checklist_claimed", step["text"][: model.STEP_DETAIL_LIMIT], author
+            )
     item_projects.carry(conn, parent, identity)
     return read_model.reference(conn, read_model.item_by_id(conn, identity))
 
@@ -2120,7 +2032,13 @@ def hand_over_steps(
     )
     for step in steps:
         if str(step["id"]) in gone and step["claimed_by"]:
-            _log(conn, identity, "checklist_released", str(step["text"])[:120], author)
+            _log(
+                conn,
+                identity,
+                "checklist_released",
+                str(step["text"])[: model.STEP_DETAIL_LIMIT],
+                author,
+            )
     _log(conn, identity, "split_off", f"{to}: {len(moved)} steps", author)
     _settle(conn, identity, author, "steps split off")
 
@@ -2257,7 +2175,7 @@ def list_pins(conn: sqlite3.Connection, spaces: list[str]) -> list[dict]:
 
     return [
         {
-            "reference": f"{row['key']}-{row['number']}",
+            "reference": model.human_id(row["key"], row["number"]),
             "work_item_id": str(row["work_item_id"]),
             "pinned_at": str(row["pinned_at"]),
         }
@@ -2646,7 +2564,7 @@ def _transition(
     if held:
         _log(conn, identity, "released", held, author)
     for step in unheld:
-        _log(conn, identity, "checklist_released", step["text"][:120], author)
+        _log(conn, identity, "checklist_released", step["text"][: model.STEP_DETAIL_LIMIT], author)
     if target["is_terminal"]:
         # A close ends what still waits on the item, saying how it closed; reopening
         # brings none of it back. A write that waited for the owner is dropped with it.
@@ -3115,22 +3033,19 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text |
         return composed.outcome_act(
             "no_triage", "its workflow reaches no triage from where it stands; it stays"
         )
-    conn.execute("SAVEPOINT planning_watch_action")
     try:
-        _transition(
-            conn,
-            item_id,
-            str(target["state_id"]),
-            reason=f"a watch fired: {watch['watch_id']}",
-            author=watches.AUTHOR,
-        )
+        with savepoint(conn):
+            _transition(
+                conn,
+                item_id,
+                str(target["state_id"]),
+                reason=f"a watch fired: {watch['watch_id']}",
+                author=watches.AUTHOR,
+            )
     except model.PlanningError as error:
-        conn.execute("ROLLBACK TO planning_watch_action")
-        conn.execute("RELEASE planning_watch_action")
         return composed.outcome_act(
             "refused", f"it stays where it stood: {error}", refusal=str(error)
         )
-    conn.execute("RELEASE planning_watch_action")
     return composed.outcome_act("to_triage", "back to triage")
 
 
@@ -3893,7 +3808,7 @@ def _accepting(
 
     updates: list[str] = []
     if gives is not None:
-        updates += ["acceptance = ?", f"accepted_at = {_NOW}"]
+        updates += ["acceptance = ?", f"accepted_at = {utc_time.SQL_NOW}"]
         parameters.append(gives)
     elif target["category"] in model.UNACCEPTED_CATEGORIES and row["acceptance"] is not None:
         updates += ["acceptance = NULL", "accepted_at = NULL"]
@@ -3902,7 +3817,7 @@ def _accepting(
         and row["started_at"] is None
         and target["category"] in model.STARTING_CATEGORIES
     ):
-        updates.append(f"started_at = {_NOW}")
+        updates.append(f"started_at = {utc_time.SQL_NOW}")
     return updates
 
 
@@ -4188,7 +4103,7 @@ def _starting(
         # takes the count of a goal or stage accepted empty (`baselines`).
         closing.note(conn, row["parent_id"])
     if current["category"] not in states.STARTABLE:
-        updates = [f"started_at = {_NOW}"] if row["started_at"] is None else []
+        updates = [f"started_at = {utc_time.SQL_NOW}"] if row["started_at"] is None else []
         return _Start(updates, parameters)
     reference = read_model.reference(conn, row)
     target = states.start_state(conn, row)
@@ -4640,7 +4555,13 @@ def _expire(
         else:
             _write(conn, row, updates, parameters)
         for step in released:
-            _log(conn, identity, "checklist_released", step["text"][:120], leases.EXPIRY_AUTHOR)
+            _log(
+                conn,
+                identity,
+                "checklist_released",
+                step["text"][: model.STEP_DETAIL_LIMIT],
+                leases.EXPIRY_AUTHOR,
+            )
         _hand_back(conn, identity, leases.EXPIRY_AUTHOR, reason)
         waiting.recover(
             conn, [(lease.session_id, identity) for lease in gone if lease.session_id is not None]
@@ -4702,7 +4623,7 @@ def claim_ready_work_item(
     """
 
     scope = _queue_scope(conn, space, within, label, project)
-    _write_lock(conn)
+    write_lock(conn)
     settings = participation.load(conn)
     if not settings.on(scope.space_id, "queue"):
         # Before anything is written: the queue that is off releases no lease either.
@@ -4801,9 +4722,7 @@ def _queue_scope(
     return _QueueScope(
         space_id=str(named["planning_space_id"]),
         within_id=within_id,
-        label=None
-        if label is None
-        else model.text_field(label, "label", limit=model.MAX_LABEL_LENGTH),
+        label=None if label is None else _label(label),
         project=None if project is None else item_projects.project_id(project, "project"),
     )
 
@@ -4985,7 +4904,7 @@ def set_checklist(
         *(step["text"] for step in removed),
         *(entry.before for entry in reworded if entry.clarifies or not held),
     ):
-        _log(conn, identity, "checklist_removed", str(text)[:120], author)
+        _log(conn, identity, "checklist_removed", str(text)[: model.STEP_DETAIL_LIMIT], author)
     if point and (removed or changed or clarified):
         decisions.mark(
             conn, replaced, "condition", _steps_what(removed, changed, why, clarified, followed)
@@ -5276,13 +5195,12 @@ def _ask_about_steps(
     ]
     lines = [f"- remove «{text}»" for text in removed]
     lines += [f"- «{entry['from']}» → «{entry['to']}»" for entry in rewritten]
-    prompt = "\n".join(
-        [
-            f"An agent changes the steps of {reference}, a {_container_word(row)}:"
-            f" {model.sentence(row['title'])}",
-            *lines,
-            f"Its reason: {model.sentence(action.reason)}{_STEPS_ASKED}",
-        ]
+    prompt, _ = closing.bounded_prompt(
+        reference,
+        f"An agent changes the steps of {reference}, a {_container_word(row)}:"
+        f" {model.sentence(row['title'])}",
+        lines,
+        f"Its reason: {model.sentence(action.reason)}{_STEPS_ASKED}",
     )
     question = pending.ask_owner(
         conn,
@@ -5290,7 +5208,7 @@ def _ask_about_steps(
         purpose="condition",
         prompt=composed.question(
             "steps_asked",
-            prompt[: closing.PROMPT_LIMIT],
+            prompt,
             reference=reference,
             kind=_container_word(row),
             title=str(row["title"]),
@@ -5326,7 +5244,7 @@ def _write_checklist(
         author,
     )
     for step in completed:
-        _log(conn, identity, "checklist_completed", step["text"][:120], author)
+        _log(conn, identity, "checklist_completed", step["text"][: model.STEP_DETAIL_LIMIT], author)
     return replaced
 
 
@@ -5405,7 +5323,7 @@ def claim_checklist_item(
         _keep_held(conn, row, str(row["claim_ref"]), steps)
     _write(conn, row, ["checklist = ?", *start.updates], [model.dumps(steps), *start.parameters])
     identity = str(row["work_item_id"])
-    _log(conn, identity, action, step["text"][:120], author)
+    _log(conn, identity, action, step["text"][: model.STEP_DETAIL_LIMIT], author)
     _started(conn, identity, start, author, "claimed")
     if not release:
         waiting.deliver(conn, row)
@@ -5463,7 +5381,7 @@ def tick_checklist_item(
         conn,
         identity,
         "checklist_completed" if done else "checklist_reopened",
-        step["text"][:120],
+        step["text"][: model.STEP_DETAIL_LIMIT],
         author,
     )
     overridden = record_overrides(conn, identity, ["checklist_claim"] if theirs else [], author)
@@ -5603,8 +5521,7 @@ def merge_work_items(
         cancels.append(target)
     note = model.text_field(reason, "reason", limit=MERGE_REASON_LIMIT, required=False)
     review = _joined_review(conn, survivor, merged)
-    conn.execute("SAVEPOINT planning_merge")
-    try:
+    with savepoint(conn):
         answer = _fold(
             conn,
             survivor,
@@ -5617,11 +5534,6 @@ def merge_work_items(
             author=author,
             review=review,
         )
-    except BaseException:
-        conn.execute("ROLLBACK TO planning_merge")
-        conn.execute("RELEASE planning_merge")
-        raise
-    conn.execute("RELEASE planning_merge")
     words.bring_current(conn)
     return answer
 
@@ -5761,7 +5673,13 @@ def _fold(
             for step in found:
                 if step["claimed_by"]:
                     released = str(row["work_item_id"])
-                    _log(conn, released, "checklist_released", step["text"][:120], author)
+                    _log(
+                        conn,
+                        released,
+                        "checklist_released",
+                        step["text"][: model.STEP_DETAIL_LIMIT],
+                        author,
+                    )
                     step["claimed_by"] = ""
     carried = [step for _row, found, _target in merging for step in found]
     if carried:
@@ -6177,8 +6095,7 @@ def comment_work_item(
     same write (`deferral`), as it ends: in a batch, after the batch's own move.
     """
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     row = read_model.item_row(conn, reference)
     parent = _thread_parent(conn, row, reply_to, reply_to_request)
     if parent is not None and checklist_item_id is not None:
@@ -6247,8 +6164,7 @@ def _thread_parent(
                 f"question {question} is not on {read_model.reference(conn, row)}"
             )
         return None, question
-    if not isinstance(reply_to, int) or isinstance(reply_to, bool) or reply_to < 1:
-        raise model.PlanningError("reply_to must be a positive integer")
+    reply_to = model.count_field(reply_to, "reply_to", positive=True)
     parent = conn.execute(
         "SELECT reply_to, reply_to_request FROM work_item_comments"
         " WHERE id = ? AND work_item_id = ?",
@@ -6282,8 +6198,7 @@ def resolve_comment(
     counts as a new mark; reopening a root that has none writes nothing.
     """
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     row = read_model.item_row(conn, reference)
     identity = str(row["work_item_id"])
     decision = _decision(resolution, reopen)
@@ -6336,8 +6251,7 @@ def _decision(resolution: str | None, reopen: bool) -> str:
 def _resolvable_root(conn: sqlite3.Connection, row: sqlite3.Row, comment_id: int) -> sqlite3.Row:
     """The root a mark goes on, refused here before the store's trigger would."""
 
-    if not isinstance(comment_id, int) or isinstance(comment_id, bool) or comment_id < 1:
-        raise model.PlanningError("comment_id must be a positive integer")
+    model.count_field(comment_id, "comment_id", positive=True)
     found = conn.execute(
         "SELECT work_item_id, reply_to, reply_to_request, resolved_at"
         " FROM work_item_comments WHERE id = ?",
@@ -6397,8 +6311,7 @@ def report_work_item(
     identity = str(row["work_item_id"])
     # Keep the report and the guarded current-outcome write indivisible even
     # when a caller catches a refusal and commits its surrounding transaction.
-    conn.execute("SAVEPOINT planning_report")
-    try:
+    with savepoint(conn):
         inserted = conn.execute(
             "INSERT INTO work_item_comments(work_item_id,author,body,report,call_id)"
             " VALUES(?,?,?,?,?)",
@@ -6409,11 +6322,6 @@ def report_work_item(
         _write(conn, row, updates, parameters)
         if make_current:
             _log(conn, identity, "summarized", "", author)
-    except BaseException:
-        conn.execute("ROLLBACK TO planning_report")
-        conn.execute("RELEASE planning_report")
-        raise
-    conn.execute("RELEASE planning_report")
     words.bring_current(conn)
     _return_counted(conn, identity)
     return read_model.present(conn, read_model.item_by_id(conn, identity), full=True)
@@ -6430,23 +6338,16 @@ def select_summary(
     row = _row_for_write(conn, reference, expected_revision)
     if expected_revision is None:
         raise model.PlanningError("expected_revision is required when selecting a report")
-    if not isinstance(comment_id, int) or isinstance(comment_id, bool) or comment_id < 1:
-        raise model.PlanningError("comment_id must be a positive integer")
+    model.count_field(comment_id, "comment_id", positive=True)
     report = conn.execute(
         "SELECT report FROM work_item_comments WHERE id=? AND work_item_id=? AND report != ''",
         (comment_id, row["work_item_id"]),
     ).fetchone()
     if report is None:
         raise model.PlanningError("that comment is not a report belonging to this work item")
-    conn.execute("SAVEPOINT planning_summary")
-    try:
+    with savepoint(conn):
         _write(conn, row, ["summary = ?", "summary_comment_id = ?"], [report["report"], comment_id])
         _log(conn, str(row["work_item_id"]), "summarized", "", author)
-    except BaseException:
-        conn.execute("ROLLBACK TO planning_summary")
-        conn.execute("RELEASE planning_summary")
-        raise
-    conn.execute("RELEASE planning_summary")
     words.bring_current(conn)
     return read_model.present(
         conn, read_model.item_by_id(conn, str(row["work_item_id"])), full=True
@@ -6539,28 +6440,16 @@ def _row_for_write(
     written over.
     """
 
-    _write_lock(conn)
+    write_lock(conn)
     row = read_model.item_row(conn, reference)
     _require_revision(row, expected)
     return row
 
 
-def _write_lock(conn: sqlite3.Connection) -> None:
-    """Take the store's write lock before a write decides from what it reads.
-
-    Nothing another connection commits can then land between the read and the
-    write. A caller already inside a transaction keeps it (`_row_for_write`).
-    """
-
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
-
-
 def _require_revision(row: sqlite3.Row, expected: int | None) -> None:
     if expected is None:
         return
-    if not isinstance(expected, int) or isinstance(expected, bool) or expected < 0:
-        raise model.PlanningError("expected_revision must be a non-negative integer")
+    model.count_field(expected, "expected_revision")
     actual = int(row["revision"])
     if actual != expected:
         raise model.RevisionConflictError(expected, actual)
@@ -6587,7 +6476,9 @@ def _write(
     query = "UPDATE work_items SET"
     for index, update in enumerate(updates):
         query += f"{'' if index == 0 else ','} {update}"
-    query += (", " if updates else " ") + "revision = revision + 1, updated_at = " + _NOW
+    query += (
+        (", " if updates else " ") + "revision = revision + 1, updated_at = " + utc_time.SQL_NOW
+    )
     query += " WHERE work_item_id = ? AND revision = ?"
     identity = str(row["work_item_id"])
     expected = int(row["revision"])

@@ -12,8 +12,11 @@ import re
 import sqlite3
 from collections.abc import Iterable, Mapping
 
+from . import utc_time
 from .hooks import turns
 from .projects import project_registry
+from .reference_sql import human_id_sql
+from .sqlite_snapshot import write_transaction
 from .store_identity.metadata import read_store_metadata
 from .store_identity.refs import planning_space_entity
 
@@ -137,10 +140,7 @@ def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
             detail = json.dumps({"truncated": True}, ensure_ascii=False, separators=(",", ":"))
     klass = SESSION_EVENT_KINDS[kind]
 
-    began = not conn.in_transaction
-    try:
-        if began:
-            conn.execute("BEGIN IMMEDIATE")
+    with write_transaction(conn):
         # Events may arrive before session_start (an adapter attached
         # mid-session), so every event may create the row.
         conn.execute(
@@ -148,7 +148,7 @@ def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
             " ON CONFLICT(id) DO NOTHING",
             (session_id, client, cwd, label),
         )
-        updates = ["last_seen = strftime('%Y-%m-%dT%H:%M:%SZ','now')"]
+        updates = [f"last_seen = {utc_time.SQL_NOW}"]
         values: list = []
         for column, value in (("cwd", cwd), ("label", label)):
             if value:
@@ -180,8 +180,7 @@ def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
             updates.append("status = CASE WHEN status = 'failed' THEN 'failed' ELSE ? END")
             values.append(ended)
             updates.append(
-                "ended_at = CASE WHEN status = 'failed' THEN ended_at"
-                " ELSE strftime('%Y-%m-%dT%H:%M:%SZ','now') END"
+                f"ended_at = CASE WHEN status = 'failed' THEN ended_at ELSE {utc_time.SQL_NOW} END"
             )
             updates.append("attention = CASE WHEN status = 'failed' THEN 'failed' ELSE ? END")
             values.append(ended)
@@ -212,12 +211,6 @@ def op_ingest_session_event(conn: sqlite3.Connection, payload: dict) -> dict:
             " VALUES (?,?,?,?,?,?,?)",
             (session_id, klass, kind, tool, server, status, detail),
         )
-        if began:
-            conn.commit()
-    except Exception:
-        if began:
-            conn.rollback()
-        raise
     return {"session": session_id, "event": kind, "klass": klass, "id": cursor.lastrowid}
 
 
@@ -746,7 +739,7 @@ def _session_associations(
     if explicit_work_item:
         references.append(str(explicit_work_item))
     for ref in conn.execute(
-        "SELECT p.key || '-' || w.number AS reference FROM work_item_refs r"
+        f"SELECT {human_id_sql('p.key', 'w.number')} AS reference FROM work_item_refs r"
         " JOIN work_items w ON w.work_item_id = r.work_item_id"
         " JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
         " WHERE r.kind = 'session' AND r.value = ? ORDER BY r.id",
@@ -760,10 +753,10 @@ def _session_associations(
 
     placeholders = ",".join("?" for _ in references)
     rows = conn.execute(
-        "SELECT p.key || '-' || w.number AS reference, p.planning_space_id, p.key AS space"
+        f"SELECT {human_id_sql('p.key', 'w.number')} AS reference, p.planning_space_id, p.key AS space"
         " FROM work_items w JOIN planning_spaces p"
         " ON p.planning_space_id = w.planning_space_id"
-        f" WHERE p.key || '-' || w.number IN ({placeholders})",
+        f" WHERE {human_id_sql('p.key', 'w.number')} IN ({placeholders})",
         tuple(references),
     ).fetchall()
     found = {str(row["reference"]): row for row in rows}
@@ -839,7 +832,7 @@ def session_context(conn: sqlite3.Connection, value: str) -> dict:
     rows = conn.execute(
         "SELECT s.id, s.client, s.cwd, s.opened_folder, s.transcript_path, s.status,"
         " s.last_seen,"
-        " (SELECT p.key || '-' || w.number FROM work_items w"
+        f" (SELECT {human_id_sql('p.key', 'w.number')} FROM work_items w"
         "  JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
         "  WHERE w.work_item_id = s.work_item_id) AS work_item"
         " FROM sessions s WHERE s.id = ? OR s.id LIKE ? ESCAPE '\\'"

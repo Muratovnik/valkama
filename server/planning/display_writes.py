@@ -41,6 +41,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..hooks import notify, turns
+from ..reference_sql import format_reference
 from .acknowledgements import work_item_url
 
 #: Sessions whose place is kept; past this the oldest goes, so a session that ended
@@ -250,7 +251,7 @@ def _items(conn: sqlite3.Connection, written: list[sqlite3.Row]) -> list[_Item]:
         return []
     ids = json.dumps(acted_on)
     found = {
-        str(row[0]): _Item(f"{row[1]}-{row[2]}", str(row[3]), str(row[4]))
+        str(row[0]): _Item(format_reference(row[1], row[2]), str(row[3]), str(row[4]))
         for row in conn.execute(_ITEMS, (ids,))
     }
     listed = json.dumps([int(row[0]) for row in written])
@@ -316,13 +317,4 @@ def _render(items: list[_Item], language: str, linkable: Callable[[set[str]], se
     return "\n".join(lines)
 
 
-def _plural(forms: tuple[str, str, str], count: int, language: str) -> str:
-    """The form *count* takes; Russian has one for 1, 21, 31, one for 2 to 4, 22 to 24."""
-
-    if language != "ru":
-        return forms[0] if count == 1 else forms[2]
-    if count % 10 == 1 and count % 100 != 11:
-        return forms[0]
-    if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14:
-        return forms[1]
-    return forms[2]
+_plural = notify.plural

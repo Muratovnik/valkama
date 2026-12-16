@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import os
 
+from .. import atomic_files
+
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from ..quota.samples import Reading
@@ -60,10 +62,7 @@ def write_line(spool: str, line: bytes, *, occurred_ns: int, uid: str) -> str:
         pass
     name = f"{occurred_ns:020d}-{uid}{PENDING_SUFFIX}"
     final = os.path.join(spool, name)
-    temporary = os.path.join(spool, f".{name}.tmp")
-    with open(temporary, "xb") as handle:
-        handle.write(line)
-    os.replace(temporary, final)
+    atomic_files.write(final, line, durable=False)
     return final
 
 

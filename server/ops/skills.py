@@ -26,13 +26,13 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
-import ntpath
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import atomic_files, launcher
+from .. import atomic_files, git_worktrees, launcher
+from ..path_names import reserved_segment
 
 SKILL_NAME = "valkama"
 
@@ -152,7 +152,7 @@ def _digest(data: bytes) -> str:
 
 
 def _linked(path: Path) -> bool:
-    return path.is_symlink() or path.is_junction()
+    return git_worktrees.is_reparse_point(path)
 
 
 def _owned(path: Path, name: str) -> bool:
@@ -162,7 +162,7 @@ def _owned(path: Path, name: str) -> bool:
         return False
     current = path
     for part in name.split("/"):
-        if part in {"", ".", ".."} or ":" in part or ntpath.isreserved(part):
+        if part in {"", ".", ".."} or reserved_segment(part):
             return False
         current /= part
         if _linked(current):

@@ -98,6 +98,7 @@ def record(client: str, event: str, payload: dict) -> None:
         return
     from .. import store
     from ..planning import check_receipts
+    from ..sqlite_snapshot import immediate_write
     from . import light, notify
 
     path = notify.settings()[0]
@@ -111,8 +112,7 @@ def record(client: str, event: str, payload: dict) -> None:
         if owner is None:
             return
         head, digest, dirty = check_receipts.snapshot(root)
-        with conn:
-            conn.execute("BEGIN IMMEDIATE")
+        with immediate_write(conn):
             if _owner(conn, root, session, agent) != owner:
                 return
             item, revision, project, conditions = owner

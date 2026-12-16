@@ -56,6 +56,7 @@ from ..store_identity.metadata import read_store_metadata
 from . import (
     executors,
     item_tree,
+    lineage,
     live_sessions,
     live_work,
     model,
@@ -69,16 +70,14 @@ from . import (
 #: The open items are found through `work_items_state` from the open states, which the
 #: CROSS JOIN holds the planner to: a scan of every item ever filed cost twice as much.
 _ITEMS = (
-    "WITH RECURSIVE shown(id) AS ("
+    "WITH RECURSIVE shown(id) AS ("  # noqa: S608 - fixed SQL fragments, values bound separately
     " SELECT w.work_item_id FROM workflow_states s"
     " CROSS JOIN workflows f ON f.workflow_id = s.workflow_id"
     " CROSS JOIN work_items w"
     " ON w.planning_space_id = f.planning_space_id AND w.state_id = s.state_id"
     " WHERE s.is_terminal = 0"
     " UNION SELECT work_item_id FROM pinned_work_items),"
-    " lineage(id) AS (SELECT id FROM shown"
-    " UNION SELECT w.parent_id FROM lineage l JOIN work_items w ON w.work_item_id = l.id"
-    " WHERE w.parent_id IS NOT NULL)"
+    f" {lineage.up('lineage', 'SELECT id FROM shown')}"
     " SELECT w.work_item_id, w.number, w.title, w.kind, w.parent_id, w.updated_at,"
     " CASE WHEN w.checklist LIKE '%(session %' THEN w.checklist ELSE '[]' END AS checklist,"
     " p.key, s.key AS state_key, s.name AS state_name, s.category AS state_category,"
@@ -126,7 +125,7 @@ def _item(row: sqlite3.Row) -> _Item:
     return _Item(
         identity=str(row["work_item_id"]),
         key=key,
-        reference=f"{key}-{number}",
+        reference=model.human_id(key, number),
         title=str(row["title"]),
         kind=model.outward_kind(row["kind"], row["parent_id"]),
         parent=None if row["parent_id"] is None else str(row["parent_id"]),

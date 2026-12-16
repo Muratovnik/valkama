@@ -6,6 +6,7 @@ import base64
 import binascii
 import json
 
+from ..canonical_json import canonical_json
 from .primitives import (
     ENTITY_KINDS,
     SCOPE_KINDS,
@@ -92,7 +93,7 @@ def validate_work_item_ref(value):
 
 
 def _planning_resource_id(value: dict) -> str:
-    payload = json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    payload = canonical_json(value, ensure_ascii=True).encode("utf-8")
     return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
 
 

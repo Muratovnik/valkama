@@ -110,7 +110,6 @@ in its own shape, as measured on Claude Code 2.1.330 and codex-cli 0.171.0:
 
 from __future__ import annotations
 
-import datetime as _dt
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -118,6 +117,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import NamedTuple, cast
 
+from .. import utc
 from ..hooks import place
 from ..hooks.normalize import AGENT_TOOLS
 from . import usage_commands
@@ -127,7 +127,7 @@ from .journal_values import (
     claude_request,
     codex_cumulative,
 )
-from .usage_prices import prompt_tokens, request_cost
+from .usage_prices import SEARCH_USD, prompt_tokens, request_cost
 from .usage_sources import (
     Source,
     SourceMemo,
@@ -469,7 +469,7 @@ def claude_hook(line: bytes, own: bytes, start: int | None = None) -> Hook | Non
     if stamp is None:
         return None
     try:
-        moment = _dt.datetime.fromisoformat(stamp.decode("ascii")).timestamp()
+        moment = utc.as_utc(utc.parse(stamp.decode("ascii"))).timestamp()
     except ValueError, UnicodeDecodeError:
         return None
     if head is not None:
@@ -671,7 +671,7 @@ def _claude_parts(model: str, usage: Mapping[str, object], at: float) -> list[Pa
         ]
         cost = None if None in costs else sum(value for value in costs if value is not None)
         if cost is not None:
-            cost += (searches or 0) * 0.01
+            cost += (searches or 0) * SEARCH_USD
     else:
         cost = request_cost(
             model, tokens, at=at, geo=geo_name, speed=speed_name, searches=searches or 0

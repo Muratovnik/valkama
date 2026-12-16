@@ -9,7 +9,7 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 
-from .. import sessions
+from .. import sessions, utc
 from ..planning import item_strip, item_tree, model, read_model
 from ..planning.usage import EPOCH, UsageQueryError, micro, period
 from ..projects import project_registry
@@ -106,15 +106,11 @@ def period_window(begins: int, ends: int) -> Interval:
 
 
 def stamp(milliseconds: int) -> str:
-    return (
-        (EPOCH + dt.timedelta(milliseconds=milliseconds))
-        .isoformat(timespec="milliseconds")
-        .replace("+00:00", "Z")
-    )
+    return utc.milliseconds(EPOCH + dt.timedelta(milliseconds=milliseconds))
 
 
 def millis(stored: str) -> int:
-    return micro(dt.datetime.fromisoformat(stored)) // 1000
+    return micro(utc.parse(stored)) // 1000
 
 
 @dataclass(frozen=True, slots=True)

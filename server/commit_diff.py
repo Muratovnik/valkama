@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import os
 import re
 import sqlite3
 import subprocess
 import threading
 from hashlib import sha256
 
-from . import processes
+from . import git_worktrees, processes
 from .documents import REF_RESOLVE_TIMEOUT
 from .planning import commits
 
@@ -79,8 +78,9 @@ def _show(root: str, revision: str, *options: str, path: str | None = None) -> t
     ]
     if path is not None:
         args.append(path)
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    env.update(LC_ALL="C", GIT_NO_LAZY_FETCH="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    env = git_worktrees.read_environment()
+    env["LC_ALL"] = "C"
+    # Bound the patch while reading it, before a full capture could fill memory.
     with subprocess.Popen(
         args,
         env=env,

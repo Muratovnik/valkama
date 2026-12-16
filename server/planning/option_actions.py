@@ -38,6 +38,7 @@ import json
 import sqlite3
 from collections.abc import Callable, Mapping
 
+from ..sqlite_snapshot import savepoint
 from . import calls, composed, model, read_model, request_model, service, states
 
 #: The writes an option may carry.
@@ -354,16 +355,12 @@ def _carry(
     why = inapplicable(conn, action)
     result: dict[str, str | None]
     if why is None:
-        conn.execute("SAVEPOINT option_action")
         try:
-            with service.asked_by(asker):
+            with savepoint(conn), service.asked_by(asker):
                 _RUN[str(action["do"])](conn, action, author)
         except model.PlanningError as error:
-            conn.execute("ROLLBACK TO option_action")
-            conn.execute("RELEASE option_action")
             result = {"outcome": REFUSED, "why": str(error)}
         else:
-            conn.execute("RELEASE option_action")
             result = {"outcome": CARRIED_OUT, "why": None}
     else:
         result = {"outcome": INAPPLICABLE, "why": why}

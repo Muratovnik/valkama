@@ -141,7 +141,7 @@ def answer(
     if len(candidates) > MAX_CANDIDATES:
         candidates = set()
     # Inside an open fence the list would read as code, and a broken scan cannot say.
-    ended = final and not state.broken and not state.fence_length
+    ended = final and not state.broken and not state.fence.mark
     session_id = _orchestrator(payload) if ended else None
     if not candidates and session_id is None:
         return {}

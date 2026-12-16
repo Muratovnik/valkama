@@ -36,10 +36,10 @@ import subprocess
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, NamedTuple, TypedDict
 
-from .. import processes, sessions
+from .. import git_worktrees, sessions
 from ..projects import project_registry
 from ..store_identity.metadata import read_store_metadata
-from . import model
+from . import lineage, model
 
 #: The sources a project comes to an item by, strongest first.
 SOURCES = model.PROJECT_SOURCES
@@ -59,12 +59,9 @@ REGISTRY_UNREADABLE = (
 #: Each item's own rows, and for a goal or stage those of every item under it: the
 #: walk starts at each item read and goes down, so a task is its own only member.
 _UNDER = (
-    "WITH RECURSIVE under(root, work_item_id) AS ("
-    " SELECT value, value FROM json_each(?)"
-    " UNION ALL SELECT u.root, w.work_item_id FROM work_items w"
-    " JOIN under u ON w.parent_id = u.work_item_id)"
+    f"WITH RECURSIVE {lineage.down('under', 'SELECT value, value FROM json_each(?)', roots=True)}"  # noqa: S608 - fixed SQL fragments, values bound separately
     " SELECT u.root, p.project_id, p.source FROM under u"
-    " JOIN work_item_projects p ON p.work_item_id = u.work_item_id"
+    " JOIN work_item_projects p ON p.work_item_id = u.id"
 )
 
 
@@ -574,12 +571,12 @@ def drop(conn: sqlite3.Connection, work_item_id: str) -> list[str]:
 #: The items that name one of the projects of a JSON list, and every goal or stage above
 #: them: a container names what the tasks under it name, at any depth.
 _NAMING = (
-    "WITH RECURSIVE naming(work_item_id) AS ("
-    " SELECT work_item_id FROM work_item_projects"
-    "  WHERE project_id IN (SELECT value FROM json_each(?))"
-    " UNION SELECT w.parent_id FROM work_items w"
-    "  JOIN naming n ON w.work_item_id = n.work_item_id WHERE w.parent_id IS NOT NULL)"
-    " SELECT work_item_id FROM naming"
+    "WITH RECURSIVE "  # noqa: S608 - fixed SQL fragments, values bound separately
+    + lineage.up(
+        "naming",
+        "SELECT work_item_id FROM work_item_projects WHERE project_id IN (SELECT value FROM json_each(?))",
+    )
+    + " SELECT id FROM naming"
 )
 
 
@@ -670,29 +667,6 @@ def space_read(
     return clauses, parameters
 
 
-def naming_like(conn: sqlite3.Connection, like: str) -> list[str]:
-    """The items that name a project whose id matches a `LIKE` pattern escaped with `!`
-    (`model.like_pattern`), by work item id.
-
-    An attached store an earlier build wrote is read as it is: it has no such
-    table, and none of its items names a project.
-    """
-
-    try:
-        return [
-            str(row[0])
-            for row in conn.execute(
-                "SELECT DISTINCT work_item_id FROM work_item_projects"
-                " WHERE project_id LIKE ? ESCAPE '!'",
-                (like,),
-            )
-        ]
-    except sqlite3.OperationalError as error:
-        if not str(error).startswith("no such table: work_item_projects"):
-            raise
-        return []
-
-
 def _walk(conn: sqlite3.Connection, identities: Sequence[str]) -> dict[str, dict[str, str]]:
     """Each item's projects with their strongest source, by work item id, in one walk.
 
@@ -779,8 +753,8 @@ def _held_commits(root: str, hashes: Sequence[str]) -> dict[str, str]:
         return {}
     question = "".join(f"{value}^{{commit}}\n" for value in hashes).encode("ascii")
     try:
-        answered = processes.run_text(
-            ["git", "-C", root, "cat-file", "--batch-check"], timeout=_GIT_TIMEOUT, stdin=question
+        answered = git_worktrees.git_text(
+            root, "cat-file", "--batch-check", timeout=_GIT_TIMEOUT, stdin=question
         )
     except (OSError, subprocess.SubprocessError) as error:
         raise RuntimeError(f"git cannot be asked in {root}: {error}") from error
@@ -805,18 +779,14 @@ def _described_commits(root: str, whole: Sequence[str]) -> dict[str, tuple[str, 
     if not whole:
         return {}
     try:
-        logged = processes.run_text(
-            [
-                "git",
-                "-C",
-                root,
-                "-c",
-                "i18n.logOutputEncoding=UTF-8",
-                "log",
-                "--no-walk",
-                "--stdin",
-                "--format=%H%x00%cI%x00%s",
-            ],
+        logged = git_worktrees.git_text(
+            root,
+            "-c",
+            "i18n.logOutputEncoding=UTF-8",
+            "log",
+            "--no-walk",
+            "--stdin",
+            "--format=%H%x00%cI%x00%s",
             timeout=_GIT_TIMEOUT,
             stdin="".join(f"{value}\n" for value in whole).encode("ascii"),
             errors="replace",

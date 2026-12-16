@@ -17,10 +17,11 @@ from __future__ import annotations
 import contextlib
 import json
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from .. import query_params
+from ..sqlite_snapshot import atomic_write, write_lock
 from ..store_identity.metadata import read_store_metadata
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import validate_planning_space_ref
@@ -60,41 +61,12 @@ from . import (
 PLANNING_API_INTERFACE = f"{model.PLANNING_INTERFACE}-api"
 
 
-class PlanningHttpError(Exception):
-    """A refusal with the status the surface should report.
-
-    `detail` is carried beside the code and the message in the error body, for
-    a refusal that has more to say than one sentence: which step of a batch.
-    """
-
-    def __init__(
-        self, status: int, code: str, message: str, detail: Mapping[str, object] | None = None
-    ) -> None:
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.message = message
-        self.detail = dict(detail or {})
+class PlanningHttpError(query_params.HttpError):
+    pass
 
 
-def _first(parameters: Mapping[str, list[str]], name: str) -> str | None:
-    return query_params.first(parameters, name, error=PlanningHttpError)
-
-
-def _required(parameters: Mapping[str, list[str]], name: str) -> str:
-    return query_params.required(parameters, name, error=PlanningHttpError)
-
-
-def _int(value: object, name: str, default: int) -> int:
-    if value is None:
-        return default
-    try:
-        number = int(str(value), 10)
-    except ValueError as error:
-        raise PlanningHttpError(400, "invalid_request", f"{name} must be an integer") from error
-    if abs(number) > model.MAX_COUNT:
-        raise PlanningHttpError(400, "invalid_request", f"{name} must be an integer")
-    return number
+_first = PlanningHttpError.first
+_required = PlanningHttpError.required
 
 
 def _field(payload: Mapping[str, object], name: str) -> object:
@@ -103,11 +75,7 @@ def _field(payload: Mapping[str, object], name: str) -> object:
     return payload[name]
 
 
-def _text(payload: Mapping[str, object], name: str) -> str:
-    value = _field(payload, name)
-    if not isinstance(value, str):
-        raise PlanningHttpError(400, "invalid_request", f"{name} must be a string")
-    return value
+_text = PlanningHttpError.text
 
 
 def _optional_text(payload: Mapping[str, object], name: str) -> str | None:
@@ -115,10 +83,7 @@ def _optional_text(payload: Mapping[str, object], name: str) -> str | None:
 
     if name not in payload or payload[name] is None:
         return None
-    value = payload[name]
-    if not isinstance(value, str):
-        raise PlanningHttpError(400, "invalid_request", f"{name} must be a string")
-    return value
+    return _text(payload, name)
 
 
 def _optional_int(payload: Mapping[str, object], name: str) -> int | None:
@@ -141,9 +106,7 @@ def error_response(error: BaseException) -> tuple[int, dict]:
     """One mapping from a refusal to a status, for both surfaces."""
 
     if isinstance(error, PlanningHttpError):
-        return error.status, {
-            "error": {"code": error.code, "message": error.message, **error.detail}
-        }
+        return error.response()
     if isinstance(error, model.RevisionConflictError):
         return 409, {
             "error": {
@@ -278,7 +241,7 @@ def _graph(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
 def _activity(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     return {
         "interface_version": PLANNING_API_INTERFACE,
-        "activity": views.activity_feed(conn, _int(_first(parameters, "limit"), "limit", 100)),
+        "activity": views.activity_feed(conn, PlanningHttpError.limit(parameters, 100)),
     }
 
 
@@ -333,7 +296,7 @@ def _work_items(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
             label=_first(parameters, "label"),
             # The list of a space is a read of it: other spaces' items naming its projects too.
             other_spaces=True,
-            limit=_int(_first(parameters, "limit"), "limit", 200),
+            limit=PlanningHttpError.limit(parameters, 200),
             offset=_offset(parameters),
         ),
     }
@@ -591,7 +554,7 @@ def _search(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
             label=_first(parameters, "label"),
             exact=_switch(parameters, "exact"),
             open_items=None if _first(parameters, "open") is None else _switch(parameters, "open"),
-            limit=_int(_first(parameters, "limit"), "limit", 50),
+            limit=PlanningHttpError.limit(parameters, 50),
             offset=_offset(parameters),
             similar=_switch(parameters, "similar"),
             any_word=_switch(parameters, "any_word"),
@@ -609,7 +572,7 @@ def _requests(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> 
             status=_first(parameters, "status"),
             answered_after=_first(parameters, "answered_after"),
             decision=_first(parameters, "decision"),
-            limit=_int(_first(parameters, "limit"), "limit", 100),
+            limit=PlanningHttpError.limit(parameters, 100),
             offset=_offset(parameters),
             addressed=_switch(parameters, "addressed"),
         ),
@@ -653,7 +616,7 @@ def _decisions(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
         points=[value for value in parameters.get("point") or [] if value != ""],
         start=_first(parameters, "from"),
         end=_first(parameters, "to"),
-        limit=_int(_first(parameters, "limit"), "limit", decisions.PAGE_DEFAULT),
+        limit=PlanningHttpError.limit(parameters, decisions.PAGE_DEFAULT),
         offset=_offset(parameters),
     )
 
@@ -896,7 +859,7 @@ def _create(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         groups.form(payload)
     if not steps:
         return _created(conn, payload)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         item = _created(conn, payload)
         base: dict[str, object] = {"id": str(item["work_item_id"])}
         if "author" in payload:
@@ -969,7 +932,7 @@ def _update(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     _refuse_retired_fields(payload)
     if payload.get("mentions") is None:
         return _edited(conn, payload)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         source = read_model.item_row(conn, _text(payload, "id"))
         if _optional_text(payload, "description") is None and payload["mentions"] != []:
             raise model.PlanningError("mentions are told by a description: send it with them")
@@ -990,7 +953,7 @@ def _reviewed_field(conn: sqlite3.Connection, payload: Mapping[str, object]) -> 
         raise PlanningHttpError(400, "invalid_request", "expected one field and its revision")
     field = actions.pop()
     value = _text(payload, field)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         row = read_model.item_row(conn, _text(payload, "id"))
         actual = int(row["revision"])
         if actual != revision:
@@ -1226,7 +1189,7 @@ def _summary(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     """A summary, its list, and the items it tells that the summary it replaces did not name."""
 
     question = _list(payload)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         named = _named(conn, payload, summary=True)
         answer = service.set_summary(
             conn,
@@ -1248,7 +1211,7 @@ def _comment(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         payload.get("reply_to") is not None or payload.get("reply_to_request") is not None
     ):
         raise model.PlanningError("a list stands on a root, and this is a reply")
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         named = _named(conn, payload)
         written = service.comment_work_item(
             conn,
@@ -1456,7 +1419,7 @@ def _expire_request(conn: sqlite3.Connection, payload: Mapping[str, object]) -> 
 
 def _report(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     question = _list(payload)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         named = _named(conn, payload, summary=_flag(payload, "make_current"))
         answer = service.report_work_item(
             conn,
@@ -1521,8 +1484,7 @@ def _attach_commit(conn: sqlite3.Connection, payload: Mapping[str, object]) -> d
 
     _request_fields(payload, {"reference", "repository", "hash", "remove"})
     reference = _text(payload, "reference")
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     identity = str(read_model.item_row(conn, reference)["work_item_id"])
     before = read_model.commits(conn, identity)
     entry = {name: payload[name] for name in ("repository", "hash", "remove") if name in payload}
@@ -2104,7 +2066,7 @@ def _apply(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     base: dict[str, object] = {"id": reference}
     if "author" in payload:
         base["author"] = payload["author"]
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         actual = int(read_model.item_row(conn, reference)["revision"])
         if expected is not None and expected != actual:
             raise model.RevisionConflictError(expected, actual)
@@ -2164,28 +2126,6 @@ def _refuse_unanswerable(applied: Mapping[str, Any]) -> None:
             " same write: write it in a call that leaves the item open",
             step,
         )
-
-
-@contextlib.contextmanager
-def _all_or_nothing(conn: sqlite3.Connection) -> Iterator[None]:
-    """One savepoint around several writes: a refusal anywhere rolls every one of them back.
-
-    The savepoint, not the caller's rollback, is what keeps a refused step's
-    predecessors out of the store, because the HTTP surface commits whatever a
-    handler leaves. Opened inside a transaction the caller already holds, it
-    commits nothing on the caller's behalf.
-    """
-
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
-    conn.execute("SAVEPOINT planning_batch")
-    try:
-        yield
-    except BaseException:
-        conn.execute("ROLLBACK TO planning_batch")
-        conn.execute("RELEASE planning_batch")
-        raise
-    conn.execute("RELEASE planning_batch")
 
 
 def _run_steps(

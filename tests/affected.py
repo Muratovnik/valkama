@@ -66,7 +66,7 @@ sys.path.insert(0, str(ROOT))
 
 import grimp
 
-from server import processes
+from server import git_worktrees
 
 #: The packages of the graph: the server and its tests, as `[tool.importlinter]`
 #: names the first. `valkama.py` is a module of its own that grimp does not take,
@@ -157,7 +157,7 @@ def changed_files(revisions: str | None, *, staged: bool) -> list[str]:
 
 
 def _git(*arguments: str) -> str:
-    result = processes.run_text(["git", "-C", str(ROOT), *arguments])
+    result = git_worktrees.git_text(str(ROOT), *arguments)
     if result.returncode != 0:
         raise SystemExit(f"git {' '.join(arguments)}: {result.stderr.strip()}")
     return result.stdout

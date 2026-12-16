@@ -145,7 +145,9 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Sequence
 
+from ..schema_script import execute_script
 from .usage_commands import CLASSES as COMMAND_CLASSES
+from .usage_prices import PRICED_KINDS, PROMPT_KINDS, TOKEN_COLUMNS
 from .usage_sources import LISTING, PART_CLASSES, PARTS, SKILL
 from .usage_states import BACKGROUND, CALL, HOOK, HOOK_EVENTS, STATES, TOOL
 
@@ -187,25 +189,12 @@ from .usage_states import BACKGROUND, CALL, HOOK, HOOK_EVENTS, STATES, TOOL
 #: asynchronous hook completions.
 READING = 11
 
-#: The usage rows with tokens and no cost, by model, the most tokens first. A row's
-#: tokens are its priced kinds; `reasoning_tokens` is part of `output_tokens`.
-UNPRICED_BY_MODEL = (
-    "SELECT model, COUNT(*), SUM(spent) FROM ("
-    " SELECT model, COALESCE(input_tokens, 0) + COALESCE(cached_read_tokens, 0)"
-    " + COALESCE(cache_write_5m_tokens, 0) + COALESCE(cache_write_1h_tokens, 0)"
-    " + COALESCE(output_tokens, 0) AS spent"
-    " FROM usage_segments WHERE estimated_api_cost_usd IS NULL"
-    ") WHERE spent > 0 GROUP BY model ORDER BY 3 DESC, model"
-)
-#: The runs holding such rows, with the model of each.
-UNPRICED_RUNS = (
-    "SELECT DISTINCT run_id, model FROM ("
-    " SELECT run_id, model, COALESCE(input_tokens, 0) + COALESCE(cached_read_tokens, 0)"
-    " + COALESCE(cache_write_5m_tokens, 0) + COALESCE(cache_write_1h_tokens, 0)"
-    " + COALESCE(output_tokens, 0) AS spent"
-    " FROM usage_segments WHERE estimated_api_cost_usd IS NULL"
-    ") WHERE spent > 0"
-)
+# Segments can omit counts. A missing count contributes zero to the cost estimate.
+_PRICED = " + ".join(f"COALESCE({TOKEN_COLUMNS[kind]}, 0)" for kind in PRICED_KINDS)
+_UNPRICED = f"SELECT run_id, model, {_PRICED} AS spent FROM usage_segments WHERE estimated_api_cost_usd IS NULL"  # noqa: S608 - fixed token columns
+UNPRICED_BY_MODEL = f"SELECT model, COUNT(*), SUM(spent) FROM ({_UNPRICED}) WHERE spent > 0 GROUP BY model ORDER BY 3 DESC, model"  # noqa: S608 - fixed query
+UNPRICED_RUNS = f"SELECT DISTINCT run_id, model FROM ({_UNPRICED}) WHERE spent > 0"  # noqa: S608 - fixed query
+
 
 #: The one table schema 16 rebuilds rather than extends: its key became the request alone.
 _REQUESTS_TABLE = """CREATE TABLE IF NOT EXISTS usage_requests(
@@ -449,14 +438,12 @@ HAVING COALESCE(segment.input_tokens, 0) != SUM(part.input_tokens)
 
 #: How many segments from `:since` on have tokens and no parts: of runs a reader before
 #: schema 27 read that are not read again yet.
-PARTS_MISSING = """
+PARTS_MISSING = f"""
 SELECT COUNT(*) FROM usage_segments AS segment
 WHERE segment.started_at >= :since
-    AND COALESCE(segment.input_tokens, 0) + COALESCE(segment.cached_read_tokens, 0)
-        + COALESCE(segment.cache_write_5m_tokens, 0) + COALESCE(segment.cache_write_1h_tokens, 0)
-        + COALESCE(segment.output_tokens, 0) != 0
+    AND {_PRICED} != 0
     AND NOT EXISTS (SELECT 1 FROM usage_context_parts WHERE segment_id = segment.id)
-"""
+"""  # noqa: S608 - fixed token columns
 
 #: The context tokens of the segments from `:since` on, by the run's client and the client
 #: version its records named last ('' for none: `usage_collect.CLIENT_VERSION` in the run's
@@ -464,16 +451,14 @@ WHERE segment.started_at >= :since
 #: most first. Parts not read again (`not_reread`) are left out: they say how far reading
 #: again has come, not how well a client's records explain its context. Summed by run
 #: first: a run's state is read once, not once for each of its parts.
-UNATTRIBUTED_BY_CLIENT = """
+_PROMPT = " + ".join(f"part.{TOKEN_COLUMNS[kind]}" for kind in PROMPT_KINDS)
+UNATTRIBUTED_BY_CLIENT = f"""
 SELECT run.client, COALESCE(json_extract(run.state, '$.client_version'), ''), SUM(spent.tokens),
     SUM(spent.unattributed)
 FROM (
     SELECT segment.run_id,
-        SUM(part.input_tokens + part.cached_read_tokens + part.cache_write_5m_tokens
-            + part.cache_write_1h_tokens) AS tokens,
-        SUM(CASE WHEN part.class = 'unattributed' THEN part.input_tokens
-            + part.cached_read_tokens + part.cache_write_5m_tokens + part.cache_write_1h_tokens
-            ELSE 0 END) AS unattributed
+        SUM({_PROMPT}) AS tokens,
+        SUM(CASE WHEN part.class = 'unattributed' THEN {_PROMPT} ELSE 0 END) AS unattributed
     FROM usage_segments AS segment
     JOIN usage_context_parts AS part ON part.segment_id = segment.id
     WHERE segment.started_at >= :since
@@ -482,7 +467,7 @@ FROM (
 ) AS spent
 JOIN usage_runs AS run ON run.id = spent.run_id
 GROUP BY 1, 2 ORDER BY 3 DESC
-"""
+"""  # noqa: S608 - fixed prompt columns
 
 #: Schema 27's tables, in the order `CONTEXT_SCHEMA` declares them.
 CONTEXT_TABLES = ("usage_context_parts", "usage_skill_listing_shares", "usage_skill_windows")
@@ -586,9 +571,7 @@ def add_tables(conn: sqlite3.Connection, schema: str, tables: Sequence[str]) -> 
     """
 
     missing = tables_missing(conn, tables)
-    for statement in schema.split(";"):
-        if statement.strip():
-            conn.execute(statement)
+    execute_script(conn, schema)
     return missing
 
 

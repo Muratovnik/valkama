@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 import sqlite3
 
+from .. import utc_time
+from ..sqlite_snapshot import write_lock
 from . import model, request_model
 
 _EVENT_ACTION_SQL = ",".join(f"'{action}'" for action in model.EVENT_ACTIONS)
@@ -24,7 +26,7 @@ _PRIORITY_SQL = ",".join(f"'{value}'" for value in model.PRIORITIES)
 _LINK_SQL = ",".join(f"'{kind}'" for kind in sorted(model.LINK_KINDS))
 _REF_SQL = ",".join(f"'{kind}'" for kind in sorted(model.REF_KINDS))
 
-_NOW = "(strftime('%Y-%m-%dT%H:%M:%SZ','now'))"
+_NOW = f"({utc_time.SQL_NOW})"
 
 #: What schemas 10, 12 and 13 append, by table, in the order they append it. A comment
 #: is the root of a thread when it names no parent and a reply when it names one --
@@ -1356,8 +1358,7 @@ def create_space(
     space_name = model.text_field(name, "planning_space.name")
     # The lock comes before the read of the keys in use: otherwise two spaces
     # deriving one key both find it free, and the second dies on its UNIQUE.
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     taken = frozenset(row[0] for row in conn.execute("SELECT key FROM planning_spaces"))
     chosen = model.space_key(key) if key else model.derive_space_key(space_name, taken)
     if chosen in taken:
@@ -1395,8 +1396,7 @@ def _name_free(conn: sqlite3.Connection, name: str, space_id: str | None = None)
 def _space_for_write(conn: sqlite3.Connection, space_id: str) -> sqlite3.Row:
     """The space's row, read under the write lock this takes when no transaction holds it."""
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     row = conn.execute(
         "SELECT planning_space_id, name, key, next_number FROM planning_spaces"
         " WHERE planning_space_id = ?",
@@ -1420,7 +1420,7 @@ def rename_space(conn: sqlite3.Connection, space_id: str, name: str) -> bool:
         return False
     _name_free(conn, space_name, space_id)
     conn.execute(
-        "UPDATE planning_spaces SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')"
+        f"UPDATE planning_spaces SET name = ?, updated_at = {utc_time.SQL_NOW}"  # noqa: S608 - only the fixed UTC format
         " WHERE planning_space_id = ?",
         (space_name, space_id),
     )
@@ -1447,7 +1447,7 @@ def rekey_space(conn: sqlite3.Connection, space_id: str, key: str) -> bool:
     if conn.execute("SELECT 1 FROM planning_spaces WHERE key = ?", (chosen,)).fetchone():
         raise model.SpaceRefusedError("key_taken", f"planning space key {chosen} is already in use")
     conn.execute(
-        "UPDATE planning_spaces SET key = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')"
+        f"UPDATE planning_spaces SET key = ?, updated_at = {utc_time.SQL_NOW}"  # noqa: S608 - only the fixed UTC format
         " WHERE planning_space_id = ?",
         (chosen, space_id),
     )
@@ -1576,8 +1576,8 @@ def next_number(conn: sqlite3.Connection, planning_space_id: str) -> int:
     """
 
     changed = conn.execute(
-        "UPDATE planning_spaces SET next_number = next_number + 1, updated_at ="
-        " strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE planning_space_id = ?",
+        "UPDATE planning_spaces SET next_number = next_number + 1, updated_at ="  # noqa: S608 - only the fixed UTC format
+        f" {utc_time.SQL_NOW} WHERE planning_space_id = ?",
         (planning_space_id,),
     )
     if changed.rowcount != 1:

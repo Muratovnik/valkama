@@ -21,16 +21,14 @@ import base64
 import binascii
 import hashlib
 import json
-import os
-import re
-import stat
 import tomllib
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from .. import atomic_files
+from .. import atomic_files, git_worktrees, store_lock
+from ..project_ids import PROJECT_ID as PROJECT_ID
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import planning_space_ref
 from . import project_registry, registry_json, scopes
@@ -38,7 +36,6 @@ from . import project_registry, registry_json, scopes
 SCHEMA_VERSION = 2
 FORMER_SCHEMA_VERSION = 1
 FORMER_PROJECTION_VERSION = 3
-PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{0,159}$")
 
 
 class RegistryOwnerError(ValueError):
@@ -71,22 +68,14 @@ def upgrade_path(target: Path) -> Path:
     return target.with_name(target.name + ".valkama.upgrade")
 
 
-def _read(path: Path) -> bytes | None:
-    try:
-        return path.read_bytes()
-    except FileNotFoundError:
-        return None
+_read = atomic_files.contents
 
 
 def _is_reparse(path: Path) -> bool:
     try:
-        metadata = path.stat(follow_symlinks=False)
+        return git_worktrees.linked_info(path.lstat())
     except FileNotFoundError:
         return False
-    return path.is_symlink() or bool(
-        getattr(metadata, "st_file_attributes", 0)
-        & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
-    )
 
 
 def _safe_path(path: Path) -> None:
@@ -122,31 +111,12 @@ def _lock(target: Path) -> Iterator[None]:
     _safe_path(lock_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a+b") as handle:
-        handle.seek(0, os.SEEK_END)
-        if handle.tell() == 0:
-            handle.write(b"\0")
-            handle.flush()
-            os.fsync(handle.fileno())
-        handle.seek(0)
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)  # type: ignore[attr-defined]
-        except OSError as error:
-            raise RegistryOwnerError(f"another writer holds {lock_path}", code="busy") from error
+        if not store_lock.try_lock(handle):
+            raise RegistryOwnerError(f"another writer holds {lock_path}", code="busy")
         try:
             yield
         finally:
-            handle.seek(0)
-            if os.name == "nt":
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)  # type: ignore[attr-defined]
+            store_lock.unlock(handle)
 
 
 _replace = atomic_files.replace_checked

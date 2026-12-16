@@ -18,7 +18,7 @@ import sqlite3
 import time
 from collections.abc import Callable, Mapping
 
-from .. import query_params
+from .. import query_params, utc
 from ..quota import accounts
 from . import context, mcp_activity, pauses, quota, skill_profile, timeline, usage, uses, waits
 
@@ -56,21 +56,15 @@ _PARAMETERS = frozenset(
 )
 
 
-class AnalyticsHttpError(Exception):
-    """A refusal with the status the surface should report."""
-
-    def __init__(self, status: int, code: str, message: str) -> None:
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.message = message
+class AnalyticsHttpError(query_params.HttpError):
+    pass
 
 
 def error_response(error: BaseException) -> tuple[int, dict]:
     """A refusal in the envelope the neighbouring reads answer with."""
 
     if isinstance(error, AnalyticsHttpError):
-        return error.status, {"error": {"code": error.code, "message": error.message}}
+        return error.response()
     if isinstance(error, context.ItemNotFoundError):
         return 404, {"error": {"code": "not_found", "message": str(error)}}
     if isinstance(error, (usage.UsageQueryError, uses.UseError)):
@@ -78,8 +72,7 @@ def error_response(error: BaseException) -> tuple[int, dict]:
     raise error
 
 
-def _first(parameters: Mapping[str, list[str]], name: str) -> str | None:
-    return query_params.first(parameters, name, error=AnalyticsHttpError)
+_first = AnalyticsHttpError.first
 
 
 def _list(parameters: Mapping[str, list[str]], name: str) -> list[str]:
@@ -375,7 +368,7 @@ def _time(parameters: Mapping[str, list[str]], name: str) -> dt.datetime:
     text = query_params.required(parameters, name, error=AnalyticsHttpError)
     refusal = f"{name} must be a time with its offset"
     try:
-        moment = dt.datetime.fromisoformat(text)
+        moment = utc.parse(text)
     except ValueError as error:
         raise AnalyticsHttpError(400, "invalid_request", refusal) from error
     if moment.tzinfo is None:

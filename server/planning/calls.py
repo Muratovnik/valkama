@@ -49,16 +49,16 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import hashlib
-import json
 import re
 import sqlite3
 import uuid
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
-from .. import sessions
+from .. import sessions, utc
+from ..canonical_json import canonical_json
 from ..hooks import place as places
+from ..sqlite_snapshot import write_lock
 from . import model
 
 KIND = "planning_write"
@@ -521,7 +521,7 @@ class BrowserReceipt:
 
 
 def _digest(payload: Mapping[str, object]) -> str:
-    body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    body = canonical_json(payload, ensure_ascii=True).encode()
     return hashlib.sha256(body).hexdigest()
 
 
@@ -549,8 +549,7 @@ def browser_intent(
     prefix = f"browser:{token}:"
     digest = _digest(payload)
     uid = prefix + digest
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     found = conn.execute(
         "SELECT id, work_item_id, event_uid, tool, kind, identity_source"
         " FROM execution_events WHERE event_uid GLOB ?",
@@ -651,7 +650,7 @@ def _heartbeat(conn: sqlite3.Connection, identity: Identity) -> None:
 
     if identity.state != CONFIRMED or identity.session_id is None:
         return
-    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    at = utc.seconds(utc.now())
     if sessions.touch(conn, identity.session_id, client=identity.client or "", at=at):
         # A call made now, after the session's end, is that session resumed.
         sessions.resume(conn, identity.session_id, at=at)

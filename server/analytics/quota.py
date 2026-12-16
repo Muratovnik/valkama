@@ -63,6 +63,7 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .. import utc
 from ..planning import usage
 from ..quota import accounts, forecast, names, poll, samples, seats
 from ..quota import settings as quota_settings
@@ -107,7 +108,7 @@ type _Series = tuple[str, str | None]
 
 
 def _millis(text: str) -> int:
-    return (dt.datetime.fromisoformat(text) - _EPOCH) // dt.timedelta(milliseconds=1)
+    return (utc.parse(text) - _EPOCH) // dt.timedelta(milliseconds=1)
 
 
 def _stamp(millis: int) -> str:
@@ -494,7 +495,7 @@ def _by_series(
 def _at(now: dt.datetime | None, utc_offset: int) -> tuple[_Clock, dt.datetime, int]:
     """The answer's clock, its moment and the oldest moment the store keeps then."""
 
-    clock = _Clock(now or dt.datetime.now(dt.UTC), usage.caller_zone(utc_offset))
+    clock = _Clock(now or utc.now(), usage.caller_zone(utc_offset))
     moment = _EPOCH + dt.timedelta(milliseconds=clock.now)
     return clock, moment, _millis(samples.retained_from(moment))
 

@@ -11,9 +11,9 @@ answer every module that keeps files beside the store reads.
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime
 from uuid import uuid4
 
+from .. import utc
 from .ownership import FORMER_OWNER_IDS, PLATFORM_OWNER_ID, valid_flag
 from .primitives import ContractError
 from .refs import validate_data_scope_id
@@ -77,7 +77,7 @@ def ensure_store_metadata(
         "SELECT data_scope_id, owner_id, is_primary, is_writable, created_at FROM platform_store_metadata WHERE singleton = 1"
     ).fetchone()
     if row is None:
-        created_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        created_at = utc.auto(utc.now())
         scope_id = str(uuid4())
         conn.execute(
             "INSERT INTO platform_store_metadata(singleton,data_scope_id,owner_id,is_primary,is_writable,created_at) VALUES (1,?,?,?,?,?)",

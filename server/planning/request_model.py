@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 
+from .. import utc
 from . import model
 
 STATUSES = frozenset({"pending", "answered", "declined", "expired"})
@@ -1395,7 +1396,7 @@ def timestamp(value: object, field: str = "expires_at") -> str | None:
     if not isinstance(value, str):
         raise model.PlanningError(f"{field} must be an ISO timestamp or null")
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = utc.parse(value)
     except ValueError as error:
         raise model.PlanningError(f"{field} must be an ISO timestamp") from error
     if parsed.tzinfo is None:
@@ -1406,8 +1407,8 @@ def timestamp(value: object, field: str = "expires_at") -> str | None:
 def stamp(moment: datetime) -> str:
     """A moment in the form requests store and compare their times in."""
 
-    return moment.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    return utc.microseconds(moment)
 
 
 def now() -> str:
-    return stamp(datetime.now(UTC))
+    return stamp(utc.now())

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from .. import sessions, transcripts
 from ..quota import samples
+from ..sqlite_snapshot import immediate_write
 from . import light, spool, turns
 from .light import UnwritableError, open_light
 from .normalize import AGENT_LAUNCH, MAIN_LAUNCH, HookEvent
@@ -223,19 +224,13 @@ def write(
 ) -> int:
     """Record events and readings in one transaction and return how many were new."""
 
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        inserted = sum(
+    with immediate_write(conn):
+        return sum(
             bool(samples.record(conn, event))
             if isinstance(event, samples.Reading)
             else record(conn, event, delivery=delivery, spooled_at=spooled_at)
             for event, spooled_at in events
         )
-        conn.commit()
-    except BaseException:
-        conn.rollback()
-        raise
-    return inserted
 
 
 @dataclass

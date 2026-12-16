@@ -35,7 +35,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from .. import atomic_files
+from .. import atomic_files, git_worktrees
 from ..planning import read_model as planning_read_model
 from ..planning import requests as planning_requests
 from ..planning import service as planning_service
@@ -179,8 +179,8 @@ def check_output(
         return
     # A store opened through a symlink can have its migration lock next to the
     # configured name, while SQLite opens the WAL next to the resolved file.
-    targets = {_entry(path), os.path.normcase(os.path.realpath(path))}
-    for database in {_entry(configured), os.path.normcase(os.path.realpath(source))}:
+    targets = {_entry(path), git_worktrees.canonical(path)}
+    for database in {_entry(configured), git_worktrees.canonical(source)}:
         for target in targets:
             if target.startswith(database) and _STORE_SUFFIX.fullmatch(target[len(database) :]):
                 raise ValueError("choose an output file separate from the store and its sidecars")

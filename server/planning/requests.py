@@ -25,12 +25,13 @@ recommendations in the write that asks it (`create`).
 
 from __future__ import annotations
 
-import contextlib
 import json
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from .. import utc_time
+from ..sqlite_snapshot import atomic_write
 from . import (
     calls,
     closing,
@@ -72,12 +73,12 @@ PAGE = 200
 #: hour, counted by their `request_created` events: from the requests asked of that
 #: session, each event found among its item's.
 _ASKED_THIS_HOUR = (
-    "SELECT COUNT(*) FROM work_item_requests r"
+    "SELECT COUNT(*) FROM work_item_requests r"  # noqa: S608 - only the fixed UTC format
     " JOIN work_item_events e ON e.work_item_id = r.work_item_id"
     " AND e.action = 'request_created' AND e.detail = r.request_id"
     " JOIN execution_events c ON c.id = e.call_id"
     " WHERE r.addressee = ? AND c.session_id = ? AND c.identity_state = ?"
-    " AND e.created_at >= strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour')"
+    f" AND e.created_at >= strftime('{utc_time.SECONDS}','now','-1 hour')"
 )
 
 #: The author of an outgoing question is the browser call that wrote it, never the
@@ -88,20 +89,6 @@ _BROWSER_ASKED = (
     " WHERE e.action = 'request_created' AND e.detail = r.request_id"
     " AND c.identity_source = ?)"
 )
-
-
-@contextlib.contextmanager
-def _transaction(conn: sqlite3.Connection) -> Iterator[None]:
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
-    conn.execute("SAVEPOINT planning_request")
-    try:
-        yield
-    except BaseException:
-        conn.execute("ROLLBACK TO planning_request")
-        conn.execute("RELEASE planning_request")
-        raise
-    conn.execute("RELEASE planning_request")
 
 
 def _row(conn: sqlite3.Connection, identity: object) -> sqlite3.Row:
@@ -712,7 +699,7 @@ def create(
     parsed_kind, parsed_prompt, parsed_fields = _request_parts(kind, prompt, fields)
     deadline = request_model.timestamp(expires_at)
     live = "a request requires a live work item, live execution and future deadline"
-    with _transaction(conn):
+    with atomic_write(conn):
         item = read_model.item_row(conn, reference)
         execution, session = _bindings(conn, item, execution_id, session_id)
         _refuse_closed(conn, item, live)
@@ -871,7 +858,7 @@ def ask_sessions(
     )
     deadline = request_model.timestamp(expires_at)
     identities: list[str] = []
-    with _transaction(conn):
+    with atomic_write(conn):
         asked = _addressees(conn, sessions)
         if request_id is not None and len(asked) != 1:
             raise model.PlanningError("a request id names one question")
@@ -921,7 +908,7 @@ def ask_executor(
     session = model.text_field(expected_session, "session", limit=SESSION_ID_LIMIT)
     identity = model.identifier(request_id, "request_id")
     text = model.multiline_field(prompt, "prompt", limit=PROMPT_LIMIT)
-    with _transaction(conn):
+    with atomic_write(conn):
         item = read_model.item_row(conn, reference)
         prior = conn.execute(
             f"SELECT r.work_item_id, r.addressee, r.prompt, {_BROWSER_ASKED}"  # noqa: S608
@@ -1160,7 +1147,7 @@ def create_list(
     """
 
     prompt, fields = question
-    with _transaction(conn):
+    with atomic_write(conn):
         _refuse_closed(
             conn,
             read_model.item_by_id(conn, work_item_id),
@@ -1203,7 +1190,7 @@ def resolve(
     expected_revision = model.count_field(expected_revision, "expected_revision")
     model.enum_field(status, frozenset({"answered", "declined", "expired"}), "status")
     said = _note(note)
-    with _transaction(conn):
+    with atomic_write(conn):
         row = _row(conn, identity)
         if row["revision"] != expected_revision:
             raise model.RevisionConflictError(expected_revision, row["revision"])
@@ -1968,7 +1955,7 @@ def change(
 
     expected_revision = model.count_field(expected_revision, "expected_revision")
     said = _note(note)
-    with _transaction(conn):
+    with atomic_write(conn):
         row = _row(conn, identity)
         if row["revision"] != expected_revision:
             raise model.RevisionConflictError(expected_revision, row["revision"])

@@ -54,7 +54,7 @@ from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from operator import itemgetter
 
-from .usage_prices import kind_prices
+from .usage_prices import kind_prices, prompt_tokens
 from .usage_sources import (
     ADVISOR,
     ALL_SKILLS,
@@ -676,8 +676,7 @@ class Context:
             self._remember(key, _Layout(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, None, None))
             return
         tokens = executor.tokens
-        get = tokens.get
-        sent = get(_READ, 0) + get("input", 0) + get("cache_write_5m", 0) + get("cache_write_1h", 0)
+        sent = prompt_tokens(tokens)
         context = float(executor.context if executor.context is not None else sent)
         start = self.last is None or self.compacted
         if start:

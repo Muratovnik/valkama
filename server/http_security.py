@@ -85,6 +85,7 @@ def load_installation_token(token_path: Path = INSTALLATION_TOKEN_PATH) -> str:
                 os.fsync(handle.fileno())
             _restrict(temporary, stat.S_IRUSR | stat.S_IWUSR)
             try:
+                # Create only. Replacing a concurrent winner would invalidate its token.
                 os.link(temporary, path)
             except FileExistsError:
                 value = path.read_text(encoding="ascii").strip()

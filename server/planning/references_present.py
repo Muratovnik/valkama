@@ -12,6 +12,7 @@ import sqlite3
 from collections.abc import Collection
 
 from ..projects import project_registry, scopes
+from ..reference_sql import format_reference
 from ..store_identity.metadata import ScopeError
 
 
@@ -33,7 +34,7 @@ def _present_in(conn: sqlite3.Connection, pairs: list[tuple[str, int]]) -> set[s
         """,  # noqa: S608 - only placeholders are interpolated
         [value for pair in pairs for value in pair],
     )
-    return {f"{row[0]}-{row[1]}" for row in rows}
+    return {format_reference(row[0], row[1]) for row in rows}
 
 
 def _attached_present(
@@ -100,7 +101,7 @@ def existing_references(
     if not pairs:
         return set()
     found = _present_in(primary, pairs)
-    outstanding = [pair for pair in pairs if f"{pair[0]}-{pair[1]}" not in found]
+    outstanding = [pair for pair in pairs if format_reference(pair[0], pair[1]) not in found]
     if outstanding:
         found |= _attached_present(primary, primary_db, outstanding)
     return found
