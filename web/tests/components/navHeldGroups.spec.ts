@@ -215,6 +215,9 @@ describe('spaces and conversations', () => {
     expect(spaces()).toEqual(['NEXT', 'MAIN'])
     expect(chats()).toEqual(['second', 'first'])
     expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
+    await wrapper.get('[data-nav-session="second"]').trigger('keydown', moveDown)
+    expect(chats()).toEqual(['first', 'second'])
+    expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
     expect(localStorage.getItem('valkama-nav-order')).not.toMatch(/Release notes|first|second/u)
   })
 

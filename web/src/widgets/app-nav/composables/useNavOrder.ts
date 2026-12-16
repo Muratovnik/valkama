@@ -38,8 +38,8 @@ export function useNavOrder() {
       : []
     const rank = new Map(prior.map((key, index) => [key, index]))
     const entries = rows.map((row) => ({ row, key: token(identify(row)) }))
-    const keys = new Set(entries.map(({ key }) => key))
-    const available = keys.size === rows.length
+    const present = new Set(entries.map(({ key }) => key))
+    const available = present.size === rows.length
     const sorted = available
       ? entries
           .slice()
@@ -62,7 +62,7 @@ export function useNavOrder() {
           moved.splice(index, 1)
           moved.splice(to, 0, key)
           let cursor = 0
-          const merged = prior.map((id) => (keys.has(id) ? moved[cursor++] : id))
+          const merged = prior.map((id) => (present.has(id) ? moved[cursor++] : id))
           next[bucket] = [...merged, ...moved.slice(cursor)]
           position = to
         }
