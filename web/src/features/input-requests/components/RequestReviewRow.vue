@@ -18,37 +18,39 @@ type EditorSuggest = InstanceType<typeof MarkdownEditor>['$props']['suggest']
 
 const props = withDefaults(
   defineProps<{
-    disabled: boolean
-    draft: RequestDraft
     field: InputRequestField
-    fields: readonly InputRequestField[]
+    form: {
+      disabled: boolean
+      draft: RequestDraft
+      fields: readonly InputRequestField[]
+      promptId: string
+      refused: readonly string[]
+      suggest?: EditorSuggest
+    }
     points: ReturnType<typeof useFolds>
-    promptId: string
-    refused: readonly string[]
     after?: string
-    suggest?: EditorSuggest
     register: (id: string, control: { takeFocus: () => void } | null) => void
   }>(),
-  { suggest: undefined, after: '' },
+  { after: '' },
 )
 const emit = defineEmits<{ edit: [draft: RequestDraft]; submit: [] }>()
 const preview = defineModel<boolean>('preview', { default: false })
 const { t } = useI18n()
 
 // Keep the slot stable when the point opens before its answer reveals a nested verdict.
-const under = computed(() => childrenOf(props.fields, props.field.id))
+const under = computed(() => childrenOf(props.form.fields, props.field.id))
 const children = computed(() =>
   under.value.filter(
     (child) =>
-      isShown(child, props.draft.answers) ||
+      isShown(child, props.form.draft.answers) ||
       (props.field.type === 'verdict' && child.type !== 'verdict'),
   ),
 )
 /** The verdict that lets a field hanging from a point be answered. */
 const afterOf = (field: InputRequestField) =>
   field.under ? t(`requests.review.verdict.${field.under.option}`) : ''
-const held = computed(() => !isShown(props.field, props.draft.answers))
-const way = computed(() => wayOf(props.fields, props.field, props.draft))
+const held = computed(() => !isShown(props.field, props.form.draft.answers))
+const way = computed(() => wayOf(props.form.fields, props.field, props.form.draft))
 const open = computed({
   get: () => props.points.isOpen(props.field.id),
   set: (value) => {
@@ -62,16 +64,17 @@ const opens = computed(() => {
 })
 const error = computed(() => {
   const { field } = props
-  if (!props.refused.includes(field.id)) return ''
+  if (!props.form.refused.includes(field.id)) return ''
   if (field.type === 'verdict') return t('requests.review.missingVerdict')
   return field.under
     ? t('requests.review.missingUnder', { field: plainText(field.label) })
     : t(`requests.missing.${field.type}`)
 })
 
-const edit = (change: FieldEdit) => emit('edit', editField(props.draft, props.field.id, change))
+const edit = (change: FieldEdit) =>
+  emit('edit', editField(props.form.draft, props.field.id, change))
 const choose = (verdict: Verdict) =>
-  emit('edit', chooseVerdict(props.fields, props.draft, props.field, verdict))
+  emit('edit', chooseVerdict(props.form.fields, props.form.draft, props.field, verdict))
 
 function bindControl(control: unknown) {
   props.register(props.field.id, control as { takeFocus: () => void } | null)
@@ -85,13 +88,13 @@ function bindControl(control: unknown) {
     v-model:open="open"
     v-model:preview="preview"
     :class="{ 'request-review-under': field.under && !after }"
-    :comment="draft.comments[field.id]"
-    :disabled="disabled"
+    :comment="form.draft.comments[field.id]"
+    :disabled="form.disabled"
     :error="error"
     :field="field"
     :opens="opens"
-    :suggest="suggest"
-    :value="draft.answers[field.id]"
+    :suggest="form.suggest"
+    :value="form.draft.answers[field.id]"
     :way="way"
     @edit="edit"
     @submit="emit('submit')"
@@ -104,8 +107,10 @@ function bindControl(control: unknown) {
       <RequestReviewRow
         v-for="child in children"
         :key="child.id"
-        v-bind="props"
         v-model:preview="preview"
+        :form="form"
+        :points="points"
+        :register="register"
         :after="afterOf(child)"
         :field="child"
         @edit="emit('edit', $event)"
@@ -121,20 +126,22 @@ function bindControl(control: unknown) {
       :after="after"
       :held="held"
       :field="field"
-      :model-value="draft.answers[field.id]"
-      :comment="draft.comments[field.id]"
-      :disabled="disabled"
+      :model-value="form.draft.answers[field.id]"
+      :comment="form.draft.comments[field.id]"
+      :disabled="form.disabled"
       :error="error"
-      :prompt-id="promptId"
-      :suggest="suggest"
+      :prompt-id="form.promptId"
+      :suggest="form.suggest"
       @edit="edit"
       @submit="emit('submit')"
     />
     <RequestReviewRow
       v-for="child in children"
       :key="child.id"
-      v-bind="props"
       v-model:preview="preview"
+      :form="form"
+      :points="points"
+      :register="register"
       :field="child"
       @edit="emit('edit', $event)"
       @submit="emit('submit')"
