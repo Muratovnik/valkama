@@ -1,7 +1,8 @@
 /**
- * The style and token rules: which file may own an SVG, an overlay, a selection
- * control or a text field; which weights and colors are on the scale; and whether
- * every token declared is used and every token used is declared.
+ * The style and token rules: which weights and colors are on the scale, which
+ * files may ask the window's width, and whether every token declared is used and
+ * every token used is declared. Which file may own an SVG, an overlay, a selection
+ * control or a text field is ESLint's (`eslint-ui-owners.js`).
  */
 
 import { uncommented } from './comments.mjs'
@@ -16,106 +17,6 @@ import {
 import { staleEntries } from './lines.mjs'
 import { SEMANTIC_COLOR_REFERENCE } from './semantic-colors.mjs'
 
-// The chain's scope chart and branch map are drawings of data, not icons: the
-// chart plots two lines from a series, and the map draws one segment per member
-// along the lane it came from, which no icon set can draw. A window's step line draws its
-// readings as steps beside a sloped line of steady pace, which boxes of HTML cannot draw. A ring
-// of shares draws each part as a band of an annulus, a shape the pointer and the focus take
-// whole, which boxes of HTML cannot draw either. A timeline's lane draws hundreds of stretches
-// along one axis, cut where idle hours fold and drawn anew at each zoom, as bands of one drawing.
-// The ring round a graph card being worked on
-// is a stroke whose width keeps its fraction of a pixel under the field's zoom, where a
-// border's is cut down to whole pixels before the zoom scales it.
-const svgOwners = new Set([
-  'shared/ui/VIcon.vue',
-  'shared/ui/BrandMark.vue',
-  'shared/ui/DonutChart.vue',
-  'shared/ui/StepLine.vue',
-  'shared/ui/TimelineLane.vue',
-  'widgets/work-item-inspector/components/ChainBranchMap.vue',
-  'widgets/work-item-inspector/components/ChainScopeChart.vue',
-  'widgets/work-item-graph/components/GraphNodeCard.vue',
-])
-const overlayOwners = new Set([
-  'shared/ui/DialogFrame.vue',
-  'shared/ui/ResizableInspector.vue',
-  'shared/ui/SidePanel.vue',
-])
-const dialogOwners = new Set(['shared/ui/OverlayHost.vue'])
-/**
- * The file allowed to author a disclosure. Four screens used the browser's `<details>`, whose
- * triangle took the weight of the words around it and stood on a line of its own above a
- * summary laid out as a row, beside a product whose every other disclosure is a chevron.
- */
-const disclosureOwners = new Set(['shared/ui/VDisclosure.vue'])
-// CommandList owns keyboard navigation of search results; ChoiceSelect owns form values;
-// MarkdownSuggestions owns the completions a text field offers as it is typed in, whose
-// keys stay with the field (`aria-activedescendant`) rather than with a list.
-/**
- * Files allowed to author selection semantics. `VTextInput` names a one-line
- * field that drives a list a combobox; `OptionGroups` is the grouped
- * multi-choice list such a field drives (the Work filter's menu).
- * `SearchCombobox` is a form value found by typing — one, or several as chips —
- * which takes only what its list holds, unless typed words may be added.
- */
-const selectionOwners = new Set([
-  'shared/ui/ChoiceSelect.vue',
-  'shared/ui/CommandList.vue',
-  'shared/ui/MarkdownSuggestions.vue',
-  'shared/ui/OptionGroups.vue',
-  'shared/ui/SearchCombobox.vue',
-  'shared/ui/VTextInput.vue',
-])
-/**
- * Files allowed to author `aria-pressed` or a `radio` role. `ToggleChip` is one
- * toggle on its own — a preset that is on or off beside others that are too —
- * rather than one of a row of exclusive choices, which stays the segmented
- * control's: a radio group, each segment a `radio`. `LayerKey` is a legend's key
- * of a layer a chart draws beside its data, turned off and on on its own as a
- * line of the legend, not a chip standing in it. A native radio input is a
- * form's own control and is not counted.
- */
-const segmentedOwners = new Set([
-  'shared/ui/LayerKey.vue',
-  'shared/ui/SegmentedControl.vue',
-  'shared/ui/ToggleChip.vue',
-])
-/**
- * Files allowed to author a tab role. A row that switches panels is the same segmented row
- * with tab semantics, and its panel has to name the tab that shows it: two halves of one
- * contract, so a screen that wrote either half for itself would let the two disagree.
- */
-const tabOwners = new Set(['shared/ui/SegmentedControl.vue', 'shared/ui/TabPanel.vue'])
-/** `role="tab"`, and a bound role that may come out as one: `:role="on ? 'tab' : …"`. */
-const TAB_ROLE = /\brole\s*=\s*(["'])(?:(?!\1).)*?\btab(?:list|panel)?\b/i
-/**
- * A tab role handed over as data rather than written on the element: `v-bind="{ role:
- * 'tab' }"`, an attribute bag in a script or a composable, or a variable a `:role` reads.
- * Any quoted `tab`, `tablist` or `tabpanel` counts, in the lower case a role is written in,
- * so the `Tab` key and `tabular-nums` do not; a `role:` key counts in any case. Read with
- * comments removed, since a comment may name the role it describes. What no pattern can see
- * is a role assembled while the page runs — joined from parts or passed in as data — which
- * only evaluating the code would reveal; the browser suite's role and axe checks are what
- * meet that one.
- */
-const TAB_VALUE = /(["'`])tab(?:list|panel)?\1/
-const TAB_KEY = /\brole["'`]?\s*:\s*(["'`])tab(?:list|panel)?\1/i
-/**
- * Files allowed to author a text control.
- *
- * Checkboxes, radios and the search box are excluded: the first two are a
- * different control with no styling of their own to diverge, and a search box
- * is an icon-leading control named by its placeholder rather than a field in a
- * form. What did diverge was the text field — six screens wrote their own, and no two agreed on the fill, the
- * hairline or the radius, which was 4px in three of them while the token said
- * 8px. `ChoiceSelect` keeps its own because a combobox's text box is part of
- * the selection widget rather than a field in a form.
- */
-const textFieldOwners = new Set([
-  'shared/ui/VTextInput.vue',
-  'shared/ui/ChoiceSelect.vue',
-  'shared/ui/CommandList.vue',
-])
 /**
  * Files allowed to author a literal color.
  *
@@ -184,118 +85,18 @@ const AREA_DECLARATION =
   /(?:^|[{;])\s*(?:background|background-color|border|border-(?!inline-start|left)[\w-]+)\s*:([^;{}]*)/gi
 
 /**
- * A mask's own image, the one place a gradient is drawn. A mask reads only how opaque
- * each point of its image is, so a gradient there fades an edge and adds no colour;
- * anywhere else, `background` and the `mask` shorthand included, it stays refused.
+ * What a file may say, read as its text with comments out.
+ *
+ * The rules a single element, attribute, import or declaration answers moved to the tools that
+ * read those things: the primitives' elements and roles to ESLint (`eslint-ui-owners.js`), the
+ * refused values to stylelint (`stylelint.config.ts`). What stays is prose, which no linter here
+ * reads as such: the words of the interface's strings and its markup, wherever they stand.
  */
-const MASK_IMAGE = /(?:^|[{;])\s*(?:-webkit-)?mask-image\s*:[^;{}]*/gi
-
 const SOURCE_RULES = [
   {
-    // A card that took its kind's colour would argue with the state the card speaks for.
-    when: ({ code }) =>
-      /(?:^|[{;])\s*background(?:-color|-image)?\s*:[^;{}]*--color-kind-/m.test(code),
-    message: "a kind's colour draws its glyph and its word, never a surface",
-  },
-  {
-    component: true,
-    when: ({ code }) => /<select\b/i.test(code),
-    message: 'product selections must use the shared custom control',
-  },
-  {
-    component: true,
-    owners: selectionOwners,
-    when: ({ code }) =>
-      /\b(?:Select|Combobox|Listbox)(?:Root|Trigger|Content|Item|Portal|Viewport|Value|Input|Filter)\b/.test(
-        code,
-      ) && /\bfrom\s*['"]reka-ui['"]/.test(code),
-    message: 'Reka selection primitives belong to ChoiceSelect or CommandList',
-  },
-  {
-    component: true,
-    owners: selectionOwners,
-    when: ({ code }) => /\brole\s*=\s*["'](?:combobox|listbox|option)["']/i.test(code),
-    message: 'selection semantics belong to shared choice or command controls',
-  },
-  {
-    // A row of mutually exclusive buttons is a segmented control. Four screens
-    // grew their own before one existed, and no two agreed on height, radius or
-    // what "pressed" looks like.
-    component: true,
-    owners: segmentedOwners,
-    when: ({ code }) => /\baria-pressed\b/.test(code) || /\brole\s*=\s*["']radio["']/i.test(code),
-    message: 'a pressed-button group belongs to SegmentedControl',
-  },
-  {
-    // Not only components: a composable can hand a template the role as an object.
-    owners: tabOwners,
-    when: ({ code }) => {
-      return TAB_ROLE.test(code) || TAB_VALUE.test(code) || TAB_KEY.test(code)
-    },
-    message: 'tabs and their panels belong to SegmentedControl and TabPanel',
-  },
-  {
-    component: true,
-    owners: textFieldOwners,
-    when: ({ code }) =>
-      /<textarea\b/i.test(code) ||
-      /<input\b(?![^>]*\btype\s*=\s*["'](?:checkbox|color|radio|search)["'])/i.test(code),
-    message: 'a text field belongs to VTextInput',
-  },
-  {
-    component: true,
-    owners: svgOwners,
-    when: ({ code }) => /<svg\b/i.test(code),
-    message: 'generic interface icons must use VIcon',
-  },
-  {
-    component: true,
-    owners: overlayOwners,
-    when: ({ code }) => /\bOverlayHost\b/.test(code),
-    message: 'OverlayHost behavior belongs to the approved surface frames',
-  },
-  {
-    component: true,
-    owners: dialogOwners,
-    when: ({ code }) => /<dialog\b/i.test(code) || /\brole\s*=\s*["']dialog["']/i.test(code),
-    message: 'dialog semantics belong to OverlayHost and shared surface frames',
-  },
-  {
-    component: true,
-    owners: disclosureOwners,
-    when: ({ code }) =>
-      /<(?:details|summary)\b/i.test(code) ||
-      (/\bCollapsible(?:Root|Trigger|Content)\b/.test(code) &&
-        /\bfrom\s*['"]reka-ui['"]/.test(code)),
-    message: 'a disclosure belongs to VDisclosure',
-  },
-  {
-    when: ({ code }) =>
-      /\b(?:linear|radial|conic)-gradient\s*\(/i.test(code.replaceAll(MASK_IMAGE, '')),
-    message: 'gradients are outside the Project Console visual contract',
-  },
-  {
-    when: ({ code }) =>
-      /class="[^"]*(?:\b(?:flex|grid|block|hidden|truncate|shrink-0|tabular-nums)\b(?=[^"]*\b(?:items-|justify-|gap-|grid-cols|flex-col)\b)|\b(?:gap|p[xytblr]?|m[xytblr]?|w|h|min-w|min-h|max-w|size|text|bg|border|rounded|ring|opacity|z|inset|top|left|right|bottom|space-[xy]|leading|tracking)-(?:\[|\d|xs\b|sm\b|base\b|lg\b|xl\b|full\b|px\b|auto\b))/.test(
-        code,
-      ),
-    message: 'utility classes are not the styling system here; use tokens and named classes',
-  },
-  {
-    // Uppercase is texture, not hierarchy. Six lane names, five table headers
-    // and four kickers set in caps turn every heading into a band the eye has
-    // to read past; weight and the text tones carry the same rank quietly.
-    when: ({ code }) => /text-transform\s*:\s*uppercase/i.test(code),
-    message: 'hierarchy comes from weight and tone, not from uppercase',
-  },
-  {
-    when: ({ code }) => /\b(?:backdrop-filter|text-shadow)\s*:|filter\s*:\s*blur\s*\(/i.test(code),
-    message: 'glass and glow effects are outside the Project Console visual contract',
-  },
-  {
-    when: ({ code }) =>
-      /--(?:ink-navy|paper-blue|chalk|graphite|coral|safety-orange|ledger-[\w-]*)\b/i.test(code) ||
-      /\b(?:Maintenance Ledger|Cutting Table)\b/i.test(code),
+    // The visual identity this product left had names as well as tokens; its tokens are
+    // stylelint's and ESLint's to refuse, its names stay out of the interface's words.
+    when: ({ code }) => /\b(?:Maintenance Ledger|Cutting Table)\b/i.test(code),
     message: 'obsolete visual identity aliases are not compatibility APIs',
   },
   {
@@ -438,16 +239,11 @@ export function scanMeaningFills(sources, budget = FILL_BUDGET) {
 export function scanUiSources(sources) {
   const violations = []
   for (const { file, source } of sources) {
-    const component = file.endsWith('.vue')
     // Every rule reads the file as it runs, so a comment that explains a rule never trips it
-    // and one beside a declaration never hides it: one standing between a block's `{` and its
-    // `mask-image` hid the declaration, and one that named a gradient drew none.
+    // and one beside a declaration never hides it.
     const code = uncommented(file, source)
-    for (const rule of SOURCE_RULES) {
-      if (rule.component && !component) continue
-      if (rule.owners?.has(file)) continue
+    for (const rule of SOURCE_RULES)
       if (rule.when({ code })) violations.push(`${file}: ${rule.message}`)
-    }
     violations.push(
       ...offScaleWeights(file, code),
       ...viewportQueries(file, code),

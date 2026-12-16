@@ -3,18 +3,12 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 
 import { uncommented } from '../scripts/ui-system/comments.mjs'
-import { scanImportCycles, scanImportDirection } from '../scripts/ui-system/imports.mjs'
 import { scanBorderBudget, scanControlSizes } from '../scripts/ui-system/lines.mjs'
 import { scanUiSources } from '../scripts/ui-system/styles.mjs'
 
 const LINE = 'border: 1px solid var(--color-rule)'
 const none = new Map<string, number>()
 const lines = (file: string, source: string) => scanBorderBudget([{ file, source }], none)
-const upward = (source: string) =>
-  scanImportDirection([
-    { file: 'shared/ui/Panel.vue', source: `<script setup lang="ts">\n${source}\n</script>` },
-  ])
-
 test('a line in a comment is not drawn, and one beside a comment is', () => {
   for (const source of [
     `<style>/* .a { ${LINE}; } */</style>`,
@@ -29,27 +23,6 @@ test('a line in a comment is not drawn, and one beside a comment is', () => {
   // A control height in a comment is no literal either.
   const literal = '<style>/* .a { min-height: 40px; } */</style>'
   assert.deepEqual(scanControlSizes([{ file: 'future/Panel.vue', source: literal }], none), [])
-})
-
-test('an import in a comment points nowhere', () => {
-  for (const source of [
-    "// import Page from '@/pages/planning/PlanningPage.vue'",
-    "/* import Page from '@/pages/planning/PlanningPage.vue' */",
-    "const ready = true /* from '@/pages/planning/x.ts' */",
-  ])
-    assert.deepEqual(upward(source), [], source)
-  assert.equal(upward("import Page from '@/pages/planning/PlanningPage.vue'").length, 1)
-  const cycle = [
-    {
-      file: 'shared/lib/a.ts',
-      source: "// import { b } from '@/shared/lib/b.ts'\nexport const a = 1",
-    },
-    {
-      file: 'shared/lib/b.ts',
-      source: "import { a } from '@/shared/lib/a.ts'\nexport const b = a",
-    },
-  ]
-  assert.deepEqual(scanImportCycles(cycle), [])
 })
 
 test('a // that is a URL, and comment marks inside words, open no comment', () => {
@@ -78,10 +51,6 @@ test('a glob in a string opens no comment, and the code after it is read', () =>
     uncommented('shared/lib/globs.ts', source),
     source.replace('// a division, then a comment', ' '),
   )
-  const found = scanImportDirection([{ file: 'shared/lib/globs.ts', source }])
-  assert.deepEqual(found, [
-    'shared/lib/globs.ts: shared/ must not import pages/, which is above it',
-  ])
 })
 
 test('the file rules read past a URL and a glob the same way', () => {

@@ -17,9 +17,11 @@ import a11y from 'eslint-plugin-vuejs-accessibility'
 import globals from 'globals'
 import ts from 'typescript-eslint'
 
+import { importSyntax, productLayers } from './eslint-layers.js'
 import { lineLimits } from './eslint-line-limits.js'
 import { reportOnly } from './eslint-report-only.js'
 import { appScript, templateExpressions } from './eslint-restricted-syntax.js'
+import { ownerBlocks } from './eslint-ui-owners.js'
 
 // `max-lines` stays a warning until package A5 has split the inherited large
 // files; making it an error now would block the very commits that shrink them.
@@ -337,7 +339,7 @@ export default ts.config(
       // Imports grouped by the layer they come from, in the order the layers
       // are stacked in the repository instructions: app, pages, widgets,
       // features, entities, shared. The import block then reads as a statement about where a file
-      // sits, and an upward import — the one thing `check:ui-system` fails on —
+      // sits, and an upward import — the one thing `eslint-layers.js` fails on —
       // is visible as a group appearing above where it should.
       'perfectionist/sort-imports': [
         'error',
@@ -414,11 +416,10 @@ export default ts.config(
 
       // One spelling for a type-only specifier, and here it has to be the
       // top-level one. The source config preferred `import { type Card }`; in
-      // this repository that is not a style choice, because `check:ui-system`
-      // decides whether an import is a runtime edge by reading whether the
-      // statement begins `import type`. Inlining the specifiers turned three
-      // erased edges in `shared/api` into a reported import cycle that is not
-      // one, which is the guard doing exactly what its comment says it does.
+      // this repository that is not a style choice. Under `verbatimModuleSyntax`
+      // a statement of inline type specifiers alone still runs the module it
+      // names, and `import-x/no-cycle` reads it as erased, so a cycle through
+      // it would go unreported. Only `import type` is erased, and both agree.
       'import-x/consistent-type-specifier-style': ['error', 'prefer-top-level'],
       'import-x/no-duplicates': 'error',
     },
@@ -595,7 +596,10 @@ export default ts.config(
   },
   // What the app's script may not hold, in a component and in a module alike: an event that
   // doubles a model, a watcher on a fresh array, a bare focus. The lists say why.
-  { files: ['src/**/*.{ts,vue}'], rules: { 'no-restricted-syntax': ['error', ...appScript] } },
+  // The layers of `src`; then what only a shared primitive may write, where the lists above ride
+  // along, since a rule takes one list per file.
+  productLayers,
+  ...ownerBlocks({ script: [...appScript, ...importSyntax], template: templateExpressions }),
   {
     // A doc comment that restates the name of the thing it sits above is worse
     // than none: it takes a line, survives every rename, and teaches the reader

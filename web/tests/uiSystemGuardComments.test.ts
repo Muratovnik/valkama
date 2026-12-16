@@ -11,22 +11,7 @@ const FILE = 'widgets/future/Panel.vue'
  * component it stands in: the template, the script or the style block.
  */
 const TRIGGERS: { code: string; part: 'script' | 'style' | 'template' }[] = [
-  { part: 'style', code: '.card { background: var(--color-kind-goal); }' },
-  { part: 'template', code: '<select></select>' },
-  { part: 'script', code: "import { SelectRoot } from 'reka-ui'" },
-  { part: 'template', code: '<div role="listbox"></div>' },
-  { part: 'template', code: '<button aria-pressed="true"></button>' },
-  { part: 'template', code: '<div role="tablist"></div>' },
-  { part: 'template', code: '<textarea></textarea>' },
-  { part: 'template', code: '<svg></svg>' },
-  { part: 'script', code: "import OverlayHost from '@/shared/ui/OverlayHost.vue'" },
-  { part: 'template', code: '<dialog></dialog>' },
-  { part: 'template', code: '<details></details>' },
-  { part: 'style', code: '.band { background: linear-gradient(red, blue); }' },
-  { part: 'template', code: '<div class="flex items-center"></div>' },
-  { part: 'style', code: '.kicker { text-transform: uppercase; }' },
-  { part: 'style', code: '.glass { backdrop-filter: blur(4px); }' },
-  { part: 'style', code: '.old { color: var(--ink-navy); }' },
+  { part: 'template', code: '<p>The Maintenance Ledger</p>' },
   { part: 'template', code: '<p>Saved; it does not restart the service.</p>' },
   { part: 'template', code: '<p>A seamless view.</p>' },
   { part: 'style', code: '.heavy { font-weight: 800; }' },

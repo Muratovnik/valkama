@@ -210,8 +210,8 @@ something once.
    Planning history is in that SQLite file.
 
 7. **No utility CSS framework.** The web app is semantic tokens plus named
-   classes, laid out in Feature-Sliced Design layers. `npm run check:ui-system`
-   rejects a layering breach and a utility framework reappearing.
+   classes, laid out in Feature-Sliced Design layers. `npm run lint` rejects a
+   layering breach and a utility framework reappearing.
    [`DESIGN.md`](DESIGN.md) is the authority for anything visual.
 
 8. **Never test a schema or data change against a live Planning store.** Use a

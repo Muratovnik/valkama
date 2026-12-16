@@ -16,7 +16,22 @@
 import { parser as typescriptParser } from 'typescript-eslint'
 import { parseForESLint } from 'vue-eslint-parser'
 
-import { resolveAliasTarget } from './imports.mjs'
+/**
+ * The collected file one `@/` specifier names: as written, extensionless, or a directory's
+ * index. A resolver reads the disk, and these sources are the guard's list, which a test hands
+ * in without writing a file, so the alias's three spellings are matched against that list.
+ */
+function resolveAliasTarget(specifier, known) {
+  for (const candidate of [
+    specifier,
+    `${specifier}.ts`,
+    `${specifier}.vue`,
+    `${specifier}/index.ts`,
+  ]) {
+    if (known.has(candidate)) return candidate
+  }
+  return null
+}
 
 /** Visit a tree when every match matters rather than only the first one. */
 export function visitNodes(node, visitor) {
