@@ -12,14 +12,16 @@ import http.client
 import http.server
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
+from server import processes
 from server.platform import adapter_contract, external, transports
 from server.store_identity.primitives import (
     ContractError,
@@ -421,7 +423,7 @@ class CliTransportTests(unittest.TestCase):
     def test_an_unavailable_pipe_worker_leaves_no_child(self) -> None:
         with (
             mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("busy")),
-            mock.patch.object(subprocess, "Popen") as start,
+            mock.patch.object(processes, "contained") as start,
             self.assertRaises(transports.TransportError) as refused,
         ):
             self.program("pass").run_json({})
@@ -438,12 +440,13 @@ class CliTransportTests(unittest.TestCase):
 
         with (
             mock.patch.object(threading.Thread, "start", record),
-            mock.patch.object(subprocess, "Popen", side_effect=OSError("cannot start")) as spawn,
+            mock.patch.object(processes, "contained", side_effect=OSError("cannot start")) as spawn,
             self.assertRaises(transports.TransportError) as refused,
         ):
             self.program("pass").run_json({})
         self.assertEqual("transport_unreachable", refused.exception.code)
         self.assertFalse(Path(spawn.call_args.kwargs["cwd"]).exists())
+        self.assertTrue(workers)
         self.assertFalse(any(worker.is_alive() for worker in workers))
 
     def test_a_failed_temporary_directory_is_an_unavailable_adapter(self) -> None:
@@ -728,28 +731,32 @@ class McpTransportTests(unittest.TestCase):
         self.assertIn("tools/call", self.requests())
 
     def test_a_silent_server_is_reaped_with_its_pipes_closed(self) -> None:
-        children = []
-        popen = subprocess.Popen
+        contained = processes.contained
 
+        @contextmanager
         def record(*args, **kwargs):
-            child = popen(*args, **kwargs)
-            children.append(child)
-            return child
+            with contained(*args, **kwargs) as child:
+                children.append(child)
+                yield child
 
         for mode, code, last_request in (
             ("silent", "mcp_no_handshake", "initialize"),
             ("silent-tool", "transport_timed_out", "tools/call"),
         ):
             with self.subTest(mode=mode):
+                children = []
+                started = time.monotonic()
                 with (
-                    mock.patch.object(subprocess, "Popen", side_effect=record),
+                    mock.patch.object(processes, "contained", record),
                     self.assertRaises(transports.TransportError) as refused,
                 ):
                     self.dialogue(mode, timeout_ms=1000).call_tool("valkama.health", {})
                 self.assertEqual(code, refused.exception.code)
                 self.assertEqual(last_request, self.requests()[-1])
-                child = children.pop()
+                self.assertEqual(1, len(children))
+                child = children[0]
                 self.assertIsNotNone(child.returncode)
+                self.assertLess(time.monotonic() - started, 60, "server slept to completion")
                 self.assertTrue(child.stdin.closed)
                 self.assertTrue(child.stdout.closed)
 
