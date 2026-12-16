@@ -67,6 +67,7 @@ from typing import NamedTuple
 
 from .. import atomic_files, store_lock
 from ..ops import skills
+from ..sqlite_snapshot import immediate_write
 from . import samples, seats
 from . import settings as quota_settings
 
@@ -536,13 +537,8 @@ def _fed(conn: sqlite3.Connection, organization: str, now: dt.datetime) -> bool:
 def _record(conn: sqlite3.Connection, reading: samples.Reading, now: dt.datetime) -> None:
     """Keep a reading in its own transaction, on a connection that commits nothing itself."""
 
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with immediate_write(conn):
         samples.record(conn, reading, now=now)
-    except BaseException:
-        conn.execute("ROLLBACK")
-        raise
-    conn.execute("COMMIT")
 
 
 @dataclass(frozen=True)

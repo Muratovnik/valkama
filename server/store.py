@@ -54,6 +54,7 @@ from .planning import words as planning_words
 from .platform import core as platform_core
 from .platform import migrations as platform_migrations
 from .quota import store as quota_store
+from .sqlite_snapshot import immediate_write
 from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 from .store_identity import ownership
@@ -1691,9 +1692,8 @@ def migrate_work_model(
         return _preconditions(conn, item_projects, report)
 
     def after(conn: sqlite3.Connection) -> None:
-        conn.execute("BEGIN IMMEDIATE")
-        planning_words.bring_current(conn)
-        conn.commit()
+        with immediate_write(conn):
+            planning_words.bring_current(conn)
 
     return _migrate(
         path,

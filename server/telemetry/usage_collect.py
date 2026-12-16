@@ -569,6 +569,7 @@ class Collector:
             ),
             run_id,
         )
+        # Losing a claim rolls back even on a normal return of False.
         conn.execute("BEGIN IMMEDIATE")
         try:
             # A claim lost since parsing fails the chunk; the next pass reads it again.

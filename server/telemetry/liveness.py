@@ -36,6 +36,7 @@ import sqlite3
 from collections.abc import Sequence
 
 from .. import store_backups
+from ..sqlite_snapshot import immediate_write
 
 TICK_SECONDS = 60.0
 #: A tick this much later than the last one starts a new interval: two missed ticks, so
@@ -157,16 +158,17 @@ def tick(store_path: str, now: float) -> None:
     conn = sqlite3.connect(path_for(store_path), timeout=1.0, isolation_level=None)
     try:
         conn.execute(_SCHEMA)
-        conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT id, last_at FROM liveness ORDER BY id DESC LIMIT 1").fetchone()
-        if row is None or now - _moment(row[1]) > BREAK_SECONDS:
-            conn.execute(
-                "INSERT INTO liveness(started_at, last_at) VALUES (?, ?)",
-                (_text(now), _text(now)),
-            )
-        elif now - _moment(row[1]) >= _LEAST_ADVANCE:
-            conn.execute("UPDATE liveness SET last_at = ? WHERE id = ?", (_text(now), row[0]))
-        conn.execute("COMMIT")
+        with immediate_write(conn):
+            row = conn.execute(
+                "SELECT id, last_at FROM liveness ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            if row is None or now - _moment(row[1]) > BREAK_SECONDS:
+                conn.execute(
+                    "INSERT INTO liveness(started_at, last_at) VALUES (?, ?)",
+                    (_text(now), _text(now)),
+                )
+            elif now - _moment(row[1]) >= _LEAST_ADVANCE:
+                conn.execute("UPDATE liveness SET last_at = ? WHERE id = ?", (_text(now), row[0]))
     finally:
         conn.close()
 

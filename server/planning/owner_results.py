@@ -13,6 +13,7 @@ import re
 import sqlite3
 from collections.abc import Mapping
 
+from ..sqlite_snapshot import read_snapshot
 from ..store_identity.metadata import read_store_metadata
 from . import item_projects, model, read_model, task_filter
 
@@ -101,11 +102,8 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
 def changes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     """One page from the planning journal. A first read establishes the baseline."""
 
-    conn.execute("SAVEPOINT space_changes")
-    try:
+    with read_snapshot(conn):
         return _page(conn, parameters)
-    finally:
-        conn.execute("RELEASE space_changes")
 
 
 def _anchor(conn: sqlite3.Connection, scope: str, cursor: int) -> str | None:

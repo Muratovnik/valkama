@@ -17,10 +17,11 @@ from __future__ import annotations
 import contextlib
 import json
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from .. import query_params
+from ..sqlite_snapshot import atomic_write, write_lock
 from ..store_identity.metadata import read_store_metadata
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import validate_planning_space_ref
@@ -896,7 +897,7 @@ def _create(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         groups.form(payload)
     if not steps:
         return _created(conn, payload)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         item = _created(conn, payload)
         base: dict[str, object] = {"id": str(item["work_item_id"])}
         if "author" in payload:
@@ -969,7 +970,7 @@ def _update(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     _refuse_retired_fields(payload)
     if payload.get("mentions") is None:
         return _edited(conn, payload)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         source = read_model.item_row(conn, _text(payload, "id"))
         if _optional_text(payload, "description") is None and payload["mentions"] != []:
             raise model.PlanningError("mentions are told by a description: send it with them")
@@ -990,7 +991,7 @@ def _reviewed_field(conn: sqlite3.Connection, payload: Mapping[str, object]) -> 
         raise PlanningHttpError(400, "invalid_request", "expected one field and its revision")
     field = actions.pop()
     value = _text(payload, field)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         row = read_model.item_row(conn, _text(payload, "id"))
         actual = int(row["revision"])
         if actual != revision:
@@ -1226,7 +1227,7 @@ def _summary(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     """A summary, its list, and the items it tells that the summary it replaces did not name."""
 
     question = _list(payload)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         named = _named(conn, payload, summary=True)
         answer = service.set_summary(
             conn,
@@ -1248,7 +1249,7 @@ def _comment(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         payload.get("reply_to") is not None or payload.get("reply_to_request") is not None
     ):
         raise model.PlanningError("a list stands on a root, and this is a reply")
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         named = _named(conn, payload)
         written = service.comment_work_item(
             conn,
@@ -1456,7 +1457,7 @@ def _expire_request(conn: sqlite3.Connection, payload: Mapping[str, object]) -> 
 
 def _report(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     question = _list(payload)
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         named = _named(conn, payload, summary=_flag(payload, "make_current"))
         answer = service.report_work_item(
             conn,
@@ -1521,8 +1522,7 @@ def _attach_commit(conn: sqlite3.Connection, payload: Mapping[str, object]) -> d
 
     _request_fields(payload, {"reference", "repository", "hash", "remove"})
     reference = _text(payload, "reference")
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     identity = str(read_model.item_row(conn, reference)["work_item_id"])
     before = read_model.commits(conn, identity)
     entry = {name: payload[name] for name in ("repository", "hash", "remove") if name in payload}
@@ -2104,7 +2104,7 @@ def _apply(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     base: dict[str, object] = {"id": reference}
     if "author" in payload:
         base["author"] = payload["author"]
-    with _all_or_nothing(conn):
+    with atomic_write(conn):
         actual = int(read_model.item_row(conn, reference)["revision"])
         if expected is not None and expected != actual:
             raise model.RevisionConflictError(expected, actual)
@@ -2164,28 +2164,6 @@ def _refuse_unanswerable(applied: Mapping[str, Any]) -> None:
             " same write: write it in a call that leaves the item open",
             step,
         )
-
-
-@contextlib.contextmanager
-def _all_or_nothing(conn: sqlite3.Connection) -> Iterator[None]:
-    """One savepoint around several writes: a refusal anywhere rolls every one of them back.
-
-    The savepoint, not the caller's rollback, is what keeps a refused step's
-    predecessors out of the store, because the HTTP surface commits whatever a
-    handler leaves. Opened inside a transaction the caller already holds, it
-    commits nothing on the caller's behalf.
-    """
-
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
-    conn.execute("SAVEPOINT planning_batch")
-    try:
-        yield
-    except BaseException:
-        conn.execute("ROLLBACK TO planning_batch")
-        conn.execute("RELEASE planning_batch")
-        raise
-    conn.execute("RELEASE planning_batch")
 
 
 def _run_steps(

@@ -191,6 +191,7 @@ def _writes_held(conn: sqlite3.Connection, backups: BackupLocation) -> Iterator[
         return
     holder = sqlite3.connect(database, timeout=5)
     try:
+        # Hold the writer across the backup and always roll back, even on success.
         holder.execute("BEGIN IMMEDIATE")
         yield
     finally:

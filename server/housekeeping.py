@@ -69,6 +69,7 @@ from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
 from .planning import sweep as planning_sweep
 from .quota import samples as quota_samples
+from .sqlite_snapshot import immediate_write
 from .telemetry import liveness, usage_reread
 
 #: The whole budget of what runs before the first request. A client gives an
@@ -221,14 +222,8 @@ def drain_spool(conn: sqlite3.Connection, *, seconds: float | None = None) -> in
 def prune_quota_samples(conn: sqlite3.Connection) -> int:
     """Delete the quota samples past their retention, in one transaction; how many."""
 
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        pruned = quota_samples.prune(conn)
-    except BaseException:
-        conn.rollback()
-        raise
-    conn.commit()
-    return pruned
+    with immediate_write(conn):
+        return quota_samples.prune(conn)
 
 
 def start_transcript_sweep(

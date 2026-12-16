@@ -296,6 +296,7 @@ def _record(raw: bytes, source: str) -> str:
         _spool(path, found, now_ns, refusal.reason)
         return refusal.reason
     try:
+        # The status line avoids importing sqlite3 and uses only the native extension.
         conn.execute("BEGIN IMMEDIATE")
         try:
             samples.record(conn, found, now=now)

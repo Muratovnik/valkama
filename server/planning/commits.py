@@ -81,7 +81,7 @@ from typing import Any
 from .. import git_worktrees
 from ..hooks import commit_records, notify
 from ..projects import project_registry
-from ..sqlite_snapshot import read_snapshot
+from ..sqlite_snapshot import immediate_write, read_snapshot, write_lock
 from . import (
     calls,
     held,
@@ -846,8 +846,7 @@ def before_transition(conn: sqlite3.Connection, reference: str) -> Before | None
 
     if _WINDOWS.get() is None:
         return None
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     row = read_model.item_row(conn, reference)
     return Before(
         str(row["work_item_id"]),
@@ -1032,14 +1031,9 @@ def _take_waiting(
         return
     done: list[str] = []
     try:
-        conn.execute("BEGIN IMMEDIATE")
-        try:
+        with immediate_write(conn):
             with calls.bind(calls.valkama(), HOOK_TOOL):
                 done = _take(conn, entries, None).done
-            conn.execute("COMMIT")
-        except BaseException:
-            conn.execute("ROLLBACK")
-            raise
     except sqlite3.Error:
         return  # busy past the connection's wait: the records wait too
     for path in done:
@@ -1253,8 +1247,7 @@ def attach(
     Valkama did not know is recorded here, with no session.
     """
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     row = read_model.item_row(conn, reference)
     identity = str(row["work_item_id"])
     project = registered(repository)
@@ -1298,8 +1291,7 @@ def detach(
     by its commits alone and no other attached commit is of that project.
     """
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     row = read_model.item_row(conn, reference)
     identity = str(row["work_item_id"])
     wanted = stored_hash(hash_text, repository)

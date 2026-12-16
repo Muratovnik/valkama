@@ -48,6 +48,7 @@ from typing import Any
 
 from .. import store, transcript_roots
 from ..hooks.light import UnwritableError, open_light
+from ..sqlite_snapshot import write_transaction
 from . import liveness, usage_prices, usage_rebuild
 from .usage_collect import PASS_SECONDS, Collector, Rereading
 from .usage_prices import PRICE_BOOK
@@ -95,18 +96,13 @@ def mark_priced(conn: sqlite3.Connection) -> int:
     if not runs:
         return 0
     marked = 0
-    conn.execute("BEGIN IMMEDIATE")
-    try:
+    with write_transaction(conn):
         for run_id in runs:
             marked += conn.execute(
                 "UPDATE usage_runs SET reading = 0, reread_refused = NULL, refused_reading = NULL,"
                 " priced_with = ? WHERE id = ? AND COALESCE(priced_with, '') != ?",
                 (PRICE_BOOK, run_id, PRICE_BOOK),
             ).rowcount
-    except BaseException:
-        conn.execute("ROLLBACK")
-        raise
-    conn.execute("COMMIT")
     return marked
 
 

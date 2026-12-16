@@ -59,6 +59,7 @@ from datetime import UTC, datetime
 
 from .. import sessions
 from ..hooks import place as places
+from ..sqlite_snapshot import write_lock
 from . import model
 
 KIND = "planning_write"
@@ -549,8 +550,7 @@ def browser_intent(
     prefix = f"browser:{token}:"
     digest = _digest(payload)
     uid = prefix + digest
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     found = conn.execute(
         "SELECT id, work_item_id, event_uid, tool, kind, identity_source"
         " FROM execution_events WHERE event_uid GLOB ?",

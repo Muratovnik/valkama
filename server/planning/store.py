@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import sqlite3
 
+from ..sqlite_snapshot import write_lock
 from . import model, request_model
 
 _EVENT_ACTION_SQL = ",".join(f"'{action}'" for action in model.EVENT_ACTIONS)
@@ -1356,8 +1357,7 @@ def create_space(
     space_name = model.text_field(name, "planning_space.name")
     # The lock comes before the read of the keys in use: otherwise two spaces
     # deriving one key both find it free, and the second dies on its UNIQUE.
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     taken = frozenset(row[0] for row in conn.execute("SELECT key FROM planning_spaces"))
     chosen = model.space_key(key) if key else model.derive_space_key(space_name, taken)
     if chosen in taken:
@@ -1395,8 +1395,7 @@ def _name_free(conn: sqlite3.Connection, name: str, space_id: str | None = None)
 def _space_for_write(conn: sqlite3.Connection, space_id: str) -> sqlite3.Row:
     """The space's row, read under the write lock this takes when no transaction holds it."""
 
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+    write_lock(conn)
     row = conn.execute(
         "SELECT planning_space_id, name, key, next_number FROM planning_spaces"
         " WHERE planning_space_id = ?",
