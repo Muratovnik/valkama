@@ -556,6 +556,22 @@ def _managed_status(
     return current
 
 
+def managed_status(
+    directory: str | os.PathLike[str] | None = None,
+    *,
+    platform_name: str | None = None,
+) -> dict[str, object]:
+    """The installed launcher whose release can run, or the reason it cannot."""
+
+    current = _managed_status(directory, platform_name or os.name)
+    if not current.get("source_available"):
+        raise LauncherError(
+            "the source recorded by the managed launcher is missing; "
+            "reinstall the launcher from the current checkout"
+        )
+    return current
+
+
 def _windows_listener_processes(port: int, *, query=None) -> list[dict[str, object]]:
     """The processes listening on `port`, as `listener_owners` reads them from Windows."""
 

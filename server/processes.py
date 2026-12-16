@@ -91,7 +91,20 @@ def start_detached(
     no finished child behind and nothing here ever makes that caller wait.
     """
 
-    process = subprocess.Popen(
+    process = start_detached_process(argv, cwd=cwd, env=env)
+    threading.Thread(target=process.wait, daemon=True).start()
+    return process.pid
+
+
+def start_detached_process(
+    argv: list[str],
+    *,
+    cwd: str | os.PathLike[str],
+    env: Mapping[str, str] | None = None,
+) -> subprocess.Popen[bytes]:
+    """`start_detached`, for a caller that watches whether the child is still alive."""
+
+    return subprocess.Popen(
         argv,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -102,8 +115,6 @@ def start_detached(
         env=env,
         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
     )
-    threading.Thread(target=process.wait, daemon=True).start()
-    return process.pid
 
 
 _CREATE_SUSPENDED = 0x00000004

@@ -16,9 +16,16 @@ const FIRST = '/open/AB-1?in=browser'
 const SECOND = '/open/AB-2?in=browser&reveal=question'
 const turn = () => new Promise((resolve) => setImmediate(resolve))
 
+/**
+ * The entry point with every effect replaced. The launcher's `ensure-listener`
+ * child is played from the same scenario: `owner` holds the port, `stale` says
+ * it serves another runtime, `free` lets the child serve, `wrongPort` answers
+ * for another port, `failure` ends the child with those words and no answer,
+ * and `garbled` answers with something that is not an outcome.
+ */
 async function desktop({
-  address, port = '9102', installed = true, failure, stale, wrongPort, incompleteOwner,
-  otherOwner = 'managed', browserFailure, beforeReady, owner = 'managed',
+  address, port = '9102', installed = true, failure, stale, wrongPort, garbled, free,
+  otherOwner = 'managed', browserFailure, beforeReady, owner = 'managed', answerPort = 9102,
 } = {}) {
   const app = new EventEmitter()
   const ipc = new EventEmitter()
@@ -33,10 +40,9 @@ async function desktop({
   const locks = []
   const errors = []
   const log = []
+  const children = []
   const runtime = { interface_version: 'runtime', identity: 'a'.repeat(64) }
   const directory = 'C:\\local\\Valkama\\bin'
-  const shim = path.win32.join(directory, 'valkama-launcher.py')
-  const command = path.win32.join(directory, 'valkama.cmd')
   const manifest = path.win32.join(directory, 'valkama-launcher.json')
   const digest = createHash('sha256').update('file').digest('hex')
   const launcher = {
@@ -51,27 +57,73 @@ async function desktop({
   let page = ''
   let letSend = true
   let identity = 'A'
+  // The one launcher query the app still makes itself: who holds another port.
   function answer(file, [script, ...args]) {
     commands.push({ file, script, args })
-    if (args[0] === 'runtime') return runtime
-    if (args[1] === 'listener') {
-      const observedPort = wrongPort ? 9999 : Number(args[args.indexOf('--port') + 1])
-      if (args[2] === 'stop') return { state: 'refused', port: observedPort, detail: 'changed' }
-      return {
-        state: observedPort === 8123 ? otherOwner : owner,
-        detail: owner === 'foreign' ? 'foreign listener' : '',
-        port: observedPort,
-        pid: 70,
-        executable_path: file,
-        process_identity: incompleteOwner ? null : identity,
-      }
-    }
+    const observedPort = Number(args[args.indexOf('--port') + 1])
     return {
-      ...launcher, directory, command, shim, manifest, state: 'installed', source_available: true,
+      state: observedPort === 8123 ? otherOwner : owner,
+      detail: owner === 'foreign' ? 'foreign listener' : '',
+      port: observedPort,
+      pid: 70,
+      executable_path: file,
+      process_identity: identity,
     }
   }
   function launch(file, args) {
     return Promise.resolve({ payload: answer(file, args), detail: '' })
+  }
+  function decide(args) {
+    const at = wrongPort ? 9999 : answerPort
+    if (owner === 'foreign') {
+      return { outcome: 'failed', port: at, kind: 'foreign', detail: 'foreign listener' }
+    }
+    const current = { state: 'managed', port: at, pid: 70, process_identity: identity }
+    const seen = args.includes('--expected-owner')
+      ? JSON.parse(args[args.indexOf('--expected-owner') + 1])
+      : null
+    if (args.includes('--restart') && seen && seen.process_identity !== identity) {
+      return { outcome: 'failed', port: at, kind: 'foreign', detail: 'changed' }
+    }
+    if (free) return { outcome: 'serving', port: at, pid: 71, runtime }
+    if (stale && !args.includes('--restart')) {
+      return { outcome: 'stale', port: at, owner: current, reasons: ['front-end'], detail: 'stale' }
+    }
+    return { outcome: 'reused', port: at, pid: 70 }
+  }
+  function spawnEnsure(file, [script, ...args]) {
+    commands.push({ file, script, args })
+    const child = new EventEmitter()
+    Object.assign(child, {
+      pid: 71,
+      exitCode: null,
+      signalCode: null,
+      stdout: new EventEmitter(),
+      stderr: Object.assign(new EventEmitter(), { setEncoding() {} }),
+      kill() { child.end(null, 'SIGTERM') },
+      end(code, signal = null) {
+        if (child.exitCode !== null || child.signalCode !== null) return
+        child.exitCode = code
+        child.signalCode = signal
+        child.emit('exit', code, signal)
+      },
+    })
+    children.push(child)
+    queueMicrotask(() => {
+      if (failure) {
+        child.stderr.emit('data', failure)
+        child.end(1)
+        return
+      }
+      const outcome = decide(args)
+      child.stdout.emit('data', Buffer.from(garbled ? 'not json\n' : JSON.stringify(outcome) + '\n'))
+      if (outcome.outcome === 'serving') {
+        child.stderr.emit('data', 'Valkama on http://127.0.0.1:' + answerPort + '/\n')
+      } else {
+        child.end(garbled ? 2 : 0)
+      }
+    })
+    return child
   }
   class BrowserWindow extends EventEmitter {
     constructor() {
@@ -130,7 +182,7 @@ async function desktop({
       },
       dialog: { showErrorBox(title, message) { errors.push({ title, message }) } },
     },
-    'node:child_process': { spawn() { throw new Error('unexpected server start') } },
+    'node:child_process': { spawn: spawnEnsure },
     'node:fs': {
       statSync: () => ({ isFile: () => visible }),
       readFileSync(file) {
@@ -167,6 +219,8 @@ async function desktop({
     windows,
     repair() { owner = 'managed'; stale = false },
     commands, sent, visits, requests, startupPages, contents, log, locks, external, errors,
+    children,
+    ensures: () => commands.filter(({ args }) => args[1] === 'ensure-listener'),
     focused: () => focus,
     install() { visible = true },
     replace() { identity = 'B' },
@@ -195,8 +249,8 @@ test('Retry reads a launcher installed since the first attempt, preserving the l
   run.action('retry', retryLink)
   await turn()
   assert.equal(run.visits[0]?.url, 'http://127.0.0.1:9102' + FIRST)
-  assert.deepEqual(run.requests, [{ host: '127.0.0.1', port: 9102 }])
-  assert.equal(run.commands.length, 3)
+  assert.equal(run.ensures().length, 1)
+  assert.equal(run.commands.length, 1)
   assert.equal(run.log.filter(({ event }) => event === 'window-created').length, 1)
 })
 
@@ -249,11 +303,11 @@ test('a foreground request, including from the tray, never reloads a working pag
   assert.equal(run.visits.length, 1)
   run.second(B)
   assert.deepEqual(run.sent, [['valkama:open-route', SECOND]])
-  assert.equal(run.commands.length, 3)
+  assert.equal(run.commands.length, 1)
 })
 
 test('a different listener keeps its questions and toast routes out of the running workspace', async () => {
-  const run = await desktop({ port: '8642' })
+  const run = await desktop({ port: '8642', answerPort: 8642 })
   run.visits[0].loaded()
   await turn()
   run.listen(run.visits[0].url)
@@ -352,7 +406,7 @@ test('an older page vetoing a load keeps its draft and the latest route', async 
   assert.deepEqual(run.sent, [['valkama:open-route', SECOND]])
 })
 
-test('a rejected probe offers a remedy and does not attempt navigation', async () => {
+test('a launcher that ends without an answer offers a remedy and does not attempt navigation', async () => {
   const run = await desktop({ failure: 'no listener reading' })
   assert.equal(run.visits.length, 0)
   assert.match(run.startupPages.at(-1), /no listener reading/)
@@ -365,7 +419,8 @@ test('a stale prompt cannot authorize stopping a new owner of the same port', as
   run.replace()
   run.action('restart')
   await turn()
-  const [{ args }] = run.commands.filter(({ args }) => args[2] === 'stop')
+  const { args } = run.ensures().at(-1)
+  assert.deepEqual(args.slice(args.indexOf('--restart'), args.indexOf('--restart') + 2), ['--restart', 'stale'])
   assert.equal(JSON.parse(args[args.indexOf('--expected-owner') + 1]).process_identity, 'A')
   assert.equal(run.visits.length, 0)
   assert.match(run.startupPages.at(-1), /changed/)
@@ -377,20 +432,35 @@ test('a status from another port never authorizes navigation', async () => {
   assert.match(run.startupPages.at(-1), /Try again/)
 })
 
-test('a managed status without a process identity cannot authorize navigation', async () => {
-  const run = await desktop({ incompleteOwner: true })
+test('an answer that is not an outcome cannot authorize navigation', async () => {
+  const run = await desktop({ garbled: true })
   assert.equal(run.visits.length, 0)
   assert.match(run.startupPages.at(-1), /Try again/)
 })
 
 test('the app uses the configured port or the same fallback as the launcher', async () => {
   for (const [raw, port] of [['1', 1], ['00420', 420], ['65535', 65535], ['65536', 8642], ['1e4', 8642], ['0', 8642], ['-1', 8642], [' 8675', 8642], ['000001', 8642]]) {
-    const run = await desktop({ port: raw })
+    const run = await desktop({ port: raw, answerPort: port })
     assert.deepEqual(run.locks, [{ port }])
-    assert.deepEqual(run.requests, [{ host: '127.0.0.1', port }])
-    assert.equal(run.commands.find(({ args }) => args[1] === 'listener').args.at(-1), String(port))
+    assert.equal(run.ensures()[0].args.includes('--port'), false, 'the launcher reads the port itself')
     assert.equal(run.visits[0].url, 'http://127.0.0.1:' + port + '/')
   }
+  const disagreeing = await desktop({ port: '9102', answerPort: 8642 })
+  assert.equal(disagreeing.visits.length, 0)
+  assert.match(disagreeing.startupPages.at(-1), /requested listener port/)
+})
+
+test('a free port is served by the launcher child itself, which the app keeps', async () => {
+  const run = await desktop({ free: true })
+  await turn()
+  await turn()
+  assert.equal(run.visits[0]?.url, 'http://127.0.0.1:9102/')
+  assert.deepEqual(run.requests, [{ host: '127.0.0.1', port: 9102 }])
+  assert.equal(run.ensures().length, 1)
+  assert.deepEqual(run.ensures()[0].args, [
+    'launcher', 'ensure-listener', '--directory', 'C:\\local\\Valkama\\bin', '--serve',
+  ])
+  assert.equal(run.children[0].exitCode, null)
 })
 
 test('another launch rechecks a repaired launcher without reloading a healthy page', async () => {
@@ -408,7 +478,7 @@ test('another launch rechecks a repaired launcher without reloading a healthy pa
   await turn()
   assert.equal(run.windows.length, 1)
   assert.equal(run.visits.length, 1)
-  assert.equal(run.requests.length, 1)
+  assert.equal(run.ensures().length, 1)
   assert.deepEqual(run.sent, [['valkama:open-route', FIRST]])
 })
 
@@ -421,8 +491,8 @@ test('a refused relaunch keeps the requested card until the service is ready', a
   run.repair()
   run.second()
   await turn()
-  assert.equal(run.requests.length, 3)
-  assert.equal(run.commands.some(({ args }) => args[2] === 'stop'), false)
+  assert.equal(run.ensures().length, 3)
+  assert.equal(run.ensures().some(({ args }) => args.includes('--restart')), false)
   assert.equal(run.visits[0].url, 'http://127.0.0.1:9102' + SECOND)
 })
 
@@ -437,8 +507,8 @@ test('relaunch checks stale service without approving restart and joins pending 
   run.second(B)
   run.second()
   await turn()
-  assert.equal(run.requests.length, 3)
-  assert.equal(run.commands.some(({ args }) => args[2] === 'stop'), false)
+  assert.equal(run.ensures().length, 3)
+  assert.equal(run.ensures().some(({ args }) => args.includes('--restart')), false)
   assert.equal(run.visits[0].url, 'http://127.0.0.1:9102' + SECOND)
 })
 

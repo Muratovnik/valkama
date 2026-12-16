@@ -26,7 +26,7 @@ import unittest
 import uuid
 from pathlib import Path
 
-from tests.test_desktop_app_sources import asar, packed_files
+from tests.test_desktop_app_sources import stamp_archive
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "windows", "install-desktop.ps1")
@@ -138,9 +138,21 @@ class RuntimeAuthorityTests(unittest.TestCase):
             self.assertNotIn("desktop-install.json", source)
             self.assertNotIn("VALKAMA_SCRIPT", source)
             self.assertNotIn("VALKAMA_PYTHON", source)
-        self.assertIn("spawn(launcher.python, [launcher.shim, 'serve'", main)
-        self.assertRegex(main, r"'launcher',\s*'listener',\s*'stop'")
+        # The server is the launcher's: started, reused or replaced through
+        # its shim, and a replacement only of the listener the person approved.
+        self.assertIn("spawn(launcher.python, args", main)
+        self.assertRegex(main, r"\[launcher\.shim,\s*'launcher',\s*'ensure-listener'")
+        self.assertIn("'--expected-owner'", main)
         self.assertNotIn("path.resolve(__dirname, '..', 'valkama.py')", main)
+
+    def test_the_installer_keeps_the_guid_existing_installs_were_registered_under(self) -> None:
+        # Unpinned, electron-builder derives it as UUID v5 of the appId in its own
+        # namespace (app-builder-lib NsisTarget), so a changed appId would install
+        # a second copy beside the first instead of updating it.
+        with open(DESKTOP_PACKAGE, encoding="utf-8") as handle:
+            build = json.load(handle)["build"]
+        namespace = uuid.UUID("50e065bc-3134-11e6-9bab-38c9862bdaf3")
+        self.assertEqual(str(uuid.uuid5(namespace, "local.valkama")), build["nsis"]["guid"])
 
 
 class NsisProcessTests(unittest.TestCase):
@@ -222,8 +234,7 @@ class InstallationTests(unittest.TestCase):
         build = manifest["build"]
         build["files"] = ["main.js", "package.json"]
         self.product = build["productName"]
-        namespace = uuid.UUID("50e065bc-3134-11e6-9bab-38c9862bdaf3")
-        self.guid = str(uuid.uuid5(namespace, build["appId"]))
+        self.guid = build["nsis"]["guid"]
         self.current = self.root / "Programs" / manifest["name"]
         self.old = self.root / "Programs" / "agent-hub-desktop"
         self.shortcut = (
@@ -236,6 +247,7 @@ class InstallationTests(unittest.TestCase):
         self.inputs = [
             desktop / "package-lock.json",
             desktop / build["nsis"]["include"],
+            desktop / build["afterPack"],
             desktop / build["win"]["icon"],
         ]
         for path in [*self.inputs, self.staged, self.archive, self.shortcut]:
@@ -243,9 +255,11 @@ class InstallationTests(unittest.TestCase):
             path.touch()
         (desktop / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
         (desktop / "main.js").write_bytes(b"new")
-        self.staged.write_bytes(asar(packed_files({"main.js": b"new"}, manifest)))
+        self.staged.write_bytes(b"new archive")
+        stamp_archive(self.staged, {"main.js": b"new"}, manifest)
         (self.staged.parents[1] / self.executable.name).write_bytes(b"fresh program")
-        self.archive.write_bytes(asar(packed_files({"main.js": b"old"}, manifest)))
+        self.archive.write_bytes(b"old archive")
+        stamp_archive(self.archive, {"main.js": b"old"}, manifest)
         self.old.mkdir()
         for directory, product in ((self.old, "Agent Hub"), (self.current, self.product)):
             (directory / f"{product}.exe").touch()
@@ -380,6 +394,11 @@ class InstallationTests(unittest.TestCase):
         self.assertEqual(["stop 41", "remove", "install"], self.run_installer("normal"))
         self.assertFalse(self.shortcut.exists())
         self.assertEqual(self.staged.read_bytes(), self.archive.read_bytes())
+
+    def test_links_that_open_another_program_fail_the_installation(self) -> None:
+        # The tray and the server open what the valkama: registration names.
+        effects = self.run_installer("other-link", error="valkama: links open")
+        self.assertEqual(["stop 41", "remove", "install"], effects)
 
     def test_manual_cleanup_leaves_unknown_files_remaining_after_nsis(self) -> None:
         self.assertEqual(["stop 41", "remove", "install"], self.run_installer("residue"))

@@ -109,16 +109,6 @@ function Test-OwnDirectory([string]$Directory, [string]$Product) {
     return [string]::Equals([IO.Path]::GetFullPath($Directory), $expected, [StringComparison]::OrdinalIgnoreCase)
 }
 
-function Get-InstallerId {
-    # app-builder-lib NsisTarget uses UUIDv5 of appId in its own namespace.
-    # Both registry keys use the same GUID for these per-user installers.
-    if ($package.build.nsis.guid) { return [string]$package.build.nsis.guid }
-    $derive = 'import sys, uuid; print(uuid.uuid5(uuid.UUID("50e065bc-3134-11e6-9bab-38c9862bdaf3"), sys.argv[1]))'
-    $id = python -I -B -c $derive $package.build.appId
-    if ($LASTEXITCODE -ne 0) { throw "Could not determine the installer registry key" }
-    return $id
-}
-
 function Get-InstallerFolders {
     # NSIS uses FOLDERID_UserProgramFiles and the user's Start Menu Programs.
     # Ask the shell without creating either directory, including under -WhatIf.
@@ -373,7 +363,7 @@ function Invoke-Installer([string]$File, [string]$Arguments) {
 }
 
 function Assert-DesktopSources([string]$Application) {
-    # Use the same ASAR and package.json comparison as launcher status and doctor.
+    # Use the same build stamp and archive check as launcher status and doctor.
     $compare = @'
 import json, sys
 from pathlib import Path
@@ -398,7 +388,7 @@ function Assert-InstallerIsCurrent {
         throw "The build did not produce a new installer"
     }
     $inputs = @($package.build.files) + @(
-        "package.json", "package-lock.json", $package.build.nsis.include, $package.build.win.icon
+        "package.json", "package-lock.json", $package.build.afterPack, $package.build.nsis.include, $package.build.win.icon
     )
     foreach ($inputName in ($inputs | Select-Object -Unique)) {
         $source = Get-Item -LiteralPath (Join-Path $DesktopRoot $inputName) -ErrorAction Stop
@@ -435,7 +425,7 @@ if (-not ($WhatIfPreference -and $Build)) {
     Write-Step "Installer: $Installer"
 }
 
-$CurrentId = Get-InstallerId
+$CurrentId = ([guid]$package.build.nsis.guid).ToString()
 $Folders = Get-InstallerFolders
 $StartMenu = $Folders::Path('a77f5d77-2e2b-44c3-a6a2-aba601054a51')
 $copies = @(Get-RegisteredCopies)
@@ -506,21 +496,14 @@ if ($found.Count -ne 1 -or $found[0].Version -ne $package.version -or
 Assert-DesktopSources $InstalledExe
 Write-Detail "installed: $InstalledExe"
 
-# The tray opens one hardcoded default. If this script installs anywhere else,
-# the icon silently falls back to a browser -- which is how the last two renames
-# were noticed, months late.
-$tray = Join-Path $PSScriptRoot "tray.ps1"
-if (Test-Path -LiteralPath $tray) {
-    $default = ([regex]::Match((Get-Content -LiteralPath $tray -Raw), '\$AppPath = "([^"]+)"')).Groups[1].Value
-    # A plain substitution, never ExpandString: this text comes out of a file,
-    # and expanding it would make reading that file a way to run code.
-    $expanded = $default.Replace('$env:LOCALAPPDATA', $env:LOCALAPPDATA)
-    if ([IO.Path]::GetFullPath($expanded) -ne [IO.Path]::GetFullPath($InstalledExe)) {
-        $problems += "the tray opens '$expanded', which is not where this installed"
-    }
-    else {
-        Write-Detail "the tray's default path matches"
-    }
+# The tray and the server open the program the valkama: link registration
+# names, which the installer writes with the path it installed to.
+$link = try { [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\valkama\shell\open\command' -ErrorAction Stop).'(default)' } catch { "" }
+if ($link -ne "`"$InstalledExe`" `"%1`"") {
+    $problems += "valkama: links open '$link', not $InstalledExe"
+}
+else {
+    Write-Detail "valkama: links open the installed program"
 }
 
 $left = @($installed | Where-Object { -not $_.IsCurrent })

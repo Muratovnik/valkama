@@ -148,9 +148,14 @@ snapshot and can still stop a program started after the check.
 
 ## Managed listener lifecycle
 
-The tray and desktop calculate runtime identity and start `serve` with the
-verified Python/shim pair from launcher status. They do not use a checkout entry
-point, desktop install record, `VALKAMA_SCRIPT` or interpreter override.
+The tray and desktop leave the server decision to the launcher:
+`launcher ensure-listener --port N` reuses a managed listener whose runtime
+identity matches the launcher source, reports a stale one, refuses a foreign
+one, and starts `serve` with the verified Python/shim pair when the port is
+free. It prints one JSON outcome line (`reused`, `started`, `stale` or `failed`,
+and `serving` with `--serve`, where the command itself becomes the server) and
+its progress as JSON lines on stderr. Neither uses a checkout entry point,
+desktop install record, `VALKAMA_SCRIPT` or interpreter override.
 
 The backend identity covers `valkama.py`, Python modules under `server/`, and
 `VERSION`; the UI identity covers the built files under `web/dist/`. Development
@@ -185,11 +190,12 @@ is reported with its PID and accompanied by the choice to stop it yourself or
 use another port. Listener process inspection is currently Windows-only,
 matching the tray and desktop platforms.
 
-The desktop and tray pass the earlier managed listener status as
-`--expected-owner JSON` to `launcher listener stop` on restart. The stop
-still checks the live process under a handle. The extra check refuses a
-replacement that appeared while the user was reading the prompt, even if
-it is another managed listener on the same port. A manual stop without
+A restart is `launcher ensure-listener --restart stale` from the desktop and
+`--restart always` from the tray. When the user confirmed a restart offered for
+a particular listener, its earlier status goes along as `--expected-owner JSON`.
+The stop still checks the live process under a handle. The extra check refuses
+a replacement that appeared while the user was reading the prompt, even if it
+is another managed listener on the same port. A restart or manual stop without
 that option inspects the current owner as before.
 
 ### Holding the port from login

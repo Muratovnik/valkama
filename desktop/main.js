@@ -20,6 +20,7 @@ const {
   LAUNCHER_COMMAND_NAME,
   LAUNCHER_MANIFEST_NAME,
   LAUNCHER_SHIM_NAME,
+  configuredPort,
   parseJsonObject,
   parseRuntimeJson,
   validateLauncherBootstrap,
@@ -37,17 +38,19 @@ const { claudeLiveness } = require('./live_sessions')
 const { readListener } = require('./listener_request')
 const { discoverSupportedOpeners } = require('./opener_catalog')
 const { fetchOpenPlan } = require('./open_plan_request')
-const { establishServer, runJsonProcess, verifyStartedOwnership } = require('./server_startup')
+const {
+  establishServer,
+  runJsonProcess,
+  verifyStartedOwnership,
+  watchEnsure,
+} = require('./server_startup')
 const { readPreferences, rememberPreferences } = require('./preferences')
 const { openSessionRequest } = require('./session_opener')
 const { createStartupLog } = require('./startup_log')
 const { resolveLocale, startupAction, startupPageUrl } = require('./startup_page')
 const { guardWindow } = require('./window_policy')
 
-// The same decimal input accepted by server.ops.configuration.listener_port.
-const rawPort = process.env.VALKAMA_PORT || ''
-const configuredPort = /^[0-9]{1,5}$/.test(rawPort) ? Number(rawPort) : 0
-const PORT = configuredPort >= 1 && configuredPort <= 65535 ? configuredPort : 8642
+const PORT = configuredPort(process.env)
 const HOST = '127.0.0.1'
 const URL = `http://${HOST}:${PORT}/`
 
@@ -55,10 +58,11 @@ const exeStartedAt = process.getCreationTime?.() ?? Date.now() - process.uptime(
 const log = createStartupLog({ directory: os.tmpdir(), pid: process.pid, startedAt: exeStartedAt })
 log('main-start', { port: PORT, packaged: app.isPackaged })
 
-// The stable launcher is the desktop's only server identity. Its manifest is
-// verified before its Python/shim pair is invoked, and the launcher's own
-// status command confirms the same paths. A checkout move updates that one
-// manifest; neither this app nor a running listener changes identity.
+// The stable launcher is the desktop's only server identity. Its manifest and
+// the hashes of its files are verified here before its Python/shim pair is
+// invoked: that check is the trust root of the code it runs, so it cannot move
+// into that code. A checkout move updates that one manifest; neither this app
+// nor a running listener changes identity.
 function fileExists(file) {
   try {
     return statSync(file).isFile()
@@ -162,12 +166,8 @@ ipcMain.handle('valkama:list-session-openers', async (event) => {
   })
 })
 
-function runLauncherJson(launcher, args) {
-  return runJsonProcess(launcher.python, [launcher.shim, ...args])
-}
-
-async function runListenerJson(launcher, args, port = PORT) {
-  const result = await runLauncherJson(launcher, args)
+async function runListenerJson(launcher, args, port) {
+  const result = await runJsonProcess(launcher.python, [launcher.shim, ...args])
   const { payload } = result
   if (payload && payload.port !== port) {
     return { payload: null, detail: 'the launcher did not confirm the requested listener port' }
@@ -199,36 +199,23 @@ async function readListenerRuntime(timeout) {
 }
 
 /**
- * Start `serve` through the managed shim, as a child this app owns.
- *
- * Its stderr is kept (the tail only) for two reasons: the line the server
- * prints once it is bound is the readiness signal, and the last lines before
- * an early exit are the failure the owner needs to read. The pipe is drained
- * for the server's whole life, so it can never fill and stall the server.
+ * Ask the launcher for the server, as a child this app owns: with `--serve`,
+ * the same process becomes the server when the port is free. No port is passed:
+ * the launcher reads the one configuration names and the answer is refused
+ * unless it is the port this window uses.
  */
-function spawnServer(launcher) {
-  const child = spawn(launcher.python, [launcher.shim, 'serve', '--port', String(PORT)], {
+function spawnEnsure(launcher, { restart, expectedOwner }) {
+  const args = [launcher.shim, 'launcher', 'ensure-listener', '--directory', launcher.directory, '--serve']
+  if (restart) args.push('--restart', restart)
+  if (expectedOwner) args.push('--expected-owner', JSON.stringify(expectedOwner))
+  const child = spawn(launcher.python, args, {
     detached: false,
-    stdio: ['ignore', 'ignore', 'pipe'],
+    stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   })
   serverProcess = child
-  const marker = `Valkama on ${URL}`
-  let tail = ''
-  let announce
-  const announced = new Promise((resolve) => {
-    announce = resolve
-  })
-  child.stderr.setEncoding('utf8')
-  child.stderr.on('data', (chunk) => {
-    tail = (tail + chunk).slice(-4000)
-    if (tail.includes(marker)) announce()
-  })
-  const exited = new Promise((resolve) => {
-    child.once('exit', (code, signal) => resolve({ code, signal }))
-    child.once('error', (error) => resolve({ code: null, error: error.message }))
-  })
-  void exited.then((exit) => {
+  const watched = watchEnsure(child, { marker: `Valkama on ${URL}`, log })
+  void watched.exited.then((exit) => {
     log('server-exited', {
       pid: child.pid,
       code: exit.code,
@@ -237,14 +224,7 @@ function spawnServer(launcher) {
     })
     if (serverProcess === child) serverProcess = null
   })
-  return {
-    pid: child.pid,
-    announced,
-    exited,
-    isAlive: () => child.exitCode === null && child.signalCode === null,
-    tail: () => tail.trim(),
-    kill: () => child.kill(),
-  }
+  return watched
 }
 
 function readOwnership(launcher, port) {
@@ -256,25 +236,13 @@ function startupDeps({ launcher, detail }) {
   if (!launcher) return { launcher: null, bootstrapDetail: detail }
   return {
     launcher,
-    readStatus: () =>
-      runLauncherJson(launcher, ['launcher', 'status', '--directory', launcher.directory]),
-    readRuntime: () => runLauncherJson(launcher, ['runtime']),
+    port: PORT,
+    spawnEnsure: (options) => spawnEnsure(launcher, options),
     readOwnership: () => readOwnership(launcher, PORT),
-    stopListener: (owner) =>
-      runListenerJson(launcher, [
-        'launcher',
-        'listener',
-        'stop',
-        '--directory',
-        launcher.directory,
-        '--port',
-        String(PORT),
-        '--expected-owner',
-        JSON.stringify(owner),
-      ]),
     probe: readListenerRuntime,
-    spawnServer: () => spawnServer(launcher),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    // A wait never holds the process open: the decision's deadline outlives
+    // every decision that ends in time.
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
     now: Date.now,
     log,
   }

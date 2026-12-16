@@ -7,12 +7,13 @@ without a window, once when a rebuilt front end left the running server on its
 startup snapshot and the runtime identity check refused it. Both times the only
 trace was a line in `%TEMP%\\valkama-tray.log`, so the icon looked frozen.
 
-These tests hold the shape that makes that impossible. The decision is a pure
-function with six named actions, driven here through `-PrintPlan`, which
-touches no network and starts no process. The open path carries its outcome
-back as a value instead of logging it, so a refusal cannot end in silence; with
-the app installed it starts the app and consults nothing, because the app owns
-the startup decision. And
+These tests hold the shape that makes that impossible. Whether the server is
+reused, started or restarted is the launcher's `ensure-listener` decision,
+tested with the decision itself in tests/test_listener_ensure.py; here its
+answers are scripted, and each must end in a window or a sentence. The open
+path carries its outcome back as a value instead of logging it, so a refusal
+cannot end in silence; with the app installed it starts the app and consults
+nothing, because the app owns the startup decision. And
 the installed path the tray reaches for is derived from the same
 `desktop/package.json` the installer reads, because "the strings were renamed
 and the runtime was not" is how this product has broken three times.
@@ -25,11 +26,9 @@ import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from pathlib import Path
 
@@ -40,25 +39,45 @@ TRAY = os.path.join(ROOT, "windows", "tray.ps1")
 DESKTOP_PACKAGE = os.path.join(ROOT, "desktop", "package.json")
 MAIN_JS = os.path.join(ROOT, "desktop", "main.js")
 
-EXPECTED = json.dumps(
-    {
-        "interface_version": "runtime",
-        "identity": "a" * 64,
-        "static": {"sha256": "s1"},
-        "backend": {"sha256": "b1"},
-    }
-)
+
+def ensure_answer(outcome: str, **fields: object) -> dict:
+    """One answer of `launcher ensure-listener` for the port the tests use."""
+    return {"outcome": outcome, "port": 8642, **fields}
 
 
-def listener(*, identity: str = "a" * 64, static: str = "s1", backend: str = "b1") -> str:
-    """A listener's answer to /api/runtime, drifted in whichever half is asked."""
-    return json.dumps(
-        {
-            "interface_version": "runtime",
-            "identity": identity,
-            "static": {"sha256": static},
-            "backend": {"sha256": backend},
-        }
+MANAGED_OWNER = {
+    "state": "managed",
+    "port": 8642,
+    "pid": 77,
+    "process_identity": "created-77",
+    "executable_path": "python",
+}
+
+
+def scripted_launcher(*answers: dict) -> str:
+    """PowerShell that answers each launcher call with the next of `answers`.
+
+    The answers pass through ConvertFrom-Json as the real reader's do. An
+    answer {"throw": text} is a launcher that failed with that text.
+    """
+    queued = "\n".join(
+        "$script:Replies.Enqueue('{}')".format(json.dumps(answer).replace("'", "''"))
+        for answer in answers
+    )
+    return (
+        """
+$script:Calls = [System.Collections.Generic.List[object]]::new()
+$script:Replies = [System.Collections.Generic.Queue[string]]::new()
+function Get-ManagedLauncher { [pscustomobject]@{ Python = 'python'; Shim = 'shim' } }
+function Read-LauncherReply($Launcher, [string[]]$Arguments, [int]$TimeoutMilliseconds) {
+    $script:Calls.Add([string[]]$Arguments)
+    $reply = ConvertFrom-Json -InputObject $script:Replies.Dequeue() -NoEnumerate
+    if ($reply.throw) { throw $reply.throw }
+    return $reply
+}
+"""
+        + queued
+        + "\n"
     )
 
 
@@ -82,153 +101,6 @@ def function_body(source: str, name: str) -> str:
             if depth == 0:
                 return source[start : index + 1]
     raise AssertionError(f"{name} is never closed")
-
-
-class DecisionTableTests(unittest.TestCase):
-    """The six actions, driven through the script's own pure entry point."""
-
-    pwsh = ""
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        found = shutil.which("pwsh")
-        if found is None:
-            raise unittest.SkipTest("pwsh is not installed")
-        cls.pwsh = found
-
-    def plan(
-        self,
-        running: str | None,
-        app_exists: bool,
-        *,
-        listener_owner: str | None = None,
-        listener_detail: str | None = None,
-        environment: dict[str, str] | None = None,
-    ) -> dict:
-        argv = [
-            self.pwsh,
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-File",
-            TRAY,
-            "-PrintPlan",
-            "-ExpectedJson",
-            EXPECTED,
-            "-ListenerOwner",
-            listener_owner or ("managed" if running is not None else "free"),
-        ]
-        if running is not None:
-            argv += ["-ListenerJson", running]
-        if listener_detail is not None:
-            argv += ["-ListenerDetail", listener_detail]
-        if app_exists:
-            argv.append("-AppExists")
-        done = subprocess.run(argv, capture_output=True, env=environment, timeout=30, check=False)
-        self.assertEqual(0, done.returncode, done.stderr)
-        # Captured as bytes and decoded deliberately: PowerShell writes stdout in
-        # the console code page, and every string this script produces is ASCII,
-        # so a reason that is not must fail here rather than arrive as mojibake.
-        return json.loads(done.stdout.decode("utf-8"))
-
-    def test_a_missing_temp_variable_does_not_prevent_a_decision(self) -> None:
-        environment = os.environ.copy()
-        environment.pop("TEMP", None)
-        plan = self.plan(None, app_exists=True, environment=environment)
-        self.assertEqual("open-app", plan["action"])
-
-    def test_with_the_app_installed_every_reading_opens_the_app(self) -> None:
-        # One owner for the startup decision: the app reads the port itself, at
-        # the moment it acts, and offers the restart in its own window. A tray
-        # deciding first is how a click during startup was offered a restart of
-        # the server the app had just started.
-        stranger = json.dumps({"interface_version": "", "identity": ""})
-        stale = listener(identity="b" * 64, static="s2")
-        for running, owner in (
-            (None, "free"),
-            (EXPECTED, "managed"),
-            (stale, "managed"),
-            (None, "managed"),
-            (EXPECTED, "free"),
-            (stranger, "foreign"),
-            (None, "unavailable"),
-        ):
-            with self.subTest(running=running, owner=owner):
-                plan = self.plan(running, app_exists=True, listener_owner=owner)
-                self.assertEqual("open-app", plan["action"])
-
-    def test_nothing_listening_and_no_app_starts_the_server_here(self) -> None:
-        self.assertEqual("start-server", self.plan(None, app_exists=False)["action"])
-
-    def test_a_matching_listener_without_an_app_opens_a_browser(self) -> None:
-        self.assertEqual("open-browser", self.plan(EXPECTED, app_exists=False)["action"])
-
-    def test_a_rebuilt_front_end_asks_for_a_restart_and_says_which_half_drifted(self) -> None:
-        # The exact case the owner hit: the server serves its startup snapshot of
-        # web/dist, so a rebuild leaves it stale while the backend still matches.
-        plan = self.plan(listener(identity="b" * 64, static="s2"), app_exists=False)
-        self.assertEqual("restart-required", plan["action"])
-        self.assertIn("front end", plan["reason"])
-
-    def test_changed_server_code_asks_for_a_restart_and_says_so(self) -> None:
-        plan = self.plan(listener(identity="c" * 64, backend="b2"), app_exists=False)
-        self.assertEqual("restart-required", plan["action"])
-        self.assertIn("server code", plan["reason"])
-
-    def test_readings_that_disagree_are_a_transition_never_a_refusal_or_a_restart(self) -> None:
-        # Two reads a moment apart while a server starts or stops: it answered
-        # but the table already shows the port free, or the table shows it held
-        # but it has not answered yet. Neither is evidence of a stranger or of
-        # a stale server.
-        for running, owner in ((EXPECTED, "free"), (None, "managed")):
-            with self.subTest(running=running, owner=owner):
-                plan = self.plan(running, app_exists=False, listener_owner=owner)
-                self.assertEqual("in-transition", plan["action"])
-
-    def test_a_listener_that_is_not_ours_is_refused_rather_than_restarted(self) -> None:
-        # Holding the port is not proof of whose server it is, so this half of
-        # the table must never reach the branch that stops a process.
-        stranger = json.dumps({"interface_version": "", "identity": ""})
-        plan = self.plan(stranger, app_exists=False, listener_owner="foreign")
-        self.assertEqual("refuse", plan["action"])
-        self.assertNotIn("estart", plan["reason"], "a stranger's process is not ours to restart")
-
-    def test_even_a_matching_runtime_is_refused_when_the_managed_launcher_is_not_owner(
-        self,
-    ) -> None:
-        plan = self.plan(EXPECTED, app_exists=False, listener_owner="foreign")
-        self.assertEqual("refuse", plan["action"])
-        self.assertIn("left it untouched", plan["reason"])
-
-    def test_a_refused_stranger_is_named_as_the_launcher_named_it(self) -> None:
-        # The launcher's reading names the program and process; the tray says
-        # that instead of a refusal that leaves the person to find the holder.
-        detail = "port 8642 is held by other.exe (process 77) that was not started"
-        plan = self.plan(None, app_exists=False, listener_owner="foreign", listener_detail=detail)
-        self.assertEqual("refuse", plan["action"])
-        self.assertEqual(detail, plan["reason"])
-
-    def test_missing_ownership_data_cannot_turn_an_unused_probe_into_start_authority(
-        self,
-    ) -> None:
-        plan = self.plan(None, app_exists=False, listener_owner="unavailable")
-        self.assertEqual("refuse", plan["action"])
-        self.assertIn("could not verify", plan["reason"])
-
-    def test_the_table_above_covers_every_action_the_script_can_return(self) -> None:
-        actions = set(re.findall(r'action = "([a-z-]+)"', tray_source()))
-        self.assertEqual(
-            {
-                "open-app",
-                "open-browser",
-                "start-server",
-                "in-transition",
-                "restart-required",
-                "refuse",
-            },
-            actions,
-            "a new action must arrive with the row of this table that exercises it",
-        )
 
 
 def run_tray_functions(body: str, *, app_path: str, launcher_directory: str) -> dict:
@@ -256,11 +128,13 @@ foreach ($definition in $ast.FindAll({{ param($node) $node -is [System.Managemen
 $AppPath = '{app_path.replace("'", "''")}'
 $LauncherDirectory = '{launcher_directory.replace("'", "''")}'
 $env:APPDATA = Split-Path -Parent $LauncherDirectory
+# No desktop settings there: the words follow this culture.
+[cultureinfo]::CurrentUICulture = 'en-US'
 $Port = 8642
 $LogPath = Join-Path ([IO.Path]::GetTempPath()) "valkama-tray-test-$PID.log"
 $ClickQuietMilliseconds = 1500
-$ConnectTimeoutMilliseconds = 300
 $LauncherTimeoutMilliseconds = 10000
+$EnsureTimeoutMilliseconds = 90000
 $LauncherOutputLimit = 1MB
 $script:Busy = $false
 $script:LastClickAt = [DateTime]::MinValue
@@ -297,159 +171,215 @@ class OpenPathTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def test_tray_and_children_use_the_same_port_on_click_and_restart(self) -> None:
+    def test_tray_and_children_use_the_port_the_session_passed(self) -> None:
+        # The session resolves the port once and passes it; the tray reads no
+        # setting of its own, so a stray VALKAMA_PORT cannot split the two.
         answer = run_tray_functions(
             """
-$cases = foreach ($raw in '09123','65535','1','0','65536','000001','1e2',' 80','') {
-    $env:VALKAMA_PORT = $raw
-    . $TrayScriptPath -PrintPlan -AppPath $AppPath | Out-Null
-    $Port
-}
+$directory = $LauncherDirectory
 $env:VALKAMA_PORT = '9123'
-. $TrayScriptPath -PrintPlan -Port 9321 -AppPath $AppPath | Out-Null
-function Get-ManagedLauncher { [pscustomobject]@{ Python = 'python'; Shim = 'shim' } }
-function Get-ExpectedRuntime { 'ready' }
-function Restart-Server { $script:StoppedPort = $Port; $script:Vacant = $true }
-function Get-ListenerRuntime { if (-not $script:Vacant) { 'ready' } }
-function Get-ListenerOwnership { [pscustomobject]@{ state = $(if ($script:Vacant) { 'free' } else { 'managed' }) } }
-function Test-RuntimeMatch { $true }
+. $TrayScriptPath -LoadOnly -AppPath $AppPath | Out-Null
+$default = $Port
+$env:VALKAMA_PORT = '9123'
+. $TrayScriptPath -LoadOnly -Port 9321 -AppPath $AppPath -LauncherDirectory $directory | Out-Null
+$exported = $env:VALKAMA_PORT
+"""
+            + scripted_launcher({"outcome": "started", "port": 9321})
+            + """
 function Start-Process {
-    param($FilePath, $ArgumentList, $WindowStyle)
-    $script:Started.Add("$FilePath@$env:VALKAMA_PORT")
-    if ($FilePath -eq 'python') { $script:ServePort = $ArgumentList[-1]; $script:Vacant = $false }
+    param($FilePath, $ArgumentList, $WindowStyle, $Environment)
+    $script:Started.Add("$FilePath@$($Environment.VALKAMA_PORT)")
 }
 $click = Open-Valkama
 $restart = Invoke-RestartWork
 [pscustomobject]@{
-    ports = $cases; started = @($script:Started); serve = $script:ServePort; stop = $script:StoppedPort
-} | ConvertTo-Json -Compress
+    default = $default; exported = $exported; started = @($script:Started)
+    calls = @($script:Calls); outcome = $restart.outcome
+} | ConvertTo-Json -Depth 4 -Compress
 """,
             app_path=str(self.app),
             launcher_directory=self.no_launcher,
         )
-        self.assertEqual([9123, 65535, 1, 8642, 8642, 8642, 8642, 8642, 8642], answer["ports"])
-        self.assertEqual(9321, answer["stop"])
-        self.assertEqual(9321, answer["serve"])
-        self.assertEqual([f"{self.app}@9321", "python@9321", f"{self.app}@9321"], answer["started"])
+        self.assertEqual(8642, answer["default"])
+        self.assertEqual("9321", answer["exported"])
+        self.assertEqual("opened", answer["outcome"], answer)
+        self.assertEqual([f"{self.app}@9321", f"{self.app}@9321"], answer["started"])
+        self.assertEqual(
+            [
+                [
+                    "launcher",
+                    "ensure-listener",
+                    "--directory",
+                    self.no_launcher,
+                    "--port",
+                    "9321",
+                    "--restart",
+                    "always",
+                ]
+            ],
+            answer["calls"],
+        )
 
-    def restart(self, scenario: str, *, desktop: bool = True) -> dict:
-        # Drive the actual restart and its verified launcher commands. All
-        # effects, including a rival taking the port, stay inside the runspace.
+    def open_without_app(self, *answers: dict) -> list[dict]:
+        """A click with no app installed, once per scripted launcher answer."""
         return run_tray_functions(
-            f"$mode = '{scenario}'\n"
+            scripted_launcher(*answers)
+            + f"""
+$results = foreach ($index in 1..{len(answers)}) {{
+    $script:Started.Clear()
+    $result = Open-ValkamaWithoutApp
+    @{{ outcome = $result.outcome; message = $result.message; steps = $result.steps
+       started = @($script:Started); owner = $result.owner }}
+}}
+@{{ results = @($results); calls = @($script:Calls) }} | ConvertTo-Json -Depth 5 -Compress
+""",
+            app_path=self.missing_app,
+            launcher_directory=self.no_launcher,
+        )
+
+    def test_a_click_without_the_app_says_or_opens_what_the_launcher_decided(self) -> None:
+        foreign = "port 8642 is held by other.exe (process 77) that was not started"
+        cases = [
+            (ensure_answer("reused", pid=77), "opened", "no app is installed"),
+            (ensure_answer("started", pid=78), "opened", "started the server"),
+            (
+                ensure_answer("stale", owner=MANAGED_OWNER, reasons=["front-end"], detail="x"),
+                "stale",
+                "a newer front end has been built since it started.",
+            ),
+            (
+                ensure_answer("stale", owner=MANAGED_OWNER, reasons=["server-code"], detail="x"),
+                "stale",
+                "its server code has changed since it started.",
+            ),
+            (
+                ensure_answer("stale", owner=MANAGED_OWNER, reasons=["identity"], detail="x"),
+                "stale",
+                "no longer matches the managed launcher source.",
+            ),
+            (ensure_answer("failed", kind="foreign", detail=foreign), "failed", foreign),
+            (
+                ensure_answer("failed", kind="unverified", detail="access denied"),
+                "failed",
+                "could not verify who owns port 8642",
+            ),
+            (
+                ensure_answer("failed", kind="timeout", detail="did not become ready"),
+                "failed",
+                "did not become ready",
+            ),
+            ({"outcome": "reused", "port": 9999}, "failed", "could not verify ownership"),
+            (ensure_answer("serving"), "failed", "could not verify ownership"),
+        ]
+        answer = self.open_without_app(*(case[0] for case in cases))
+        self.assertEqual(len(cases), len(answer["results"]))
+        for (reply, outcome, phrase), result in zip(cases, answer["results"], strict=True):
+            with self.subTest(reply=reply):
+                self.assertEqual(outcome, result["outcome"], result)
+                self.assertIn(phrase, result["message"])
+                opened = ["http://127.0.0.1:8642/"] if outcome == "opened" else []
+                self.assertEqual(opened, result["started"])
+                if outcome == "stale":
+                    self.assertIn("Restart it now?", result["message"])
+                    self.assertEqual(77, result["owner"]["pid"])
+                if reply.get("kind") == "foreign":
+                    self.assertEqual(foreign, result["message"])
+                if reply.get("kind") == "unverified":
+                    self.assertIn("access denied", result["message"])
+        for call in answer["calls"]:
+            self.assertNotIn("--restart", call, "a click never restarts by itself")
+
+    def test_a_listener_that_never_answered_is_a_transition_not_a_restart_offer(self) -> None:
+        # The launcher has already read it twice; a managed listener that still
+        # does not answer is one starting or stopping, and a restart would only
+        # race it.
+        answer = self.open_without_app(
+            ensure_answer("stale", owner=MANAGED_OWNER, reasons=["unreadable"], detail="x")
+        )
+        [result] = answer["results"]
+        self.assertEqual("starting", result["outcome"], result)
+        self.assertIn("starting or stopping", result["message"])
+        self.assertNotIn("Restart it now", result["message"])
+        self.assertEqual([], result["started"])
+
+    def restart(self, *answers: dict, desktop: bool = True, owner: dict | None = None) -> dict:
+        # Drive the actual restart against scripted launcher answers. Every
+        # effect stays inside the runspace.
+        approved = (
+            "$approved = '{}' | ConvertFrom-Json\n".format(json.dumps(owner).replace("'", "''"))
+            if owner
+            else "$approved = $null\n"
+        )
+        return run_tray_functions(
+            scripted_launcher(*answers)
+            + approved
             + r"""
-$Port = 9011
-$env:VALKAMA_PORT = '8080'
-$script:phase = 'old'
-$script:events = [System.Collections.Generic.List[string]]::new()
-$script:verified = $false
-$current = [pscustomobject]@{ interface_version = 'runtime'; identity = ('a' * 64) }
-function Get-ManagedLauncher { [pscustomobject]@{ Python = 'python'; Shim = 'my shim' } }
-function Invoke-ManagedLauncherJson($Launcher, [string[]]$Arguments) {
-    if ($Arguments[0] -eq 'runtime') { return $current }
-    if ($Arguments[1] -ne 'listener' -or
-        $Arguments[[array]::IndexOf($Arguments,'--port') + 1] -ne '9011' -or
-        $Arguments[[array]::IndexOf($Arguments,'--directory') + 1] -ne $LauncherDirectory) {
-        throw 'wrong launcher query'
-    }
-    if ($Arguments[2] -eq 'stop') {
-        $check = [array]::IndexOf($Arguments,'--expected-owner')
-        if ($check -lt 0) { throw 'unconditional stop' }
-        $proof = $Arguments[$check + 1] | ConvertFrom-Json
-        if ($proof.pid -ne 77 -or $proof.process_identity -ne 'created-77' -or
-            $proof.executable_path -ne 'python' -or $proof.port -ne $Port) { throw 'wrong owner' }
-        $script:events.Add('stop')
-        $script:phase = 'vacant'
-        if ($mode -eq 'refused') { return @{ state = 'refused'; port = $Port; detail = 'owner changed' } }
-        if ($mode -eq 'missing-port') { return [pscustomobject]@{ state = 'stopped'; pid = 77 } }
-        return [pscustomobject]@{ state = 'stopped'; port = $Port; pid = 77 }
-    }
-    if (($mode -eq 'foreign' -and $phase -eq 'old') -or
-        ($mode -eq 'taken' -and $phase -eq 'vacant')) {
-        return [pscustomobject]@{ state = 'foreign'; port = $Port; detail = 'other.exe' }
-    }
-    if ($mode -eq 'unreadable') { return $null }
-    if ($phase -eq 'vacant' -and $mode -notin @('stuck', 'concurrent')) {
-        return [pscustomobject]@{ state = 'free'; port = $Port }
-    }
-    if ($mode -eq 'concurrent' -and $phase -eq 'vacant') { $script:phase = 'new' }
-    $actual = if ($mode -eq 'other-port') { 9012 } else { $Port }
-    $owner = if ($phase -eq 'new') { 78 } else { 77 }
-    if ($owner -eq 78) { $script:verified = $true }
-    return [pscustomobject]@{
-        state = 'managed'; port = $actual; pid = $owner
-        executable_path = 'python'; process_identity = "created-$owner"
-    }
-}
-function Get-ListenerRuntime {
-    if ($phase -eq 'vacant' -and $mode -ne 'stuck') { return $null }
-    if ($mode -eq 'stale') { return @{ interface_version = 'runtime'; identity = ('b' * 64) } }
-    $current
-}
 function Start-Process($FilePath, $ArgumentList, $WindowStyle, $Environment) {
-    if ($FilePath -eq 'python') {
-        $script:events.Add("serve $($ArgumentList -join ' ') port=$($Environment.VALKAMA_PORT)")
-        $script:phase = 'new'
-    } elseif ($FilePath -eq $AppPath) {
-        $script:events.Add("app port=$($Environment.VALKAMA_PORT) verified=$verified")
-    } else {
-        $script:events.Add("browser $FilePath verified=$verified")
-    }
+    $script:Started.Add("$FilePath port=$($Environment.VALKAMA_PORT) asked=$($script:Calls.Count)")
 }
-$result = Invoke-RestartWork
-@{ outcome = $result.outcome; message = $result.message; events = @($events) } | ConvertTo-Json -Compress
+$result = Invoke-RestartWork $approved
+@{ outcome = $result.outcome; message = $result.message; started = @($script:Started)
+   calls = @($script:Calls) } | ConvertTo-Json -Depth 4 -Compress
 """,
             app_path=str(self.app) if desktop else self.missing_app,
             launcher_directory=self.no_launcher,
         )
 
-    def test_restart_brings_the_server_back_before_focusing_an_existing_app(self) -> None:
-        answer = self.restart("normal")
-        self.assertEqual("opened", answer["outcome"], answer)
-        self.assertEqual(
-            ["stop", 'serve "my shim" serve --port 9011 port=9011', "app port=9011 verified=True"],
-            answer["events"],
-        )
+    def test_restart_asks_the_launcher_once_before_opening_the_app_or_a_browser(self) -> None:
+        for desktop, window in (
+            (True, f"{self.app} port=8642 asked=1"),
+            (False, "http://127.0.0.1:8642/ port= asked=1"),
+        ):
+            for outcome in ("started", "reused"):
+                with self.subTest(desktop=desktop, outcome=outcome):
+                    answer = self.restart(ensure_answer(outcome, pid=78), desktop=desktop)
+                    self.assertEqual("opened", answer["outcome"], answer)
+                    self.assertEqual([window], answer["started"])
+                    [call] = answer["calls"]
+                    self.assertEqual(["--restart", "always"], call[-2:])
 
-    def test_restart_without_an_app_checks_the_same_listener_before_opening_a_browser(self) -> None:
-        answer = self.restart("normal", desktop=False)
+    def test_restart_names_the_listener_the_owner_approved(self) -> None:
+        answer = self.restart(ensure_answer("started", pid=78), owner=MANAGED_OWNER)
         self.assertEqual("opened", answer["outcome"], answer)
-        self.assertEqual(
-            [
-                "stop",
-                'serve "my shim" serve --port 9011 port=9011',
-                "browser http://127.0.0.1:9011/ verified=True",
-            ],
-            answer["events"],
-        )
+        [call] = answer["calls"]
+        self.assertEqual(["--restart", "always", "--expected-owner"], call[-4:-1])
+        self.assertEqual(MANAGED_OWNER, json.loads(call[-1]))
 
-    def test_a_concurrent_managed_start_is_reused_and_never_stopped(self) -> None:
-        answer = self.restart("concurrent")
-        self.assertEqual("opened", answer["outcome"], answer)
-        self.assertEqual(["stop", "app port=9011 verified=True"], answer["events"])
-
-    def test_restart_rejects_an_unproved_listener_or_port(self) -> None:
-        for scenario in ("foreign", "unreadable", "other-port"):
-            with self.subTest(scenario=scenario):
-                answer = self.restart(scenario)
+    def test_a_restart_that_did_not_end_in_a_current_listener_opens_nothing(self) -> None:
+        for reply, phrase in (
+            (ensure_answer("failed", kind="foreign", detail="owner changed"), "owner changed"),
+            (ensure_answer("failed", kind="stop-failed", detail="did not stop"), "did not stop"),
+            (ensure_answer("failed", kind="runtime", detail="identity unavailable"), "identity"),
+            (
+                ensure_answer("stale", owner=MANAGED_OWNER, reasons=["front-end"], detail="x"),
+                "front end",
+            ),
+            (
+                ensure_answer("stale", owner=MANAGED_OWNER, reasons=["unreadable"], detail="x"),
+                "out of date",
+            ),
+            ({"outcome": "started", "port": 9012}, "could not verify ownership"),
+            ({"throw": "the launcher crashed"}, "stop outcome is unknown"),
+        ):
+            with self.subTest(reply=reply):
+                answer = self.restart(reply, owner=MANAGED_OWNER)
                 self.assertEqual("failed", answer["outcome"], answer)
-                self.assertEqual([], answer["events"])
-
-    def test_a_restart_does_not_repeat_the_stop_or_ignore_failure(self) -> None:
-        for scenario in ("refused", "missing-port", "taken", "stuck", "stale"):
-            with self.subTest(scenario=scenario):
-                answer = self.restart(scenario)
-                self.assertEqual("failed", answer["outcome"], answer)
-                self.assertEqual(1, answer["events"].count("stop"))
-                self.assertEqual(2 if scenario == "stale" else 1, len(answer["events"]))
+                self.assertIn("Could not restart the Valkama server.", answer["message"])
+                self.assertIn(phrase, answer["message"])
+                self.assertEqual([], answer["started"])
+                self.assertEqual(1, len(answer["calls"]), "a failed restart is not repeated")
 
     def test_the_owner_in_the_confirmation_is_passed_to_the_restart_worker(self) -> None:
         result = run_tray_functions(
-            r"""
-function Get-ManagedLauncher { @{ Python = 'python'; Shim = 'shim' } }
-function Get-ExpectedRuntime { @{ interface_version = 'runtime'; identity = ('a' * 64) } }
-function Get-ListenerRuntime { @{ interface_version = 'runtime'; identity = ('b' * 64) } }
-function Get-ListenerOwnership { @{ state = 'managed'; pid = 77; process_identity = 'A' } }
+            scripted_launcher(
+                ensure_answer(
+                    "stale",
+                    owner={"state": "managed", "pid": 77, "process_identity": "A"},
+                    reasons=["server-code"],
+                    detail="x",
+                )
+            )
+            + r"""
 function Confirm-Restart { return $true }
 function Start-TrayWork($Name, $Then, $Context, $Owner) {
     $script:confirmation = @{ name = $Name; pid = $Owner.pid; identity = $Owner.process_identity }
@@ -464,23 +394,25 @@ $script:confirmation | ConvertTo-Json -Compress
 
     def test_the_utc_creation_time_keeps_seven_digits_through_powershell_and_python(self) -> None:
         created = "2026-03-19T13:40:09.1234500Z"
+        owner = dict(MANAGED_OWNER, process_identity=created, executable_path="C:/A B/python.exe")
         shim = Path(self.temporary.name) / "probe.py"
         shim.write_text(
             "import json, sys\n"
-            "if 'status' in sys.argv:\n"
-            f"    print(json.dumps(dict(state='managed', pid=77, process_identity='{created}', "
-            "executable_path='C:/A B/python.exe', port=8642)))\n"
+            "if '--restart' not in sys.argv:\n"
+            f"    print(json.dumps(dict(outcome='stale', port=8642, owner={owner!r}, "
+            "reasons=['front-end'], detail='x')))\n"
             "else:\n"
             "    owner = json.loads(sys.argv[sys.argv.index('--expected-owner') + 1])\n"
-            "    print(json.dumps({'same': owner['process_identity'] == "
-            f"'{created}', 'path': owner['executable_path']}}))\n",
+            "    print(json.dumps(dict(outcome='started', port=8642, pid=78, same=owner['process_identity'] == "
+            f"'{created}', path=owner['executable_path'])))\n",
             encoding="utf-8",
         )
         answer = run_tray_functions(
             f"""
 $launcher = @{{ Python = '{sys.executable.replace("'", "''")}'; Shim = '{str(shim).replace("'", "''")}' }}
-$owner = Get-ListenerOwnership $launcher
-Stop-ManagedListener $launcher $owner | ConvertTo-Json -Compress
+$stale = Invoke-EnsureListener $launcher
+$again = Invoke-EnsureListener $launcher -Restart -Owner $stale.owner
+@{{ same = $again.same; path = $again.path }} | ConvertTo-Json -Compress
 """,
             app_path=str(self.app),
             launcher_directory=self.no_launcher,
@@ -590,13 +522,12 @@ Complete-Open (Open-ValkamaWithoutApp) ([Diagnostics.Stopwatch]::StartNew())
     def test_stalled_or_oversized_launcher_replies_never_authorize_an_action(self) -> None:
         shim = Path(self.temporary.name) / "fake launcher.py"
         shim.write_text(
-            "import json, sys, time\n"
-            "reply = json.dumps(dict(state='stopped', port=8642, pid=77))\n"
-            "print(reply, flush=True)\n"
-            "if 'stop' in sys.argv:\n"
+            "import json, os, sys, time\n"
+            "print(json.dumps(dict(outcome='started', port=8642, pid=77)), flush=True)\n"
+            "if '--restart' in sys.argv:\n"
             "    time.sleep(1.5)\n"
             "else:\n"
-            "    stream = sys.stderr if 'runtime' in sys.argv else sys.stdout\n"
+            "    stream = sys.stderr if os.environ['TRAY_TEST_PIPE'] == 'stderr' else sys.stdout\n"
             "    stream.write('я' * 100)\n",
             encoding="utf-8",
         )
@@ -605,20 +536,23 @@ Complete-Open (Open-ValkamaWithoutApp) ([Diagnostics.Stopwatch]::StartNew())
             f"Shim = '{str(shim).replace("'", "''")}' }}\n"
             + r"""
 $LauncherOutputLimit = 128
-$standard = try { Get-ListenerOwnership $launcher } catch { $_.Exception.Message }
-$errorPipe = try { Get-ExpectedRuntime $launcher } catch { $_.Exception.Message }
-$LauncherTimeoutMilliseconds = 300
-$stop = try { Stop-ManagedListener $launcher @{ pid = 77 } } catch { $_.Exception.Message }
-@{ stdout = $standard; stderr = $errorPipe; stop = $stop } | ConvertTo-Json -Compress
+$env:TRAY_TEST_PIPE = 'stdout'
+$standard = try { Invoke-EnsureListener $launcher } catch { $_.Exception.Message }
+$env:TRAY_TEST_PIPE = 'stderr'
+$errorPipe = try { Invoke-EnsureListener $launcher } catch { $_.Exception.Message }
+$EnsureTimeoutMilliseconds = 300
+$restart = try { Invoke-EnsureListener $launcher -Restart -Owner @{ pid = 77 } } catch { $_.Exception.Message }
+@{ stdout = $standard; stderr = $errorPipe; restart = $restart } | ConvertTo-Json -Compress
 """,
             app_path=self.missing_app,
             launcher_directory=self.no_launcher,
         )
         for pipe in ("stdout", "stderr"):
             self.assertIn("exceeded 128 bytes", answer[pipe])
-        self.assertIn("timed out", answer["stop"])
-        self.assertIn("stop outcome is unknown", answer["stop"])
-        self.assertNotIn("No process was stopped", answer["stop"])
+            self.assertIn("No process was stopped", answer[pipe])
+        self.assertIn("timed out after 300 ms", answer["restart"])
+        self.assertIn("stop outcome is unknown", answer["restart"])
+        self.assertNotIn("No process was stopped", answer["restart"])
 
     def test_dot_sourcing_the_script_in_the_real_worker_keeps_the_approved_owner(self) -> None:
         answer = run_tray_functions(
@@ -648,7 +582,7 @@ try {
         answer = run_tray_functions(
             """
 function Get-ManagedLauncher { throw 'the launcher was consulted' }
-function Get-ListenerRuntime { throw 'the port was probed' }
+function Read-LauncherReply { throw 'the launcher was asked' }
 $result = Open-Valkama
 [pscustomobject]@{ outcome = $result.outcome; steps = $result.steps; started = @($script:Started) } | ConvertTo-Json -Compress
 """,
@@ -680,61 +614,15 @@ Invoke-Open
         self.assertEqual("click ignored: an open is in flight", log[3])
         self.assertEqual(4, len(log))
 
-    def test_without_the_app_a_transition_is_read_again_and_then_opened(self) -> None:
-        answer = run_tray_functions(
-            f"""
-$expected = '{EXPECTED}' | ConvertFrom-Json
-$script:Http = 0
-$script:Owner = 0
-function Get-ManagedLauncher {{ [pscustomobject]@{{ Python = 'python'; Shim = 'shim' }} }}
-function Get-ExpectedRuntime {{ $expected }}
-function Get-ListenerRuntime {{ $script:Http++; $expected }}
-function Get-ListenerOwnership {{ $script:Owner++; [pscustomobject]@{{ state = $(if ($script:Owner -eq 1) {{ 'free' }} else {{ 'managed' }}) }} }}
-function Stop-ManagedListener {{ throw 'a stop was attempted' }}
-$result = Open-ValkamaWithoutApp
-[pscustomobject]@{{ outcome = $result.outcome; steps = $result.steps; started = @($script:Started) }} | ConvertTo-Json -Compress
-""",
-            app_path=self.missing_app,
-            launcher_directory=self.no_launcher,
-        )
-        self.assertEqual("opened", answer["outcome"])
-        self.assertEqual(["http://127.0.0.1:8642/"], answer["started"])
-        self.assertIn("owner-again=", answer["steps"])
-        self.assertIn("plan=open-browser", answer["steps"])
-
-    def test_without_the_app_a_transition_that_persists_is_said_not_acted_on(self) -> None:
-        for owner, http in (("free", "$expected"), ("managed", "$null")):
-            with self.subTest(owner=owner):
-                answer = run_tray_functions(
-                    f"""
-$expected = '{EXPECTED}' | ConvertFrom-Json
-function Get-ManagedLauncher {{ [pscustomobject]@{{ Python = 'python'; Shim = 'shim' }} }}
-function Get-ExpectedRuntime {{ $expected }}
-function Get-ListenerRuntime {{ {http} }}
-function Get-ListenerOwnership {{ [pscustomobject]@{{ state = '{owner}' }} }}
-function Stop-ManagedListener {{ throw 'a stop was attempted' }}
-$result = Open-ValkamaWithoutApp
-[pscustomobject]@{{ outcome = $result.outcome; message = $result.message; started = @($script:Started) }} | ConvertTo-Json -Compress
-""",
-                    app_path=self.missing_app,
-                    launcher_directory=self.no_launcher,
-                )
-                self.assertEqual("starting", answer["outcome"])
-                self.assertEqual([], answer["started"])
-                self.assertNotIn("Restart it now", answer["message"])
-
     def test_menu_and_restart_follow_the_desktop_language_between_clicks(self) -> None:
         answer = run_tray_functions(
             f"""
 Add-Type -AssemblyName System.Windows.Forms
 $script:Notify = [pscustomobject]@{{ Text = '' }}
 $menu = [System.Windows.Forms.ContextMenuStrip]::new()
-$expected = '{EXPECTED}' | ConvertFrom-Json
-$stale = '{listener(identity="b" * 64, static="s2", backend="b2")}' | ConvertFrom-Json
+$stale = '{json.dumps(ensure_answer("stale", owner=MANAGED_OWNER, reasons=["front-end", "server-code"], detail="x"))}'
 function Get-ManagedLauncher {{ 'launcher' }}
-function Get-ExpectedRuntime {{ $expected }}
-function Get-ListenerRuntime {{ $stale }}
-function Get-ListenerOwnership {{ [pscustomobject]@{{ state = 'managed' }} }}
+function Read-LauncherReply {{ ConvertFrom-Json -InputObject $stale -NoEnumerate }}
 function Start-TrayWork($Name) {{ $script:Started.Add($Name) }}
 function Read-Menu {{
     $null = $opening.Invoke($menu, @([ComponentModel.CancelEventArgs]::new()))
@@ -782,139 +670,47 @@ try {{
             self.assertIn(phrase, answer["ru"]["prompt"])
         self.assertEqual(["Открыть Valkama"] * 6, answer["fallback"])
 
-    def test_restart_requires_the_current_managed_listener_before_opening(self) -> None:
-        for app, answers in (
-            (str(self.app), True),
-            (self.missing_app, True),
-            (str(self.app), False),
-        ):
-            with self.subTest(app=app, answers=answers):
-                answer = run_tray_functions(
-                    f"""
-$expected = '{EXPECTED}' | ConvertFrom-Json
-$stale = '{listener(identity="b" * 64)}' | ConvertFrom-Json
-$script:State = 'managed'
-$script:Probes = 0
-function Get-ManagedLauncher {{ [pscustomobject]@{{ Python = 'python'; Shim = 'shim' }} }}
-function Get-ExpectedRuntime {{ $expected }}
-function Stop-ManagedListener {{
-    $script:State = 'free'
-    [pscustomobject]@{{ state = 'stopped'; port = $Port }}
-}}
-function Get-ListenerOwnership {{ [pscustomobject]@{{ state = $script:State }} }}
-function Get-ListenerRuntime {{
-    if ($script:State -eq 'free') {{ return $null }}
-    $script:Probes++
-    if ($script:Probes -gt 1 -and ${str(answers).lower()}) {{ $expected }} else {{ $stale }}
-}}
-function Start-Process {{
-    param($FilePath, $ArgumentList, $WindowStyle)
-    if ($FilePath -eq 'python') {{
-        if ($script:State -ne 'free') {{ throw 'the port was still held' }}
-        $script:State = 'managed'
-    }} elseif ($script:Probes -lt 2) {{
-        throw 'the window was opened before the listener answered'
-    }}
-    $script:Started.Add([string]$FilePath)
-}}
-$result = Invoke-RestartWork
-[pscustomobject]@{{ outcome = $result.outcome; started = @($script:Started) }} | ConvertTo-Json -Compress
-""",
-                    app_path=app,
-                    launcher_directory=self.no_launcher,
-                )
-                if answers:
-                    destination = app if app == str(self.app) else "http://127.0.0.1:8642/"
-                    self.assertEqual("opened", answer["outcome"])
-                    self.assertEqual(["python", destination], answer["started"])
-                else:
-                    self.assertEqual("failed", answer["outcome"])
-                    self.assertEqual(["python"], answer["started"])
-
-    def test_restart_keeps_the_listener_when_the_replacement_cannot_be_read(self) -> None:
-        answer = run_tray_functions(
-            """
-function Get-ManagedLauncher { [pscustomobject]@{ Python = 'python'; Shim = 'shim' } }
-function Get-ExpectedRuntime { throw 'runtime identity unavailable' }
-function Stop-ManagedListener { $script:Started.Add('stop'); throw 'stop attempted' }
-$result = Invoke-RestartWork
-[pscustomobject]@{ outcome = $result.outcome; message = $result.message; effects = @($script:Started) } | ConvertTo-Json -Compress
-""",
-            app_path=str(self.app),
-            launcher_directory=self.no_launcher,
-        )
-        self.assertEqual("failed", answer["outcome"])
-        self.assertIn("runtime identity unavailable", answer["message"])
-        self.assertEqual([], answer["effects"])
-
-    def test_the_http_probe_gives_up_on_a_refused_connect_quickly(self) -> None:
-        # Nothing listens on a port this test just released. Windows reports a
-        # refused loopback connect only after about two seconds of retries,
-        # which the old two-second probe waited out on every click.
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
-        answer = run_tray_functions(
-            f"""
-$Port = {port}
-$watch = [Diagnostics.Stopwatch]::StartNew()
-$reading = Get-ListenerRuntime
-[pscustomobject]@{{ none = ($null -eq $reading); ms = $watch.ElapsedMilliseconds }} | ConvertTo-Json -Compress
-""",
-            app_path=self.missing_app,
-            launcher_directory=self.no_launcher,
-        )
-        self.assertTrue(answer["none"])
-        self.assertLess(answer["ms"], 1500)
-
-    def test_an_http_error_still_proves_that_something_holds_the_port(self) -> None:
-        with socket.socket() as server:
-            server.bind(("127.0.0.1", 0))
-            server.listen()
-            port = server.getsockname()[1]
-
-            def answer_once() -> None:
-                connection, _ = server.accept()
-                with connection:
-                    connection.recv(4096)
-                    connection.sendall(
-                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                    )
-
-            thread = threading.Thread(target=answer_once, daemon=True)
-            thread.start()
-            answer = run_tray_functions(
-                f"""
-$Port = {port}
-$reading = Get-ListenerRuntime
-[pscustomobject]@{{ none = ($null -eq $reading); version = [string]$reading.interface_version }} | ConvertTo-Json -Compress
-""",
-                app_path=self.missing_app,
-                launcher_directory=self.no_launcher,
-            )
-            thread.join(timeout=10)
-        self.assertEqual({"none": False, "version": ""}, answer)
-
 
 class InstalledPathTests(unittest.TestCase):
     """The path the tray opens must be the path the installer writes.
 
-    electron-builder's per-user NSIS target is
-    `%LOCALAPPDATA%\\Programs\\<package name>\\<productName>.exe`. Renaming the
-    product twice left this default naming a directory that had never existed,
-    so the tray quietly opened a browser instead of the app the owner installed.
+    A default copied from electron-builder's layout named a directory that had
+    never existed after each of two product renames, so the tray quietly opened
+    a browser instead of the app the owner installed. The installer registers
+    valkama: links with the program it installed; the tray reads that.
     """
 
-    def test_the_default_app_path_is_the_one_electron_builder_installs(self) -> None:
-        with open(DESKTOP_PACKAGE, encoding="utf-8") as handle:
-            package = json.load(handle)
-        name = package["name"]
-        product = package["build"]["productName"]
-        expected = f"$env:LOCALAPPDATA\\Programs\\{name}\\{product}.exe"
-        [default] = re.findall(r'\$AppPath = "([^"]+)"', tray_source())
-        self.assertEqual(
-            expected, default, "the tray and the installer disagree on where the app is"
+    def test_the_tray_opens_the_program_registered_for_links_under_programs(self) -> None:
+        installer = Path(ROOT, "desktop", "build", "installer.nsh").read_text(encoding="utf-8")
+        self.assertIn(
+            r'"Software\Classes\valkama\shell\open\command" "" '
+            + """'"$INSTDIR\\${APP_EXECUTABLE_FILENAME}" "%1"'""",
+            installer,
         )
+        with tempfile.TemporaryDirectory() as temporary:
+            local = Path(temporary)
+            app = local / "Programs" / "renamed product" / "Валкама.exe"
+            elsewhere = local / "Elsewhere" / "Valkama.exe"
+            commands = [None, f'"{app}" "%1"', f'"{elsewhere}" "%1"', f"{app} %1"]
+            answer = run_tray_functions(
+                f"$env:LOCALAPPDATA = '{str(local).replace("'", "''")}'\n"
+                + f"$commands = '{json.dumps(commands).replace("'", "''")}' | ConvertFrom-Json\n"
+                + r"""
+function Get-ItemProperty($LiteralPath, $ErrorAction) {
+    if ($LiteralPath -ne 'HKCU:\Software\Classes\valkama\shell\open\command') { throw 'other key' }
+    if ($null -eq $script:Command) { throw 'no such key' }
+    [pscustomobject]@{ '(default)' = $script:Command }
+}
+$found = foreach ($command in $commands) {
+    $script:Command = $command
+    Get-RegisteredApp
+}
+@{ found = @($found) } | ConvertTo-Json -Compress
+""",
+                app_path="",
+                launcher_directory=str(local / "no-launcher"),
+            )
+        self.assertEqual(["", str(app), "", ""], answer["found"])
 
 
 class ManagedLauncherTests(unittest.TestCase):
@@ -933,10 +729,14 @@ class ManagedLauncherTests(unittest.TestCase):
         ):
             self.assertNotIn(obsolete, source)
 
-    def test_restart_delegates_the_ownership_proof_to_the_launcher(self) -> None:
-        body = function_body(tray_source(), "Restart-Server")
-        self.assertIn("Stop-ManagedListener", body)
-        self.assertNotIn("Stop-Process", body)
+    def test_the_launcher_alone_decides_and_proves_ownership_before_a_stop(self) -> None:
+        source = tray_source()
+        body = function_body(source, "Invoke-EnsureListener")
+        self.assertIn('"ensure-listener"', body)
+        self.assertIn('"--expected-owner"', body)
+        # The tray neither probes the port nor stops a process of its own.
+        for local in ("Stop-Process", "/api/runtime", "HttpClient", '"stop"', "'stop'"):
+            self.assertNotIn(local, source)
 
     def test_launcher_failure_preserves_stderr_and_names_a_safe_next_action(self) -> None:
         body = function_body(tray_source(), "Invoke-ManagedLauncherJson")
@@ -964,10 +764,10 @@ class ManagedLauncherTests(unittest.TestCase):
             escaped_python = sys.executable.replace("'", "''")
             escaped_shim = str(failing_shim).replace("'", "''")
             command = f"""
-. '{escaped_tray}' -PrintPlan | Out-Null
+. '{escaped_tray}' -LoadOnly | Out-Null
 $launcher = [pscustomobject]@{{ Python = '{escaped_python}'; Shim = '{escaped_shim}' }}
 $message = try {{
-    Invoke-ManagedLauncherJson $launcher @('launcher', 'listener', 'status')
+    Invoke-EnsureListener $launcher
     'unexpected success'
 }} catch {{
     $_.Exception.Message
