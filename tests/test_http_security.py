@@ -756,7 +756,7 @@ class HttpSecurityBoundaryTests(unittest.TestCase):
         with (
             mock.patch.object(http_surface, "connect", return_value=connection),
             mock.patch.object(
-                http_surface, "op_ingest_session_event", return_value={"accepted": True}
+                http_surface, "op_ingest_session_event", return_value={"event": "session_end"}
             ) as ingest,
             mock.patch.object(http_surface.watchers.WATCHERS, "publish"),
         ):
