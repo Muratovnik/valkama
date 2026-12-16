@@ -80,7 +80,7 @@ const tables = computed(() => [
       ? t('volumes.outside.filteredLabelRows', { labels: props.selectedLabels.join(', ') })
       : t('volumes.outside.labelRows'),
     rows: props.outside.by_label.map((row) => ({
-      key: row.label ?? '-',
+      key: row.label,
       name: row.label ?? t('volumes.outside.noLabel'),
       categories: row.categories,
       counts: counts(row.categories),
@@ -173,9 +173,9 @@ const fit = useTableFit(root, [() => tables.value], () => ({
         <tbody class="volumes-stack-body">
           <tr
             v-for="row in table.rows"
-            :key="row.key"
+            :key="row.key ?? 0"
             class="volumes-stack-row volumes-outside-row"
-            :data-row="row.key"
+            :data-row="row.key ?? '-'"
           >
             <th
               scope="row"

@@ -21,3 +21,10 @@ export function opensInPlace(event: MouseEvent): boolean {
   if (event.button === 0 && !modified(event)) return true
   return window.valkamaDesktop !== undefined
 }
+
+/** Claim a press when the link owner can open its target here. */
+export function takeLinkPress(event: MouseEvent): boolean {
+  if (!opensInPlace(event)) return false
+  event.preventDefault()
+  return true
+}

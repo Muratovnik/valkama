@@ -58,6 +58,7 @@ import { clientGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
@@ -200,9 +201,10 @@ const link = computed(() =>
       } as const),
 )
 
-/** A plain press opens the card in place; with a modifier it is the browser's, as on any link. */
+/** A session is a button. Only card links also handle middle presses. */
 function press(event: MouseEvent) {
   if (session.value !== null) {
+    if (event.type !== 'click') return
     const { executor, session: id } = session.value
     if (readableSession.value && reader.open) {
       reader.open({ session_id: id, ...(executor.family ? { client: executor.family } : {}) })
@@ -215,10 +217,7 @@ function press(event: MouseEvent) {
     })
     return
   }
-  if (props.route === null) return
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  emit('go', props.route)
+  if (props.route && takeLinkPress(event)) emit('go', props.route)
 }
 </script>
 
@@ -245,6 +244,7 @@ function press(event: MouseEvent) {
       :number="number"
       :title="title"
       @click="press"
+      @auxclick="press"
     >
       <span
         v-tooltip.detail="stateHint"

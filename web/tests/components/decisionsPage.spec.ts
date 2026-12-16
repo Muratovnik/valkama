@@ -447,9 +447,8 @@ describe('the Agent decisions page', () => {
     await link.trigger('click', { button: 0 })
     expect(opened).toEqual(['MAIN-1'])
     const event = row.get('a[aria-label^="Open the decision event for MAIN-1"]')
-    const address = parsePlatformRoute(
-      new URL(event.attributes('href') ?? '', 'http://valkama.test'),
-    )
+    const url = new URL(event.attributes('href') ?? '', 'http://valkama.test')
+    const address = parsePlatformRoute(url)
     expect(address).toMatchObject({
       module_id: 'decisions',
       state: { history_event: 'MAIN-1:2' },
@@ -459,5 +458,10 @@ describe('the Agent decisions page', () => {
     await event.trigger('click', { button: 0 })
     expect(went).toEqual([address])
     expect(opened).toEqual(['MAIN-1'])
+    vi.stubGlobal('valkamaDesktop', {})
+    await link.trigger('auxclick', { button: 1 })
+    await event.trigger('auxclick', { button: 1 })
+    expect(opened).toEqual(['MAIN-1', 'MAIN-1'])
+    expect(went).toEqual([address, address])
   })
 })

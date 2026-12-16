@@ -38,6 +38,8 @@ describe('Escape on an InfoTip', () => {
     expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1)
     expect(first.trigger.attributes('aria-expanded')).toBe('false')
     expect(second.trigger.attributes('aria-expanded')).toBe('true')
+    expect(first.trigger.attributes('aria-controls')).toBeUndefined()
+    expect(second.trigger.attributes('aria-controls')).toBe(panel()?.id)
     first.wrapper.unmount()
     await second.trigger.trigger('keydown', { key: 'Escape' })
     expect(panel()).toBeNull()

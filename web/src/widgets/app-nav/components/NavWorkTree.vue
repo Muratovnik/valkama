@@ -51,6 +51,7 @@ import { longFoldLabel } from '@/widgets/app-nav/utils/liveWords.ts'
 import type { LiveSession } from '@/shared/api/liveFrameModel.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import type { ShownSpace } from '@/shared/lib/liveWorkRows.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
@@ -243,10 +244,7 @@ function toggleFold(fold: Fold) {
 }
 
 function pressSpace(event: MouseEvent, entry: SpaceTree) {
-  if (entry.route === null || event.button !== 0) return
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  emit('go', entry.route)
+  if (entry.route && takeLinkPress(event)) emit('go', entry.route)
 }
 
 /** Fold the innermost open node around focus, and give focus to its fold. */
@@ -350,6 +348,7 @@ function escape(event: KeyboardEvent) {
             :href="entry.href"
             :aria-current="spaceCurrent(entry)"
             @click="pressSpace($event, entry)"
+            @auxclick="pressSpace($event, entry)"
             >{{ entry.label }}</a
           >
           <span

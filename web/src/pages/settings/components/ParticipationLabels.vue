@@ -58,7 +58,8 @@ let focusedIn: string | null = null
 /* A focused control that leaves the page leaves the focus nowhere, on the body. */
 watch(
   () => props.rules.map((rule) => rule.label),
-  async (labels) => {
+  async (labels, previous) => {
+    for (const label of previous) if (!labels.includes(label)) drafts.value.delete(label)
     if (focusedIn === null || labels.includes(focusedIn)) return
     focusedIn = null
     await nextTick()
@@ -115,6 +116,10 @@ function isReady(value: boolean | null): boolean {
 }
 
 function write(label: string, ready: boolean | null, description: string | null) {
+  // A new write clears the whole row's failure, even when only readiness
+  // changes. Keep the rejected text until a retry or the row's removal.
+  const refused = refusedDrafts.value.get(label)
+  if (refused !== undefined && !drafts.value.has(label)) drafts.value.set(label, refused)
   emit('edit', { label, ready, description })
 }
 

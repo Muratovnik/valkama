@@ -79,6 +79,22 @@ beforeEach(() => {
 })
 
 describe('the view menu and a saved view this build does not read', () => {
+  it('keeps malformed links in storage without offering a view of the wrong scope', () => {
+    const views = [
+      { name: 'Bad chain', state: { chain: 'bad' } },
+      { name: 'Bad branch', state: { chain: 'MAIN-1', branch: 'bad' } },
+      { name: 'Tree', state: { chain: 'MAIN-1', chain_scope: 'tree' } },
+    ]
+    store({ [PLACE]: views })
+    const wrapper = menu()
+    const listed = entriesOf(wrapper).find((entry) => entry.key === 'views')
+    expect(listed?.kind === 'choice' && listed.options.map((option) => option.label)).toEqual([
+      'Tree',
+    ])
+    expect(noteOf(wrapper)).toContain('“Bad chain”, “Bad branch”')
+    expect(stored()[PLACE]).toEqual(views)
+  })
+
   it('removes such views from the settings and names them once, before its entries', async () => {
     store({
       [PLACE]: [

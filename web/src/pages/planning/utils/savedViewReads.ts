@@ -11,6 +11,7 @@
  * saved from it keeps nothing the next read would drop.
  */
 import {
+  branchOf,
   chainTarget,
   groupingOf,
   viewOf,
@@ -49,6 +50,15 @@ export function withoutUnreadValues(state: ViewState | undefined): ViewState | n
   return read === state ? null : read
 }
 
-export function readsSavedView(state: ViewState): boolean {
+export function keepsSavedView(state: ViewState): boolean {
   return withoutUnreadValues(state) === null
+}
+
+/** A broken reference may be repaired by replacing the saved view. Never widen its scope. */
+export function readsSavedView(state: ViewState): boolean {
+  return (
+    keepsSavedView(state) &&
+    chainTarget(state).status !== 'invalid' &&
+    branchOf(state) !== undefined
+  )
 }
