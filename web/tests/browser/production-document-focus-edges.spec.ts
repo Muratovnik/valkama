@@ -97,7 +97,7 @@ for (const locale of ['en-US', 'ru-RU'])
       })
 
       test('in a single document tab it lands on the anchor', async ({ page }) => {
-        const { drawer, link } = await openFromCard(page, ANCHORED, 950)
+        const { drawer, link } = await openFromCard(page, ANCHORED, 731)
         await pressLink(link, 'key')
         const { pane: over } = paneOf(page)
         await expect(drawer).toBeHidden()
@@ -152,7 +152,7 @@ for (const locale of ['en-US', 'ru-RU'])
     test.describe('a change of layout while the read is held', () => {
       for (const key of [false, true]) {
         const input = key ? 'after a key that moved nothing' : 'without further input'
-        for (const to of [950, 390]) {
+        for (const to of [731, 390]) {
           test(`1500 to ${to}, ${input}: the hidden document leaves focus in the card`, async ({
             page,
           }) => {
@@ -173,8 +173,8 @@ for (const locale of ['en-US', 'ru-RU'])
           })
         }
 
-        test(`950 to 1500, ${input}: the anchor takes focus`, async ({ page }) => {
-          const { drawer, letGo, link, viewer } = await resizeDuringRead(page, 950, 1500, key)
+        test(`731 to 1500, ${input}: the anchor takes focus`, async ({ page }) => {
+          const { drawer, letGo, link, viewer } = await resizeDuringRead(page, 731, 1500, key)
           await expect(viewer).toBeVisible()
           letGo()
           const target = page.locator('.document-viewer .document-block.is-target')
