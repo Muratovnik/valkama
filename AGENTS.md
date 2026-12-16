@@ -206,9 +206,9 @@ force, and the gates hold each:
 
 - A file imports only from a layer strictly below its own, and never a sibling
   slice of its own layer; cross-file imports use the `@/` alias, never relative
-  chains. `npm run check:ui-system` fails a breach and a runtime import cycle.
+  chains. `npm run lint` fails a breach and a runtime import cycle.
 - Styling is one system — semantic tokens plus named classes; there is no
-  utility framework, and the guard rejects one reappearing.
+  utility framework, and `npm run lint` rejects one reappearing.
 - A component is a black box: a scoped style block names only classes its own
   file writes, and `:deep()`/`:global()` are held to a list of files with a
   reason each.

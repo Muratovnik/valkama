@@ -16,23 +16,27 @@ the top down:
     shared/    segments with no business context: api, ui, lib, i18n, types,
                stores
 
-Two rules, and `npm run check:ui-system` fails either. A file imports only from
-a layer strictly below its own, so any layer can be lifted off the top without
-touching what is under it. A slice never imports a sibling slice of its own
+Two rules, and `npm run lint` fails either (`web/eslint-layers.js`). A file
+imports only from a layer strictly below its own, so any layer can be lifted off
+the top without touching what is under it. A slice never imports a sibling slice of its own
 layer, because two slices that import each other are one slice filed under two
 names. Cross-file imports use the `@/` alias, never relative chains.
 
-The same guard rejects a runtime import cycle. Downward-only imports make a
+The same file rejects a runtime import cycle. Downward-only imports make a
 cycle across layers impossible, so what is left is a cycle inside one layer, and
 `shared/` is where it happens. Type-only edges do not count: `import type` is
 erased, so the contract modules in `shared/api` may name each other's types, and
 two of them do.
 
-`npm run check:ui-system` holds more rules than this file states. Each family
-lives in a file of its own under `web/scripts/ui-system/`, which
+Which element, role or import only a shared primitive may write is
+`npm run lint`'s too: `web/eslint-ui-owners.js` holds each ban with its owners
+and its reason, and `web/stylelint.config.ts` the values a declaration may not
+carry. `npm run check:ui-system` holds the rules no linter can say — a ledger,
+a register of exceptions, an invariant across files. Each family lives in a
+file of its own under `web/scripts/ui-system/`, which
 `web/scripts/check-ui-system.mjs` lists, and a family that allows something
-only in named files — a reka-ui primitive, an `@media` query on the window's
-width, a native `title` — keeps that list, with each reason, in its own file.
+only in named files — an `@media` query on the window's width, a native
+`title` — keeps that list, with each reason, in its own file.
 Read the family's file before writing what it covers, rather than learning its
 rule from a refusal. Those lists describe the product tree alone (`scanUiTree`):
 a test's fixture tree owes none, so the guard refuses a fixture that breaks a
@@ -44,7 +48,7 @@ holding the slice's only files repeats the slice name and says nothing else.
 
 Styling is one system — semantic tokens plus named classes, with `tokens.css`,
 `base.css` and `shell.css` behind `app/styles/index.css`; there is no utility
-framework, and the guard rejects one reappearing.
+framework, and `npm run lint` rejects one reappearing.
 
 A component is a black box, and two checks make that a fact rather than a habit.
 `eslint-plugin-vue-scoped-css` refuses a scoped selector no template in the same

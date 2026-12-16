@@ -135,6 +135,82 @@ const TRANSITION =
 const RADIUS_PART = String.raw`(?:var\(--radius-[a-z-]+\)|${COMPUTED}|0|50%|999px)`
 const RADIUS = new RegExp(`^${RADIUS_PART}(?:\\s+${RADIUS_PART})*$`)
 
+/**
+ * The aliases of a visual identity this product left: `--ink-navy`, `--paper-blue` and the
+ * `--ledger-*` family. They are not compatibility APIs, so neither a declaration nor a
+ * reference may bring one back.
+ */
+const OBSOLETE_ALIAS =
+  /--(?:ink-navy|paper-blue|chalk|graphite|coral|safety-orange|ledger-[\w-]*)\b/i
+
+/**
+ * Values a declaration may not carry, each with the reason it is refused.
+ *
+ * Each was a regular expression of the UI-system guard over the file's text until a value rule
+ * read it from the declaration: one value, one property, which is this linter's job by the
+ * division above. A value refused here in a script's string — `el.style.background = '…'` —
+ * is ESLint's, in `eslint-ui-owners.js`, with the same reasons.
+ */
+const REFUSED_VALUES = [
+  {
+    // A card that took its kind's colour would argue with the state the card speaks for.
+    property: /^background(?:-color|-image)?$/,
+    value: /--color-kind-/,
+    reason: "A kind's colour draws its glyph and its word, never a surface.",
+  },
+  {
+    // A mask reads only how opaque each point of its image is, so a gradient there fades an
+    // edge and adds no colour; anywhere else, `background` and the `mask` shorthand included,
+    // and a custom property that would carry it to any declaration, it is refused.
+    property: /^(?!(?:-webkit-)?mask-image$)/,
+    value: /\b(?:linear|radial|conic)-gradient\(/i,
+    reason:
+      'Gradients are outside the Project Console visual contract; a mask image may fade an edge.',
+  },
+  {
+    // Uppercase is texture, not hierarchy. Six lane names, five table headers and four kickers
+    // set in caps turn every heading into a band the eye has to read past; weight and the text
+    // tones carry the same rank quietly.
+    property: /^text-transform$/,
+    value: /\buppercase\b/i,
+    reason: 'Hierarchy comes from weight and tone, not from uppercase.',
+  },
+  {
+    property: /^(?:-webkit-)?filter$/,
+    value: /\bblur\(/i,
+    reason: 'Glass and glow effects are outside the Project Console visual contract.',
+  },
+  {
+    property: /.*/,
+    value: OBSOLETE_ALIAS,
+    reason: 'Obsolete visual identity aliases are not compatibility APIs.',
+  },
+]
+
+/** The reason a refused declaration is given: that of the first entry it breaks. */
+const refusalOf = (property: string, value: string) =>
+  REFUSED_VALUES.find((entry) => entry.property.test(property) && entry.value.test(value))
+    ?.reason ?? `"${value}" is refused for ${property}.`
+
+/** The entries as the rule takes them: a property pattern, and the values refused under it. */
+const refusedValues = Object.fromEntries(
+  REFUSED_VALUES.map(({ property, value }) => [`/${property.source}/`, [value]]),
+)
+
+/**
+ * Properties no declaration may set. A blur behind a surface and a shadow under text are the
+ * glass and glow the visual contract leaves out; an obsolete alias may not be declared again.
+ */
+const REFUSED_PROPERTIES = [
+  { property: /^(?:-webkit-)?backdrop-filter$/, reason: REFUSED_VALUES[3].reason },
+  { property: /^text-shadow$/, reason: REFUSED_VALUES[3].reason },
+  { property: new RegExp(`^${OBSOLETE_ALIAS.source}`, 'i'), reason: REFUSED_VALUES[4].reason },
+]
+
+const refusedPropertyOf = (property: string) =>
+  REFUSED_PROPERTIES.find((entry) => entry.property.test(property))?.reason ??
+  `${property} is refused.`
+
 export default {
   extends: ['stylelint-config-standard'],
   plugins: ['stylelint-order', 'stylelint-use-nesting', selectorList],
@@ -244,6 +320,11 @@ export default {
       'transition-duration': [MOTION],
       'transition-timing-function': [/^var\(--ease-[a-z-]+\)$/],
     },
+    'declaration-property-value-disallowed-list': [refusedValues, { message: refusalOf }],
+    'property-disallowed-list': [
+      REFUSED_PROPERTIES.map(({ property }) => property),
+      { message: refusedPropertyOf },
+    ],
     // A custom property declared twice in one block is a value someone edited
     // and a value someone forgot, and the tokens file is where that costs most.
     'declaration-block-no-duplicate-custom-properties': true,

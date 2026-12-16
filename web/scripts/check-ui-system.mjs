@@ -3,6 +3,14 @@
  *
  * The rules themselves live in `ui-system/`, one file per family. This is the
  * entry point the gate calls and the tree walk they all share.
+ *
+ * A rule that one element, attribute, import or declaration answers belongs to the
+ * linter that reads that thing, and is not here: the layers of `src` and the import
+ * cycles to `eslint-layers.js`, what only a primitive may write to
+ * `eslint-ui-owners.js`, the values a declaration may not carry to
+ * `stylelint.config.ts`. What stays is what no linter here can say: a ledger exact
+ * in both directions, a register of argued exceptions, an invariant across files,
+ * and the words of the interface.
  */
 
 import { resolve } from 'node:path'
@@ -12,7 +20,6 @@ import { scanScopeEscapes } from './ui-system/boundaries.mjs'
 import { DETAIL_TOOLTIPS } from './ui-system/detail-tooltips.mjs'
 import { scanFloatingPartScopes } from './ui-system/floating-parts.mjs'
 import { scanFocusRingWidths } from './ui-system/focus-rings.mjs'
-import { scanImportCycles, scanImportDirection } from './ui-system/imports.mjs'
 import {
   CONTROL_SIZE_BUDGET,
   LINE_BUDGET,
@@ -82,8 +89,6 @@ export function scanUiTree(root = defaultSourceRoot) {
     ...scanFocusRingWidths(sources),
     ...scanScopeEscapes(sources),
     ...scanFloatingPartScopes(sources),
-    ...scanImportDirection(sources),
-    ...scanImportCycles(sources),
   ]
 }
 

@@ -231,3 +231,110 @@ test('a selector list may not repeat a compound in every member', async () => {
     assert.deepEqual(await repeatedCompounds(code), [], code)
   }
 })
+
+/** What the refused-value rules say about one component's style block, reason by reason. */
+async function refusals(css: string) {
+  const codeFilename = fileURLToPath(new URL('../src/widgets/future/Strip.vue', import.meta.url))
+  const code = `<template><p /></template>\n<style scoped>\n${css}\n</style>\n`
+  const { results } = await stylelint.lint({ code, codeFilename, configFile })
+  return results[0].warnings
+    .filter(({ rule }) =>
+      ['declaration-property-value-disallowed-list', 'property-disallowed-list'].includes(rule),
+    )
+    .map(({ text }) => text.replace(/ \([\w-]+\)$/u, ''))
+}
+
+const GRADIENT =
+  'Gradients are outside the Project Console visual contract; a mask image may fade an edge.'
+
+/**
+ * A gradient draws nowhere but in a mask's own image. A mask reads only how opaque each point
+ * of its image is, so a gradient there fades an edge and adds no colour. This was the guard's,
+ * as a regular expression over the file with mask declarations cut out of it; a comment between
+ * a block's brace and its mask hid the declaration from it, and one that named a gradient drew
+ * one. A value rule reads the declaration, comments out.
+ */
+test('a gradient fades a mask image and is refused anywhere else', async () => {
+  const masks = [
+    '.strip { mask-image: linear-gradient(to left, transparent, black var(--space-8)); }',
+    '.strip { -webkit-mask-image: linear-gradient(to right, transparent, black 32px); }',
+    '.strip {\n  overflow-x: auto;\n\n  &.more-before.more-after {\n    mask-image: linear-gradient(\n      to right,\n      transparent,\n      black var(--space-8),\n      transparent\n    );\n  }\n}',
+    '.strip { /* fade */ mask-image: linear-gradient(black, transparent) }',
+    '.strip { mask-image: /* opaque; then clear */ linear-gradient(black, transparent) }',
+    '/* a linear-gradient(red, blue) would tint it */ .surface { color: var(--color-text) }',
+  ]
+  for (const css of masks) assert.deepEqual(await refusals(css), [], css)
+
+  const colours = [
+    '.surface { background: linear-gradient(red, blue); }',
+    '.surface { background-image: radial-gradient(circle, red, blue); }',
+    '.surface { border-image: conic-gradient(red, blue) 1; }',
+    '.surface { background: repeating-linear-gradient(red, blue 4px); }',
+    // Only the mask's image is let through, not the shorthand that sets it with the rest.
+    '.strip { mask: linear-gradient(to left, transparent, black); }',
+    // A property holding one would carry it to any declaration that reads it.
+    '.strip { --fade: linear-gradient(to left, transparent, black); }',
+    // A mask's exemption ends at its own declaration.
+    '.strip { mask-image: linear-gradient(black, transparent); background: linear-gradient(red, blue); }',
+    '.strip { mask-image: none; /* then */ background: linear-gradient(red, blue) }',
+  ]
+  for (const css of colours) assert.deepEqual(await refusals(css), [GRADIENT], css)
+})
+
+test('a kind colour may draw a mark but never a surface', async () => {
+  const reason = "A kind's colour draws its glyph and its word, never a surface."
+  for (const css of [
+    '.tile { background: var(--color-kind-ink); }',
+    '.tile { color: red; background-color: var(--color-kind-container); }',
+    '.card { background: var(--color-kind-goal); }',
+    '.card { background-color: var(--color-kind-task); }',
+  ])
+    assert.deepEqual(await refusals(css), [reason], css)
+  assert.deepEqual(await refusals('.glyph { color: var(--color-kind-ink); }'), [])
+  assert.deepEqual(await refusals('.glyph { color: var(--color-kind-goal); }'), [])
+})
+
+test('uppercase, glass and glow, and an old alias are refused', async () => {
+  const refused: [css: string, reason: string][] = [
+    [
+      '.kicker { text-transform: uppercase; }',
+      'Hierarchy comes from weight and tone, not from uppercase.',
+    ],
+    [
+      '.kicker { text-transform: uppercase full-width; }',
+      'Hierarchy comes from weight and tone, not from uppercase.',
+    ],
+    [
+      '.glass { backdrop-filter: blur(4px); }',
+      'Glass and glow effects are outside the Project Console visual contract.',
+    ],
+    [
+      '.glass { -webkit-backdrop-filter: blur(4px); }',
+      'Glass and glow effects are outside the Project Console visual contract.',
+    ],
+    [
+      '.glow { text-shadow: 0 0 1px var(--color-text); }',
+      'Glass and glow effects are outside the Project Console visual contract.',
+    ],
+    [
+      '.soft { filter: blur(2px); }',
+      'Glass and glow effects are outside the Project Console visual contract.',
+    ],
+    [
+      '.old { color: var(--ink-navy); }',
+      'Obsolete visual identity aliases are not compatibility APIs.',
+    ],
+    [
+      ':root { --ledger-rule: var(--color-rule); }',
+      'Obsolete visual identity aliases are not compatibility APIs.',
+    ],
+  ]
+  for (const [css, reason] of refused) assert.deepEqual(await refusals(css), [reason], css)
+
+  const allowed = [
+    '.label { text-transform: none; }',
+    '.dim { filter: grayscale(1); }',
+    '/* text-transform: uppercase; backdrop-filter: blur(4px) */ .a { color: inherit; }',
+  ]
+  for (const css of allowed) assert.deepEqual(await refusals(css), [], css)
+})
