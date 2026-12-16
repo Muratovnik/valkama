@@ -14,6 +14,7 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -24,6 +25,7 @@ from server.planning import service as planning
 from server.telemetry import contracts, projections
 from server.telemetry.journal import LocalJournalUsageProvider
 from tests import SUITE_STORE
+from tests.usage_fixtures import ClaudeRun, CodexRun, usage
 
 
 class VocabularyTests(unittest.TestCase):
@@ -209,6 +211,42 @@ class ExecutionUsageTests(unittest.TestCase):
         unobserved = [item for item in usage["sessions"] if not item["observed"]]
         self.assertEqual(["codex-3"], [item["session_id"] for item in unobserved])
         self.assertTrue(unobserved[0]["reason"])
+
+    def test_transcripts_of_the_current_formats_report_no_cost_and_none_is_invented(
+        self,
+    ) -> None:
+        # Records as both clients write them now: a Claude request rewritten under
+        # one message id, and Codex's `token_count` under `info`. Neither carries a
+        # cost field, so the attempt's cost stays absent, not zero and not an
+        # estimate, while its tokens are read from the same files.
+        record = self.item("current formats")
+        execution_id = self.attempt(record["work_item_id"])
+        folder = Path(self._dir.name) / "current"
+        claude = ClaudeRun(folder / "claude-7.jsonl", "claude-7")
+        claude.prompt(1)
+        request = claude.reply(10, spent=usage(input_tokens=3, read=50, write_5m=7, output=2))
+        claude.reply(
+            11, request=request, spent=usage(input_tokens=3, read=50, write_5m=7, output=9)
+        )
+        codex = CodexRun(folder / "rollout-codex-7.jsonl", "codex-7")
+        codex.settings(1)
+        counted = {"input_tokens": 40, "cached_input_tokens": 30, "output_tokens": 4}
+        codex.token_count(20, counted, counted)
+        for session_id, client in (("claude-7", "claude"), ("codex-7", "codex")):
+            self.session(session_id, client)
+            execution_service.link_session(self.conn, execution_id, session_id, "launched")
+        self.conn.commit()
+
+        usage_found = projections.execution_usage(
+            self.conn, execution_id, journal=self.journal(str(folder))
+        )
+        self.assertEqual("confirmed", usage_found["coverage"]["tokens"])
+        self.assertEqual(3 + 40, usage_found["tokens"]["input"]["value"])
+        self.assertEqual(
+            {"amount": {"value": None, "quality": "unknown"}, "currency": None},
+            usage_found["cost"],
+        )
+        self.assertEqual("unknown", usage_found["coverage"]["cost"])
 
     def test_each_client_is_attributed_to_its_own_journal_reader(self) -> None:
         # The provenance names the reader that was asked even when it found
