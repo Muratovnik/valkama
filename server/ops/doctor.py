@@ -33,7 +33,7 @@ import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from urllib import error, request
+from urllib import error
 
 from .. import launcher, runner, static_assets, store, store_backups, store_lock, transcripts
 from ..alerts import readiness as alert_readiness
@@ -43,6 +43,7 @@ from ..memory import service as memory_service
 from ..planning import calls as planning_calls
 from ..planning import commits as planning_commits
 from ..platform import installed
+from ..platform.transports import http_opener
 from ..projects import project_registry, scopes
 from ..quota import poll as quota_poll
 from ..quota import settings as quota_settings
@@ -211,6 +212,9 @@ def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
     }
 
 
+_SEVERITY = ("fail", "warn", "unknown", "ok")
+
+
 def worst_of(checks: list[dict]) -> str:
     """One word for a set of checks, chosen by its worst member.
 
@@ -222,12 +226,7 @@ def worst_of(checks: list[dict]) -> str:
     if not checks:
         return "unknown"
     asked = [check for check in checks if check["status"] != "off"]
-    if not asked:
-        return "off"
-    for status in ("fail", "warn", "unknown"):
-        if any(check["status"] == status for check in asked):
-            return status
-    return "ok"
+    return min((check["status"] for check in asked), key=_SEVERITY.index, default="off")
 
 
 def _guarded(identifier: str, title: str, run: Callable[[], list[dict]]) -> list[dict]:
@@ -1310,13 +1309,9 @@ def status_line_command(settings: Path) -> str | None:
     object raises `OSError` or `ValueError`.
     """
 
-    try:
-        text = settings.read_text(encoding="utf-8")
-    except FileNotFoundError:
+    document = _json_object(settings)
+    if document is None:
         return None
-    document = json.loads(text)
-    if not isinstance(document, dict):
-        raise ValueError("the settings file is not a JSON object")
     status_line = document.get("statusLine")
     if not isinstance(status_line, dict) or status_line.get("type") != "command":
         return None
@@ -1921,7 +1916,7 @@ def _read_listener_identity(port: int, timeout: float) -> dict:
     url = f"http://127.0.0.1:{int(port)}/api/runtime"
     # A loopback URL built from an integer port. No caller supplies a scheme.
     # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-    with request.urlopen(url, timeout=timeout) as response:
+    with http_opener(direct=True).open(url, timeout=timeout) as response:
         return json.loads(response.read(64 * 1024).decode("utf-8"))
 
 
@@ -2504,12 +2499,11 @@ def render(report: dict) -> str:
     the levels, since they answer no question a level asks.
     """
 
-    order = {"fail": 0, "warn": 1, "unknown": 2, "ok": 3}
     lines = [f"valkama doctor: {report['status']}"]
     for level in report.get("levels", []):
         lines.append(f"  {level['title']} [{level['status']}]")
         asked = [check for check in level["checks"] if check["status"] != "off"]
-        for check in sorted(asked, key=lambda item: order[item["status"]]):
+        for check in sorted(asked, key=lambda item: _SEVERITY.index(item["status"])):
             lines.append(f"    [{check['status']:<7}] {check['title']}: {check['detail']}")
             if check["fix"] and check["status"] != "ok":
                 lines.append(f"              fix: {check['fix']}")

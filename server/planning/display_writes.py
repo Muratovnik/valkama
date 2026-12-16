@@ -316,13 +316,4 @@ def _render(items: list[_Item], language: str, linkable: Callable[[set[str]], se
     return "\n".join(lines)
 
 
-def _plural(forms: tuple[str, str, str], count: int, language: str) -> str:
-    """The form *count* takes; Russian has one for 1, 21, 31, one for 2 to 4, 22 to 24."""
-
-    if language != "ru":
-        return forms[0] if count == 1 else forms[2]
-    if count % 10 == 1 and count % 100 != 11:
-        return forms[0]
-    if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14:
-        return forms[1]
-    return forms[2]
+_plural = notify.plural

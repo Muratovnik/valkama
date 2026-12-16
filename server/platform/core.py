@@ -17,10 +17,10 @@ imports this module and is never imported back.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from datetime import UTC, datetime
 
+from ..canonical_json import canonical_json
 from ..store_identity.metadata import (
     PLATFORM_OWNER_ID,
     STORE_METADATA_SCHEMA,
@@ -47,8 +47,7 @@ def _now() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
-def _json(value) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+_json = canonical_json
 
 
 def _execute_schema(conn: sqlite3.Connection, script: str) -> None:

@@ -32,7 +32,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import atomic_files, launcher
+from .. import atomic_files, git_worktrees, launcher
 
 SKILL_NAME = "valkama"
 
@@ -152,7 +152,7 @@ def _digest(data: bytes) -> str:
 
 
 def _linked(path: Path) -> bool:
-    return path.is_symlink() or path.is_junction()
+    return git_worktrees.is_reparse_point(path)
 
 
 def _owned(path: Path, name: str) -> bool:

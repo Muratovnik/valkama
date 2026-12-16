@@ -220,7 +220,7 @@ def validate_packet(payload: dict) -> LaunchPacket:
             " senior model, and this one is not in the local table"
         )
     if environment == "worktree":
-        check = processes.run_text(["git", "-C", repo, "rev-parse", "--show-toplevel"])
+        check = git_worktrees.git_text(repo, "rev-parse", "--show-toplevel")
         if check.returncode != 0:
             raise LaunchError("a worktree environment needs a Git repository")
     if environment == "wsl" and not _text(payload, "distro", 64):
@@ -398,9 +398,8 @@ def prepare_worktree(repo: str, reference: str, branch: str = "") -> tuple[str, 
     if preflight["registered"]:
         return target, preflight
     name = branch or f"card/{reference}"
-    command = ["git", "-C", repo, "worktree", "add"]
-    command += [target, name] if preflight["branch_exists"] else [target, "-b", name]
-    completed = processes.run_text(command)
+    command = [target, name] if preflight["branch_exists"] else [target, "-b", name]
+    completed = git_worktrees.git_text(repo, "worktree", "add", *command)
     if completed.returncode != 0:
         raise LaunchError(
             f"cannot create a worktree for card {reference}: {completed.stderr.strip()}"

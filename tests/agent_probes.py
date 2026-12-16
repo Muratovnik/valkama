@@ -113,7 +113,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from server import processes, store, store_lock
+from server import git_worktrees, processes, store, store_lock
 from server.projects import project_registry
 from server.transcripts import ARCHIVED
 
@@ -2078,9 +2078,7 @@ def _checkout_output(*args: str) -> str | None:
     """Return only Git's stdout, keeping unavailable history distinct from a clean tree."""
 
     try:
-        done = processes.run_text(
-            ["git", "-C", str(ROOT), "--git-dir=.git", *args], timeout=COMMAND_SECONDS
-        )
+        done = git_worktrees.git_text(str(ROOT), "--git-dir=.git", *args, timeout=COMMAND_SECONDS)
     except OSError, subprocess.TimeoutExpired, UnicodeError:
         return None
     return done.stdout if done.returncode == 0 else None

@@ -531,6 +531,8 @@ def _queue(
         "TEMP",
         "TMP",
     )
+    from .. import processes
+
     environment = {name: environ[name] for name in profile if name in environ}
     try:
         result = subprocess.run(
@@ -543,7 +545,7 @@ def _queue(
             shell=False,
             timeout=QUEUE_SECONDS,
             check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            creationflags=processes.NO_WINDOW,
         )
     except subprocess.TimeoutExpired:
         return "timeout"

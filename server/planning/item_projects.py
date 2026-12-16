@@ -36,7 +36,7 @@ import subprocess
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, NamedTuple, TypedDict
 
-from .. import processes, sessions
+from .. import git_worktrees, sessions
 from ..projects import project_registry
 from ..store_identity.metadata import read_store_metadata
 from . import model
@@ -779,8 +779,8 @@ def _held_commits(root: str, hashes: Sequence[str]) -> dict[str, str]:
         return {}
     question = "".join(f"{value}^{{commit}}\n" for value in hashes).encode("ascii")
     try:
-        answered = processes.run_text(
-            ["git", "-C", root, "cat-file", "--batch-check"], timeout=_GIT_TIMEOUT, stdin=question
+        answered = git_worktrees.git_text(
+            root, "cat-file", "--batch-check", timeout=_GIT_TIMEOUT, stdin=question
         )
     except (OSError, subprocess.SubprocessError) as error:
         raise RuntimeError(f"git cannot be asked in {root}: {error}") from error
@@ -805,18 +805,14 @@ def _described_commits(root: str, whole: Sequence[str]) -> dict[str, tuple[str, 
     if not whole:
         return {}
     try:
-        logged = processes.run_text(
-            [
-                "git",
-                "-C",
-                root,
-                "-c",
-                "i18n.logOutputEncoding=UTF-8",
-                "log",
-                "--no-walk",
-                "--stdin",
-                "--format=%H%x00%cI%x00%s",
-            ],
+        logged = git_worktrees.git_text(
+            root,
+            "-c",
+            "i18n.logOutputEncoding=UTF-8",
+            "log",
+            "--no-walk",
+            "--stdin",
+            "--format=%H%x00%cI%x00%s",
             timeout=_GIT_TIMEOUT,
             stdin="".join(f"{value}\n" for value in whole).encode("ascii"),
             errors="replace",

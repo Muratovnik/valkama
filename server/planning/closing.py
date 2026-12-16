@@ -79,6 +79,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from ..canonical_json import canonical_json
 from . import (
     calls,
     composed,
@@ -816,9 +817,7 @@ def token(cancels: list[dict], dependents: list[dict], *, container_id: str | No
     what is being confirmed.
     """
 
-    text = json.dumps(
-        projection(cancels, dependents), sort_keys=True, separators=(",", ":"), ensure_ascii=True
-    )
+    text = canonical_json(projection(cancels, dependents), ensure_ascii=True)
     if container_id is not None:
         text = f"{container_id}:{text}"
     return hashlib.sha256(text.encode("ascii")).hexdigest()[:TOKEN_DIGITS]

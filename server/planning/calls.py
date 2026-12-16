@@ -49,7 +49,6 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import hashlib
-import json
 import re
 import sqlite3
 import uuid
@@ -58,6 +57,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from .. import sessions
+from ..canonical_json import canonical_json
 from ..hooks import place as places
 from . import model
 
@@ -521,7 +521,7 @@ class BrowserReceipt:
 
 
 def _digest(payload: Mapping[str, object]) -> str:
-    body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    body = canonical_json(payload, ensure_ascii=True).encode()
     return hashlib.sha256(body).hexdigest()
 
 

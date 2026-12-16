@@ -354,18 +354,41 @@ class DoctorShapeTests(unittest.TestCase):
 class DoctorListenerTests(unittest.TestCase):
     """The check that would have caught a stale listener twice over."""
 
+    def test_listener_identity_always_comes_directly_from_loopback(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+
+        class Listener(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps({"path": self.path}).encode())
+
+            def log_message(self, *_args) -> None:
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Listener) as listener:
+            port = listener.server_port
+            proxy = f"http://127.0.0.1:{port}"
+            worker = Thread(target=listener.serve_forever, args=(0.02,))
+            worker.start()
+            try:
+                # A proxy receives an absolute URL even when it shares the listener's port.
+                with (
+                    mock.patch.dict(os.environ, {"HTTP_PROXY": proxy, "http_proxy": proxy}),
+                    mock.patch("urllib.request.proxy_bypass", return_value=False),
+                ):
+                    self.assertEqual(
+                        {"path": "/api/runtime"}, doctor._read_listener_identity(port, 2)
+                    )
+            finally:
+                listener.shutdown()
+                worker.join()
+
     def test_a_listener_serving_another_build_is_a_failure_with_a_fix(self) -> None:
-        class Answer:
-            def read(self, _limit):
-                return json.dumps({"identity": "another-build"}).encode("utf-8")
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *_):
-                return False
-
-        with mock.patch("server.ops.doctor.request.urlopen", return_value=Answer()):
+        with mock.patch.object(
+            doctor, "_read_listener_identity", return_value={"identity": "another-build"}
+        ):
             check = doctor._listener_check(8642, {"identity": "this-checkout"})
         self.assertEqual("fail", check["status"])
         # The consequence is what makes it worth acting on: a green screenshot
@@ -373,23 +396,15 @@ class DoctorListenerTests(unittest.TestCase):
         self.assertIn("replaced", check["fix"])
 
     def test_nothing_listening_is_a_warning_naming_the_command(self) -> None:
-        with mock.patch("server.ops.doctor.request.urlopen", side_effect=OSError("refused")):
+        with mock.patch.object(doctor, "_read_listener_identity", side_effect=OSError("refused")):
             check = doctor._listener_check(8642, {"identity": "this-checkout"})
         self.assertEqual("warn", check["status"])
         self.assertIn("serve --port 8642", check["fix"])
 
     def test_a_matching_identity_passes(self) -> None:
-        class Answer:
-            def read(self, _limit):
-                return json.dumps({"identity": "this-checkout"}).encode("utf-8")
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *_):
-                return False
-
-        with mock.patch("server.ops.doctor.request.urlopen", return_value=Answer()):
+        with mock.patch.object(
+            doctor, "_read_listener_identity", return_value={"identity": "this-checkout"}
+        ):
             check = doctor._listener_check(8642, {"identity": "this-checkout"})
         self.assertEqual("ok", check["status"])
 

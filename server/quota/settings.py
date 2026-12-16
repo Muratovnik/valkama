@@ -19,6 +19,8 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import TypedDict
 
+from ..canonical_json import canonical_json
+
 _ROW_KEY = "poll"
 
 
@@ -86,7 +88,7 @@ def stage(conn: sqlite3.Connection, payload: object) -> Settings:
         " WHERE quota_settings.record_json != excluded.record_json",
         (
             _ROW_KEY,
-            json.dumps(settings, sort_keys=True, separators=(",", ":")),
+            canonical_json(settings, ensure_ascii=True),
             datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         ),
     )

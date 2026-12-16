@@ -38,7 +38,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from . import store
+from . import atomic_files, store
 from .hooks.normalize import HookEvent, normalize_path, timestamp
 from .transcript_roots import read_roots, readable
 
@@ -216,7 +216,7 @@ def copy(
         if os.path.exists(final):
             os.remove(partial)
         else:
-            os.replace(partial, final)
+            atomic_files.replace_when_free(partial, final)
     except BaseException:
         _discard(partial)
         raise

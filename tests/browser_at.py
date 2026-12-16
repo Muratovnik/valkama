@@ -21,14 +21,17 @@ class BrowserAtError(RuntimeError):
 
 
 def _checked(command: list[str]) -> str:
-    ran = processes.run_text(command)
+    return _output(processes.run_text(command))
+
+
+def _output(ran: processes.TextResult) -> str:
     if ran.returncode:
         raise BrowserAtError(ran.stderr.strip() or ran.stdout.strip())
     return ran.stdout
 
 
 def _git(root: Path, *arguments: str) -> str:
-    return _checked(["git", "-C", str(root), *arguments])
+    return _output(git_worktrees.git_text(root, *arguments))
 
 
 def _commit(root: Path, revision: str) -> str:

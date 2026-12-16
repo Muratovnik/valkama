@@ -48,7 +48,7 @@ PRICE_BOOK = "2026-12-10"
 _MILLION = 1_000_000
 _HAIKU_LONG_PROMPT = 100_000
 _OPENAI_LONG_PROMPT = 272_000
-_SEARCH_USD = 0.01
+SEARCH_USD = 0.01
 _US_ONLY = 1.1
 _FAST = 2.0
 
@@ -67,6 +67,8 @@ class Rates:
 #: The token kinds a price applies to, named as `Rates` names them. `reasoning` is part
 #: of `output` and has no price of its own.
 PRICED_KINDS = tuple(field.name for field in fields(Rates))
+PROMPT_KINDS = tuple(kind for kind in PRICED_KINDS if kind != "output")
+TOKEN_COLUMNS = {kind: f"{kind}_tokens" for kind in (*PRICED_KINDS, "reasoning")}
 
 
 @dataclass(frozen=True)
@@ -158,13 +160,7 @@ def _anthropic_name(model: str) -> str:
 def prompt_tokens(tokens: Mapping[str, int]) -> int:
     """How long a request's prompt was: what it sent, read from the cache or not."""
 
-    get = tokens.get
-    return (
-        get("input", 0)
-        + get("cached_read", 0)
-        + get("cache_write_5m", 0)
-        + get("cache_write_1h", 0)
-    )
+    return sum(tokens.get(kind, 0) for kind in PROMPT_KINDS)
 
 
 def listings() -> dict[str, Listing]:
@@ -295,4 +291,4 @@ def request_cost(
             if price is None:
                 return None
             total += count * price
-    return total * factor / _MILLION + searches * _SEARCH_USD
+    return total * factor / _MILLION + searches * SEARCH_USD

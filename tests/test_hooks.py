@@ -1439,6 +1439,7 @@ class EntryProcessTests(unittest.TestCase):
                 "server.hooks.normalize",
                 "server.hooks.notify",
                 "server.hooks.pairs",
+                "server.atomic_files",
                 "server.hooks.place",
                 "server.hooks.turns",
             },

@@ -29,6 +29,8 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import TypedDict
 
+from ..canonical_json import canonical_json
+
 #: The events an alert can be raised for. `question` is an agent's question or
 #: decision; `review` is work moved to a review state; `launchFailed` is a launch
 #: from Valkama that ended in failure; `quota` is a subscription quota window running
@@ -156,7 +158,7 @@ def write(
         " record_json=excluded.record_json, updated_at=excluded.updated_at",
         (
             _ROW_KEY,
-            json.dumps(settings, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            canonical_json(settings),
             datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         ),
     )
