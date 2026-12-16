@@ -34,6 +34,8 @@ function minis(page: Page) {
       context.fillRect(0, 0, 1, 1)
       return Array.from(context.getImageData(0, 0, 1, 1).data.subarray(0, 3))
     }
+    // The WCAG measure of `relativeLuminance` (`paletteColors`), written again: this body runs in
+    // the page, which resolves each paint through its canvas, and no module's helper is there.
     const luminance = (color: string) => {
       const [red = 0, green = 0, blue = 0] = rgb(color).map((channel) => {
         const unit = channel / 255

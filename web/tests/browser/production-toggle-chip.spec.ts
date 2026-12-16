@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { contrastRatio, relativeLuminance } from '../paletteColors.ts'
 import { installBackend } from './backend.ts'
 import { requestedShot } from './keptShots.ts'
 import { spaceScope } from './planningFixtures.ts'
@@ -20,18 +21,8 @@ const AROUND = 4
 
 type Rgb = [number, number, number]
 
-const luminance = (rgb: Rgb) => {
-  const [red = 0, green = 0, blue = 0] = rgb.map((value) => {
-    const unit = value / 255
-    return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-}
-
-const contrast = (first: Rgb, second: Rgb) => {
-  const [light = 0, dark = 0] = [luminance(first), luminance(second)].toSorted((a, b) => b - a)
-  return (light + 0.05) / (dark + 0.05)
-}
+const contrast = (first: Rgb, second: Rgb) =>
+  contrastRatio(relativeLuminance(first), relativeLuminance(second))
 
 /** The colour most of these pixels are: what the rest of them are read against. */
 const commonest = (pixels: Rgb[]) => {

@@ -228,6 +228,8 @@ test.describe("the card's strip on the worst case", () => {
 const stripRatios = (page: Page, forced: boolean) =>
   page.locator('tr[data-id^="strip:"] svg[data-kind]').evaluateAll((lanes, palette) => {
     const brush = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    // The WCAG measure of `relativeLuminance` (`paletteColors`), written again: this body runs in
+    // the page, which resolves each paint through its canvas, and no module's helper is there.
     const luminance = (paint: string) => {
       if (!brush) return Number.NaN
       brush.fillStyle = paint

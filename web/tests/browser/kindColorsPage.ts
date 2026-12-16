@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { contrastRatio, relativeLuminance } from '../paletteColors.ts'
 import { installBackend } from './backend.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { GOAL, KIND_SPACE, kindCard } from './served/kindColors.ts'
@@ -116,19 +117,9 @@ export async function painted(element: Locator): Promise<Painted> {
   return { ground, ink: channelsOf(color).slice(0, 3) }
 }
 
-function luminance(channels: number[]) {
-  const [r = 0, g = 0, b = 0] = channels.map((channel) => {
-    const unit = channel / 255
-    return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
 /** WCAG's contrast ratio, worked out here rather than asked of the product. */
-export function contrastOf({ ground, ink }: Painted): number {
-  const [high = 0, low = 0] = [luminance(ground), luminance(ink)].sort((a, b) => b - a)
-  return (high + 0.05) / (low + 0.05)
-}
+export const contrastOf = ({ ground, ink }: Painted) =>
+  contrastRatio(relativeLuminance(ground), relativeLuminance(ink))
 
 export const colorOf = (element: Locator) =>
   element.evaluate((start) => getComputedStyle(start).color)
