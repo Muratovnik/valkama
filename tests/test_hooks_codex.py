@@ -1,4 +1,4 @@
-"""Codex hears Valkama at its next prompt, and never through a subagent's hook.
+"""Codex hears Valkama on prompts and matching tool calls, never through a subagent's hook.
 
 The tree of `test_hooks_tree_notices`: goal G holds stage S1 with tasks T1 and T3 and stage S2
 with task T2, and goal H holds task U. A is a Claude Code session with the subagent a1. X is a
@@ -11,7 +11,7 @@ input shaped by the Codex hook input schemas and its answer held to their output
 `VALKAMA_DB` on the test's store and `VALKAMA_PROTECTED_STORE` on the owner's real one.
 
 The expectations come from the hook contract, "When it is told": Codex reads a notice at
-`UserPromptSubmit` and `PostToolUse`, with `systemMessage` for the person; a Codex subagent's
+`UserPromptSubmit` and `PostToolUse` without a visible warning. A Codex subagent's
 hook carries its parent's `session_id`, so an input with `agent_id` is a subagent's and is told
 nothing, its places untouched; `Stop` cannot tell a subagent's turn apart, so it is never
 answered and the news waits for the next prompt.
@@ -154,6 +154,7 @@ class CodexHarness(Harness):
             return None
         answer = json.loads(done.stdout)
         self.assertLessEqual(set(answer), OUTPUT_FIELDS, "the output schema's fields")
+        self.assertNotIn("systemMessage", answer, "Codex displays this field as a warning")
         specific = answer["hookSpecificOutput"]
         self.assertLessEqual(set(specific), SPECIFIC_FIELDS[event])
         self.assertEqual(HOOK_EVENT[event], specific["hookEventName"])
@@ -179,9 +180,6 @@ class CodexHarness(Harness):
             for path in sorted(state.rglob("*"))
             if path.is_file()
         }
-
-    def shown(self, whose: str, ref: str) -> str:
-        return f"Valkama told the agent what {whose} on {ref} «{self.title_of(ref)}»"
 
 
 class SubagentInputTests(CodexHarness):
@@ -222,7 +220,7 @@ class SubagentInputTests(CodexHarness):
         self.assertTrue(told.startswith(FROM_AGENTS), told)
         self.assertIn("- question asked of this session at ", told)
         self.assertIn(f"answer_work_item_request id={asked[0]['request_id']}", told)
-        self.assertEqual(self.shown("Valkama recorded", self.t5), answer["systemMessage"])
+        self.assertIn(self.t5, told)
         self.assertIsNone(self.codex("user-prompt-submit", X), "once")
 
     def test_codex_stop_never_answers_a_person_either(self) -> None:
@@ -237,7 +235,7 @@ class SubagentInputTests(CodexHarness):
         answer = self.codex("user-prompt-submit", X)
         assert answer is not None
         self.assertIn("marker K-6", answer["hookSpecificOutput"]["additionalContext"])
-        self.assertEqual(self.shown("you did", self.t5), answer["systemMessage"])
+        self.assertIn(self.t5, answer["hookSpecificOutput"]["additionalContext"])
 
 
 class IdleWakeTests(CodexHarness):
@@ -990,7 +988,6 @@ class TreeTests(CodexHarness):
         told = answer["hookSpecificOutput"]["additionalContext"]
         self.assertIn(f"\n{self.line(self.t1, self.goal)}\n", told)
         self.assertRegex(told, rf"\n- status at \S+ by agent {A1} of session {A}: «done»\n")
-        self.assertEqual(self.shown("another agent wrote", self.t1), answer["systemMessage"])
         self.assertIsNone(self.codex("user-prompt-submit", B), "once")
 
     def test_a_codex_orchestrator_hears_its_agent_at_its_next_prompt(self) -> None:
@@ -1017,9 +1014,7 @@ class TreeTests(CodexHarness):
         told = answer["hookSpecificOutput"]["additionalContext"]
         self.assertRegex(told, rf"\n- status at \S+ by your agent {X1}\n")
         self.assertNotIn("marker K-3", told, "one short line that quotes nothing")
-        self.assertEqual(
-            self.shown("a subagent of this session wrote", self.t5), answer["systemMessage"]
-        )
+        self.assertIn(self.t5, told)
 
     def test_a_codex_session_outside_the_goal_hears_nothing(self) -> None:
         """K4: C holds U under H; B, under G, is the control that hears the close."""

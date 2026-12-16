@@ -893,22 +893,22 @@ The orchestrator hears it, not a subagent: a subagent's hooks carry no tree.
 | `Stop` | once, when the turn would end: only while `stop_hook_active` is false, so a notice continues a turn at most once; never for Codex |
 | `watch` | while the orchestrator is idle: see [the watcher](#the-watcher) |
 
-The answer is the client's own:
+Both clients receive the news in `additionalContext` for the model. A Codex
+notice ends there. Codex displays `systemMessage` as a warning above the input
+box, where several updates can cover the conversation. Valkama omits that field
+on both Codex delivery events.
+
+A Claude Code orchestrator also gets a visible summary. For example, after a
+tool call it receives this response.
 
 ```json
 {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "Valkama notice: …"}, "systemMessage": "Valkama told the agent what you did on MAIN-12 «Pick the route»"}
 ```
 
-`additionalContext` goes to the model, and the person never sees it. Alone, it
-lets the agent say in the person's chat that the owner answered or another agent
-wrote, with nothing on screen to show where that came from. So the same answer
-to an orchestrator also carries `systemMessage`, a common field of both clients'
-hook output that is shown to the person and not sent to the model: Claude Code
-prints it as `PostToolUse says: …` (or `UserPromptSubmit`, `Stop`), and Codex,
-since 3.0, surfaces it as a warning in its interface or event stream. It has one
-line per item the notice tells, with the item's reference and
-its title on one line, cut to 80 characters with `…`, and says whose news it
-was:
+Claude Code shows `systemMessage` in the chat as `PostToolUse says: …` (or
+`UserPromptSubmit`, `Stop`). Only the person sees this summary. Each line names
+the source of the news, the item's reference and its title, shortened to 80
+characters with `…`.
 
 ```text
 Valkama told the agent what you did on MAIN-12 «Pick the route»
@@ -931,9 +931,9 @@ not told it. Control characters in a title are dropped, since the client prints
 the line to a terminal. The settings are read on the connection the hook already
 has open, and only when there is news to tell.
 
-A subagent's answer has no `systemMessage`, because nothing a subagent's hook
-returns reaches the person's chat. Until 3.0 a Codex answer had none either. The
-watcher's wake carries none: it exits 2 with the notice on stderr.
+A Claude Code subagent's answer has no `systemMessage`, because nothing its hook
+returns reaches the person's chat. The watcher's wake carries none either.
+It exits 2 with the notice on stderr.
 
 Codex reads `additionalContext` from `PostToolUse` and `UserPromptSubmit` the same
 way, so `valkama hook codex post-tool-use` and `valkama hook codex

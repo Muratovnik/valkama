@@ -5,9 +5,9 @@ and no channel. A hook runs inside the agent's own session, whatever surface
 the session runs in, so the hook is where the person's words are handed over:
 
 - `deliver` answers a `PostToolUse`, `UserPromptSubmit` or `Stop` hook with
-  `additionalContext` naming what is new since this agent was last told, and, to
-  an orchestrator, with a `systemMessage` the person sees, a line per item saying
-  whose news the agent was handed there. Codex is answered at `PostToolUse` and
+  `additionalContext` naming what is new since this agent was last told.
+  Only a Claude Code orchestrator also gets a visible `systemMessage` naming
+  whose news it received on each item. Codex is answered at `PostToolUse` and
   `UserPromptSubmit` only, and never for a subagent: see `DELIVERY_EVENTS`;
 - `watch` is the one background hook per session, started by Claude Code's
   `asyncRewake`, that wakes an idle orchestrator by exiting 2 with the same
@@ -86,7 +86,7 @@ It reads the input with the C scanner `json` itself is built on, opens the store
 when nothing changed on the session's items answers after two indexed queries.
 `person_events` and the configuration module load only when something changed
 or a configuration file exists, and the alert settings, for the language of the
-line the person sees, only when an orchestrator has news to be told.
+line the person sees, only when a Claude Code orchestrator has news to be told.
 Who wrote a thread's root is read only for an item that changed, and only for
 what it has to tell or address. The items the
 recipient follows join the first query through the subscriptions' index by
@@ -203,9 +203,8 @@ def parse(raw: bytes) -> dict | None:
 def output(hook_event: str, text: str, message: str | None = None) -> bytes:
     """The hook answer that adds `text` to the model's context.
 
-    With `message`, the answer also carries `systemMessage`, a field of both
-    clients' hook output that is shown to the person and not sent to the model:
-    Claude Code prints it in the chat, Codex surfaces it as a warning.
+    Claude Code prints `message` in the chat. Codex treats `systemMessage` as
+    a warning, so its notices omit the field.
     """
 
     answer: dict[str, object] = {
@@ -2234,8 +2233,8 @@ def deliver(
     marks the session busy and a `Stop` that tells nothing marks it idle, which is
     how the watcher knows it may wake the session at once.
 
-    An orchestrator also gets the lines of `shown`, in the owner's alert language,
-    read from the connection already open and only when there is news. A Codex
+    A Claude Code orchestrator also gets the lines of `shown` in the owner's alert
+    language, read from the open connection only when there is news. A Codex
     input with any `agent_id` is a subagent's and gets no notice, read or moved.
 
     `lead` is text that goes before the notice in the same answer, whether there
@@ -2282,7 +2281,7 @@ def deliver(
             news = collect(
                 conn, state, session_id, agent_id, agents=not stop, wake=stop and agent_id is None
             )
-            if news and agent_id is None:
+            if news and client == "claude" and agent_id is None:
                 language = shown_language(conn)
         if idle and hook_event == "Stop" and not news:
             _touch(idle)
@@ -2309,7 +2308,6 @@ def deliver(
     )
     if address is not None and any(entry is anchor for _, _, entry in told):
         text = address.message + _LEAD_BREAK + text
-        language = None
     if lead:
         text = lead + _LEAD_BREAK + text
     answer = output(hook_event, text, shown(told, language) if language else None)
