@@ -171,6 +171,38 @@ test('a session’s cut name with its id after it says itself whole under the ke
   await expect(hint).toHaveText(whole)
 })
 
+test('a local profile labels an account until a manual name takes its place', async ({ page }) => {
+  const backend = await serve(page)
+  await page.route('**/api/quota/account-names?profiles=1', (route) =>
+    route.fulfill({
+      json: { names: backend.accountNames, profiles: { [SIDE_ACCOUNT]: 'Riverside' } },
+    }),
+  )
+  const settings = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
+  const field = page.getByRole('textbox', { name: `Name of account ${SIDE_ACCOUNT}` })
+  const source = page.getByText('From profile · Riverside', { exact: true })
+  const status = page.locator('.accounts-status [role="status"]')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(settings)
+  await expect(source).toBeVisible()
+  await expect(field).toHaveValue('')
+  await field.fill('Evening')
+  await field.press('Enter')
+  await expect(status).toHaveText('Saved the name of account b2b2b2b2.')
+  await expect(source).toHaveCount(0)
+  expect(backend.accountNames).toEqual({ [SIDE_ACCOUNT]: 'Evening' })
+  const named = await open(page, { by: 'seat' })
+  await expect(named.locator('.ranked-label').nth(1)).toHaveText('Evening')
+  await page.goto(settings)
+  await page.getByRole('button', { name: `Clear the name of account ${SIDE_ACCOUNT}` }).click()
+  await expect(status).toHaveText('Cleared the name of account b2b2b2b2.')
+  await expect(source).toBeVisible()
+  await expect(field).toHaveValue('')
+  expect(backend.accountNames).toEqual({})
+  const cleared = await open(page, { by: 'seat' })
+  await expect(cleared.locator('.ranked-label').nth(1)).toHaveText('Riverside')
+})
+
 test('a name typed in Settings is the name Analytics gives the account', async ({ page }) => {
   const backend = await serve(page)
   await page.setViewportSize({ width: 1440, height: 900 })
