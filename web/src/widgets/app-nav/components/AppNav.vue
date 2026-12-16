@@ -2,7 +2,9 @@
 /**
  * The navigation rail: the brand, the destinations, and whether the app is live.
  *
- * A pair keeps its two panes when the rail can move above them. The rail and the menu each declare a
+ * A pair keeps its two panes when the rail can move above them. Beside a pair the folded rail's
+ * spaces button opens the spaces in a menu at the rail when the open rail would not fit, so
+ * asking for them never moves the panes. The rail and the menu each declare a
  * `nav` container so their entries can respond to the width actually available.
  *
  * Its width is the reader's: its right edge is a window splitter, dragged or stepped
@@ -20,8 +22,10 @@ import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
 import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
-import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
 import { useNavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
+import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
+import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
+import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
 
@@ -48,6 +52,7 @@ import {
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import BrandMark from '@/shared/ui/BrandMark.vue'
 import CountBadge from '@/shared/ui/CountBadge.vue'
+import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { overlayAllowsPagePointer } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
@@ -56,6 +61,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -181,30 +187,45 @@ const {
 restoreDrawerWidth()
 // Use the reader's choice here. The width available to a drag already
 // stops at the edge of the two panes and would always appear to fit.
+const openWidth = computed(() =>
+  Math.min(NAV_MAX_WIDTH, Math.max(NAV_MIN_WIDTH, preferredDrawerWidth.value)),
+)
+const besidePair = (width: number) => viewportWidth.value >= WORKSPACE_PAIR_WIDTH + width
 const across = computed(() => {
   if (viewportWidth.value <= NAV_TOP_BAR_WIDTH) return true
   if (!props.paired) return false
-  const chosen = collapsed.value
-    ? NAV_ICON_WIDTH
-    : Math.min(NAV_MAX_WIDTH, Math.max(NAV_MIN_WIDTH, preferredDrawerWidth.value))
-  return viewportWidth.value < WORKSPACE_PAIR_WIDTH + chosen
+  return !besidePair(collapsed.value ? NAV_ICON_WIDTH : openWidth.value)
 })
 const folded = computed(() => !across.value && collapsed.value)
 const widthIcon = computed(() => (folded.value ? 'chevron-right' : 'chevron-left'))
 const minimum = computed(() => (folded.value ? NAV_ICON_WIDTH : drawerMinimum.value))
 const toggleName = computed(() => t(folded.value ? 'workspace.expandNav' : 'workspace.foldNav'))
+/**
+ * The folded rail fits beside the two panes and the open one would not: opening it would move
+ * navigation to the top and the panes with it, for good. The spaces open in a menu at the
+ * folded rail instead, and the rail, its stored width and the panes stay as they are.
+ */
+const spacesInMenu = computed(() => folded.value && props.paired && !besidePair(openWidth.value))
+const { arrange } = useNavOrder()
+const spaceGroups = useSpaceGroups({
+  currentSpace: () => props.currentSpace,
+  shown: () => props.liveShown,
+  target: () => props.liveTarget,
+})
+/** Each space with a board, in the order the spaces list shows them; choosing one opens it. */
+const spaceEntries = computed<MenuEntry[]>(() =>
+  spacesInMenu.value
+    ? arrange('spaces', spaceGroups.value, (group) => group.id).rows.flatMap(
+        ({ id, label, route }) =>
+          route ? [{ key: id, kind: 'action' as const, label, select: () => go(route) }] : [],
+      )
+    : [],
+)
 const spacesToggle = useTemplateRef<{ focusHeading: () => void }>('spaces')
+/** With room for the open rail, it opens, and focus goes to the spaces' heading in it. */
 async function showSpaces() {
-  if (folded.value) toggleCollapsed()
+  toggleCollapsed()
   navOpen.set('spaces', true)
-  if (across.value) {
-    // The open rail does not fit beside the two panes, so the spaces open in the menu on top.
-    // The control pressed went with the rail: the menu's own button stands in for it, which
-    // is where focus comes back to when the menu closes.
-    await nextTick()
-    placeFocus(rail.value?.querySelector<HTMLElement>('.nav-destinations'))
-    menuOpen.value = true
-  }
   await nextTick()
   spacesToggle.value?.focusHeading()
 }
@@ -432,21 +453,49 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @go="go"
               />
             </template>
-            <VButton
+            <div
               v-if="folded"
-              v-tooltip.name="t('workspace.showSpaces')"
-              class="nav-show-spaces"
-              variant="ghost"
-              size="compact"
-              :aria-label="t('workspace.showSpaces')"
-              icon
-              @click="showSpaces"
+              class="nav-show-spaces-box"
             >
-              <VIcon
-                name="layers"
-                :size="20"
-              />
-            </VButton>
+              <VMenu
+                v-if="spacesInMenu"
+                align="start"
+                side="right"
+                :entries="spaceEntries"
+                :label="t('workspace.spacesMenu')"
+              >
+                <template #trigger>
+                  <VButton
+                    v-tooltip.name="t('workspace.spacesMenu')"
+                    class="nav-show-spaces"
+                    variant="ghost"
+                    size="compact"
+                    :aria-label="t('workspace.spacesMenu')"
+                    icon
+                  >
+                    <VIcon
+                      name="layers"
+                      :size="20"
+                    />
+                  </VButton>
+                </template>
+              </VMenu>
+              <VButton
+                v-else
+                v-tooltip.name="t('workspace.showSpaces')"
+                class="nav-show-spaces"
+                variant="ghost"
+                size="compact"
+                :aria-label="t('workspace.showSpaces')"
+                icon
+                @click="showSpaces"
+              >
+                <VIcon
+                  name="layers"
+                  :size="20"
+                />
+              </VButton>
+            </div>
             <NavSpaces
               v-show="!folded"
               ref="spaces"
@@ -690,8 +739,13 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     min-height: 0;
   }
 
+  /* The spaces' one button, or the menu standing in for them beside a pair, at the strip's middle. */
+  .nav-show-spaces-box {
+    display: flex;
+    justify-content: center;
+  }
+
   .nav-show-spaces {
-    align-self: center;
     color: var(--color-text-on-dark-muted);
   }
 

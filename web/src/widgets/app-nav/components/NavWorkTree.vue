@@ -43,6 +43,7 @@ import { useI18n } from 'vue-i18n'
 import NavWorkFold from '@/widgets/app-nav/components/NavWorkFold.vue'
 import NavWorkRows from '@/widgets/app-nav/components/NavWorkRows.vue'
 import type { NavNode, NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
+import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 import { liveList, matchingWork, rowNumber } from '@/widgets/app-nav/utils/liveList.ts'
 import type { LiveEntry, LiveList } from '@/widgets/app-nav/utils/liveList.ts'
 import { longFoldLabel } from '@/widgets/app-nav/utils/liveWords.ts'
@@ -57,15 +58,6 @@ import CountBadge from '@/shared/ui/CountBadge.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
-
-/** Which space and card are on show, so their rows can say so. */
-export interface NavShown {
-  key: string
-  reference: string | null
-}
-
-/** Where a space or one of its rows leads, as the shell routes it. */
-export type NavTarget = (place: { key: string; reference: string | null }) => PlatformRoute | null
 
 const props = defineProps<{
   /** The sessions whose folder lies under no space. */

@@ -8,21 +8,22 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
-import { conversations } from '@/widgets/app-nav/utils/conversations.ts'
+import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
+import type {
+  NavShown,
+  NavTarget,
+  SpaceGroup,
+} from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 
 import { spaceActions, useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 
-import { planningSpaceRoute } from '@/shared/api/planningTarget.ts'
-import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
-import { distinguishedSpaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -51,7 +52,6 @@ const store = useLiveWorkStore()
 const opener = useSpaceWindow()
 const createSpace = computed(() => (opener?.creatable() ? opener.create : null))
 const actionSize = computed(() => (props.touch ? 'default' : 'inline'))
-const spaces = useSpaceNames()
 const prefix = useId()
 const expanded = computed(() => props.touch || props.open.isOpen('spaces'))
 const toggleSpaces = () => props.open.set('spaces', !expanded.value)
@@ -83,69 +83,12 @@ const query = computed(() => words.value.trim().toLowerCase())
 const folded = ref(new Set<string>())
 watch(query, () => folded.value.clear())
 
-interface Group {
-  current: boolean
-  id: string
-  key: string
-  label: string
-  route: PlatformRoute | null
-  rows: ReturnType<typeof conversations>
-}
-
-function isCurrent(route: PlatformRoute | null, key: string) {
-  return props.currentSpace && route?.scope.kind === 'space'
-    ? sameSpace(route.scope.space_ref, props.currentSpace)
-    : props.shown?.key === key
-}
-
-const groups = computed(() => {
-  const turns = store.frame?.turns
-  const unnamed = t('liveWork.unnamed')
-  const bySpace = new Map<string, Group>()
-  for (const space of spaces.value) {
-    const { data_scope_id, space_key: key } = space
-    const id = `${data_scope_id}-${key}`
-    const primary = props.target({ key, reference: null })
-    const local =
-      primary?.scope.kind === 'space' && primary.scope.space_ref.data_scope_id === data_scope_id
-    bySpace.set(id, {
-      id,
-      key,
-      label: distinguishedSpaceName(spaces.value, space),
-      current: props.currentSpace
-        ? sameSpace(space, props.currentSpace)
-        : local && props.shown?.key === key,
-      route: local ? primary : planningSpaceRoute({ data_scope_id, space_key: key }),
-      rows: [],
-    })
-  }
-  for (const space of store.spaces) {
-    if (space.rows.length && !space.sessions.length && space.rows.every((row) => row.fading))
-      continue
-    const key = space.key
-    const route = props.target({ key, reference: null })
-    const id = route?.scope.kind === 'space' ? `${route.scope.space_ref.data_scope_id}-${key}` : key
-    bySpace.set(id, {
-      id,
-      key,
-      label: bySpace.get(id)?.label ?? space.name,
-      route,
-      current: isCurrent(route, key),
-      rows: conversations(space.rows, space.sessions, turns, unnamed),
-    })
-  }
-  if (store.elsewhere.length) {
-    bySpace.set('elsewhere', {
-      id: 'elsewhere',
-      key: '',
-      label: t('liveWork.elsewhere'),
-      route: null,
-      current: false,
-      rows: conversations([], store.elsewhere, turns, unnamed),
-    })
-  }
-  return arrange('spaces', [...bySpace.values()], (group) => group.id)
+const listed = useSpaceGroups({
+  currentSpace: () => props.currentSpace,
+  shown: () => props.shown,
+  target: () => props.target,
 })
+const groups = computed(() => arrange('spaces', listed.value, (group) => group.id))
 
 const visible = computed(() =>
   groups.value.rows.flatMap((group, index) => {
@@ -204,14 +147,14 @@ function toggle(id: string, expanded: boolean) {
 
 const searchSize = computed(() => (props.touch ? 'default' : 'compact'))
 const arrow = (expanded: boolean) => (expanded ? 'chevron-down' : 'chevron-right')
-const markedSpace = (group: Group) =>
+const markedSpace = (group: SpaceGroup) =>
   group.current && !props.activeSession ? 'location' : undefined
 const currentSession = (id: string) => (props.activeSession === id ? 'page' : undefined)
 const moreLabel = (all: boolean, count: number) =>
   t(all ? 'liveWork.less' : 'liveWork.more', { count }, count)
 const toggleAll = (id: string, all: boolean) => props.open.set(`more:${id}`, !all)
 
-function describe(row: Group['rows'][number]) {
+function describe(row: SpaceGroup['rows'][number]) {
   const state = row.status && t(`liveWork.doing.${row.status}`)
   return [store.stale ? t('liveWork.stale') : state, row.pinned && t('liveWork.pinnedGroup')]
     .filter(Boolean)

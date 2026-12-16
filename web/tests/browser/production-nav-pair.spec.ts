@@ -1,9 +1,11 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
-import { workItem } from './planningFixtures.ts'
+import { emptySpaceRef, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
@@ -106,25 +108,87 @@ test('the chosen rail width and its icon strip have independent thresholds and s
   await viewport(page, 796)
   await both(page, 'side')
   await expect(size).toHaveAttribute('aria-valuenow', '64')
-  await navigation(page)
-    .getByRole('button', { name: 'Show spaces and conversations' })
-    .press('Enter')
-  // The open rail no longer fits beside the pair, so the spaces open on top, where their
-  // heading is a word and focus takes the first control under it.
-  const spaces = page
-    .getByRole('dialog', { name: 'Product areas' })
-    .getByRole('region', { name: 'Spaces' })
-  await expect(spaces).toBeVisible()
-  await expect(spaces.locator(':focus')).toHaveCount(1)
-  await page.keyboard.press('Escape')
-  await expect(destinations).toBeFocused()
-  await both(page, 'top')
   await expect(draft).toHaveValue('Keep this for later')
   await viewport(page, 1440)
-  await expect(size).toHaveAttribute('aria-valuenow', '480')
+  await expect(size).toHaveAttribute('aria-valuenow', '64')
   await draft.fill('')
   await page.reload()
+  await expect(size).toHaveAttribute('aria-valuenow', '64')
+  await size.press('Enter')
   await expect(size).toHaveAttribute('aria-valuenow', '480')
+})
+
+test('a folded rail beside a pair opens its spaces in a menu beside it and moves nothing', async ({
+  page,
+}) => {
+  // 900px: both 360px panes, the 12px divider and the 64px strip fit (796px); the 260px open
+  // rail would not (992px), so opening it would move navigation and both panes to the top.
+  await viewport(page, 900)
+  await installBackend(page, { includeEmptySpace: true })
+  await page.goto(boardRoute())
+  await filter(page).fill(workItem.reference)
+  const size = edge(page)
+  await size.press('Enter')
+  await expect(size).toHaveAttribute('aria-valuenow', '64')
+  const draft = await pair(page)
+  await both(page, 'side')
+  const rail = navigation(page)
+  const kept = () =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        Object.keys(localStorage)
+          .filter((key) => key.startsWith('valkama-navigation'))
+          .map((key) => [key, localStorage.getItem(key)]),
+      ),
+    )
+  const panes = () =>
+    page
+      .locator('[data-workspace-side]:visible')
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON() as object))
+  const stored = await kept()
+  expect(stored).toEqual({
+    'valkama-navigation-width': '64',
+    'valkama-navigation-width-expanded': '260',
+  })
+  const before = await panes()
+  expect(before).toHaveLength(2)
+  const railBefore = await rail.boundingBox()
+  expect(railBefore?.width).toBe(64)
+
+  const show = rail.getByRole('button', { name: 'Show spaces', exact: true })
+  await show.press('Enter')
+  const menu = page.getByRole('menu', { name: 'Show spaces' })
+  await expect(menu).toBeVisible()
+  const entries = menu.getByRole('menuitem')
+  await expect(entries).toHaveText(['Main', 'New space'])
+  await expect(entries.first()).toBeFocused()
+  const button = await show.boundingBox()
+  const opened = await menu.boundingBox()
+  expect(opened?.x).toBeGreaterThanOrEqual((button?.x ?? 0) + (button?.width ?? 0))
+  await expect(rail).toHaveAttribute('data-navigation', 'side')
+  expect(await rail.boundingBox()).toEqual(railBefore)
+  await expect(size).toHaveAttribute('aria-valuenow', '64')
+  expect(await panes()).toEqual(before)
+  expect(await kept()).toEqual(stored)
+
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(show).toBeFocused()
+  await both(page, 'side')
+  expect(await kept()).toEqual(stored)
+  await expect(draft).toHaveValue('Keep this for later')
+
+  await show.press('Enter')
+  await expect(menu).toBeVisible()
+  await entries.filter({ hasText: 'New space' }).press('Enter')
+  await expect(menu).toBeHidden()
+  const newSpace = serializePlatformRoute({
+    module_id: 'planning',
+    scope: { kind: 'space', space_ref: emptySpaceRef },
+  })
+  await expect(page).toHaveURL((url) => url.pathname === newSpace)
+  await expect(rail).toHaveAttribute('data-navigation', 'side')
+  expect(await kept()).toEqual(stored)
 })
 
 test('resizing a visible rail stops at the two panes without moving its handle away', async ({

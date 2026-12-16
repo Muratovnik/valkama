@@ -24,9 +24,9 @@ import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import NavWorkTree, { NAME_INDENT_TOUCH } from '@/widgets/app-nav/components/NavWorkTree.vue'
-import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { provideRowOpen } from '@/widgets/app-nav/composables/useRowOpen.ts'
+import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 
 import OpenPanel from '@/features/session-open/OpenPanel.vue'
 
