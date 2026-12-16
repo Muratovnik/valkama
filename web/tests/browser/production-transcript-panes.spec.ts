@@ -10,6 +10,7 @@ import { answersTap } from './commentListBackend.ts'
 import { installDocuments } from './documentBackend.ts'
 import { settledBox } from './editorPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
+import { installInputRequestBackend } from './inputRequestBackend.ts'
 import { heldCard, IN_VSCODE, openPlanFor, threeAgents } from './openSessionFixtures.ts'
 import { now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -39,6 +40,9 @@ async function openReader(page: Page, width: number) {
     }),
     openPlan: openPlanFor,
   })
+  const { entry } = await installInputRequestBackend(page)
+  entry.request.author_session = { client: 'claude', session_id: IN_VSCODE, title: 'Review notes' }
+  entry.request.session_id = IN_VSCODE
   await installDocuments(page)
   await page.route('**/api/session?*', (route) => {
     const id = new URL(route.request().url()).searchParams.get('id')
@@ -87,10 +91,35 @@ async function openReader(page: Page, width: number) {
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  // An exact session reference opens its context dialog. The card's dedicated
-  // read action instead has a workspace tab and no nested overlay panes.
-  await page.getByRole('button', { name: IN_VSCODE, exact: true }).click()
+  await page.getByRole('button', { name: /^Needs my answer/ }).click()
+  await page.getByRole('radio', { name: 'No', exact: true }).check()
+  await page.getByRole('button', { name: 'Preview conversation' }).click()
   return page.getByRole('dialog', { name: 'Session transcript', exact: true })
+}
+
+for (const width of [390, 1280]) {
+  test(`opening the preview in a tab preserves the answer and returns focus at ${width}px`, async ({
+    page,
+  }) => {
+    const preview = await openReader(page, width)
+    const address = page.url()
+    const questions = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
+    const workspace = page.getByRole('region', { name: 'Session transcript', exact: true })
+    await preview.getByRole('button', { name: 'Open conversation in a tab' }).click()
+    await expect(questions).toBeHidden()
+    await expect(preview).toBeHidden()
+    await expect(workspace.getByRole('region', { name: 'Conversation', exact: true })).toBeFocused()
+    await expect(page).toHaveURL(address)
+    await workspace.getByRole('button', { name: 'Back to questions' }).click()
+    await expect(questions.getByRole('radio', { name: 'No', exact: true })).toBeChecked()
+    const author = questions.getByRole('button', { name: /Review notes/ })
+    await author.click()
+    await expect(workspace).toBeVisible()
+    await expect(questions).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(author).toBeFocused()
+    await expect(questions.getByRole('radio', { name: 'No', exact: true })).toBeChecked()
+  })
 }
 
 const edge = async (target: Locator, side: 'left' | 'right' | 'width' | 'top') =>

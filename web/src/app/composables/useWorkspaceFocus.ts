@@ -47,7 +47,11 @@ function returnOutside({ trigger, fold }: Return) {
 }
 
 function enterReader(panel: Element, { focused }: Start) {
-  if (panel.contains(focused) || (document.activeElement !== focused && !focusOnNothing()))
+  const fromDialog = focused instanceof HTMLElement && !focused.checkVisibility()
+  if (
+    panel.contains(focused) ||
+    (!fromDialog && document.activeElement !== focused && !focusOnNothing())
+  )
     return false
   const feed = panel.querySelector<HTMLElement>(
     '[data-transcript-active="true"] [data-overlay-scroller]',

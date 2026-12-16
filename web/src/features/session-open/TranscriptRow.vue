@@ -66,7 +66,7 @@ const detailLabel = computed(() =>
 )
 const pair = computed(() => props.entry.pair_id)
 const timedCall = computed(
-  () => props.entry.kind === 'tool' && props.entry.name === 'exec' && !props.entry.text,
+  () => props.entry.kind === 'tool' && props.entry.name === 'exec' && !props.entry.text?.trim(),
 )
 const timestamp = computed(() => {
   const value = new Date(props.entry.at ?? '')

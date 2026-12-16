@@ -8,17 +8,20 @@
  * An address waits until the modules and the context are known, since the item's route
  * is resolved against both.
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
+import { sessionTarget } from '@/features/session-open/sessionTarget.ts'
 import { resolveSessionWorkItemRoute } from '@/features/session-open/sessionWorkItemRoute.ts'
 
 import { fetchSessionContext } from '@/shared/api/api.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { ModuleRegistration } from '@/shared/api/platformModuleContract.ts'
+import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
+import { overlayTop } from '@/shared/ui/overlayStack.ts'
 
 interface SessionOpeningInputs {
   contextReady: Ref<PlatformContextReady | null>
@@ -26,7 +29,11 @@ interface SessionOpeningInputs {
   modulesSettled: Ref<boolean>
   /** The session an address named, until it is opened. */
   pendingSession: Ref<string>
+  current: () => string
+  read: (target: TranscriptTarget, source?: string) => boolean
   refused: () => void
+  scope: () => PlatformRoute['scope']
+  writable: () => boolean
   writeRoute: (next: PlatformRoute) => void
 }
 
@@ -35,16 +42,45 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
   const sessionContext = ref<ResolvedRef | null>(null)
 
   const sessionActor = ref<TranscriptTarget | null>(null)
+  const detailsOnly = ref(false)
+  const sessionTranscriptAllowed = computed(() => {
+    const primary = contextReady.value?.primary.data_scope_id
+    if (!primary || !inputs.writable()) return false
+    const scope = inputs.scope()
+    if (scope.kind === 'space' && scope.space_ref.data_scope_id !== primary) return false
+    const origin = sessionContext.value?.space_root?.resource_ref
+    if (!origin) return true
+    const selection = resolvePlanningRouteSelection(origin)
+    return (
+      selection.status === 'ready' &&
+      !selection.work_item_ref &&
+      selection.space_ref?.data_scope_id === primary
+    )
+  })
   let serial = 0
   async function openSession(
     sessionId: string,
-    navigate = false,
-    actor: TranscriptTarget | null = null,
+    {
+      mode = 'read',
+      actor = null,
+      source,
+    }: {
+      actor?: TranscriptTarget | null
+      mode?: 'read' | 'details' | 'preview' | 'navigate'
+      source?: string
+    } = {},
   ) {
+    const navigate = mode === 'navigate'
     const request = ++serial
+    const overlay = overlayTop()
+    const previous = inputs.current()
     try {
       const context = await fetchSessionContext(sessionId)
-      if (request !== serial) return
+      if (
+        request !== serial ||
+        (!navigate && (overlay !== overlayTop() || previous !== inputs.current()))
+      )
+        return
       if (actor && (context.session !== actor.session_id || !context.resolved)) {
         inputs.refused()
         return
@@ -62,7 +98,17 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
           return
         }
       }
+      detailsOnly.value = mode === 'details'
       sessionContext.value = context
+      const target = sessionTarget(context, actor)
+      if (
+        mode !== 'preview' &&
+        mode !== 'details' &&
+        sessionTranscriptAllowed.value &&
+        target &&
+        inputs.read(target, source)
+      )
+        sessionContext.value = null
     } catch (error) {
       inputs.refused()
       console.error(error)
@@ -73,8 +119,8 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
     if (!pendingSession.value || !modulesSettled.value || !contextReady.value) return
     const id = pendingSession.value
     pendingSession.value = ''
-    void openSession(id, true)
+    void openSession(id, { mode: 'navigate' })
   })
 
-  return { openSession, sessionContext, sessionActor }
+  return { openSession, sessionContext, sessionActor, detailsOnly, sessionTranscriptAllowed }
 }

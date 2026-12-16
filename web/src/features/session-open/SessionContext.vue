@@ -10,6 +10,7 @@ import type { Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
+import { sessionTarget } from '@/features/session-open/sessionTarget.ts'
 import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
 
 import { attachSession } from '@/shared/api/executionApi.ts'
@@ -27,10 +28,12 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 const props = defineProps<{
   context: ResolvedRef
   actor?: TranscriptTarget | null
+  canFollow?: boolean
+  detailsOnly?: boolean
   reader?: Component
   transcriptAllowed?: boolean
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; follow: [target: TranscriptTarget] }>()
 const { t } = useI18n()
 const failure = ref('')
 const busy = ref(false)
@@ -41,13 +44,7 @@ const attachable = computed(() => WORK_ITEM_REFERENCE.test(canonicalReference.va
 const details = ref(false)
 const target = computed<TranscriptTarget | null>(() => {
   const { context, actor } = props
-  const client =
-    actor?.client ||
-    context.client_family ||
-    (context.client ? sessionFamilyOf(context.client) : undefined)
-  if (!props.transcriptAllowed || !context.resolved || !context.session || client === 'other')
-    return null
-  return { ...actor, session_id: context.session, ...(client ? { client } : {}) }
+  return props.transcriptAllowed ? sessionTarget(context, actor) : null
 })
 watch(
   () => props.context,
@@ -62,7 +59,7 @@ const transcriptKey = computed(() => JSON.stringify(target.value))
 const contextTitle = computed(() => t(target.value ? 'transcript.details' : 'reference.session'))
 
 function closeDetails() {
-  if (target.value) details.value = false
+  if (target.value && !props.detailsOnly) details.value = false
   else emit('close')
 }
 
@@ -98,13 +95,25 @@ async function attach() {
 <template>
   <component
     :is="reader ?? TranscriptPanel"
-    v-if="target"
+    v-if="target && !detailsOnly"
     :key="transcriptKey"
     :target="target"
     :active="!details"
     @close="emit('close')"
   >
     <template #actions>
+      <VButton
+        v-if="canFollow"
+        v-tooltip.name="t('transcript.openTab')"
+        size="compact"
+        variant="text"
+        :aria-label="t('transcript.openTab')"
+        icon
+        @click="emit('follow', target)"
+        ><VIcon
+          name="external-link"
+          :size="16"
+      /></VButton>
       <VButton
         v-tooltip.name="t('transcript.details')"
         variant="text"
@@ -121,7 +130,7 @@ async function attach() {
     </template>
   </component>
   <DialogFrame
-    v-if="!target || details"
+    v-if="!target || details || detailsOnly"
     :open="true"
     :title="contextTitle"
     :context="context.value"
@@ -153,6 +162,14 @@ async function attach() {
       v-if="context.resolved"
       #actions
     >
+      <VButton
+        v-if="target && canFollow && !detailsOnly"
+        size="compact"
+        variant="text"
+        :disabled="busy || Boolean(reference)"
+        @click="emit('follow', target)"
+        >{{ t('transcript.openTab') }}</VButton
+      >
       <SessionCopy
         v-if="context.session"
         :session="context.session"

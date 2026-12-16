@@ -9,6 +9,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { expectStripOnColumn } from './confirmStrip.ts'
+import { workspaceConversation } from './conversationReading.ts'
 import { openCard } from './editorPage.ts'
 import { launchedSessionId } from './executionFixtures.ts'
 import { frames } from './frames.ts'
@@ -253,8 +254,11 @@ for (const locale of ['en', 'ru'] as const)
 test('a click on a reply with structured author identity opens its session', async ({ page }) => {
   const { thread } = await openHeads(page, 'en', 1280, true)
   await thread.locator('.reply-meta').first().getByRole('button', { name: KNOWN_START }).click()
-  const reader = page.getByRole('dialog').last()
-  await expect(reader).toContainText(KNOWN_START)
+  const reader = workspaceConversation(page, 'Session transcript')
+  await expect(reader.locator('.session-copy')).toHaveAttribute(
+    'aria-description',
+    new RegExp(KNOWN),
+  )
   await reader.getByRole('button', { name: 'Session details', exact: true }).click()
   await expect(page.getByRole('dialog').filter({ hasText: KNOWN })).toBeVisible()
 })
@@ -269,8 +273,14 @@ test.describe('under a finger', () => {
     }) => {
       const { thread } = await openHeads(page, locale, 390, true)
       await thread.locator('.reply-meta').first().getByRole('button', { name: KNOWN_START }).tap()
-      const reader = page.getByRole('dialog').last()
-      await expect(reader).toContainText(KNOWN_START)
+      const reader = workspaceConversation(
+        page,
+        locale === 'en' ? 'Session transcript' : 'Переписка сессии',
+      )
+      await expect(reader.locator('.session-copy')).toHaveAttribute(
+        'aria-description',
+        new RegExp(KNOWN),
+      )
       await reader
         .getByRole('button', {
           name: locale === 'en' ? 'Session details' : 'Сведения о сессии',
