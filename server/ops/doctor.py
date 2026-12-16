@@ -58,9 +58,7 @@ from ..projects import project_registry, scopes
 from ..quota import poll as quota_poll
 from ..quota import settings as quota_settings
 from ..store_identity import metadata as store_metadata
-from ..telemetry import journal as telemetry_journal
-from ..telemetry import usage_reread, usage_store
-from ..telemetry.projections import JOURNAL_ADAPTERS
+from ..telemetry import usage_reread, usage_store, usage_targets
 from . import configuration, desktop_app, git_hook, skills, toast
 
 #: What a check can conclude. `warn` is a real answer, not a soft failure: a
@@ -2237,8 +2235,8 @@ def _driver_checks() -> list[dict]:
 #: the case an operator can actually fix in one line.
 _ADAPTER_FIXES = {
     "source_not_configured": (
-        "The journal readers are opt-in by design and never crawl a home directory."
-        " Point them at the clients' own folders. For good, in"
+        "Valkama can read transcripts at paths reported by sessions without a configured folder."
+        " To check the clients' folders, set these keys in"
         " ~/.valkama/config.json:"
         # A tilde rather than `${USERPROFILE}`, which exists only on Windows:
         # a clean Linux run printed this advice verbatim and following it would
@@ -2248,7 +2246,6 @@ _ADAPTER_FIXES = {
         ' {"claude_session_root": "~/.claude/projects",'
         ' "codex_rollout_root": "~/.codex/sessions"}.'
         " For one run, VALKAMA_CLAUDE_SESSION_ROOT and VALKAMA_CODEX_ROLLOUT_ROOT."
-        " Until then Usage reads `not observed` rather than zero."
     ),
     "provider_unavailable": (
         "The capability this adapter provides is unavailable until it answers;"
@@ -2295,7 +2292,7 @@ def _unavailable(code: str, message: str) -> tuple[str, dict]:
 
 def _journal_health(roots: list[str]) -> tuple[str, dict | None]:
     if not roots:
-        return _unavailable("source_not_configured", "No local telemetry source is configured")
+        return _unavailable("source_not_configured", "No journal directory is configured")
     try:
         if not any(Path(root).exists() for root in roots[:32]):
             return _unavailable("provider_unavailable", "The configured journal is unavailable")
@@ -2308,7 +2305,7 @@ def _adapter_checks() -> list[dict]:
     """Each local source Valkama reads, then each adapter an owner installed.
 
     Built from the sources themselves rather than from a registry of them: the
-    two journal readers, Git, and the declarations under the installed-adapters
+    configured journal directories, Git, and the declarations under the installed-adapters
     directory. A declaration whose destination the policy refuses builds no
     provider and is not listed, as before; a record the contract refuses is
     listed as a warning of its own.
@@ -2318,11 +2315,12 @@ def _adapter_checks() -> list[dict]:
     made one missing client two findings in two levels.
     """
 
-    journal = telemetry_journal.LocalJournalUsageProvider()
-    roots = {"claude": journal.claude_roots, "codex": journal.codex_roots}
     checks = [
-        _adapter_check(adapter_id, *_journal_health(roots[client]))
-        for client, adapter_id in JOURNAL_ADAPTERS.items()
+        _adapter_check(adapter_id, *_journal_health(usage_targets.configured_roots(key)))
+        for key, adapter_id in (
+            (usage_targets.CLAUDE_ROOT, "claude-journal-telemetry"),
+            (usage_targets.CODEX_ROOT, "codex-rollout-telemetry"),
+        )
     ]
     checks.append(
         _adapter_check(

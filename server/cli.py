@@ -84,7 +84,7 @@ from .projects import project_registry, registry_owner, scopes, space_binding
 from .quota import history as quota_history
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import connect, data_root, db_path, open_read_only
-from .telemetry import journal, usage_rebuild, usage_reread
+from .telemetry import usage_rebuild, usage_reread, usage_targets
 
 # --- session-probe summary and routa import ---------------------------------
 
@@ -1548,13 +1548,14 @@ def _config_main(options: argparse.Namespace) -> None:
     # The effective values come from the modules that own them rather than
     # from a second copy here: a configuration report that computed its own
     # store path would be exactly the disagreement it exists to find.
-    journals = journal.LocalJournalUsageProvider()
     reading = configuration.report(
         {
             "store": db_path(),
             "document_roots": os.pathsep.join(documents.doc_roots()),
-            "claude_session_root": os.pathsep.join(journals.claude_roots),
-            "codex_rollout_root": os.pathsep.join(journals.codex_roots),
+            **{
+                key: os.pathsep.join(usage_targets.configured_roots(key))
+                for key in (usage_targets.CLAUDE_ROOT, usage_targets.CODEX_ROOT)
+            },
             # Planning owns the `agent` fallback, so the name in use comes from it.
             "author": planning_model.actor(configuration.configured("author")),
         }

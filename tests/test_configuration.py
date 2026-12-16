@@ -11,7 +11,7 @@ from unittest import mock
 
 from server import documents, store
 from server.ops import configuration
-from server.telemetry import journal
+from server.telemetry import usage_targets
 
 
 class ConfigurationFileTests(unittest.TestCase):
@@ -269,11 +269,19 @@ class ConsumerTests(unittest.TestCase):
             ):
                 os.environ.pop(name, None)
             self.assertEqual([str(Path(self._dir.name) / "docs")], documents.doc_roots())
-            provider = journal.LocalJournalUsageProvider()
-            self.assertEqual(
-                [str(Path(self._dir.name) / "claude"), str(Path(self._dir.name) / "codex")],
-                [provider.claude_roots[0], provider.codex_roots[0]],
-            )
+            for client, key in (("claude", "claude_session_root"), ("codex", "codex_rollout_root")):
+                self.assertEqual(
+                    [str(Path(self._dir.name) / client)], usage_targets.configured_roots(key)
+                )
+
+    def test_journal_roots_fall_back_to_the_environment_when_configuration_is_invalid(self) -> None:
+        Path(self.path).write_text("{", encoding="utf-8")
+        for variable, key in (
+            ("VALKAMA_CLAUDE_SESSION_ROOT", "claude_session_root"),
+            ("VALKAMA_CODEX_ROLLOUT_ROOT", "codex_rollout_root"),
+        ):
+            with mock.patch.dict(os.environ, {variable: f" one {os.pathsep} {os.pathsep}two"}):
+                self.assertEqual(["one", "two"], usage_targets.configured_roots(key))
 
     def test_the_store_path_is_configurable_and_the_environment_still_wins(self) -> None:
         Path(self.path).write_text(

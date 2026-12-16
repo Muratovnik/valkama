@@ -8,11 +8,6 @@ from collections.abc import Mapping
 from .. import utc
 
 
-def _cache_time(value: object) -> str | None:
-    parsed = parse_time(value)
-    return iso_time(parsed) if parsed is not None else None
-
-
 def parse_time(value: object, *, default: _dt.datetime | None = None) -> _dt.datetime | None:
     """Parse the timestamps emitted by SQLite and JSONL clients as UTC."""
 
@@ -27,12 +22,6 @@ def parse_time(value: object, *, default: _dt.datetime | None = None) -> _dt.dat
     else:
         return default
     return utc.as_utc(result)
-
-
-def iso_time(value: _dt.datetime | None) -> str | None:
-    if value is None:
-        return None
-    return utc.seconds(value)
 
 
 def _journal_timestamp(
@@ -78,12 +67,6 @@ def codex_cumulative(payload: Mapping[str, object]) -> Mapping[str, object] | No
         holder = payload.get("token_count")
     cumulative = holder.get("total_token_usage") if isinstance(holder, Mapping) else None
     return cumulative if isinstance(cumulative, Mapping) else None
-
-
-def _merge_token_counts(target: dict[str, int | float], values: Mapping[str, object]) -> None:
-    for key, value in values.items():
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
-            target[key] = target.get(key, 0) + value
 
 
 def _token_delta(

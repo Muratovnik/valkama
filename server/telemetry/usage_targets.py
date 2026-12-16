@@ -56,8 +56,8 @@ CLAUDE = "claude"
 _HEAD_BYTES = 256 * 1024
 #: A file stamp cannot reveal a new sibling. Bound the time between directory walks.
 WALK_SECONDS = 60.0
-#: The setting that names Codex roots beyond the ones its sessions report.
-ROOT_SETTING = "codex_rollout_root"
+CLAUDE_ROOT = "claude_session_root"
+CODEX_ROOT = "codex_rollout_root"
 _SESSIONS = "sessions"
 _ARCHIVED = "archived_sessions"
 
@@ -146,14 +146,15 @@ def _reported_root(path: str) -> str:
     return str(Path(path).parents[3])
 
 
-def _configured_roots() -> list[str]:
+def configured_roots(key: str) -> list[str]:
+    """Only roots the user named. The collector also discovers roots from session paths."""
     try:
-        raw = configuration.configured(ROOT_SETTING) or ""
+        raw = configuration.configured(key) or ""
     except configuration.ConfigurationError:
         # A configuration file it cannot read is the doctor's to report; the variable
         # still names roots.
         variable = next(
-            item["environment"] for item in configuration.SETTINGS if item["key"] == ROOT_SETTING
+            item["environment"] for item in configuration.SETTINGS if item["key"] == key
         )
         raw = os.environ.get(variable, "")
     return [os.path.expanduser(part.strip()) for part in raw.split(os.pathsep) if part.strip()]
@@ -164,7 +165,7 @@ def codex_roots(reported: Iterable[str]) -> tuple[str, ...]:
 
     roots = {
         os.path.normpath(root)
-        for root in (*_configured_roots(), *(_reported_root(path) for path in reported))
+        for root in (*configured_roots(CODEX_ROOT), *(_reported_root(path) for path in reported))
         if root
     }
     for root in list(roots):

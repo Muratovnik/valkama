@@ -22,7 +22,6 @@ from .. import query_params, runner
 from ..planning import api as planning_api
 from ..planning import item_projects, read_model
 from ..planning import service as planning_service
-from ..telemetry import projections as telemetry
 from . import drivers, results
 from . import service as execution_service
 
@@ -167,24 +166,6 @@ def _history(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> d
     }
 
 
-def _usage(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
-    """What one attempt cost, from whatever local source observed it.
-
-    Its own read rather than a field on the history, because it costs journal
-    files on disk and the history is the list an inspector opens with. A reader
-    who never opens the Usage section never pays for it.
-    """
-
-    execution_id = _required(parameters, "execution_id")
-    try:
-        return {
-            "interface_version": EXECUTION_API_INTERFACE,
-            "usage": telemetry.execution_usage(conn, execution_id),
-        }
-    except ValueError as error:
-        raise ExecutionHttpError(404, "unavailable", str(error)) from error
-
-
 def _attach(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     """Bind an observed session to a work item, because a person said so.
 
@@ -261,7 +242,6 @@ def _text(payload: Mapping[str, object], name: str) -> str:
 _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]] = {
     "/api/execution/capabilities": _capabilities,
     "/api/execution/history": _history,
-    "/api/execution/usage": _usage,
 }
 
 _WRITES: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], dict]] = {
