@@ -1,0 +1,1 @@
+var e=e=>Math.round(e*100)/100,t=t=>t.map(({x:t,y:n},r)=>`${r?`L`:`M`} ${e(t)} ${e(n)}`).join(` `);export{t};
