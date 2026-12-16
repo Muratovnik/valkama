@@ -276,7 +276,7 @@ function Invoke-ManagedLauncherJson($Launcher, [string[]]$Arguments, [int]$Timeo
     catch {
         $detail = $_.Exception.Message
         if ($detail.Length -gt 4000) { $detail = $detail.Substring($detail.Length - 4000) }
-        if ($Arguments -ccontains '--restart') {
+        if ($Arguments -contains '--restart') {
             throw "$detail`nThe stop outcome is unknown. Check the owner of port $Port before trying again."
         }
         throw "$detail`nNo process was stopped by this check. Inspect the reported port owner or choose another port, then try again."
