@@ -11,6 +11,7 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import type { RankedRow } from '@/shared/ui/chartGeometry.ts'
 import DonutChart from '@/shared/ui/DonutChart.vue'
 import type { DonutWords } from '@/shared/ui/DonutChart.vue'
@@ -44,6 +45,7 @@ afterEach(() => {
 
 function mountRing(given: readonly RankedRow[] = rows, attach = false) {
   const chart = mount(DonutChart, {
+    global: { plugins: [createAppI18n('en')] },
     props: {
       label: 'Agent time by effort',
       rows: given,

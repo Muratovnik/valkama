@@ -117,6 +117,7 @@ describe('the menu', () => {
     filter: () => ({ text: '' }),
     held: () => 0,
     items: () => space,
+    locale: () => 'en',
     t,
   })
   const menu = (step: string | null) =>

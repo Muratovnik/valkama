@@ -65,7 +65,7 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   audit, every test module and `coverage report`;
 - an npm, npx or node command run in `desktop/` reads everything under `desktop/`,
   and the files outside it that its tests and its package name, `DESKTOP_READS`:
-  two of the tests read their fixtures by a path that climbs out of it, and its
+  three of the tests read their fixtures by a path that climbs out of it, and its
   build and its source run name the icon. `desktop/` is read as well by the steps
   above that read it;
 - Git attribute changes reach the paths whose effective attributes changed.
@@ -181,12 +181,13 @@ _KNOWN_KINDS = frozenset({"release-check", *_WEB_STATIC_KINDS}).union(*_STEP_KIN
 WEB_BUILD = "web/dist/"
 #: The file outside `web/` a spec of the browser suite reads: the desktop page one renders.
 BROWSER_READS = ("desktop/startup_page.js",)
-#: The files outside `desktop/` an npm, npx or node command run there reads: the fixtures two of
+#: The files outside `desktop/` an npm, npx or node command run there reads: the fixtures three of
 #: its tests read by a path that climbs out of it, and the icon its build and its source run name.
 #: `tests/test_record_chain.py` holds every path a desktop source climbs out of it to, to this list.
 DESKTOP_READS = (
     "tests/fixtures/folder-samples.json",
     "tests/fixtures/scheme-command-samples.json",
+    "web/tests/fixtures/custom-command-samples.json",
     "windows/valkama.ico",
 )
 #: What only the real server reads, which the configuration starts for the `server` project

@@ -171,6 +171,7 @@ async function pairChanges(world: readonly TimedStretch[]) {
   if (crossed?.status !== 'ready') throw new Error('the split read is not ready')
   const { usage } = crossed
   return comparedLines({
+    locale: 'en',
     rows: usage.rows,
     before: usage.comparison?.rows ?? null,
     unplaced: usage.comparison?.unplaced?.rows ?? null,

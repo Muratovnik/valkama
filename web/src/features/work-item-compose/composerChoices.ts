@@ -99,6 +99,9 @@ export function parentChoices(
 }
 
 /** The labels the space's work carries, the most used first, as the filter menu has them. */
-export function labelChoices(items: readonly WorkItemBrief[]): ChoiceOption[] {
-  return byUse(items.flatMap((item) => item.labels)).map((label) => ({ value: label, label }))
+export function labelChoices(items: readonly WorkItemBrief[], locale: string): ChoiceOption[] {
+  return byUse(
+    items.flatMap((item) => item.labels),
+    locale,
+  ).map((label) => ({ value: label, label }))
 }

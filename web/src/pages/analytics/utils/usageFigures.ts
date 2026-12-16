@@ -21,6 +21,7 @@ import type {
   UsageMeasures,
   UsageRow,
 } from '@/shared/api/analyticsApi.ts'
+import { collatorOf } from '@/shared/lib/collator.ts'
 import { MINUTE } from '@/shared/lib/timeSpan.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 
@@ -425,6 +426,7 @@ export interface ComparedLine {
 export function comparedLines(options: {
   before: readonly UsageRow[] | null
   dimension: UsageDimension
+  locale: string
   measure: Measure
   rows: readonly UsageRow[]
   across?: UsageDimension | null
@@ -463,11 +465,12 @@ export function comparedLines(options: {
       ...(loose ? { unplaced: { key: unplaced, spent: loose } } : {}),
     }
   })
+  const { compare } = collatorOf(options.locale)
   const rank = (line: ComparedLine) => figureOf(measure, line.now) ?? -1
   return lines.sort(
     (left, right) =>
       rank(right) - rank(left) ||
-      byCodePoint(name(left.value), name(right.value)) ||
+      compare(name(left.value), name(right.value)) ||
       byCodePoint(left.key, right.key),
   )
 }

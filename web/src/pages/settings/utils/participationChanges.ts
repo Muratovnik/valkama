@@ -50,7 +50,7 @@ function withLabel(
     own: { ready: change.ready !== null, description: change.description !== null },
     inherited,
   }
-  return [...others, rule].sort((left, right) => (left.label < right.label ? -1 : 1))
+  return [...others, rule]
 }
 
 /** The scope with `change` shown in it. */

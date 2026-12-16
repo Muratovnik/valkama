@@ -75,8 +75,13 @@ const drawable = (value: number) => (Number.isFinite(value) && value > 0 ? value
  * say it, and the ring stays open by what was left out rather than stretching the rest over it.
  * The rows' own sum, and a closed ring, by default and wherever the given whole is no larger.
  */
-export function ringOf(rows: readonly RankedRow[], limit = RING_SECTORS, whole?: number): Ring {
-  const { ranked, rest } = rankRows(rows, true)
+export function ringOf(
+  locale: string,
+  rows: readonly RankedRow[],
+  limit = RING_SECTORS,
+  whole?: number,
+): Ring {
+  const { ranked, rest } = rankRows(rows, locale, { rankAll: true })
   const drawn = ranked.filter((row) => drawable(row.value) > 0)
   const sum = drawn.reduce((total, row) => total + drawable(row.value), 0)
   const open = whole !== undefined && Number.isFinite(whole) && whole > sum

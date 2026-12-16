@@ -170,6 +170,7 @@ function facetValues(
   facet: ValueFacet,
   items: readonly WorkItemBrief[],
   categories: readonly StateCategory[],
+  locale: string,
 ): string[] {
   switch (facet) {
     case 'category': {
@@ -182,10 +183,16 @@ function facetValues(
       return [...PRIORITIES].reverse()
     }
     case 'labels': {
-      return byUse(items.flatMap((item) => item.labels))
+      return byUse(
+        items.flatMap((item) => item.labels),
+        locale,
+      )
     }
     case 'project': {
-      const named = byUse(items.flatMap((item) => item.projects.map((p) => p.project_id)))
+      const named = byUse(
+        items.flatMap((item) => item.projects.map((p) => p.project_id)),
+        locale,
+      )
       return items.some((item) => item.projects.length === 0) ? [...named, NO_PROJECT] : named
     }
     case 'goal': {
@@ -196,6 +203,7 @@ function facetValues(
         items
           .filter((item) => item.claim_ref !== '' && item.open)
           .map((item) => actorName(item.claim_ref)),
+        locale,
       )
     }
   }
@@ -306,13 +314,15 @@ export function workFilterSource(input: {
   /** How many open items are held: the held condition's count; none while it is unknown. */
   held: () => number | null
   items: () => readonly WorkItemBrief[]
+  /** The interface's language, whose order the labels and holders of one count read in. */
+  locale: () => string
   /** The day days of the reader's own first stand at, the week up to it; today by default. */
   now?: () => Date
 }): FacetSource<WorkFilterRow> {
   const { t } = input
   const now = () => input.now?.() ?? new Date()
   const valuesOf = (facet: ValueFacet) => {
-    const values = facetValues(facet, input.items(), input.categories())
+    const values = facetValues(facet, input.items(), input.categories(), input.locale())
     for (const token of filterTokens(input.filter()))
       if ('value' in token && token.facet === facet && !values.includes(token.value))
         values.push(token.value)

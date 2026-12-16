@@ -198,7 +198,7 @@ function download() {
   const visibleKeys = lines.value.map(({ key }) => key)
   const across = crossed.value?.across ?? null
   const source = { by, across, filters, measure, usage: tableUsage.value, visibleKeys }
-  const file = tableFile({ ...source, name: nameOf })
+  const file = tableFile({ ...source, locale: locale.value, name: nameOf })
   offerDownload(file.name, file.text, 'text/csv;charset=utf-8')
 }
 

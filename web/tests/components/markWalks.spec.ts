@@ -9,6 +9,7 @@ import { mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import type { PeriodSeries, RankedRow, RankedWords } from '@/shared/ui/chartGeometry.ts'
 import ChartLegend from '@/shared/ui/ChartLegend.vue'
 import type { MultiplesWords, SmallMultiple } from '@/shared/ui/multiplesGeometry.ts'
@@ -45,6 +46,7 @@ const rows: RankedRow[] = [
 
 const mountBars = () =>
   mount(RankedBars, {
+    global: { plugins: [createAppI18n('en')] },
     props: { label: 'Time by project', rows, words: rankedWords },
     attachTo: document.body,
   })

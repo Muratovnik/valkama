@@ -26,6 +26,7 @@ import type {
   ParticipationSwitch,
   ParticipationValue,
 } from '@/shared/api/participationApi.ts'
+import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -137,7 +138,7 @@ function commit(value: Value | null, update: (value: Value) => void) {
 }
 
 function press(event: KeyboardEvent, value: Value | null, update: (value: Value) => void) {
-  if (event.key === 'Enter') commit(value, update)
+  if (enterCommits(event)) commit(value, update)
 }
 </script>
 

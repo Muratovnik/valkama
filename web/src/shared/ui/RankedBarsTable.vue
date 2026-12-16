@@ -10,6 +10,7 @@
  * cut at its end; the hint of the name's line says both whole while either is cut.
  */
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { RankedRow, RankedWords } from '@/shared/ui/chartGeometry.ts'
 import { rankRows } from '@/shared/ui/chartGeometry.ts'
@@ -25,16 +26,15 @@ const props = defineProps<{
   /** Rank work with no value and unknown work by their figures (`rankRows`). */
   rankAll?: boolean
 }>()
-
 const emit = defineEmits<{ follow: [key: string, press: MouseEvent]; select: [key: string] }>()
-
+const { locale } = useI18n()
 /** A middle press on a link opens it elsewhere, and is a press on it all the same. */
 function pressAside(key: string, event: MouseEvent) {
   if (event.button === 1) emit('follow', key, event)
 }
 
 const ordered = computed(() => {
-  const { ranked, rest } = rankRows(props.rows, props.rankAll)
+  const { ranked, rest } = rankRows(props.rows, locale.value, { rankAll: props.rankAll })
   return [...ranked, ...rest].map((row) => ({ ...row, rest: row.kind !== 'category' }))
 })
 

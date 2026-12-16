@@ -208,8 +208,12 @@ function requestFor(target: OpenTarget, places: Places, step?: number): BridgeOp
   return { path, ...extra }
 }
 
-/** Split a custom template into argv, honoring double quotes, then substitute. */
-function customArgv(
+/**
+ * Split a custom template into argv, honoring double quotes, then substitute. The app's
+ * copy (`desktop/session_opener.js`) is the same rule: both read
+ * `web/tests/fixtures/custom-command-samples.json`.
+ */
+export function customArgv(
   template: string,
   values: { cwd: string; session: string; session_cwd: string },
 ): string[] {
@@ -217,10 +221,10 @@ function customArgv(
   return tokens
     .map((token) => (token.startsWith('"') && token.endsWith('"') ? token.slice(1, -1) : token))
     .map((token) =>
-      token
-        .replaceAll('{session}', values.session)
-        .replaceAll('{cwd}', values.cwd)
-        .replaceAll('{session_cwd}', values.session_cwd),
+      token.replaceAll(
+        /\{(session|cwd|session_cwd)\}/g,
+        (_, field: keyof typeof values) => values[field],
+      ),
     )
     .filter((token) => token.length > 0)
 }

@@ -122,18 +122,22 @@ function byCreated(left: WorkItemBrief, right: WorkItemBrief): number {
 
 /** What the items are ordered within: the work beyond them a sort reads. */
 interface OrderedWithin {
+  locale: string
   /** What a container's place in the queue is read over; the items themselves when absent. */
   scope?: readonly WorkItemBrief[]
   /** Where an item's goal and stages are found; the scope when absent. */
   space?: readonly WorkItemBrief[]
 }
 
-/** The items in the order `sort` says; `stateName` is how the state column reads a state. */
+/**
+ * The items in the order `sort` says; `stateName` is how the state column reads a state,
+ * and `locale` the interface's language, whose order the words a row shows sort in.
+ */
 export function orderedWork(
   items: readonly WorkItemBrief[],
   sort: ViewSort,
   stateName: (item: StandingItem) => string,
-  { scope = items, space = scope }: OrderedWithin = {},
+  { locale, scope = items, space = scope }: OrderedWithin,
 ): WorkItemBrief[] {
   if (sort.key === 'queue') return byQueue(items, scope, sort.descending)
   if (sort.key === 'waiting') {
@@ -145,7 +149,8 @@ export function orderedWork(
       return (sort.descending ? -order : order) || left.number - right.number
     })
   }
-  if (sort.key !== 'created') return sortedRows(items, { ...sort, key: sort.key }, stateName, space)
+  if (sort.key !== 'created')
+    return sortedRows(items, { ...sort, key: sort.key }, stateName, { locale, space })
   const direction = sort.descending ? -1 : 1
   return [...items].sort((left, right) => byCreated(left, right) * direction)
 }

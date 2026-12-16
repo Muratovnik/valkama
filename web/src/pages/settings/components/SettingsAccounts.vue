@@ -34,6 +34,7 @@ import { failureMessage } from '@/shared/api/typedFailure.ts'
 import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
 import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
 import { accountLabel, idStart, resetWords } from '@/shared/lib/accountLabel.ts'
+import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -174,7 +175,7 @@ async function commit(key: string, retry = false) {
 }
 
 function press(key: string, event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.isComposing) void commit(key)
+  if (enterCommits(event)) void commit(key)
 }
 
 function clear(key: string) {

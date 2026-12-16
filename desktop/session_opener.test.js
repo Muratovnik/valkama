@@ -6,11 +6,13 @@ const { readFileSync } = require('node:fs')
 const path = require('node:path')
 const test = require('node:test')
 const { claudeLiveness } = require('./live_sessions')
-const { PAUSE_MS, copyableCommand, openSessionRequest, writtenFolder } = require('./session_opener')
+const { PAUSE_MS, copyableCommand, customArgv, openSessionRequest, writtenFolder } = require('./session_opener')
 
 const APP = 'http://127.0.0.1:8642/'
 const ID = '3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f'
 const FOLDER = 'C:\\work\\repo'
+/** The root the session's planning space is mapped to, which is not the session's folder. */
+const ROOT = 'C:\\work\\mapped'
 const CODE = 'C:\\Apps\\VS Code\\Code.exe'
 const WT = 'C:\\WindowsApps\\wt.exe'
 const CLI = 'C:\\work\\bin\\claude.exe'
@@ -33,6 +35,14 @@ function plan(steps, extra = {}) {
   }
 }
 
+/** What `GET /api/session` answers for a session whose space is mapped to `root`, or to none. */
+function sessionContext(root) {
+  const space_root = root
+    ? { status: 'mapped', resource_ref: { kind: 'planning-space' }, canonical_root: root }
+    : { status: 'missing', resource_ref: null, canonical_root: null }
+  return { kind: 'session', resolved: true, session: ID, session_folder: FOLDER, space_root }
+}
+
 const FOCUS = { kind: 'focus-folder', ide: 'vscode', folder: FOLDER }
 const LINK = { kind: 'open-link', scheme: 'vscode', link: EXTENSION_LINK }
 
@@ -40,15 +50,17 @@ const LINK = { kind: 'open-link', scheme: 'vscode', link: EXTENSION_LINK }
  * A machine of stubs. `timeline` holds every effect in the order it happened,
  * `exits` says whether a started program exits by itself (a second instance does).
  */
-function machine({ plans, exits = true, spawnError = '' } = {}) {
+function machine({ plans, exits = true, spawnError = '', context = sessionContext(ROOT) } = {}) {
   const timeline = []
   const queries = []
   const logged = []
+  const sessionsAsked = []
   const answer = typeof plans === 'function' ? plans : () => plans
   return {
     timeline,
     queries,
     logged,
+    sessionsAsked,
     options: (extra = {}) => ({
       senderUrl: APP,
       appUrl: APP,
@@ -91,7 +103,11 @@ function machine({ plans, exits = true, spawnError = '' } = {}) {
       editorExecutable: (ide) => (ide === 'vscode' ? CODE : ''),
       findExecutable: (name) => ({ 'wt.exe': WT, 'claude.exe': CLI, 'codex.exe': CODEX })[name] || '',
       programOnPath: (name) => ({ tool: TOOL, wt: WT })[name] || '',
-      isDirectory: (dir) => dir === FOLDER || dir === 'C:\\work\\my;folder',
+      fetchSession: async (session) => {
+        sessionsAsked.push(session)
+        return { status: 200, body: JSON.stringify(context) }
+      },
+      isDirectory: (dir) => [FOLDER, ROOT, 'C:\\work\\my;folder', 'C:\\work\\my;root'].includes(dir),
       isFile: (file) => file === 'C:\\work\\repo\\docs\\plan.md',
       env: { ELECTRON_RUN_AS_NODE: '1', PATH: 'C:\\Windows', SystemRoot: 'C:\\Windows' },
       home: 'C:\\work\\home',
@@ -502,30 +518,71 @@ test('a missing editor and a failed start are closed words, the failure only in 
   assert.match(failing.logged.at(-1).fields.error, /EACCES/)
 })
 
-test("the owner's own command runs with the plan's session and folder", async () => {
+test("the owner's own command runs with the plan's session, the mapped root and the session's folder", async () => {
   const box = machine({ plans: plan([FOCUS, LINK], { target: { kind: 'session', session: ID, agent: 'a1' } }) })
   const result = await openSessionRequest(
     box.options({
-      request: { session: `${ID}:a1`, command: 'tool --root "{cwd}" --session {session}' },
+      request: { session: `${ID}:a1`, command: 'tool --root "{cwd}" --in {session_cwd} --session {session}' },
     }),
   )
   assert.equal(result.ok, true)
+  assert.deepEqual(box.sessionsAsked, [ID], "the root is asked for the plan's session")
   const started = effects(box.timeline)[0]
   assert.equal(started.spawn, TOOL)
-  assert.deepEqual(started.args, ['--root', FOLDER, '--session', ID])
-  assert.equal(started.options.cwd, FOLDER)
+  assert.deepEqual(started.args, ['--root', ROOT, '--in', FOLDER, '--session', ID])
+  assert.equal(started.options.cwd, FOLDER, "the command starts in the session's folder")
 
   const nowhere = machine({
     plans: plan([{ kind: 'open-link', scheme: 'codex', link: `codex://threads/${ID}` }]),
   })
   const noFolder = await openSessionRequest(
-    nowhere.options({ request: { session: ID, command: 'tool "{cwd}"' } }),
+    nowhere.options({ request: { session: ID, command: 'tool "{session_cwd}"' } }),
   )
   assert.equal(noFolder.reason, 'no-folder')
+  const rootOnly = await openSessionRequest(
+    nowhere.options({ request: { session: ID, command: 'tool "{cwd}"' } }),
+  )
+  assert.equal(rootOnly.ok, true, 'the root needs no folder from the plan')
+  assert.deepEqual(effects(nowhere.timeline)[0].args, [ROOT])
   const tooLong = await openSessionRequest(
     nowhere.options({ request: { session: ID, command: 'x'.repeat(401) } }),
   )
   assert.equal(tooLong.reason, 'no-command')
+})
+
+test("the owner's {cwd} is refused for a session whose space is mapped to no usable root", async () => {
+  for (const context of [sessionContext(''), sessionContext('C:\\work\\gone'), sessionContext('C:\\work\\my;root')]) {
+    const box = machine({ plans: plan([FOCUS, LINK]), context })
+    const result = await openSessionRequest(box.options({ request: { session: ID, command: 'tool "{cwd}"' } }))
+    assert.equal(result.reason, 'no-folder', JSON.stringify(context.space_root))
+    assert.deepEqual(effects(box.timeline), [], 'nothing starts in the session folder in its place')
+    await openSessionRequest(
+      box.options({ request: { session: ID, command: 'tool "{session_cwd}"' } }),
+    )
+    assert.deepEqual(effects(box.timeline)[0].args, [FOLDER], 'the session folder alone still runs')
+  }
+  const unanswered = machine({ plans: plan([FOCUS, LINK]) })
+  const refusedRoot = await openSessionRequest(
+    unanswered.options({
+      request: { session: ID, command: 'tool "{cwd}"' },
+      fetchSession: async () => ({ status: 0, body: '' }),
+    }),
+  )
+  assert.equal(refusedRoot.reason, 'no-folder')
+  const plain = machine({ plans: plan([FOCUS, LINK]) })
+  await openSessionRequest(plain.options({ request: { session: ID, command: 'tool {session}' } }))
+  assert.deepEqual(plain.sessionsAsked, [], 'a command naming no root asks for none')
+})
+
+// The same samples the page's copy of the rule reads (`web/tests/openPlanCustom.test.ts`).
+test("the owner's template is split and filled as the page does it", () => {
+  const fixture = JSON.parse(
+    readFileSync(path.join(__dirname, '..', 'web', 'tests', 'fixtures', 'custom-command-samples.json'), 'utf8'),
+  )
+  assert.ok(fixture.samples.length >= 6)
+  for (const sample of fixture.samples) {
+    assert.deepEqual(customArgv(sample.template, fixture.values), sample.argv, sample.template)
+  }
 })
 
 test("the owner's command gets no folder Windows Terminal would split into two commands", async () => {
@@ -533,7 +590,7 @@ test("the owner's command gets no folder Windows Terminal would split into two c
   const folder = 'C:\\work\\my;folder'
   const box = machine({ plans: plan([{ ...FOCUS, folder }, LINK]) })
   const result = await openSessionRequest(
-    box.options({ request: { session: ID, command: 'wt -d "{cwd}" cmd /k claude --resume {session}' } }),
+    box.options({ request: { session: ID, command: 'wt -d "{session_cwd}" cmd /k claude --resume {session}' } }),
   )
   assert.equal(result.reason, 'no-folder')
   assert.deepEqual(effects(box.timeline), [])

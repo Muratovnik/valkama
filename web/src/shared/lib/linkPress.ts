@@ -12,12 +12,18 @@
  * behind saying so, and Alt would save the page as a file. So there every press opens in
  * place; a document has its own button for a window of its own.
  */
-const modified = (event: MouseEvent) =>
+export const modified = (event: MouseEvent | KeyboardEvent) =>
   event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+
+/** A press with the primary button and no modifier that nothing answered yet: the page's own. */
+export function plainPress(event: MouseEvent): boolean {
+  return !event.defaultPrevented && event.button === 0 && !modified(event)
+}
 
 /** True when the page opens the link itself and the browser's own answer is to be prevented. */
 export function opensInPlace(event: MouseEvent): boolean {
-  if (event.defaultPrevented || event.button > 1) return false
-  if (event.button === 0 && !modified(event)) return true
-  return window.valkamaDesktop !== undefined
+  return (
+    plainPress(event) ||
+    (!event.defaultPrevented && event.button <= 1 && window.valkamaDesktop !== undefined)
+  )
 }

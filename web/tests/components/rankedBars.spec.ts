@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import type { RankedRow, RankedWords } from '@/shared/ui/chartGeometry.ts'
 import RankedBars from '@/shared/ui/RankedBars.vue'
 import RankedBarsTable from '@/shared/ui/RankedBarsTable.vue'
@@ -22,7 +23,10 @@ const rows: RankedRow[] = [
 ]
 
 const mountBars = (given: RankedRow[] = rows) =>
-  mount(RankedBars, { props: { label: 'Time by project', rows: given, words } })
+  mount(RankedBars, {
+    global: { plugins: [createAppI18n('en')] },
+    props: { label: 'Time by project', rows: given, words },
+  })
 
 /**
  * The ranked chart reads as a list in the order it is drawn: the categories ranked, then the rows
@@ -88,6 +92,7 @@ describe('ranked bars', () => {
 
   it('keeps a name to one line, prints the figure it is given, and hints what it does not print', () => {
     const chart = mount(RankedBars, {
+      global: { plugins: [createAppI18n('en')] },
       props: {
         label: 'Time by project',
         words,
@@ -159,7 +164,10 @@ describe('a ranked list of free text', () => {
     { key: 'other', label: 'Other, 4 more', value: 20, valueText: '20 min', kind: 'other' },
   ]
   const mountList = (freeText: boolean, given: RankedRow[] = tasks) =>
-    mount(RankedBars, { props: { label: 'Time by task', rows: given, words, freeText } })
+    mount(RankedBars, {
+      global: { plugins: [createAppI18n('en')] },
+      props: { label: 'Time by task', rows: given, words, freeText },
+    })
 
   it('clamps each name to lines of its own instead of one', () => {
     const list = mountList(true)
@@ -221,7 +229,10 @@ describe('a ranked list of free text', () => {
 })
 
 const mountTable = (given: RankedRow[] = rows) =>
-  mount(RankedBarsTable, { props: { label: 'Time by project', rows: given, words } })
+  mount(RankedBarsTable, {
+    global: { plugins: [createAppI18n('en')] },
+    props: { label: 'Time by project', rows: given, words },
+  })
 
 describe('the ranked table', () => {
   it('holds every row the chart draws, in its order, under a caption and named columns', () => {

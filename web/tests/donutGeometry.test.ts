@@ -23,7 +23,7 @@ const row = (key: string, value: number, more: Partial<RankedRow> = {}): RankedR
 
 /** A sector's key, slot, share and place round the ring, its share rounded to a thousandth. */
 const placed = (rows: readonly RankedRow[]) =>
-  ringOf(rows).sectors.map((one) => ({
+  ringOf('en', rows).sectors.map((one) => ({
     key: one.row?.key ?? 'rest',
     slot: one.slot,
     share: Math.round(one.share * 1000) / 1000,
@@ -38,7 +38,7 @@ describe('the ring', () => {
       row('high', 50, { slot: 1 }),
       row('medium', 30, { slot: 2 }),
     ]
-    assert.equal(ringOf(rows).whole, 100)
+    assert.equal(ringOf('en', rows).whole, 100)
     assert.deepEqual(placed(rows), [
       { key: 'high', slot: 1, share: 0.5, start: 0, end: 0.5 },
       { key: 'medium', slot: 2, share: 0.3, start: 0.5, end: 0.8 },
@@ -49,7 +49,7 @@ describe('the ring', () => {
   test('given a whole larger than its parts, draws each its share of it and leaves the rest open', () => {
     // A part of 10 left out of a whole of 100 by the caller: the others keep their shares of 100.
     const rows = [row('high', 60, { slot: 1 }), row('medium', 30, { slot: 2 })]
-    const ring = ringOf(rows, undefined, 100)
+    const ring = ringOf('en', rows, undefined, 100)
     assert.equal(ring.whole, 100)
     assert.deepEqual(
       ring.sectors.map((one) => [
@@ -62,8 +62,8 @@ describe('the ring', () => {
       ],
     )
     // A whole no larger than the parts is their own sum, and the ring closes.
-    assert.equal(ringOf(rows, undefined, 50).whole, 90)
-    assert.equal(ringOf(rows, undefined, 50).sectors.at(-1)?.end, 1)
+    assert.equal(ringOf('en', rows, undefined, 50).whole, 90)
+    assert.equal(ringOf('en', rows, undefined, 50).sectors.at(-1)?.end, 1)
   })
 
   test('keeps the hue the page gave a value, whatever its rank in the ring', () => {
@@ -111,7 +111,7 @@ describe('the ring', () => {
     const seven = [40, 20, 15, 10, 6, 5, 4].map((value, index) =>
       row(`v${index}`, value, { slot: slots[index] }),
     )
-    const ring = ringOf(seven)
+    const ring = ringOf('en', seven)
     // Four named parts and the rest of the three smallest, 6 + 5 + 4 = 15 of 100.
     assert.deepEqual(
       placed(seven).map(({ key, slot, share }) => ({ key, slot, share })),
@@ -134,7 +134,7 @@ describe('the ring', () => {
   test('names no part whose colour a reader could take for one named before it', () => {
     // Filtered, the value of the sixth hue is the second largest: the sixth stays close to the
     // first, so it folds, and with it every smaller part, never a larger one before a smaller.
-    const filtered = ringOf([
+    const filtered = ringOf('en', [
       row('a', 50, { slot: 1 }),
       row('f', 30, { slot: 6 }),
       row('b', 20, { slot: 2 }),
@@ -163,7 +163,7 @@ describe('the ring', () => {
   })
 
   test('ranks work with no value among the parts and lists the rows apart outside the whole', () => {
-    const ring = ringOf([
+    const ring = ringOf('en', [
       row('input', 60, { slot: 1 }),
       row('none', 30, { kind: 'none', slot: 'apart' }),
       row('output', 10, { slot: 4 }),
@@ -192,14 +192,14 @@ describe('the ring', () => {
       ),
       [['a', 1]],
     )
-    const empty = ringOf([row('zero', 0)])
+    const empty = ringOf('en', [row('zero', 0)])
     assert.deepEqual(empty.sectors, [])
     assert.equal(empty.whole, 0)
-    assert.deepEqual(ringOf([]).sectors, [])
+    assert.deepEqual(ringOf('en', []).sectors, [])
   })
 
   test('draws one part as the whole ring, with no edge and no gap', () => {
-    const [only] = ringOf([row('local', 7)]).sectors
+    const [only] = ringOf('en', [row('local', 7)]).sectors
     assert.equal(only?.share, 1)
     assert.equal(only?.start, 0)
     assert.equal(only?.end, 1)

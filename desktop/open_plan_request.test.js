@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const { createServer } = require('node:http')
 const test = require('node:test')
 const { readListener } = require('./listener_request')
-const { fetchOpenPlan } = require('./open_plan_request')
+const { fetchOpenPlan, fetchSessionContext } = require('./open_plan_request')
 
 /** A local listener that answers like `/api/open-plan` and keeps what it was sent. */
 async function listener(answer) {
@@ -41,6 +41,19 @@ test('the plan is asked for as a same-origin fetch, with the query it was given'
     assert.equal(server.seen[0].headers['sec-fetch-site'], 'same-origin')
     assert.equal(server.seen[0].headers.authorization, undefined)
     assert.equal(server.seen[0].headers.origin, undefined)
+  } finally {
+    await server.close()
+  }
+})
+
+test("a session's context is asked for the same way, by its id", async () => {
+  const server = await listener(() => [200, '{"kind":"session"}'])
+  try {
+    const answer = await fetchSessionContext(server.appUrl, '3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f')
+    assert.deepEqual(answer, { status: 200, body: '{"kind":"session"}' })
+    assert.equal(server.seen[0].url, '/api/session?id=3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f')
+    assert.equal(server.seen[0].headers['sec-fetch-site'], 'same-origin')
+    assert.equal(server.seen[0].headers.authorization, undefined)
   } finally {
     await server.close()
   }

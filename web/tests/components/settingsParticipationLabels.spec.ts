@@ -10,6 +10,21 @@ afterEach(() => {
 })
 
 describe('label rules', () => {
+  it('orders rules in the language of the open tab', async () => {
+    const rule = { ready: true, description: null }
+    const { wrapper } = mountTab(
+      { labels: { '': { apple: rule, яблоко: rule, ёлка: rule } } },
+      null,
+      { locale: 'ru' },
+    )
+    await flushPromises()
+    expect(
+      wrapper
+        .findAll('[data-participation-label]')
+        .map((row) => row.attributes('data-participation-label')),
+    ).toEqual(['ёлка', 'яблоко', 'apple'])
+  })
+
   const FLOW = { labels: { '': { flow: { ready: true, description: 'The main line of work' } } } }
 
   it('keeps a refused new label and its reason and can retry the same label', async () => {

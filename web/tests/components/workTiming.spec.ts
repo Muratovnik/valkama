@@ -29,7 +29,9 @@ describe('waiting in a state', () => {
   it('orders by state entry independently of activity, leaving cards without an entry last in both directions', () => {
     const rows = [derived, newer, oldest]
     const numbers = (descending: boolean) =>
-      orderedWork(rows, { key: 'waiting', descending }, () => '').map((item) => item.number)
+      orderedWork(rows, { key: 'waiting', descending }, () => '', { locale: 'en' }).map(
+        (item) => item.number,
+      )
     expect(numbers(false)).toEqual([2, 1, 3])
     expect(numbers(true)).toEqual([1, 2, 3])
   })

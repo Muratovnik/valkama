@@ -163,7 +163,7 @@ watch(
 )
 onBeforeUnmount(() => clearTimeout(releaseTimer))
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
 
 /**
  * A space switch clears the filter where the switch is written, so it leaves
@@ -305,7 +305,10 @@ const bulkItems = computed(() => {
     (item) =>
       !item.other_space && item.planning_space_id === props.model.planning_space?.planning_space_id,
   )
-  return orderedWork(own, sort.value, standingName, { space: props.model.work_items })
+  return orderedWork(own, sort.value, standingName, {
+    locale: locale.value,
+    space: props.model.work_items,
+  })
 })
 const canBulk = computed(() =>
   Boolean(
@@ -383,6 +386,7 @@ const standingName = useStandingName()
 const triageQueue = computed(() =>
   filter.value.triage
     ? orderedWork(matchedItems.value, sort.value, standingName, {
+        locale: locale.value,
         space: props.model.work_items,
       }).map((item) => item.reference)
     : null,

@@ -173,6 +173,7 @@ const order = (descending: boolean) =>
     [at(1, 'Beta'), at(2), at(3, 'Alpha', 'Beta'), at(4, 'alpha'), at(5, 'Alpha')],
     { descending, key: 'project' },
     () => '',
+    { locale: 'en' },
   ).map((item) => item.number)
 
 describe('the order by project', () => {
@@ -193,7 +194,9 @@ describe('the order by priority', () => {
       boardItem(2, 'backlog', { priority: 'medium' }),
     ]
     const orderByPriority = (descending: boolean) =>
-      sortedRows(items, { descending, key: 'priority' }, () => '').map((item) => item.number)
+      sortedRows(items, { descending, key: 'priority' }, () => '', { locale: 'en' }).map(
+        (item) => item.number,
+      )
     expect(orderByPriority(true)).toEqual([4, 3, 5, 2, 1])
     expect(orderByPriority(false)).toEqual([1, 2, 3, 5, 4])
   })

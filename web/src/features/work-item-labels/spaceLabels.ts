@@ -7,6 +7,7 @@
  */
 import { computed, inject, provide, toValue } from 'vue'
 import type { ComputedRef, InjectionKey, MaybeRefOrGetter } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { byUse } from '@/shared/lib/byUse.ts'
 
@@ -15,9 +16,10 @@ const KEY: InjectionKey<ComputedRef<readonly string[]>> = Symbol('space-labels')
 export function provideSpaceLabels(
   items: MaybeRefOrGetter<readonly { labels: readonly string[] }[] | null | undefined>,
 ): void {
+  const { locale } = useI18n()
   provide(
     KEY,
-    computed(() => byUse(toValue(items)?.flatMap((item) => item.labels) ?? [])),
+    computed(() => byUse(toValue(items)?.flatMap((item) => item.labels) ?? [], locale.value)),
   )
 }
 

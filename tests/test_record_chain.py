@@ -1376,16 +1376,17 @@ class NpmTestTests(ChainCase):
 
 
 #: What the desktop tests read: a module, the installer script and lockfile of its package, the
-#: two fixtures they read outside it and the icon its build names.
+#: three fixtures they read outside it and the icon its build names.
 DESKTOP_INPUTS = (
     "desktop/main.js",
     "desktop/build/installer.nsh",
     "desktop/package-lock.json",
     "tests/fixtures/folder-samples.json",
     "tests/fixtures/scheme-command-samples.json",
+    "web/tests/fixtures/custom-command-samples.json",
     "windows/valkama.ico",
 )
-#: What they do not read: the web, the server, a document, and a fixture beside the two read.
+#: What they do not read: the web, the server, a document, and a fixture beside the three read.
 NOT_DESKTOP_INPUTS = (
     "web/src/App.vue",
     "server/app.py",
@@ -1434,9 +1435,16 @@ class DesktopTests(ChainCase):
                     " and no record has it untouched",
                     said,
                 )
-                self.assertNotIn("step npm-test ", said, "the web's npm test reads none of them")
-                # The control: the desktop tests again at this commit complete the chain.
-                again = self.record(f"again-{run}", [TYPOS, SUBJECTS, DESKTOP_TEST])
+                # A fixture under `web/` is the web's too: the page's copy of a rule reads it.
+                web = path.startswith("web/")
+                said_web = f"{full}: step npm-test reads {path}, which changed since {made_at}"
+                if web:
+                    self.assertIn(said_web, said, "the web's npm test reads its own fixtures")
+                else:
+                    self.assertNotIn("step npm-test ", said, "the web's npm test reads none")
+                # The control: the tests that read it again at this commit complete the chain.
+                steps = [TYPOS, SUBJECTS, DESKTOP_TEST, *([NPM_TEST] if web else [])]
+                again = self.record(f"again-{run}", steps)
                 self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
 
     def test_the_web_s_npm_test_does_not_stand_for_the_desktop_s(self) -> None:
@@ -2349,10 +2357,11 @@ class ThisCheckoutTests(unittest.TestCase):
             {
                 "tests/fixtures/folder-samples.json",
                 "tests/fixtures/scheme-command-samples.json",
+                "web/tests/fixtures/custom-command-samples.json",
                 "windows/valkama.ico",
             },
             set(found),
-            "two tests read their fixtures and the build and the source run name the icon",
+            "three tests read their fixtures and the build and the source run name the icon",
         )
         for path, named_by in found.items():
             with self.subTest(path=path, sources=sorted(named_by)):

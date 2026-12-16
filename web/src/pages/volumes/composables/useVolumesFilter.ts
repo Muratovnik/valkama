@@ -6,6 +6,7 @@ import type { VolumesView } from '@/pages/volumes/utils/volumesView.ts'
 
 import { TASK_KINDS } from '@/shared/api/volumesReadApi.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
+import { collatorOf } from '@/shared/lib/collator.ts'
 import type { OptionRow } from '@/shared/ui/choiceControls.ts'
 import type { FacetChip } from '@/shared/ui/FacetFilterChips.vue'
 import type { FacetSource } from '@/shared/ui/facetMenu.ts'
@@ -19,7 +20,7 @@ export function useVolumesFilter(options: {
   shown: () => Volumes | null
   view: () => VolumesView
 }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const field = useTemplateRef<{ takeFocus: () => void }>('field')
   const row = useTemplateRef<{ focusLast: () => boolean }>('row')
   const text = ref('')
@@ -59,7 +60,7 @@ export function useVolumesFilter(options: {
   const title = (facet: string) => t(`volumes.filter.${facet}`)
   const values = computed(() => {
     const { kinds, labels: chosen } = tasks.value
-    const names = [...new Set([...labels.value, ...chosen])].sort((a, b) => a.localeCompare(b))
+    const names = [...new Set([...labels.value, ...chosen])].sort(collatorOf(locale.value).compare)
     return {
       kind: TASK_KINDS.map((value) => ({
         key: `kind:${value}`,

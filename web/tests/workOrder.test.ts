@@ -27,7 +27,7 @@ describe('the queue order', () => {
   ]
 
   it('gives what the queue gives first, then the rest as listed, then idle containers', () => {
-    expect(references(orderedWork(items, QUEUE_ORDER, stateName))).toEqual([
+    expect(references(orderedWork(items, QUEUE_ORDER, stateName, { locale: 'en' }))).toEqual([
       'MAIN-5',
       // A goal stands at the place of its earliest task in the queue, before it.
       'MAIN-1',
@@ -40,19 +40,16 @@ describe('the queue order', () => {
 
   it('reads a container’s place over the whole scope, its task filtered away included', () => {
     const shown = items.filter((item) => item.reference !== 'MAIN-4')
-    const order = orderedWork(shown, QUEUE_ORDER, stateName, { scope: items })
+    const order = orderedWork(shown, QUEUE_ORDER, stateName, { locale: 'en', scope: items })
     expect(references(order).slice(0, 2)).toEqual(['MAIN-5', 'MAIN-1'])
   })
 
   it('turns the whole order over from the end', () => {
-    expect(references(orderedWork(items, { key: 'queue', descending: true }, stateName))).toEqual([
-      'MAIN-2',
-      'MAIN-7',
-      'MAIN-6',
-      'MAIN-4',
-      'MAIN-1',
-      'MAIN-5',
-    ])
+    expect(
+      references(
+        orderedWork(items, { key: 'queue', descending: true }, stateName, { locale: 'en' }),
+      ),
+    ).toEqual(['MAIN-2', 'MAIN-7', 'MAIN-6', 'MAIN-4', 'MAIN-1', 'MAIN-5'])
   })
 })
 
@@ -64,9 +61,13 @@ describe('the order by filing time', () => {
   ]
 
   it('reads the newest first or the oldest, a tie by the smaller number', () => {
-    const newest = orderedWork(items, { key: 'created', descending: true }, stateName)
+    const newest = orderedWork(items, { key: 'created', descending: true }, stateName, {
+      locale: 'en',
+    })
     expect(references(newest)).toEqual(['MAIN-1', 'MAIN-3', 'MAIN-2'])
-    const oldest = orderedWork(items, { key: 'created', descending: false }, stateName)
+    const oldest = orderedWork(items, { key: 'created', descending: false }, stateName, {
+      locale: 'en',
+    })
     expect(references(oldest)).toEqual(['MAIN-2', 'MAIN-3', 'MAIN-1'])
   })
 })

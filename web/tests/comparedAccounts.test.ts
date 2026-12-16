@@ -40,6 +40,27 @@ const BEFORE: Stretch[] = [
   { day: 0, group: { seat: LOOSE, model: MODEL_B }, spend: { seconds: HOUR } },
 ]
 
+test('equal amounts follow displayed names in the interface language', () => {
+  const { rows } = usageAnswer({
+    first: new Date(2026, 10, 9),
+    days: 1,
+    groupBy: ['model'],
+    stretches: NOW,
+    before: null,
+  }).usage
+  const order = (locale: string) =>
+    comparedLines({
+      locale,
+      rows,
+      before: null,
+      dimension: 'model',
+      measure: 'time',
+      name: (model) => (model.id === 'model-a' ? 'Apple' : 'Яблоко'),
+    }).map((line) => line.value.id)
+  assert.deepEqual(order('ru'), ['model-b', 'model-a'])
+  assert.deepEqual(order('en'), ['model-a', 'model-b'])
+})
+
 /** P's lines by `by`, split by `across`, each by the model it holds and its change. */
 function changesOf(by: UsageDimension, across: UsageDimension) {
   const read = usageAnswer({
@@ -50,6 +71,7 @@ function changesOf(by: UsageDimension, across: UsageDimension) {
     before: BEFORE,
   }).usage
   const lines = comparedLines({
+    locale: 'en',
     rows: read.rows,
     before: read.comparison?.rows ?? null,
     dimension: by,
@@ -109,6 +131,7 @@ function risenMost(left: readonly Stretch[] | null) {
     unplaced: left ? { now: [], before: left } : null,
   }).usage
   const lines = comparedLines({
+    locale: 'en',
     rows: read.rows,
     before: read.comparison?.rows ?? null,
     unplaced: read.comparison?.unplaced?.rows ?? null,

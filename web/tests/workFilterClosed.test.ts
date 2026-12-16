@@ -171,6 +171,7 @@ describe('its words and its menu', () => {
       filter: () => ({ text: '' }),
       held: () => null,
       items: () => [],
+      locale: () => 'en',
       t,
       now: () => NOW,
     })

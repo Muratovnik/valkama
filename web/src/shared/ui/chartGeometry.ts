@@ -6,6 +6,7 @@
  * Nothing here formats a value or knows a word. The caller hands both in: a value as the
  * number it is and the text it reads as, and every word as a prop.
  */
+import { collatorOf } from '@/shared/lib/collator.ts'
 import type { SeriesSlot, SeriesTone } from '@/shared/lib/seriesColors.ts'
 import { LABEL_ROOM, placeLabels } from '@/shared/ui/axisLabels.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
@@ -143,13 +144,21 @@ const REST_ORDER: readonly RankedRowKind[] = ['other', 'none', 'unknown']
  */
 export function rankRows(
   rows: readonly RankedRow[],
-  /** Rank work with no value and unknown work among the categories, by their figures. */
-  rankAll = false,
-  /** Close the chart with every row that is not a category, each with its bar on one scale. */
-  drawApart = false,
-  /** Shares keep the complete total even when the view lists just the leaders. */
-  scale?: { whole: number } | { distributionMax: number },
+  locale: string,
+  {
+    rankAll = false,
+    drawApart = false,
+    scale,
+  }: {
+    /** Close the chart with every row that is not a category, each with its bar on one scale. */
+    drawApart?: boolean
+    /** Rank work with no value and unknown work among the categories, by their figures. */
+    rankAll?: boolean
+    /** Shares keep the complete total even when the view lists just the leaders. */
+    scale?: { whole: number } | { distributionMax: number }
+  } = {},
 ): { ranked: PlacedRow[]; rest: PlacedRow[] } {
+  const { compare } = collatorOf(locale)
   const ranks = (row: RankedRow) =>
     (row.kind ?? 'category') === 'category' || (rankAll && !drawApart && row.kind !== 'other')
   const categories = rows.filter((row) => ranks(row))
@@ -167,7 +176,7 @@ export function rankRows(
     ranked.sort(
       (left, right) =>
         drawable(right.value) - drawable(left.value) ||
-        byCodePoint(left.label, right.label) ||
+        compare(left.label, right.label) ||
         byCodePoint(left.key, right.key),
     )
   const apartLength = (row: RankedRow) => {
