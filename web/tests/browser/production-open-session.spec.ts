@@ -14,6 +14,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
+import { conversations, workspaceConversation } from './conversationReading.ts'
 import { frames, motionsEnded } from './frames.ts'
 import {
   CRASHED,
@@ -266,7 +267,7 @@ test('the card with its holders passes the accessibility rules, panel open or no
   expect(open.violations).toEqual([])
 })
 
-for (const locale of ['en', 'ru'] as const)
+for (const { locale, panel } of conversations)
   for (const width of [1280, 390]) {
     test(`the card reads whole at ${width}px in ${locale}`, async ({ page }, info) => {
       await openCard(page, { locale, width })
@@ -322,7 +323,7 @@ for (const locale of ['en', 'ru'] as const)
       await page.screenshot(shot(info, `finished-${locale}-${width}.png`))
     })
 
-    test(`the session dialog reads whole at ${width}px in ${locale}`, async ({ page }, info) => {
+    test(`the session tab reads whole at ${width}px in ${locale}`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 800 })
       await page.addInitScript((value) => localStorage.setItem('valkama-locale', value), locale)
       await installBackend(page, { openPlan: openPlanFor })
@@ -333,14 +334,12 @@ for (const locale of ['en', 'ru'] as const)
           entity: { kind: 'session', session_id: UNLINKED_SESSION, client_family: 'claude' },
         }),
       )
-      const dialog = page.getByRole('dialog').last()
-      await expect(dialog.locator('button.open-action')).toHaveAttribute(
-        'aria-label',
-        /Claude Desktop/u,
-      )
+      const reader = workspaceConversation(page, panel)
+      const action = reader.locator('button.open-action')
+      await expect(action).toHaveAttribute('aria-label', /Claude Desktop/u)
       await settled(page)
-      await page.screenshot(shot(info, `dialog-${locale}-${width}.png`))
-      await expect(dialog.locator('button.open-action')).toBeVisible()
+      await page.screenshot(shot(info, `session-${locale}-${width}.png`))
+      await expect(action).toBeVisible()
     })
   }
 
