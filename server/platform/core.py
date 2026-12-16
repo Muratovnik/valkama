@@ -17,10 +17,10 @@ imports this module and is never imported back.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 
 from .. import utc
+from ..canonical_json import canonical_json
 from ..schema_script import execute_script
 from ..store_identity.metadata import (
     PLATFORM_OWNER_ID,
@@ -48,8 +48,7 @@ def _now() -> str:
     return utc.auto(utc.now())
 
 
-def _json(value) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+_json = canonical_json
 
 
 def initialize(

@@ -488,9 +488,9 @@ def _start(command: str) -> AbstractContextManager[subprocess.Popen[bytes]]:
 
     argv = shell_argv(command, parent=parent_program())
     # Inherit stderr so `claude --debug` still receives the previous command's diagnostics.
-    if sys.platform == "win32":
-        from .. import processes
+    from .. import processes
 
+    if sys.platform == "win32":
         # Windows can terminate the receiver alone. It owns this job's only handle,
         # so the previous command and its descendants are stopped when the handle closes.
         return processes.contained(
@@ -509,7 +509,7 @@ def _start(command: str) -> AbstractContextManager[subprocess.Popen[bytes]]:
             argv,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            creationflags=processes.NO_WINDOW,
         )
     )
 

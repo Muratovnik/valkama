@@ -16,6 +16,7 @@ import sqlite3
 from collections.abc import Mapping
 
 from . import utc
+from .canonical_json import canonical_json
 from .planning.routing import PlanningRouting, scope_parameters
 from .platform import modules as platform_modules
 from .platform.ui_prefs import validate_ui_prefs
@@ -69,7 +70,7 @@ def save_ui_prefs(conn: sqlite3.Connection, payload) -> dict:
         " ON CONFLICT(key) DO UPDATE SET"
         " record_json=excluded.record_json, updated_at=excluded.updated_at",
         (
-            json.dumps(prefs, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            canonical_json(prefs),
             utc.auto(utc.now()),
         ),
     )

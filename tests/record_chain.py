@@ -107,7 +107,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
-from server import git_worktrees, processes
+from server import git_worktrees
 from tests import affected, run_record, unit_environment
 
 #: What a step is, for what it reads.
@@ -682,14 +682,14 @@ def reach_for(top: str) -> Reach:
 
 
 def _git(top: str, *arguments: str) -> list[str]:
-    found = processes.run_text(["git", "-C", top, *arguments], errors="surrogateescape")
+    found = git_worktrees.git_text(top, *arguments, errors="surrogateescape")
     if found.returncode != 0:
         raise OSError(f"git {' '.join(arguments)} failed in {top}: {found.stderr.strip()}")
     return [name for name in found.stdout.split("\0") if name]
 
 
 def _ancestor(top: str, commit: str, head: str) -> bool:
-    found = processes.run_text(["git", "-C", top, "merge-base", "--is-ancestor", commit, head])
+    found = git_worktrees.git_text(top, "merge-base", "--is-ancestor", commit, head)
     return found.returncode == 0
 
 
@@ -946,8 +946,13 @@ def _place_earlier(link: Link, current: Mapping[str, object]) -> str | None:
 
 
 def _git_attributes(top: str, revision: str, paths: bytes) -> dict[tuple[str, str], str]:
-    found = processes.run_text(
-        ["git", "-C", top, "check-attr", f"--source={revision}", "-z", "--stdin", "--all"],
+    found = git_worktrees.git_text(
+        top,
+        "check-attr",
+        f"--source={revision}",
+        "-z",
+        "--stdin",
+        "--all",
         errors="surrogateescape",
         stdin=paths,
     )

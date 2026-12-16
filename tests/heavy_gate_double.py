@@ -20,7 +20,6 @@ read. `write_entry_point` writes the
 from __future__ import annotations
 
 import argparse
-import ctypes
 import json
 import os
 import subprocess
@@ -76,12 +75,16 @@ def started_in(directory: Path) -> list[str]:
 
 def _wait_for(pid: int) -> None:
     if sys.platform == "win32":
-        synchronize, infinite = 0x00100000, 0xFFFFFFFF
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        handle = kernel32.OpenProcess(synchronize, False, pid)
-        if handle:
-            kernel32.WaitForSingleObject(handle, infinite)
-            kernel32.CloseHandle(handle)
+        import _winapi
+
+        try:
+            handle = processes.windows_handle(pid, query=False, synchronize=True)
+        except OSError:
+            return
+        try:
+            _winapi.WaitForSingleObject(handle, _winapi.INFINITE)
+        finally:
+            _winapi.CloseHandle(handle)
         return
     while processes.posix_running(pid):
         time.sleep(0.05)

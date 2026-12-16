@@ -61,6 +61,7 @@ from .. import utc
 from ..intervals import joined
 from ..projects import project_registry
 from ..sqlite_snapshot import read_snapshot
+from ..telemetry.usage_prices import TOKEN_COLUMNS
 from . import chain, mcp_activity, model, read_model
 
 ITEM_SCOPE = "item"
@@ -70,14 +71,7 @@ COST_BASIS = (
 )
 #: Each kind of token a read reports, with the column that holds it. Analytics reads
 #: the same kinds, so a number means the same thing on a card and on its page.
-TOKEN_KINDS = (
-    ("input", "input_tokens"),
-    ("cached_read", "cached_read_tokens"),
-    ("cache_write_5m", "cache_write_5m_tokens"),
-    ("cache_write_1h", "cache_write_1h_tokens"),
-    ("output", "output_tokens"),
-    ("reasoning", "reasoning_tokens"),
-)
+TOKEN_KINDS = tuple(TOKEN_COLUMNS.items())
 #: The kinds a request is priced by: reasoning is part of the output and not added again.
 PRICED_COLUMNS = tuple(column for kind, column in TOKEN_KINDS if kind != "reasoning")
 #: Who did a stretch's work: the session's own agent, a subagent, or an adviser in its own calls.

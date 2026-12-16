@@ -256,9 +256,9 @@ def admissions(log: Path) -> list[dict[str, object]]:
 def _git_bytes(root: Path, *arguments: str, stdin: bytes | None = None) -> bytes:
     # A digest needs the exact bytes, whatever encoding a changed file is in, and
     # surrogateescape gives back every byte strict UTF-8 would refuse, unchanged.
-    found = processes.run_text(
-        ["git", "-C", str(root), *arguments],
-        encoding="utf-8",
+    found = git_worktrees.git_text(
+        str(root),
+        *arguments,
         errors="surrogateescape",
         stdin=stdin,
     )
@@ -377,7 +377,7 @@ def placement_warning(root: Path, out: Path) -> str | None:
 
     if not out.is_relative_to(root):
         return None
-    ignored = processes.run_text(["git", "-C", str(root), "check-ignore", "-q", str(out)])
+    ignored = git_worktrees.git_text(str(root), "check-ignore", "-q", str(out))
     if ignored.returncode == 0:
         return None
     return (

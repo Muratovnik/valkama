@@ -35,7 +35,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
-from . import atomic_files, listener_owners, processes, source_archive, store_lock
+from . import atomic_files, git_worktrees, listener_owners, processes, source_archive, store_lock
 from .ops import configuration, desktop_app
 
 SCHEMA_VERSION = 1
@@ -207,7 +207,7 @@ def _shim_bytes(script: Path) -> bytes:
 
 def _git(checkout: Path, *arguments: str) -> str:
     try:
-        result = processes.run_text(["git", "-C", str(checkout), *arguments], timeout=60)
+        result = git_worktrees.git_text(str(checkout), *arguments, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise LauncherError(f"git could not read {checkout}: {error}") from error
     if result.returncode != 0:

@@ -123,6 +123,12 @@ class _NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
+def http_opener(*, direct: bool):
+    """Refuse redirects and optionally bypass proxy settings for a local endpoint."""
+    handlers = (request.ProxyHandler({}),) if direct else ()
+    return request.build_opener(_NoRedirect, *handlers)
+
+
 def is_loopback(host: str) -> bool:
     """Whether a host names this machine, by address rather than by spelling.
 
@@ -256,14 +262,13 @@ class HttpTransport:
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
-        handlers = (request.ProxyHandler({}),) if self.direct else ()
         # The address is configured rather than literal, which is the whole
         # point of the module, so the scheme audit cannot be satisfied by
         # inspection. It is satisfied by `check_url` instead: the scheme is an
         # allowlist of two, plaintext is refused off loopback, and redirects
         # are refused, so nothing here can be steered to `file:` or elsewhere.
         # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-        build = opener or request.build_opener(_NoRedirect, *handlers)
+        build = opener or http_opener(direct=self.direct)
         try:
             probe = request.Request(url, data=data, headers=headers, method=method)  # noqa: S310
             with build.open(probe, timeout=self.timeout_ms / 1000) as response:

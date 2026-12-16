@@ -20,7 +20,7 @@ from pathlib import Path
 from .. import transcript_roots
 from ..ops import configuration
 from . import cache, rollouts
-from .cache import _canonical_path, path_identity
+from .cache import _cache_path, path_identity
 from .journal_values import (
     _cache_time,
     _journal_timestamp,
@@ -67,7 +67,7 @@ class LocalJournalUsageProvider:
 
     def _index(self, client: str) -> dict[str, list[Path]]:
         roots = self.claude_roots if client == "claude" else self.codex_roots
-        root_key = tuple(sorted({_canonical_path(value) for value in roots}))
+        root_key = tuple(sorted({_cache_path(value) for value in roots}))
         cache_key = (client, root_key)
         root_signature = tuple(
             (
@@ -105,12 +105,10 @@ class LocalJournalUsageProvider:
                 # the top-level root mtime; checking these identities lets a
                 # fresh provider invalidate the index without a TTL guess.
                 try:
-                    directory_identities[_canonical_path(path)] = path_identity(path)
+                    directory_identities[_cache_path(path)] = path_identity(path)
                     for candidate in path.rglob("*"):
                         if candidate.is_dir():
-                            directory_identities[_canonical_path(candidate)] = path_identity(
-                                candidate
-                            )
+                            directory_identities[_cache_path(candidate)] = path_identity(candidate)
                             continue
                         if not rollouts.is_journal(candidate.name):
                             continue
@@ -243,7 +241,7 @@ class LocalJournalUsageProvider:
     def _matching_files(self, client: str, session_id: str, path: str | None = None) -> list[Path]:
         bounds = transcript_roots.read_roots()
         configured = self.claude_roots if client == "claude" else self.codex_roots
-        roots = [Path(_canonical_path(value)) for value in configured]
+        roots = [Path(_cache_path(value)) for value in configured]
 
         def matches(items: Iterable[Path]) -> set[Path]:
             return {
@@ -256,7 +254,7 @@ class LocalJournalUsageProvider:
             candidate = Path(path).expanduser()
             if not transcript_roots.readable(str(candidate), bounds):
                 return []
-            candidate = Path(_canonical_path(candidate))
+            candidate = Path(_cache_path(candidate))
             if not rollouts.is_journal(candidate.name):
                 return []
             unique = matches([candidate])
@@ -590,7 +588,7 @@ class LocalJournalUsageProvider:
         cache_key = (
             "journal",
             client,
-            _canonical_path(source),
+            _cache_path(source),
             source_identity,
             self._normal_session_id(session_id),
             _cache_time(as_of),

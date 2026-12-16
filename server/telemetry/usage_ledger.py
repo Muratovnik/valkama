@@ -65,21 +65,12 @@ from ..planning import ladder
 from . import liveness
 from .usage_context import MICROS, Split
 from .usage_prices import PRICE_BOOK
+from .usage_prices import TOKEN_COLUMNS as TOKEN_COLUMNS
 from .usage_sources import CALL, SKILL
 from .usage_steps import ADVISOR_MODEL, AGENT, EFFORT, ENVIRONMENT, ORGANIZATION, Part, Step
 
 if TYPE_CHECKING:
     from .usage_context import Context, PartKey, Share
-
-#: The columns each kind goes to, which is also the order they are written in.
-TOKEN_COLUMNS = {
-    "input": "input_tokens",
-    "cached_read": "cached_read_tokens",
-    "cache_write_5m": "cache_write_5m_tokens",
-    "cache_write_1h": "cache_write_1h_tokens",
-    "output": "output_tokens",
-    "reasoning": "reasoning_tokens",
-}
 
 #: What a segment runs under, each a column of `usage_segments` and a name of
 #: `Step.settings`. A row ends where one of them changes.
@@ -776,31 +767,35 @@ def write_listing_shares(
     )
 
 
-_INSERT = (
-    "INSERT INTO usage_segments(run_id, session_id, agent_id, model, started_at, ended_at,"
-    " seconds, work_item_id, signal, input_tokens, cached_read_tokens, cache_write_5m_tokens,"
-    " cache_write_1h_tokens, output_tokens, reasoning_tokens, estimated_api_cost_usd,"
-    " price_book, quality, provisional, organization, environment, effort, advisor_model,"
-    " advisor) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
-)
+def _insert(table: str, columns: tuple[str, ...]) -> str:
+    return f"INSERT INTO {table}({', '.join(columns)}) VALUES ({','.join('?' for _ in columns)})"  # noqa: S608 - fixed table and column names
+
+
+_INSERT = _insert("usage_segments", ("run_id", "session_id", "agent_id", *SEGMENT_COLUMNS))
 _UPDATE = (
-    "UPDATE usage_segments SET model = ?, started_at = ?, ended_at = ?, seconds = ?,"
-    " work_item_id = ?, signal = ?, input_tokens = ?, cached_read_tokens = ?,"
-    " cache_write_5m_tokens = ?, cache_write_1h_tokens = ?, output_tokens = ?,"
-    " reasoning_tokens = ?, estimated_api_cost_usd = ?, price_book = ?, quality = ?,"
-    " provisional = ?, organization = ?, environment = ?, effort = ?, advisor_model = ?,"
-    " advisor = ? WHERE id = ?"
+    "UPDATE usage_segments SET "  # noqa: S608 - fixed segment columns
+    + ", ".join(f"{name} = ?" for name in SEGMENT_COLUMNS)
+    + " WHERE id = ?"
 )
-_INSERT_PART = (
-    "INSERT INTO usage_context_parts(segment_id, class, subject, part, listing_version, calls,"
-    " chars, appended_tokens, input_tokens, cached_read_tokens, cache_write_5m_tokens,"
-    " cache_write_1h_tokens, output_tokens, reasoning_tokens, estimated_api_cost_usd,"
-    " estimated_tokens) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+_INSERT_PART = _insert(
+    "usage_context_parts",
+    (
+        "segment_id",
+        "class",
+        "subject",
+        "part",
+        "listing_version",
+        "calls",
+        "chars",
+        "appended_tokens",
+        *TOKEN_COLUMNS.values(),
+        "estimated_api_cost_usd",
+        "estimated_tokens",
+    ),
 )
-_INSERT_WINDOW = (
-    "INSERT INTO usage_skill_windows(segment_id, skill, requests, input_tokens,"
-    " cached_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,"
-    " reasoning_tokens, estimated_api_cost_usd) VALUES (?,?,?,?,?,?,?,?,?,?)"
+_INSERT_WINDOW = _insert(
+    "usage_skill_windows",
+    ("segment_id", "skill", "requests", *TOKEN_COLUMNS.values(), "estimated_api_cost_usd"),
 )
 SELECT_PROVISIONAL = "SELECT * FROM usage_segments WHERE run_id = ? AND provisional = 1 ORDER BY id"
 

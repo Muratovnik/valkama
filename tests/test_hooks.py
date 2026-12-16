@@ -1441,6 +1441,7 @@ class EntryProcessTests(unittest.TestCase):
                 "server.hooks.light_json",
                 "server.reference_sql",
                 "server.hooks.pairs",
+                "server.atomic_files",
                 "server.hooks.place",
                 "server.hooks.turns",
             },

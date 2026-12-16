@@ -361,7 +361,7 @@ def run_modules(
                         stdin=subprocess.DEVNULL,
                         stdout=written,
                         stderr=subprocess.STDOUT,
-                        # A noninteractive worker must not open a terminal over another app.
+                        # A named selection runs before the server package is on sys.path.
                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     )
                 running[module] = (process, report, log, time.monotonic())

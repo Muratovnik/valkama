@@ -51,6 +51,7 @@ from dataclasses import dataclass
 
 from .usage_clock import LATE_SECONDS, Background
 from .usage_collect import chunks, source, steps_of
+from .usage_prices import prompt_tokens
 from .usage_steps import (
     ASKING,
     FAILURE,
@@ -68,9 +69,6 @@ WAKE = "wake"
 PERSON = "person"
 MACHINE = "machine"
 WAITS = (MACHINE, PERSON, WAKE)
-
-#: The token kinds a request sends, in the order a report lists them.
-KINDS = ("input", "cached_read", "cache_write_5m", "cache_write_1h")
 
 
 @dataclass(slots=True)
@@ -90,7 +88,7 @@ class Request:
     def context(self) -> int:
         """Every token it sent: what it read from the cache, wrote to it and sent apart."""
 
-        return sum(self.tokens.get(kind, 0) for kind in KINDS)
+        return prompt_tokens(self.tokens)
 
 
 class _Walk:

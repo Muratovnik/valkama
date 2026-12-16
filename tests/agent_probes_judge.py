@@ -1341,26 +1341,24 @@ def _output(argv: Sequence[str], environment: Mapping[str, str], cwd: Path) -> s
     """What a command prints on stdout, decoded as UTF-8; a failure is refused with its stderr."""
 
     try:
-        done = subprocess.run(
+        done = processes.run_text(
             list(argv),
             cwd=cwd,
-            env=dict(environment),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            creationflags=processes.NO_WINDOW,
+            env=environment,
+            stdin=b"",
+            errors="replace",
             timeout=probes.COMMAND_SECONDS,
-            check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise probes.ProbeError(f"{argv[0]} did not run: {error}") from error
     if done.returncode != 0:
-        said = done.stderr.decode("utf-8", errors="replace").strip()
+        said = done.stderr.strip()
         raise probes.ProbeError(f"{' '.join(argv)} in {cwd} failed: {said[-400:]}")
-    return done.stdout.decode("utf-8", errors="replace")
+    return done.stdout
 
 
 def _git(repository: Path, *arguments: str) -> str:
-    # The user's Git configuration has no say in what a repository holds.
+    # Run inside the sample checkout with the same isolation as other judge commands.
     environment = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
     argv = ["git", "-c", "core.quotepath=off", "--no-optional-locks", *arguments]
     return _output(argv, environment, repository)

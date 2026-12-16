@@ -35,6 +35,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 from . import (
+    git_worktrees,
     store_adoption,
     store_backups,
     store_guard,
@@ -1227,8 +1228,8 @@ def copy_store(source: str, directory: str) -> str:
     # source, is never the copy's to remove.
     if os.path.lexists(copies):
         raise FileExistsError(f"{copies} already exists")
-    if os.path.normcase(os.path.realpath(copies)) == os.path.normcase(
-        os.path.realpath(planning_images.directory_beside(source))
+    if git_worktrees.canonical(copies) == git_worktrees.canonical(
+        planning_images.directory_beside(source)
     ):
         raise FileExistsError(f"{directory} holds the store it would copy")
     unopened = not os.path.lexists(f"{source}-wal")

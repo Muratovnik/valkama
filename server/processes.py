@@ -58,6 +58,9 @@ def run_text(
     errors: str = "strict",
     timeout: float | None = None,
     stdin: bytes | None = None,
+    cwd: str | os.PathLike[str] | None = None,
+    env: Mapping[str, str] | None = None,
+    check: bool = False,
 ) -> TextResult:
     """Capture both streams as bytes and decode them with a named codec.
 
@@ -66,9 +69,11 @@ def run_text(
     completed = subprocess.run(
         argv,
         input=stdin,
+        cwd=cwd,
+        env=env,
         capture_output=True,
         shell=False,
-        check=False,
+        check=check,
         timeout=timeout,
         creationflags=NO_WINDOW,
     )
@@ -575,6 +580,18 @@ def stop_process_tree(process: Any, *, wait_timeout: float = 2.0) -> bool:
         with contextlib.suppress(Exception):
             process.wait(timeout=wait_timeout)
     return False
+
+
+def windows_handle(pid: int, *, query: bool = True, synchronize: bool = False) -> int:
+    """Open a process for observation. The caller owns the handle and handles access denial."""
+    if sys.platform != "win32":
+        raise OSError("requires Windows")
+    import _winapi
+
+    rights = (_PROCESS_QUERY_LIMITED_INFORMATION if query else 0) | (
+        _SYNCHRONIZE if synchronize else 0
+    )
+    return _winapi.OpenProcess(rights, False, pid)
 
 
 def posix_running(pid: int) -> bool:

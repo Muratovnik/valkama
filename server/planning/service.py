@@ -428,7 +428,7 @@ def list_work_items_page(
         offset=offset,
         label=label,
     )
-    return _page(found, size, offset)
+    return _page(found[:size], size, offset, truncated=len(found) > size)
 
 
 def search_work_items(
@@ -720,11 +720,7 @@ def search_work_items_page(
             for text in texts
             if any_word and not (exact or similar or offset) and read[text] < ANY_WORD_BELOW
         ]
-        answer: dict = {
-            "work_items": list(page.values()),
-            "truncated": truncated,
-            "next_offset": offset + size if truncated else None,
-        }
+        answer = _page(list(page.values()), size, offset, truncated=truncated)
         loose: dict[str, dict] = {}
         for text in loosen:
             found = _any_word(
@@ -838,16 +834,15 @@ def _any_word(
     return _presented(conn, rows or [])
 
 
-def _page(found: list[dict], size: int, offset: int) -> dict:
-    """A page read one item past its size, so a cut is known rather than guessed.
+def _page(found: list[dict], size: int, offset: int, *, truncated: bool) -> dict:
+    """The displayed rows and the paging state. A merged page can hold size rows per query.
 
     `next_offset` is where the following page starts when this one was cut, and
     None when nothing follows: a caller pages until it is None.
     """
 
-    truncated = len(found) > size
     return {
-        "work_items": found[:size],
+        "work_items": found,
         "truncated": truncated,
         "next_offset": offset + size if truncated else None,
     }
@@ -4727,9 +4722,7 @@ def _queue_scope(
     return _QueueScope(
         space_id=str(named["planning_space_id"]),
         within_id=within_id,
-        label=None
-        if label is None
-        else model.text_field(label, "label", limit=model.MAX_LABEL_LENGTH),
+        label=None if label is None else _label(label),
         project=None if project is None else item_projects.project_id(project, "project"),
     )
 
@@ -6171,8 +6164,7 @@ def _thread_parent(
                 f"question {question} is not on {read_model.reference(conn, row)}"
             )
         return None, question
-    if not isinstance(reply_to, int) or isinstance(reply_to, bool) or reply_to < 1:
-        raise model.PlanningError("reply_to must be a positive integer")
+    reply_to = model.count_field(reply_to, "reply_to", positive=True)
     parent = conn.execute(
         "SELECT reply_to, reply_to_request FROM work_item_comments"
         " WHERE id = ? AND work_item_id = ?",
@@ -6259,8 +6251,7 @@ def _decision(resolution: str | None, reopen: bool) -> str:
 def _resolvable_root(conn: sqlite3.Connection, row: sqlite3.Row, comment_id: int) -> sqlite3.Row:
     """The root a mark goes on, refused here before the store's trigger would."""
 
-    if not isinstance(comment_id, int) or isinstance(comment_id, bool) or comment_id < 1:
-        raise model.PlanningError("comment_id must be a positive integer")
+    model.count_field(comment_id, "comment_id", positive=True)
     found = conn.execute(
         "SELECT work_item_id, reply_to, reply_to_request, resolved_at"
         " FROM work_item_comments WHERE id = ?",
@@ -6347,8 +6338,7 @@ def select_summary(
     row = _row_for_write(conn, reference, expected_revision)
     if expected_revision is None:
         raise model.PlanningError("expected_revision is required when selecting a report")
-    if not isinstance(comment_id, int) or isinstance(comment_id, bool) or comment_id < 1:
-        raise model.PlanningError("comment_id must be a positive integer")
+    model.count_field(comment_id, "comment_id", positive=True)
     report = conn.execute(
         "SELECT report FROM work_item_comments WHERE id=? AND work_item_id=? AND report != ''",
         (comment_id, row["work_item_id"]),
@@ -6459,8 +6449,7 @@ def _row_for_write(
 def _require_revision(row: sqlite3.Row, expected: int | None) -> None:
     if expected is None:
         return
-    if not isinstance(expected, int) or isinstance(expected, bool) or expected < 0:
-        raise model.PlanningError("expected_revision must be a non-negative integer")
+    model.count_field(expected, "expected_revision")
     actual = int(row["revision"])
     if actual != expected:
         raise model.RevisionConflictError(expected, actual)

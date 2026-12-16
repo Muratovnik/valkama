@@ -50,7 +50,6 @@ DIRECTORY = "commits"
 #: Under the common Git directory of the repository, when the store's place takes nothing.
 FALLBACK = ("valkama", "commits")
 SUFFIX = ".json"
-_TEMPORARY = ".tmp"
 _SEPARATOR = "--"
 _HEX = frozenset("0123456789abcdef")
 #: The most a record file is read: a rebase of many commits is one record.
@@ -151,22 +150,15 @@ def registry_roots(environ: Mapping[str, str] | None = None) -> list[tuple[str, 
     return found
 
 
-def _same_path(path: str) -> str:
-    """One spelling of a path, as `git_worktrees.canonical` gives it, without importing it.
-
-    `realpath` spells an existing path as the disk does: Git prints a root in its long
-    form, and a registry may hold it in the 8.3 short form (`LONG-N~1` for `long-name`).
-    """
-    return os.path.normcase(os.path.realpath(os.path.abspath(path)))
-
-
 def project_of(root: str, projects: Iterable[tuple[str, str]]) -> str | None:
     """The registered project whose root is `root`, without case on Windows and in
     whichever form of its names, long or 8.3, either side holds it."""
 
-    wanted = _same_path(root)
+    from ..git_worktrees import canonical
+
+    wanted = canonical(root)
     for project_id, canonical_root in projects:
-        if _same_path(canonical_root) == wanted:
+        if canonical(canonical_root) == wanted:
             return project_id
     return None
 
@@ -236,6 +228,8 @@ def write(
     none, and the next is tried.
     """
 
+    from .. import atomic_files
+
     stem = f"{occurred_ns}-{os.urandom(8).hex()}"
     names = [f"{file_key(key)}{_SEPARATOR}{stem}{SUFFIX}" for key in dict.fromkeys(keys)]
     for directory, with_parent in where:
@@ -244,10 +238,7 @@ def write(
             _ensure(directory, with_parent)
             for name in names:
                 final = os.path.join(directory, name)
-                temporary = os.path.join(directory, f".{name}.{os.getpid()}{_TEMPORARY}")
-                with open(temporary, "wb") as handle:
-                    handle.write(content)
-                os.replace(temporary, final)
+                atomic_files.write(final, content, durable=False)
                 written.append(final)
         except OSError:
             for path in written:

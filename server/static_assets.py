@@ -8,12 +8,13 @@ long-lived server process serves, so launchers can compare one identity.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+
+from .canonical_json import canonical_json
 
 IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 RUNTIME_INTERFACE_VERSION = "runtime"
@@ -48,13 +49,7 @@ class RuntimeSnapshot:
     assets: Mapping[str, AssetSnapshot]
 
 
-def canonical_json(value: object) -> str:
-    """Serialize identity inputs once for both the HTTP and CLI surfaces."""
-
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
-def _canonical_path(path: str | os.PathLike[str]) -> str:
+def _identity_root(path: str | os.PathLike[str]) -> str:
     # The identity deliberately names the checkout roots. Two equal builds in
     # different worktrees must not silently share a long-lived listener.
     return os.path.normcase(os.path.normpath(os.path.abspath(os.fspath(path))))
@@ -136,11 +131,11 @@ def _identity_from_material(
     material = {
         "interface_version": RUNTIME_INTERFACE_VERSION,
         "backend": {
-            "root": _canonical_path(source_root),
+            "root": _identity_root(source_root),
             "sha256": _digest_entries(source_entries),
         },
         "static": {
-            "root": _canonical_path(dist_dir),
+            "root": _identity_root(dist_dir),
             "sha256": _digest_entries(static_entries),
         },
     }

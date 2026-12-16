@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import IO, BinaryIO, NamedTuple
 
 from . import launcher, mcp_wire, processes, store_lock
+from .canonical_json import canonical_json
 from .ops import tray
 
 SUBSCRIPTION_ID_KEY = "io.modelcontextprotocol/subscriptionId"
@@ -68,10 +69,6 @@ POLL_SECONDS = 2.0
 #: that still meets it busy holds the session for up to two lock waits.
 BUSY_RETRY_SECONDS = 10.0
 BUSY_RETRIES = 3
-
-# Without a console window: a client may start this front with none, and a
-# console child of such a process gets a window of its own.
-_CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 # Appended once to a tool result after a switch failed. Written for the agent
 # that receives it: what happened, what it means for the answer it got, and who
@@ -162,12 +159,6 @@ def _move_icon(pin: Pin) -> None:
     tray.follow(str(Path(pin.script).parent))
 
 
-def _canonical(tools: list) -> str:
-    """A tool list as one string two equal lists share, whatever their key order."""
-
-    return json.dumps(tools, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
 def _key(request_id: object) -> str:
     """A request id as a dictionary key: ids may be strings or numbers."""
 
@@ -222,7 +213,7 @@ class Backend:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             env=backend_environment(os.environ),
-            creationflags=_CREATE_NO_WINDOW,
+            creationflags=processes.NO_WINDOW,
             # A session of its own on POSIX, so the process group that
             # `processes.stop_process_tree` kills is the backend's tree and not
             # the front's, which is also the client's. Windows ignores it.
@@ -327,7 +318,7 @@ def preflight(pin: Pin, *, timeout: float = PREFLIGHT_TIMEOUT) -> str | None:
             timeout=timeout,
             check=False,
             env=backend_environment(os.environ),
-            creationflags=_CREATE_NO_WINDOW,
+            creationflags=processes.NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         return f"it could not be run: {error}"
@@ -596,7 +587,7 @@ class Front:
                 and "cursor" not in params
                 and result.get("nextCursor") is None
             ):
-                self._client_tools = _canonical(tools_listed)
+                self._client_tools = canonical_json(tools_listed)
         elif method == "tools/call" and self._warning is not None:
             content = result.get("content")
             if isinstance(content, list):
@@ -848,7 +839,7 @@ class Front:
         except BackendExitedError, TimeoutError:
             return  # the next request finds the backend gone and says so
         tools = result.get("tools") if isinstance(result, dict) else None
-        if not isinstance(tools, list) or _canonical(tools) == self._client_tools:
+        if not isinstance(tools, list) or canonical_json(tools) == self._client_tools:
             return
         if legacy:
             self._write({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})

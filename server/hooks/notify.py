@@ -985,22 +985,13 @@ class _Lock:
         self.handle = open(path, "a+b")  # held for the lock's lifetime
 
     def take(self, attempts: int) -> bool:
+        from .. import store_lock
+
         for attempt in range(attempts):
-            try:
-                if sys.platform == "win32":
-                    import msvcrt
-
-                    self.handle.seek(0)
-                    msvcrt.locking(self.handle.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-
-                    fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
-                if attempt + 1 < attempts:
-                    time.sleep(_LOCK_PAUSE)
-                continue
-            return True
+            if store_lock.try_lock(self.handle):
+                return True
+            if attempt + 1 < attempts:
+                time.sleep(_LOCK_PAUSE)
         return False
 
     def close(self) -> None:
@@ -2151,6 +2142,18 @@ _SHOWN = {
 _WHOSE = ("person", "agent", "subagent", "valkama")
 
 
+def plural(forms: tuple[str, str, str], count: int, language: str) -> str:
+    """The form *count* takes; Russian has one for 1, 21, 31, one for 2 to 4, 22 to 24."""
+
+    if language != "ru":
+        return forms[0] if count == 1 else forms[2]
+    if count % 10 == 1 and count % 100 != 11:
+        return forms[0]
+    if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14:
+        return forms[1]
+    return forms[2]
+
+
 def shown(told: list[tuple[str, str, dict]], language: str) -> str:
     """The lines the person sees beside a notice: per item it tells, its reference, title
     and whose news it is, from the events the notice shows (`notice`).
@@ -2188,9 +2191,8 @@ def shown(told: list[tuple[str, str, dict]], language: str) -> str:
         )
     rest = len(items) - MOST_SHOWN
     if rest > 0:
-        # Russian takes the singular after 1, 21, 31 and so on, but not after 11.
-        one = rest == 1 if language != "ru" else rest % 10 == 1 and rest % 100 != 11
-        lines.append(words["rest"].format(count=rest, items=words["one" if one else "many"]))
+        noun = plural((words["one"], words["many"], words["many"]), rest, language)
+        lines.append(words["rest"].format(count=rest, items=noun))
     return "\n".join(lines)
 
 

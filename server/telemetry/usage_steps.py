@@ -127,7 +127,7 @@ from .journal_values import (
     claude_request,
     codex_cumulative,
 )
-from .usage_prices import prompt_tokens, request_cost
+from .usage_prices import SEARCH_USD, prompt_tokens, request_cost
 from .usage_sources import (
     Source,
     SourceMemo,
@@ -671,7 +671,7 @@ def _claude_parts(model: str, usage: Mapping[str, object], at: float) -> list[Pa
         ]
         cost = None if None in costs else sum(value for value in costs if value is not None)
         if cost is not None:
-            cost += (searches or 0) * 0.01
+            cost += (searches or 0) * SEARCH_USD
     else:
         cost = request_cost(
             model, tokens, at=at, geo=geo_name, speed=speed_name, searches=searches or 0

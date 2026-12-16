@@ -26,6 +26,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from typing import BinaryIO, Literal
 
+from . import git_worktrees
+
 
 def try_lock(handle: BinaryIO) -> bool:
     """Take the exclusive lock on the file `handle` has open, without waiting.
@@ -88,11 +90,7 @@ class LockTimeoutError(RuntimeError):
 
 
 def _regular_lock(info: os.stat_result) -> bool:
-    return (
-        stat.S_ISREG(info.st_mode)
-        and info.st_nlink == 1
-        and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    )
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not git_worktrees.linked_info(info)
 
 
 def _migration_file(path: str, *, writable: bool) -> BinaryIO:
@@ -206,6 +204,14 @@ def migration_history(path: str, scope: str, version: int) -> str:
     return "unknown"
 
 
+def wait_for_lock(handle: BinaryIO, deadline: float) -> bool:
+    while not try_lock(handle):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+    return True
+
+
 @contextmanager
 def migration_lock(path: str, *, timeout: float = BRING_UP_WAIT_SECONDS) -> Iterator[BinaryIO]:
     """Serialize store open/migration writers without touching SQLite first."""
@@ -213,10 +219,8 @@ def migration_lock(path: str, *, timeout: float = BRING_UP_WAIT_SECONDS) -> Iter
     deadline = time.monotonic() + timeout
     handle = _migration_file(path, writable=True)
     try:
-        while not try_lock(handle):
-            if time.monotonic() >= deadline:
-                raise LockTimeoutError("timed out waiting for the store migration lock")
-            time.sleep(0.05)
+        if not wait_for_lock(handle, deadline):
+            raise LockTimeoutError("timed out waiting for the store migration lock")
         try:
             yield handle
         finally:

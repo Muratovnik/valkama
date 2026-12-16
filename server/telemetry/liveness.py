@@ -35,7 +35,7 @@ import os
 import sqlite3
 from collections.abc import Sequence
 
-from .. import store_backups, utc
+from .. import atomic_files, store_backups, utc
 from ..intervals import outside
 from ..sqlite_snapshot import immediate_write
 
@@ -132,7 +132,7 @@ def _copy(source: str, destination: str) -> None:
                 held.execute("COMMIT")
         if store_backups.snapshot_identity(partial) != identity:
             raise RuntimeError("the liveness copy does not hold what the liveness file holds")
-        os.replace(partial, destination)
+        atomic_files.replace_when_free(partial, destination)
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.remove(partial)

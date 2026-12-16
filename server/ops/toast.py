@@ -232,6 +232,7 @@ def helper(root: str | None = None) -> str:
             detail = " ".join((built.stdout + built.stderr).split())[:400]
             raise HelperUnavailableError(f"the helper did not compile: {detail}")
         try:
+            # The compiler wrote the executable. If another builder won, use it immediately.
             os.replace(scratch, target)
         except OSError:
             if not target.is_file():

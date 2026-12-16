@@ -19,6 +19,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import NamedTuple
 from uuid import UUID, uuid4
 
+from ..canonical_json import canonical_json
 from ..reference_sql import format_reference
 
 PLANNING_INTERFACE = "valkama-planning"
@@ -525,15 +526,20 @@ def sentence(text: object) -> str:
 MAX_COUNT = 2**63 - 1
 
 
-def count_field(value: object, field: str) -> int:
+def count_field(value: object, field: str, *, positive: bool = False) -> int:
     """A count of things, such as where a page starts: an integer, never negative.
 
     A boolean is refused although Python calls it an integer, because `true`
     sent as an offset is a caller's mistake, not the number one.
     """
 
-    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= MAX_COUNT:
-        raise PlanningError(f"{field} must be a non-negative integer")
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or not (1 if positive else 0) <= value <= MAX_COUNT
+    ):
+        kind = "positive" if positive else "non-negative"
+        raise PlanningError(f"{field} must be a {kind} integer")
     return value
 
 
@@ -912,8 +918,7 @@ def summary(value: object, *, required: bool = True) -> dict | None:
     return record
 
 
-def dumps(value: object) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+dumps = canonical_json
 
 
 def labels_change(before: list[str], after: list[str] | None) -> str | None:
