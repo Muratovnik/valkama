@@ -8,11 +8,10 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
-import type { SpaceGroup } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
+import type { NavShown, NavTarget, SpaceGroup } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 
 import { spaceActions, useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 

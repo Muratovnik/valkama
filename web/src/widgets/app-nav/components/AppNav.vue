@@ -22,10 +22,10 @@ import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
 import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
-import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
 import { useNavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
+import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
 

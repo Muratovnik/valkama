@@ -1,7 +1,6 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { NavShown, NavTarget } from '@/widgets/app-nav/components/NavWorkTree.vue'
 import { conversations } from '@/widgets/app-nav/utils/conversations.ts'
 
 import { planningSpaceRoute } from '@/shared/api/planningTarget.ts'
@@ -10,6 +9,15 @@ import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { distinguishedSpaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+
+/** Which space and card are on show, so their rows can say so. */
+export interface NavShown {
+  key: string
+  reference: string | null
+}
+
+/** Where a space or one of its rows leads, as the shell routes it. */
+export type NavTarget = (place: { key: string; reference: string | null }) => PlatformRoute | null
 
 /** A space of the rail's list: where its name leads, whether it is on show, its conversations. */
 export interface SpaceGroup {
