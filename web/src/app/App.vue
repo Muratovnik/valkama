@@ -33,6 +33,7 @@ import { useShellSpaceWindow } from '@/app/composables/useShellSpaceWindow.ts'
 import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
 import { useWorkspaceEscape } from '@/app/composables/useWorkspaceEscape.ts'
 import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
+import { minimumSize } from '@/app/composables/workspaceGeometry.ts'
 import { prefetchModule, primaryReport } from '@/app/moduleViews.ts'
 
 import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
@@ -204,14 +205,15 @@ const moduleName = (owner: ModuleManifest) =>
   te(owner.title_key) ? t(owner.title_key) : owner.module_id
 const {
   active,
-  activeOnRight,
+  activeGroup,
   activeSession,
   selectedSpace,
   card,
   close,
   compact,
   current,
-  join,
+  groupAction,
+  layout,
   navigateLink,
   openCard,
   openConversation,
@@ -223,10 +225,8 @@ const {
   reorder,
   resume,
   select,
-  side,
-  split,
-  swap,
   tabs,
+  visibleKeys,
   updateState,
 } = useWorkspaceTabs({
   route,
@@ -237,18 +237,15 @@ const {
   write: writeRoute,
   translate: moduleName,
 })
-const pairedWorkspace = computed(() => workspaceReady.value && side.value !== null)
+const workspaceMinimum = computed(() => minimumSize(layout.value).width)
+const pairedWorkspace = computed(() => workspaceReady.value && layout.value.kind === 'split')
 const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boardKey ?? key
 const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
 const inlineTarget = (key: string) => moduleViews.get(key)?.scopeTarget
 const boardFor = (key: string | undefined, reference: string) =>
   key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
 function boardVisible(key: string) {
-  return (
-    workspaceReady.value &&
-    (ownerKey(active.value) === key ||
-      Boolean(!compact.value && side.value && ownerKey(side.value) === key))
-  )
+  return workspaceReady.value && visibleKeys.value.some((shown) => ownerKey(shown) === key)
 }
 const openCardId = computed(() => card.value?.selectedId ?? moduleStage.value?.openCardId ?? null)
 useAlertPresence(
@@ -258,7 +255,7 @@ useAlertPresence(
 const planningConnection = computed(
   () =>
     connections.get(ownerKey(active.value)) ??
-    (!compact.value && side.value ? connections.get(ownerKey(side.value)) : null) ??
+    visibleKeys.value.map((key) => connections.get(ownerKey(key))).find(Boolean) ??
     null,
 )
 const selectedLivePlace = computed(() =>
@@ -534,6 +531,7 @@ usePlatformEntryRestore({
       :modules="modules"
       :active="currentModule"
       :paired="pairedWorkspace"
+      :workspace-minimum="workspaceMinimum"
       :connection="displayedConnection"
       :refreshing="refreshing"
       :pending-request-count="pendingRequestCount"
@@ -597,13 +595,11 @@ usePlatformEntryRestore({
           v-show="workspaceReady"
           :tabs="tabs"
           :active="active"
-          :active-on-right="activeOnRight"
-          :side="side"
+          :layout="layout"
+          :active-group="activeGroup"
           @select="select"
           @close="close"
-          @split="split"
-          @swap="swap"
-          @join="join"
+          @group="groupAction"
           @reorder="reorder"
           @compact="compact = $event"
         >

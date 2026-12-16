@@ -1007,7 +1007,8 @@ frame. The shell opens its own stream at startup and closes it when a visible
 board delivers the frame. A board gives up its stream while both it and its cards are hidden.
 
 The workspace keeps boards, reports, cards, conversations and linked documents in
-tabs for the life of the window. Selecting an open tab restores its contents.
+tabs for the life of the window. Each group owns an ordered strip and its
+selected tab. Selecting an open tab restores its contents.
 Give the active tab the ground of its panel. A glyph distinguishes the kind of
 material. Let names use the available width before clipping. Where names
 start alike, keep enough of the beginning to recognise it and show the word
@@ -1047,15 +1048,23 @@ Dragging along the tab strip changes its order. Once the drag starts, keep a
 copy of the tab under the pointer at the original grab point, including its
 icon, distinguishing words and unsaved change mark. It travels even between
 drop targets and stays inside the window as the strip scrolls. Leave the
-original in place and the insertion mark visible. Below the strip, show the
-side where a tab will land or the single pane a drop in the middle will leave.
+original in place and the insertion mark visible. Show the available targets
+in every group from the start of the drag. Highlight the resulting pane under
+the pointer. A drop in the centre of another group moves the tab there. A
+drop along a strip chooses its position. The left, right, top and bottom
+targets split the destination when there is room. Each group needs 360px
+across before a side split and 240px vertically before stacking, plus the
+12px divider between groups. Moving or closing the last tab leaves an empty
+group with a drop target and a close action. Closing that group gives the
+space back to its neighbour.
 Apply the move on release. Cancelling a drag, including with Escape, leaves
 keyboard focus on the selected tab even when another tab was dragged. Offer reordering
 and splitting in the selected tab's layout menu. Alt+Shift+Left or Right moves a tab
 along the strip. Show on the right places another tab beside the selected one. The divider takes a
 drag or arrow keys. Swapping the panes keeps both reading positions. When there
-is too little room for both, only the selected tab shows. Widening the window
-restores the pair. Show one pane ends the split and leaves both tabs available.
+is too little room for the layout, one strip gives access to all tabs.
+Restore the groups, their selections and the divider positions when space
+permits. Show one pane joins all groups and keeps the tabs open.
 
 The rail's width is the reader's. Its right edge is a window splitter, the same edge a
 drawer is resized by: dragged, or stepped 16px by the arrow keys, Home and End taking it to

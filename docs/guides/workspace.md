@@ -42,13 +42,25 @@ Select **Agent results · primary store** to
    panes need the full width. The side bar returns at the width you chose
    when it fits again or you switch to one pane.
 
-Drag a tab along the strip to reorder it. Drag it to a highlighted side of
-the workspace to split the view, or to the centre of a split view to show
-one pane. Press **Escape** before releasing to cancel. You can also use
-**Arrange the selected tab** to reorder tabs or start a split. Focus a tab
-and press
-**Alt+Shift+Left** or **Alt+Shift+Right** to move it along the strip.
-**Show one pane** keeps both tabs open.
+## Arranging tab groups
+
+Each group has its own strip and selected tab. When you start dragging a
+tab, the available destinations light up. Press **Escape** before releasing
+to cancel.
+
+- Drop the tab along a strip to choose its position. Drop it in the centre
+  of another group to open it there.
+- Drop it at the left, right, top or bottom of a group to split that group.
+  Only edges with room for both groups appear. Drag a divider or focus it
+  and use the arrow keys to give one group more room.
+- Moving or closing the last tab leaves an empty group. Drop a tab there
+  or use **Close empty group** to give its space back to the adjacent group.
+
+Use **Arrange the selected tab** to split a group or move a tab without
+dragging. **Alt+Shift+Left** and **Alt+Shift+Right** move the focused tab
+along its strip. **Show one pane** brings all tabs together. A temporary
+switch to one strip when the window gets smaller keeps your layout for when
+you have room again.
 
 If **Back** hides a board or card while you are filling in a form, choose
 its tab to resume. Its close button also brings the form back so you can

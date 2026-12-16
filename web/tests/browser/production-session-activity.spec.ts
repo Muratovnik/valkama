@@ -24,6 +24,7 @@ import { openCard } from './openSessionPage.ts'
 import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
+import { currentWorkspaceTab } from './workspacePage.ts'
 
 const card = serializePlatformRoute({
   module_id: 'planning',
@@ -167,7 +168,7 @@ for (const words of languages) {
       await expect(panel.locator('.agent-columns')).toHaveCount(0)
       await page.screenshot(shot(info, `identities-${words.locale}-${width}.png`))
       const reader = workspaceConversation(page, words.panel)
-      const caption = page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true })
+      const caption = currentWorkspaceTab(page)
       for (const [i, id] of [IN_VSCODE, IN_DESKTOP].entries()) {
         const child = agents[i]
         const parentLink = panel.getByRole('button', { name: words.read + id, exact: true })
@@ -288,7 +289,7 @@ for (const words of languages)
 
       await id.click()
       const reader = workspaceConversation(page, words.panel)
-      const caption = page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true })
+      const caption = currentWorkspaceTab(page)
       await expect(caption).toContainText('6f1c2a8e…0001')
       const status = reader.locator('[data-session-activity]')
       await expect(status).toHaveText(words.tool)

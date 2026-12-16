@@ -51,14 +51,6 @@ export function useWorkspaceTabs({
   const cards = shallowReactive(new Map<string, Card>())
   const workspace = useWorkspaceGroups()
   const { active, activeGroup, compact, containing, groups, layout, visibleKeys } = workspace
-  const side = computed(
-    () =>
-      groups.value.find((group) => group.selected && group.selected !== active.value)?.selected ??
-      null,
-  )
-  const activeOnRight = computed(
-    () => groups.value.at(-1)?.selected === active.value && groups.value.length > 1,
-  )
   const find = (key: string) => entries.value.find((row) => row.key === key)
   const current = computed(() => find(active.value))
   const activeSession = computed(() =>
@@ -253,19 +245,6 @@ export function useWorkspaceTabs({
     select(row.key)
   }
 
-  function join(key?: string) {
-    if (key) select(key)
-    groupAction({ kind: 'join' })
-  }
-
-  function swap() {
-    groupAction({ kind: 'swap', group: activeGroup.value })
-  }
-
-  function split(key: string, edge: 'left' | 'right' = 'right') {
-    workspace.move({ kind: 'move', key, group: activeGroup.value, edge })
-  }
-
   function openTranscript(target: TranscriptSelection, source?: string) {
     const origin = source ? find(source) : undefined
     const scope = origin?.route.scope
@@ -399,14 +378,12 @@ export function useWorkspaceTabs({
     layout,
     visibleKeys,
     groupAction,
-    activeOnRight,
     activeSession,
     selectedSpace,
     card,
     close,
     compact,
     current,
-    join,
     navigateLink,
     openCard,
     openConversation,
@@ -418,9 +395,6 @@ export function useWorkspaceTabs({
     reorder,
     resume,
     select,
-    side,
-    split,
-    swap,
     tabs,
     updateState,
   }

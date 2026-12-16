@@ -15,8 +15,10 @@ type Move = { group: string; key: string; kind: 'move'; edge?: Edge; index?: num
 export type GroupAction =
   Move | { group: string; kind: 'focus' | 'close' | 'swap' } | { kind: 'join' }
 
-function leaves(node: WorkspaceLayout): Group[] {
-  return node.kind === 'group' ? [node] : [...leaves(node.first), ...leaves(node.second)]
+export function workspaceLeaves(node: WorkspaceLayout): Group[] {
+  return node.kind === 'group'
+    ? [node]
+    : [...workspaceLeaves(node.first), ...workspaceLeaves(node.second)]
 }
 
 function parent(node: WorkspaceLayout, id: string): Split | undefined {
@@ -36,7 +38,7 @@ export function useWorkspaceGroups() {
     return { kind: 'group', id: `group-${++serial}`, keys: [], selected: null }
   }
   const layout = ref<WorkspaceLayout>(empty())
-  const groups = computed(() => leaves(layout.value))
+  const groups = computed(() => workspaceLeaves(layout.value))
   const activeGroup = ref(layout.value.id)
   const active = ref('')
   const compact = ref(false)

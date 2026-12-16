@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { centre, openBoard, serve } from './boardPage.ts'
 import { test } from './test.ts'
-import { visibleCard } from './workspacePage.ts'
+import { currentWorkspaceTab, visibleCard } from './workspacePage.ts'
 
 /**
  * A board press in the moment after something has come back into view, before the browser
@@ -183,8 +183,6 @@ test('a card closed by Escape leaves no ring around the whole board', async ({ p
   await page.keyboard.press('Escape')
   await expect(page.locator('.drawer')).toHaveCount(0)
   // A press on a mark names no control to go back to, so focus lands on the selected tab.
-  await expect(
-    page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab', { selected: true }),
-  ).toBeFocused()
+  await expect(currentWorkspaceTab(page)).toBeFocused()
   await expect(page.locator('.module-stage')).toHaveCSS('outline-style', 'none')
 })

@@ -88,7 +88,7 @@ const reachable = (element: HTMLElement | undefined | null): element is HTMLElem
   Boolean(element?.isConnected) && Boolean(element?.checkVisibility({ visibilityProperty: true }))
 
 /**
- * F6 and Shift+F6 go to the other pane, to where focus last was in it, else to its title,
+ * F6 and Shift+F6 cycle through the visible panes, to where focus last was in it, else to its title,
  * or to what it is read with where it has no title that takes focus. Where it was may have
  * been scrolled away since, and the reader's place outranks it, so this does not scroll.
  * With one pane there is nowhere to go, and the key is the browser's.
@@ -105,12 +105,14 @@ export function usePaneWalk(surface: () => HTMLElement | null, selector = '[data
   }
 
   function walkPanes(event: KeyboardEvent) {
-    const all = panes()
+    const all = panes().filter((pane) => !pane.inert && reachable(pane))
     if (all.length < 2) return
-    event.preventDefault()
-    const from = document.activeElement?.closest(selector)
-    const next = all.find((pane) => pane !== from && reachable(pane))
+    if (event.shiftKey) all.reverse()
+    const from = document.activeElement?.closest<HTMLElement>(selector)
+    const index = from ? all.indexOf(from) : -1
+    const next = all[(index + 1) % all.length]
     if (!next) return
+    event.preventDefault()
     const remembered = lastFocus.get(next)
     const landing = reachable(remembered)
       ? remembered

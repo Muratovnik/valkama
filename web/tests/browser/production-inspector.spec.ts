@@ -13,7 +13,7 @@ import { blockedWorkItem, spaceRef, spaceScope, workItem, workItemRef } from './
 import { sixtyEvents } from './served/cardParts.ts'
 import { pressWhereItStands } from './stuckPress.ts'
 import { test } from './test.ts'
-import { visibleCard } from './workspacePage.ts'
+import { currentWorkspaceTab, visibleCard } from './workspacePage.ts'
 
 for (const width of [1440, 390]) {
   test(`inspector keeps the board mounted and Escape restores its size and focus at ${width}px`, async ({
@@ -163,9 +163,7 @@ test('an unsent comment survives browser Back, global search and a reload until 
   await expect.poll(() => parsePlatformRoute(page.url()).entity).toBeUndefined()
   await expect(page.locator('[data-workspace-card]')).toBeAttached()
   await expect(page.locator('[data-workspace-card]')).toBeVisible()
-  await expect(
-    page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true }),
-  ).toHaveAccessibleName('Work MAIN')
+  await expect(currentWorkspaceTab(page)).toHaveAccessibleName('Work MAIN')
   await expect(comment).toHaveValue('Half a thought')
   expect(await reloadHeld()).toBe(true)
   await page.goForward()
@@ -202,9 +200,7 @@ test('an unsent comment survives browser Back, global search and a reload until 
   await page.keyboard.press('Escape')
   await strip.getByRole('button', { name: 'Discard', exact: true }).click()
   // Closing one pane promotes its neighbour. The search result still has its tab.
-  await expect(
-    page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true }),
-  ).toHaveAccessibleName('Work MAIN')
+  await expect(currentWorkspaceTab(page)).toHaveAccessibleName('Work MAIN')
   await expect(
     page.locator('[data-workspace-tabs]').getByRole('tab', { name: blockedWorkItem.reference }),
   ).toBeVisible()
@@ -429,7 +425,7 @@ for (const width of [1440, 390]) {
 
     await row.focus()
     await page.keyboard.press('Enter')
-    const tab = page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true })
+    const tab = currentWorkspaceTab(page)
     await expect(tab).toHaveAccessibleName(reference)
     await expect(tab.locator('.workspace-label')).toHaveText(reference)
     await expect(row).toBeHidden()

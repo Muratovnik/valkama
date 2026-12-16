@@ -81,12 +81,11 @@ export function useWorkspaceFocus({
 }: Input) {
   const { lastFocus, notePaneFocus, walkPanes } = usePaneWalk(
     () => workspace.value,
-    '[data-workspace-panel]',
+    '[data-workspace-panel], [data-empty-group]',
   )
   useEventListener(workspace, 'focusin', notePaneFocus)
   useEventListener(workspace, 'keydown', (event) => {
-    if (event.key === 'F6' && !event.defaultPrevented && neighbor.value && overlayTop() === null)
-      walkPanes(event)
+    if (event.key === 'F6' && !event.defaultPrevented && overlayTop() === null) walkPanes(event)
   })
 
   // Pointer clicks return directly to the control they left. Arrow keys
