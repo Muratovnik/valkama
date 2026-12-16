@@ -74,6 +74,23 @@ class WorktreeCase(unittest.TestCase):
             )
 
 
+class RegisteredTests(WorktreeCase):
+    def test_a_path_that_ends_in_a_space_is_read_as_git_wrote_it(self) -> None:
+        # Windows keeps a no-break space at the end of a name and trims a plain one.
+        names = ["edge\u00a0"] + ([] if sys.platform == "win32" else ["edge "])
+        for name in names:
+            with self.subTest(name=name):
+                path = self.base / name
+                self.git(self.main, "worktree", "add", "-q", "--detach", str(path))
+                self.assertTrue(path.is_dir())
+
+                found = git_worktrees.registered_worktrees(str(self.main))
+
+                self.assertIn(git_worktrees.canonical(path), found)
+                registered = found[git_worktrees.canonical(path)]["worktree"]
+                self.assertEqual(name, registered.replace("\\", "/").rsplit("/", 1)[1])
+
+
 class AddTests(WorktreeCase):
     def test_stale_modules_refuse_before_git_creates_a_branch_or_a_worktree(self) -> None:
         path = self.base / "wt"

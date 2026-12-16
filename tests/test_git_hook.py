@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -276,10 +278,22 @@ class CommandTests(unittest.TestCase):
     def test_the_command_guards_then_runs_the_launcher_with_its_event(self) -> None:
         text = git_hook.command("C:\\Program Files\\Python\\python.exe", "/l/v.py", "post-commit")
         self.assertEqual(
-            git_hook.GUARD + '; exec "C:/Program Files/Python/python.exe" -I -S /l/v.py'
+            git_hook.GUARD + "; exec 'C:/Program Files/Python/python.exe' -I -S /l/v.py"
             " git-hook run post-commit",
             text,
         )
+
+    @unittest.skipUnless(shutil.which("sh"), "the hook's command runs under sh")
+    def test_a_path_reaches_the_program_as_written_whatever_sh_would_expand(self) -> None:
+        # Made-up paths with what sh expands or ends a word on inside double quotes.
+        for path in ("C:/a $HOME b/python.exe", "C:/a`id`/p.py", 'C:/a"b/p.py', "C:/it's/p.py"):
+            with self.subTest(path=path):
+                text = git_hook.command(path, path, "post-commit")
+                quoted = text.partition("; exec ")[2].partition(" -I -S ")[0]
+                said = subprocess.run(
+                    ["sh", "-c", f"printf %s {quoted}"], capture_output=True, check=True
+                )
+                self.assertEqual(path, said.stdout.decode("utf-8", "strict"))
 
     def test_the_registry_path_is_the_registry_s_own(self) -> None:
         for local in (os.path.join("somewhere", "Local"), None):

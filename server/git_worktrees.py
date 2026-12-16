@@ -86,17 +86,17 @@ def is_reparse_point(path: str) -> bool:
 def registered_worktrees(repo: str) -> dict[str, dict[str, str]]:
     """Every worktree git has registered for `repo`, keyed by canonical path.
 
-    `git worktree list --porcelain` writes one `key value` line per attribute
-    and a blank line between records; the trailing empty string closes the last
-    one so it is not dropped.
+    `git worktree list --porcelain -z` ends each `key value` attribute with a NUL
+    and each record with one more, so a path is read whole: one that ends in a
+    space, or holds a line break, is the path Git registered. The trailing empty
+    string closes the last record so it is not dropped.
     """
-    listed = git_text(repo, "worktree", "list", "--porcelain")
+    listed = git_text(repo, "worktree", "list", "--porcelain", "-z")
     if listed.returncode:
         raise WorktreeListError(listed.stderr.strip())
     found: dict[str, dict[str, str]] = {}
     current: dict[str, str] = {}
-    for raw in [*listed.stdout.splitlines(), ""]:
-        line = raw.strip()
+    for line in [*listed.stdout.split("\0"), ""]:
         if not line:
             if current.get("worktree"):
                 found[canonical(current["worktree"])] = dict(current)
