@@ -11,11 +11,10 @@ raises and nothing is noticed. Without `PYTHONUTF8` the same call decodes by
 locale instead and returns mojibake — so the behavior of one line of code
 depends on whether an environment variable happens to be set.
 
-`taskkill` writes in the console OEM code page and is where this repository
-meets it, so all three of its call sites capture bytes and read only the exit
-code; a source guard fails if one of them starts decoding again. The git call
-sites go through `processes.run_text` — bytes in, decoded with a named codec
-and error policy — and the same guard holds every decoding call to naming both.
+A console tool writes in the console OEM code page, which is not UTF-8 on a
+localized Windows. The git call sites go through `processes.run_text` — bytes
+in, decoded with a named codec and error policy — and a source guard holds
+every decoding call, `processes.TreeProcess` included, to naming both.
 Strict decoding is the default; `errors="replace"` is only for text that goes
 to a human in diagnostics, never for text that routes a decision, and it earns
 a comment saying so.

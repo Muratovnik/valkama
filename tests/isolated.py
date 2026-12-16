@@ -952,7 +952,9 @@ def supervise(
             migrate_copy(home, out / LOGS)
         argv = command or [sys.executable, "valkama.py", "serve", "--port", "0"]
         with log.open("wb") as output:
-            server = subprocess.Popen(
+            # A tree `stop_process_tree` ends whole: on Windows a Job Object, which
+            # does not kill on close, so the server outlives a supervisor that dies.
+            server = processes.TreeProcess(
                 argv,
                 cwd=ROOT,
                 env=isolated_environment(home),
@@ -1125,6 +1127,9 @@ class _RecordedProcess:
 
 def _stop_orphan(state: Mapping[str, object]) -> list[str]:
     """Stop a server whose supervisor died: the one case with only a number to go on.
+
+    On Windows only the supervisor held the server's job, so this stop ends the
+    server process alone.
 
     The number is trusted only together with the port the server was recorded
     on. Both matching by chance is not a real risk; either alone would be.

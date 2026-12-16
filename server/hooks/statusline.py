@@ -494,8 +494,11 @@ def parent_program() -> str | None:
 def _start(command: str) -> subprocess.Popen[bytes]:
     import subprocess
 
+    from .. import processes
+
     argv = shell_argv(command, parent=parent_program())
-    return subprocess.Popen(
+    # On Windows in a Job Object of its own, which `_finish` ends on a timeout.
+    return processes.TreeProcess(
         argv,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,

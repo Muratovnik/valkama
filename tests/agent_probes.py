@@ -1878,7 +1878,7 @@ class SessionRunner:
         started = time.monotonic()
         with output.open("wb") as out, errors.open("wb") as err:
             try:
-                process = subprocess.Popen(
+                process = processes.TreeProcess(
                     argv,
                     cwd=self.workspace,
                     env=self.environment,
