@@ -375,17 +375,19 @@ test('a title the rail cuts says itself whole over its place, without its number
   // The row draws its number, so the whole words are the title alone: the words the rail cuts.
   await expect(whole).toHaveText(LONG_TITLE)
   await expect(whole).not.toContainText('LONG-1')
-  // Laid over the title's own line, from the title's start on past the rail's edge.
+  // A clamped title keeps its column and reveals the remaining lines below the cut.
   const [rail, line, shown] = await Promise.all([
     boxOf(page.locator('.app-nav-shell')),
     boxOf(title),
     boxOf(whole),
   ])
+  expect(await title.evaluate((node) => node.scrollHeight > node.clientHeight + 1)).toBe(true)
   expect(shown.x).toBeLessThan(line.x)
-  expect(shown.right).toBeGreaterThan(rail.right)
-  expect(shown.right).toBeLessThanOrEqual(1280 - 8)
+  expect(shown.right).toBeGreaterThanOrEqual(line.right)
+  expect(shown.right).toBeLessThanOrEqual(rail.right)
   expect(shown.y).toBeLessThanOrEqual(line.y)
-  expect(shown.bottom).toBeGreaterThanOrEqual(line.bottom)
+  expect(shown.bottom).toBeGreaterThan(line.bottom)
+  expect(await whole.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
 })
 
 test('focus brought by a key shows an icon’s hint, and a press shows none', async ({ page }) => {

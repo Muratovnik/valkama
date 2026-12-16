@@ -188,6 +188,10 @@ test('the disclosure keys: Tab reaches folds and links, Enter and Space fold, Es
   const workFold = page.locator('.nav-entry-fold')
   await workFold.focus()
   await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('button', { name: 'Move Work going on now', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
   const search = page.getByRole('searchbox', { name: 'Filter the live queue' })
   await expect(search).toBeFocused()
   await search.fill('Quiet claim')
