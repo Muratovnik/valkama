@@ -126,6 +126,11 @@ const { x, y } = useFloating(anchor, panel, {
   ],
 })
 
+const panelStyle = computed(() => ({
+  left: `${Math.round(x.value)}px`,
+  top: `${Math.round(y.value)}px`,
+}))
+
 watch(isOpen, async (open) => {
   if (!open) return
   await nextTick()
@@ -176,7 +181,7 @@ defineExpose({ close })
         class="info-tip-panel"
         :role="panelRole"
         :aria-label="panelName"
-        :style="{ left: `${Math.round(x)}px`, top: `${Math.round(y)}px` }"
+        :style="panelStyle"
         data-popup-surface
         @focusout="closeWhenFocusLeaves"
         @keydown.esc="dismiss"
