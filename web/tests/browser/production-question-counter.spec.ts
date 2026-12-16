@@ -92,10 +92,15 @@ const lines = (locator: Locator) =>
  * Where a block stands in the list, whatever the list has scrolled by: focus moving on to the next
  * question after an answer scrolls it, and that is not the block moving.
  */
-async function inList(dialog: Locator, card: Locator) {
-  const at = await box(card)
-  const list = await box(dialog.locator('.request-list'))
-  return { x: at.x - list.x, y: at.y - list.y, width: at.width, height: at.height }
+async function inList(card: Locator) {
+  // A background read can scroll the list between two Playwright calls. Read both in one frame.
+  return card.evaluate((element) => {
+    const list = element.closest('.request-list')
+    if (!list) throw new Error('Expected the block inside the question list')
+    const at = element.getBoundingClientRect()
+    const frame = list.getBoundingClientRect()
+    return { x: at.x - frame.x, y: at.y - frame.y, width: at.width, height: at.height }
+  })
 }
 
 /** Whether the head of this block stands at the very top of the list. */
@@ -324,19 +329,19 @@ test('an answered block folds where it stands and goes under «Answered» at a r
   await expect(place).toHaveText('Question 1 of 3')
   // Answered here, by the pointer.
   await second.getByRole('radio').first().check()
-  const above = await inList(dialog, first)
-  const { y: top } = await inList(dialog, second)
+  const above = await inList(first)
+  const { y: top } = await inList(second)
   await send(second).click()
   await expect(second.locator('.request-state')).toContainText('You answered')
-  expect(await inList(dialog, first)).toEqual(above)
-  expect(await inList(dialog, second)).toMatchObject({ y: top })
+  expect(await inList(first)).toEqual(above)
+  expect(await inList(second)).toMatchObject({ y: top })
   // Focus went on to the next block waiting, the second of two, whose head now stands at the top.
   await expect(block(dialog, 'Block 3')).toBeFocused()
   await expect(place).toHaveText('Question 2 of 2')
   await expect(status).toHaveText('Waiting for an answer: 2')
   // The next read, with the pointer still resting on it: it stays.
   await page.clock.runFor(POLL)
-  expect(await inList(dialog, second)).toMatchObject({ y: top })
+  expect(await inList(second)).toMatchObject({ y: top })
   const fold = dialog.getByRole('button', { name: 'Answered (1)', exact: true })
   await expect(fold).toHaveCount(0)
 
@@ -344,17 +349,17 @@ test('an answered block folds where it stands and goes under «Answered» at a r
   await dialog.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(fold).toBeVisible()
   await expect(second).toBeHidden()
-  expect(await inList(dialog, first)).toEqual(above)
+  expect(await inList(first)).toEqual(above)
   await expect(place).toHaveText(/ of 2$/u)
   // It opens in place: the press stays where it was and the block stands under it.
   // Where the press stands once it is in view to be pressed, in the window and in the list.
   await fold.scrollIntoViewIfNeeded()
   const press = await box(fold)
-  const pressInList = await inList(dialog, fold)
+  const pressInList = await inList(fold)
   await fold.click()
   await expect(second).toBeVisible()
   expect(await box(fold)).toEqual(press)
-  expect(await inList(dialog, fold)).toEqual(pressInList)
+  expect(await inList(fold)).toEqual(pressInList)
   const opened = await box(second)
   expect(opened.y).toBeGreaterThan(press.y + press.height)
   await expect(fold).toHaveAttribute('aria-expanded', 'true')
