@@ -1061,6 +1061,9 @@ class ModulesCase(Workspace):
         super().setUp()
         self.package = self.root / "checkout" / "web"
         self.package.mkdir(parents=True)
+        guard = Path("scripts/check-install.mjs")
+        (self.package / guard.parent).mkdir()
+        shutil.copyfile(ROOT / "web" / guard, self.package / guard)
         self.locked = {
             "": {"name": "valkama-web", "dependencies": {"github-slugger": "2.0.0"}},
             "node_modules/github-slugger": locked_entry("github-slugger", "2.0.0"),
@@ -1118,11 +1121,9 @@ class ModulesComparisonTests(ModulesCase):
             self.skipTest("npm runs the web package entry points")
         self.installed["node_modules/vite"]["version"] = "6.0.0"
         self.write()
-        (self.package / "scripts").mkdir()
         # This package has neither lint nor test tools. Reaching them instead
         # of the comparison would produce a different error, also nonzero.
-        for name in ("package.json", "scripts/check-install.mjs"):
-            shutil.copyfile(ROOT / "web" / name, self.package / name)
+        shutil.copyfile(ROOT / "web/package.json", self.package / "package.json")
         for script in ("test", "test:unit", "test:browser:allowed"):
             with self.subTest(script=script), contextlib.chdir(self.package):
                 result = processes.run_text(
