@@ -2,7 +2,7 @@
 /**
  * The edge a surface or a pane is resized by, built the way ARIA asks of a window
  * splitter: role, orientation, value range, tabindex and its own key handler. Its value is
- * the width of what it sizes. What the keys and the pointer do is `useDrawerWidth`'s.
+ * the width or height of what it sizes. The host handles keys and the pointer.
  * Focus on an open passes over it, by `data-overlay-resizer`: it is not what a surface is
  * opened for.
  *
@@ -34,8 +34,9 @@ const props = withDefaults(
     controls?: string
     /** What it sizes is folded away: that thing's name, and the words for its state. */
     folded?: { name: string; state: string }
+    orientation?: 'vertical' | 'horizontal'
   }>(),
-  { at: 'across', controls: undefined, folded: undefined },
+  { at: 'across', orientation: 'vertical', controls: undefined, folded: undefined },
 )
 const emit = defineEmits<{ keydown: [event: KeyboardEvent]; pointerdown: [event: PointerEvent] }>()
 
@@ -52,8 +53,8 @@ const describedBy = computed(() => (props.folded ? descriptionId : undefined))
     v-tooltip.detail="{ text: folded?.state, words: folded?.name }"
     class="overlay-resizer"
     role="separator"
-    aria-orientation="vertical"
     tabindex="0"
+    :aria-orientation="orientation"
     :class="[`at-${at}`, { 'is-folded': folded }]"
     :aria-label="name"
     :aria-describedby="describedBy"
@@ -100,6 +101,14 @@ const describedBy = computed(() => (props.folded ? descriptionId : undefined))
   align-items: center;
   width: 12px;
   cursor: col-resize;
+
+  &[aria-orientation='horizontal'] {
+    cursor: row-resize;
+
+    .overlay-resizer-grip {
+      writing-mode: vertical-lr;
+    }
+  }
 
   /* The line it thickens is the pane's own edge, so the grip stands on that line. */
   &.at-inside {
@@ -166,18 +175,19 @@ const describedBy = computed(() => (props.folded ? descriptionId : undefined))
 /* A forced palette takes a background away, and with it the only thing that says the edge
    is there, so the grip names a system colour itself there. */
 .overlay-resizer-grip {
-  width: 1px;
-  height: 56px;
-  min-height: var(--size-resizer-grip-min-height, 0);
+  inline-size: 1px;
+  block-size: 56px;
+  min-block-size: var(--size-resizer-grip-min-height, 0);
+  max-block-size: 100%;
   background: var(--color-rule-strong);
 
   .overlay-resizer:is(:hover, :focus-visible) & {
-    width: 2px;
+    inline-size: 2px;
     background: var(--color-focus-ring);
   }
 
   @media (forced-colors: active) {
-    width: 2px;
+    inline-size: 2px;
     background: CanvasText;
     forced-color-adjust: none;
 
