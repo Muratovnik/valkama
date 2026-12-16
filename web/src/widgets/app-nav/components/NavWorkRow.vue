@@ -314,7 +314,6 @@ function press(event: MouseEvent) {
 .nav-row-stacked {
   grid-template-columns: var(--nav-row-lead) minmax(0, 1fr) auto;
   row-gap: 0;
-  padding-block-end: var(--space-1);
   background: var(--color-navigation-raised);
 
   .nav-row-actions {

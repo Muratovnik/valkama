@@ -147,6 +147,9 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
     grid-template-columns: subgrid;
     column-gap: var(--space-1);
 
+    /* Tab scrolls the link into view. Include the bottom of the row its ring surrounds. */
+    padding-block-end: var(--space-1);
+
     .nav-row-words {
       grid-column: 1 / -1;
     }
