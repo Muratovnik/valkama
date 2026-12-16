@@ -26,12 +26,11 @@ import sys
 from pathlib import Path
 
 from .. import processes
-from . import configuration
+from . import configuration, url_schemes
 
-#: The per-user install under `%LOCALAPPDATA%`. `windows/tray.ps1` starts the same file
-#: and `windows/install-desktop.ps1` compares its own target with the tray's, so
-#: `tests/test_work_item_link.py` reads the tray's default against this one.
-_INSTALLED_APP = ("Programs", "valkama-desktop", "Valkama.exe")
+#: The scheme the installer registers with the program it installed
+#: (`desktop/build/installer.nsh`); `windows/tray.ps1` reads the same registration.
+_SCHEME = "valkama"
 
 #: The argument `desktop/open_path.js` reads. It carries the card's route rather than
 #: `/open/<number>`: the app's own navigation carries the same fetch metadata as an
@@ -85,14 +84,26 @@ a { color: var(--link); }
 
 
 def installed_path() -> str | None:
-    """The installed app, or None where this host has none: elsewhere it is never looked for."""
+    """The installed app, or None where this host has none: elsewhere it is never looked for.
+
+    The installer registers `valkama:` links with the path it installed to, so the
+    path follows a renamed package or product instead of a copy of its folder name.
+    Only a program in a folder directly under this user's `%LOCALAPPDATA%\\Programs`,
+    where the per-user installer puts it, counts: a registration naming anything else
+    is not this app, and a process that moved `LOCALAPPDATA` reaches no real install.
+    """
 
     if sys.platform != "win32":
         return None
     local = os.environ.get("LOCALAPPDATA")
-    if not local:
+    found = url_schemes.scheme_executable(_SCHEME)
+    if not local or not found:
         return None
-    found = os.path.join(local, *_INSTALLED_APP)
+    folder = os.path.dirname(os.path.dirname(os.path.abspath(found)))
+    if os.path.normcase(folder) != os.path.normcase(
+        os.path.abspath(os.path.join(local, "Programs"))
+    ):
+        return None
     return found if os.path.isfile(found) else None
 
 

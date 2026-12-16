@@ -1791,7 +1791,8 @@ card to the desktop app itself when all of these hold:
   foreign address opened from outside the browser and sent on here does start the app:
   on the card it names, with nothing written and any draft asked about first;
 - the query does not say `in=browser`;
-- `%LOCALAPPDATA%\Programs\valkama-desktop\Valkama.exe` exists;
+- the program the per-user `valkama:` link registration names exists, in a folder
+  directly under `%LOCALAPPDATA%\Programs`, where the desktop installer puts it;
 - the listener is on the port `VALKAMA_PORT` names, or the default. A second
   `serve --port` keeps its links to itself, because an open window belongs to the
   expected listener and would look the card up in the wrong store.

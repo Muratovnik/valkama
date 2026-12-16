@@ -88,6 +88,20 @@ class WhoHandlesASchemeTests(unittest.TestCase):
     def test_a_key_outside_the_closed_list_is_never_asked_for(self) -> None:
         self.assertEqual(frozenset(), self.schemes({"http": {"URL Protocol": ""}}))
 
+    def test_the_program_a_scheme_starts_is_read_from_its_command(self) -> None:
+        keys = {
+            "valkama": {"URL Protocol": ""},
+            r"valkama\shell\open\command": {"": f'"{self.program}" "%1"'},
+            "empty": {"URL Protocol": ""},
+            r"empty\shell\open\command": {"": ""},
+        }
+        with mock.patch.object(url_schemes, "_winreg", return_value=registry(keys)):
+            self.assertEqual(str(self.program), url_schemes.scheme_executable("valkama"))
+            self.assertIsNone(url_schemes.scheme_executable("empty"))
+            self.assertIsNone(url_schemes.scheme_executable("other"))
+        with mock.patch.object(url_schemes, "_winreg", return_value=None):
+            self.assertIsNone(url_schemes.scheme_executable("valkama"))
+
     def test_off_windows_nothing_says_a_scheme_is_missing(self) -> None:
         with mock.patch.object(url_schemes, "_winreg", return_value=None):
             self.assertEqual(frozenset(url_schemes.SCHEMES), url_schemes.registered_schemes())

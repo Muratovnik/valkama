@@ -50,7 +50,8 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = "SelfTest")][switch]$SelfTest,
     [Parameter(Mandatory = $true, ParameterSetName = "Load")][switch]$LoadOnly,
     [Parameter(Mandatory = $true, ParameterSetName = "Launcher")][switch]$PrintLauncher,
-    [string]$AppPath = "$env:LOCALAPPDATA\Programs\valkama-desktop\Valkama.exe",
+    # Empty: the app the installer registered for valkama: links, if any.
+    [string]$AppPath = "",
     [string]$LauncherDirectory = "$env:LOCALAPPDATA\Valkama\bin",
     [ValidateRange(1, 65535)][int]$Port = 8642
 )
@@ -59,6 +60,32 @@ $ErrorActionPreference = "Stop"
 # The session passes the port `configuration.listener_port` resolved; this
 # script reads no setting of its own. The app it starts is told the same port.
 $env:VALKAMA_PORT = [string]$Port
+
+function Get-RegisteredApp {
+    <#
+    The program the installer registered for valkama: links
+    (desktop/build/installer.nsh), so the path follows a renamed package or
+    product. The installer writes it as `"<program>" "%1"`; any other form is
+    not its registration. As for the server's desktop_app.installed_path, only a
+    program in a folder directly under this user's Programs counts.
+    #>
+    try {
+        $command = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\valkama\shell\open\command' -ErrorAction Stop).'(default)'
+        if ($command -notmatch '^"([^"]+)" "%1"$') { return "" }
+        $path = $Matches[1]
+        $programs = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs'))
+        $folder = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($path)))
+        if ($folder -eq $programs) { return $path }
+    }
+    catch { }
+    return ""
+}
+
+function Test-InstalledApp {
+    return [bool]$AppPath -and (Test-Path -LiteralPath $AppPath -PathType Leaf)
+}
+
+if (-not $AppPath) { $AppPath = Get-RegisteredApp }
 $logDirectory = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
 $LogPath = Join-Path $logDirectory "valkama-tray.log"
 $script:Busy = $false
@@ -390,12 +417,12 @@ function Open-ManagedValkama([switch]$Restart, $Owner) {
     try {
         $launcher = Measure-Step $steps "launcher" { Get-ManagedLauncher }
         $answer = Measure-Step $steps "ensure" { Invoke-EnsureListener $launcher -Restart:$Restart -Owner $Owner }
-        $desktop = $Restart -and (Test-Path -LiteralPath $AppPath -PathType Leaf)
+        $desktop = $Restart -and (Test-InstalledApp)
         $words = Get-TrayWords
         $trace = "$($steps -join ' ') outcome=$($answer.outcome)"
         switch ($answer.outcome) {
             "reused" {
-                return Open-ReadyWindow $desktop "opened Valkama in a browser; no app at $AppPath" $trace
+                return Open-ReadyWindow $desktop "opened Valkama in a browser; no app is installed" $trace
             }
             "started" {
                 return Open-ReadyWindow $desktop "started the server and opened Valkama in a browser" $trace
@@ -424,7 +451,7 @@ function Open-ValkamaWithoutApp {
 }
 
 function Open-Valkama {
-    if (Test-Path -LiteralPath $AppPath) { return Open-App }
+    if (Test-InstalledApp) { return Open-App }
     return Open-ValkamaWithoutApp
 }
 
@@ -587,7 +614,7 @@ function Invoke-Open {
     $script:Busy = $true
     $watch = [Diagnostics.Stopwatch]::StartNew()
     Write-TrayLog "click"
-    if (Test-Path -LiteralPath $AppPath) {
+    if (Test-InstalledApp) {
         Complete-Open (Open-App) $watch
         return
     }

@@ -240,7 +240,7 @@ $results = foreach ($index in 1..{len(answers)}) {{
     def test_a_click_without_the_app_says_or_opens_what_the_launcher_decided(self) -> None:
         foreign = "port 8642 is held by other.exe (process 77) that was not started"
         cases = [
-            (ensure_answer("reused", pid=77), "opened", "no app at"),
+            (ensure_answer("reused", pid=77), "opened", "no app is installed"),
             (ensure_answer("started", pid=78), "opened", "started the server"),
             (
                 ensure_answer("stale", owner=MANAGED_OWNER, reasons=["front-end"], detail="x"),
@@ -674,22 +674,43 @@ try {{
 class InstalledPathTests(unittest.TestCase):
     """The path the tray opens must be the path the installer writes.
 
-    electron-builder's per-user NSIS target is
-    `%LOCALAPPDATA%\\Programs\\<package name>\\<productName>.exe`. Renaming the
-    product twice left this default naming a directory that had never existed,
-    so the tray quietly opened a browser instead of the app the owner installed.
+    A default copied from electron-builder's layout named a directory that had
+    never existed after each of two product renames, so the tray quietly opened
+    a browser instead of the app the owner installed. The installer registers
+    valkama: links with the program it installed; the tray reads that.
     """
 
-    def test_the_default_app_path_is_the_one_electron_builder_installs(self) -> None:
-        with open(DESKTOP_PACKAGE, encoding="utf-8") as handle:
-            package = json.load(handle)
-        name = package["name"]
-        product = package["build"]["productName"]
-        expected = f"$env:LOCALAPPDATA\\Programs\\{name}\\{product}.exe"
-        [default] = re.findall(r'\$AppPath = "([^"]+)"', tray_source())
-        self.assertEqual(
-            expected, default, "the tray and the installer disagree on where the app is"
+    def test_the_tray_opens_the_program_registered_for_links_under_programs(self) -> None:
+        installer = Path(ROOT, "desktop", "build", "installer.nsh").read_text(encoding="utf-8")
+        self.assertIn(
+            r'"Software\Classes\valkama\shell\open\command" "" '
+            + """'"$INSTDIR\\${APP_EXECUTABLE_FILENAME}" "%1"'""",
+            installer,
         )
+        with tempfile.TemporaryDirectory() as temporary:
+            local = Path(temporary)
+            app = local / "Programs" / "renamed product" / "Валкама.exe"
+            elsewhere = local / "Elsewhere" / "Valkama.exe"
+            commands = [None, f'"{app}" "%1"', f'"{elsewhere}" "%1"', f"{app} %1"]
+            answer = run_tray_functions(
+                f"$env:LOCALAPPDATA = '{str(local).replace("'", "''")}'\n"
+                + f"$commands = '{json.dumps(commands).replace("'", "''")}' | ConvertFrom-Json\n"
+                + r"""
+function Get-ItemProperty($LiteralPath, $ErrorAction) {
+    if ($LiteralPath -ne 'HKCU:\Software\Classes\valkama\shell\open\command') { throw 'other key' }
+    if ($null -eq $script:Command) { throw 'no such key' }
+    [pscustomobject]@{ '(default)' = $script:Command }
+}
+$found = foreach ($command in $commands) {
+    $script:Command = $command
+    Get-RegisteredApp
+}
+@{ found = @($found) } | ConvertTo-Json -Compress
+""",
+                app_path="",
+                launcher_directory=str(local / "no-launcher"),
+            )
+        self.assertEqual(["", str(app), "", ""], answer["found"])
 
 
 class ManagedLauncherTests(unittest.TestCase):

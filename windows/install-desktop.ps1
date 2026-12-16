@@ -506,21 +506,14 @@ if ($found.Count -ne 1 -or $found[0].Version -ne $package.version -or
 Assert-DesktopSources $InstalledExe
 Write-Detail "installed: $InstalledExe"
 
-# The tray opens one hardcoded default. If this script installs anywhere else,
-# the icon silently falls back to a browser -- which is how the last two renames
-# were noticed, months late.
-$tray = Join-Path $PSScriptRoot "tray.ps1"
-if (Test-Path -LiteralPath $tray) {
-    $default = ([regex]::Match((Get-Content -LiteralPath $tray -Raw), '\$AppPath = "([^"]+)"')).Groups[1].Value
-    # A plain substitution, never ExpandString: this text comes out of a file,
-    # and expanding it would make reading that file a way to run code.
-    $expanded = $default.Replace('$env:LOCALAPPDATA', $env:LOCALAPPDATA)
-    if ([IO.Path]::GetFullPath($expanded) -ne [IO.Path]::GetFullPath($InstalledExe)) {
-        $problems += "the tray opens '$expanded', which is not where this installed"
-    }
-    else {
-        Write-Detail "the tray's default path matches"
-    }
+# The tray and the server open the program the valkama: link registration
+# names, which the installer writes with the path it installed to.
+$link = try { [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Classes\valkama\shell\open\command' -ErrorAction Stop).'(default)' } catch { "" }
+if ($link -ne "`"$InstalledExe`" `"%1`"") {
+    $problems += "valkama: links open '$link', not $InstalledExe"
+}
+else {
+    Write-Detail "valkama: links open the installed program"
 }
 
 $left = @($installed | Where-Object { -not $_.IsCurrent })

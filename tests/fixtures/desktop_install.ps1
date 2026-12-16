@@ -57,6 +57,12 @@ function Get-ChildItem {
 }
 function Get-ItemProperty([Alias('LiteralPath')]$Path) {
     if ($Path -like 'HKCU:*') {
+        if ($Path -eq 'HKCU:\Software\Classes\valkama\shell\open\command') {
+            # What the installer writes for valkama: links; an earlier product's
+            # registration left behind in the other-link scenario.
+            $program = if ($Scenario -eq 'other-link') { $OldProgram } else { $NewProgram }
+            return [pscustomobject]@{ '(default)' = '"' + $program + '" "%1"' }
+        }
         if ($Path -eq "HKCU:\Software\$ExtraId") {
             return [pscustomobject]@{
                 InstallLocation = $ExtraDirectory; ShortcutName = 'Agent Kanban'; MenuDirectory = ''

@@ -126,6 +126,9 @@ class PackedSourcesTests(unittest.TestCase):
         for patch in (
             mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.machine.local)}),
             mock.patch.object(desktop_app.sys, "platform", "win32"),
+            mock.patch.object(
+                desktop_app.url_schemes, "scheme_executable", return_value=str(self.machine.app)
+            ),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -302,6 +305,9 @@ class WhereTheOwnerSeesItTests(unittest.TestCase):
         for patch in (
             mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.machine.local)}),
             mock.patch.object(desktop_app.sys, "platform", "win32"),
+            mock.patch.object(
+                desktop_app.url_schemes, "scheme_executable", return_value=str(self.machine.app)
+            ),
             mock.patch.object(launcher, "status", return_value=pinned),
         ):
             patch.start()

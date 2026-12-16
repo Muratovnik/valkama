@@ -47,6 +47,7 @@
     },
     "win": { "target": "nsis", "icon": "../windows/valkama.ico" },
     "nsis": {
+      "guid": "3ac65f24-abea-5ed1-b87f-9f5fe7d20237",
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": false,

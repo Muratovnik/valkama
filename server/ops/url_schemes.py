@@ -91,19 +91,35 @@ def _exists(executable: str) -> bool:
     return shutil.which(executable) is not None
 
 
+def _open_command(winreg: ModuleType, scheme: str) -> str | None:
+    """The scheme's `shell\\open\\command` value, or None where it has none."""
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{scheme}\shell\open\command") as key:
+            return str(winreg.QueryValueEx(key, "")[0])
+    except OSError:
+        return None
+
+
 def _registered(winreg: ModuleType, scheme: str) -> bool:
     try:
         with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, scheme) as key:
             winreg.QueryValueEx(key, "URL Protocol")
     except OSError:
         return False
-    try:
-        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{scheme}\shell\open\command") as key:
-            command = str(winreg.QueryValueEx(key, "")[0])
-    except OSError:
+    command = _open_command(winreg, scheme)
+    if command is None:
         return True
     executable = command_executable(command)
     return not executable or _exists(executable)
+
+
+def scheme_executable(scheme: str) -> str | None:
+    """The program a link of `scheme` starts, or None where none is registered."""
+
+    winreg = _winreg()
+    command = None if winreg is None else _open_command(winreg, scheme)
+    return (command_executable(command) or None) if command else None
 
 
 def registered_schemes() -> frozenset[str]:
