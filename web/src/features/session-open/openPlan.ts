@@ -37,6 +37,7 @@ import type {
   PlanQuery,
   Surface,
 } from '@/shared/api/openPlanModel.ts'
+import { toClipboard } from '@/shared/lib/copyNote.ts'
 import { DEFAULT_SETTINGS, sessionFamilyOf } from '@/shared/lib/settings.ts'
 import type { PlatformSettings, SessionFamily } from '@/shared/lib/settings.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
@@ -237,12 +238,7 @@ function boundRoot(context: ResolvedRef): string {
 }
 
 async function copyText(text: string, notice: Refusal | null = null): Promise<Outcome> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return { status: 'copied', text, notice }
-  } catch {
-    return refused('copy-failed')
-  }
+  return (await toClipboard(text)) ? { status: 'copied', text, notice } : refused('copy-failed')
 }
 
 async function ask(app: AppCall, request: BridgeOpenRequest): Promise<BridgeOpenAnswer | null> {
