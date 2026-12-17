@@ -213,9 +213,9 @@ for (const { width, folded } of [
   { width: 1000, folded: false },
   { width: 1280, folded: false },
 ]) {
-  // At 800 an open rail leaves two panes too little: the navigation stands on top while the
-  // card has the board or the document beside it, and returns to the side with the card
-  // alone. Folded to its icons it fits beside them and stays.
+  // At 800 an expanded rail leaves two panes too little room. The board and its
+  // replacement document share one group, so closing the document keeps the split.
+  // Folded to its icons the rail fits beside both panes.
   const moves = width === 800 && !folded
   const rail = '[data-navigation="side"]'
   // The current navigation entry may change. The gutter to its left never does; where the
@@ -256,7 +256,9 @@ for (const { width, folded } of [
             await page.keyboard.press('Escape')
             await expect(pane).toHaveCount(0)
             await expect(link).toBeFocused()
-            await expect(page.locator(rail)).toBeVisible()
+            await expect(navigation).toHaveAttribute('data-navigation', paired)
+            await expect(page.getByRole('separator', { name: /Left pane width/u })).toBeVisible()
+            await expect(page.getByRole('combobox', { name: 'Filter work' })).toBeVisible()
           })
           await expect(drawer).toHaveAttribute('data-held-card', '')
           // Switching tabs has no fade. Even a single painted frame must match both endpoints.

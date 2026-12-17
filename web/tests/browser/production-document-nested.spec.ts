@@ -79,9 +79,8 @@ test.describe('code in a list item', () => {
     await linkIn(drawer, NESTED_PATH).click()
     const { pane, body, edge } = paneOf(page)
     await settled(drawer)
-    // A pane no wider than a line of the text has no room past it: only a wider one does.
-    await edge.focus()
-    await page.keyboard.press('Home')
+    // The document takes the board's place on the left. End gives it the most room.
+    await edge.press('End')
     const text = pane.locator('.document-text')
     await expect.poll(() => widthOf(text)).toBeGreaterThan(800)
     const { code, after, words: line } = await listEdges(pane)
