@@ -94,17 +94,22 @@ when.
 
 ## Telling the agent what a person did
 
-The same hooks tell a working agent what a person did in the interface on the
-work its session holds. `post-tool-use`, `user-prompt-submit` and `stop` answer
-with a short notice when there is news: a comment, an answer, a status change, a
-cancel. The notice goes to the model; in Claude Code the person also sees one
-line per item, saying the agent was told what they did or what another agent
-wrote there. The orchestrator hears about everything its session holds, a subagent
-about the items where it holds the claim or a step and about replies in its own
-threads and answers to its own questions, each event once. `claude watch`,
-registered with Claude Code's `asyncRewake`, wakes an orchestrator that is idle,
-for example while it waits for a background subagent. Codex is told at its
-next prompt or tool call and can opt into idle notifications. `notify` switches this off (see
+When you comment, answer a question, change a status or cancel work, Valkama
+sends a short notice to the agent working on it.
+
+- **Codex** receives the notice at the next prompt or after a matching shell
+  call. Valkama sends it to the agent without showing a warning in the chat.
+  [Idle notifications](#idle-codex-notifications) are optional and use a
+  separate message to wake the chat.
+- **Claude Code** receives notices through `post-tool-use`, `user-prompt-submit`
+  and `stop`. In the main chat you also see one line per item saying whose
+  news the agent received. The orchestrator hears about everything its session
+  holds. A subagent hears about the items where it holds the claim or a step,
+  replies in its own threads and answers to its own questions, each event once.
+  `claude watch`, registered with Claude Code's `asyncRewake`, wakes an idle
+  orchestrator, for example while it waits for a background subagent.
+
+`notify` switches these notices off (see
 [Configuration](configuration.md)), and
 [the hook contract](../hook-contract.md#telling-the-agent-what-a-person-did)
 says who is told, what a notice holds and what it costs.
@@ -112,9 +117,10 @@ says who is told, what a notice holds and what it costs.
 In the work item, open **Notification delivery** below a comment, mention or answer.
 Each entry identifies the receiving session and agent, the target item and the time.
 A confirmed hook output means the client hook wrote that entry; a long entry can be
-marked as an excerpt. A Codex queue result records the earlier wake attempt. Without
-a receipt the card shows that delivery is unconfirmed. Opening or reading the words
-in the client is outside these observations.
+marked as an excerpt. A Codex queue result records the earlier wake attempt.
+Without a receipt, an answered or declined question shows that delivery is
+unconfirmed. Comments, replies and mentions show the section only when a receipt
+exists. These records cannot tell you whether the agent read the message.
 
 ### Idle Codex notifications
 

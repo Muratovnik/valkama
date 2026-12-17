@@ -87,6 +87,19 @@ afterEach(() => {
 })
 
 describe('SearchCombobox with one value', () => {
+  it('points to the list only while it is open, including after Escape and reopening', async () => {
+    const { input } = host('MAIN-30')
+    const linkedOption = () =>
+      document.querySelector(`[id="${input.attributes('aria-controls')}"] [role="option"]`)
+    expect(input.attributes('aria-controls')).toBeUndefined()
+    await press(input, 'ArrowDown')
+    expect(linkedOption()).toBeTruthy()
+    await press(input, 'Escape')
+    expect(input.attributes('aria-controls')).toBeUndefined()
+    await press(input, 'ArrowDown')
+    expect(linkedOption()).toBeTruthy()
+  })
+
   it('finds a goal by its number and by its title, and Enter takes it', async () => {
     const { input, value } = host('')
     expect(input.element.value).toBe('No goal')

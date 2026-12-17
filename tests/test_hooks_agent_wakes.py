@@ -313,7 +313,8 @@ class AskerTests(Wakes):
         assert answer is not None
         parsed = json.loads(answer)
         self.assertIn("marker X-1", parsed["hookSpecificOutput"]["additionalContext"])
-        self.assertIn(self.held, parsed["systemMessage"], "with the line for the person")
+        self.assertIn(self.held, parsed["hookSpecificOutput"]["additionalContext"])
+        self.assertNotIn("systemMessage", parsed)
 
 
 class AddresseeTests(Wakes):

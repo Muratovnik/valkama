@@ -25,8 +25,9 @@ your feedback on the same card.
   [read the original session](docs/guides/planning.md#reading-a-session) when its journal is available.
 - **Reply from the board.** Answer a question in the [inbox](docs/guides/planning.md#questions-and-decisions)
   or change the task's status. [Client hooks](docs/guides/client-hooks.md#telling-the-agent-what-a-person-did)
-  tell the agent working on it. Codex gets updates at the next prompt unless
-  you enable [idle notifications](docs/guides/client-hooks.md#idle-codex-notifications).
+  tell the agent working on it. Codex gets updates at the next prompt or after
+  a matching shell call. You can also enable
+  [idle notifications](docs/guides/client-hooks.md#idle-codex-notifications).
 - **Review the result.** Inspect [attached changes](docs/guides/planning.md#reading-attached-changes)
   and accept the work or ask for another pass.
 
