@@ -51,16 +51,16 @@ const markGroundOnly = () => {
     node.dataset.groundOnly = String(node.className)
     marked += 1
   }
-  // The pane grid extends the stage's ground through the gap under the tabs.
-  // Check the stage's painted border only when it fills that grid's content box.
-  const grid = document.querySelector<HTMLElement>('.workspace-panes[data-ground-only]')
-  const stage = grid?.querySelector<HTMLElement>(
-    '[data-workspace-panel]:not([inert]) .module-stage',
-  )
-  if (grid && stage) {
-    const outer = grid.getBoundingClientRect()
+  // Each pane extends the stage's ground through the gap under its own tabs.
+  // Count the stage's painted border only when it fills that pane's content box.
+  for (const pane of document.querySelectorAll<HTMLElement>(
+    '[data-workspace-panel][data-ground-only]:not([inert])',
+  )) {
+    const stage = pane.querySelector<HTMLElement>('.module-stage')
+    if (!stage) continue
+    const outer = pane.getBoundingClientRect()
     const inner = stage.getBoundingClientRect()
-    const style = getComputedStyle(grid)
+    const style = getComputedStyle(pane)
     if (
       getComputedStyle(stage).backgroundColor === style.backgroundColor &&
       inner.left === outer.left &&
@@ -68,7 +68,7 @@ const markGroundOnly = () => {
       inner.top === outer.top + Number.parseFloat(style.paddingTop) &&
       inner.bottom === outer.bottom
     ) {
-      delete grid.dataset.groundOnly
+      delete pane.dataset.groundOnly
       stage.dataset.groundOnly = stage.className
     }
   }
