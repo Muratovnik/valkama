@@ -39,6 +39,14 @@ npm run dist     # build the installer into release/
 ```
 
 `release/` is git-ignored — a 90 MB installer does not belong in a repository.
+For local Windows builds, `npm run dist` also records SHA-256 hashes in
+`.cache/desktop-build.json` at the repository root. The installation script
+checks the packaged sources, lockfile, build hooks, NSIS include, icon,
+archive, program and installer against that record. Changing a file's date
+alone leaves the build usable. If you lose the record or copy in a different
+installer, rebuild with `-Build`. This check assumes a trusted local checkout
+and cache. It does not authenticate downloads.
+
 Rebuild and reinstall after changing `desktop/main.js`; UI-only changes just
 need `npm run build` in `web/`. Installing the build you made, and removing the
 copies an older product name left, is described under

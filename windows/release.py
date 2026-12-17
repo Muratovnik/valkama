@@ -72,12 +72,13 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
+import time
 import tomllib
 import urllib.request
 import zipfile
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -534,23 +535,34 @@ def linked_modules(package: Path) -> Path | None:
     return None if target == package.resolve() / "node_modules" else target
 
 
-def task_parent() -> Path:
+def task_parent(environment: Mapping[str, str] | None = None) -> Path:
     """The short directory under the OS temporary one that `check` makes its own areas in.
 
     Release coordinators often supply a deeply nested TEMP: too long for the socket
     path semgrep-core makes in it, and a deep start for the paths of an npm install.
     """
 
+    base = os.environ if environment is None else environment
     temp_root = (
-        (Path(os.environ["LOCALAPPDATA"]) / "Temp").resolve()
+        (Path(base["LOCALAPPDATA"]) / "Temp").resolve()
         if sys.platform == "win32"
         else Path(tempfile.gettempdir()).resolve()
     )
     parent = temp_root / "codex"
     if parent.resolve().parent != temp_root:
         raise ValueError("check workspace must stay inside the temporary directory")
-    parent.mkdir(exist_ok=True)
+    parent.mkdir(parents=True, exist_ok=True)
     return parent
+
+
+def check_sources(checkout: Path) -> Iterator[Path]:
+    listed = run(
+        "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=checkout
+    ).decode("utf-8", errors="strict")
+    for name in sorted(set(listed.split("\0")) - {""}):
+        relative = Path(name)
+        if "node_modules" not in relative.parts and (checkout / relative).is_file():
+            yield relative
 
 
 def copy_sources(checkout: Path, copy: Path) -> None:
@@ -564,18 +576,10 @@ def copy_sources(checkout: Path, copy: Path) -> None:
     and the desktop tests their samples in `tests/fixtures/`.
     """
 
-    listed = run(
-        "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=checkout
-    ).decode("utf-8", errors="strict")
-    for name in sorted(set(listed.split("\0")) - {""}):
-        relative = PurePosixPath(name)
-        source = checkout.joinpath(*relative.parts)
-        # A tracked file deleted from the working tree is no source to check.
-        if "node_modules" in relative.parts or not source.is_file():
-            continue
-        target = copy.joinpath(*relative.parts)
+    for relative in check_sources(checkout):
+        target = copy / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+        shutil.copy2(checkout / relative, target)
 
 
 def _writable_and_again(function: Callable[[str], object], path: str, _failure: object) -> None:
@@ -601,14 +605,14 @@ def _remove_copy(copy: Path) -> str | None:
 
 
 @contextlib.contextmanager
-def npm_workspace() -> Iterator[Path]:
+def npm_workspace(environment: Mapping[str, str] | None = None) -> Iterator[Path]:
     """A short, private working directory for npm, removed when the stages end.
 
     A copy that cannot be removed fails the check; when a stage failed first, that
     failure is the one raised, and the copy left behind is named beside it.
     """
 
-    copy = Path(tempfile.mkdtemp(prefix="valkama-npm-", dir=task_parent()))
+    copy = Path(tempfile.mkdtemp(prefix="valkama-npm-", dir=task_parent(environment)))
     try:
         yield copy
     except BaseException:
@@ -620,10 +624,10 @@ def npm_workspace() -> Iterator[Path]:
 
 
 @contextlib.contextmanager
-def npm_copy(checkout: Path) -> Iterator[Path]:
+def npm_copy(checkout: Path, environment: Mapping[str, str] | None = None) -> Iterator[Path]:
     """Run the checks on the checkout's sources with their own installed modules."""
 
-    with npm_workspace() as copy:
+    with npm_workspace(environment) as copy:
         copy_sources(checkout, copy)
         yield copy
 
@@ -688,10 +692,20 @@ def isolated_environment(state: Path, base: Mapping[str, str] | None = None) -> 
     return environment
 
 
+StageRunner = Callable[[str, tuple[str, ...], Path, dict[str, str]], int]
+
+
+def _execute(_stage: str, command: tuple[str, ...], cwd: Path, env: dict[str, str]) -> int:
+    return subprocess.run(command, cwd=cwd, env=env, check=False).returncode
+
+
 def check(
     interpreter: Interpreter | None = None,
     requirements: str | None = None,
     own: OwnToolchain | None = None,
+    *,
+    execute: StageRunner = _execute,
+    environment: Mapping[str, str] | None = None,
 ) -> None:
     """Run every gate, each Python tool from the interpreter running this file.
 
@@ -715,11 +729,13 @@ def check(
         interpreter, pins(requirements), own_environments() if own is None else own
     )
     require_version(version())
-    base, said = gate_wait(tool_environment(interpreter, os.environ))
+    base, said = gate_wait(
+        tool_environment(interpreter, os.environ if environment is None else environment)
+    )
     sys.stdout.write(f"{said}\n")
-    with npm_copy(ROOT) as copy:
+    with npm_copy(ROOT, base) as copy:
         sys.stdout.write(f"release check: the npm stages run in a copy of the sources, {copy}\n")
-        _run_stages(_stages(interpreter, tools, copy), base)
+        _run_stages(_stages(interpreter, tools, copy), base, execute)
 
 
 def gate_wait(
@@ -772,7 +788,65 @@ def _stages(
     ]
 
 
-def _run_stages(stages: list[tuple[str, tuple[str, ...], Path]], shared: dict[str, str]) -> None:
+def _keep_scan_failure(source: Path, code: int, seconds: float) -> None:
+    """Keep the tool's errors privately. The full report may include source text."""
+
+    report: dict[str, object] = {"exit": code, "seconds": seconds}
+    try:
+        errors = json.loads(source.read_bytes())["errors"]
+        if not isinstance(errors, list):
+            raise TypeError
+        report["errors"] = errors
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        report["diagnostic"] = type(error).__name__
+    directory = ROOT / ".private" / "checks"
+    try:
+        if directory.resolve() != ROOT.resolve() / ".private" / "checks":
+            raise ValueError("linked diagnostics directory")
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=directory,
+            prefix="semgrep-",
+            suffix=".json",
+            delete=False,
+        ) as saved:
+            json.dump(report, saved)
+        sys.stderr.write(
+            f"semgrep exit {code} after {seconds:.2f}s, see .private/checks/{Path(saved.name).name}\n"
+        )
+    except (OSError, ValueError) as error:
+        sys.stderr.write(
+            f"semgrep exit {code} after {seconds:.2f}s, could not save diagnostics: {error}\n"
+        )
+
+
+def scan_with_report(
+    command: tuple[str, ...],
+    base: dict[str, str],
+    execute: StageRunner,
+    cwd: Path,
+    temporary: Mapping[str, str] | None = None,
+) -> int:
+    # Keep the socket path short on Windows, even under a deep release workspace.
+    with tempfile.TemporaryDirectory(prefix="sg-", dir=task_parent(temporary or base)) as task:
+        source = Path(task) / "report.json"
+        environment = (
+            {**base, "TEMP": task, "TMP": task, "TMPDIR": task} if sys.platform == "win32" else base
+        )
+        started = time.monotonic()
+        code = execute("semgrep", (*command, "--json-output", str(source)), cwd, environment)
+        if code:
+            _keep_scan_failure(source, code, time.monotonic() - started)
+        return code
+
+
+def _run_stages(
+    stages: list[tuple[str, tuple[str, ...], Path]],
+    shared: dict[str, str],
+    execute: StageRunner = _execute,
+) -> None:
     for stage, command, cwd in stages:
         sys.stdout.write(f"release check: {' '.join(command)}\n")
         sys.stdout.flush()
@@ -780,26 +854,24 @@ def _run_stages(stages: list[tuple[str, tuple[str, ...], Path]], shared: dict[st
         if command[0] == NPM:
             # The copy is in no repository, so the heavy-process gate finds no rules there.
             base[HEAVY_GATE_ROOT] = str(ROOT)
-        # Gate output is not parsed; inherit pipes to preserve the tool's text.
         if stage == "unittest":
             # The suite in a profile of its own, as `gates` runs every stage.
-            with tempfile.TemporaryDirectory(prefix="valkama-check-", dir=task_parent()) as task:
+            with tempfile.TemporaryDirectory(
+                prefix="valkama-check-", dir=task_parent(base)
+            ) as task:
                 environment = isolated_environment(Path(task) / "user-state", base)
                 environment["GIT_CEILING_DIRECTORIES"] = task
-                subprocess.run(command, cwd=cwd, env=environment, check=True)
-        elif stage == "semgrep" and sys.platform == "win32":
-            # semgrep-core's native socketpair fails when its temporary socket
-            # path is too long; give only this process a short owned OS temp path.
-            with tempfile.TemporaryDirectory(prefix="sg-", dir=task_parent()) as task:
-                environment = {**base, "TEMP": task, "TMP": task, "TMPDIR": task}
-                subprocess.run(command, cwd=cwd, env=environment, check=True)
-        elif stage == "web-build":
-            subprocess.run(command, cwd=cwd, env=base, check=True)
+                code = execute(stage, command, cwd, environment)
+        elif stage == "semgrep":
+            code = scan_with_report(command, base, execute, cwd)
+        else:
+            code = execute(stage, command, cwd, base)
+        if code:
+            raise subprocess.CalledProcessError(code, command)
+        if stage == "web-build":
             # The build wrote the copy's `dist`; the checkout's is the one served,
             # committed and compared by Release Kit after the checks.
             publish_web_build(cwd / "dist", ROOT / "web" / "dist")
-        else:
-            subprocess.run(command, cwd=cwd, env=base, check=True)
 
 
 #: The product's name in a release label: a bug bound to version X carries `valkama-X`.

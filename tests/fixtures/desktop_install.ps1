@@ -188,6 +188,10 @@ function npm {
     if ($Scenario -eq 'built') {
         $file = Join-Path $ProfileRoot 'desktop' 'release' "$($PackageData.build.productName) Setup $($PackageData.version).exe"
         [IO.File]::WriteAllText($file, 'fresh')
+        $record = Join-Path $ProfileRoot '.cache' 'desktop-build.json'
+        $hashes = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+        $hashes.installer = (Get-FileHash -LiteralPath $file).Hash
+        [IO.File]::WriteAllText($record, ($hashes | ConvertTo-Json))
         [IO.File]::SetLastWriteTimeUtc($file, [DateTime]::UtcNow)
     }
     $global:LASTEXITCODE = 0

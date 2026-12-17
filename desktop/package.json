@@ -18,6 +18,7 @@
     "productName": "Valkama",
     "beforePack": "./build/stamp.js",
     "afterPack": "./build/stamp.js",
+    "afterAllArtifactBuild": "./build/stamp.js",
     "files": [
       "main.js",
       "preload.js",

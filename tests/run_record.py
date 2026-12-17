@@ -59,6 +59,7 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 import time
 from collections.abc import Collection, Iterator, Mapping, Sequence
@@ -344,12 +345,19 @@ def tree_state(root: Path) -> dict[str, object]:
     return state
 
 
-def _version(command: Sequence[str]) -> str | None:
+def _version(command: Sequence[str], env: Mapping[str, str] | None = None) -> str | None:
     try:
-        found = processes.run_text(list(command))
+        found = processes.run_text(list(command), env=env)
     except OSError:
         return None
     return (found.stdout.strip() or None) if found.returncode == 0 else None
+
+
+def node_versions(env: Mapping[str, str] | None = None) -> dict[str, str | None]:
+    return {
+        "node": _version(["node", "--version"], env),
+        "npm": _version([release.NPM, "--version"], env),
+    }
 
 
 def tool_versions(interpreter: release.Interpreter, *, npm: bool) -> dict[str, str | None]:
@@ -367,8 +375,7 @@ def tool_versions(interpreter: release.Interpreter, *, npm: bool) -> dict[str, s
         )
         versions[name] = source.version_of(tool.distribution)
     if npm:
-        versions["node"] = _version(["node", "--version"])
-        versions["npm"] = _version([release.NPM, "--version"])
+        versions.update(node_versions())
     return versions
 
 
@@ -495,6 +502,11 @@ RUN_HELP = f"""Run COMMAND as a step of the record in DIR and exit with its exit
 The step joins the record in DIR while this checkout is as that record says, and
 a new record replaces it otherwise, so the checks one state of the tree needs,
 run one after another or at the same time, make one record.
+
+From the checkout root, python windows/release.py check records its stages
+separately. Use --name to keep a single step instead. In a chain, refresh
+scope and prices on the current tree. A Python test edit may also require
+npm run lint:dup in web, without repeating Vitest.
 
 A tree with uncommitted changes, untracked files among them, is refused before
 the command starts, naming the files, with exit code {REFUSED}: its record would
@@ -652,6 +664,10 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
     if record is None:
         return REFUSED, f"refused: {why}"
     recorded, steps = record["tree"], record["steps"]
+    if any("npm_runtime" in entry for entry in steps):
+        current = node_versions()
+        if any("npm_runtime" in entry and entry["npm_runtime"] != current for entry in steps):
+            return REFUSED, f"refused: {path} was made with another node or npm version"
     repeats: dict[int, str] = {}
     if record["result"] != 0 and len(steps) > 1:
         from tests import record_chain
@@ -707,6 +723,88 @@ def _step_name(words: str, taken: Collection[str]) -> str:
         count += 1
         found = f"{name}-{count}"
     return found
+
+
+def _verify_copy(root: Path, package: Path, *, installs: bool) -> None:
+    """Only credit a disposable package directory for the checkout it still matches."""
+
+    from tests import isolated
+
+    copy = package.parent
+    if (
+        copy.resolve().is_relative_to(root.resolve())
+        or package.name not in release.NPM_PACKAGES
+        or package.resolve() != copy.resolve() / package.name
+    ):
+        raise ValueError(f"not an isolated package: {package}")
+    expected = set(release.check_sources(root))
+    for path in expected:
+        actual = copy / path
+        if actual.is_symlink() or actual.read_bytes() != (root / path).read_bytes():
+            raise ValueError(f"npm copy differs from checkout: {path}")
+    for directory, subdirs, files in copy.walk():
+        subdirs[:] = [
+            name for name in subdirs if name not in {"node_modules", ".cache", "__pycache__"}
+        ]
+        for name in subdirs:
+            child = directory / name
+            if child.is_symlink() or child.is_junction():
+                raise ValueError(f"linked directory in npm copy: {child}")
+        for name in files:
+            path = (directory / name).relative_to(copy)
+            if path not in expected and not name.endswith(".tsbuildinfo"):
+                raise ValueError(f"unexpected file in npm copy: {path}")
+    if not installs and (problem := isolated.modules_refusal(package)):
+        raise ValueError(problem)
+
+
+def _recorded_check(
+    root: Path,
+    environment: Mapping[str, str],
+    running: Path,
+    pending: list[dict[str, object]],
+    status: RunStatus | None,
+) -> int:
+    from tests import isolated, unit_environment
+
+    def execute(name: str, argv: tuple[str, ...], cwd: Path, env: dict[str, str]) -> int:
+        log = running.with_name(f"{running.stem}.{name}.log")
+        if status is not None:
+            status.log = log
+            status.write()
+        logical = cwd
+        runtime = None
+        if argv[0] == release.NPM:
+            _verify_copy(root, cwd, installs=argv[1:] == ("ci",))
+            runtime = node_versions(env)
+            if not all(runtime.values()):
+                raise ValueError("could not verify node and npm versions in the check environment")
+            logical = root / cwd.name
+        started = now("microseconds")
+        with unit_environment.observe(argv, cwd, env) as evidence:
+            code = isolated._run_step(isolated.Run(name, list(argv), cwd), log, env)
+        # The unique destination of a temporary diagnostic is not a scan input.
+        inputs = argv[:-2] if name == "semgrep" and argv[-2] == "--json-output" else argv
+        entry = step(name, inputs, logical, log, code)
+        entry.update(evidence, started=started, finished=now("microseconds"), release_stage=name)
+        if logical != cwd:
+            entry["executed_cwd"] = str(cwd)
+            entry["npm_runtime"] = runtime
+        pending.append(entry)
+        return code
+
+    with running.open("w", encoding="utf-8") as summary, contextlib.redirect_stdout(summary):
+        try:
+            release.check(execute=execute, environment=environment)
+        except subprocess.CalledProcessError as error:
+            if pending and pending[-1]["exit"] == error.returncode:
+                return error.returncode
+            summary.write(f"{error}\n")
+            return 1
+        except (OSError, ValueError, RuntimeError) as error:
+            summary.write(f"{error}\n")
+            return 1
+    return 0
 
 
 def run(
@@ -774,24 +872,48 @@ def run(
     argv = _resolved(command)
     started = now("microseconds")
     given = {**environment, RECORD_VARIABLE: str(out)}
-    with unit_environment.observe(argv, cwd, given) as evidence:
-        code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
-    finished = now("microseconds")
-    if (refusal := refused_before_start(code, running.read_bytes())) is not None:
+    pending: list[dict[str, object]] = []
+    evidence: dict[str, object] = {}
+    if (
+        name is None
+        and cwd == root == release.ROOT
+        and len(argv) == 3
+        and argv[0] == sys.executable
+        and argv[2] == "check"
+        and (cwd / argv[1]).resolve() == root / "windows/release.py"
+    ):
+        code = _recorded_check(root, given, running, pending, status)
+    else:
+        with unit_environment.observe(argv, cwd, given) as evidence:
+            code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
+    if pending and pending[-1]["exit"] == code:
+        running.unlink()
+    else:
+        entry = step(words, argv, cwd, running, code)
+        entry.update(evidence, started=started, finished=now("microseconds"))
+        if lists:
+            entry["lists"] = dict(lists)
+        pending.append(entry)
+    last = logs / str(pending[-1]["log"])
+    refusal = refused_before_start(code, last.read_bytes())
+    if refusal is not None:
         _say(
             f"not recorded: exit={code}, the runner refused before any test ran: {refusal};"
-            f" the log is {running}"
+            f" the log is {last}"
         )
-        return code
+        pending.pop()
+        if not pending:
+            return code
     try:
         with _locked(out / LOCK):
-            label, written = _add_step(
-                out, root, tree, started, finished, words, argv, cwd, running, code, lists, evidence
-            )
+            label, written = _add_steps(out, root, tree, started, pending)
     except LockTimeoutError as error:
-        _say(f"not recorded: {error}; the log is {running}")
+        _say(f"not recorded: {error}; the log is {last}")
         return REFUSED
     log = logs / f"{label}.log"
+    if refusal is not None:
+        _say(f"completed stages recorded in {written}")
+        return code
     if status is not None:
         status.log = log
         status.record = written
@@ -850,21 +972,14 @@ def _locked(path: Path) -> Iterator[None]:
             store_lock.unlock(handle)
 
 
-def _add_step(
+def _add_steps(
     out: Path,
     root: Path,
     tree: Mapping[str, object],
     started: str,
-    finished: str,
-    words: str,
-    argv: Sequence[str],
-    cwd: Path,
-    running: Path,
-    code: int,
-    lists: Mapping[str, list[str] | None],
-    evidence: Mapping[str, object],
+    pending: Sequence[dict[str, object]],
 ) -> tuple[str, Path]:
-    """Add the step that ran on `tree` to the record in `out` as it is now: its name and the record.
+    """Append the completed steps together and return the final step's name and the record path.
 
     Called under `out`'s lock, so the record read here is the one written here. A new
     record starts when the step did, `started`, not when the step ended.
@@ -880,16 +995,15 @@ def _add_step(
         record = begin(root, tools, tree, started)
     else:
         steps = list(record["steps"])
-    label = _step_name(words, {str(entry["name"]) for entry in steps})
-    log = running.with_name(f"{label}.log")
-    os.replace(running, log)
-    entry = step(label, argv, cwd, log, code)
-    entry.update(evidence, started=started, finished=finished)
-    if "tests" not in entry and (counted := tests_said(log)) is not None:
-        entry["tests"] = counted
-    if lists:
-        entry["lists"] = dict(lists)
-    steps.append(entry)
+    for entry in pending:
+        label = _step_name(str(entry["name"]), {str(old["name"]) for old in steps})
+        running = out / "logs" / str(entry["log"])
+        log = running.with_name(f"{label}.log")
+        os.replace(running, log)
+        entry.update(name=label, log=log.name)
+        if "tests" not in entry and (counted := tests_said(log)) is not None:
+            entry["tests"] = counted
+        steps.append(entry)
     result = 0 if all(entry["exit"] == 0 for entry in steps) else 1
     return label, write(out, record, steps, result)
 

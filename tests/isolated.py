@@ -412,6 +412,16 @@ def _run_step(run: Run, log: Path, environment: Mapping[str, str]) -> int:
             return 127
 
 
+def _scan(run: Run, log: Path, environment: Mapping[str, str]) -> int:
+    from tests import CALLER_LOCAL_APP_DATA
+
+    def execute(name: str, argv: tuple[str, ...], cwd: Path, env: dict[str, str]) -> int:
+        return _run_step(Run(name, list(argv), cwd), log, env)
+
+    temporary = {"LOCALAPPDATA": CALLER_LOCAL_APP_DATA} if CALLER_LOCAL_APP_DATA else environment
+    return release.scan_with_report(tuple(run.argv), dict(environment), execute, run.cwd, temporary)
+
+
 def _refusal(run: Run) -> tuple[str, str] | None:
     """Why `run` may not start, as the cause the summary groups by and the detail."""
 
@@ -495,7 +505,8 @@ def run_gates(
                 )
                 executed = run._replace(argv=argv)
             with unit_environment.observe(run.argv, run.cwd, environment) as evidence:
-                code = _run_step(executed, log, environment)
+                run_step = _scan if run.name == "semgrep" else _run_step
+                code = run_step(executed, log, environment)
             if code != 0:
                 failed.append(run.name)
             report(f"{run.name:<14} exit={code}  {_tail(log)}")
