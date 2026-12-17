@@ -13,7 +13,7 @@ type Return = { fold: HTMLElement | null; trigger: HTMLElement }
 type Input = {
   compact: Readonly<Ref<boolean>>
   header: Readonly<Ref<HTMLElement | null>>
-  neighbor: Readonly<Ref<string | null>>
+  otherSelections: Readonly<Ref<string[]>>
   props: { active: string; tabs: readonly Tab[] }
   selected: Readonly<Ref<Tab | undefined>>
   workspace: Readonly<Ref<HTMLElement | null>>
@@ -61,6 +61,13 @@ function enterReader(panel: Element, { focused }: Start) {
   return true
 }
 
+function leftVisiblePanel(previous: string[], current: string[], closed: boolean) {
+  return (
+    (previous.length > 0 && !current.length) ||
+    (closed && previous.some((key) => !current.includes(key)))
+  )
+}
+
 function lostFocus({ inside, focused }: Start, closedFromStrip: boolean) {
   return (
     ((inside || closedFromStrip) && focusOnNothing()) ||
@@ -75,7 +82,7 @@ export function useWorkspaceFocus({
   header,
   props,
   selected,
-  neighbor,
+  otherSelections,
   compact,
   focusSelected,
 }: Input) {
@@ -143,7 +150,7 @@ export function useWorkspaceFocus({
   watch(
     [
       () => props.active,
-      neighbor,
+      otherSelections,
       compact,
       () => props.tabs.length,
       () => selected.value?.openings,
@@ -160,7 +167,9 @@ export function useWorkspaceFocus({
       returnToStrip = false
       const opening = !start.inStrip && !closed && isNewReader(key, previous, now !== earlier)
       if (opening) remember(key, start)
-      const returning = previous !== key || (wasBeside && !beside)
+      // A closed reader can reveal another tab in its own group while the
+      // address still belongs to the editor that opened it.
+      const returning = previous !== key || leftVisiblePanel(wasBeside, beside, closed)
       await nextTick()
       if (key !== props.active || overlayTop() !== null) return
       if (destination && returning && returnOutside(destination)) return

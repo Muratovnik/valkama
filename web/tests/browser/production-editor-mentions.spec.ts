@@ -125,7 +125,7 @@ test('@ offers tasks and files; a task is told, a file is a link that opens, and
     .click()
   const viewer = page.locator('.linked-reader .document-viewer:visible')
   const tabs = page.getByRole('tablist', { name: 'Open tabs' })
-  await expect(tabs.getByRole('tab', { name: 'Right pane docs/plan.md' })).toBeVisible()
+  await expect(tabs.getByRole('tab', { name: 'Left pane docs/plan.md' })).toBeVisible()
   await expect(drawer).toBeVisible()
   await expect(viewer.locator('.overlay-header-name')).toHaveText('The migration plan')
 })

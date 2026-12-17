@@ -55,9 +55,7 @@ it('opens a neighbor without replacing the active tab and returns keyboard focus
   expect(note.text()).toContain('Unsaved changes')
   expect(view.get('[role="tabpanel"]').attributes('id')).toBe(note.attributes('aria-controls'))
   await view.get('[aria-label="Show Board on the right"]').trigger('click')
-  expect(view.emitted('group')).toContainEqual([
-    { kind: 'move', key: 'board', group: 'a', edge: 'right' },
-  ])
+  expect(view.emitted('group')).toContainEqual([{ kind: 'beside', key: 'board' }])
   await note.trigger('keydown', { key: 'ArrowRight' })
   expect(view.emitted('select')).toEqual([['board']])
   await view.setProps({ active: 'board', layout: together('board') })
@@ -186,6 +184,9 @@ it('preserves both drafts and the adjusted split across swaps, folding and reope
   expect(view.get<HTMLInputElement>('input[aria-label="board"]').element.value).toBe('another edit')
   await view.get('[aria-label="Show one pane"]').trigger('click')
   expect(view.emitted('group')).toContainEqual([{ kind: 'join' }])
+  await view.setProps({ layout: together('board') })
+  await view.setProps({ layout: { ...pair(), id: 'new-root' } })
+  expect(view.get('[role="separator"]').attributes('aria-valuenow')).toBe('376')
 })
 
 it('closes a background tab directly and lets the last editor close', async () => {

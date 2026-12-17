@@ -13,7 +13,10 @@ export type WorkspaceLayout = Group | Split
 type Edge = 'left' | 'right' | 'top' | 'bottom'
 type Move = { group: string; key: string; kind: 'move'; edge?: Edge; index?: number }
 export type GroupAction =
-  Move | { group: string; kind: 'focus' | 'close' | 'swap' } | { kind: 'join' }
+  | Move
+  | { group: string; kind: 'focus' | 'close' | 'swap' }
+  | { key: string; kind: 'beside' }
+  | { kind: 'join' }
 
 export function workspaceLeaves(node: WorkspaceLayout): Group[] {
   return node.kind === 'group'
@@ -179,6 +182,12 @@ export function useWorkspaceGroups() {
   }
 
   function arrange(action: Exclude<GroupAction, Move>) {
+    if (action.kind === 'beside') {
+      // Revealing a neighbor keeps the current tab as the navigation target.
+      if (layout.value.kind === 'group' && action.key !== active.value)
+        move({ kind: 'move', key: action.key, group: layout.value.id, edge: 'right' })
+      return
+    }
     if (action.kind === 'join') {
       join()
       return
@@ -210,6 +219,7 @@ export function useWorkspaceGroups() {
     insert,
     layout,
     move,
+    opener: (key: string) => displaced.get(key),
     placeRelated,
     remove,
     show,

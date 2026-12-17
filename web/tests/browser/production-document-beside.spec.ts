@@ -50,11 +50,12 @@ test('from a card: beside it, at the anchor, F6 between them, and Escape one at 
   const cardBox = await inWindow(page, page.getByRole('region', { name: CARD_TITLE }))
   const paneBox = await inWindow(page, pane)
   const grip = await inWindow(page, paneOf(page).edge)
-  expect(cardBox?.x).toBe(260)
-  expect((cardBox?.x ?? 0) + (cardBox?.width ?? 0)).toBe(grip?.x)
+  // The card stays in its own group. The document shares the board's group.
+  expect(paneBox?.x).toBe(260)
+  expect((paneBox?.x ?? 0) + (paneBox?.width ?? 0)).toBe(grip?.x)
   expect(grip?.width).toBe(12)
-  expect((grip?.x ?? 0) + (grip?.width ?? 0)).toBe(paneBox?.x)
-  expect((paneBox?.x ?? 0) + (paneBox?.width ?? 0)).toBe(WINDOW.width)
+  expect((grip?.x ?? 0) + (grip?.width ?? 0)).toBe(cardBox?.x)
+  expect((cardBox?.x ?? 0) + (cardBox?.width ?? 0)).toBe(WINDOW.width)
   expect(cardBox?.y).toBe(paneBox?.y)
   expect(cardBox?.height).toBe(paneBox?.height)
 
@@ -110,7 +111,12 @@ test('Escape in the card closes it and leaves the document open', async ({ page 
   await expect(drawer).toHaveCount(0)
   await expect(pane).toBeVisible()
   await expect(readingTabs(page).plan).toHaveAttribute('aria-selected', 'true')
+  const empty = page.locator('[data-empty-group]')
+  await expect(empty).toBeVisible()
+  await expect(paneOf(page).edge).toBeVisible()
+  await empty.getByRole('button', { name: 'Close empty group' }).click()
   await expect(paneOf(page).edge).toHaveCount(0)
+  await expect(pane).toBeVisible()
 })
 
 test('a blocked window keeps the document beside the card, at the same place', async ({ page }) => {
@@ -177,7 +183,8 @@ test('from the questions waiting for an answer: beside the dialog, and nothing i
   await link.focus()
   await page.keyboard.press('Enter')
 
-  const { pane, title, target, close, edge } = paneOf(page)
+  const { pane, title, target, close } = paneOf(page)
+  const edge = page.getByRole('separator', { name: /^Document(?: width$|: )/u })
   await expect(target).toBeFocused()
   await expect(page.getByRole('dialog')).toHaveCount(1)
   await expect(page.getByRole('region', { name: HUB_TITLE })).toBeVisible()
@@ -292,7 +299,7 @@ test.describe('when navigation and a document compete for space', () => {
     await shot(page, 'beside-card-threshold')
   })
 
-  test('the navigation moves out of the way at 991px and comes back on Escape', async ({
+  test('the navigation stays above the board and card at 991px until the groups join', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 991, height: 900 })
@@ -306,6 +313,9 @@ test.describe('when navigation and a document compete for space', () => {
     await expect(drawer).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(link).toBeFocused()
+    await expect(page.locator('.work-item-board')).toBeVisible()
+    await expect(page.locator('[data-navigation="top"]')).toBeVisible()
+    await page.getByRole('button', { name: 'Show one pane' }).click()
     await expect(page.locator('[data-navigation="side"]')).toBeVisible()
   })
 
@@ -334,8 +344,8 @@ test('dragging the divider resizes both panes continuously and keeps the new wid
   await page.mouse.down()
   await page.mouse.move(x + 40, 500, { steps: 4 })
   await expect(edge).toHaveAttribute('aria-valuenow', '654')
-  await expectWidth(page, drawer, 654)
-  await expectWidth(page, pane, 574)
+  await expectWidth(page, pane, 654)
+  await expectWidth(page, drawer, 574)
   await page.mouse.up()
   await expect(edge).toHaveAttribute('aria-valuenow', '654')
   await expect(target).toBeInViewport()

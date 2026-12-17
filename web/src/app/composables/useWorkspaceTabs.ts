@@ -131,6 +131,7 @@ export function useWorkspaceTabs({
   // insert a tab or move a pane, and history must not replay a drag or click.
   type Opening = {
     address: PlatformRoute
+    after?: string
     move?: Extract<GroupAction, { kind: 'move' }>
     source?: string
   }
@@ -207,7 +208,7 @@ export function useWorkspaceTabs({
         append(
           item ? { kind: 'card', reference: item.reference } : { kind: 'module', manifest: owner },
           next,
-          source,
+          source ?? intent?.after,
         )
       row.route = next
       if (row.kind === 'module') row.manifest = owner
@@ -293,6 +294,22 @@ export function useWorkspaceTabs({
       onLocalSelection?.()
       showRelated(row.key, source)
     } else selectLocal(row.key)
+  }
+
+  // A work item followed from a document belongs beside the original card.
+  // Reuse its group only while the reader and that card are both on screen.
+  function followReader(address: PlatformRoute) {
+    const key = workspace.byId(activeGroup.value)?.selected
+    const after = key && find(key)?.kind === 'link' && workspace.opener(key)
+    if (
+      address.entity?.kind === 'work-item' &&
+      after &&
+      find(after)?.kind === 'card' &&
+      visibleKeys.value.includes(key) &&
+      visibleKeys.value.includes(after)
+    )
+      navigate({ address, after })
+    else write(address)
   }
 
   function navigateLink(key: string, link: TranscriptLink) {
@@ -400,6 +417,7 @@ export function useWorkspaceTabs({
     close,
     compact,
     current,
+    followReader,
     navigateLink,
     openCard,
     openConversation,

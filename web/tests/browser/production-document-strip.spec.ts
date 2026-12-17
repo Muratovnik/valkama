@@ -9,13 +9,13 @@ const WORDS = {
     name: 'Document: The migration plan',
     purpose: 'Left pane width, 50%',
     join: 'Show one pane',
-    right: 'Right pane',
+    left: 'Left pane',
   },
   'ru-RU': {
     name: 'Документ: The migration plan',
     purpose: 'Ширина левой панели, 50%',
     join: 'Показать одну панель',
-    right: 'Правая панель',
+    left: 'Левая панель',
   },
 } as const
 
@@ -23,16 +23,14 @@ for (const [locale, words] of Object.entries(WORDS))
   test.describe(`in ${locale}`, () => {
     test.use({ locale })
 
-    test('the tab identifies the right pane and stays available after joining', async ({
-      page,
-    }) => {
+    test('the tab identifies the left pane and stays available after joining', async ({ page }) => {
       await page.setViewportSize(WINDOW)
       const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
       await linkTo(drawer, LINK).click()
       const reader = page.getByRole('region', { name: words.name })
       await expect(reader).toBeVisible()
       const tab = page.getByRole('tab', { name: /docs\/plan\.md/u })
-      await expect(tab).toHaveAccessibleName(`${words.right} docs/plan.md`)
+      await expect(tab).toHaveAccessibleName(`${words.left} docs/plan.md`)
       const edge = page.getByRole('separator', { name: words.purpose })
       await expect(edge).toBeVisible()
       const width = Number(await edge.getAttribute('aria-valuenow'))

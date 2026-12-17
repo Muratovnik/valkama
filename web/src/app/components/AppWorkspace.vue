@@ -173,12 +173,15 @@ const interacting = ref(props.active)
 const ownsKeys = (key: string) => interacting.value === key
 const panelGroup = (key: string) => byTab.value.get(key)?.id
 const panelStyle = (key: string) => placement(byTab.value.get(key)?.body)
-const neighbor = computed(
-  () =>
-    groups.value.find((group) => group.selected && group.selected !== props.active)?.selected ??
-    null,
-)
-watch([() => props.active, neighbor], () => {
+const otherSelections = computed<string[]>((previous) => {
+  const keys = groups.value.flatMap(({ selected }) =>
+    selected && selected !== props.active ? [selected] : [],
+  )
+  return previous?.length === keys.length && keys.every((key, index) => previous[index] === key)
+    ? previous
+    : keys
+})
+watch([() => props.active, otherSelections], () => {
   interacting.value = props.active
 })
 
@@ -359,7 +362,30 @@ const dividers = computed(() =>
     }),
   })),
 )
+// Keep the outer divider preference across an explicit join and re-split.
+// A nested divider belongs only to its own branch.
+const outerRatio = new Map<'x' | 'y', number>()
+watch(
+  () => props.layout,
+  (layout, previous) => {
+    if (layout.kind === 'split' && previous.kind === 'group') {
+      const saved = outerRatio.get(layout.axis)
+      if (saved !== undefined) ratios.set(layout.id, saved)
+    }
+  },
+)
+// Compact mode only hides dividers. Retire a position when its split is gone.
+watch(
+  () => workspaceLeaves(displayed.value),
+  () => {
+    if (compact.value) return
+    const remaining = new Set(geometry.value.dividers.map(({ id }) => id))
+    for (const id of ratios.keys()) if (!remaining.has(id)) ratios.delete(id)
+  },
+)
 function resize(id: string, value: number) {
+  const layout = props.layout
+  if (layout.kind === 'split' && layout.id === id) outerRatio.set(layout.axis, value)
   ratios.set(id, value)
 }
 const canJoin = (group: VisibleGroup) => sourceGroup.value !== group.id
@@ -376,7 +402,7 @@ useWorkspaceFocus({
   header: workspace,
   props,
   selected,
-  neighbor,
+  otherSelections,
   compact,
   focusSelected,
 })
@@ -388,7 +414,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
       key: tab.key,
       kind: 'action',
       label: t('workspace.split', { label: tab.name }),
-      select: () => change({ kind: 'move', key: tab.key, group: props.layout.id, edge: 'right' }),
+      select: () => change({ kind: 'beside', key: tab.key }),
     })),
 )
 </script>

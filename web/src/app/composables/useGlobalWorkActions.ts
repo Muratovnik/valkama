@@ -39,8 +39,8 @@ export function useGlobalWorkActions(
   const pendingRequestCount = ref<PendingCount | null>(null)
 
   /** A place a surface over the module asks for, which that surface gives way to. */
-  function openRoute(route: PlatformRoute) {
-    writeRoute(route)
+  function openRoute(route: PlatformRoute, navigate = writeRoute) {
+    navigate(route)
     finderOpen.value = false
     requestsOpen.value = false
   }
@@ -67,10 +67,10 @@ export function useGlobalWorkActions(
   })
 
   /** A task's card: over the module on show where it opens one, else on the task's board. */
-  const openTarget = (target: PlanningTarget & { step?: string }) => {
+  const openTarget = (target: PlanningTarget & { step?: string }, navigate = writeRoute) => {
     const { step, ...card } = target
     reviewStep.value = step ? { target: card, id: step } : null
-    openRoute(inPlace(card) ?? planningTargetRoute(card))
+    openRoute(inPlace(card) ?? planningTargetRoute(card), navigate)
   }
 
   /** The finder, searching for text a surface hands it: the board filter's last row. */

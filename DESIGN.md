@@ -2281,7 +2281,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   session — is a button, with Enter and Space.
 - **A project's document** opens read-only in a workspace tab. A link from a card
   pairs it with the editor when there is no other split. With room for two 360 px
-  panes and a 12 px divider, the document opens on the right. With less room the
+  panes and a 12 px divider, a new document group opens on the right. When the
+  card already stands beside its board, the card stays in place. The document
+  opens in the board's group, and closing it reveals the board. With less room the
   document takes the selected tab and the card waits in the other one. Widening
   shows both. The card keeps its draft. F6 and Shift+F6 move between the two,
   returning to the last focused control without scrolling the other pane. Tab

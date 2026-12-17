@@ -214,6 +214,7 @@ const {
   current,
   groupAction,
   layout,
+  followReader,
   navigateLink,
   openCard,
   openConversation,
@@ -494,7 +495,7 @@ useAppReferenceLinks({
   openTarget: (target) => {
     sessionContext.value = null
     transcript.value = null
-    openTarget(target)
+    openTarget(target, followReader)
   },
   openSession: (id) => void openSession(id),
   say,

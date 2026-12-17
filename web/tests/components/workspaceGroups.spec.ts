@@ -7,6 +7,18 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { board, item, workspace } from '../support/workspaceTabs.ts'
 
 describe('workspace groups', () => {
+  it('reveals a neighbor without replacing the active tab on a narrow screen', () => {
+    const state = workspace()
+    const source = state.active.value
+    state.openConversation({ session_id: 'sample' }, 'Review')
+    const reader = state.active.value
+    state.groupAction({ kind: 'beside', key: source })
+    expect(state.visibleKeys.value).toEqual([reader, source])
+    state.compact.value = true
+    expect(state.visibleKeys.value).toEqual([reader])
+    expect(state.write).not.toHaveBeenCalled()
+  })
+
   it('applies a split and a move when the router reconstructs the address before settling', async () => {
     const state = workspace()
     const source = state.active.value
@@ -23,6 +35,31 @@ describe('workspace groups', () => {
     expect(state.active.value).toBe(source)
     expect(state.visibleKeys.value).toEqual([source])
     expect(state.activeGroup.value).toBe(to)
+  })
+
+  it('follows a document reference in the group of the card that opened it', async () => {
+    const state = workspace()
+    state.openFromWorkspace(state.active.value, { ...board, entity: planningWorkItemEntity(item) })
+    await nextTick()
+    const editor = state.active.value
+    state.openLink(
+      { kind: 'document', document: { project: 'demo', path: 'a.md', line: null, suffix: '' } },
+      editor,
+    )
+    const [file] = state.visibleKeys.value
+    const root = state.layout.value
+    if (!file || root.kind !== 'split') throw new Error('Expected the reader beside the editor')
+    state.groupAction({ kind: 'focus', group: root.first.id })
+    state.followReader({
+      ...board,
+      entity: planningWorkItemEntity({ ...item, reference: 'TEAM-9' }),
+    })
+    await nextTick()
+    expect(state.active.value).not.toBe(editor)
+    expect(state.visibleKeys.value).toEqual([file, state.active.value])
+    state.close(state.active.value)
+    await nextTick()
+    expect(state.visibleKeys.value).toEqual([file, editor])
   })
 
   it('forgets a refused split when the same address opens later from history', async () => {
