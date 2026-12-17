@@ -214,7 +214,12 @@ for (const viewport of [
 
       backend.answer()
       await page.reload()
-      await panel.getByRole('button', { name: copy.history }).click()
+      await page.emulateMedia({ forcedColors: 'active' })
+      const history = panel.getByRole('button', { name: copy.history })
+      const inset = await history.evaluate((button) => getComputedStyle(button).paddingInlineEnd)
+      expect(Number.parseFloat(inset)).toBeGreaterThan(0)
+      await expect(history).toHaveCSS('padding-inline-start', inset)
+      await history.click()
       await expect(panel.getByText(copy.answered, { exact: false })).toBeVisible()
       await expect(panel.getByText(reply, { exact: true })).toBeVisible()
       await expect(panel.getByText(answerNote, { exact: true })).toBeVisible()

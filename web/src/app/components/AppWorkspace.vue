@@ -153,7 +153,19 @@ const groups = computed(() => {
     const body = paired.value
       ? { ...at, height: `calc(${box.height}px - var(--workspace-bar))` }
       : { ...at, height: '100%' }
-    return { id: group.id, tabs, selected, index, horizontal, vertical, columns, at, body }
+    const innerEnd = paired.value && box.x + box.width < Math.floor(width.value)
+    return {
+      id: group.id,
+      tabs,
+      selected,
+      index,
+      horizontal,
+      vertical,
+      columns,
+      at,
+      body,
+      innerEnd,
+    }
   })
 })
 type VisibleGroup = (typeof groups.value)[number]
@@ -175,6 +187,7 @@ const visible = (key: string) => byTab.value.get(key)?.selected === key
 const interacting = ref(props.active)
 const ownsKeys = (key: string) => interacting.value === key
 const panelGroup = (key: string) => byTab.value.get(key)?.id
+const panelInnerEnd = (key: string) => byTab.value.get(key)?.innerEnd
 const panelStyle = (key: string) => placement(byTab.value.get(key)?.body)
 const otherSelections = computed<string[]>((previous) => {
   const keys = groups.value.flatMap(({ selected }) =>
@@ -602,7 +615,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         :inert="!visible(entry.key)"
         :tabs="ids"
         :value="entry.key"
-        :class="{ paired }"
+        :class="{ paired, 'inner-end': panelInnerEnd(entry.key) }"
         data-workspace-panel
       >
         <slot
@@ -618,6 +631,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
           v-if="!group.selected"
           :id="emptyId(group.id)"
           class="workspace-empty"
+          :class="{ 'inner-end': group.innerEnd }"
           :style="placement(group.body)"
           :data-group="group.id"
           :data-current-group="isCurrent(group)"
@@ -724,6 +738,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   pointer-events: none;
 
   @media (forced-colors: active) {
+    margin-block-start: var(--space-1);
     background: HighlightText;
     forced-color-adjust: none;
   }
@@ -815,6 +830,10 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   background: var(--color-canvas);
   overflow: auto;
   border-start-start-radius: var(--radius-shell);
+
+  &.inner-end {
+    border-start-end-radius: var(--radius-shell);
+  }
 }
 
 .workspace-empty {

@@ -197,7 +197,12 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
     flex-shrink: 1;
     min-width: 0;
     max-width: 100%;
-    padding-inline-start: 0;
+
+    /* With a visible outline the label needs the same inset on both sides. */
+    @media (forced-colors: none) {
+      padding-inline-start: 0;
+    }
+
     text-align: start;
     overflow-wrap: anywhere;
     white-space: normal;

@@ -345,7 +345,11 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
 test('a vertical split keeps an empty group, a filled group and a separate board across a narrow visit', async ({
   page,
 }, info) => {
-  const { card, filter } = await openBeside(page)
+  const { card, filter, left, right } = await openBeside(page)
+  const radius = await left.evaluate((panel) => getComputedStyle(panel).borderStartStartRadius)
+  expect(Number.parseFloat(radius)).toBeGreaterThan(0)
+  await expect(left).toHaveCSS('border-start-end-radius', radius)
+  await expect(right).toHaveCSS('border-start-end-radius', '0px')
   const draft = card.locator('.discussion-form').getByRole('textbox')
   await draft.fill('Keep this while moving')
   const zones = page.locator('[data-workspace-zone]')
@@ -380,6 +384,8 @@ test('a vertical split keeps an empty group, a filled group and a separate board
   await page.setViewportSize({ width: 1643, height: 885 })
   await expect(zones).toHaveCount(3)
   await expect.poll(line).toBeGreaterThan(boundary.y)
+  await expect(left).toHaveCSS('border-start-end-radius', radius)
+  await expect(empty).toHaveCSS('border-start-end-radius', '0px')
   await empty.getByRole('button', { name: 'Close empty group' }).press('Enter')
   await expect(horizontal).toHaveCount(0)
   await expect(zones).toHaveCount(2)
