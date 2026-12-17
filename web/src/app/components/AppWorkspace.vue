@@ -232,18 +232,25 @@ useEventListener(headers, 'click', (event) => {
     emit('select', key)
 })
 
-function focusSelected() {
+function focusSelected(strip?: string) {
   const host = workspace.value
-  const tab = host?.querySelector<HTMLElement>(`[id="${ids.tab(props.active)}"]`)
+  const selected = strip && groups.value.find((group) => group.id === strip)?.selected
+  const tab = host?.querySelector<HTMLElement>(`[id="${ids.tab(selected || props.active)}"]`)
   const empty = host?.querySelector<HTMLElement>(
     `[data-empty-group][data-group="${props.activeGroup}"] button`,
   )
-  const target = empty ?? tab
+  const target = selected ? tab : (empty ?? tab)
   target?.focus({ preventScroll: true })
 }
 function change(action: GroupAction) {
+  // Local reordering leaves the address alone. Keep subsequent keys (especially
+  // Delete) on the selected tab of the strip that received the command.
+  const strip =
+    action.kind === 'move' && !action.edge && byTab.value.get(action.key)?.id === action.group
+      ? action.group
+      : undefined
   emit('group', action)
-  void nextTick(focusSelected)
+  void nextTick(() => focusSelected(strip))
 }
 function move(key: string, index: number, group: VisibleGroup) {
   if (index < 0 || index >= group.tabs.length) return
@@ -468,6 +475,12 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
               />
             </template>
           </SegmentedControl>
+          <span
+            v-if="paired && isCurrent(group) && group.index >= 0"
+            class="workspace-current"
+            aria-hidden="true"
+            :style="{ gridColumn: group.index + 1 }"
+          />
           <template v-if="closable">
             <VButton
               v-for="(tab, position) in group.tabs"
@@ -698,6 +711,21 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 
   &[data-current-group='false'] {
     --color-canvas: var(--color-surface-muted);
+  }
+}
+
+.workspace-current {
+  z-index: 1;
+  grid-row: 1;
+  align-self: start;
+  height: var(--size-focus-ring);
+  margin-inline: var(--space-2);
+  background: var(--color-accent);
+  pointer-events: none;
+
+  @media (forced-colors: active) {
+    background: HighlightText;
+    forced-color-adjust: none;
   }
 }
 

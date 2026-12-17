@@ -27,11 +27,11 @@ const leaf = (id: string, selected: string, keys = [selected]): WorkspaceLayout 
   keys,
 })
 const together = (selected = 'note', keys = tabs.map((tab) => tab.key)) => leaf('a', selected, keys)
-const pair = (first = 'note', second = 'board'): WorkspaceLayout => ({
+const pair = (first = 'note', second = 'board', keys = [first]): WorkspaceLayout => ({
   id: 's',
   axis: 'x',
   kind: 'split',
-  first: leaf('a', first),
+  first: leaf('a', first, keys),
   second: leaf('b', second),
 })
 
@@ -187,6 +187,32 @@ it('preserves both drafts and the adjusted split across swaps, folding and reope
   await view.setProps({ layout: together('board') })
   await view.setProps({ layout: { ...pair(), id: 'new-root' } })
   expect(view.get('[role="separator"]').attributes('aria-valuenow')).toBe('376')
+})
+
+it('keeps focus and Delete on the tab moved in a different group from the address', async () => {
+  const view = workspace()
+  const extra = { key: 'other', label: 'Other', kind: 'module', icon: 'layout-dashboard' }
+  await view.setProps({
+    tabs: [...tabs, extra],
+    layout: pair('note', 'board', ['note', 'other']),
+    activeGroup: 'b',
+    active: 'board',
+  })
+  const note = () =>
+    view.get<HTMLButtonElement>('[data-workspace-tabs][data-group="a"] [aria-selected="true"]')
+  expect(view.find('[data-group="b"] .workspace-current').exists()).toBe(true)
+  expect(view.find('[data-group="a"] .workspace-current').exists()).toBe(false)
+  note().element.focus()
+  await note().trigger('keydown', { key: 'ArrowRight', altKey: true, shiftKey: true })
+  expect(view.emitted('group')).toContainEqual([
+    { kind: 'move', group: 'a', key: 'note', index: 1 },
+  ])
+  await view.setProps({ layout: pair('note', 'board', ['other', 'note']) })
+  await nextTick()
+  expect(document.activeElement).toBe(note().element)
+  await note().trigger('keydown', { key: 'Delete' })
+  expect(view.emitted('close')).toEqual([['note']])
+  expect(view.emitted('select')).toBeUndefined()
 })
 
 it('closes a background tab directly and lets the last editor close', async () => {

@@ -1009,8 +1009,11 @@ board delivers the frame. A board gives up its stream while both it and its card
 The workspace keeps boards, reports, cards, conversations and linked documents in
 tabs for the life of the window. Each group owns an ordered strip and its
 selected tab. Selecting an open tab restores its contents.
-Give the active tab the ground of its panel. A glyph distinguishes the kind of
-material. Let names use the available width before clipping. Where names
+Give the active tab the ground of its panel. When several groups are visible,
+mark the selected tab of the current group with an accent along its top edge.
+Keep keyboard focus on the same strip after a local reorder, even when another
+group owns the address. A glyph distinguishes the kind of material. Let names
+use the available width before clipping. Where names
 start alike, keep enough of the beginning to recognise it and show the word
 that tells them apart. Bring the selected tab into view. Each close belongs
 to its tab. Keep the last module open and put
