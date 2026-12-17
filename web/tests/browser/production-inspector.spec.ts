@@ -13,10 +13,20 @@ import { blockedWorkItem, spaceRef, spaceScope, workItem, workItemRef } from './
 import { sixtyEvents } from './served/cardParts.ts'
 import { pressWhereItStands } from './stuckPress.ts'
 import { test } from './test.ts'
-import { visibleCard } from './workspacePage.ts'
+import { currentWorkspaceTab, visibleCard } from './workspacePage.ts'
 
-for (const width of [1440, 390]) {
-  test(`inspector keeps the board mounted and Escape restores its size and focus at ${width}px`, async ({
+for (const { width, afterEscape } of [
+  {
+    width: 1440,
+    afterEscape: async (empty: Locator) => {
+      await expect(empty).toBeVisible()
+      await empty.getByRole('button', { name: 'Close empty group' }).press('Enter')
+      await expect(empty).toHaveCount(0)
+    },
+  },
+  { width: 390, afterEscape: (empty: Locator) => expect(empty).toHaveCount(0) },
+]) {
+  test(`Escape restores board focus and only a visible split needs closing at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -41,7 +51,8 @@ for (const width of [1440, 390]) {
     await expect(drawer).toHaveCount(0)
     await expect(opener).toBeFocused()
     await expect.poll(() => parsePlatformRoute(page.url()).entity).toBeUndefined()
-    expect(await workspace.boundingBox()).toEqual(before)
+    await afterEscape(page.locator('[data-empty-group]'))
+    await expect.poll(() => workspace.boundingBox()).toEqual(before)
   })
 }
 
@@ -163,9 +174,7 @@ test('an unsent comment survives browser Back, global search and a reload until 
   await expect.poll(() => parsePlatformRoute(page.url()).entity).toBeUndefined()
   await expect(page.locator('[data-workspace-card]')).toBeAttached()
   await expect(page.locator('[data-workspace-card]')).toBeVisible()
-  await expect(
-    page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true }),
-  ).toHaveAccessibleName('Work MAIN')
+  await expect(currentWorkspaceTab(page)).toHaveAccessibleName('Work MAIN')
   await expect(comment).toHaveValue('Half a thought')
   expect(await reloadHeld()).toBe(true)
   await page.goForward()
@@ -201,14 +210,13 @@ test('an unsent comment survives browser Back, global search and a reload until 
   expect(await reloadHeld()).toBe(true)
   await page.keyboard.press('Escape')
   await strip.getByRole('button', { name: 'Discard', exact: true }).click()
-  // Closing one pane promotes its neighbour. The search result still has its tab.
-  await expect(
-    page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true }),
-  ).toHaveAccessibleName('Work MAIN')
-  await expect(
-    page.locator('[data-workspace-tabs]').getByRole('tab', { name: blockedWorkItem.reference }),
-  ).toBeVisible()
-  await expect(drawer).toHaveCount(0)
+  // Closing a tab returns to the search result in that group. The board stays alongside.
+  await expect(currentWorkspaceTab(page)).toHaveAccessibleName(blockedWorkItem.reference)
+  await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
+  const tabs = page.locator('[data-workspace-tabs]')
+  await expect(tabs.getByRole('tab', { name: workItemRef.reference })).toHaveCount(0)
+  await expect(tabs.getByRole('tab', { name: 'Work MAIN', selected: true })).toBeVisible()
+  await expect(page.locator('.work-item-board')).toBeVisible()
   expect(await reloadHeld()).toBe(false)
 
   // Back can reopen a closed tab, but it cannot recover a discarded draft.
@@ -429,7 +437,7 @@ for (const width of [1440, 390]) {
 
     await row.focus()
     await page.keyboard.press('Enter')
-    const tab = page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true })
+    const tab = currentWorkspaceTab(page)
     await expect(tab).toHaveAccessibleName(reference)
     await expect(tab.locator('.workspace-label')).toHaveText(reference)
     await expect(row).toBeHidden()

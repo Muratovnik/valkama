@@ -26,12 +26,10 @@ export function useWorkspaceEscape(
       return
     const target = event.target instanceof Element ? event.target : null
     const key = target?.closest<HTMLElement>('[data-workspace-reader]')?.dataset.workspaceReader
+    const strip = target?.closest<HTMLElement>('[data-workspace-tabs]')
     if (key) close(key)
-    else if (
-      (target === document.body || target?.closest('[data-workspace-tabs]')) &&
-      current.value &&
-      current.value.kind !== 'module'
-    )
+    else if (strip?.dataset.selectedReader) close(strip.dataset.selectedReader)
+    else if (target === document.body && current.value && current.value.kind !== 'module')
       close(current.value.key)
   })
 }

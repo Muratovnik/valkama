@@ -48,6 +48,12 @@ export function windowNaming(reference: string, title: string): RegExp {
   return new RegExp(`^(?:\\(\\S+\\) )?${literal(reference)} · ${literal(title)} · Valkama$`, 'u')
 }
 
+/** Every strip has a selection. The address identifies the current document. */
+export const currentWorkspaceTab = (page: Page) =>
+  page
+    .locator('[data-workspace-tabs][data-address-group="true"]')
+    .getByRole('tab', { selected: true })
+
 /** In a workspace with one open card, its tab owns the way out. */
 export const cardTabClose = (page: Page) =>
   page

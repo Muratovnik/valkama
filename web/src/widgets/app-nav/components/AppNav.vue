@@ -79,9 +79,11 @@ const props = withDefaults(
     paired?: boolean
     pendingRequestCount?: PendingCount | null
     refreshing?: boolean
+    workspaceMinimum?: number
   }>(),
   {
     paired: false,
+    workspaceMinimum: WORKSPACE_PAIR_WIDTH,
     currentSpace: null,
     activeSession: null,
     badges: () => ({}),
@@ -175,7 +177,7 @@ const {
       NAV_MAX_WIDTH,
       Math.max(
         NAV_MIN_WIDTH,
-        viewport - (props.paired ? WORKSPACE_PAIR_WIDTH : NAV_WORKSPACE_ROOM),
+        viewport - (props.paired ? props.workspaceMinimum : NAV_WORKSPACE_ROOM),
       ),
     ),
   minWidth: () => NAV_MIN_WIDTH,
@@ -188,7 +190,7 @@ restoreDrawerWidth()
 const openWidth = computed(() =>
   Math.min(NAV_MAX_WIDTH, Math.max(NAV_MIN_WIDTH, preferredDrawerWidth.value)),
 )
-const besidePair = (width: number) => viewportWidth.value >= WORKSPACE_PAIR_WIDTH + width
+const besidePair = (width: number) => viewportWidth.value >= props.workspaceMinimum + width
 const across = computed(() => {
   if (viewportWidth.value <= NAV_TOP_BAR_WIDTH) return true
   if (!props.paired) return false

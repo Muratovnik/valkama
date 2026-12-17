@@ -273,7 +273,11 @@ export function usePlatformNavigation(
    * unmounted an open item before the leave guard could ask about its draft;
    * a move the guard refused, or a newer one overtook, leaves it as it was.
    */
-  async function navigate(next: PlatformRoute, mode: 'push' | 'replace' = 'push') {
+  async function navigate(
+    next: PlatformRoute,
+    mode: 'push' | 'replace' = 'push',
+    onRefused?: () => void,
+  ) {
     const href = serializePlatformRoute(next)
     const failure = await (mode === 'push' ? router.push(href) : router.replace(href))
     if (
@@ -281,6 +285,7 @@ export function usePlatformNavigation(
       isNavigationFailure(failure, NavigationFailureType.cancelled)
     ) {
       if (askedCard.value?.route === next) cardQuestionTaken()
+      onRefused?.()
       return
     }
     routeFailure.value = ''
@@ -293,9 +298,13 @@ export function usePlatformNavigation(
   // A desktop redirect and the move it starts can both await an answer.
   // Keep the latest explicit move separate from automatic entry restoration.
   let moving: Promise<unknown> = Promise.resolve()
-  function writeRoute(next: PlatformRoute, mode: 'push' | 'replace' = 'push') {
+  function writeRoute(
+    next: PlatformRoute,
+    mode: 'push' | 'replace' = 'push',
+    onRefused?: () => void,
+  ) {
     cancelLookup()
-    moving = navigate(next, mode)
+    moving = navigate(next, mode, onRefused)
   }
 
   /** A fallback result completes the same address. Wait for a newer choice,

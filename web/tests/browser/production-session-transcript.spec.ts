@@ -21,6 +21,7 @@ import {
   transcriptResult,
 } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
+import { currentWorkspaceTab } from './workspacePage.ts'
 
 async function expectReadable(entry: Locator) {
   await expect(entry).toBeInViewport({ ratio: 0.99 })
@@ -106,13 +107,12 @@ for (const setup of conversations.flatMap((labels) =>
     await chosen.press('Enter')
     await expect(panel.getByText('All labels reviewed')).toBeInViewport()
     await expect(panel.locator('[aria-current="page"]')).toContainText('Review labels')
-    const caption = page.locator('[data-workspace-tabs]').getByRole('tab', { selected: true })
-    await expect(caption).toContainText('6f1c2a8e…0001')
+    await expect(currentWorkspaceTab(page)).toContainText('6f1c2a8e…0001')
     const childReads = calls.filter((query) => query.has('agent_id') && !query.has('progress'))
     expect(childReads.map((query) => query.get('agent_id'))).toEqual(['another-child'])
     await panel.getByRole('button', { name: setup.parent }).click()
     await expect(chosen).toBeFocused()
-    await expect(caption).toContainText('6f1c2a8e…0001')
+    await expect(currentWorkspaceTab(page)).toContainText('6f1c2a8e…0001')
     const after = await settledBox(line)
     expect(Math.abs(after.y - before.y)).toBeLessThan(2)
     await panel.getByRole('button', { name: setup.children }).click()

@@ -18,7 +18,7 @@ import {
 import { thirtyRemarks } from './served/cardParts.ts'
 import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
-import { cardTabClose, visibleCard } from './workspacePage.ts'
+import { cardTabClose, currentWorkspaceTab, visibleCard } from './workspacePage.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -26,8 +26,7 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-const selectedTab = (page: Page) =>
-  page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab', { selected: true })
+const selectedTab = (page: Page) => currentWorkspaceTab(page)
 
 const placeOf = (body: Locator) => body.evaluate((node) => node.scrollTop)
 
