@@ -47,7 +47,7 @@ test('a frame of code is named by the language its fence gives', async ({ page }
   const { drawer } = await aCardAsking(page, `Read \`${NAMED_PATH}\` first.`)
   await linkIn(drawer, NAMED_PATH).click()
   const { pane, edge } = paneOf(page)
-  await edge.press('End')
+  await edge.press('Home')
   await settled(drawer)
   const code = pane.locator('.rich-pre')
   // Too narrow for the line, so the frame is a stop on the keyboard's way, and named.

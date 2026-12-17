@@ -18,7 +18,7 @@ async function tableBeside(page: Page) {
   await linkIn(drawer, LINK).click()
   const { pane, target, edge } = paneOf(page)
   await expect(target).toBeFocused()
-  await edge.press('End')
+  await edge.press('Home')
   await settled(drawer)
   return pane.locator('.rich-table-frame').first()
 }
@@ -70,7 +70,7 @@ test('a word longer than a column’s measure widens the column and stays whole,
   const { drawer } = await aCardAsking(page, `Read \`${NAMED_PATH}\` first.`)
   await linkIn(drawer, NAMED_PATH).click()
   const { pane, edge } = paneOf(page)
-  await edge.press('End')
+  await edge.press('Home')
   await settled(drawer)
   const frame = pane.locator('.rich-table-frame')
   for (const word of IDENTIFIERS) {

@@ -89,10 +89,10 @@ function placement(
 export function useWorkspaceDrag(
   {
     root,
-    header,
+    headers,
     focusSelected,
   }: {
-    header: Readonly<Ref<HTMLElement | null>>
+    headers: Readonly<Ref<HTMLElement[]>>
     root: Readonly<Ref<HTMLElement | null>>
     focusSelected: () => void
   },
@@ -146,7 +146,7 @@ export function useWorkspaceDrag(
     }
   }
 
-  useEventListener(header, 'pointerdown', (event) => {
+  useEventListener(headers, 'pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0 || press) return
     stopClick = false
     const button =
@@ -203,7 +203,7 @@ export function useWorkspaceDrag(
     { capture: true },
   )
   useEventListener(
-    header,
+    headers,
     'click',
     (event) => {
       if (!stopClick || !event.detail) return

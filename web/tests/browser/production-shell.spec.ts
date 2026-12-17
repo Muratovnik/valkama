@@ -200,14 +200,16 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await expect(drawer.locator('.head-back')).toHaveCount(0)
   await expect(page).toHaveTitle(windowNaming(workItemRef.reference, workItem.title))
 
-  // Closing the open card's tab leaves no card's number in the window's title, though the
-  // related card keeps a tab of its own behind.
+  // Closing a tab reveals the remaining card in its own group. Only the last
+  // close leaves the group empty and returns the address to the board.
   const tabs = page.locator('[data-workspace-tabs]')
   await tabs.getByRole('button', { name: `Close ${workItemRef.reference}` }).click()
+  await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
+  await expect.poll(openReference).toBe(blockedWorkItem.reference)
+  await expect(page).toHaveTitle(windowNaming(blockedWorkItem.reference, blockedWorkItem.title))
+  await tabs.getByRole('button', { name: `Close ${blockedWorkItem.reference}` }).click()
   await expect(drawer).toBeHidden()
-  await expect(
-    tabs.getByRole('button', { name: `Close ${blockedWorkItem.reference}` }),
-  ).toHaveCount(1)
+  await expect(page.locator('[data-empty-group]')).toBeVisible()
   await expect(page).toHaveTitle(/Valkama$/u)
   await expect(page).not.toHaveTitle(/MAIN-\d+/u)
 })

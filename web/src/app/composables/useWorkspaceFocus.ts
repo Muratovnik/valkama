@@ -12,7 +12,7 @@ type Tab = { key: string; kind: string; openings?: number }
 type Return = { fold: HTMLElement | null; trigger: HTMLElement }
 type Input = {
   compact: Readonly<Ref<boolean>>
-  header: Readonly<Ref<HTMLElement | null>>
+  headers: Readonly<Ref<HTMLElement[]>>
   otherSelections: Readonly<Ref<string[]>>
   props: { active: string; tabs: readonly Tab[] }
   selected: Readonly<Ref<Tab | undefined>>
@@ -79,7 +79,7 @@ function lostFocus({ inside, focused }: Start, closedFromStrip: boolean) {
  * that opened it. The panel owns that memory and releases it on unmount. */
 export function useWorkspaceFocus({
   workspace,
-  header,
+  headers,
   props,
   selected,
   otherSelections,
@@ -99,7 +99,7 @@ export function useWorkspaceFocus({
   // leave the keyboard on the strip to continue walking the other tabs.
   let pointerTab: string | undefined
   useEventListener(
-    header,
+    headers,
     'click',
     (event) => {
       const control =

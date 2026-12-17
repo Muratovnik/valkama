@@ -105,6 +105,9 @@ const options = computed(() =>
 )
 
 const workspace = useTemplateRef('workspace')
+// Only the strips own tab presses. Keeping these off the panel ancestors also
+// leaves the list and its rows free of delegated click handlers.
+const headers = ref<HTMLElement[]>([])
 const { width, height } = useElementSize(workspace)
 const { width: windowWidth } = useWindowSize()
 const ratios = reactive(new Map<string, number>())
@@ -219,7 +222,7 @@ useEventListener(
 
 // Each strip already marks its own visible tab as selected. Choosing that
 // tab still activates its group and its address in the outer workspace.
-useEventListener(workspace, 'click', (event) => {
+useEventListener(headers, 'click', (event) => {
   const button =
     event.target instanceof Element
       ? event.target.closest('[data-workspace-tabs] [aria-selected="true"]')
@@ -253,7 +256,7 @@ function close(key: string) {
   if (closable.value) emit('close', key)
 }
 
-useEventListener(workspace, 'keydown', (event) => {
+useEventListener(headers, 'keydown', (event) => {
   if (event.isComposing || dragging.value) return
   const control = event.target instanceof Element ? event.target : null
   if (!control?.matches('[data-workspace-tabs] [aria-selected="true"]')) return
@@ -338,7 +341,7 @@ function arrangement(group: VisibleGroup): MenuEntry[] {
 }
 
 const { dragging, preview } = useWorkspaceDrag(
-  { root: workspace, header: workspace, focusSelected },
+  { root: workspace, headers, focusSelected },
   () => !compact.value,
   () => paired.value,
   (key, drop) => {
@@ -399,7 +402,7 @@ const moving = (key: string) => carried.value?.key === key
 const sourceGroup = computed(() => dragging.value && byTab.value.get(dragging.value.key)?.id)
 useWorkspaceFocus({
   workspace,
-  header: workspace,
+  headers,
   props,
   selected,
   otherSelections,
@@ -427,6 +430,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
     <div
       v-for="group in groups"
       :key="group.id"
+      ref="headers"
       class="workspace-header reach-compact-row"
       :style="placement(group.at)"
       :data-group="group.id"
