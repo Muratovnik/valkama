@@ -135,7 +135,8 @@ for (const colorScheme of ['dark', 'light'] as const) {
     await installBackend(page)
     await page.goto(SETTINGS)
 
-    const segment = page.getByRole('tablist', { name: 'Settings section' }).getByRole('tab').nth(1)
+    const sections = page.getByRole('tablist', { name: 'Settings section' }).getByRole('tab')
+    const segment = sections.nth(1)
     await expect(segment).toHaveAttribute('aria-selected', 'false')
     const released = await drawn(page, segment)
     await segment.click()
@@ -144,6 +145,30 @@ for (const colorScheme of ['dark', 'light'] as const) {
     expect(await apartOutsideWords(page, released, pressed), 'a pressed segment').toBeGreaterThan(
       DRAWN,
     )
+
+    for (const [key, edge] of [
+      ['Home', sections.first()],
+      ['End', sections.last()],
+    ] as const) {
+      await page.keyboard.press(key)
+      await expect(edge).toBeFocused()
+      await expect(edge).toHaveAttribute('aria-selected', 'false')
+      await page.keyboard.press('Enter')
+      await expect(edge).toHaveAttribute('aria-selected', 'true')
+      await expect(edge).toBeFocused()
+      const ring = await edge.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return {
+          width: Number.parseFloat(style.outlineWidth),
+          offset: Number.parseFloat(style.outlineOffset),
+          ink: style.outlineColor,
+          fill: style.backgroundColor,
+        }
+      })
+      expect(ring.width).toBeGreaterThan(0)
+      expect(ring.width + ring.offset).toBeLessThan(0)
+      expect(ring.ink).not.toBe(ring.fill)
+    }
 
     // The first entry is the planning module, which is not where Settings is.
     const entry = page.locator('.nav-item').first()

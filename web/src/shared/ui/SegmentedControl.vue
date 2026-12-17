@@ -439,8 +439,9 @@ defineExpose({ columnsAt })
     forced-color-adjust: none;
 
     &:focus-visible {
-      outline-color: Highlight;
-      outline-offset: 2px;
+      /* Leave a band of the selected fill outside the ring, even at a scroll edge. */
+      outline-color: HighlightText;
+      outline-offset: calc(-2 * var(--size-focus-ring));
     }
   }
 }
