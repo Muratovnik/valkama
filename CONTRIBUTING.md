@@ -70,9 +70,8 @@ npm test
 The toolchain is pinned in `requirements-dev.txt` and configured in
 `pyproject.toml`. Do not loosen a pin to make a gate pass. semgrep is pinned in
 `requirements-semgrep.txt` instead and lives in `.venv-semgrep`, an environment of
-its own: its releases pin `pywin32==311`, which has no wheel for Python 3.15, the
-Python the project's `.venv` is built on. Build that environment on the newest
-Python it installs on (3.14 today) and put its `Scripts` (or `bin`) directory
+its own. This keeps its Click constraint separate from the other tools.
+Build that environment on Python 3.14 and put its `Scripts` (or `bin`) directory
 first on `PATH` when you run `semgrep`.
 
 Semgrep allows 30 seconds per rule per file. A finding fails the gate

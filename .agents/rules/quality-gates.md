@@ -216,20 +216,17 @@ first whose standard library reads a compressed Codex rollout (`compression.zstd
 shared interpreter drifts: an unpinned semgrep and mcp 2.x there broke the gate,
 because semgrep imports `mcp.server.fastmcp` at start and mcp 2 removed it.
 
-A tool whose own dependencies do not install on the Python `.venv` is built on
-gets an environment of its own beside it, with its own requirements file, and
-the gates run it and check its pin there; `OwnEnvironment` in
-`windows/release.py` declares each one, its directory, its requirements and the
-Python to build it on. semgrep is the one today: every release since 1.137.0
-pins `pywin32==311`, which has no wheel for Python 3.15. Build the ignored
-`.venv-semgrep` from `requirements-semgrep.txt` on the newest Python it installs
-on (`uv venv .venv-semgrep --python 3.14`, then
+Semgrep runs in its own environment so its Click constraint does not hold
+back the other tools. The gates check its pin there. `OwnEnvironment` in
+`windows/release.py` declares the directory, requirements and Python version.
+Build the ignored `.venv-semgrep` from `requirements-semgrep.txt` on Python
+3.14 (`uv venv .venv-semgrep --python 3.14`, then
 `uv pip install --python .venv-semgrep/Scripts/python.exe -r requirements-semgrep.txt`),
 and run `semgrep` with `.venv-semgrep/Scripts` first on `PATH`: the launcher
 finds `pysemgrep` through it, so an older `.venv` that still holds one would
 otherwise run that copy. Both runners put the directory of each step's own
 program first on `PATH` for that step (`release.program_environment`). When
-semgrep installs on the Python of `.venv` again, its pin can move back into
+semgrep installs in `.venv` without downgrading other tools, its pin can move into
 `requirements-dev.txt` and its declaration go.
 
 Prepare the integrated bundle before recording the history audit, gates or

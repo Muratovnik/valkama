@@ -920,8 +920,8 @@ class Surfaces(unittest.TestCase):
                 answer = compute(conn)
                 self.shows_no_service_state(answer, view)
                 found = [(path.rsplit(".", 1)[-1], value) for path, value in _walk(answer)]
-                for held in STREAMED_HOLDS.get(view, ()):
-                    self.assertIn(held(self), found, view)
+                for expected_pair in STREAMED_HOLDS.get(view, ()):
+                    self.assertIn(expected_pair(self), found, view)
 
     def test_what_reaches_a_reader_by_no_registry_shows_no_service_state(self) -> None:
         with self.copy() as conn:
