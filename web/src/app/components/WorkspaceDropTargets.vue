@@ -29,7 +29,7 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
     <div
       v-if="selected"
       class="landing"
-      :style="landing"
+      :style="{ width: landing?.width, height: landing?.height }"
       :data-workspace-drop="selected.kind"
     />
     <div
