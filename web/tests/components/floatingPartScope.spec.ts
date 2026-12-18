@@ -1,4 +1,4 @@
-import { defineComponent, h, nextTick, Teleport } from 'vue'
+import { defineComponent, h, Teleport } from 'vue'
 import type { Component, VNode } from 'vue'
 
 import { mount } from '@vue/test-utils'
@@ -47,7 +47,7 @@ import {
   TooltipRoot,
   TooltipTrigger,
 } from 'reka-ui'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 
 import { FLOATING_PARTS } from '../../scripts/ui-system/floating-parts.mjs'
 
@@ -152,7 +152,8 @@ async function rendered(render: () => VNode) {
     typeof defineComponent
   >[0])
   mounted.push(mount(host, { attachTo: document.body }))
-  for (let tick = 0; tick < 4; tick += 1) await nextTick()
+  // Reka loads some content parts on demand. Vue ticks alone do not wait for the import.
+  await vi.waitFor(() => expect(document.body.querySelector('.probe .inside')).not.toBeNull())
   return {
     inside: document.body.querySelector('.inside'),
     probe: document.body.querySelector('.probe'),
