@@ -38,7 +38,7 @@ import {
   saveSpace,
   spaceWindowRefusal,
 } from '@/shared/api/spaceWindowApi.ts'
-import type { RegisteredProject, SpaceForm, SpaceSaved } from '@/shared/api/spaceWindowApi.ts'
+import type { RegisteredProject, SpaceSaved } from '@/shared/api/spaceWindowApi.ts'
 import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
 
 /** What a save did, for the shell to follow: the space it made, renamed the key of or removed. */
@@ -65,7 +65,6 @@ export function useSpaceWindowForm(
   const draft = ref<SpaceDraft>(emptyDraft())
   const registered = shallowRef<RegisteredProject[]>([])
   const registryKnown = ref(true)
-  const workflow = shallowRef<SpaceForm['workflow'] | null>(null)
   /** Why the server gives the name no key: a code of `spaceWindow.reasons`. */
   const keyRefusal = ref<string | null>(null)
   /** The store can learn of a competing creation before the shell's directory does. */
@@ -102,7 +101,6 @@ export function useSpaceWindowForm(
       const known = ['absent', 'available'].includes(projects.registry.status)
       registryKnown.value = known
       registered.value = known ? projects.projects : []
-      workflow.value = form.workflow
       if (next.kind === 'edit') {
         if (form.space === null) {
           phase.value = 'failed'
@@ -182,7 +180,7 @@ export function useSpaceWindowForm(
   const keyError = computed(() => {
     if (keyRefusal.value !== null && !draft.value.keyTyped) {
       const key = `spaceWindow.reasons.${keyRefusal.value}`
-      return te(key) ? t(key) : t('spaceWindow.keyForm')
+      return te(key) ? t(key) : t('spaceWindow.reasons.key_invalid')
     }
     const { key } = draft.value
     if (!key || key === origin.value?.key) return ''
@@ -203,11 +201,7 @@ export function useSpaceWindowForm(
     t('spaceWindow.reasons.key_taken'),
     t('spaceWindow.replaceKey'),
     ...(origin.value === null
-      ? [
-          t('spaceWindow.reasons.key_underivable'),
-          t('spaceWindow.reasons.request_failed'),
-          t('spaceWindow.keyForm'),
-        ]
+      ? [t('spaceWindow.reasons.key_underivable'), t('spaceWindow.reasons.request_failed')]
       : []),
   ])
 
@@ -328,6 +322,5 @@ export function useSpaceWindowForm(
     save,
     saving,
     typeKey,
-    workflow,
   }
 }

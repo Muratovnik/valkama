@@ -20,7 +20,7 @@
  * stood while the registry refused its projects says so above the fields, and its button
  * becomes «Retry binding», which saves the same draft as that space's edit.
  *
- * Its parts are `data-part` `notice`, `key-locked`, `workflow` and `remove`.
+ * Its parts are `data-part` `notice`, `key-locked` and `remove`.
  */
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -61,7 +61,6 @@ const {
   save,
   saving,
   typeKey,
-  workflow,
 } = useSpaceWindowForm(target, (outcome, closes) => {
   host?.saved(outcome)
   if (closes) close()
@@ -89,7 +88,11 @@ const title = computed(() => {
   return t(addingProjects.value ? 'spaceWindow.addTitle' : 'spaceWindow.editTitle', { key })
 })
 const renamed = computed(
-  () => ready.value && origin.value !== null && draft.value.name.trim() !== origin.value.name,
+  () =>
+    ready.value &&
+    origin.value !== null &&
+    gap.value !== 'name' &&
+    draft.value.name.trim() !== origin.value.name,
 )
 const keyLocked = computed(() => origin.value?.keyLocked === true)
 /** A typed key other than the space's: an emptied one is no key for the projects to move to. */
@@ -103,10 +106,10 @@ const keyMoves = computed(
 /** What the key's field says under it; nothing while its error says why, which states the form. */
 const keyHint = computed(() => {
   if (keyError.value) return ''
-  if (keyMoves.value) return t('spaceWindow.keyMoves')
+  if (keyMoves.value) return t('spaceWindow.keyMoves', { key: draft.value.key })
   return draft.value.key
     ? t('spaceWindow.keyHint', { key: draft.value.key })
-    : t('spaceWindow.keyForm')
+    : t('spaceWindow.reasons.key_invalid')
 })
 /**
  * Every hint and reason the key's field can come to say, whose room it holds from the start, so
@@ -117,8 +120,8 @@ const keyHint = computed(() => {
 const keyWords = computed(() => ({
   hints: [
     t('spaceWindow.keyHint', { key: WIDEST_KEY }),
-    t('spaceWindow.keyForm'),
-    ...(origin.value ? [t('spaceWindow.keyMoves')] : []),
+    t('spaceWindow.reasons.key_invalid'),
+    ...(origin.value ? [t('spaceWindow.keyMoves', { key: WIDEST_KEY })] : []),
   ],
   errors: keyReasons.value,
 }))
@@ -164,9 +167,8 @@ const busy = computed(() => saving.value || phase.value === 'reading')
  * What a new name changes, said over the foot while the name differs from the space's, and
  * nothing before: the form above stays where it stood, and the foot moves down by its height.
  */
-const renameNote = computed(() =>
-  renamed.value && origin.value ? t('spaceWindow.renamed', { key: origin.value.key }) : '',
-)
+const renameNote = computed(() => (renamed.value ? t('spaceWindow.renamed') : ''))
+const renameDetail = computed(() => (renamed.value ? t('spaceWindow.renameDetail') : undefined))
 const renameHintId = useId()
 /** The name is described by what a new name changes while it stands, and by nothing before. */
 const nameDescribedBy = computed(() => (renamed.value ? renameHintId : undefined))
@@ -234,6 +236,7 @@ const submitLabel = computed(() => {
           :label="t('spaceWindow.name')"
           :maxlength="200"
           :describedby="nameDescribedBy"
+          :detail="renameDetail"
         />
         <div
           v-if="keyLocked && origin"
@@ -243,7 +246,7 @@ const submitLabel = computed(() => {
           <span class="space-key-label">{{ t('spaceWindow.key') }}</span>
           <span
             ><strong class="space-key-value">{{ origin.key }}</strong> —
-            {{ t('spaceWindow.keyLocked') }}</span
+            {{ t('spaceWindow.keyLocked', { key: origin.key }) }}</span
           >
         </div>
         <VTextInput
@@ -275,17 +278,6 @@ const submitLabel = computed(() => {
         role="status"
       >
         {{ registryLine }}
-      </p>
-      <p
-        v-if="workflow && !addingProjects"
-        class="space-workflow"
-        data-part="workflow"
-      >
-        <span class="space-key-label">{{ t('spaceWindow.workflow') }}</span>
-        <span
-          >{{ t('spaceWindow.workflowLine', { name: workflow.name, count: workflow.states }) }}
-          <span class="space-quiet">— {{ t('spaceWindow.workflowFixed') }}</span></span
-        >
       </p>
       <ConfirmStrip
         v-if="asking && origin && !needsReview"
@@ -355,8 +347,7 @@ const submitLabel = computed(() => {
   justify-items: start;
 }
 
-.space-key-locked,
-.space-workflow {
+.space-key-locked {
   display: grid;
   gap: var(--space-1);
   margin: 0;
@@ -368,10 +359,6 @@ const submitLabel = computed(() => {
 
 .space-key-value {
   font-variant-numeric: tabular-nums;
-}
-
-.space-quiet {
-  color: var(--color-text-muted);
 }
 
 /* Remove stands apart from the way out and the save, at the foot's start. */

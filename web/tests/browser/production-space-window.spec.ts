@@ -137,7 +137,9 @@ for (const size of SIZES) {
       const dialog = page.getByRole('dialog', { name: words.newSpace })
       await expect(dialog.getByLabel(words.name, { exact: true })).toBeFocused()
       await dialog.getByLabel(words.name, { exact: true }).fill('Атлас')
-      await expect(dialog).toContainText(words.underivable)
+      await expect(dialog.getByLabel(words.key, { exact: true })).toHaveAccessibleDescription(
+        words.keyInvalid,
+      )
       // The key's form is said once, by the reason: a hint that says it again is a second
       // sentence about one rule.
       const keyWords = await describedText(dialog.getByLabel(words.key, { exact: true }))
@@ -150,7 +152,6 @@ for (const size of SIZES) {
       await expect(
         dialog.locator('[data-project="lighthouse"] [data-part="default"]'),
       ).toBeChecked()
-      await expect(dialog.locator('[data-part="workflow"]')).toContainText('Delivery')
       await measureDialog(page, info, `create ${tag}`, size.width)
       await dialog.getByRole('button', { name: words.create }).click()
       await expect(dialog).toBeHidden()
@@ -220,9 +221,8 @@ for (const size of SIZES) {
       await expect(search).toBeFocused()
       await expect(search).toBeInViewport()
       await expect(adding.getByLabel(words.name, { exact: true })).toHaveCount(0)
-      await expect(
-        adding.locator('[data-part="key-locked"], [data-part="workflow"], .space-remove'),
-      ).toHaveCount(0)
+      await expect(adding.locator('[data-part="key-locked"]')).toHaveCount(0)
+      await expect(adding.getByRole('button', { name: words.remove, exact: true })).toHaveCount(0)
       await expect(adding.getByRole('radiogroup')).toHaveAccessibleDescription(defaultHint)
       // An edit could already be saved when the user starts a second project.
       await search.fill('lighthouse')
