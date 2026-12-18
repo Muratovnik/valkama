@@ -34,7 +34,7 @@
  * the last one out.
  *
  * The menu is drawn in place rather than portalled, under the nearest
- * positioned ancestor: this root where there is room, the bar on a phone. It is
+ * positioned ancestor: the bar in Work or on a phone, otherwise this root. It is
  * as wide as the field up to 24rem, unless the host sets
  * `--size-facet-filter-menu-width` on this root, and never past the window's
  * end. While it shows it is the page's open popup (`data-popup-surface`): the
@@ -517,7 +517,6 @@ defineExpose({ takeFocus: focusText })
 .filter-menu {
   position: absolute;
   top: calc(100% + var(--space-1));
-  left: 0;
   z-index: 120;
   width: var(--size-facet-filter-menu-width);
 }
