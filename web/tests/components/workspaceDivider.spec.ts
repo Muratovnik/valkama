@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 
 import WorkspaceDivider from '@/app/components/WorkspaceDivider.vue'
-import { minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
+import { landingSize, minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
 
 const first = { kind: 'group', id: 'notes' } as const
 const second = { kind: 'group', id: 'board' } as const
@@ -111,3 +111,17 @@ it.each(['Escape', 'pointercancel', 'lostpointercapture', 'pointerup'])(
     expect(view.emitted('resize')).toEqual(exit === 'pointerup' ? [[0.5]] : [[0.5], [0.7]])
   },
 )
+
+it('applies the saved ratio and minimum pane sizes to the preview on either side of the divider', () => {
+  const size = { width: 1012, height: 612 }
+  const ratios = new Map<'x' | 'y', number>([
+    ['x', 0.6],
+    ['y', 0.7],
+  ])
+  expect(landingSize(size, 'left', ratios)).toEqual({ width: '600px' })
+  expect(landingSize(size, 'right', ratios)).toEqual({ width: '400px' })
+  expect(landingSize(size, 'top', ratios)).toEqual({ height: 'calc(360px - var(--workspace-bar))' })
+  expect(landingSize(size, 'bottom', ratios)).toEqual({
+    height: 'calc(240px - var(--workspace-bar))',
+  })
+})

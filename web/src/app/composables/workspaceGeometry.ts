@@ -71,15 +71,8 @@ export function workspaceGeometry(
     const dimension = axis === 'x' ? 'width' : 'height'
     const a = measure(first, sizes)[dimension]
     const b = measure(second, sizes)[dimension]
-    const grip = Math.min(box[dimension], WORKSPACE_GRIP)
-    const available = box[dimension] - grip
-    // While the shell adapts to a smaller window, shrink both sides without
-    // changing the reader's preferred ratio or letting either box overflow.
-    const fits = available >= a + b
-    const minimum = fits ? a : Math.round((available * a) / (a + b))
-    const maximum = fits ? available - b : minimum
     const ratio = ratios.get(id) ?? 0.5
-    const now = Math.min(maximum, Math.max(minimum, Math.round(available * ratio)))
+    const { grip, available, minimum, maximum, now } = splitSize(box[dimension], a, b, ratio)
     const percent = available ? Math.round((now * 100) / available) : 0
     const edge = box[axis] + now
     dividers.push({
@@ -106,4 +99,34 @@ export function workspaceGeometry(
     height: Math.max(0, Math.floor(height)),
   })
   return { groups, dividers }
+}
+
+function splitSize(length: number, a: number, b: number, ratio: number) {
+  const grip = Math.min(length, WORKSPACE_GRIP)
+  const available = length - grip
+  // While the shell adapts to a smaller window, shrink both sides without
+  // changing the reader's preferred ratio or letting either box overflow.
+  const fits = available >= a + b
+  const minimum = fits ? a : Math.round((available * a) / (a + b))
+  const maximum = fits ? available - b : minimum
+  const now = Math.min(maximum, Math.max(minimum, Math.round(available * ratio)))
+
+  return { grip, available, minimum, maximum, now }
+}
+
+export function landingSize(
+  box: Size,
+  edge: 'left' | 'right' | 'top' | 'bottom',
+  ratios?: ReadonlyMap<'x' | 'y', number>,
+) {
+  const horizontal = edge === 'left' || edge === 'right'
+  const minimum = horizontal ? INSPECTOR_MIN_WIDTH : GROUP_HEIGHT
+  const { now, available } = splitSize(
+    horizontal ? box.width : box.height,
+    minimum,
+    minimum,
+    ratios?.get(horizontal ? 'x' : 'y') ?? 0.5,
+  )
+  const size = edge === 'left' || edge === 'top' ? now : available - now
+  return horizontal ? { width: `${size}px` } : { height: `calc(${size}px - var(--workspace-bar))` }
 }

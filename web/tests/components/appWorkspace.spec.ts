@@ -359,13 +359,15 @@ it('previews only deliberate drops, cancels on Escape and swallows the release c
 })
 
 it.each([
-  ['left', 66, 234],
-  ['right', 1000, 232],
-  ['top', 550, 81],
-  ['bottom', 550, 527],
+  ['left', 299, 234],
+  ['right', 800, 232],
+  ['top', 550, 169],
+  ['bottom', 550, 430],
 ] as const)('drops at the %s edge of the intended group', async (edge, x, y) => {
   const { view, move, release, target } = await gesture()
-  await move(560, 232)
+  await move(x, y)
+  expect(target()).toBe(edge)
+  await move(Math.max(300, Math.min(x, 799)), Math.max(170, Math.min(y, 429)))
   expect(view.find('[data-workspace-drop]').exists()).toBe(false)
   await move(x, y)
   expect(target()).toBe(edge)

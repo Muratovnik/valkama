@@ -7,8 +7,8 @@ import { workspaceTargets } from '@/app/composables/workspaceTargets'
 import type { Destination } from '@/app/composables/workspaceTargets'
 
 type Drop =
-  | { group: string; index: number; kind: 'order'; line: number }
-  | { group: string; hintAtTop: boolean; kind: Destination }
+  | { group: string; height: number; index: number; kind: 'order'; line: number; top: number }
+  | { group: string; kind: Destination }
 type Press = {
   box: DOMRect
   button: HTMLElement
@@ -40,7 +40,7 @@ function insertion(
   frame: HTMLElement,
   press: Press,
   x: number,
-  { left, group }: { group: string; left: number },
+  { group, header }: { group: string; header: DOMRect },
 ): Drop | null {
   const choices = buttons(frame)
   const from = choices.indexOf(press.button)
@@ -51,8 +51,8 @@ function insertion(
   if (index === from) return null
   const bounds = frame.getBoundingClientRect()
   const offset = boxes[index]?.left ?? boxes.at(-1)?.right ?? bounds.left
-  const line = Math.max(bounds.left, Math.min(offset, bounds.right)) - left
-  return { kind: 'order', index, line, group }
+  const line = Math.max(bounds.left, Math.min(offset, bounds.right))
+  return { kind: 'order', index, line, group, top: header.top, height: header.height }
 }
 
 function hit(host: HTMLElement, selector: string, x: number, y: number) {
@@ -78,7 +78,7 @@ function placement(
   const dx = (100 * (x - box.left)) / box.width
   const dy = (100 * (y - box.top)) / box.height
   const target = targets.find((area) => area.contains(dx, dy))
-  return target ? { kind: target.kind, group, hintAtTop: dy > 50 } : null
+  return target ? { kind: target.kind, group } : null
 }
 
 /**
@@ -130,7 +130,7 @@ export function useWorkspaceDrag(
     if (tabs && group) {
       const strip = tabs.element.querySelector<HTMLElement>('[data-choice-strip]') ?? tabs.element
       const bounds = strip.getBoundingClientRect()
-      preview.value = insertion(strip, press, x, { left: tabs.box.left, group })
+      preview.value = insertion(strip, press, x, { group, header: tabs.box })
       let step = 0
       if (x < bounds.left + SCROLL_EDGE) step = -12
       else if (x > bounds.right - SCROLL_EDGE) step = 12

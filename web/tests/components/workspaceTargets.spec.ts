@@ -8,7 +8,7 @@ const labels = { left: 'Left', right: 'Right', top: 'Above', bottom: 'Below', jo
 
 it('reveals all available targets before hover and only previews the selected pane', async () => {
   const view = mount(WorkspaceDropTargets, {
-    props: { labels, horizontal: true, vertical: true, join: true, active: null, hintAtTop: false },
+    props: { labels, horizontal: true, vertical: true, join: true, active: null },
   })
   expect(view.findAll('[data-workspace-target]').map((target) => target.text())).toEqual(
     Object.values(labels),
