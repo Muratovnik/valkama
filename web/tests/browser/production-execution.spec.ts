@@ -98,13 +98,16 @@ test('the memory section offers exactly what the provider says it can do', async
   await drawer.getByLabel(/Search knowledge/i).fill('ratchet')
   await drawer.getByRole('button', { name: /^Search$/i }).click()
 
-  // The provider and its capability list travel with the answer, so a
-  // read-only source is visibly read-only rather than one that refuses later.
-  await expect(drawer).toContainText('markdown-knowledge')
-  await expect(drawer).toContainText('memory.search')
-  await expect(drawer).not.toContainText('memory.write')
+  await expect(drawer.getByText('A ratchet only tightens.')).toBeVisible()
+  const path = drawer.getByText('Searches C:/projects/sample/docs')
+  await expect(path).toBeHidden()
+  await drawer.getByRole('button', { name: 'Technical details' }).click()
+  await expect(path).toBeVisible()
+  const provider = drawer.getByText(/markdown-knowledge/u)
+  await expect(provider).toBeVisible()
+  await expect(provider).toContainText('memory.search')
+  await expect(provider).not.toContainText('memory.write')
   await expect(drawer).toContainText('Store decision')
-  await expect(drawer).toContainText('A ratchet only tightens.')
 })
 
 test('an old exact session link resolves its work, and its attempt opens the session', async ({
