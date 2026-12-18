@@ -11,6 +11,7 @@ import { firstAnswer } from '../support/inputRequests.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
 import { frames } from './frames.ts'
 import { identity, now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
+import { checkQuestionActions, openQuestionCard } from './questionActions.ts'
 import { question } from './questionBackend.ts'
 import { test } from './test.ts'
 
@@ -162,6 +163,23 @@ const words = {
     answered: 'Отвечен',
   },
 }
+
+for (const width of [1440, 1024, 390])
+  test(`executor actions keep their fill and keyboard ring at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+    const backend = await setup(page)
+    await openQuestionCard(page, route, width)
+    const panel = page.getByRole('region', { name: words.ru.history })
+    await checkQuestionActions(panel, words.ru)
+    await panel.getByRole('button', { name: words.ru.ask }).click()
+    await panel.getByRole('textbox', { name: words.ru.prompt }).fill(prompt)
+    await panel.getByRole('button', { name: words.ru.send }).click()
+    await panel.getByRole('button', { name: words.ru.retry }).click()
+    await expect(panel.getByText(prompt, { exact: true })).toBeVisible()
+    expect(backend.attempts).toHaveLength(2)
+    await checkQuestionActions(panel, words.ru)
+  })
 
 for (const viewport of [
   { width: 1280, height: 720 },
