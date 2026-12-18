@@ -78,7 +78,7 @@ function choose(id: string, value: string) {
 }
 
 /* The drawer is the container that changes width; the window does not. */
-@container overlay (width < 520px) {
+@container drawer (width < 520px) {
   .history-filter-bar {
     grid-auto-flow: row;
   }
