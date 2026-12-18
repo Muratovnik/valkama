@@ -9,7 +9,7 @@ import { fetchWorkItem, updateReviewedField } from '@/shared/api/planningApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-import { getButton, workItemFixture } from '../fixtures/workItem.ts'
+import { deferred, getButton, workItemFixture } from '../fixtures/workItem.ts'
 
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
@@ -65,6 +65,7 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
     await getButton(wrapper, 'Apply (2)').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Saved')
+    expect(wrapper.text().match(/Restore previous labels/gu)).toHaveLength(1)
     expect(updateReviewedField).toHaveBeenNthCalledWith(
       2,
       second.work_item_id,
@@ -93,6 +94,90 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
       'review',
     )
     expect(wrapper.get('.bulk-rows').text().match(/Saved/gu)).toHaveLength(2)
+    const pending = deferred<typeof first>()
+    vi.mocked(updateReviewedField).mockReturnValueOnce(pending.promise)
+    const restore = getButton(wrapper, 'Restore previous labels')
+    await Promise.all([restore.trigger('click'), restore.trigger('click')])
+    expect(updateReviewedField).toHaveBeenCalledTimes(4)
+    expect(updateReviewedField).toHaveBeenLastCalledWith(
+      first.work_item_id,
+      3,
+      'remove_label',
+      'review',
+    )
+    pending.resolve({ ...first, revision: 4 })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Restored to No labels')
+    vi.mocked(updateReviewedField).mockRejectedValueOnce(new Error('Lost response'))
+    await getButton(wrapper, 'Restore previous labels').trigger('click')
+    await flushPromises()
+    expect(updateReviewedField).toHaveBeenLastCalledWith(
+      second.work_item_id,
+      5,
+      'remove_label',
+      'review',
+    )
+    expect(wrapper.text()).toContain('Could not confirm the restore')
+    vi.mocked(fetchWorkItem).mockResolvedValueOnce({
+      ...second,
+      revision: 6,
+      labels: ['later', 'review'],
+    })
+    await getButton(wrapper, 'Read current version').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Current value: later, review')
+    expect(wrapper.text()).not.toContain('Restore previous labels')
+    expect(wrapper.text()).not.toContain('Apply to this task')
+    expect(updateReviewedField).toHaveBeenCalledTimes(5)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it.each([
+  ['Set priority', 'Restore previous priority', 'priority', 'high'],
+  ['Remove label', 'Restore previous labels', 'add_label', 'review'],
+])('restores only the changed row after %s', async (operation, restore, inverse, value) => {
+  const first = { ...workItemFixture('Task', 7), labels: ['review', 'keep'] }
+  const after = {
+    ...first,
+    revision: 8,
+    ...(inverse === 'priority' ? { priority: 'medium' as const } : { labels: ['keep'] }),
+  }
+  const same = {
+    ...after,
+    reference: 'QA-321',
+    work_item_id: '00000000-0000-4000-8000-000000000321',
+  }
+  vi.mocked(updateReviewedField)
+    .mockClear()
+    .mockResolvedValueOnce(after)
+    .mockResolvedValueOnce({ ...first, revision: 9 })
+  const wrapper = mount(PlanningBulkEdit, {
+    props: {
+      space: { space_key: 'QA', data_scope_id: '11111111-1111-4111-8111-111111111111' },
+      items: [first, same],
+    },
+    global: {
+      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      stubs: { teleport: true },
+    },
+    attachTo: document.body,
+  })
+  try {
+    await wrapper.getComponent(VTextInput).get('input').setValue('review')
+    await getButton(wrapper, operation).trigger('click')
+    await getButton(wrapper, 'Select all matches (2)').trigger('click')
+    await getButton(wrapper, 'Preview (2)').trigger('click')
+    expect(wrapper.text()).toContain('Already set')
+    await getButton(wrapper, 'Apply (1)').trigger('click')
+    await flushPromises()
+    await getButton(wrapper, restore).trigger('click')
+    await flushPromises()
+    expect(updateReviewedField).toHaveBeenCalledTimes(2)
+    expect(updateReviewedField).toHaveBeenLastCalledWith(first.work_item_id, 8, inverse, value)
+    expect(wrapper.text()).toContain('Restored to')
+    expect(wrapper.text()).not.toContain(restore)
   } finally {
     wrapper.unmount()
   }
