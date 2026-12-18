@@ -89,6 +89,33 @@ class OwnerResultsTests(SessionsCase):
         with self.assertRaises(model.PlanningError):
             api.handle_post(self.conn, OPEN, {"session": session, "event_id": True})
 
+    def test_many_writes_do_not_rescan_the_session_for_each_prompt_boundary(self) -> None:
+        session = self.opened()
+        previous, current = self.item(), self.item()
+        self.hook(session, "user-prompt-submit", ago(minutes=8))
+        self.conn.executemany(
+            "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,"
+            "session_id,work_item_id,received_at) VALUES (?, 'planning_write',"
+            " 'confirmed','hook',?,?,?)",
+            [
+                (str(index), session, item, when)
+                for item, when, indexes in (
+                    (self.identity(previous), ago(minutes=9), range(1)),
+                    (self.identity(current), ago(minutes=6), range(1, 501)),
+                )
+                for index in indexes
+            ],
+        )
+        self.hook(session, "stop", ago(minutes=4))
+        self.hook(session, "user-prompt-submit", ago(minutes=2))
+        # Leave room for several passes over the history, but not one per write.
+        self.conn.set_progress_handler(lambda: 1, 500_000)
+        try:
+            (row,) = self.results()
+        finally:
+            self.conn.set_progress_handler(None, 0)
+        self.assertEqual(current, row["reference"])
+
     def test_opening_the_result_keeps_the_owners_question_pending(self) -> None:
         session = self.opened()
         task = self.item()
