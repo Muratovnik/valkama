@@ -117,10 +117,8 @@ class ScopeError(RuntimeError):
 class OwnEnvironment:
     """A virtual environment beside `.venv` for a tool whose dependencies keep it out of it.
 
-    semgrep is the one: a command-line tool nothing here imports, whose releases
-    pin pywin32 to a version with no wheel for the Python `.venv` is built on.
-    Its pins live in `requirements`, it is built in `directory` on `python`, the
-    newest Python its dependencies install on, and it is run and checked there.
+    Build it in `directory` on `python` from the pins in `requirements`.
+    Run the tool and check its version there.
     """
 
     directory: Path
