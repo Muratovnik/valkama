@@ -47,7 +47,7 @@
  * - For as long as it lives, a cut text that is no control is a Tab stop while cut (`cutTextStops.ts`),
  *   so the keyboard reaches its whole words as the pointer does.
  */
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { HoverCardContent, HoverCardPortal, HoverCardRoot, VisuallyHidden } from 'reka-ui'
 
@@ -74,6 +74,8 @@ import WholeText from '@/shared/ui/WholeText.vue'
 /** The element whose hint an event's target asks for, unless its hint is its words whole. */
 const besideOf = (anchor: HTMLElement | null) => (anchor && !showsWhole(anchor) ? anchor : null)
 
+const hintSurface = useTemplateRef<HTMLElement>('hintSurface')
+
 useCutTextStops()
 
 useHintKind('tooltip', {
@@ -92,9 +94,7 @@ useHintKind('tooltip', {
   isArea: inTooltipArea,
   // A hint the pointer passes through is never entered, so nothing holds it on the way there.
   reachable: () =>
-    passedThrough.value
-      ? null
-      : (document.querySelector('.tooltip-hint')?.getBoundingClientRect() ?? null),
+    passedThrough.value ? null : (hintSurface.value?.getBoundingClientRect() ?? null),
 })
 
 /** This kind's hint, while the manager shows one. */
@@ -233,7 +233,7 @@ const held = ref(false)
  */
 function measureDrawn() {
   const now = place.value
-  const surface = now ? document.querySelector<HTMLElement>('.tooltip-hint') : null
+  const surface = hintSurface.value
   const narrowed = Boolean(now?.widest) && !tall
   const across = now?.side === 'top' || now?.side === 'bottom'
   if (!across) held.value = false
@@ -265,9 +265,9 @@ function measureDrawn() {
   }
 }
 
-// The shown hint is measured as soon as it is drawn, before the window shows it, and again when
-// what it says changes while it shows.
-watch([place, hint], measureDrawn, { flush: 'post' })
+// Reka can load the content after the hint opens. Measure the actual element
+// on mount and again when its position or words change.
+watch([hintSurface, place, hint], measureDrawn, { flush: 'post' })
 
 /**
  * The details focus on a control shows together with `element`'s hint, and the control they
@@ -343,46 +343,49 @@ onScopeDispose(() => markWatch?.disconnect())
         :style="widestStyle"
         :data-opened="opened"
         :role="role"
+        as-child
         data-hint-surface
         hide-when-detached
       >
-        <TooltipBody
-          v-if="body"
-          aria-hidden="true"
-          :body="body"
-          :current="current"
-        />
-        <template v-else-if="together.length">
-          <span
-            v-for="part in together"
-            :key="part.key"
-            class="tooltip-part"
-            data-tooltip-part
-            ><template v-if="part.words">
-              <span class="tooltip-words">{{ part.words }}</span>{{ apart }} </template
-            >{{ part.text
-            }}<span
-              v-if="part.note"
-              class="tooltip-note"
-              >{{ apart }}{{ part.note }}</span
-            >{{ apart }}</span
+        <div ref="hintSurface">
+          <TooltipBody
+            v-if="body"
+            aria-hidden="true"
+            :body="body"
+            :current="current"
+          />
+          <template v-else-if="together.length">
+            <span
+              v-for="part in together"
+              :key="part.key"
+              class="tooltip-part"
+              data-tooltip-part
+              ><template v-if="part.words">
+                <span class="tooltip-words">{{ part.words }}</span>{{ apart }} </template
+              >{{ part.text
+              }}<span
+                v-if="part.note"
+                class="tooltip-note"
+                >{{ apart }}{{ part.note }}</span
+              >{{ apart }}</span
+            >
+          </template>
+          <template v-else>
+            <template v-if="whole && hint.words">
+              <span class="tooltip-words">{{ hint.words }}</span>{{ apart }} </template
+            >{{ hint.text }}</template
+          ><span
+            v-if="hint.note && !together.length"
+            class="tooltip-note"
+            :aria-hidden="noteHidden"
           >
-        </template>
-        <template v-else>
-          <template v-if="whole && hint.words">
-            <span class="tooltip-words">{{ hint.words }}</span>{{ apart }} </template
-          >{{ hint.text }}</template
-        ><span
-          v-if="hint.note && !together.length"
-          class="tooltip-note"
-          :aria-hidden="noteHidden"
-        >
-          {{ hint.note }}</span
-        ><VisuallyHidden
-          v-if="body"
-          role="tooltip"
-          >{{ copy }}</VisuallyHidden
-        >
+            {{ hint.note }}</span
+          ><VisuallyHidden
+            v-if="body"
+            role="tooltip"
+            >{{ copy }}</VisuallyHidden
+          >
+        </div>
       </HoverCardContent>
     </HoverCardPortal>
   </HoverCardRoot>
