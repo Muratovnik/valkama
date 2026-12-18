@@ -243,7 +243,7 @@ describe('supporting copy', () => {
     await wrapper.get('input').setValue('release')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.get('.memory-hint').text()).toBe('Searches /project/docs')
+    expect(wrapper.get('.disclosure').text()).toContain('Searches /project/docs')
     const details = wrapper.get('.disclosure')
     expect(details.get('button').attributes('aria-expanded')).toBe('false')
     expect(details.get('button').text()).toBe('Technical details')

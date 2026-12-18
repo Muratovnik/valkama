@@ -158,6 +158,20 @@ class SpaceWindowTests(unittest.TestCase):
             self.bindings(),
         )
 
+    def test_an_empty_space_can_add_its_first_project_after_reopening(self) -> None:
+        created = self.save(name="Orchid", key="OR", projects=[])
+        self.assertIsNone(created["space"]["default_project"])
+        reopened = window.form_read(self.conn, {"space": ["OR"]})["space"]
+        self.assertEqual("Orchid", reopened["name"])
+        self.assertFalse(reopened["key_locked"])
+        self.assertIsNone(self.bindings()["app"])
+        self.save(
+            space=self.ref("OR"),
+            name="Orchid",
+            projects=[{"project_id": "app", "default": True}],
+        )
+        self.assertEqual(("OR", True), self.bindings()["app"])
+
     def test_the_server_binding_has_the_bytes_the_command_writes(self) -> None:
         self.save(name="Main work", key="MAIN", projects=[{"project_id": "app", "default": True}])
         by_window = self.registry_bytes()

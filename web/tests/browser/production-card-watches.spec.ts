@@ -338,7 +338,7 @@ test('in Russian at 390px the system events say each watch set and how each ende
   page,
 }, info) => {
   const { drawer } = await openCard(page, 390, undefined, 'ru')
-  await drawer.getByRole('tab', { name: 'Системные события', exact: true }).click()
+  await drawer.getByRole('tab', { name: 'История', exact: true }).click()
   const details = drawer.locator('.entry-detail')
   // A moment and a state are named as everywhere on the card, so only their shape is held here.
   const said = [

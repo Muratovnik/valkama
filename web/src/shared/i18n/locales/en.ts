@@ -221,7 +221,6 @@ export const en = {
     openOnly: 'Open · {count}',
     all: 'All · {count}',
     frontier: 'Workable · {count}',
-    frontierBasis: '(eligible for the queue)',
     countPopulation: 'Graph totals include items from other spaces.',
     rootMark: 'root',
     rootLabel: 'chain root',
@@ -757,7 +756,7 @@ export const en = {
     sections: 'Work item sections',
     overview: 'Overview',
     relations: 'Relations',
-    activity: 'System events',
+    activity: 'History',
     back: 'Back',
     loadFailed: 'The work item could not be loaded.',
     view: {

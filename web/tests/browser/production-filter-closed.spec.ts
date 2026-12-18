@@ -9,7 +9,17 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { addressState, boxOf, chips, closedSpace, openSpace, shownTiles } from './filterPage.ts'
+import {
+  addressState,
+  boxOf,
+  chips,
+  closedSpace,
+  field,
+  menu,
+  openFacet,
+  openSpace,
+  shownTiles,
+} from './filterPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
 
@@ -93,5 +103,55 @@ for (const { width, locale } of CASES) {
     // Today's closed work alone; the days' fields are for days of the reader's own only.
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-422'])
     await expect(page.locator('.workspace-chips input[type="date"]')).toHaveCount(0)
+  })
+}
+
+for (const width of [1280, 390]) {
+  test(`at ${width}px the open menu leaves conditions and both custom days within reach`, async ({
+    page,
+  }, info) => {
+    await page.clock.setFixedTime(new Date(2026, 9, 26, 12))
+    await open(page, width, 'en', {})
+    const original = await shownTiles(page)
+    for (const [facet, value] of [
+      ['State', 'Done'],
+      ['Kind', 'Task'],
+    ] as const) {
+      await openFacet(page, facet)
+      await menu(page).getByRole('option', { name: value, exact: true }).click()
+      await page.keyboard.press('ArrowLeft')
+    }
+    await openFacet(page, 'Closed in a period')
+    await expect(chips(page)).toHaveCount(2)
+    for (const chip of await chips(page).all()) await expect(chip).toBeInViewport({ ratio: 1 })
+    await menu(page).getByRole('option', { name: 'Days of my own' }).click()
+    const from = page.getByLabel('Closed from', { exact: true })
+    const to = page.getByLabel('Closed to', { exact: true })
+    await expect(from).toBeFocused()
+    await expect(menu(page)).toBeHidden()
+    await expect(to).toBeInViewport({ ratio: 1 })
+    await from.fill('2026-10-22')
+    await expect.poll(() => shownTiles(page)).toEqual(['MAIN-421', 'MAIN-422'])
+    await to.fill('2026-10-25')
+    await expect.poll(() => shownTiles(page)).toEqual(['MAIN-422'])
+    await field(page).click()
+    await expect(menu(page)).toBeVisible()
+    const head = await boxOf(page.locator('.workspace-head'))
+    const list = await boxOf(menu(page))
+    expect(list.y).toBeGreaterThanOrEqual(head.y + head.height)
+    await page.screenshot({ path: info.outputPath(`custom-menu-${width}.png`) })
+    await page.getByRole('button', { name: 'Remove from filter: Closed on my days' }).click()
+    await expect(chips(page).first()).toBeFocused()
+    await expect.poll(() => shownTiles(page)).toEqual(['MAIN-406', 'MAIN-421', 'MAIN-422'])
+    await page.keyboard.press('Enter')
+    await expect(chips(page)).toHaveCount(1)
+    await expect(chips(page)).toBeFocused()
+    await page
+      .locator('.workspace-figures')
+      .getByRole('button', { name: 'Reset', exact: true })
+      .click()
+    await expect(field(page)).toBeFocused()
+    await expect(chips(page)).toHaveCount(0)
+    await expect.poll(() => shownTiles(page)).toEqual(original)
   })
 }

@@ -106,9 +106,7 @@ test('any: one of them will do, the chips say so, and the counts follow', async 
 test('one label needs no word, and taking a chip out keeps the reading', async ({ page }) => {
   await bothPicked(page)
   await anyOf(page).click()
-  // The facet stays open and can cover the chip below the field.
-  await page.keyboard.press('Escape')
-  await expect(menu(page)).toBeHidden()
+  await expect(menu(page)).toBeVisible()
   await chips(page).last().click()
   await expect(chips(page)).toHaveText(['Label: ui'])
   await expect(words(page)).toHaveCount(0)
@@ -293,16 +291,16 @@ test.describe('picking more than one label on a phone', () => {
     await expect(picked.last()).toBeVisible()
   })
 
-  test('the chips return one step before the left arrow reaches them', async ({ page }) => {
+  test('the chips stay visible through both steps of the menu', async ({ page }) => {
     await openLabels(page, 390, 400)
     await menu(page).getByRole('option', { name: 'ui', exact: true }).tap()
     const chip = page.locator('[data-filter-chip]')
     await expect(chip).toHaveCount(1)
-    await expect(chip).toBeHidden()
+    await expect(chip).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('ArrowLeft')
     await expect(menu(page).getByRole('option', { name: 'Label', exact: true })).toBeVisible()
     await expect(chip).toBeVisible()
-    // The line is back above the menu. The list must fit the room left under it.
+    // The line stays above the menu. The list must fit the room left under it.
     await expect
       .poll(async () => {
         const box = await boxOf(menu(page))

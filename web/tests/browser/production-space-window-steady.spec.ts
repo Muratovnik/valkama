@@ -152,9 +152,9 @@ for (const lang of ['en', 'ru'] as const)
         const start = await topOf(heading)
         for (const [typed, said] of [
           ['1', words.keyInvalid],
-          ['LNGX', words.keyMoves],
+          ['LNGX', words.keyMoves('LNGX')],
           ['A', words.keyInvalid],
-          ['', words.keyForm],
+          ['', words.keyInvalid],
           ['LNG', words.keyHint('LNG')],
         ] as const) {
           await key.fill(typed)
@@ -291,9 +291,7 @@ for (const lang of ['en', 'ru'] as const)
           const named = state.spaces.find((space) => space.key === key)?.name ?? ''
           await name.fill(`${named}, renamed`)
           await expect(name).toHaveAccessibleDescription(new RegExp(words.renamed, 'u'))
-          const said = dialog.locator(
-            `[id="${(await name.getAttribute('aria-describedby')) ?? ''}"]`,
-          )
+          const said = room.getByText(words.renamed, { exact: true })
           await expect(said).toBeVisible()
           await expect(room).toHaveCount(1)
           expectStill(await fromTop(dialog, parts), placed, 'renamed')
@@ -316,6 +314,9 @@ for (const lang of ['en', 'ru'] as const)
 
           // The name given back takes the words away, and the buttons come back up.
           await name.fill(named)
+          await expect(said).toHaveCount(0)
+          await name.fill(`  ${named}  `)
+          await expect(save).toBeDisabled()
           await expect(said).toHaveCount(0)
           await expect(room).toHaveCount(0)
           await expect(name).not.toHaveAccessibleDescription(new RegExp(words.renamed, 'u'))
@@ -355,11 +356,13 @@ for (const lang of ['en', 'ru'] as const)
         await expect(dialog).toHaveCSS('transform', 'none')
         const start = await topOf(heading)
         await name.pressSequentially('Ёлка')
-        await expect(key).toHaveAccessibleDescription(new RegExp(words.underivable, 'u'))
+        await expect(key).toHaveAccessibleDescription(words.keyInvalid)
         expect.soft(await topOf(heading), 'no key from the name').toBeCloseTo(start, 1)
         for (const [typed, said] of [
           ['AB', words.keyHint('AB')],
-          ['1', words.keyInvalid],
+          ['1B', words.keyInvalid],
+          ['АБ', words.keyInvalid],
+          ['A', words.keyInvalid],
           ['WWWWWWWW', words.keyHint('WWWWWWWW')],
         ] as const) {
           await key.fill(typed)

@@ -2120,9 +2120,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   the two alike: the field stands in the bar's row and takes the room the row leaves, and
   the chips stand in a line of their own under the row, the way to take every filter out
   at that line's end, so the chips never compete with the field for one row's width.
-  On a narrow Work bar the menu hangs below the whole bar. The chip line hides while
-  choosing a facet's values, so picking one leaves the next under the reader's finger.
-  It returns on stepping back to the facets or closing the menu.
+  In Work the menu opens below the whole bar, leaving applied conditions, dates and
+  Reset in reach. A narrow bar reserves the first chip's row while choosing values so
+  the first pick leaves the next under the reader's finger. Choosing «Days of my own»
+  closes the menu and moves focus to the first of the two dates.
   The Analytics page once had a list of its own, a field for each dimension under a button: an
   unplaced account's «<id> · аккаунт не определён» wrapped to two lines there, 52px beside
   rows of 40px.

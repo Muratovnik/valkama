@@ -221,7 +221,6 @@ export const ru = {
     openOnly: 'Открытые · {count}',
     all: 'Все · {count}',
     frontier: 'Можно брать · {count}',
-    frontierBasis: '(доступно в очереди)',
     countPopulation: 'В итогах графа учтены задачи из других пространств.',
     rootMark: 'корень',
     rootLabel: 'корень цепочки',
@@ -759,7 +758,7 @@ export const ru = {
     sections: 'Разделы единицы работы',
     overview: 'Обзор',
     relations: 'Связи',
-    activity: 'Системные события',
+    activity: 'История',
     back: 'Назад',
     loadFailed: 'Не удалось загрузить единицу работы.',
     view: {

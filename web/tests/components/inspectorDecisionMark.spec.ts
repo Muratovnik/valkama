@@ -57,7 +57,7 @@ const rows = (wrapper: ReturnType<typeof mountActivity>) =>
     mark: row.find('.entry-point').exists() ? row.get('.entry-point').text() : null,
   }))
 
-describe('an agent’s own decision in System events', () => {
+describe('an agent’s own decision in History', () => {
   it('marks the event with its point’s kind in the page’s words, and no other event', () => {
     const wrapper = mountActivity('en')
     expect(rows(wrapper)).toEqual([

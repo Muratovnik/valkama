@@ -358,7 +358,7 @@ for (const width of [1440, 390]) {
     const memory = drawer.locator('.memory-hint')
     const frames = await framesOfTabs(tabs, async () => {
       await pressWhereItStands(page, sections.nth(2))
-      await expect(memory).toContainText('C:/projects/sample/docs')
+      await expect(memory).toContainText('Sample')
     })
     // The sections may move once, to where Memory leaves them; they stood at 180px for a frame
     // and then at 155px, Memory filling in its source after it was shown.
