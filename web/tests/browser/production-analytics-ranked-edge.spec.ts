@@ -14,30 +14,16 @@ import type { Locator } from '@playwright/test'
 
 import { openPanel, openReport, pageAt, record, serve } from './analyticsPage.ts'
 import { test } from './test.ts'
+import { wordsLeft } from './wordsLeft.ts'
 
 /** Under a pixel: two edges a reader sees as one. */
 const ONE_EDGE = 0.5
 
-/** Where the first letters of each element's words are drawn. */
-function wordsLeft(locator: Locator): Promise<number[]> {
-  return locator.evaluateAll((nodes) =>
-    nodes.map((node) => {
-      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
-      let text = walker.nextNode()
-      while (text && !text.textContent?.trim()) text = walker.nextNode()
-      if (!text) return Number.NaN
-      const range = document.createRange()
-      range.selectNodeContents(text)
-      return range.getClientRects()[0]?.left ?? Number.NaN
-    }),
-  )
-}
-
 /** A heading's words and the first ranked name under it. */
 async function edgeOf(heading: Locator, chart: Locator) {
-  const [words] = await wordsLeft(heading)
-  const [name] = await wordsLeft(chart.locator('.ranked-label').first())
-  return { heading: words ?? Number.NaN, label: name ?? Number.NaN }
+  const [words = Number.NaN] = await wordsLeft(heading)
+  const [name = Number.NaN] = await wordsLeft(chart.locator('.ranked-label').first())
+  return { heading: words, label: name }
 }
 
 for (const width of [1440, 1024, 390])

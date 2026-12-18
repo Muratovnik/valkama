@@ -1,5 +1,5 @@
 /**
- * Where `vue-tsc --build` keeps each project's `.tsbuildinfo`: inside the checkout, never under
+ * Where both compilers keep each project's `.tsbuildinfo`: inside the checkout, never under
  * `node_modules`. A worktree's `node_modules` may be a link to the main checkout's, and `--build`
  * reads an input again only when it is newer than the buildinfo, so a buildinfo every checkout
  * shares lets a build in one checkout count a type error written earlier in another as up to
@@ -55,14 +55,16 @@ describe("the type check's build information", () => {
 
   it('stays in the checkout and out of node_modules for every project', () => {
     // A project that is not incremental writes no buildinfo, so it shares none.
-    const places = solutionProjects().flatMap((project) => {
+    const projects = [...solutionProjects(), resolve(web, 'tsconfig.native.json')]
+    const places = projects.flatMap((project) => {
       const buildInfo = ts.getTsBuildInfoEmitOutputFilePath(parsed(project).options)
       return buildInfo === undefined
         ? []
-        : [{ project: basename(project), shared: sharedPlace(buildInfo) }]
+        : [{ project: basename(project), buildInfo, shared: sharedPlace(buildInfo) }]
     })
     expect(places.length).toBeGreaterThan(0)
-    expect(places).toEqual(places.map(({ project }) => ({ project, shared: null })))
+    expect(new Set(places.map(({ buildInfo }) => buildInfo)).size).toBe(places.length)
+    expect(places.filter(({ shared }) => shared !== null)).toEqual([])
   })
 
   it("refuses a place another checkout writes and takes the checkout's own cache", () => {

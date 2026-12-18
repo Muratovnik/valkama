@@ -123,7 +123,8 @@ export function projectGroupOf(projects: readonly SpaceProject[] | null | undefi
 
 /** The groups by project, in the order they are read: the space's projects, then the rest. */
 export function projectGroups(projects: readonly SpaceProject[] | null | undefined): string[] {
-  return [...(projects ?? []).map((p) => projectLane(p.project_id)), SEVERAL_PROJECTS, NO_PROJECT]
+  const lanes = projects?.map((p) => projectLane(p.project_id)) ?? []
+  return [...lanes, SEVERAL_PROJECTS, NO_PROJECT]
 }
 
 function laneReader(input: LaneInput, byId: ReadonlyMap<string, WorkItemBrief>): LaneOf {

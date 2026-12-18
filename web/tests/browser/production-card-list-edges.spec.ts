@@ -19,27 +19,13 @@ import { openMeasuredCard } from './measuredCard.ts'
 import { openPlanFor } from './openSessionFixtures.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { wordsLeft } from './wordsLeft.ts'
 
 /** Under a pixel: two edges a reader sees as one. */
 const ONE_EDGE = 0.5
 
 const ROOT = { id: workItem.work_item_id, reference: workItemRef.reference, title: workItem.title }
 const LONG = 'Перенести проверку целостности хранилища в отдельный этап сборки и описать откат'
-
-/** Where the first letters of each element's words are drawn. */
-function wordsLeft(locator: Locator): Promise<number[]> {
-  return locator.evaluateAll((nodes) =>
-    nodes.map((node) => {
-      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
-      let text = walker.nextNode()
-      while (text && !text.textContent?.trim()) text = walker.nextNode()
-      if (!text) return Number.NaN
-      const range = document.createRange()
-      range.selectNodeContents(text)
-      return range.getClientRects()[0]?.left ?? Number.NaN
-    }),
-  )
-}
 
 /** Each element's box: its left edge and its width. */
 function boxes(locator: Locator) {
@@ -172,8 +158,8 @@ async function chevronOn(toggle: Locator, edge: number, what: string): Promise<n
   expect
     .soft(Math.abs(left - edge), `${what}: ${left} against ${edge}`)
     .toBeLessThanOrEqual(ONE_EDGE)
-  const [words] = await wordsLeft(toggle)
-  return words ?? Number.NaN
+  const [words = Number.NaN] = await wordsLeft(toggle)
+  return words
 }
 
 /**
@@ -200,11 +186,11 @@ for (const width of [1280, 390]) {
     const list = await openChain(page, width)
     const section = page.locator('.drawer section.chain')
     // The tab names the section, which has no heading: its figures' words start its edge.
-    const [edge] = await wordsLeft(section.locator('.chain-summary-line'))
+    const [edge = Number.NaN] = await wordsLeft(section.locator('.chain-summary-line'))
     await expect(section.locator('.chain-details-toggle')).toBeVisible()
     // «Chart and pace» over the list and «Done» in it, one under the other.
-    await expectFoldOnEdge(section.locator('.chain-details-toggle'), edge ?? Number.NaN, 'chart')
-    await expectFoldOnEdge(list.locator('.chain-done-toggle'), edge ?? Number.NaN, 'done')
+    await expectFoldOnEdge(section.locator('.chain-details-toggle'), edge, 'chart')
+    await expectFoldOnEdge(list.locator('.chain-done-toggle'), edge, 'done')
   })
 }
 
@@ -226,15 +212,15 @@ for (const width of [1280, 390]) {
 
     // The outcome's name is its toggle; the preview's label starts its column.
     const outcome = drawer.locator('.outcome')
-    const [label] = await wordsLeft(outcome.locator('.outcome-preview-label'))
-    await expectFoldOnEdge(outcome.getByRole('button').first(), label ?? Number.NaN, 'outcome')
+    const [label = Number.NaN] = await wordsLeft(outcome.locator('.outcome-preview-label'))
+    await expectFoldOnEdge(outcome.getByRole('button').first(), label, 'outcome')
 
     // An attempt's details under its facts.
     await drawer.getByRole('tab', { name: /Execution/u }).click()
     const attempt = drawer.locator('.attempt').first()
-    const [fact] = await wordsLeft(attempt.locator('.fact-name').first())
+    const [fact = Number.NaN] = await wordsLeft(attempt.locator('.fact-name').first())
     const detail = attempt.locator('.attempt-context .disclosure-toggle')
-    await expectFoldOnEdge(detail, fact ?? Number.NaN, 'attempt')
+    await expectFoldOnEdge(detail, fact, 'attempt')
 
     // Memory's technical details under the field's hint, which names the folder searched.
     await drawer.getByRole('tab', { name: /Memory/u }).click()
@@ -243,8 +229,8 @@ for (const width of [1280, 390]) {
     await form.getByRole('button').click()
     const technical = drawer.locator('.memory .disclosure-toggle')
     await expect(technical).toBeVisible()
-    const [source] = await wordsLeft(drawer.locator('.memory-hint'))
-    await expectFoldOnEdge(technical, source ?? Number.NaN, 'memory')
+    const [source = Number.NaN] = await wordsLeft(drawer.locator('.memory-hint'))
+    await expectFoldOnEdge(technical, source, 'memory')
   })
 }
 
@@ -279,7 +265,7 @@ test("a chain's chevrons stay inside their press, its ring and the palette's ink
   const list = await openChain(page, 1280)
   const section = page.locator('.drawer section.chain')
   // The section's edge, where its figures' words start; the tab is its heading.
-  const [edge] = await wordsLeft(section.locator('.chain-summary-line'))
+  const [edge = Number.NaN] = await wordsLeft(section.locator('.chain-summary-line'))
   for (const toggle of [
     section.locator('.chain-details-toggle'),
     list.locator('.chain-done-toggle'),
@@ -289,7 +275,7 @@ test("a chain's chevrons stay inside their press, its ring and the palette's ink
     expect(await toggle.evaluate(pressOf)).toEqual(INSIDE)
     await page.keyboard.press('Enter')
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await chevronOn(toggle, edge ?? Number.NaN, 'pressed open')
+    await chevronOn(toggle, edge, 'pressed open')
     expect(await toggle.evaluate(pressOf)).toEqual(INSIDE)
     // The palette's own colours, read under it: outside it they name other values.
     await page.emulateMedia({ forcedColors: 'active' })
@@ -342,14 +328,14 @@ for (const width of [1280, 390]) {
     const still = rows.nth(1).locator('.open-action-still')
     await expect(pressable).toBeVisible()
     await expect(still).toBeVisible()
-    const [first, second] = await wordsLeft(rows.locator('.ref-kind'))
+    const [first = Number.NaN, second = Number.NaN] = await wordsLeft(rows.locator('.ref-kind'))
 
     // Relations offers a session as a ghost, whose ground is painted at rest and so is what
     // it draws first: the ground starts at the label's edge.
     await expect(pressable).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const [ground] = await boxes(pressable)
-    expectOneEdge([ground?.left ?? Number.NaN], first ?? Number.NaN)
-    expectOneEdge(await wordsLeft(still), second ?? Number.NaN)
+    expectOneEdge([ground?.left ?? Number.NaN], first)
+    expectOneEdge(await wordsLeft(still), second)
   })
 }
 

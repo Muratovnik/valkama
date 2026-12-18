@@ -81,11 +81,11 @@ test.prop([anyText])('no text gives an address but http, https or mailto', (text
   }
 })
 
-test('the generated texts give addresses and document candidates to check', () => {
+test('the generated texts give addresses and document candidates to check', async () => {
   // The address property before this test and the candidate property after it hold over
   // every node of a kind, so a reader that gave none would pass them; the texts they are
   // run on must reach both kinds.
-  const texts = fc.sample(anyText, { numRuns: 200, seed: 0x70_61_74_68 })
+  const texts = await fc.sample(anyText, { numRuns: 200, seed: 0x70_61_74_68 })
   const reaching = (has: (node: Record<string, unknown>) => boolean) =>
     texts.filter((text) =>
       [parseRichText(text), parseRichInline(text), parseRichDocument(text, { base: 'a/b/c.md' })]

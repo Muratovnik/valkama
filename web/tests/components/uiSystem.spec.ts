@@ -14,7 +14,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 
 import { present } from '../support/present.ts'
 
-function closedStateTypeOracle() {
+it('accepts known states and rejects unknown values of closed dimensions', () => {
   statePresentation('connection-lifecycle', 'live')
   statePresentation('platform-ui-state', 'ready')
   statePresentation('project-binding', 'mapped')
@@ -23,22 +23,34 @@ function closedStateTypeOracle() {
   statePresentation('work-item-priority', 'high')
   statePresentation('work-item-readiness', 'ready')
   // @ts-expect-error Connection lifecycle names are a closed platform vocabulary.
-  statePresentation('connection-lifecycle', 'future')
+  expect(() => statePresentation('connection-lifecycle', 'future')).toThrow(
+    'Unknown connection-lifecycle state: future',
+  )
   // @ts-expect-error Platform UI state names are a closed platform vocabulary.
-  statePresentation('platform-ui-state', 'future')
+  expect(() => statePresentation('platform-ui-state', 'future')).toThrow(
+    'Unknown platform-ui-state state: future',
+  )
   // @ts-expect-error Project binding names are a closed platform vocabulary.
-  statePresentation('project-binding', 'future')
+  expect(() => statePresentation('project-binding', 'future')).toThrow(
+    'Unknown project-binding state: future',
+  )
   // @ts-expect-error Session feed results are a closed platform vocabulary.
-  statePresentation('transcript-result', 'future')
+  expect(() => statePresentation('transcript-result', 'future')).toThrow(
+    'Unknown transcript-result state: future',
+  )
   // @ts-expect-error Work-item node markers are a closed platform vocabulary.
-  statePresentation('work-item-node-marker', 'future')
+  expect(() => statePresentation('work-item-node-marker', 'future')).toThrow(
+    'Unknown work-item-node-marker state: future',
+  )
   // @ts-expect-error Work-item priorities are a closed platform vocabulary.
-  statePresentation('work-item-priority', 'future')
+  expect(() => statePresentation('work-item-priority', 'future')).toThrow(
+    'Unknown work-item-priority state: future',
+  )
   // @ts-expect-error Work-item readiness names are a closed platform vocabulary.
-  statePresentation('work-item-readiness', 'future')
-}
-
-void closedStateTypeOracle
+  expect(() => statePresentation('work-item-readiness', 'future')).toThrow(
+    'Unknown work-item-readiness state: future',
+  )
+})
 
 /** A switch that is on, with its state's word shown or not. */
 const toggle = (showStateLabel: boolean) =>

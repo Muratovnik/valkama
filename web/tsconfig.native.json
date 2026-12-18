@@ -1,0 +1,18 @@
+// The native compiler checks the Node tools, browser specs and shared data
+// layer. The Vue project still checks every source file, including templates.
+{
+  "extends": "./tsconfig.tests.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../.cache/tsbuildinfo/tsconfig.native.tsbuildinfo"
+  },
+  "include": [
+    "env.d.ts",
+    "playwright.config.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "src/shared/api/**/*.ts",
+    "src/shared/stores/**/*.ts",
+    "src/shared/types/**/*.ts",
+    "tests/browser/**/*.spec.ts"
+  ]
+}

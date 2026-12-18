@@ -40,7 +40,7 @@ export interface Mark {
 /** The marks the page registered, the current one apart, with the row each is drawn in. */
 export const marksOf = (page: Page) =>
   page.evaluate(() => {
-    const [current, others] = ['list-find-current', 'list-find'].map((name) =>
+    const [current = [], others = []] = ['list-find-current', 'list-find'].map((name) =>
       [...(CSS.highlights.get(name) ?? [])].map((range) => {
         const { bottom, left, right, top } = (range as Range).getBoundingClientRect()
         const element = range.startContainer.parentElement
@@ -52,7 +52,7 @@ export const marksOf = (page: Page) =>
         }
       }),
     )
-    return { current: current ?? [], others: others ?? [] }
+    return { current, others }
   })
 
 /** The room the rows scroll in: under the sticky head, inside the list's edges. */

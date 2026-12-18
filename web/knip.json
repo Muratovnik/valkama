@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@6.44.1/schema.json",
+  "$schema": "https://unpkg.com/knip@6.56.2/schema.json",
   "entry": [
     "tests/**/*.test.ts",
     "tests/browser/**/*.spec.ts",

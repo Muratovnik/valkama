@@ -8,7 +8,7 @@
 import type { Page } from '@playwright/test'
 
 import type { Hinted, MarkAround, Surface } from './sweepInPage.ts'
-import { readAround, readHinted, readSurface } from './sweepPage.ts'
+import { onTimeout, readAround, readHinted, readSurface } from './sweepPage.ts'
 import {
   answeringMarks,
   boxDistance,
@@ -66,9 +66,13 @@ function sample(hinted: readonly Hinted[], perSort: number): Hinted[] {
 export async function rest(page: Page) {
   await page.mouse.move(1, 1)
   pointers.set(page, { x: 1, y: 1 })
-  const started = Date.now()
-  while (Date.now() - started < PATIENCE && (await readSurface(page, '')))
-    await page.waitForTimeout(40)
+  const hidden = await page
+    .waitForFunction(() => !window.sweepHelpers.readSurface(''), undefined, {
+      polling: 40,
+      timeout: PATIENCE,
+    })
+    .catch(onTimeout)
+  await hidden?.dispose()
 }
 
 /**
@@ -85,14 +89,23 @@ async function pointAt(page: Page, at: Point, aimed: string, expected: readonly 
   if (unmoved || (before && boxDistance(before.box, at) <= NUDGE)) await rest(page)
   await page.mouse.move(at.x, at.y)
   pointers.set(page, at)
-  const started = Date.now()
-  let surface: Surface | null = null
-  while (Date.now() - started < PATIENCE) {
-    await page.waitForTimeout(40)
-    surface = await readSurface(page, aimed)
-    if (surface?.says.some((id) => expected.includes(id))) return surface
+  await page.evaluate(() => window.sweepHelpers.nextFrame())
+  const hit = await page
+    .waitForFunction(
+      ({ aimed, expected }) => {
+        const surface = window.sweepHelpers.readSurface(aimed)
+        return surface?.says.some((id) => expected.includes(id)) ? surface : null
+      },
+      { aimed, expected },
+      { polling: 40, timeout: PATIENCE },
+    )
+    .catch(onTimeout)
+  if (!hit) return readSurface(page, aimed)
+  try {
+    return await hit.jsonValue()
+  } finally {
+    await hit.dispose()
   }
-  return surface
 }
 
 /** What a sweep of one state found. */

@@ -4,6 +4,7 @@
  */
 import { fileURLToPath } from 'node:url'
 
+import { errors } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { build } from 'vite'
 
@@ -12,6 +13,12 @@ import { helperScript } from './sweepInPage.ts'
 import type { CoreHeading, Occurrence, Overflowing } from './sweepInPageLayout.ts'
 import { namesIn } from './sweepRules.ts'
 import type { Point } from './sweepRules.ts'
+
+/** A sweep records what it sees at the deadline. Other page failures must stop the run. */
+export function onTimeout(error: unknown): null {
+  if (error instanceof errors.TimeoutError) return null
+  throw error
+}
 
 /** The product's module that decides whether a text is cut, which the sweep judges a hint by. */
 const CLIP_RULE = fileURLToPath(new URL('../../src/shared/ui/textClip.ts', import.meta.url))

@@ -180,7 +180,7 @@ function expectOneLineWhereItFits(measured: Row, what: string) {
 export async function expectInside(row: Locator, what: string) {
   const { cut, foot, frame, members, rowRight } = await row.evaluate((node) => {
     const box = (element: Element | null) => {
-      const { left, right } = (element ?? node).getBoundingClientRect()
+      const { left, right } = element?.getBoundingClientRect() ?? node.getBoundingClientRect()
       return { left, right }
     }
     const shown = [...node.querySelectorAll<HTMLElement>('button')].filter(

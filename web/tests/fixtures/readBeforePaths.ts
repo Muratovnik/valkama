@@ -23,8 +23,8 @@ function textRuns(text: string): RichInline[] {
 }
 
 /** Inline tokens, where a link's own text is never searched for references. */
-function inlines(tokens: readonly Token[] | undefined, inLink = false): RichInline[] {
-  return (tokens ?? []).flatMap((token): RichInline[] => inline(token, inLink))
+function inlines(tokens: readonly Token[] = [], inLink = false): RichInline[] {
+  return tokens.flatMap((token): RichInline[] => inline(token, inLink))
 }
 
 function inline(token: Token, inLink: boolean): RichInline[] {

@@ -295,8 +295,11 @@ for (const width of [1280, 390]) {
 
 /** Within a pixel: a drawn edge is a fraction of one off its box's by antialiasing alone. */
 function expectOn(edges: readonly (number | null)[], at: number, what: string) {
-  for (const [index, edge] of edges.entries())
-    expect(Math.abs((edge ?? Number.NaN) - at), `${what} ${index + 1}`).toBeLessThanOrEqual(1)
+  for (const [index, edge] of edges.entries()) {
+    const label = `${what} ${index + 1}`
+    if (edge === null) throw new Error(`${label}: missing edge`)
+    expect(Math.abs(edge - at), label).toBeLessThanOrEqual(1)
+  }
 }
 
 /**

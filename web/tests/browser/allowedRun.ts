@@ -378,8 +378,8 @@ export function playwrightEnvironment(
 type Pattern = PlaywrightTestConfig['testMatch']
 
 /** A configuration's patterns as RegExps; a glob the runner cannot check against is refused. */
-function patterns(project: string, pattern: Pattern): RegExp[] {
-  return [pattern ?? []].flat().map((one) => {
+function patterns(project: string, pattern: Pattern = []): RegExp[] {
+  return [pattern].flat().map((one) => {
     if (one instanceof RegExp) return one
     throw new Refusal(
       `project ${project} selects specs by ${String(one)}, and the runner checks a list ` +

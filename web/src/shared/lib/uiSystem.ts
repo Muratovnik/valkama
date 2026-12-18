@@ -345,14 +345,13 @@ export function stateColor(dimension: StateDimension, state: string): string {
 
 export type SelectionMode = 'combobox'
 
-export function selectionMode(input: {
+export function selectionMode(_input: {
   optionCount: number
   hasDescriptions?: boolean
   hasIcons?: boolean
   remote?: boolean
   searchable?: boolean
 }): SelectionMode {
-  void input
   return 'combobox'
 }
 
