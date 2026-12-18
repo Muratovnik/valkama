@@ -200,7 +200,10 @@ test('work the view hides is still counted, and is offered once the view can dra
 
 test('a filter that finds nothing in a goal draws no «no tasks» for it', async ({ page }) => {
   await openField(page)
-  await page.getByPlaceholder('Фильтр: номер, название…').fill(LIVE_REFERENCE)
+  const field = page.getByPlaceholder('Фильтр: номер, название…')
+  await field.fill(LIVE_REFERENCE)
+  await field.press('Escape')
+  await expect(field).toHaveValue(LIVE_REFERENCE)
   await expect(page.locator('.graph-flow .flow-node-card')).toHaveCount(1)
   await expect(page.getByText('Нет задач', { exact: true })).toHaveCount(0)
   // The frame the filter found its card in still counts its whole goal.

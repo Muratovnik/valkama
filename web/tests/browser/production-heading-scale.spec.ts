@@ -26,6 +26,7 @@ import { enableExecutionTab } from './executionFixtures.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
+import { memoryRecord } from './served/cards.ts'
 import { test } from './test.ts'
 
 /** The levels, from the top down. */
@@ -126,7 +127,21 @@ test("a card's sections, their groups and its Memory tab stand under the card's 
   page,
 }) => {
   await enableExecutionTab(page)
-  await installBackend(page, { closedWith: 'Готово и выпущено.' })
+  await installBackend(page, {
+    closedWith: 'Готово и выпущено.',
+    card: (item) => ({
+      ...item,
+      refs: [
+        {
+          kind: 'memory',
+          value: memoryRecord.id,
+          label: 'Release decision',
+          author: 'writer',
+          at: item.updated_at,
+        },
+      ],
+    }),
+  })
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
   await expect(drawer.locator('.card-facts')).toBeVisible()
@@ -150,7 +165,7 @@ test("a card's sections, their groups and its Memory tab stand under the card's 
   ])
 
   await tab('Память').click()
-  await expect(drawer.locator('.memory h3')).toHaveText('Память')
+  await expect(drawer.locator('.memory h3')).toHaveText(/Вложения из раздела «Связи»\s*1$/u)
   await expectScale(page, "the card's memory", [
     cardName,
     ['the memory', '.drawer .memory h3', 'section'],
