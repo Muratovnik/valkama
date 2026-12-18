@@ -221,7 +221,8 @@ for (const size of SIZES) {
       await expect(search).toBeFocused()
       await expect(search).toBeInViewport()
       await expect(adding.getByLabel(words.name, { exact: true })).toHaveCount(0)
-      await expect(adding.locator('[data-part="key-locked"], [data-part="remove"]')).toHaveCount(0)
+      await expect(adding.locator('[data-part="key-locked"]')).toHaveCount(0)
+      await expect(adding.getByRole('button', { name: words.remove, exact: true })).toHaveCount(0)
       await expect(adding.getByRole('radiogroup')).toHaveAccessibleDescription(defaultHint)
       // An edit could already be saved when the user starts a second project.
       await search.fill('lighthouse')

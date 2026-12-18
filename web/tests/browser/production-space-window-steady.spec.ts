@@ -291,9 +291,7 @@ for (const lang of ['en', 'ru'] as const)
           const named = state.spaces.find((space) => space.key === key)?.name ?? ''
           await name.fill(`${named}, renamed`)
           await expect(name).toHaveAccessibleDescription(new RegExp(words.renamed, 'u'))
-          const said = dialog.locator(
-            `[id="${(await name.getAttribute('aria-describedby')) ?? ''}"]`,
-          )
+          const said = room.getByText(words.renamed, { exact: true })
           await expect(said).toBeVisible()
           await expect(room).toHaveCount(1)
           expectStill(await fromTop(dialog, parts), placed, 'renamed')
