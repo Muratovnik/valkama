@@ -13,7 +13,7 @@ import { fetchSpaceChanges, fetchTurnResults } from '@/shared/api/turnResultApi.
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
-import { requestEntry, requestList } from '../support/inputRequests.ts'
+import { requestEntry, requestList, twoQuestions } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { residentView } from '../support/residentView.ts'
 
@@ -56,6 +56,49 @@ async function open(primaryScopeId: string) {
 }
 
 describe('inbox results scope', () => {
+  it('marks a question event as read without clearing or duplicating either pending question', async () => {
+    const key = `valkama.activity.1.${JSON.stringify(filters)}`
+    localStorage.setItem(key, '5')
+    try {
+      vi.mocked(fetchInputRequests).mockResolvedValue(requestList(twoQuestions()))
+      const position = { cursor: 6, anchor: 'a'.repeat(64), reset: false, has_more: false }
+      vi.mocked(fetchSpaceChanges)
+        .mockResolvedValueOnce({
+          ...position,
+          items: [
+            {
+              reference: 'TASK-7',
+              event_id: 6,
+              action: 'request_created',
+              at: '2026-10-24T11:00:00Z',
+            },
+          ],
+        })
+        .mockResolvedValue({ ...position, items: [] })
+      const wrapper = await open(space.data_scope_id)
+      const click = async (label: string) => {
+        await present(
+          wrapper.findAll('button, [role="tab"]').find((control) => control.text() === label),
+          label,
+        ).trigger('click')
+        await flushPromises()
+      }
+      await click('Changes in this space')
+      expect(wrapper.text()).toContain('TASK-7 · New question')
+      await click('Mark as read')
+      expect(localStorage.getItem(key)).toBe(`6.${position.anchor}`)
+      await click('Questions')
+      expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 2')
+      expect(wrapper.findAll('.request-card h3').map((heading) => heading.text())).toEqual([
+        'Newer question',
+        'Older question',
+      ])
+      expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 2, incomplete: false }])
+    } finally {
+      localStorage.removeItem(key)
+    }
+  })
+
   it('refreshes only the visible section, including changes only while expanded', async () => {
     vi.mocked(fetchSpaceChanges).mockResolvedValue({
       items: [],
