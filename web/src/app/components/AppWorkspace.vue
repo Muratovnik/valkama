@@ -33,7 +33,7 @@ import WorkspaceDropTargets from '@/app/components/WorkspaceDropTargets.vue'
 import WorkspaceTabLabel from '@/app/components/WorkspaceTabLabel.vue'
 import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
 import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
-import { minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
+import { landingSize, minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
 import { workspaceLeaves } from '@/app/composables/workspaceGroups.ts'
 import type { GroupAction, WorkspaceLayout } from '@/app/composables/workspaceGroups.ts'
 
@@ -156,6 +156,7 @@ const groups = computed(() => {
     const innerEnd = paired.value && box.x + box.width < Math.floor(width.value)
     return {
       id: group.id,
+      box,
       tabs,
       selected,
       index,
@@ -414,9 +415,11 @@ function resize(id: string, value: number) {
 const canJoin = (group: VisibleGroup) => sourceGroup.value !== group.id
 const dropTarget = (group: VisibleGroup) =>
   preview.value?.group === group.id ? preview.value.kind : null
-const hintAtTop = computed(
-  () => preview.value?.kind !== 'order' && Boolean(preview.value?.hintAtTop),
-)
+function landing(group: VisibleGroup) {
+  const edge = dropTarget(group)
+  if (!edge || edge === 'order' || edge === 'join') return undefined
+  return landingSize(group.box, edge, paired.value ? undefined : outerRatio)
+}
 const carried = computed(() => options.value.find((tab) => tab.key === dragging.value?.key))
 const moving = (key: string) => carried.value?.key === key
 const sourceGroup = computed(() => dragging.value && byTab.value.get(dragging.value.key)?.id)
@@ -522,12 +525,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         class="workspace-empty-title one-line"
         >{{ t('workspace.empty') }}</span
       >
-      <span
-        v-if="preview?.kind === 'order' && preview.group === group.id"
-        data-workspace-drop="order"
-        class="workspace-insertion"
-        :style="{ left: `${preview.line}px` }"
-      />
       <VMenu
         v-if="
           group.selected && (group.tabs.length > 1 || paired || group.horizontal || group.vertical)
@@ -665,7 +662,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
             :vertical="group.vertical"
             :join="canJoin(group)"
             :active="dropTarget(group)"
-            :hint-at-top="hintAtTop"
+            :landing="landing(group)"
             :labels="labels"
           />
         </div>
@@ -682,6 +679,12 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
       :controls="divider.controls"
       :label="divider.label"
       @resize="resize(divider.id, $event)"
+    />
+    <span
+      v-if="preview?.kind === 'order'"
+      data-workspace-drop="order"
+      class="workspace-insertion"
+      :style="{ left: `${preview.line}px`, top: `${preview.top}px`, height: `${preview.height}px` }"
     />
     <WorkspaceTabLabel
       v-if="carried && dragging"
@@ -853,15 +856,14 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 
 .workspace-zone {
   position: absolute;
-  z-index: 5;
   pointer-events: none;
 }
 
 .workspace-insertion {
-  position: absolute;
-  inset-block: var(--space-1);
+  position: fixed;
   z-index: 91;
   width: var(--space-1);
+  transform: translateX(-50%);
   pointer-events: none;
 
   /* The ends of the insertion mark stay visible without crossing the title. */

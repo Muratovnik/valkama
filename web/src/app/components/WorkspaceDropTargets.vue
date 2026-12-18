@@ -10,11 +10,11 @@ import type { Destination } from '@/app/composables/workspaceTargets'
 
 const props = defineProps<{
   active: Destination | 'order' | null
-  hintAtTop: boolean
   horizontal: boolean
   join: boolean
   labels: Record<Destination, string>
   vertical: boolean
+  landing?: { height?: string; width?: string }
 }>()
 const targets = computed(() => workspaceTargets(props.horizontal, props.vertical, props.join))
 const isCurrent = (kind: Destination) => kind === props.active
@@ -29,13 +29,14 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
     <div
       v-if="selected"
       class="landing"
+      :style="landing"
       :data-workspace-drop="selected.kind"
     />
     <div
       v-for="target in targets"
       :key="target.kind"
       class="target"
-      :class="{ current: isCurrent(target.kind), upper: hintAtTop }"
+      :class="{ current: isCurrent(target.kind) }"
       :data-workspace-target="target.kind"
       :style="{
         left: target.left,
@@ -53,10 +54,16 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
 .workspace-targets {
   position: absolute;
   inset: 0;
-  z-index: 5;
-  background: color-mix(in srgb, var(--color-canvas) 62%, transparent);
   overflow: hidden;
   pointer-events: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    background: color-mix(in srgb, var(--color-canvas) 62%, transparent);
+  }
 }
 
 .target {
@@ -65,12 +72,8 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
   place-items: center;
   padding: var(--space-2);
 
-  &.current {
-    align-items: end;
-
-    &.upper {
-      align-items: start;
-    }
+  &[data-workspace-target='join'] {
+    align-items: start;
   }
 }
 
@@ -78,6 +81,7 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
   content: '';
   position: absolute;
   inset: var(--space-1);
+  z-index: 6;
   background: color-mix(in srgb, var(--color-accent) 4%, transparent);
   border-radius: var(--radius-control);
   outline: 1px dashed var(--color-accent);
@@ -90,6 +94,7 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
 
 .caption {
   position: relative;
+  z-index: 91;
   padding: var(--space-1) var(--space-3);
   color: var(--color-text);
   font: var(--font-label);
@@ -108,24 +113,17 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
 .landing {
   position: absolute;
   inset: 0;
+  z-index: 5;
   background: color-mix(in srgb, var(--color-accent) 20%, transparent);
   outline: var(--size-focus-ring) solid var(--color-accent);
   outline-offset: calc(-1 * var(--size-focus-ring));
 
-  &[data-workspace-drop='left'] {
-    right: 50%;
-  }
-
   &[data-workspace-drop='right'] {
-    left: 50%;
-  }
-
-  &[data-workspace-drop='top'] {
-    bottom: 50%;
+    left: auto;
   }
 
   &[data-workspace-drop='bottom'] {
-    top: 50%;
+    top: auto;
   }
 }
 

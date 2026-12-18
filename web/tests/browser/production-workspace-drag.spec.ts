@@ -275,6 +275,10 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   const hint = await bounds(
     page.locator('[data-workspace-target="join"]').getByText('Move to this group'),
   )
+  await page.mouse.move(left, area.y + area.height / 2 + 3, { steps: 3 })
+  expect(
+    await bounds(page.locator('[data-workspace-target="join"]').getByText('Move to this group')),
+  ).toEqual(hint)
   const carried = await bounds(ghost)
   expect(hint.y + hint.height <= carried.y || carried.y + carried.height <= hint.y).toBe(true)
   await page.keyboard.press('Escape')
@@ -316,6 +320,13 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   await expect(filter).toHaveValue(workItem.reference)
   const board = await bounds(source)
   await startDrag(tab, board.x + 5, board.y + board.height / 2, 'order')
+  const { y: boundary } = await bounds(page.locator('[data-workspace-zone]').last())
+  const mark = page.locator('[data-workspace-drop="order"]')
+  const insertion = await bounds(mark)
+  await page.mouse.move(board.x + 5, boundary + 1, { steps: 10 })
+  await expect(page.locator('[data-workspace-drop="left"]')).toBeVisible()
+  await page.mouse.move(board.x + 5, boundary - 1, { steps: 2 })
+  expect(await bounds(mark)).toEqual(insertion)
   await page.mouse.up()
   await expect(ghost).toHaveCount(0)
   await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/MAIN-264/u)
@@ -364,9 +375,10 @@ test('a vertical split keeps an empty group, a filled group and a separate board
   await expect(zones.last().locator('[data-workspace-target="bottom"]')).toBeVisible()
   await expect(zones.first().locator('[data-workspace-target="join"]')).toBeVisible()
   await page.mouse.move(here.x + here.width / 2, here.y + here.height - 65)
-  await expect(page.locator('[data-workspace-drop="bottom"]')).toBeVisible()
+  const preview = await bounds(page.locator('[data-workspace-drop="bottom"]'))
   await page.mouse.up()
   await expect(zones).toHaveCount(3)
+  expect(await bounds(zones.last())).toEqual(preview)
   await expect(filter).toHaveValue(workItem.reference)
   const horizontal = page.getByRole('separator', { name: /Top pane height/u })
   await expect(horizontal).toHaveAttribute('aria-orientation', 'horizontal')
