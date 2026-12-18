@@ -4,7 +4,12 @@ import type { Page } from '@playwright/test'
 
 import { present } from '../support/present.ts'
 import { identity } from './planningFixtures.ts'
-import { installSpaceWindowBackend, spaceRefOf, spaceWindowWorld } from './spaceWindowBackend.ts'
+import {
+  installSpaceWindowBackend,
+  longSpaceWorld,
+  spaceRefOf,
+  spaceWindowWorld,
+} from './spaceWindowBackend.ts'
 import { openPortfolio, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
@@ -18,6 +23,34 @@ async function configure(page: Page, key: string) {
   await expect(name).toBeVisible()
   return { dialog, name, save: dialog.getByRole('button', { name: words.save }) }
 }
+
+test('a short window keeps the rename warning and the last project clear of Save', async ({
+  page,
+}, info) => {
+  const state = longSpaceWorld()
+  await installSpaceWindowBackend(page, state)
+  const { dialog, name, save } = await configure(page, 'LNG')
+  await page.setViewportSize({ width: 390, height: 480 })
+  await name.fill('  ')
+  await expect(name).toHaveAccessibleDescription('')
+  await name.fill('New space name')
+  const warning = dialog.getByText(words.renamed, { exact: true })
+  await expect(warning).toBeInViewport({ ratio: 1 })
+  const rows = dialog.locator('[data-project]')
+  await expect(rows).toHaveCount(12)
+  const last = rows.last()
+  await last.evaluate((row) => row.scrollIntoView({ block: 'end' }))
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(warning).toBeInViewport({ ratio: 1 })
+  const row = present(await last.boundingBox(), 'last project')
+  const note = present(await warning.boundingBox(), 'rename warning')
+  expect(row.y + row.height).toBeLessThanOrEqual(note.y)
+  await expect(save).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: info.outputPath('rename-short.png') })
+  await save.click()
+  await expect(dialog).toBeHidden()
+  expect(state.saves).toMatchObject([{ name: 'New space name' }])
+})
 
 test('a rename leaves a project added after the window opened in its space', async ({ page }) => {
   const state = spaceWindowWorld()
