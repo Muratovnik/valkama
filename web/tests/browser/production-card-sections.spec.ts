@@ -175,7 +175,8 @@ async function sizeToHead(page: Page, width: number, body: Locator, height: Head
   const fixed = await body.evaluate((node) => window.innerHeight - node.clientHeight)
   const readingArea = 2 * head + { under: 1, half: 0, over: -1 }[height]
   await page.setViewportSize({ width, height: fixed + readingArea })
-  expect(await body.evaluate((node) => node.clientHeight)).toBe(readingArea)
+  // The split panel follows the viewport on the next resize observation.
+  await expect(body).toHaveJSProperty('clientHeight', readingArea)
 }
 
 /** The card from its tile, read down with the wheel until the sections stick. */
