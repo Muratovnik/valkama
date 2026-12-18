@@ -759,7 +759,7 @@ export const ru = {
     sections: 'Разделы единицы работы',
     overview: 'Обзор',
     relations: 'Связи',
-    activity: 'Системные события',
+    activity: 'История',
     back: 'Назад',
     loadFailed: 'Не удалось загрузить единицу работы.',
     view: {

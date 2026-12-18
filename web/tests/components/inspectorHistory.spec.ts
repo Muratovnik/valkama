@@ -14,7 +14,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n, messages } from '@/shared/i18n/index.ts'
 import type { AppLocale } from '@/shared/i18n/index.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
@@ -218,7 +218,7 @@ describe('recorded history', () => {
     ])
     await wrapper.getComponent(VTextInput).setValue('sha-hidden-123')
     expect(wrapper.findAll('li')).toHaveLength(1)
-    await present(wrapper.findAllComponents(ChoiceSelect)[0], 'category filter').vm.$emit(
+    await present(wrapper.findAllComponents(SearchCombobox)[0], 'category filter').vm.$emit(
       'update:modelValue',
       'event',
     )
@@ -227,7 +227,7 @@ describe('recorded history', () => {
     next.work_item_id = '00000000-0000-4000-8000-000000000321'
     await wrapper.setProps({ item: next })
     expect(wrapper.findAll('li')).toHaveLength(3)
-    present(wrapper.findAllComponents(ChoiceSelect)[1], 'author filter').vm.$emit(
+    present(wrapper.findAllComponents(SearchCombobox)[1], 'author filter').vm.$emit(
       'update:modelValue',
       'B',
     )
@@ -357,7 +357,7 @@ describe('the card’s history filters', () => {
   it('restores independent activity and execution filters on tab return', async () => {
     vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.error()))
     const wrapper = mountInspector(workItemFixture('History task', 1))
-    await showTab(wrapper, 'System events')
+    await showTab(wrapper, 'History')
     await wrapper.getComponent(HistoryFilterBar).getComponent(VTextInput).setValue('needle')
     wrapper.getComponent(HistoryFilterBar).vm.$emit('update:selected', { author: 'B' })
     await showTab(wrapper, 'Execution')
@@ -365,7 +365,7 @@ describe('the card’s history filters', () => {
     execution.vm.$emit('update:query', 'agent attempt')
     execution.vm.$emit('update:selected', { status: 'failed' })
 
-    await showTab(wrapper, 'System events')
+    await showTab(wrapper, 'History')
     expect(wrapper.getComponent(HistoryFilterBar).props()).toMatchObject({
       query: 'needle',
       selected: { author: 'B' },

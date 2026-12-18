@@ -72,14 +72,7 @@ test('at 390px a card with a chain scrolls its row of six sections to the last, 
   )
   const strip = page.locator('.drawer [data-choice-strip]')
   const tabs = strip.getByRole('tab')
-  await expect(tabs).toHaveText([
-    'Обзор',
-    'Цепочка',
-    'Исполнение',
-    'Память',
-    'Связи',
-    'Системные события',
-  ])
+  await expect(tabs).toHaveText(['Обзор', 'Цепочка', 'Исполнение', 'Память', 'Связи', 'История'])
   console.info('row of six at 390', JSON.stringify({ overrun: await overrun(strip) }))
   await strip.evaluate((node) => node.scrollTo({ left: node.scrollWidth }))
   await still(strip)

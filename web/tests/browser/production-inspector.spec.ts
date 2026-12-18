@@ -264,8 +264,8 @@ for (const width of [1440, 390]) {
       nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
     )
     expect(new Set(tops).size).toBe(1)
-    await tabs.getByRole('tab', { name: 'Системные события', exact: true }).focus()
-    await expect(tabs.getByRole('tab', { name: 'Системные события', exact: true })).toBeInViewport({
+    await tabs.getByRole('tab', { name: 'История', exact: true }).focus()
+    await expect(tabs.getByRole('tab', { name: 'История', exact: true })).toBeInViewport({
       ratio: 0.99,
     })
 
@@ -290,7 +290,7 @@ for (const width of [1440, 390]) {
     expect(await topOf(moved[0])).toBeCloseTo(before[0], 0)
   })
 
-  test(`on first opening System events the latest two short rows fit under the tabs at ${width}px`, async ({
+  test(`on first opening History the latest two short rows fit under the tabs at ${width}px`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height: 700 })
@@ -301,7 +301,7 @@ for (const width of [1440, 390]) {
     const drawer = page.locator('.drawer')
     await settledIn(drawer)
     const tabs = drawer.locator('.drawer-frame-tabs')
-    const tab = tabs.getByRole('tab', { name: 'Системные события', exact: true })
+    const tab = tabs.getByRole('tab', { name: 'История', exact: true })
     await tab.click()
     const events = drawer.locator('.activity .entry[data-kind="event"]')
     await expect(events.first()).toBeVisible()
@@ -330,7 +330,7 @@ for (const width of [1440, 390]) {
     await body.evaluate((node) => node.scrollTo({ top: node.scrollHeight }))
     await expect.poll(() => topOf(tabs)).toBeCloseTo(edge, 0)
 
-    await pressWhereItStands(page, tabs.getByRole('tab', { name: 'System events', exact: true }))
+    await pressWhereItStands(page, tabs.getByRole('tab', { name: 'History', exact: true }))
     await expect(drawer.locator('.overview')).toBeHidden()
     expect(await topOf(tabs)).toBeCloseTo(edge, 0)
     const start = await topOf(drawer.locator('.drawer-frame-content'))

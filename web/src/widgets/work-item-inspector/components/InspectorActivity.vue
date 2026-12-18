@@ -275,6 +275,7 @@ const sourceMessages = {
       v-model:selected="selected"
       :search-label="t('history.search')"
       :choices="choices"
+      searchable
     />
     <section
       v-for="group in groups"

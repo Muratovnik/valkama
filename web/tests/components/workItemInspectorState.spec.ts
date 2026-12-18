@@ -339,7 +339,7 @@ describe('WorkItemInspector resource state', () => {
     await wrapper.get('.description-heading button:not([aria-expanded])').trigger('click')
     await wrapper.get('textarea[aria-label="Description"]').setValue('Description draft')
     await wrapper.get('textarea[aria-label="Comment"]').setValue('Comment draft')
-    await getButton(wrapper, 'System events').trigger('click')
+    await getButton(wrapper, 'History').trigger('click')
     await wrapper.vm.$nextTick()
     expect(wrapper.get('.overview').attributes('style')).toContain('display: none')
     vi.mocked(fetchWorkItem).mockResolvedValue({

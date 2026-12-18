@@ -127,7 +127,7 @@ describe('a card’s chain', () => {
       'Execution',
       'Memory',
       'Relations',
-      'System events',
+      'History',
     ])
     expect(wrapper.find('section.chain').exists()).toBe(false)
 

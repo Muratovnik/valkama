@@ -321,7 +321,7 @@ test('an attached same-key space stays readable but never reaches primary-only p
   await expect(
     page.locator('.drawer').getByRole('button', { name: 'Edit description' }),
   ).toHaveCount(0)
-  await page.locator('.drawer').getByRole('tab', { name: 'System events', exact: true }).click()
+  await page.locator('.drawer').getByRole('tab', { name: 'History', exact: true }).click()
   await expect(page.locator('.drawer .discussion-form')).toHaveCount(0)
   expect(legacyRequests).toEqual([])
 })

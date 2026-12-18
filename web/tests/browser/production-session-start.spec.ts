@@ -169,7 +169,7 @@ for (const width of [390, 1280])
     expect(ringBottom, `at ${width}: the ring inside the drawer`).toBeLessThanOrEqual(foot)
   })
 
-const EVENTS = { en: 'System events', ru: 'Системные события' } as const
+const EVENTS = { en: 'History', ru: 'История' } as const
 
 /** A claim an agent's call made, signed with its session. */
 const event = (author: string, at: string, session: string) => ({

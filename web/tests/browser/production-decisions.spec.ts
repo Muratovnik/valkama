@@ -3,9 +3,9 @@
  * (`decisionsDouble`), at 1280px in English and at 390px in English and in Russian, and its
  * table at every width the shell takes a form at in both languages. The oracle is
  * the page's contract in DESIGN.md: a decision is found by its point and its period, and its
- * card opens over the page on its System events, which Back closes; a long period's thousand
+ * card opens over the page on its History, which Back closes; a long period's thousand
  * decisions stand in one table that scrolls inside its own frame while the bar stays where it
- * was; an empty period says so in the page's words. On the card's System events the event the
+ * was; an empty period says so in the page's words. On the card's History the event the
  * decision was recorded by carries the decision's mark, the point in the page's words, and an
  * event with no point carries none. Wherever its columns do not fit the frame, at any width, a
  * decision stands as one block whose every part is in the table's frame, when and the point on its
@@ -30,7 +30,7 @@ const WORDS = {
     count: (count: number) => `${count} decisions`,
     mark: 'Agent’s own decision · Goal closed',
     empty: 'No decisions match these filters',
-    events: 'System events',
+    events: 'History',
     overview: 'Overview',
     open: `Open card ${workItemRef.reference}`,
     event: /^Open the decision event for MAIN-/u,
@@ -46,7 +46,7 @@ const WORDS = {
     count: (count: number) => `${count} решений`,
     mark: 'Решение агента · Закрытие цели',
     empty: 'По этим условиям решений нет',
-    events: 'Системные события',
+    events: 'История',
     overview: 'Обзор',
     open: `Открыть карточку ${workItemRef.reference}`,
     event: /^Открыть событие решения по MAIN-/u,
@@ -178,7 +178,7 @@ for (const size of SIZES) {
   test.describe(`Agent decisions, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('a decision found by its point and period opens its card on System events', async ({
+    test('a decision found by its point and period opens its card on History', async ({
       page,
     }, info) => {
       const double = await openPage(page, size, withSought())
