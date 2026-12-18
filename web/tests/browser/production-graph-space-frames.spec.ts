@@ -106,7 +106,6 @@ const russianWords = {
   all: 'Все',
   workable: 'Можно брать',
   graphPopulation: 'В итогах графа учтены задачи из других пространств.',
-  queueBasis: '(доступно в очереди)',
 }
 
 for (const { width, locale, fit, words } of [
@@ -141,7 +140,6 @@ for (const { width, locale, fit, words } of [
       all: 'All',
       workable: 'Workable',
       graphPopulation: 'Graph totals include items from other spaces.',
-      queueBasis: '(eligible for the queue)',
     },
   },
 ] as const) {
@@ -277,21 +275,20 @@ for (const { width, locale, fit, words } of [
       await expect(counts).toContainText(words.local)
       await expect(counts).toContainText(words.elsewhere)
       const totals = page.locator('.graph-filter [role="radio"]')
-      const ready = page.locator('.graph-frontier-count:visible, .graph-frontier-on-field:visible')
+      const ready = page.getByText(`${words.workable} ·`).filter({ visible: true })
       // Only ALPHA-41 is eligible. MAIN-1010 has the same state but a blocker.
       // BETA-7 is a link end, never another card in the population.
       await expect(totals).toHaveText([`${words.open} · 10`, `${words.all} · 11`])
-      await expect(ready).toContainText(`${words.workable} · 1`)
+      await expect(ready).toHaveText(`${words.workable} · 1`)
       const graphPopulation = page.getByText(words.graphPopulation, { exact: true })
       await expect(graphPopulation).toBeVisible()
-      await expect(ready).toContainText(words.queueBasis)
       await shoot(page, info, `graph-${width}-counts-elsewhere-${locale}`)
 
       // «≠ From another space», as its chip writes it into the route.
       await openField(page, width, { elsewhere: '%-other' })
       await expect(counts).not.toContainText(words.elsewhere)
       await expect(totals).toHaveText([`${words.open} · 8`, `${words.all} · 9`])
-      await expect(ready).toContainText(`${words.workable} · 0`)
+      await expect(ready).toHaveText(`${words.workable} · 0`)
       await expect(graphPopulation).toHaveCount(0)
       const ids = await frameIds(page)
       expect(ids).not.toContain(ALPHA_FRAME)

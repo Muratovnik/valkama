@@ -221,7 +221,6 @@ export const en = {
     openOnly: 'Open · {count}',
     all: 'All · {count}',
     frontier: 'Workable · {count}',
-    frontierBasis: '(eligible for the queue)',
     countPopulation: 'Graph totals include items from other spaces.',
     rootMark: 'root',
     rootLabel: 'chain root',
