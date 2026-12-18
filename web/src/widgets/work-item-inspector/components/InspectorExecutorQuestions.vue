@@ -210,7 +210,7 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         type="button"
         size="inline"
         variant="text"
-        flush
+        class="executor-question-action"
         @click="compose"
       >
         {{ message('ask') }}
@@ -219,8 +219,8 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         type="button"
         variant="text"
         size="inline"
+        class="executor-question-action"
         :aria-expanded="historyOpen"
-        flush
         @click="toggleHistory"
       >
         {{ message('history') }}
@@ -407,6 +407,12 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+}
+
+.executor-question-action {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .executor-questions-meta,
