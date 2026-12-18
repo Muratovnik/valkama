@@ -36,21 +36,25 @@ _LATEST = (
 # A launch names its work item explicitly. A session started outside Valkama
 # may still have written to exactly one item during the turn. Ambiguous turns
 # stay with their session and never acquire a guessed card or space.
+# Find the prompt once per result. Keeping it inside the write predicate
+# makes SQLite scan the session's entire history again for every write.
 _ITEM_IN_TURN = """
+    WITH boundary AS MATERIALIZED (
+        SELECT max(julianday(coalesce(p.occurred_at, p.received_at))) AS started
+        FROM execution_events p
+        WHERE p.session_id = r.session AND p.session_id IS NOT NULL AND p.kind = 'prompt'
+          AND coalesce(p.agent_id, '') = ''
+          AND julianday(coalesce(p.occurred_at, p.received_at))
+              <= julianday(coalesce(e.occurred_at, e.received_at))
+    )
     SELECT CASE WHEN count(DISTINCT w.work_item_id) = 1 THEN min(w.work_item_id) END
-    FROM execution_events w
+    FROM boundary CROSS JOIN execution_events w
     WHERE w.session_id = r.session AND w.session_id IS NOT NULL
       AND w.kind = 'planning_write' AND w.work_item_id IS NOT NULL
       AND w.identity_state = 'confirmed'
       AND coalesce(w.agent_id, '') = ''
       AND julianday(w.received_at) <= julianday(coalesce(e.occurred_at, e.received_at))
-      AND julianday(w.received_at) >= (
-        SELECT max(julianday(coalesce(p.occurred_at, p.received_at))) FROM execution_events p
-        WHERE p.session_id = r.session AND p.session_id IS NOT NULL AND p.kind = 'prompt'
-          AND coalesce(p.agent_id, '') = ''
-          AND julianday(coalesce(p.occurred_at, p.received_at))
-              <= julianday(coalesce(e.occurred_at, e.received_at))
-      )
+      AND julianday(w.received_at) >= boundary.started
 """
 
 

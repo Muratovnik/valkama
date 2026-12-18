@@ -196,6 +196,50 @@ it('coalesces focus, visibility and timer reads, then recovers from a transient 
   }
 })
 
+it('distinguishes a timeout from a refused connection and retries only the selected scope', async () => {
+  const actual = await vi.importActual<typeof import('@/shared/api/turnResultApi.ts')>(
+    '@/shared/api/turnResultApi.ts',
+  )
+  vi.mocked(fetchTurnResults).mockImplementation(actual.fetchTurnResults)
+  const old = deferred<Response>()
+  const slow = deferred<Response>()
+  const transport = vi
+    .spyOn(globalThis, 'fetch')
+    .mockReturnValueOnce(old.promise)
+    .mockReturnValueOnce(slow.promise)
+    .mockRejectedValueOnce(new TypeError('offline'))
+    .mockResolvedValueOnce(Response.json({ items: [second], has_more: false }))
+  vi.useFakeTimers()
+  const wrapper = view()
+  try {
+    await wrapper.setProps({ scope: { kinds: ['bug'], labels: [], project: null, space: null } })
+    expect(transport.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(wrapper.get('[role="status"]').text()).toContain(
+      i18n.global.t('platform.failures.requestTimeout'),
+    )
+    expect(wrapper.text()).not.toContain('No unopened turn results')
+    await wrapper.get('[role="status"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toContain('No connection')
+    await wrapper.get('[role="status"] button').trigger('click')
+    await flushPromises()
+    expect(transport.mock.calls.slice(1).map(([url]) => url)).toEqual(
+      Array(3).fill('/api/planning/turn-results?task_kind=bug'),
+    )
+    old.resolve(Response.json({ items: [first], has_more: false }))
+    slow.resolve(Response.json({ items: [], has_more: false }))
+    await flushPromises()
+    expect(wrapper.findAll('li')).toHaveLength(1)
+    expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+    expect(recordOpenedResult).not.toHaveBeenCalled()
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+    transport.mockRestore()
+  }
+})
+
 it('preserves the last good rows on an invalid reply with a retry, with copy only for a printed id', async () => {
   const actual = await vi.importActual<typeof import('@/shared/api/turnResultApi.ts')>(
     '@/shared/api/turnResultApi.ts',
