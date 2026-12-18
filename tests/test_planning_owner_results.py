@@ -92,6 +92,7 @@ class OwnerResultsTests(SessionsCase):
     def test_many_writes_do_not_rescan_the_session_for_each_prompt_boundary(self) -> None:
         session = self.opened()
         previous, current = self.item(), self.item()
+        self.hook(session, "stop", ago(minutes=10))
         self.hook(session, "user-prompt-submit", ago(minutes=8))
         self.conn.executemany(
             "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,"
@@ -106,6 +107,7 @@ class OwnerResultsTests(SessionsCase):
                 for index in indexes
             ],
         )
+        self.hook(session, "stop", ago(minutes=5), agent="worker")
         self.hook(session, "stop", ago(minutes=4))
         self.hook(session, "user-prompt-submit", ago(minutes=2))
         # Leave room for several passes over the history, but not one per write.
@@ -115,6 +117,12 @@ class OwnerResultsTests(SessionsCase):
         finally:
             self.conn.set_progress_handler(None, 0)
         self.assertEqual(current, row["reference"])
+
+        # A late stop with no intervening prompt must not inherit the previous turn's writes.
+        self.hook(session, "stop", ago(minutes=3), delivery="spooled")
+        (late,) = self.results()
+        self.assertNotEqual(row["event_id"], late["event_id"])
+        self.assertIsNone(late["reference"])
 
     def test_opening_the_result_keeps_the_owners_question_pending(self) -> None:
         session = self.opened()
