@@ -129,7 +129,11 @@ const blockedWhy = computed(() =>
 /** Every reason an answer can come to give under the answers, one a line: the line's room. */
 const blockedRoom = computed(() =>
   byAnswers.value
-    ? [...new Set(props.answers.flatMap(({ blockable }) => blockable ?? []))].join('\n')
+    ? [
+        ...new Set(
+          props.answers.flatMap(({ blockable }) => (blockable === undefined ? [] : [blockable])),
+        ),
+      ].join('\n')
     : '',
 )
 /** The reason stands here, unless under the open choice of a day, which says it there. */

@@ -20,12 +20,12 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
 const WIDTHS = [1280, 390] as const
 const ticks: InputRequestField = { ...mixedField, type: 'multi_choice', required: false }
-const answered = (fields: InputRequestField[], answers: Asked['answers'], own?: Asked['own']) =>
+const answered = (fields: InputRequestField[], answers: Asked['answers'], own: Asked['own'] = {}) =>
   ({
     status: 'answered',
     fields,
     answers,
-    own: own ?? {},
+    own,
     answered_by: 'user',
     by_person: true,
     resolved_at: '2026-10-24T12:00:00Z',

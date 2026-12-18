@@ -226,13 +226,13 @@ describe('what a field draws', () => {
       [3, 136, 80],
       [4, 216, 40],
       [5, 256, 120],
-    ]
+    ] as const
     for (const [place, [index, x, width]] of expected.entries()) {
       const part = parts[place]
       assert.ok(part)
       assert.equal(part.index, index)
-      near(part.x, x ?? Number.NaN, `x of ${index}`)
-      near(part.width, width ?? Number.NaN, `width of ${index}`)
+      near(part.x, x, `x of ${index}`)
+      near(part.width, width, `width of ${index}`)
     }
   })
 

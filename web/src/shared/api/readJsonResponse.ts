@@ -38,10 +38,10 @@ function connectionLost(error: unknown, signal: AbortSignal): unknown {
  */
 export async function readJsonResponse(
   input: string,
-  options?: JsonRequestInit,
+  options: JsonRequestInit = {},
   timeoutMs = RESPONSE_TIMEOUT_MS,
 ): Promise<JsonResponse> {
-  const { boundedWrite, ...init } = options ?? {}
+  const { boundedWrite, ...init } = options
   if (!boundedWrite && (init.method ?? 'GET').toUpperCase() !== 'GET') return consume(input, init)
   const controller = new AbortController()
   const signal = init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal

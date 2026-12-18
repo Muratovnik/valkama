@@ -164,8 +164,8 @@ export function viewState(views: SavedViews, place: string, name: string): ViewS
 }
 
 /** One state's key, whatever order its keys were written in. */
-const stateKey = (state: ViewState | undefined) =>
-  JSON.stringify(Object.entries(state ?? {}).sort(([left], [right]) => left.localeCompare(right)))
+const stateKey = (state: ViewState = {}) =>
+  JSON.stringify(Object.entries(state).sort(([left], [right]) => left.localeCompare(right)))
 
 /** The view whose state the address holds now, if one does. */
 export function activeView(

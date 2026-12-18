@@ -88,8 +88,7 @@ async function scrolls(page: Page) {
 }
 
 /** How far an edge stands off a line; never within reach when either is missing. */
-const off = (edge: number | undefined, line: number | undefined) =>
-  Math.abs((edge ?? Number.NaN) - (line ?? Number.NaN))
+const off = (edge = Number.NaN, line = Number.NaN) => Math.abs(edge - line)
 
 /**
  * Each section's name on the rail that its box cuts, by a whole pixel or a fraction of one, with

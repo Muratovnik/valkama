@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 
+import nativePackage from '@typescript/native/package.json' with { type: 'json' }
 import eslintPackage from 'eslint/package.json' with { type: 'json' }
 import vueTscPackage from 'vue-tsc/package.json' with { type: 'json' }
 
@@ -10,6 +11,13 @@ const tools = {
     bin: eslintPackage.bin.eslint,
     manifest: 'eslint/package.json',
     kind: 'web-eslint',
+  },
+  // Both the native compiler and the JS API used by Vue can install a tsc
+  // binary. Resolve the requested package directly, independent of npm order.
+  'tsc': {
+    bin: nativePackage.bin.tsc,
+    manifest: '@typescript/native/package.json',
+    kind: 'web-vue-tsc',
   },
   'vue-tsc': {
     bin: vueTscPackage.bin['vue-tsc'],
@@ -65,7 +73,8 @@ export function staticCheck(
 function main(args: string[]): Promise<number> {
   const leasedCommand = args[0] === '--leased-command'
   const [tool, ...flags] = leasedCommand ? args.slice(1) : args
-  if (tool !== 'eslint' && tool !== 'vue-tsc') throw new Error(`Unknown static check: ${tool}`)
+  if (tool !== 'eslint' && tool !== 'tsc' && tool !== 'vue-tsc')
+    throw new Error(`Unknown static check: ${tool}`)
   const options = { cwd: process.cwd(), env: process.env }
   if (leasedCommand) {
     const forwarded = JSON.parse(Buffer.from(flags[0] ?? '', 'base64').toString('utf8')) as string[]

@@ -142,8 +142,9 @@ describe('where a window went', () => {
       seatsOf(SEATED),
     ])
     const [work] = asked
+    if (!work) throw new Error('Missing work account spend request')
     const five = WORK.windows[0]
-    expect(Object.fromEntries(work ?? [])).toEqual({
+    expect(Object.fromEntries(work)).toEqual({
       from: five && 'started_at' in five ? five.started_at : '',
       to: momentAt(NOW),
       step: 'day',

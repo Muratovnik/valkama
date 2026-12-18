@@ -42,7 +42,7 @@ interface FacetValues {
   holder?: string[]
   /** Kinds. */
   kind?: WorkItemKind[]
-  /** Labels. */
+  /** Match every selected label unless `labelsMatch` asks for any one. */
   labels?: string[]
   /** Priorities. */
   priority?: WorkItemPriority[]

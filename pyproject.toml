@@ -251,7 +251,7 @@ forbidden_modules = [
 # The store brings up every domain's tables, Analytics' own counts among them, from a
 # module that declares that table and imports nothing: whoever opens the store reaches
 # it that way, and reads nothing of Analytics through it.
-ignore_imports = ["server.store -> server.analytics.store"]
+ignored_imports = ["server.store -> server.analytics.store"]
 
 # What keeps that exception harmless: the one module the store reaches reads nothing of
 # the product, so nothing below Analytics comes to depend on it through the store.
@@ -289,7 +289,7 @@ forbidden_modules = [
 ]
 # The store brings up Quota's tables as it does Analytics', from a module that imports
 # nothing; whoever opens the store reaches that module and nothing else of Quota.
-ignore_imports = ["server.store -> server.quota.store"]
+ignored_imports = ["server.store -> server.quota.store"]
 
 [[tool.importlinter.contracts]]
 name = "Quota never reads Analytics"

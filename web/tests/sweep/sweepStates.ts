@@ -6,7 +6,7 @@
  */
 import type { Page } from '@playwright/test'
 
-import { markPressables, pressPoint } from './sweepPage.ts'
+import { markPressables, onTimeout, pressPoint } from './sweepPage.ts'
 
 /** A view of the page, as its address holds it. */
 export type ViewState = Record<string, string>
@@ -38,8 +38,8 @@ function addressOf(base: string, view: ViewState): string {
 }
 
 /** The view the page's address holds now. */
-function viewNow(page: Page): ViewState {
-  const state = new URL(page.url()).searchParams.get('state')
+function viewAt(url: URL): ViewState {
+  const state = url.searchParams.get('state')
   return state ? (JSON.parse(Buffer.from(state, 'base64url').toString('utf8')) as ViewState) : {}
 }
 
@@ -49,23 +49,25 @@ function viewNow(page: Page): ViewState {
  * settles is measured as it stands after `limit` ms, and the caller is told.
  */
 async function settle(page: Page, limit = 20_000): Promise<boolean> {
-  const started = Date.now()
-  let last = ''
-  let same = 0
-  while (Date.now() - started < limit) {
-    const now = await page.evaluate(() => {
-      const panel =
-        document.querySelector('.analytics-detail') ?? document.querySelector('.analytics-panel')
-      if (!panel || document.querySelector('[aria-busy="true"]')) return ''
-      const hinted = document.querySelectorAll('[data-tooltip]').length
-      return `${hinted}|${panel.scrollHeight}|${panel.textContent?.length}`
-    })
-    same = now && now === last ? same + 1 : 0
-    last = now
-    if (same >= 2) return true
-    await page.waitForTimeout(200)
-  }
-  return false
+  const settled = await page
+    .waitForFunction(
+      (state) => {
+        const panel =
+          document.querySelector('.analytics-detail') ?? document.querySelector('.analytics-panel')
+        const ready = panel && !document.querySelector('[aria-busy="true"]')
+        const now = ready
+          ? `${document.querySelectorAll('[data-tooltip]').length}|${panel.scrollHeight}|${panel.textContent?.length}`
+          : ''
+        state.same = now && now === state.last ? state.same + 1 : 0
+        state.last = now
+        return state.same >= 2
+      },
+      { last: '', same: 0 },
+      { polling: 200, timeout: limit },
+    )
+    .catch(onTimeout)
+  await settled?.dispose()
+  return settled !== null
 }
 
 /**
@@ -92,7 +94,7 @@ async function railSections(page: Page): Promise<string[]> {
     const expected = await entry.getAttribute('data-section')
     await entry.click()
     await settle(page)
-    const by = viewNow(page).by ?? 'overview'
+    const by = viewAt(new URL(page.url())).by ?? 'overview'
     if (by !== expected || sections.includes(by))
       throw new Error(`Expected a new analytics section ${expected}, opened ${by}`)
     sections.push(by)
@@ -115,7 +117,7 @@ async function barPeriods(page: Page): Promise<PeriodChoice[]> {
   for (let index = 0; index < count; index += 1) {
     await options.nth(index).click()
     await settle(page)
-    const { period = 'week', from, to } = viewNow(page)
+    const { period = 'week', from, to } = viewAt(new URL(page.url()))
     const choice: PeriodChoice = { period }
     if (from) choice.from = from
     if (to) choice.to = to
@@ -179,8 +181,10 @@ export async function openPanel(
     const at = await pressPoint(page, index)
     if (!at) continue
     await page.mouse.click(at.x, at.y)
-    await page.waitForTimeout(400)
-    if (viewNow(page).detail) {
+    const opened = await page
+      .waitForURL((url) => Boolean(viewAt(url).detail), { timeout: 400 })
+      .catch(onTimeout)
+    if (opened !== null) {
       await page.locator('.analytics-detail').first().waitFor()
       await settle(page)
       return { acting, opener: path }

@@ -354,12 +354,22 @@ async function readAround(id: string, nudge: number): Promise<MarkAround | null>
   const element = document.querySelector<HTMLElement>(`[data-sweep="${id}"]`)
   if (!element) return null
   const before = element.getBoundingClientRect()
+  // The hint manager resumes on scrollend. An instant scroll can finish
+  // before the next frame, so listen first and bound the wait for layout shifts.
+  const deadline = AbortSignal.timeout(150)
+  const ended = new Promise<void>((done) => {
+    const finish = (event: Event) => {
+      if (event.target instanceof Node && event.target.contains(element)) done()
+    }
+    document.addEventListener('scrollend', finish, { capture: true, signal: deadline })
+    deadline.addEventListener('abort', () => done(), { once: true })
+  })
   element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
   await help.nextFrame()
   await help.nextFrame()
   const rect = element.getBoundingClientRect()
   const scrolled = rect.top !== before.top || rect.left !== before.left
-  if (scrolled) await new Promise((done) => setTimeout(done, 150))
+  if (scrolled) await ended
   const { centre: drawn, place } = help.markPlace(element)
   // A mark drawn with no height, as a period of nothing on its floor, has its centre on the edge
   // of what takes the pointer for it: aim just inside, where a reader's pointer is.

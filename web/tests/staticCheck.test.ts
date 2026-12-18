@@ -5,6 +5,7 @@ import { staticCheck } from './staticCheck.ts'
 describe('admission of the full web static checks', () => {
   it.each([
     ['eslint', 'web-eslint', ['.', '--max-warnings', '0', '--ignore-pattern', 'a file {k}.ts']],
+    ['tsc', 'web-vue-tsc', ['--project', 'tsconfig.native.json']],
     ['vue-tsc', 'web-vue-tsc', ['--build', '--force']],
   ] as const)('uses the %s profile and preserves npm arguments', (tool, kind, args) => {
     const { argv, note } = staticCheck(tool, args, false, () => true)
@@ -16,6 +17,11 @@ describe('admission of the full web static checks', () => {
     expect([phase, childTool]).toEqual(['--leased-command', tool])
     expect(JSON.parse(Buffer.from(payload, 'base64').toString('utf8'))).toEqual(args)
     expect(note).toBeUndefined()
+  })
+
+  it('runs the native compiler even when the JS package also provides tsc', () => {
+    const { argv } = staticCheck('tsc', ['--version'], false, () => false)
+    expect(argv[1]?.replaceAll('\\', '/')).toMatch(/@typescript\/native\/bin\/tsc$/u)
   })
 
   it('lets the server browser build use its inherited lease', () => {
