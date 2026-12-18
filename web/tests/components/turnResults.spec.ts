@@ -224,9 +224,12 @@ it('distinguishes a timeout from a refused connection and retries only the selec
     expect(wrapper.get('[role="status"]').text()).toContain('No connection')
     await wrapper.get('[role="status"] button').trigger('click')
     await flushPromises()
-    expect(transport.mock.calls.slice(1).map(([url]) => url)).toEqual(
-      new Array<string>(3).fill('/api/planning/turn-results?task_kind=bug'),
-    )
+    const selected = '/api/planning/turn-results?task_kind=bug'
+    expect(transport.mock.calls.slice(1).map(([url]) => url)).toEqual([
+      selected,
+      selected,
+      selected,
+    ])
     old.resolve(Response.json({ items: [first], has_more: false }))
     slow.resolve(Response.json({ items: [], has_more: false }))
     await flushPromises()
