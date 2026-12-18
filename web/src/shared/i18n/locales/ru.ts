@@ -221,7 +221,6 @@ export const ru = {
     openOnly: 'Открытые · {count}',
     all: 'Все · {count}',
     frontier: 'Можно брать · {count}',
-    frontierBasis: '(доступно в очереди)',
     countPopulation: 'В итогах графа учтены задачи из других пространств.',
     rootMark: 'корень',
     rootLabel: 'корень цепочки',

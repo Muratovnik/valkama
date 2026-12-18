@@ -133,11 +133,10 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
     </div>
     <span class="graph-frontier-count">
       {{ t('graph.frontier', { count: readyCount }) }}
-      <span class="graph-count-basis">{{ t('graph.frontierBasis') }}</span>
     </span>
     <span
       v-if="includesOtherSpaces"
-      class="graph-count-basis graph-count-population"
+      class="graph-count-population"
       >{{ t('graph.countPopulation') }}</span
     >
   </div>
@@ -159,13 +158,10 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
   font: var(--font-line);
 }
 
-.graph-count-basis {
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-}
-
 .graph-count-population {
   flex-basis: 100%;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 /* Wide, the options are the row's own: the button is not needed and the key
