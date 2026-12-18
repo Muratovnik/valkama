@@ -21,13 +21,13 @@ const props = defineProps<{ items: readonly SelectableItem[]; space: PlanningSpa
 const emit = defineEmits<{ changed: []; close: [] }>()
 const { t } = useI18n()
 type Field = 'priority' | 'add_label' | 'remove_label'
-type Outcome = 'ready' | 'saved' | 'unchanged' | 'failed'
+type Outcome = 'ready' | 'saved' | 'unchanged' | 'failed' | 'restored' | 'restoreFailed' | 'changed'
 type BulkItem = Pick<
   WorkItemBrief,
   'work_item_id' | 'planning_space_id' | 'title' | 'reference' | 'revision' | 'priority' | 'labels'
 >
 type SelectableItem = BulkItem & { other_space?: { key: string } | null }
-type Entry = { item: BulkItem; message: string; outcome: Outcome }
+type Entry = { item: BulkItem; message: string; outcome: Outcome; savedRevision?: number }
 const field = ref<Field>('add_label')
 const label = ref('')
 const priority = ref<string>('medium')
@@ -35,6 +35,7 @@ const filter = ref('')
 const PAGE_SIZE = 50
 const picked = ref(new Map<string, BulkItem>())
 const rows = ref<Entry[]>([])
+const changes = computed(() => rows.value.filter((row) => row.outcome === 'ready').length)
 const applied = ref(false)
 const busy = ref(false)
 let anchor = ''
@@ -56,6 +57,9 @@ const priorities = computed(() =>
   PRIORITIES.map((value) => ({ value, label: t(`priority.${value}`) })),
 )
 const value = computed(() => (field.value === 'priority' ? priority.value : label.value.trim()))
+const restoreLabel = computed(() =>
+  t(field.value === 'priority' ? 'workItem.head.undoPriority' : 'workItem.head.undoLabels'),
+)
 const labelError = useLabelError()
 const issue = computed(() => (field.value === 'priority' ? '' : labelError(value.value)))
 const candidates = computed(() => {
@@ -80,7 +84,8 @@ const selected = computed(() =>
   }),
 )
 function mark(item: SelectableItem, checked: boolean) {
-  if (checked && !picked.value.has(item.work_item_id)) picked.value.set(item.work_item_id, item)
+  if (checked && !picked.value.has(item.work_item_id))
+    picked.value.set(item.work_item_id, { ...item, labels: [...item.labels] })
   if (!checked) picked.value.delete(item.work_item_id)
 }
 function select(item: SelectableItem, event: MouseEvent) {
@@ -96,7 +101,11 @@ function select(item: SelectableItem, event: MouseEvent) {
 
 function preview() {
   if (!value.value || issue.value || !selected.value.length) return
-  rows.value = selected.value.map((item) => ({ item, outcome: 'ready', message: '' }))
+  rows.value = selected.value.map((item) => ({
+    item,
+    outcome: unchanged(item) ? 'unchanged' : 'ready',
+    message: '',
+  }))
 }
 function afterLabels(item: BulkItem) {
   return field.value === 'add_label'
@@ -137,8 +146,18 @@ async function run(entries: Entry[]) {
           field.value,
           value.value,
         )
-        row.outcome = answer.revision === row.item.revision ? 'unchanged' : 'saved'
-        if (row.outcome === 'saved') changed = true
+        if (answer.revision === row.item.revision) {
+          row.outcome = 'unchanged'
+          continue
+        }
+        changed = true
+        if (answer.revision !== row.item.revision + 1 || !unchanged(answer)) {
+          row.outcome = 'failed'
+          row.message = t('workItem.bulk.failed')
+          continue
+        }
+        row.outcome = 'saved'
+        row.savedRevision = answer.revision
       } catch (error) {
         row.outcome = 'failed'
         row.message = explain(error)
@@ -150,9 +169,46 @@ async function run(entries: Entry[]) {
   }
 }
 
+async function restore(row: Entry) {
+  if (!present || busy.value || row.outcome !== 'saved' || row.savedRevision === undefined) return
+  busy.value = true
+  const inverse = {
+    add_label: 'remove_label',
+    remove_label: 'add_label',
+    priority: 'priority',
+  } as const
+  try {
+    const restored = await updateReviewedField(
+      row.item.work_item_id,
+      row.savedRevision,
+      inverse[field.value],
+      field.value === 'priority' ? row.item.priority : value.value,
+    )
+    if (
+      restored.revision !== row.savedRevision + 1 ||
+      (field.value === 'priority' ? restored.priority !== row.item.priority : unchanged(restored))
+    ) {
+      row.outcome = 'restoreFailed'
+      row.message = t('workItem.bulk.failed')
+      return
+    }
+    row.outcome = 'restored'
+    row.message = t('workItem.bulk.restored', { value: values(restored)[0] })
+    if (present) emit('changed')
+  } catch (error) {
+    row.outcome = 'restoreFailed'
+    row.message =
+      planningRefusal(error)?.code === 'revision_conflict'
+        ? t('workItem.head.undoConflict')
+        : t('workItem.bulk.restoreFailed', { reason: explain(error) })
+  } finally {
+    busy.value = false
+  }
+}
+
 /** A retry has its own preview. Reading a newer revision never sends a write. */
 async function refresh(row: Entry) {
-  if (busy.value || row.outcome !== 'failed') return
+  if (busy.value || (row.outcome !== 'failed' && row.outcome !== 'restoreFailed')) return
   busy.value = true
   try {
     const current = await fetchWorkItem(row.item.reference, props.space)
@@ -162,6 +218,17 @@ async function refresh(row: Entry) {
       current.planning_space_id !== row.item.planning_space_id
     ) {
       row.message = t('workItem.bulk.unavailable')
+      return
+    }
+    if (row.outcome === 'restoreFailed') {
+      if (current.revision === row.savedRevision && unchanged(current)) {
+        row.outcome = 'saved'
+        row.message = ''
+      } else {
+        row.outcome = 'changed'
+        row.message = t('workItem.bulk.changed', { value: values(current)[0] })
+        emit('changed')
+      }
       return
     }
     row.item = current
@@ -277,12 +344,19 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
             /></span>
             <span class="bulk-values">{{ changeText(row.item) }}</span>
             <span
-              v-if="applied"
+              v-if="applied || row.outcome === 'unchanged'"
               role="status"
               >{{ row.message || t(`workItem.bulk.${row.outcome}`) }}</span
             >
             <VButton
-              v-if="row.outcome === 'failed'"
+              v-if="row.outcome === 'saved'"
+              size="compact"
+              :disabled="busy"
+              @click="restore(row)"
+              >{{ restoreLabel }}</VButton
+            >
+            <VButton
+              v-if="row.outcome === 'failed' || row.outcome === 'restoreFailed'"
               size="compact"
               :disabled="busy"
               @click="refresh(row)"
@@ -320,8 +394,9 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
       <VButton
         v-else-if="!applied"
         variant="primary"
+        :disabled="!changes"
         @click="run(rows)"
-        >{{ t('workItem.bulk.apply', { count: rows.length }) }}</VButton
+        >{{ t('workItem.bulk.apply', { count: changes }) }}</VButton
       >
     </template>
   </DialogFrame>

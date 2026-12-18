@@ -30,6 +30,9 @@ const CASES = [
     previous: 'Previous match',
     preview: 'Preview (51)',
     saved: 'Saved',
+    restore: 'Restore previous labels',
+    restored: 'Restored to No labels',
+    conflict: 'The later edit was kept.',
     search: 'Find a command or shortcut',
     select: 'Select all matches (51)',
     selected: 'Selected: 51',
@@ -56,6 +59,9 @@ const CASES = [
     previous: 'Предыдущее совпадение',
     preview: 'Предпросмотр (51)',
     saved: 'Сохранено',
+    restore: 'Вернуть прежние метки',
+    restored: 'Восстановлено прежнее значение: Без меток',
+    conflict: 'Более поздняя правка сохранена.',
     search: 'Найти команду или сочетание клавиш',
     select: 'Выбрать все совпадения (51)',
     selected: 'Выбрано: 51',
@@ -185,6 +191,15 @@ for (const words of CASES)
     )
     await serveSpace(page, items)
     const writes: Edit[] = []
+    const savedItem = (item: (typeof items)[number], labels: string[], revision: number) => ({
+      ...workItem,
+      work_item_id: item.work_item_id,
+      reference: item.reference,
+      number: item.number,
+      title: item.title,
+      labels,
+      revision,
+    })
     await page.route(EDIT_ROUTE, async (route) => {
       const { add_label, expected_revision, id } = route.request().postDataJSON() as Edit
       writes.push({ add_label, expected_revision, id })
@@ -193,17 +208,7 @@ for (const words of CASES)
         await route.fulfill({ status: 404 })
         return
       }
-      await route.fulfill({
-        json: {
-          ...workItem,
-          work_item_id: item.work_item_id,
-          reference: item.reference,
-          number: item.number,
-          title: item.title,
-          labels: [add_label],
-          revision: item.revision + 1,
-        },
-      })
+      await route.fulfill({ json: savedItem(item, [add_label], item.revision + 1) })
     })
 
     await openList(page, { sort: 'reference' })
@@ -252,6 +257,9 @@ for (const words of CASES)
     await expect(label).toHaveAttribute('aria-invalid', 'true')
     await label.press('Backspace')
     await expect(label).toHaveValue(LABEL)
+    await label.press('Control+z')
+    await expect(label).toHaveValue(`${LABEL}!`)
+    await label.press('Backspace')
     await bulk.getByRole('button', { name: words.select, exact: true }).click()
     await expect(count).toContainText(words.selected)
     expect(writes).toEqual([])
@@ -275,4 +283,30 @@ for (const words of CASES)
       body: JSON.stringify({ countContrast, shown, writes: writes.length }),
       contentType: 'application/json',
     })
+    const restores: unknown[] = []
+    await page.route(EDIT_ROUTE, async (route) => {
+      restores.push(route.request().postDataJSON())
+      if (restores.length === 1) {
+        await route.fulfill({
+          status: 409,
+          json: { error: { code: 'revision_conflict', message: 'A later edit' } },
+        })
+        return
+      }
+      await route.fulfill({ json: savedItem(items[0], [], 3) })
+    })
+    const last = review.filter({ hasText: LAST })
+    const first = review.filter({ hasText: 'MAIN-101' })
+    const restore = { name: words.restore, exact: true }
+    await last.getByRole('button', restore).click()
+    await expect(last.getByRole('status')).toContainText(words.conflict)
+    await expect(last.getByRole('button', restore)).toHaveCount(0)
+    await first.getByRole('button', restore).click()
+    await expect(first.getByRole('status')).toHaveText(words.restored)
+    await expect(first.getByRole('button', restore)).toHaveCount(0)
+    expect(restores).toEqual([
+      expect.objectContaining({ id: identity(151), expected_revision: 52, remove_label: LABEL }),
+      expect.objectContaining({ id: identity(101), expected_revision: 2, remove_label: LABEL }),
+    ])
+    await expectNoSilentClipping(page, 'bulk restore results', '[role="dialog"]')
   })
