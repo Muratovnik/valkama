@@ -15,7 +15,7 @@
  * filter's menu. On the grouped board the line also says how many goals are drawn
  * as rows, the one thing its columns do not count.
  */
-import { computed, useTemplateRef } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { CensusExclusion } from '@/pages/planning/composables/usePlanningCensus.ts'
@@ -35,6 +35,7 @@ import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
@@ -172,6 +173,15 @@ const chips = useTemplateRef<{ focusLast: () => boolean }>('chips')
 function focusChips() {
   chips.value?.focusLast()
 }
+const conditions = useTemplateRef<HTMLElement>('conditions')
+async function pick(...args: Parameters<typeof work.pick>) {
+  const previous = filter.value.closed?.period
+  work.pick(...args)
+  await nextTick()
+  if (previous !== 'custom' && filter.value.closed?.period === 'custom') {
+    placeFocus(conditions.value?.querySelector<HTMLInputElement>('input[type="date"]'))
+  }
+}
 const scopeTarget = useTemplateRef<HTMLDivElement>('scopeTarget')
 defineExpose({ focusField, scopeTarget })
 </script>
@@ -210,7 +220,7 @@ defineExpose({ focusField, scopeTarget })
         @chips="focusChips"
         @choose="work.choose"
         @find="(text) => emit('find', text)"
-        @pick="work.pick"
+        @pick="pick"
         @remove-last="work.removeLast"
       >
         <template #value="{ option }">
@@ -249,7 +259,10 @@ defineExpose({ focusField, scopeTarget })
         :exit-label="t('graph.chainExit', { reference: chain })"
         @exit="emit('exit-chain')"
       />
-      <div class="workspace-chips">
+      <div
+        ref="conditions"
+        class="workspace-chips"
+      >
         <FacetFilterChips
           ref="chips"
           class="workspace-facets"
@@ -296,6 +309,7 @@ defineExpose({ focusField, scopeTarget })
           <VButton
             size="inline"
             variant="ghost"
+            :aria-description="t('workItem.filter.resetAll')"
             @click="reset"
             >{{ t('workItem.filter.reset') }}</VButton
           ></template
@@ -362,8 +376,7 @@ defineExpose({ focusField, scopeTarget })
 
 <style scoped>
 /* One grammar across every module: the view switcher on the left, where the eye
-   starts, and the one primary action on the right. The head is the anchor the
-   filter's menu spans on a phone. */
+   starts, and the one primary action on the right. The head is the anchor for the menu below the filters. */
 .workspace-head {
   position: relative;
   display: flex;
@@ -380,6 +393,10 @@ defineExpose({ focusField, scopeTarget })
   align-items: center;
   min-width: 0;
   min-height: var(--size-control-height-compact);
+
+  .workspace-filter {
+    position: static;
+  }
 }
 
 .workspace-scope {
@@ -554,14 +571,10 @@ defineExpose({ focusField, scopeTarget })
     order: 3;
   }
 
-  /* Picking a value can add a chip or remove a whole line of counts. Keep
-     the choices under the same tap until the reader leaves the values. */
-  .workspace-head:has(.workspace-filter[data-facet-values]) {
-    .workspace-chips,
-    .workspace-closed,
-    .workspace-rows {
-      display: none;
-    }
+  /* Reserve the first chip's row so the next tap still hits the same choice. */
+  .workspace-head:has(.workspace-filter[data-facet-values]) .workspace-chips:empty {
+    display: flex;
+    min-block-size: var(--size-control-target);
   }
 
   .workspace-left-out,
