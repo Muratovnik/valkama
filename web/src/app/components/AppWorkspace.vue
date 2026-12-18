@@ -417,7 +417,7 @@ const dropTarget = (group: VisibleGroup) =>
   preview.value?.group === group.id ? preview.value.kind : null
 function landing(group: VisibleGroup) {
   const edge = dropTarget(group)
-  if (!edge || edge === 'order' || edge === 'join') return undefined
+  if (!edge || edge === 'order' || edge === 'join') return {}
   return landingSize(group.box, edge, paired.value ? undefined : outerRatio)
 }
 const carried = computed(() => options.value.find((tab) => tab.key === dragging.value?.key))
