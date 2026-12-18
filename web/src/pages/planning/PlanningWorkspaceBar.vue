@@ -393,10 +393,10 @@ defineExpose({ focusField, scopeTarget })
   align-items: center;
   min-width: 0;
   min-height: var(--size-control-height-compact);
-}
 
-.workspace-tools .workspace-filter {
-  position: static;
+  .workspace-filter {
+    position: static;
+  }
 }
 
 .workspace-scope {
