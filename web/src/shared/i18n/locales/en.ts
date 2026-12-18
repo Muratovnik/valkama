@@ -756,7 +756,7 @@ export const en = {
     sections: 'Work item sections',
     overview: 'Overview',
     relations: 'Relations',
-    activity: 'System events',
+    activity: 'History',
     back: 'Back',
     loadFailed: 'The work item could not be loaded.',
     view: {

@@ -9,16 +9,21 @@
  * here wears its label the same way, so the row is one line of fields, and it
  * becomes a column only when the drawer is too narrow to hold them side by side.
  */
+import { useI18n } from 'vue-i18n'
+
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import VField from '@/shared/ui/VField.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 defineProps<{
   choices: readonly { id: string; label: string; options: readonly ChoiceOption[] }[]
   searchLabel: string
+  searchable?: boolean
 }>()
 
+const { t } = useI18n()
 const query = defineModel<string>('query', { required: true })
 const selected = defineModel<Record<string, string>>('selected', { required: true })
 
@@ -33,19 +38,31 @@ function choose(id: string, value: string) {
       v-model="query"
       :label="searchLabel"
     />
-    <VField
+    <template
       v-for="choice in choices"
       :key="choice.id"
-      as="div"
-      :label="choice.label"
     >
-      <ChoiceSelect
+      <SearchCombobox
+        v-if="searchable"
         :model-value="selected[choice.id] ?? ''"
         :label="choice.label"
         :options="choice.options"
+        :empty-label="t('settings.noOptions')"
         @update:model-value="(value) => choose(choice.id, value)"
       />
-    </VField>
+      <VField
+        v-else
+        as="div"
+        :label="choice.label"
+      >
+        <ChoiceSelect
+          :model-value="selected[choice.id] ?? ''"
+          :label="choice.label"
+          :options="choice.options"
+          @update:model-value="(value) => choose(choice.id, value)"
+        />
+      </VField>
+    </template>
   </div>
 </template>
 
@@ -61,7 +78,7 @@ function choose(id: string, value: string) {
 }
 
 /* The drawer is the container that changes width; the window does not. */
-@container overlay (width < 520px) {
+@container drawer (width < 520px) {
   .history-filter-bar {
     grid-auto-flow: row;
   }

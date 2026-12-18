@@ -365,7 +365,7 @@ test('the history names a question by its title, with no read of its own', async
   await page.reload()
   await expect(drawer.locator('.request-card')).toBeVisible()
   const before = reads.filter((path) => path.includes('/planning/request')).length
-  await drawer.locator('.inspector-tabs').getByText('System events', { exact: true }).click()
+  await drawer.locator('.inspector-tabs').getByText('History', { exact: true }).click()
   // The row said what happened and not to what: the question's id was taken out of it.
   await expect(drawer.locator('.activity')).toContainText('Question “Where do the comments go”')
   expect(reads.filter((path) => path.includes('/planning/request'))).toHaveLength(before)

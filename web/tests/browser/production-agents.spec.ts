@@ -37,7 +37,7 @@ const CARD = serializePlatformRoute({
 })
 
 const tabs = (page: Page) => visibleCard(page).locator('.inspector-tabs').getByRole('tab')
-const WITHOUT_AGENTS = ['Overview', 'Memory', 'Relations', 'System events']
+const WITHOUT_AGENTS = ['Overview', 'Memory', 'Relations', 'History']
 
 /** The card's Agents tab, chosen as a reader chooses it. */
 async function openAgents(page: Page) {
