@@ -60,7 +60,10 @@ async function hintsAround(page: Page, open: Locator, close: () => Promise<void>
   await close()
   await expect(open).toBeHidden()
   await restOn(page, element)
-  return { whileOpen, onceClosed: await page.locator('.tooltip-hint:visible').count() }
+  // The clock covers the hover delay, but not the first import of the floating content.
+  const visible = page.locator('.tooltip-hint:visible')
+  await visible.first().waitFor()
+  return { whileOpen, onceClosed: await visible.count() }
 }
 
 /** What `hintsAround` reads where the popup silences the hints outside it until it closes. */
