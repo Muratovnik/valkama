@@ -99,8 +99,10 @@ const diagnostics = computed(() =>
     state: { section: 'diagnostics' },
   }),
 )
-/** The folder a search reads, once it is known. */
-const sourceRoot = computed(() => answer.value?.root || located.value?.root || '')
+const source = computed(() => answer.value ?? located.value)
+const unsupported = computed(
+  () => source.value?.health === 'ready' && !source.value.capabilities.includes('memory.search'),
+)
 
 let generation = 0
 function clearMatches() {
@@ -118,9 +120,6 @@ watch([() => props.projectId, () => props.item.work_item_id], () => {
 /** What is already attached, which is the record rather than the search. */
 const attached = computed(() => props.item.refs.filter((entry) => entry.kind === 'memory'))
 
-const attachmentTitle = computed(() =>
-  t(attached.value.length ? 'memory.attachments' : 'memory.heading'),
-)
 const attachedIds = computed(() => new Set(attached.value.map((entry) => entry.value)))
 const alreadyAttached = (entry: MemoryResult) => attachedIds.value.has(entry.external_id)
 const attachLabel = (entry: MemoryResult) =>
@@ -133,19 +132,20 @@ const hasRelations = computed(() =>
     props.item.refs.length,
   ),
 )
-const searchable = computed(() => Boolean(props.projectId) && query.value.trim().length > 0)
+const searchable = computed(
+  () => Boolean(props.projectId && query.value.trim()) && !unsupported.value,
+)
 
-/** What the field says: the folder it searches, once that is known. */
 const defaultProject = useDefaultProject()
-/** Where a search looks; a scope that narrows to no project searches the space's default one. */
-const searchHint = computed(() => {
-  if (sourceRoot.value) return t('memory.searchIn', { root: sourceRoot.value })
-  return t(defaultProject() ? 'memory.searchDefault' : 'memory.searchHint')
-})
+const searchHint = computed(() =>
+  t(defaultProject() ? 'memory.searchDefault' : 'memory.searchHint', {
+    project: located.value?.title || props.projectId,
+  }),
+)
 const searchHintId = useId()
 
 /** The provider's own capability list, as one readable line. */
-const capabilityList = computed(() => answer.value?.capabilities.join(', '))
+const capabilityList = computed(() => source.value?.capabilities.join(', '))
 
 /** Only what the provider said it can do; nothing is offered on assumption. */
 const canOpen = computed(() => answer.value?.capabilities.includes('memory.open'))
@@ -175,8 +175,9 @@ function when(value: string): string {
 <template>
   <section class="memory">
     <SectionHeader
-      :title="attachmentTitle"
-      :count="attached.length || ''"
+      v-if="attached.length"
+      :title="t('memory.attachments')"
+      :count="attached.length"
     />
     <ul
       v-if="attached.length"
@@ -246,6 +247,12 @@ function when(value: string): string {
           <ScreenLink :href="diagnostics">{{ t('memory.openDiagnostics') }}</ScreenLink>
         </template>
       </DataEmptyState>
+      <DataEmptyState
+        v-else-if="unsupported"
+        class="memory-source"
+        :title="t('memory.unsupported')"
+        inline
+      />
       <form
         ref="form"
         class="memory-form"
@@ -257,7 +264,7 @@ function when(value: string): string {
           :label="t('memory.search')"
           :describedby="searchHintId"
           :maxlength="120"
-          :disabled="busy"
+          :disabled="busy || unsupported"
         />
         <VButton
           type="submit"
@@ -269,11 +276,6 @@ function when(value: string): string {
           :id="searchHintId"
           class="memory-hint"
           >{{ searchHint }}</small
-        >
-        <small
-          v-if="sourceRoot"
-          class="memory-scope"
-          >{{ t('memory.scope') }}</small
         >
       </form>
 
@@ -331,17 +333,24 @@ function when(value: string): string {
         </li>
       </ul>
       <DataEmptyState
-        v-else-if="answer?.health === 'ready' && !answer.truncated"
+        v-else-if="answer?.health === 'ready' && !unsupported && !answer.truncated"
         :title="t('memory.noResults')"
         inline
       />
       <VDisclosure
-        v-if="answer"
+        v-if="source"
         class="quiet"
       >
         <template #summary>{{ t('memory.technicalDetails') }}</template>
-        <p>
-          {{ t('memory.provider', { provider: answer.provider_id, capabilities: capabilityList }) }}
+        <p
+          v-if="source.root"
+          class="memory-meta"
+        >
+          {{ t('memory.searchIn', { root: source.root }) }}
+        </p>
+        <p v-if="source.root">{{ t('memory.scope') }}</p>
+        <p class="memory-meta">
+          {{ t('memory.provider', { provider: source.provider_id, capabilities: capabilityList }) }}
         </p>
       </VDisclosure>
     </template>
@@ -404,7 +413,6 @@ function when(value: string): string {
   margin-top: var(--space-heading-content);
 }
 
-.memory-scope,
 .memory-hint {
   grid-column: 1 / -1;
   color: var(--color-text-muted);

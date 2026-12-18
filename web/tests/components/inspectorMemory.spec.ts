@@ -34,11 +34,16 @@ describe('InspectorMemory source identity', () => {
       .mockResolvedValue(memorySearch as MemorySearch)
   })
 
-  it('names the folder it searches under the field, and nothing more, before searching', async () => {
+  it('names the project and keeps the folder and capabilities in details', async () => {
     const wrapper = mountMemory()
     await flushPromises()
-    expect(wrapper.get('.memory-hint').text()).toBe('Searches C:/projects/sample/docs')
-    expect(wrapper.text()).toContain('Only project documents in this folder')
+    expect(wrapper.get('.memory-hint').text()).toContain('Sample')
+    const toggle = wrapper.get('.disclosure button')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('.disclosure').text()).toContain(memorySearch.root)
+    expect(wrapper.get('.disclosure').text()).toContain('memory.search')
     expect(wrapper.find('.memory-source').exists()).toBe(false)
     expect(searchMemory).not.toHaveBeenCalled()
   })
@@ -96,8 +101,43 @@ describe('InspectorMemory source identity', () => {
     answer.resolve({ ...memorySearch, results: [] } as MemorySearch)
     await flushPromises()
     expect(wrapper.text()).toContain('Nothing matched.')
-    expect(wrapper.text()).toContain('project documents')
+    expect(wrapper.text()).toMatch(/project documents/i)
     expect(wrapper.emitted('attach')).toBeUndefined()
+  })
+
+  it.each([
+    [memoryProviders.providers[1], 'no docs/ folder', false],
+    [
+      { ...memoryProviders.providers[0], capabilities: ['memory.open'] },
+      'does not support search',
+      true,
+    ],
+    [{ ...memoryProviders.providers[0], health: 'unavailable' }, 'not answering', false],
+  ] as const)('keeps the link and explains %s', async (provider, reason, disabled) => {
+    vi.mocked(fetchMemoryProviders).mockResolvedValue({
+      ...memoryProviders,
+      providers: [{ ...provider, project_id: projectId }],
+    } as MemoryProviders)
+    const wrapper = mountMemory({
+      ...workItem,
+      refs: [
+        {
+          kind: 'memory',
+          value: 'mem_0123456789',
+          label: 'Decision',
+          author: 'writer',
+          at: workItem.updated_at,
+        },
+      ],
+    })
+    await flushPromises()
+    expect(wrapper.get('.memory-row').text()).toContain('mem_0123456789')
+    expect(wrapper.get('.memory-source').text()).toContain(reason)
+    expect((wrapper.get('input').element as HTMLInputElement).disabled).toBe(disabled)
+    if (!disabled) return
+    await wrapper.get('input').setValue('decision')
+    await wrapper.get('form').trigger('submit')
+    expect(searchMemory).not.toHaveBeenCalled()
   })
 
   it('names a project the registry does not hold', async () => {
@@ -127,14 +167,14 @@ describe('InspectorMemory source identity', () => {
     await flushPromises()
     expect(fetchMemoryProviders).toHaveBeenCalledTimes(2)
     expect(wrapper.find('.memory-source').exists()).toBe(false)
-    expect(wrapper.get('.memory-hint').text()).toBe('Searches C:/projects/sample/docs')
+    expect(wrapper.get('.memory-hint').text()).toContain('Sample')
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('release decision')
   })
 
   it('distinguishes an empty knowledge list from task links and acknowledges an attachment', async () => {
     const wrapper = mountMemory()
     await flushPromises()
-    expect(wrapper.text()).toContain('No knowledge references attached.')
+    expect(wrapper.text()).toContain('No memory links attached.')
     await wrapper.get('.data-empty button').trigger('click')
     expect(wrapper.emitted('relations')).toHaveLength(1)
     await wrapper.get('input').setValue('decision')
