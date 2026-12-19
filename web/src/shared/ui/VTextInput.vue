@@ -225,7 +225,7 @@ defineExpose({
       ref="element"
       v-tooltip.detail="detail"
       class="control"
-      :class="`size-${size}`"
+      :class="[`size-${size}`, { 'one-line': completion }]"
       :type="type"
       :value="String(modelValue)"
       :placeholder="shownPlaceholder"
@@ -280,7 +280,6 @@ defineExpose({
 
   &:not(textarea) {
     block-size: var(--size-control-height);
-    text-overflow: var(--text-input-overflow, clip);
   }
 
   /* The floor too: the base rule's control height outranks a height, so a compact

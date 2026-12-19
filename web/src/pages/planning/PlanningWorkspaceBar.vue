@@ -127,12 +127,8 @@ const {
   rows: rowsText,
 } = useWorkBarLine(() => props)
 const closedFirst = computed(() => closedText.value && !props.counts.matchedOpen)
-const firstMatch = computed(() =>
-  props.filtered && !props.reading ? props.revealTarget : undefined,
-)
 /** The space the line breaks at between two facts with no separator; markup drops a bare one. */
 const BETWEEN = ' '
-const beforeReset = computed(() => (firstMatch.value ? BETWEEN : ' · '))
 
 /** The filter on the shared field and chips (`useWorkFilter`). */
 const work = useWorkFilter({
@@ -326,7 +322,7 @@ defineExpose({ focusField, scopeTarget, panelOpen })
           class="workspace-rows"
         >
           · {{ rowsText }}</span
-        ><template v-if="firstMatch">
+        ><template v-if="filtered && !reading && revealTarget">
           ·
           <VButton
             size="inline"
@@ -334,10 +330,10 @@ defineExpose({ focusField, scopeTarget, panelOpen })
             class="workspace-reveal"
             :aria-description="t('workItem.revealFirst')"
             @click="emit('reveal')"
-            >{{ t('workItem.revealCard', { state: firstMatch }) }}</VButton
+            >{{ t('workItem.revealCard', { state: revealTarget }) }}</VButton
           ></template
         ><template v-if="filtered || restored">
-          {{ beforeReset }}
+          ·
           <VButton
             size="inline"
             variant="ghost"
@@ -417,8 +413,6 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   min-height: var(--size-control-height-compact);
 
   .workspace-filter {
-    --text-input-overflow: ellipsis;
-
     position: static;
   }
 }
@@ -631,6 +625,10 @@ defineExpose({ focusField, scopeTarget, panelOpen })
 /* Keep the reference legible when the clear button joins it. The controls keep
    their full hit areas. Only the space inside the two selectors and the field changes. */
 @container workspace (width <= 420px) {
+  .workspace-head {
+    column-gap: var(--space-1);
+  }
+
   .workspace-tools {
     --space-compact-button-inset: var(--space-2);
     --space-text-input-inline: var(--space-2);
