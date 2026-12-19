@@ -17,11 +17,21 @@ const receipt: NoticeReceipt = {
 
 describe('notification delivery on a work item', () => {
   it.each([
-    ['en', 'Accepted by the Codex queue', 'Excerpt included in hook output'],
-    ['ru', 'Принято очередью Codex', 'Хук выдал фрагмент записи'],
+    [
+      'en',
+      'Notification accepted by the queue',
+      'Excerpt included in client hook output',
+      'Notification included in client hook output',
+    ],
+    [
+      'ru',
+      'Уведомление принято в очередь',
+      'В выводе хука клиента есть фрагмент записи',
+      'В выводе хука клиента есть уведомление',
+    ],
   ] as const)(
     'shows technical details only for an observed delivery in %s',
-    async (locale, queued, excerpt) => {
+    async (locale, queued, excerpt, full) => {
       i18n.global.locale.value = locale
       const card = mount(NoticeDelivery, { global: { plugins: [i18n] } })
       expect(card.find('button[aria-expanded]').exists()).toBe(false)
@@ -50,9 +60,53 @@ describe('notification delivery on a work item', () => {
       expect(output?.text()).toContain(excerpt)
       expect(output?.text()).toContain(agent)
       expect(output?.get('time').attributes('datetime')).toBe(receipt.at)
+      await card.setProps({ receipts: [{ ...receipt, state: 'hook_output' }] })
+      expect(card.get('li').text()).toContain(full)
       await card.setProps({ receipts: [] })
       expect(card.find('button[aria-expanded]').exists()).toBe(false)
       card.unmount()
     },
   )
+
+  it.each([
+    [
+      'en',
+      'Could not queue',
+      'Share the work item link',
+      'It is unclear',
+      'First refresh the card',
+    ],
+    [
+      'ru',
+      'Не удалось добавить',
+      'Передайте ссылку на задачу',
+      'Неизвестно',
+      'Сначала обновите карточку',
+    ],
+  ] as const)('keeps recovery specific to each recipient in %s', async (locale, ...messages) => {
+    const [failed, share, uncertain, check] = messages
+    i18n.global.locale.value = locale
+    const card = mount(NoticeDelivery, {
+      global: { plugins: [i18n] },
+      props: {
+        receipts: [
+          { ...receipt, state: 'queue_failed', session: 'session-one' },
+          receipt,
+          { ...receipt, state: 'queue_uncertain', session: 'session-two', agent: 'worker-a' },
+        ],
+      },
+    })
+    const alerts = card.findAll('[role="status"]')
+    expect(alerts).toHaveLength(2)
+    expect(alerts[0]?.text()).toContain(failed)
+    expect(alerts[0]?.text()).toContain('MAIN-42 · Codex · session-one')
+    expect(alerts[0]?.text()).toContain(share)
+    expect(alerts[1]?.text()).toContain(uncertain)
+    expect(alerts[1]?.text()).toContain('session-two')
+    expect(alerts[1]?.text()).toContain('worker-a')
+    expect(alerts[1]?.text()).toContain(check)
+    await card.setProps({ receipts: [receipt] })
+    expect(card.find('[role="status"]').exists()).toBe(false)
+    card.unmount()
+  })
 })
