@@ -1,8 +1,10 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import type { WorkItem } from '@/shared/api/planningModel.ts'
+
 import { boardRoute } from './boardPage.ts'
-import { workItemRef } from './planningFixtures.ts'
+import { now, workItemRef } from './planningFixtures.ts'
 import { placeCardRight } from './workspacePlacement.ts'
 
 export async function openQuestionCard(page: Page, route: string, width: number) {
@@ -57,4 +59,29 @@ export async function checkQuestionActions(panel: Locator, copy: { ask: string; 
   await checkRing(history)
   await history.press('Shift+Tab')
   await checkRing(ask)
+}
+
+export function assign(item: WorkItem, session: string, lastSeen = now) {
+  const holder = `codex (session ${session})`
+  item.revision += 1
+  item.claim_ref = holder
+  item.claim_state = 'live'
+  item.claim = {
+    holder,
+    session_id: session,
+    agent_id: null,
+    state: 'live',
+    source: 'codex-meta',
+    acquired_at: now,
+    last_seen: lastSeen,
+    expires_at: null,
+    executor: {
+      session,
+      agent: null,
+      opened_in: '',
+      opened_host: '',
+      family: 'codex',
+      state: 'live',
+    },
+  }
 }

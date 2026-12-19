@@ -16,6 +16,7 @@ import { frames } from './frames.ts'
 import { inSightClear } from './heldWrite.ts'
 import { requestedShot } from './keptShots.ts'
 import { sessionHead } from './metaLine.ts'
+import { workItemRef } from './planningFixtures.ts'
 import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
@@ -253,7 +254,20 @@ for (const locale of ['en', 'ru'] as const)
 
 test('a click on a reply with structured author identity opens its session', async ({ page }) => {
   const { thread } = await openHeads(page, 'en', 1280, true)
-  await thread.locator('.reply-meta').first().getByRole('button', { name: KNOWN_START }).click()
+  const links = thread.locator('.reply-meta').getByRole('button', { name: KNOWN_START })
+  await expect(links).toHaveCount(2)
+  const ink = await links.first().evaluate((node) => getComputedStyle(node).color)
+  for (const link of await links.all()) {
+    await expect(link).toHaveCSS('color', ink)
+    await expect(link).toHaveCSS('text-decoration-line', 'underline')
+    await link.press('Enter')
+    await expect(
+      workspaceConversation(page, 'Session transcript').locator('.session-copy'),
+    ).toHaveAttribute('aria-description', new RegExp(KNOWN))
+    await page.getByRole('tab', { name: workItemRef.reference }).click()
+    await expect(thread).toBeVisible()
+  }
+  await links.first().click()
   const reader = workspaceConversation(page, 'Session transcript')
   await expect(reader.locator('.session-copy')).toHaveAttribute(
     'aria-description',
@@ -316,3 +330,26 @@ for (const width of [1440, 1024, 390, 320] as const)
       ),
     ).toBe(0)
   })
+
+test('the exact change opens beside the comment without leaving its thread', async ({ page }) => {
+  const opened = await openCard(page)
+  opened.backend.item.comments.push(root(40, 'Who wrote this?'))
+  opened.backend.item.events.push({
+    action: 'transitioned',
+    detail: 'deferred: until 3 comments: Waiting for notes',
+    at: '2026-10-24T12:00:00Z',
+    author: 'worker',
+    identity: { state: 'unconfirmed', source: null, session_id: null, agent_id: null },
+    related: { comment_id: 40, event_id: 71 },
+  })
+  await page.reload()
+  const thread = opened.drawer.getByRole('article').filter({ hasText: 'Who wrote this?' })
+  const event = thread.getByRole('button', { name: 'Linked history event #71' })
+  await expect(thread.getByText('Waiting for notes', { exact: false }).first()).toBeVisible()
+  await event.press('Enter')
+  const detail = thread.getByText('deferred: until 3 comments: Waiting for notes', { exact: true })
+  await expect(detail).toBeVisible()
+  await event.press('Space')
+  await expect(detail).toBeHidden()
+  await expect(event).toBeFocused()
+})

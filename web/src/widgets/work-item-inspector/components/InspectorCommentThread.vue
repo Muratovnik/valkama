@@ -8,7 +8,7 @@
  * left open in it: the words in there outrank the fold. Folding takes away what held focus,
  * whoever marked it, so focus goes to the article, the element that stays.
  *
- * The head holds the thread's actions: Reply and Resolve or Reopen are labelled, with
+ * The head holds the thread's actions: Resolve or Reopen is labelled, with
  * actions for lists and reports when applicable. The mark says how the thread stands.
  * A write one of them sends disables them all while it waits, which drops focus to the page;
  * the one pressed takes it back once the wait is over (`useFocusThroughWait`), refused or not.
@@ -262,7 +262,6 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
             icon="reply"
             :disabled="busy"
             :label="t('threads.reply')"
-            show-label
             @click="pressReply"
           />
           <EntryAction
@@ -372,10 +371,6 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
 
 .thread-label {
   font: var(--font-strong);
-}
-
-.thread-meta {
-  --session-author-ink: var(--color-text-muted);
 }
 
 .thread-text {

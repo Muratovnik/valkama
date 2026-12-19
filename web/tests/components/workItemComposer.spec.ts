@@ -143,7 +143,7 @@ describe('WorkItemComposer description', () => {
     await typeDescription(wrapper, 'Нужно **срочно**')
     const preview = wrapper
       .findAll('button[role="tab"]')
-      .find((option) => option.text() === 'Просмотр')
+      .find((option) => option.text() === 'Предпросмотр')
     expect(preview).toBeDefined()
     await preview?.trigger('click')
     expect(wrapper.get('textarea').element.closest('[inert]')).not.toBeNull()

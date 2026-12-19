@@ -65,7 +65,7 @@ const threadWhole = (key: string) => document.querySelector<HTMLElement>(`[data-
 export function useThreadForms(identity: () => string, reread: () => Promise<unknown>) {
   const { pending, error, submit } = useInspectorMutation(identity, reread)
   const writes = useThreadWrites(identity, submit)
-  const open = ref<{ form: ThreadForm; key: string } | null>(null)
+  const open = ref<{ entry: number | null; form: ThreadForm; key: string } | null>(null)
   const saved = useTabDraft(identity, 'reply')
   const { replyIntent } = writes
   function readReplies() {
@@ -84,8 +84,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   const decisions = ref<Record<string, string>>({})
   const marks = ref<Record<string, boolean>>({})
   const chosen = new Map<string, ReturnType<typeof chosenTasks>>()
-  /** The entry whose list the open steps form is for, and the one the last steps went from. */
-  const stepsOf = ref<number | null>(null)
+  /** The entry the last steps came from. */
   const added = ref<{ count: number; entry: number } | null>(null)
   /** The thread the last failed write belongs to, and which of its controls made it. */
   const failedAt = ref<{ form: ThreadForm | 'reopen'; key: string } | null>(null)
@@ -148,7 +147,6 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     chosen.clear()
     decisions.value = {}
     marks.value = {}
-    stepsOf.value = null
     added.value = null
     failedAt.value = null
     held.value = new Set()
@@ -164,18 +162,17 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   const isOpen = (key: string, form?: ThreadForm) =>
     open.value?.key === key && (form === undefined || open.value.form === form)
 
-  const stepsOpen = (key: string, entry: number) => isOpen(key, 'steps') && stepsOf.value === entry
+  const stepsOpen = (key: string, entry: number) =>
+    isOpen(key, 'steps') && open.value?.entry === entry
 
-  /** `entry` is the comment whose list a steps form takes its points from. */
+  const replyTo = computed(() => (open.value?.form === 'reply' ? open.value.entry : null))
   function show(key: string, form: ThreadForm, press?: Event, entry: number | null = null) {
     if (uploading.value) return
     failedAt.value = null
     added.value = null
     opener = press?.currentTarget instanceof HTMLElement ? press.currentTarget : null
-    if (open.value?.key === key && open.value.form === form && stepsOf.value === entry)
-      composer.value?.takeFocus()
-    else open.value = { form, key }
-    stepsOf.value = entry
+    if (open.value?.key === key && open.value.form === form) composer.value?.takeFocus()
+    open.value = { form, key, entry }
   }
   /** The open form goes, saying which thread's it was. */
   function close() {
@@ -327,6 +324,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     busy,
     composer,
     replies,
+    replyTo,
     replyIntent,
     sendReopen,
     sendReply,
