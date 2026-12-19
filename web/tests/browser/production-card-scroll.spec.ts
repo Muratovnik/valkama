@@ -449,13 +449,16 @@ test('a control the keyboard holds in the bar stays until the keyboard moves on'
   await expect(reference).toBeFocused()
   await expect(bar.locator('.drawer-frame-pinned-title')).toBeHidden()
 
-  // The link's turn and the source's, the last control of the identity; then the first fact's
-  // menu, the priority's in the registry's order, which brings the facts back into view on its
-  // way. Read down from there, the identity makes way.
+  // The link and source finish the identity. Rename brings the heading back into view,
+  // then Tab reaches the first fact. Scrolling again can now replace the identity.
   await page.keyboard.press('Tab')
   await expect(bar.locator('.identity-link')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(bar.locator('.identity-source')).toBeFocused()
+  await page.keyboard.press('Tab')
+  const rename = drawer.getByRole('button', { name: 'Переименовать задачу…', exact: true })
+  await expect(rename).toBeFocused()
+  await expect(rename).toBeInViewport()
   await page.keyboard.press('Tab')
   const first = drawer.locator('.card-facts-block').getByRole('combobox').first()
   await expect(first).toBeFocused()

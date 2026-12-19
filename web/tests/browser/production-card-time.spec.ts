@@ -18,7 +18,9 @@ async function copiedLines(page: Page) {
 }
 
 async function openWork(page: Page, view: string) {
-  await page.clock.setFixedTime(new Date('2026-04-08T10:17:00Z'))
+  // Vue timestamps nested focus handlers. A frozen Date makes the same focusin
+  // look older than the stack's listener when the tile has already heard it.
+  await page.clock.install({ time: new Date('2026-04-08T10:17:00Z') })
   await installBackend(page, {
     space: (model) => ({
       ...model,
@@ -55,13 +57,14 @@ async function tabToTime(page: Page, time: Locator) {
 const cardTime = (page: Page) =>
   visibleCard(page).locator(`time[datetime="${timing.last_activity_at}"]`)
 
-for (const { locale, name, date, activity, state, copy } of [
+for (const { locale, name, date, activity, state, copy, filter } of [
   {
     locale: 'ru-RU',
     name: /Последнее событие/,
     activity: 'Последнее событие 4 дн. назад',
     state: 'В состоянии 62 дн.',
     copy: 'Скопировать время',
+    filter: 'Фильтр: метка',
     date: /04 апр\. 2026.*10:17/,
   },
   {
@@ -70,6 +73,7 @@ for (const { locale, name, date, activity, state, copy } of [
     activity: 'Last activity 4 d ago',
     state: 'In state for 62 d',
     copy: 'Copy times',
+    filter: 'Filter: label',
     date: /Apr 04, 2026.*10:17 AM/,
   },
 ])
@@ -104,9 +108,11 @@ for (const { locale, name, date, activity, state, copy } of [
       await first.focus()
       await page.keyboard.press('ArrowDown')
       await expect(next).toBeFocused()
+      await expect(first).toHaveAttribute('tabindex', '-1')
       await expect(age).toHaveAttribute('tabindex', '-1')
       await page.keyboard.press('ArrowUp')
       await expect(first).toBeFocused()
+      await expect(age).toHaveAttribute('tabindex', '0')
       await expect(whole(page)).toHaveText(LONG_TITLE)
       await page.keyboard.press('Enter')
       await expect(cardTime(page)).toBeVisible()
@@ -126,6 +132,11 @@ for (const { locale, name, date, activity, state, copy } of [
           name: new RegExp(`^${workItemRef.reference}( |$)`),
         })
         await opener.focus()
+        for (const label of ['platform', 'phase-1']) {
+          await page.keyboard.press('Tab')
+          const button = page.getByRole('button', { name: `${filter} ${label}`, exact: true })
+          await expect(button).toBeFocused()
+        }
         await page.keyboard.press('Tab')
         await expect(age).toBeFocused()
         await page.keyboard.press('Enter')

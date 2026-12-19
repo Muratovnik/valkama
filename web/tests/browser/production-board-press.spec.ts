@@ -127,9 +127,17 @@ test('a double click on a tile leaves its card open, its keys alive', async ({ p
 
 for (const width of [731, 1680]) {
   const split = width === 1680
-  const target = split ? '.work-item-board' : '[data-workspace-card]'
-  const returnToReader = async (page: Page) => {
-    if (split) await page.keyboard.press('F6')
+  const atSecondPress = (reference: string | null) =>
+    split ? `[data-board-tile="${reference}"]` : '[data-workspace-card]'
+  const checkReader = async (page: Page) => {
+    if (!split) return
+    // Reopening the same item restores the reader even before its response arrives.
+    const reader = page.locator('[data-workspace-card]:focus-within')
+    await expect(reader).toBeVisible()
+    await page.keyboard.press('F6')
+    await expect(page.locator('[data-workspace-panel]:focus-within .work-item-board')).toBeVisible()
+    await page.keyboard.press('Shift+F6')
+    await expect(reader).toBeVisible()
   }
 
   test(`a second press past the double click interval, on a card reading slowly, leaves it open at ${width}px`, async ({
@@ -147,7 +155,10 @@ for (const width of [731, 1680]) {
       await route.fallback()
     })
     const reading = page.waitForRequest('**/api/modules/planning/work-item?*')
-    const title = tileIn(page.locator('.work-item-column').first()).locator('.tile-open')
+    const tile = tileIn(page.locator('.work-item-column').first())
+    await expect(tile).toHaveAttribute('data-board-tile', /^MAIN-\d+$/u)
+    const target = atSecondPress(await tile.getAttribute('data-board-tile'))
+    const title = tile.locator('.tile-open')
     await title.scrollIntoViewIfNeeded()
     const { x, y } = await centre(title)
     await page.mouse.click(x, y)
@@ -166,9 +177,8 @@ for (const width of [731, 1680]) {
       .toBe(true)
     // A browser counts this press as a first one, so only where it stands can tell it apart.
     await page.mouse.click(x, y)
+    await checkReader(page)
     gate.open?.()
-    // In a split the second press is on the board. Move back to the reader by keyboard.
-    await returnToReader(page)
     await readable(page)
     await page.keyboard.press('Escape')
     await expect(page.locator('.drawer')).toHaveCount(0)
