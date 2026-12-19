@@ -50,6 +50,7 @@ import InspectorOverview from '@/widgets/work-item-inspector/components/Inspecto
 import InspectorReadRecovery from '@/widgets/work-item-inspector/components/InspectorReadRecovery.vue'
 import InspectorReferenceScope from '@/widgets/work-item-inspector/components/InspectorReferenceScope.vue'
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
+import InspectorRenameDialog from '@/widgets/work-item-inspector/components/InspectorRenameDialog.vue'
 import InspectorTriageDecision from '@/widgets/work-item-inspector/components/InspectorTriageDecision.vue'
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
 import { agentCount, cardSessionLabels } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
@@ -93,7 +94,10 @@ import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import TabPanel from '@/shared/ui/TabPanel.vue'
 import TabStrip from '@/shared/ui/TabStrip.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useContentReplaced } from '@/shared/ui/useOverlayFocus.ts'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** True while a related item was opened from inside this drawer. */
@@ -159,10 +163,14 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const renaming = ref(false)
+const extraDate = ref('')
 const showBrief = ref(false)
 watch(
   () => props.reference,
   () => {
+    renaming.value = false
+    extraDate.value = ''
     showBrief.value = false
   },
 )
@@ -444,6 +452,33 @@ defineExpose({ close, openFrom, dirty })
       <span v-work-item-title="title" />
     </template>
 
+    <template
+      v-if="writable && item && !missing"
+      #title-actions
+    >
+      <VButton
+        v-tooltip.name="t('workItem.rename.action')"
+        variant="ghost"
+        size="inline"
+        :aria-label="t('workItem.rename.action')"
+        :disabled="busy"
+        icon
+        @click="renaming = true"
+      >
+        <VIcon
+          name="edit"
+          :size="16"
+        />
+      </VButton>
+      <InspectorRenameDialog
+        v-if="renaming"
+        :key="item.reference"
+        :item="item"
+        :reread="reloaded"
+        @close="renaming = false"
+      />
+    </template>
+
     <template #controls>
       <InspectorNeighbours
         v-if="neighbours"
@@ -456,7 +491,6 @@ defineExpose({ close, openFrom, dirty })
         :brief="Boolean(item) && !missing && !pending"
         :takeover="takeover.entry.value"
         :reference="reference"
-        :space="target?.space_ref"
         @brief="showBrief = true"
         @back="void leave(() => emit('back'))"
       />
@@ -471,6 +505,7 @@ defineExpose({ close, openFrom, dirty })
         :item="item"
         :reference="reference"
         :resource-ref="resourceRef"
+        @extra-date="extraDate = $event"
       />
     </template>
 
@@ -491,10 +526,16 @@ defineExpose({ close, openFrom, dirty })
       v-if="item && !missing"
       #facts="{ pinned }"
     >
+      <span
+        v-if="extraDate"
+        class="inspector-updated"
+        >{{ extraDate }}</span
+      >
       <WorkItemTiming
         v-if="timing"
         class="inspector-timing"
         :timing="timing"
+        :updated-at="item.updated_at"
         standalone
       />
       <InspectorTriageDecision
@@ -673,6 +714,7 @@ defineExpose({ close, openFrom, dirty })
               <InspectorRelations
                 v-else-if="section === 'relations' && !suspended"
                 v-model:opened="relationsOpened"
+                :parent-space="target?.space_ref"
                 :space="resourceRef.resource_id"
                 :item="payload"
                 :reread="reloaded"

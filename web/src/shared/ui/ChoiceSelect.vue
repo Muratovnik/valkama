@@ -66,7 +66,7 @@ const props = withDefaults(
      * `compact` rides a toolbar of compact controls, as `SegmentedControl` does;
      * `heading` rides a table's heading row, in the heading's font.
      */
-    size?: 'default' | 'compact' | 'heading'
+    size?: 'default' | 'compact' | 'heading' | 'fact'
   }>(),
   {
     size: 'default',
@@ -85,7 +85,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 /** Absent rather than false, because `aria-invalid="false"` is a claim and not a default. */
 const invalidMark = computed(() => (props.invalid ? 'true' : undefined))
 /** A heading's trigger keeps to its neighbours' size, chevron included. */
-const chevronSize = computed(() => (props.size === 'heading' ? 14 : 18))
+const chevronSize = computed(() => (props.size === 'heading' || props.size === 'fact' ? 14 : 18))
 const open = ref(false)
 const query = ref('')
 const searchInput = ref<HTMLInputElement | null>(null)
@@ -362,12 +362,19 @@ defineExpose({
 
 /* In a table's heading the trigger says what its neighbours say, in their font and with the
    least around it: at a phone's width a compact trigger's 46px left «Обновлено» 56 of its 77. */
-.choice-select.size-heading .choice-trigger {
+.choice-select:is(.size-fact, .size-heading) .choice-trigger {
   grid-template-columns: minmax(0, 1fr) 14px;
   gap: var(--space-1);
   min-height: var(--size-control-height-compact);
   padding: 0 var(--space-1) 0 var(--space-2);
+}
 
+.choice-select.size-fact .choice-trigger {
+  border-block: var(--space-1) solid transparent;
+  background-clip: padding-box;
+}
+
+.choice-select.size-heading .choice-trigger {
   .choice-title {
     font: var(--font-column-head);
   }
@@ -378,7 +385,7 @@ defineExpose({
    lit up a disabled trigger on hover: the host's rule had no `:not(:disabled)` in it. */
 .choice-trigger:hover:not([aria-disabled='true']),
 .choice-trigger[data-state='open'] {
-  background: var(--color-choice-trigger-fill-hover, var(--color-surface-active));
+  background-color: var(--color-choice-trigger-fill-hover, var(--color-surface-active));
 }
 
 .choice-trigger[aria-disabled='true'] {

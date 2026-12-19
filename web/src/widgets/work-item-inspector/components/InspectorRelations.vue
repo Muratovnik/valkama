@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import InspectorEvidence from '@/widgets/work-item-inspector/components/InspectorEvidence.vue'
 import InspectorMovedConditions from '@/widgets/work-item-inspector/components/InspectorMovedConditions.vue'
+import InspectorParentDialog from '@/widgets/work-item-inspector/components/InspectorParentDialog.vue'
 import RelatedWorkPicker from '@/widgets/work-item-inspector/components/RelatedWorkPicker.vue'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -12,6 +13,7 @@ import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
 import { linkWorkItems, planningRefusal } from '@/shared/api/planningApi.ts'
 import { LINK_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -25,6 +27,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   item: WorkItem
   writable: boolean
+  parentSpace?: PlanningSpaceRef
   space?: string
   /** Reads the card again after a change, done once what it shows is the change. */
   reread: () => Promise<unknown>
@@ -44,9 +47,11 @@ function linkState(link: Link): string {
   return stateName({ name: link.state_name ?? '', category: link.state_category ?? undefined })
 }
 
+const moving = ref(false)
 const pickerOpen = ref(false)
 // Keep the submission with this card, but never leave its dialog or search open over another tab.
 onDeactivated(() => {
+  moving.value = false
   pickerOpen.value = false
 })
 const busy = ref(false)
@@ -165,6 +170,24 @@ async function remove(link: Link) {
           </VButton>
         </template>
       </SectionHeader>
+      <div v-if="writable && parentSpace">
+        <VButton
+          variant="ghost"
+          size="inline"
+          :disabled="busy"
+          @click="moving = true"
+        >
+          {{ t('workItem.parentEdit.action') }}
+        </VButton>
+        <InspectorParentDialog
+          v-if="moving"
+          :key="item.reference"
+          :item="item"
+          :space="parentSpace"
+          :reread="reread"
+          @close="moving = false"
+        />
+      </div>
       <p
         v-if="error"
         class="relation-error"

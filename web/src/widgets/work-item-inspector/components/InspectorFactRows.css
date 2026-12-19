@@ -26,7 +26,9 @@
      top stands that middle (`--size-text-middle`) above the row's. */
   &.beside-chip {
     align-self: start;
+    padding-inline-end: var(--space-half);
     margin-block-start: calc(var(--size-control-height-compact) / 2 - var(--size-text-middle));
+    margin-inline-end: calc(-1 * var(--space-half));
   }
 }
 

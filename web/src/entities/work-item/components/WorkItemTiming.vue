@@ -15,6 +15,7 @@ const props = defineProps<{
   standalone?: boolean
   /** A list ordered by waiting time names that measure instead of activity age. */
   stateFirst?: boolean
+  updatedAt?: string
 }>()
 // A tile's own open button reads the date as the arrows walk its column.
 const tabStop = computed(() => (props.compact ? -1 : undefined))
@@ -28,6 +29,9 @@ const stateSince = computed(() =>
     : '',
 )
 const label = computed(() => t('workTiming.activity', { age: words.value.age }))
+const activityCaption = computed(() =>
+  props.updatedAt === props.timing.last_activity_at ? '' : label.value,
+)
 const statePrimary = computed(() => props.stateFirst && Boolean(props.timing.state_since))
 const primary = computed(() => (statePrimary.value ? words.value.state : words.value.age))
 const primaryLabel = computed(() => (statePrimary.value ? words.value.state : label.value))
@@ -49,7 +53,7 @@ const detail = computed(() =>
       v-if="standalone"
       :timing="timing"
       :label="label"
-      :age="words.age"
+      :age="activityCaption"
       :date="lastActivity"
       :state-since="stateSince"
       :state="words.state"

@@ -40,14 +40,13 @@ async function openRename(page: Page, width: number, newer = false) {
     }),
   )
   const card = page.locator('.drawer')
-  const more = card.getByRole('button', { name: 'More', exact: true })
-  await more.click()
-  await page.getByRole('menuitem', { name: 'Rename work item…', exact: true }).click()
+  const trigger = card.getByRole('button', { name: 'Rename work item…', exact: true })
+  await trigger.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Rename work item' })
   return {
     card,
     dialog,
-    more,
+    trigger,
     sent,
     title: dialog.getByRole('textbox', { name: 'Title' }),
     save: dialog.getByRole('button', { name: 'Save', exact: true }),
@@ -74,7 +73,7 @@ test('renaming from the card commits only its title at the revision originally r
     },
   ])
   await expect(ui.card.getByRole('heading', { name: RENAMED, exact: true })).toBeVisible()
-  await expect(ui.more).toBeFocused()
+  await expect(ui.trigger).toBeFocused()
 })
 
 test('a concurrent rename keeps the draft and prevents overwriting the newer title', async ({
@@ -87,4 +86,14 @@ test('a concurrent rename keeps the draft and prevents overwriting the newer tit
   await expect(ui.dialog).toContainText(OTHER_TITLE)
   await expect(ui.save).toBeDisabled()
   expect(ui.sent).toHaveLength(1)
+})
+
+test('Escape discards the name and returns to the pencil', async ({ page }) => {
+  const ui = await openRename(page, 1280)
+  await ui.title.fill(RENAMED)
+  await ui.title.press('Escape')
+  await expect(ui.trigger).toBeFocused()
+  await ui.trigger.press('Enter')
+  await expect(ui.title).toHaveValue(workItem.title)
+  expect(ui.sent).toEqual([])
 })

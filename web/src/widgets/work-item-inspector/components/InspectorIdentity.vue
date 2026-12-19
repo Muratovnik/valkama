@@ -16,7 +16,7 @@
  *
  * Nothing on the line is ever cut: a date shortened to «04 нояб.,…» is no date.
  * Short of room, things step aside whole, in this order: the date, which stands in
- * the record's history; then the item's kind and the plan anchor, whose path stands
+ * the facts when it cannot fit; then the item's kind and the plan anchor, whose path stands
  * in Relations too; and last the note's words, whose glyph stays. Each is measured,
  * never assumed. A note says what a press just did and goes after a few seconds, and
  * what stepped aside for it comes back.
@@ -52,6 +52,7 @@ const props = defineProps<{
   target?: PlanningTarget
 }>()
 
+const emit = defineEmits<{ 'extra-date': [text: string] }>()
 const { t, d } = useI18n()
 
 const documents = useDocumentLinks(() => ({ space: props.resourceRef.resource_id }))
@@ -81,6 +82,7 @@ function pressSource() {
   sourceLink.value?.open()
 }
 
+const dateLabel = useTemplateRef<HTMLElement>('dateLabel')
 const line = useTemplateRef<HTMLElement>('line')
 /** How much has stepped aside: nothing, the date, then the kind, the anchor, the note's words. */
 const yielded = ref(0)
@@ -94,21 +96,18 @@ async function fit() {
     yielded.value += 1
     await nextTick()
   }
+  emit(
+    'extra-date',
+    updated.value && !dateLabel.value?.offsetWidth
+      ? t('workItem.head.updated', { date: updated.value })
+      : '',
+  )
 }
 
 const dateShown = computed(() => yielded.value < 1)
 const kindShown = computed(() => yielded.value < 2)
 const anchorShown = computed(() => yielded.value < 3)
 const noteWords = computed(() => yielded.value < 4)
-
-// Anything that can arrive after the line was fitted: a note, the anchor once its path
-// is read, the date and the kind once the item is.
-watch([copyNote, () => Boolean(sourceLink.value), () => props.item?.updated_at], fit, {
-  flush: 'post',
-})
-// The line's width is the drawer's and never its own content's, so what steps aside
-// does not move the width this watches.
-useResizeObserver(line, () => void fit())
 
 /** This year's dates without the year, as the board's own dates read. */
 const updated = computed(() => {
@@ -118,6 +117,15 @@ const updated = computed(() => {
   if (Number.isNaN(date.valueOf())) return value
   return d(date, date.getFullYear() === new Date().getFullYear() ? 'day' : 'activity')
 })
+
+// Anything that can arrive after the line was fitted: a note, the anchor once its path
+// is read, the date and the kind once the item is.
+watch([copyNote, () => Boolean(sourceLink.value), updated], fit, {
+  flush: 'post',
+})
+// The line's width is the drawer's and never its own content's, so what steps aside
+// does not move the width this watches.
+useResizeObserver(line, () => void fit())
 </script>
 
 <template>
@@ -144,6 +152,7 @@ const updated = computed(() => {
     </span>
     <span
       v-if="updated && dateShown"
+      ref="dateLabel"
       class="identity-fact identity-updated trimmed-word"
       >{{ t('workItem.head.updated', { date: updated }) }}</span
     >
@@ -226,8 +235,7 @@ const updated = computed(() => {
   }
 }
 
-/* A phone-wide drawer keeps who the item is and leaves when it changed to the
-   record's history. */
+/* The date moves below the title on a narrow drawer. */
 @container drawer (width < 520px) {
   .identity-updated {
     display: none;

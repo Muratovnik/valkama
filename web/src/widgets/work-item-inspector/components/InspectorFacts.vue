@@ -232,7 +232,7 @@ defineExpose({ actionCell, requestMove })
           <ChoiceSelect
             v-if="writable"
             class="card-priority"
-            size="compact"
+            size="fact"
             :model-value="item.priority"
             :options="priorityOptions"
             :label="t('workItem.head.priority', { priority: priorityName })"
