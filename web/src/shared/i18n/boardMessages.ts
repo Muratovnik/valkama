@@ -10,10 +10,14 @@
  */
 export const boardMessages = {
   en: {
-    revealCard: 'Go to card',
+    outsideMatches: 'Other matches outside columns ({count})',
+    onlyOutside: 'All matches are outside the columns',
+    revealCard: 'First · {state}',
     revealFirst: 'Go to the first card on the board',
     columnWorking: 'Agents working on: {count}',
-    columnNoSignal: 'No work detected',
+    columnNoSignal: 'Activity unknown',
+    columnSignalHint:
+      'No session reports working on these cards right now. A card may still have an assignee.',
     columnActivity:
       'Work detected on {working} of {total} cards in this stage. One session can hold several cards.',
     columnEmpty: 'Nothing here',
@@ -69,10 +73,14 @@ export const boardMessages = {
     },
   },
   ru: {
-    revealCard: 'К карточке',
+    outsideMatches: 'Другие совпадения вне колонок ({count})',
+    onlyOutside: 'Все совпадения вне колонок',
+    revealCard: 'Первая · {state}',
     revealFirst: 'Перейти к первой карточке на доске',
     columnWorking: 'Агенты выполняют: {count}',
-    columnNoSignal: 'Нет признаков работы',
+    columnNoSignal: 'Активность неизвестна',
+    columnSignalHint:
+      'Сейчас нет сигнала о работе сессий над этими карточками. У задачи по-прежнему может быть исполнитель.',
     columnActivity:
       'Признаки работы есть у {working} из {total} карточек на этом этапе. Одна сессия может держать несколько карточек.',
     columnEmpty: 'Пусто',

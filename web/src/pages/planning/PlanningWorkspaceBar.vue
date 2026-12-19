@@ -76,12 +76,12 @@ const props = defineProps<{
   viewPlace: string
   writable: boolean
   bulk?: boolean
-  canReveal?: boolean
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
   reading?: boolean
   returnLabel?: string
+  revealTarget?: string
   /** The order the view on the stage draws in; null for a view with none. */
   sort?: ViewSort | null
 }>()
@@ -146,6 +146,7 @@ const {
   elsewhere: elsewhereText,
   rows: rowsText,
 } = useWorkBarLine(() => props)
+const closedFirst = computed(() => closedText.value && !props.counts.matchedOpen)
 /** The space the line breaks at between two facts with no separator; markup drops a bare one. */
 const BETWEEN = ' '
 
@@ -316,13 +317,16 @@ defineExpose({ focusField, scopeTarget, panelOpen })
         role="status"
         :aria-busy="countsBusy"
       >
-        <span
+        <template v-if="closedFirst"
+          ><span class="workspace-closed workspace-fact">{{ closedText }}</span> · </template
+        ><span
           v-if="!reading"
           class="workspace-fact"
-          >{{ countsText }}</span><template v-if="!reading && elsewhereText"
+          >{{ countsText }}</span
+        ><template v-if="!reading && elsewhereText"
           >{{ BETWEEN }}<span class="workspace-fact">{{ elsewhereText }}</span></template
         ><span
-          v-if="closedText"
+          v-if="closedText && !closedFirst"
           class="workspace-closed"
         >
           · <span class="workspace-fact">{{ closedText }}</span></span
@@ -330,16 +334,16 @@ defineExpose({ focusField, scopeTarget, panelOpen })
           v-if="rowsText"
           class="workspace-rows"
         >
-          · <span class="workspace-fact">{{ rowsText }}</span></span
-        ><template v-if="filtered && !reading && canReveal">
+          · {{ rowsText }}</span
+        ><template v-if="filtered && !reading && revealTarget">
           ·
           <VButton
             size="inline"
             variant="ghost"
-            class="workspace-fact workspace-reveal"
+            class="workspace-reveal"
             :aria-description="t('workItem.revealFirst')"
             @click="emit('reveal')"
-            >{{ t('workItem.revealCard') }}</VButton
+            >{{ t('workItem.revealCard', { state: revealTarget }) }}</VButton
           ></template
         ><template v-if="filtered">
           ·
@@ -537,8 +541,11 @@ defineExpose({ focusField, scopeTarget, panelOpen })
 }
 
 .workspace-reveal {
+  max-width: 100%;
   text-decoration: underline;
   text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .workspace-left-out {

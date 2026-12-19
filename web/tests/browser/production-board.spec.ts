@@ -49,7 +49,7 @@ for (const [width, oneRow, activityPosition] of [
     await expectColumnActivity(active, {
       state: 'In progress',
       count: '3',
-      label: 'No work detected',
+      label: 'Activity unknown',
       position: activityPosition,
     })
     await expect(lanes.locator('.lane-reference')).toHaveText(['MAIN-401', 'MAIN-410', 'MAIN-420'])

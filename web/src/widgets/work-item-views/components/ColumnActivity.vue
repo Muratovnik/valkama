@@ -21,7 +21,9 @@ const working = computed(
   () => props.items.filter((item) => props.live[item.work_item_id]?.state === 'working').length,
 )
 const hint = computed(() =>
-  t('workItem.columnActivity', { working: working.value, total: props.items.length }),
+  working.value
+    ? t('workItem.columnActivity', { working: working.value, total: props.items.length })
+    : t('workItem.columnSignalHint'),
 )
 const label = computed(() =>
   working.value

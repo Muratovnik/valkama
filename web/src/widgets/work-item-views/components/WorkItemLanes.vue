@@ -89,7 +89,7 @@ const prefix = useId()
 const { folded, toggle } = useLaneCollapse(() => props.spaceId)
 const openedBeside = (lane: BoardLane) => lane.goal?.work_item_id === props.selectedId
 
-const { isLanded, land, settle } = useLandedCells(() => props.states)
+const { isLanded, land, settle, revealCell } = useLandedCells(() => props.states)
 
 const scroller = ref<HTMLElement | null>(null)
 const track = ref<HTMLElement | null>(null)
@@ -232,6 +232,11 @@ function isLanding(lane: BoardLane): boolean {
 function laneGroup(lane: BoardLane): string {
   return `lane:${lane.id}`
 }
+function reveal(lane: BoardLane, state: WorkflowState) {
+  if (isFolded(lane)) toggle(lane, props.filtered)
+  if (state.is_terminal) revealCell(lane, state)
+}
+defineExpose({ reveal })
 </script>
 
 <template>

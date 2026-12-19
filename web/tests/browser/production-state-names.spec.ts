@@ -109,7 +109,7 @@ test.describe('in Russian', () => {
       await expectColumnActivity(heading, {
         state: 'В работе',
         count: '1',
-        label: grouped ? 'Агенты выполняют: 1' : 'Нет признаков работы',
+        label: grouped ? 'Агенты выполняют: 1' : 'Активность неизвестна',
         position: 'below',
       })
       await heading.scrollIntoViewIfNeeded()

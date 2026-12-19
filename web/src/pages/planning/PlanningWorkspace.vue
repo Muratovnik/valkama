@@ -410,9 +410,15 @@ const returnLabel = computed(() => {
     view: t(`workItem.view.${held.view}`),
   })
 })
-// Filter matches include local goals without a tile and must remain immediately visible.
-const boardMatchesHost = computed(() => (filtered.value ? 'div' : VDisclosure))
 const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
+const boardMatchesTitle = computed(() =>
+  t(filtered.value ? 'workItem.outsideMatches' : 'workItem.countsExclude.otherSpaces', {
+    count: boardMatches.value.length,
+  }),
+)
+const boardMatchesHost = computed(() =>
+  filtered.value && (!boardVisible.value || boardMatches.value.length === 1) ? 'div' : VDisclosure,
+)
 const showBoard = computed(
   () => stageView.value === 'kanban' && stageReady.value && boardVisible.value,
 )
@@ -470,7 +476,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
   >
     <PlanningWorkspaceBar
       ref="bar"
-      :can-reveal="boardView?.canReveal"
+      :reveal-target="boardView?.revealTarget"
       :busy="stale"
       :bulk="bulkAvailable"
       :reading="reading"
@@ -575,9 +581,13 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           v-if="boardMatches.length"
           :key="model.planning_space?.planning_space_id"
         >
-          <template #summary>{{
-            t('workItem.countsExclude.otherSpaces', { count: boardMatches.length })
-          }}</template>
+          <template #summary>{{ boardMatchesTitle }}</template>
+          <p
+            v-if="filtered && !boardVisible"
+            class="outside-only"
+          >
+            {{ t('workItem.onlyOutside') }}
+          </p>
           <ul class="board-matches">
             <li
               v-for="item in boardMatches"
@@ -706,6 +716,12 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
     grid-template-rows: auto minmax(0, 1fr);
     gap: var(--space-2);
   }
+}
+
+.outside-only {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-count);
 }
 
 .board-matches {
