@@ -43,7 +43,6 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
   })
   try {
     expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(2)
-    wrapper.getComponent(VTextInput).vm.$emit('update:modelValue', 'review')
     const boxes = wrapper.findAll<HTMLInputElement>('input[type=checkbox]')
     boxes[0]?.element.click()
     await wrapper.vm.$nextTick()
@@ -54,7 +53,9 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
     await clear.trigger('click')
     await boxes[1]?.trigger('click', { shiftKey: true })
     expect(boxes.map((box) => box.element.checked)).toEqual([false, true])
-    await getButton(wrapper, 'Select all matches (2)').trigger('click')
+    await getButton(wrapper, 'Replace with all matches (2)').trigger('click')
+    await getButton(wrapper, 'Choose action (2)').trigger('click')
+    await wrapper.getComponent(VTextInput).get('input').setValue('review')
     await getButton(wrapper, 'Preview (2)').trigger('click')
     expect(wrapper.findAll('.bulk-preview')).toHaveLength(2)
     expect(wrapper.text()).not.toContain('ABC-1')
@@ -165,9 +166,10 @@ it.each([
     attachTo: document.body,
   })
   try {
+    await getButton(wrapper, 'Replace with all matches (2)').trigger('click')
+    await getButton(wrapper, 'Choose action (2)').trigger('click')
     await wrapper.getComponent(VTextInput).get('input').setValue('review')
     await getButton(wrapper, operation).trigger('click')
-    await getButton(wrapper, 'Select all matches (2)').trigger('click')
     await getButton(wrapper, 'Preview (2)').trigger('click')
     expect(wrapper.text()).toContain('Already set')
     await getButton(wrapper, 'Apply (1)').trigger('click')
@@ -190,7 +192,8 @@ it.each([
     showing: 'Showing 50 of 51',
     selected: 'Selected: 51',
     more: 'Show more (1)',
-    select: 'Select all matches (51)',
+    action: 'Choose action (51)',
+    select: 'Replace with all matches (51)',
     preview: 'Preview (51)',
     back: 'Edit selection',
   },
@@ -200,7 +203,8 @@ it.each([
     showing: 'Показано 50 из 51',
     selected: 'Выбрано: 51',
     more: 'Показать ещё (1)',
-    select: 'Выбрать все совпадения (51)',
+    action: 'К действию (51)',
+    select: 'Заменить на все по фильтру (51)',
     preview: 'Предпросмотр (51)',
     back: 'Изменить выбор',
   },
@@ -236,6 +240,7 @@ it.each([
 
     await getButton(wrapper, words.select).trigger('click')
     expect(wrapper.get('[role=status]').text()).toContain(words.selected)
+    await getButton(wrapper, words.action).trigger('click')
     await wrapper.getComponent(VTextInput).get('input').setValue('review')
     await getButton(wrapper, words.preview).trigger('click')
     expect(wrapper.findAll('.bulk-preview')).toHaveLength(51)
@@ -246,6 +251,63 @@ it.each([
     await getButton(wrapper, words.back).trigger('click')
     await getButton(wrapper, words.more).trigger('click')
     expect(checks()).toHaveLength(51)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('replaces hidden selections without following later matches or writing unchanged rows', async () => {
+  const first = workItemFixture('Task', 2)
+  const items = Array.from({ length: 53 }, (_, index) => ({
+    ...first,
+    reference: `QA-${index + 1}`,
+    title: index >= 50 ? 'Target' : 'Other',
+    labels: index === 52 ? ['review'] : [],
+    work_item_id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+  }))
+  vi.mocked(updateReviewedField).mockClear()
+  const wrapper = mount(PlanningBulkEdit, {
+    props: {
+      items,
+      space: { space_key: 'QA', data_scope_id: '11111111-1111-4111-8111-111111111111' },
+    },
+    global: {
+      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      stubs: { teleport: true },
+    },
+    attachTo: document.body,
+  })
+  try {
+    const click = (name: string) => getButton(wrapper, name).trigger('click')
+    const search = wrapper.getComponent(VTextInput).get('input')
+    await click('Replace with all matches (53)')
+    expect(wrapper.get('[role=status]').text()).toContain('Hidden selection: 3')
+    await click('Select only shown (50)')
+    expect(wrapper.get('[role=status]').text()).toContain('Selected: 50')
+    await click('Show more (3)')
+    await search.setValue('no such task')
+    expect(getButton(wrapper, 'Replace with all matches (0)').attributes('disabled')).toBeDefined()
+    await search.setValue('Target')
+    expect(wrapper.get('[role=status]').text()).toContain('Hidden selection: 50')
+    await click('Replace with all matches (3)')
+    await search.setValue('')
+    expect(wrapper.get('[role=status]').text()).toContain('Hidden selection: 3')
+    await click('Choose action (3)')
+    await wrapper.getComponent(VTextInput).get('input').setValue('review')
+    await click('Preview (3)')
+    expect(wrapper.findAll('.bulk-preview strong').map((ref) => ref.text())).toEqual([
+      'QA-51',
+      'QA-52',
+      'QA-53',
+    ])
+    expect(updateReviewedField).not.toHaveBeenCalled()
+    vi.mocked(updateReviewedField).mockRejectedValue(new Error('Conflict'))
+    await click('Apply (2)')
+    await flushPromises()
+    expect(vi.mocked(updateReviewedField).mock.calls.map(([id]) => id)).toEqual([
+      items[50].work_item_id,
+      items[51].work_item_id,
+    ])
   } finally {
     wrapper.unmount()
   }

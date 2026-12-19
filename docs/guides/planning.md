@@ -115,8 +115,12 @@ A label change that accepted a task, or whose reversal could accept a task in
 triage, has no restore action. The editor keeps its own text undo.
 
 From a writable board or list, choose **Task actions → Bulk edit tasks…**. Check
-individual tasks or Shift-click two rows to select a range. Preview the old and
-new values, then apply the label or priority. Each row has its own revision and
+individual tasks or Shift-click two rows to select a range. Searching keeps
+your selection and shows how many selected tasks are hidden. **Select only shown**
+replaces the selection with the rows already displayed. **Replace with all matches**
+includes every local match, even beyond the displayed rows, and drops prior
+selections outside the filter. Choose an action, enter its value and preview
+the old and new values. The Apply count excludes tasks already at that value. Each row has its own revision and
 result. If it changed meanwhile, read the current version and decide whether
 to apply that row again. A label that would also accept the task is refused.
 

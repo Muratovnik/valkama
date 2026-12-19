@@ -34,7 +34,8 @@ const CASES = [
     restored: 'Restored to No labels',
     conflict: 'The later edit was kept.',
     search: 'Find a command or shortcut',
-    select: 'Select all matches (51)',
+    action: 'Choose action (51)',
+    select: 'Replace with all matches (51)',
     selected: 'Selected: 51',
     showing: 'Showing 50 of 51',
     width: 1440,
@@ -63,7 +64,8 @@ const CASES = [
     restored: 'Восстановлено прежнее значение: Без меток',
     conflict: 'Более поздняя правка сохранена.',
     search: 'Найти команду или сочетание клавиш',
-    select: 'Выбрать все совпадения (51)',
+    action: 'К действию (51)',
+    select: 'Заменить на все по фильтру (51)',
     selected: 'Выбрано: 51',
     showing: 'Показано 50 из 51',
     width: 390,
@@ -251,6 +253,9 @@ for (const words of CASES)
     expect(countContrast).toBeGreaterThanOrEqual(4.5)
     await expectNoSilentClipping(page, 'bulk edit selection', '[role="dialog"]')
 
+    await bulk.getByRole('button', { name: words.select, exact: true }).click()
+    await expect(count).toContainText(words.selected)
+    await bulk.getByRole('button', { name: words.action, exact: true }).press('Enter')
     const label = bulk.getByRole('textbox', { name: words.label, exact: true })
     await label.fill(`${LABEL}!`)
     await expect(label).toHaveValue(`${LABEL}!`)
@@ -260,8 +265,6 @@ for (const words of CASES)
     await label.press('Control+z')
     await expect(label).toHaveValue(`${LABEL}!`)
     await label.press('Backspace')
-    await bulk.getByRole('button', { name: words.select, exact: true }).click()
-    await expect(count).toContainText(words.selected)
     expect(writes).toEqual([])
     await bulk.getByRole('button', { name: words.preview, exact: true }).click()
     const review = bulk.getByRole('listitem')

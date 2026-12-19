@@ -9,6 +9,7 @@ import { fetchWorkItem, planningRefusal, updateReviewedField } from '@/shared/ap
 import { PRIORITIES } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { useMoreRows } from '@/shared/lib/useMoreRows.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
@@ -28,6 +29,8 @@ type BulkItem = Pick<
 >
 type SelectableItem = BulkItem & { other_space?: { key: string } | null }
 type Entry = { item: BulkItem; message: string; outcome: Outcome; savedRevision?: number }
+const choosing = ref(true)
+const stepHeading = ref<HTMLElement>()
 const field = ref<Field>('add_label')
 const label = ref('')
 const priority = ref<string>('medium')
@@ -35,6 +38,9 @@ const filter = ref('')
 const PAGE_SIZE = 50
 const picked = ref(new Map<string, BulkItem>())
 const rows = ref<Entry[]>([])
+watch([choosing, () => rows.value.length > 0], () => placeFocus(stepHeading.value), {
+  flush: 'post',
+})
 const changes = computed(() => rows.value.filter((row) => row.outcome === 'ready').length)
 const applied = ref(false)
 const busy = ref(false)
@@ -83,6 +89,13 @@ const selected = computed(() =>
     return snapshot ? [snapshot] : []
   }),
 )
+const hidden = computed(
+  () => selected.value.length - shown.value.filter((item) => isPicked(item)).length,
+)
+function replaceSelection(items: readonly SelectableItem[]) {
+  clearPicked()
+  for (const item of items) mark(item, true)
+}
 function mark(item: SelectableItem, checked: boolean) {
   if (checked && !picked.value.has(item.work_item_id))
     picked.value.set(item.work_item_id, { ...item, labels: [...item.labels] })
@@ -99,6 +112,10 @@ function select(item: SelectableItem, event: MouseEvent) {
   anchor = item.work_item_id
 }
 
+function editSelection() {
+  choosing.value = true
+  rows.value = []
+}
 function preview() {
   if (!value.value || issue.value || !selected.value.length) return
   rows.value = selected.value.map((item) => ({
@@ -240,9 +257,6 @@ async function refresh(row: Entry) {
     busy.value = false
   }
 }
-function markMatches() {
-  for (const item of candidates.value) mark(item, true)
-}
 function clearPicked() {
   picked.value.clear()
   anchor = ''
@@ -263,25 +277,15 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
     @close="!busy && emit('close')"
   >
     <div class="bulk-fields">
-      <template v-if="!rows.length">
-        <SegmentedControl
-          v-model="field"
-          :options="fields"
-          :label="t('workItem.bulk.field')"
-          wrap
-        />
-        <ChoiceSelect
-          v-if="field === 'priority'"
-          v-model="priority"
-          :label="t('workItem.priority')"
-          :options="priorities"
-        />
-        <VTextInput
-          v-else
-          v-model="label"
-          :label="t('workItem.bulk.label')"
-          :error="issue"
-        />
+      <strong
+        ref="stepHeading"
+        tabindex="-1"
+      >
+        <template v-if="choosing">{{ t('workItem.bulk.choose') }}</template>
+        <template v-else-if="!rows.length">{{ t('workItem.bulk.field') }}</template>
+        <template v-else>{{ t(`workItem.bulk.${field}`) }} · {{ fieldValue }}</template>
+      </strong>
+      <template v-if="choosing">
         <VTextInput
           v-model="filter"
           :label="t('workItem.bulk.filter')"
@@ -292,12 +296,19 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
           role="status"
         >
           {{ showing }} · {{ t('workItem.bulk.selected', { count: selected.length }) }}
+          <template v-if="hidden"> · {{ t('workItem.bulk.hidden', { count: hidden }) }}</template>
         </p>
         <div class="bulk-tools">
           <VButton
+            v-if="nextPage > 0"
+            size="compact"
+            @click="replaceSelection(shown)"
+            >{{ t('workItem.bulk.selectShown', { count: shown.length }) }}</VButton
+          >
+          <VButton
             size="compact"
             :disabled="!candidates.length"
-            @click="markMatches"
+            @click="replaceSelection(candidates)"
             >{{ t('workItem.bulk.selectMatches', { count: candidates.length }) }}</VButton
           >
           <VButton
@@ -307,7 +318,7 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
             >{{ t('workItem.bulk.clear') }}</VButton
           >
           <VButton
-            v-if="nextPage"
+            v-if="nextPage > 0"
             size="compact"
             @click="revealMore(nextPage)"
             >{{ t('workItem.bulk.more', { count: nextPage }) }}</VButton
@@ -331,8 +342,36 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
           </li>
         </ul>
       </template>
+      <template v-else-if="!rows.length">
+        <SegmentedControl
+          v-model="field"
+          :options="fields"
+          :label="t('workItem.bulk.field')"
+          wrap
+        />
+        <ChoiceSelect
+          v-if="field === 'priority'"
+          v-model="priority"
+          :label="t('workItem.priority')"
+          :options="priorities"
+        />
+        <VTextInput
+          v-else
+          v-model="label"
+          :label="t('workItem.bulk.label')"
+          :error="issue"
+        />
+        <p class="bulk-count">{{ t('workItem.bulk.selected', { count: selected.length }) }}</p>
+        <ul class="bulk-rows">
+          <li
+            v-for="item in selected"
+            :key="item.work_item_id"
+          >
+            <strong>{{ item.reference }}</strong> <span v-work-item-title="item.title" />
+          </li>
+        </ul>
+      </template>
       <template v-else>
-        <strong>{{ t(`workItem.bulk.${field}`) }} · {{ fieldValue }}</strong>
         <ul class="bulk-rows">
           <li
             v-for="row in rows"
@@ -374,8 +413,8 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
     </div>
     <template #footer>
       <VButton
-        v-if="rows.length && !applied"
-        @click="rows = []"
+        v-if="!choosing && !applied"
+        @click="editSelection"
         >{{ t('workItem.bulk.back') }}</VButton
       >
       <VButton
@@ -385,19 +424,28 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
         >{{ t('drawer.close') }}</VButton
       >
       <VButton
-        v-if="!rows.length"
+        v-if="choosing"
+        variant="primary"
+        :disabled="!selected.length"
+        @click="choosing = false"
+        >{{ t('workItem.bulk.next', { count: selected.length }) }}</VButton
+      >
+      <VButton
+        v-else-if="!rows.length"
         variant="primary"
         :disabled="!value || Boolean(issue) || !selected.length"
         @click="preview"
         >{{ t('workItem.bulk.preview', { count: selected.length }) }}</VButton
       >
-      <VButton
-        v-else-if="!applied"
-        variant="primary"
-        :disabled="!changes"
-        @click="run(rows)"
-        >{{ t('workItem.bulk.apply', { count: changes }) }}</VButton
-      >
+      <template v-else-if="!applied">
+        <span class="bulk-summary">{{ t(`workItem.bulk.${field}`) }} · {{ fieldValue }}</span>
+        <VButton
+          variant="primary"
+          :disabled="!changes"
+          @click="run(rows)"
+          >{{ t('workItem.bulk.apply', { count: changes }) }}</VButton
+        >
+      </template>
     </template>
   </DialogFrame>
 </template>
@@ -429,7 +477,13 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
   flex-wrap: wrap;
 }
 
+.bulk-summary {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
 .bulk-check {
+  min-block-size: var(--size-control-target);
   cursor: pointer;
 }
 
