@@ -291,16 +291,12 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   await expect(filter).toBeHidden()
   await expect(panes).toHaveCSS('border-top-left-radius', corner)
   await expect(draft).toHaveValue('Review these two columns')
-  const empty = page.locator('[data-empty-group]')
-  await expect(empty).toBeVisible()
   await expect(strip).toHaveCount(1)
   await expect(tab).toBeFocused()
   await page.keyboard.press('Alt+Shift+ArrowLeft')
   await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/MAIN-264/u)
   await page.keyboard.press('Alt+Shift+ArrowRight')
   await expect(strip.getByRole('tab').first()).toHaveAccessibleName(/Work/u)
-  await empty.getByRole('button', { name: 'Close empty group' }).click()
-  await expect(empty).toHaveCount(0)
   await expect(page.getByRole('separator', { name: /Left pane width/u })).toHaveCount(0)
   await startDrag(tab, area.x + 30, y, 'left')
   for (const zone of ['top', 'bottom', 'left', 'right'])
@@ -339,24 +335,24 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   await expect(tab).toBeFocused()
   await expect(draft).toHaveValue('Review these two columns')
   await expect(filter).toBeHidden()
-  await expect(empty).toBeVisible()
+  await expect(strip).toHaveCount(1)
   await source.click()
   await expect(filter).toHaveValue(workItem.reference)
   await tab.click()
-  const destination = await bounds(empty)
+  const destination = await bounds(panes)
   await startDrag(
     tab,
-    destination.x + destination.width / 2,
+    destination.x + destination.width * 0.86,
     destination.y + destination.height / 2,
-    'join',
+    'right',
   )
   await page.mouse.up()
-  await expect(empty).toHaveCount(0)
+  await expect(strip).toHaveCount(2)
   await expect(filter).toHaveValue(workItem.reference)
   await expect(draft).toHaveValue('Review these two columns')
 })
 
-test('a vertical split keeps an empty group, a filled group and a separate board across a narrow visit', async ({
+test('a vertical split keeps both readers and a separate board across a narrow visit', async ({
   page,
 }, info) => {
   const { card, filter, left, right } = await openBeside(page)
@@ -367,8 +363,12 @@ test('a vertical split keeps an empty group, a filled group and a separate board
   const draft = card.locator('.discussion-form').getByRole('textbox')
   await draft.fill('Keep this while moving')
   const zones = page.locator('[data-workspace-zone]')
+  await page.locator('.nav-item.module-analytics').click()
+  const analytics = page.locator('[data-workspace-tabs]').getByRole('tab', { name: /Analytics/u })
+  await expect(analytics).toHaveAttribute('aria-selected', 'true')
   const here = await bounds(zones.last())
   const tab = page.locator('[data-workspace-tabs]').getByRole('tab', { name: /MAIN-264/u })
+  await tab.click()
   const box = await bounds(tab)
   await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2)
   await page.mouse.down()
@@ -389,8 +389,7 @@ test('a vertical split keeps an empty group, a filled group and a separate board
   const line = () => bounds(horizontal).then((box) => box.y)
   await horizontal.press('ArrowDown')
   await expect.poll(line).toBeGreaterThan(boundary.y)
-  const empty = page.locator('[data-empty-group]')
-  await expect(empty).toBeVisible()
+  await expect(analytics).toHaveAttribute('aria-selected', 'true')
   await expect(draft).toHaveValue('Keep this while moving')
   await page.screenshot(shot(info, 'three-groups.png'))
   await page.setViewportSize({ width: 390, height: 844 })
@@ -400,8 +399,8 @@ test('a vertical split keeps an empty group, a filled group and a separate board
   await expect(zones).toHaveCount(3)
   await expect.poll(line).toBeGreaterThan(boundary.y)
   await expect(left).toHaveCSS('border-start-end-radius', radius)
-  await expect(empty).toHaveCSS('border-start-end-radius', '0px')
-  await empty.getByRole('button', { name: 'Close empty group' }).press('Enter')
+  await expect(analytics).toBeInViewport()
+  await analytics.press('Delete')
   await expect(horizontal).toHaveCount(0)
   await expect(zones).toHaveCount(2)
   await expect(draft).toHaveValue('Keep this while moving')
