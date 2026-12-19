@@ -1981,10 +1981,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a stop shows only by its focus ring.
   In a work item's inspector the clock and the short age of the last event are visible
   together. Pointer hover, keyboard focus and a tap each give the exact local date and
-  time. On the board, each column has one Tab stop. Arrow keys move between tiles
-  and reveal the date even when the last event and the state change coincide.
-  A tap anywhere on the tile, including the age, opens the item. When the flat list
-  shows event ages, its row navigation reveals the same dates.
+  time. On the board, arrow keys move between tiles. Only the current tile in a
+  column and the current list row offer a Tab stop for their time control.
+  Pressing the age opens a selectable reading without opening the task.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole
@@ -2440,11 +2439,11 @@ direction puts the shortest wait first. Tasks with no recorded entry time come l
 in both directions. «Direction» names what comes first for the selected order.
 Sorting the list from a column header also selects that column in the dialog. The
 address records the order in `sort` and `desc`, omitting both for the default.
-A tile shows one age beside a clock, measured from the last recorded activity.
-Its hint names the event date and time and, where recorded, the exact state entry
-date and duration in that state. In the inspector hovering over the age reveals the same details.
-A press keeps that
-same panel in place. Escape dismisses it. A list sorted by «Time in state»
+A tile names the last activity and shows how long ago it happened.
+Press the age to read and copy it with the time spent in the current state
+where recorded. The reading stays open while selecting text. Escape closes
+it and restores focus to the age. Exact dates remain in the task's history
+and in the inspector's clock preview. A list sorted by «Time in state»
 shows that duration beside the task, falling back to the activity age for an
 item without an entry time.
 
@@ -2593,8 +2592,8 @@ over whatever it lies on, so it stays a step above a resting tile, a hovered til
 and a list row alike; the control grey it used to be is the hovered tile's own
 tone. Workable, medium and a plain task are
 never printed: they are the norm of the columns that hold them. The title is
-the open target, stretched over the whole sheet, so the sheet opens wherever it
-is clicked and stays one Tab stop; the chips lie above it as filter buttons out
+the open target, stretched over the sheet. The time control opens its reading
+above that target. The chips lie above it as filter buttons out
 of the Tab order. The priority and kind glyphs are read, not pressed, as on a
 graph node: each spends its 14px and no 28px pointer box, keeps the line's own
 small gap from the reference, and the list, the card and the filter's menu filter by
@@ -2697,7 +2696,8 @@ in and about its scrolled window, and gaps hidden from a reader hold the height
 of the rest, so the scroll bar is as long as the whole list. Its columns are as
 wide as all the rows need wherever it scrolls; a sort and a filter act on every
 row; ↑/↓, Home/End and Page Up/Page Down move by a row's place in the whole list
-and bring the row into view; the rows are the list's one Tab stop, and the head's sorts
+and bring the row into view. Tab reaches the current row and its time control
+when shown. The head's sorts
 and its choice of orders are none of their own, since Tab came to the rows only after a
 stop at every sort, seven for a reader before the first row: ↑ from the first row goes to
 the heading above the cell focus was in, ← and →, Home and End walk the head, and ↓ goes

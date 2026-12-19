@@ -261,8 +261,7 @@ const describedBy = computed(() => {
       :id="timingId"
       class="tile-timing"
       :timing="item.timing"
-      compact
-      @click="open"
+      :tab-stop="props.tabStop"
     />
     <component
       :is="drawMarks(factRun, { surface: 'tile', words })"

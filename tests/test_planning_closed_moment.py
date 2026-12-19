@@ -124,6 +124,35 @@ class ClosedMomentTests(VolumesCase):
         goal = service.get_work_item(self.conn, self.trees["MAIN"].refs["goal"])
         self.assertIsNone(again[goal["work_item_id"]]["state_since"])
 
+    def test_link_advances_only_activity_then_transition_resets_both_clocks(self) -> None:
+        refs = self.trees["MAIN"].refs
+        ref = refs["open"]
+
+        def verify(action: str, activity: str, entered: str) -> None:
+            history = service.get_work_item(self.conn, ref)["events"]
+            self.assertEqual((action, activity), (history[-1]["action"], history[-1]["at"]))
+            items = views.planning_payload(self.conn, space="MAIN")["work_items"]
+            item = next(row for row in items if row["reference"] == ref)
+            self.assertEqual({"state_since": entered, "last_activity_at": activity}, item["timing"])
+
+        def date_event(action: str, stamp: str) -> None:
+            self.conn.execute(
+                "UPDATE work_item_events SET created_at=? WHERE work_item_id=? AND action=?"
+                " AND id=(SELECT MAX(id) FROM work_item_events WHERE work_item_id=?)",
+                (stamp, self.open, action, self.open),
+            )
+            self.conn.commit()
+
+        service.link_work_items(self.conn, ref, refs["filed"], "relates-to")
+        date_event("linked", "2027-01-10T10:00:00Z")
+        verify("linked", "2027-01-10T10:00:00Z", OPENED)
+        service.link_work_items(self.conn, ref, refs["reclosed"], "relates-to")
+        date_event("linked", "2027-01-14T10:00:00Z")
+        verify("linked", "2027-01-14T10:00:00Z", OPENED)
+        service.claim_work_item(self.conn, ref, author="worker")
+        date_event("transitioned", "2027-01-14T11:00:00Z")
+        verify("transitioned", "2027-01-14T11:00:00Z", "2027-01-14T11:00:00Z")
+
     def test_the_volumes_read_counts_each_on_the_day_its_closed_at_falls_on(self) -> None:
         volumes = self.volumes("MAIN")
         closed = {day["day"]: day["closed"] for day in volumes["flow"]["days"] if day["closed"]}

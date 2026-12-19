@@ -11,6 +11,9 @@ export const workItemFactMessages = {
     workTiming: {
       state: 'In state for {duration}',
       activity: 'Last activity {age}',
+      copy: 'Copy times',
+      copied: 'Times copied',
+      refused: 'Could not copy. Select the text and copy it manually.',
       activityAt: 'Last activity at {date}',
       stateSince: 'In this state since {date}',
     },
@@ -80,6 +83,9 @@ export const workItemFactMessages = {
     workTiming: {
       state: 'В состоянии {duration}',
       activity: 'Последнее событие {age}',
+      copy: 'Скопировать время',
+      copied: 'Время скопировано',
+      refused: 'Не удалось скопировать. Выделите текст и скопируйте вручную.',
       activityAt: 'Последнее событие — {date}',
       stateSince: 'В этом состоянии с {date}',
     },

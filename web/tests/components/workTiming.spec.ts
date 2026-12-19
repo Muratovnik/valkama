@@ -43,7 +43,8 @@ describe('waiting in a state', () => {
     expect(line.findAll('time').map((time) => time.attributes('datetime'))).toEqual([
       oldest.timing.last_activity_at,
     ])
-    expect(line.get('time').attributes('data-tooltip')).toContain('В состоянии')
+    await line.get('button').trigger('click')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('В состоянии')
     await line.setProps({ timing: derived.timing })
     expect(line.findAll('time')).toHaveLength(1)
     expect(line.text()).toContain('Последнее событие')
@@ -51,19 +52,21 @@ describe('waiting in a state', () => {
   })
 
   it.each(['en', 'ru'] as const)(
-    'offers both exact dates in the hint and card panel (%s)',
+    'reserves both exact dates for the card panel (%s)',
     async (locale) => {
       const i18n = createAppI18n(locale)
       const activityDate = i18n.global.d(new Date(oldest.timing.last_activity_at), 'activity')
       const stateDate = i18n.global.d(new Date(oldest.timing.state_since), 'activity')
       const line = mount(WorkItemTiming, {
-        props: { timing: oldest.timing, compact: true },
+        props: { timing: oldest.timing },
         global: { plugins: [i18n] },
       })
       try {
-        const hint = line.get('time').attributes('data-tooltip')
-        expect(hint).toContain(activityDate)
-        expect(hint).toContain(stateDate)
+        await line.get('button').trigger('click')
+        const reading = document.querySelector('[role="dialog"]')
+        expect(reading?.textContent).toMatch(/In state for|В состоянии/)
+        expect(reading?.textContent).not.toContain(activityDate)
+        expect(reading?.textContent).not.toContain(stateDate)
         expect(line.findAll('time')).toHaveLength(1)
         await line.setProps({ standalone: true })
         await line.get('button').trigger('click')
@@ -91,7 +94,7 @@ describe('waiting in a state', () => {
       expect(panel()?.textContent).toContain('2026')
       await line.setProps({ standalone: false })
       expect(panel()).toBeNull()
-      expect(line.find('button').exists()).toBe(false)
+      expect(line.get('button').attributes('aria-expanded')).toBe('false')
     } finally {
       line.unmount()
     }
@@ -127,22 +130,48 @@ describe('waiting in a state', () => {
 
   it('keeps one primary time on a tile whether the two timestamps agree or differ', async () => {
     const line = mount(WorkItemTiming, {
-      props: { compact: true, timing: oldest.timing },
+      props: { timing: oldest.timing },
       global: { plugins: [createAppI18n('en')] },
     })
     expect(line.findAll('time')).toHaveLength(1)
-    expect(line.get('time').attributes('data-tooltip')).toContain('In state for')
     expect(line.get('time').attributes('datetime')).toBe(oldest.timing.last_activity_at)
     const last = oldest.timing.last_activity_at
     await line.setProps({ timing: { state_since: last, last_activity_at: last } })
     expect(line.findAll('time')).toHaveLength(1)
     expect(line.get('time').text()).toContain('Last activity')
-    await line.setProps({ timing: oldest.timing, stateFirst: true, compact: false })
+    await line.setProps({ timing: oldest.timing, stateFirst: true })
     expect(line.findAll('time')).toHaveLength(1)
     expect(line.get('time').text()).toContain('In state for')
     expect(line.get('time').attributes('datetime')).toBe(oldest.timing.state_since)
-    expect(line.get('time').attributes('data-tooltip')).toContain('Last activity at')
+    await line.get('button').trigger('click')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Last activity')
     line.unmount()
+  })
+
+  it('updates activity on a link and resets both clocks on a move while reading', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2027-01-14T10:00:00Z'))
+    const entered = '2026-11-13T10:00:00Z'
+    const line = mount(WorkItemTiming, {
+      props: { timing: { state_since: entered, last_activity_at: '2027-01-10T10:00:00Z' } },
+      global: { plugins: [createAppI18n('en')] },
+    })
+    try {
+      await line.get('button').trigger('click')
+      const reading = () =>
+        document.querySelector('[role="dialog"]')?.textContent?.replaceAll(/\s+/gu, ' ')
+      expect(reading()).toContain('Last activity 4 d ago In state for 62 d')
+      const linked = '2027-01-14T10:00:00Z'
+      await line.setProps({ timing: { state_since: entered, last_activity_at: linked } })
+      expect(reading()).toContain('Last activity just now In state for 62 d')
+      const moved = '2027-01-14T11:00:00Z'
+      vi.setSystemTime(new Date(moved))
+      await line.setProps({ timing: { state_since: moved, last_activity_at: moved } })
+      expect(reading()).toContain('Last activity just now In state for <1 min')
+    } finally {
+      line.unmount()
+      vi.useRealTimers()
+    }
   })
 
   it('finds the visible state duration in time-in-state order', async () => {

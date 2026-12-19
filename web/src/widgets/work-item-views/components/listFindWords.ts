@@ -60,7 +60,7 @@ export function listFindWords({
       project: drawsProject
         ? { cell: words.projectCellOf(item), named: words.projectOf(item) }
         : undefined,
-      timing: timing ? [timing.state || timing.age] : undefined,
+      timing: timing ? [timing.state || timing.activity] : undefined,
       spend: spend.wordsOf(item),
       tree: [opened(item), tree.matchingOf(item), tree.underOf(item)].filter(Boolean),
       updated: words.updatedOf(item),

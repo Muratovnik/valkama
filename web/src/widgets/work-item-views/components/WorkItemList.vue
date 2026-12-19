@@ -375,6 +375,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                   v-if="entry.row.timing && showsTiming()"
                   :id="timingId(entry.row)"
                   :timing="entry.row.timing"
+                  :tab-stop="tabStop(entry.row)"
                   state-first
                 />
                 <component :is="spendLine(entry.row)" />
