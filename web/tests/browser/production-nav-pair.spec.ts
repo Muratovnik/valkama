@@ -9,6 +9,7 @@ import { boxOf } from './filterPage.ts'
 import { emptySpaceRef, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
+import { placeCardRight } from './workspacePlacement.ts'
 
 const viewport = (page: Page, width: number) => page.setViewportSize({ width, height: 895 })
 const navigation = (page: Page) => page.locator('[data-navigation]')
@@ -25,6 +26,7 @@ async function open(page: Page, width: number) {
 
 async function pair(page: Page) {
   await page.locator(`[data-board-tile="${workItem.reference}"] .tile-open`).press('Enter')
+  await placeCardRight(page)
   const draft = visibleCard(page).locator('.discussion-form').getByRole('textbox')
   await draft.fill('Keep this for later')
   return draft

@@ -29,3 +29,12 @@ export function workspace() {
   })
   return { route, write, ...tabs }
 }
+
+export function placeRight(state: ReturnType<typeof workspace>) {
+  state.groupAction({
+    kind: 'move',
+    key: state.active.value,
+    group: state.activeGroup.value,
+    edge: 'right',
+  })
+}

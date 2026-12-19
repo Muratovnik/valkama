@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { boardRoute } from './boardPage.ts'
 import { workItemRef } from './planningFixtures.ts'
+import { placeCardRight } from './workspacePlacement.ts'
 
 export async function openQuestionCard(page: Page, route: string, width: number) {
   if (width !== 1024) {
@@ -11,6 +12,7 @@ export async function openQuestionCard(page: Page, route: string, width: number)
   }
   await page.goto(boardRoute())
   await page.locator(`li[data-reference="${workItemRef.reference}"]`).click()
+  await placeCardRight(page)
   await expect(page.locator('[data-workspace-side="right"] [data-workspace-card]')).toBeVisible()
 }
 

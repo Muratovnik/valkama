@@ -10,6 +10,7 @@ import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
 import { visibleCard } from './workspacePage.ts'
+import { placeCardRight } from './workspacePlacement.ts'
 
 async function bounds(locator: Locator) {
   const box = await locator.boundingBox()
@@ -110,6 +111,7 @@ async function openBeside(page: Page) {
   const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
   const original = await tile.evaluate((node) => getComputedStyle(node).backgroundColor)
   await page.locator(`li[data-reference="${workItem.reference}"]`).click()
+  await placeCardRight(page)
   const card = visibleCard(page)
   const left = page.locator('[data-workspace-side="left"]')
   const right = page.locator('[data-workspace-side="right"]')
@@ -127,6 +129,7 @@ test('a short board keeps the open tile in view while the reader scrolls to the 
   await page.goto(boardRoute({ group: 'none' }))
   const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
   await tile.locator('.tile-open').click()
+  await placeCardRight(page)
   const marker = tile.getByText('Open in next pane')
   await expect(marker).toBeInViewport({ ratio: 1 })
   const card = visibleCard(page)
@@ -152,6 +155,7 @@ for (const { group, width, enter } of [
     const button = tile.locator('.tile-open')
     await expect(tile).toBeInViewport({ ratio: 0.99 })
     await enter(button)
+    await placeCardRight(page)
     const card = visibleCard(page)
     await expect(card).toBeVisible()
     await expect(button).toHaveAttribute('aria-current', 'true')

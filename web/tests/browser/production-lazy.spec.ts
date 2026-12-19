@@ -11,6 +11,7 @@ import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
 import { cardTabClose, selectView } from './workspacePage.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 /**
  * The code the board does not draw downloads when it is needed: the graph,
@@ -182,6 +183,7 @@ test('the board stands without the card or the questions, and the card downloads
   expect(card).toHaveLength(1)
   expect(questions).toHaveLength(0)
   // The card takes a pane to the right, with the board still at the same height.
+  await pairOnWideScreen(page)
   const paired = await page.locator('.workspace-head').boundingBox()
   expect(paired?.y).toBe(header?.y)
   expect(paired?.width).toBeLessThan(header?.width ?? 0)

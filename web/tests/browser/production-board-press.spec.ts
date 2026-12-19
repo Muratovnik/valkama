@@ -5,6 +5,7 @@ import { installBackend } from './backend.ts'
 import { centre, openBoard, serve } from './boardPage.ts'
 import { test } from './test.ts'
 import { currentWorkspaceTab, visibleCard } from './workspacePage.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 /**
  * A board press in the moment after something has come back into view, before the browser
@@ -152,6 +153,7 @@ for (const width of [731, 1680]) {
     await page.mouse.click(x, y)
     await reading
     await expect(page.locator('[data-workspace-card]')).toBeVisible()
+    await pairOnWideScreen(page)
     await expect(page.locator('.work-item-board')).toBeVisible({ visible: split })
     await expect
       .poll(() =>

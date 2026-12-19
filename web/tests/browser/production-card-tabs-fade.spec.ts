@@ -26,6 +26,7 @@ import { serve as serveChain, smallChain } from './chainFixtures.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 test('at 390px the row fades at the end that has more sections, and only there', async ({
   page,
@@ -88,6 +89,7 @@ test('at 390px a card with a chain scrolls its row of six sections to the last, 
 
 test('at 1280px in one pane the sections fit and the row draws no mask', async ({ page }) => {
   const strip = await openCard(page, 1280)
+  await pairOnWideScreen(page)
   await expectFadeOnCut(strip, 'beside the board')
   await page.getByRole('button', { name: 'Показать одну панель' }).click()
   await still(strip)

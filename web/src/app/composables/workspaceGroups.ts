@@ -90,6 +90,7 @@ export function useWorkspaceGroups() {
     if (!target) return
     const index = after ? target.keys.indexOf(after) : -1
     target.keys.splice(index < 0 ? target.keys.length : index + 1, 0, key)
+    if (after && target.selected === after) displaced.set(key, after)
     target.selected ??= key
   }
 
@@ -237,7 +238,6 @@ export function useWorkspaceGroups() {
     insert,
     layout,
     move,
-    opener: (key: string) => displaced.get(key),
     placeRelated,
     remove,
     show,

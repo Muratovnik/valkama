@@ -31,9 +31,11 @@ Select **Agent results · primary store** to
 
 ## Keeping a board in reach
 
-1. Select a card on the Kanban board. It opens in a tab beside the board.
-   When there is room for two panes, the board stays visible. Opening a
-   second card there keeps the first card in its tab, including unsent edits.
+1. Select a task on the board or list. It opens in the same group, as does
+   a task you follow from a link. An external address uses the active group.
+   If the task is already open, its tab comes forward with your unsent edits.
+   To keep the board visible, choose **Arrange the selected tab** and then
+   **Place on the right** when there is room for two panes.
 2. Select a session ID on the card to [read its conversation](planning.md#reading-a-session).
    If both panes are occupied, the conversation takes the card's place.
 3. Close the conversation to return to the card. Select the board tab to

@@ -15,6 +15,7 @@ import { openBoard, serve } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { placeCardRight } from './workspacePlacement.ts'
 
 const board = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
 
@@ -119,6 +120,7 @@ test('a filter survives a reload and Back, because the address holds it', async 
   await page.locator('.work-item-tile').first().click()
   const card = page.locator('[data-workspace-card]')
   await expect(card).toBeVisible()
+  await placeCardRight(page)
   await page.goBack()
   await expect(card).toBeVisible()
   await expect(page.locator('[data-workspace-panel]').filter({ has: card })).toHaveAttribute(

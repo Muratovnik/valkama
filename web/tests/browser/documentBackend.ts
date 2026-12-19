@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { NESTED, NESTED_PATH } from './nestedDocumentFixture.ts'
 import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 /**
  * A project with Markdown files in it, and a card whose question names one, for the journeys
@@ -133,8 +134,11 @@ export async function installDocuments(page: Page) {
 export const LINK = 'docs/plan.md#kb:a7f3'
 export const HUB_TITLE = 'Needs my answer'
 
-export const aCardAsking = (page: Page, prompt: string) =>
-  openQuestion(page, [asked({ prompt })], () => installDocuments(page))
+export async function aCardAsking(page: Page, prompt: string) {
+  const opened = await openQuestion(page, [asked({ prompt })], () => installDocuments(page))
+  await pairOnWideScreen(page)
+  return opened
+}
 
 /** The link by the path it ends with, which reads the same in every language. */
 export const linkTo = (scope: Locator | Page, path: string) => {
