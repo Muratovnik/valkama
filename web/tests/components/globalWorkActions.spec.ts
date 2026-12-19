@@ -33,17 +33,6 @@ function shell() {
 }
 
 describe('a place asked for over the module', () => {
-  it('opens results only for the invocation that requested them', () => {
-    const { actions, wrapper } = shell()
-    actions.openRequests(null, 'results')
-    expect(actions.requestsSection.value).toBe('results')
-    expect(actions.requestsScope.value).toBeNull()
-    actions.requestsOpen.value = false
-    actions.openRequests()
-    expect(actions.requestsSection.value).toBe('questions')
-    wrapper.unmount()
-  })
-
   it('is written, and the questions and the finder close for it', () => {
     const { actions, writeRoute, wrapper } = shell()
     actions.requestsOpen.value = true

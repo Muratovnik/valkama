@@ -182,7 +182,7 @@ describe('the questions window narrowed to a space', () => {
     expect(shown()).toHaveLength(2)
     expect(shown()).toContain('Pick a region')
     expect(chip()).toBeNull()
-    // Every space's questions are what the window lists unless told otherwise: no line says so.
+    expect(document.body.textContent).toContain('Questions in all spaces')
     expect(document.body.textContent).not.toContain('On the board of')
   })
 

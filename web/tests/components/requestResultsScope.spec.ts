@@ -40,6 +40,13 @@ afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
 })
 
+async function selectTurnResults(wrapper: VueWrapper) {
+  await present(
+    wrapper.findAll('[role="tab"]').find((tab) => tab.text().startsWith('Turn results')),
+    'Turn results',
+  ).trigger('click')
+}
+
 async function open(primaryScopeId: string) {
   const wrapper = mount(AppRequestsHub, {
     props: { open: true, scope: filters, primaryScopeId },
@@ -48,10 +55,7 @@ async function open(primaryScopeId: string) {
   })
   wrappers.push(wrapper)
   await flushPromises()
-  await present(
-    wrapper.findAll('[role="tab"]').find((tab) => tab.text().startsWith('Turn results')),
-    'Turn results',
-  ).trigger('click')
+  await selectTurnResults(wrapper)
   return wrapper
 }
 
@@ -183,17 +187,17 @@ describe('inbox results scope', () => {
     expect(scopes()).toEqual([filters, other, other, undefined])
   })
 
-  it('honours the requested section only on opening, including the first mount', async () => {
+  it('opens on questions after closing on results', async () => {
     const wrapper = mount(AppRequestsHub, {
-      props: { open: true, initialSection: 'results' },
+      props: { open: true },
       attachTo: document.body,
       global: { plugins: [createAppI18n('en')], stubs: { teleport: true } },
     })
     wrappers.push(wrapper)
     await flushPromises()
     const selected = () => wrapper.get('.hub-sections [aria-selected="true"]').text()
-    expect(selected()).toBe('Turn results')
-    await wrapper.setProps({ initialSection: 'questions' })
+    expect(selected()).toBe('Questions')
+    await selectTurnResults(wrapper)
     expect(selected()).toBe('Turn results')
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })

@@ -3,11 +3,101 @@ import type { Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
+import { IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
+import { openedLinks } from './openSessionPage.ts'
 import { globalScope, planningReadyFor, shellSpaceFor, spaceRef } from './planningFixtures.ts'
 import { asked, installQuestions, routeField, send } from './questionBackend.ts'
 import { test } from './test.ts'
+
+test.describe('space ownership across a shared project', () => {
+  test.use({ hasTouch: true })
+  for (const sample of [
+    {
+      locale: 'ru',
+      width: 390,
+      height: 844,
+      theme: 'dark',
+      space: 'Разработка и сопровождение клиентских приложений',
+      title: 'Ждут моего ответа',
+      own: 'Вопросы в пространстве «Разработка и сопровождение клиентских приложений» · 1',
+      all: 'Вопросы во всех пространствах · 2',
+      back: /Показать вопросы всех пространств/u,
+    },
+    {
+      locale: 'en',
+      width: 1280,
+      height: 720,
+      theme: 'light',
+      space: 'Development and maintenance of customer applications',
+      title: 'Needs my answer',
+      own: 'Questions in Development and maintenance of customer applications · 1',
+      all: 'Questions in all spaces · 2',
+      back: /Show every space’s questions/u,
+    },
+  ] as const) {
+    test(`${sample.locale} keeps each question in its own space`, async ({ page }) => {
+      const { locale, width, height, theme, space, title, own, all, back } = sample
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ colorScheme: theme })
+      await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
+      const other = { ...spaceRef, space_key: 'AWAY' }
+      const spaces = [
+        { ...shellSpaceFor(spaceRef), name: space },
+        { ...shellSpaceFor(other), name: 'Partner' },
+      ]
+      await installBackend(page, { contextSpaces: spaces })
+      const main = asked({ prompt: 'Keep original?', fields: [routeField] })
+      const away = asked({
+        prompt: 'Choose another?',
+        request_id: '88888888-8888-4888-8888-888888888888',
+        reference: 'AWAY-3',
+        work_item_id: '55555555-5555-4555-8555-555555555555',
+        fields: [routeField],
+      })
+      away.target = { space_ref: other, reference: 'AWAY-3', writable: true }
+      await page.route('**/api/modules/planning/requests?*', (route) => {
+        const query = new URL(route.request().url()).searchParams
+        const local = query.has('other_spaces') ? null : query.get('space_key')
+        const items = [main, away].filter(
+          (item) => !local || local === item.target.space_ref.space_key,
+        )
+        return route.fulfill({ json: { ...requestList(items), coverage: [] } })
+      })
+      await page.route('**/api/platform/planning?*', (route) => {
+        const directory = planningReadyFor()
+        directory.spaces = spaces.map(({ space_key, name }) => {
+          const [row] = planningReadyFor({ ...spaceRef, space_key }).spaces
+          if (!row) throw new Error('Missing space')
+          return { ...row, title: name, numbers: { ...row.numbers, waiting_owner: 1 } }
+        })
+        return route.fulfill({
+          json: {
+            interface_version: 'valkama-planning',
+            scope: globalScope,
+            state: { interface_version: 'valkama-ui-state', status: 'ready', payload: directory },
+          },
+        })
+      })
+      await page.goto(portfolio)
+      const hub = page.getByRole('dialog', { name: title })
+      await page.locator('[data-part="waiting"]').filter({ hasText: '1' }).first().tap()
+      await expect(hub.getByText(own)).toBeVisible()
+      await expect(hub.locator('[data-request-waiting]')).toHaveCount(1)
+      await expect(hub.getByText('Keep original?')).toBeVisible()
+      expect(await hub.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+      await hub.getByRole('button', { name: back }).tap()
+      await expect(hub.getByText(all)).toBeVisible()
+      await expect(hub.locator('[data-request-waiting]')).toHaveCount(2)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: new RegExp(title, 'u') }).click()
+      await expect(hub.getByText(all)).toBeVisible()
+      await expect(hub.getByText('Choose another?')).toBeVisible()
+    })
+  }
+})
 
 const portfolio = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
 async function waitingLast(page: Page) {
@@ -63,11 +153,60 @@ async function waitingLast(page: Page) {
   return requests
 }
 
-for (const width of [1440, 390]) {
-  test(`the waiting space leads to its question and the results action opens its own section at ${width}`, async ({
+test('retry saves the opened turn without reopening it or answering a question', async ({
+  page,
+}) => {
+  await installBackend(page, { openPlan: openPlanFor })
+  const requests = await installQuestions(page, [asked({ fields: [routeField] })])
+  const turn = {
+    session: IN_DESKTOP,
+    client: 'claude',
+    at: '2026-03-05T05:42:00Z',
+    reference: 'MAIN-264',
+  }
+  const receipts: unknown[] = []
+  await page.route('**/api/planning/turn-results**', (route) => {
+    if (route.request().method() === 'POST') {
+      receipts.push(route.request().postDataJSON())
+      return route.fulfill(
+        receipts.length === 1 ? { status: 503, json: {} } : { json: { event_id: 31 } },
+      )
+    }
+    const row =
+      receipts.length < 2
+        ? { event_id: 31, title: 'First turn' }
+        : { event_id: 32, title: 'Following turn' }
+    return route.fulfill({ json: { items: [{ ...turn, ...row }], has_more: false } })
+  })
+  await page.goto(portfolio)
+  await page.getByRole('button', { name: /^Needs my answer/u }).click()
+  const hub = page.getByRole('dialog', { name: 'Needs my answer' })
+  await expect(hub.getByText('Questions in all spaces · 1')).toBeVisible()
+  await hub.getByRole('tab', { name: 'Turn results (1)' }).click()
+  await hub.getByRole('button', { name: /^Open session MAIN-264 First turn/u }).press('Enter')
+  await expect(hub.getByText(/Its read mark could not be saved/u)).toBeVisible()
+  await hub.getByRole('button', { name: 'Retry' }).click()
+  await expect(
+    hub.getByRole('button', { name: /^Open session MAIN-264 Following turn/u }),
+  ).toBeVisible()
+  expect(await openedLinks(page)).toHaveLength(1)
+  const receipt = { event_id: 31, session: IN_DESKTOP }
+  expect(receipts).toEqual([receipt, receipt])
+  await hub.getByRole('tab', { name: 'Questions', exact: true }).click()
+  await expect(hub.getByText('Questions in all spaces · 1')).toBeVisible()
+  expect(requests.writes).toHaveLength(0)
+})
+
+for (const size of [
+  { width: 1280, height: 720 },
+  { width: 390, height: 844 },
+]) {
+  const { width } = size
+
+  test(`the space and the menu open their questions with results one tab away at ${width}`, async ({
     page,
   }, info) => {
-    await page.setViewportSize({ width, height: 844 })
+    await page.setViewportSize(size)
     const requests = await waitingLast(page)
     const cards = page.locator('.portfolio-space')
     await expect(cards).toHaveCount(8)
@@ -89,7 +228,17 @@ for (const width of [1440, 390]) {
       .find((query) => query.get('scope_kind') === 'space')
     expect(scope?.get('data_scope_id')).toBe(spaceRef.data_scope_id)
     expect(scope?.get('space_key')).toBe('MAIN')
-    expect(scope?.get('other_spaces')).toBe('true')
+    expect(scope?.has('other_spaces')).toBe(false)
+    await expect(hub.getByText('Questions in Main · 1')).toBeVisible()
+    await hub.getByRole('tab', { name: 'Turn results', exact: true }).click()
+    await expect(
+      hub.getByText('Turn results from the primary store. On the board of Main'),
+    ).toBeVisible()
+    await hub.getByRole('tab', { name: 'Questions', exact: true }).click()
+    await hub
+      .getByRole('button', { name: 'Show every space’s questions, not only those of Main' })
+      .click()
+    await expect(hub.getByText('Questions in all spaces · 1')).toBeVisible()
     expect(scope?.has('project_id')).toBe(false)
     await choice.check()
     await send(hub).click()
@@ -100,19 +249,26 @@ for (const width of [1440, 390]) {
     await expect(answer).toHaveCount(0)
     const resume = main.getByRole('button', { name: 'Resume board for MAIN' })
     await expect(resume).toBeFocused()
-    const results = page.getByRole('button', { name: 'Agent results · primary store' })
-    await results.click()
-    await expect(selected).toHaveText('Results')
-    await expect(hub.getByText('Results from the primary store.')).toBeVisible()
+    const inbox = page.getByRole('button', { name: /^Needs my answer/u })
+    await inbox.click()
+    await expect(selected).toHaveText('Questions')
+    await expect(hub.getByText('Questions in all spaces · 0')).toBeVisible()
+    await hub.getByRole('tab', { name: 'Turn results', exact: true }).click()
+    await expect(selected).toHaveText('Turn results')
+    await expect(hub.getByText('Turn results from the primary store.')).toBeVisible()
     await expect(hub.getByText('No unopened turn results.')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(results).toBeFocused()
+    await expect(inbox).toBeFocused()
     await page.getByRole('button', { name: /^Needs my answer/u }).click()
     await expect(selected).toHaveText('Questions')
     await page.keyboard.press('Escape')
     await resume.click()
     const filter = page.getByRole('combobox', { name: 'Filter work' })
     await filter.fill('MAIN-264')
+    await inbox.click()
+    await expect(hub.getByText('Questions in all spaces · 0')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(filter).toHaveValue('MAIN-264')
     await page
       .getByRole('tablist', { name: 'Open tabs' })
       .getByRole('tab', { name: 'Work', exact: true })

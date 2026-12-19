@@ -34,7 +34,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'open-space': [space: PlanningSpaceRef]
-  'requests': [scope: QuestionScope | null, section?: 'results']
+  'requests': [scope: QuestionScope | null]
   'retry': []
 }>()
 const { t } = useI18n()
@@ -85,19 +85,12 @@ const missingState = computed(() =>
             @click="newSpace"
             >{{ t('spaceWindow.createFirst') }}</VButton
           >
-          <VButton
-            variant="text"
-            data-part="primary-results"
-            flush
-            @click="emit('requests', null, 'results')"
-            >{{ t('platform.planning.results') }}</VButton
-          >
           <UnplacedProjects :hint="false" />
         </template>
         <template #default="{ payload }">
           <PlanningPortfolio
             :spaces="payload.spaces"
-            @requests="(asked, section) => emit('requests', asked, section)"
+            @requests="emit('requests', $event)"
             @open-space="(space) => emit('open-space', space)"
           />
         </template>

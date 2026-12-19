@@ -21,7 +21,6 @@ import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 
 const props = defineProps<{
   open: boolean
-  initialSection?: 'questions' | 'results'
   primaryScopeId?: string
   scope?: QuestionScope | null
   suspended?: boolean
@@ -40,6 +39,12 @@ const { t } = useI18n()
 const outside = computed(() =>
   Boolean(props.scope?.space && props.scope.space.data_scope_id !== props.primaryScopeId),
 )
+const boardScope = computed(() => {
+  const scope = props.scope
+  if (!scope?.ownQuestionsOnly) return scope
+  const { space, project, labels, kinds } = scope
+  return { space, project, labels, kinds }
+})
 const resultLabel = ref('')
 const results = ref<InstanceType<typeof TurnResults> | null>(null)
 const changes = ref<InstanceType<typeof SpaceChanges> | null>(null)
@@ -57,7 +62,6 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
   <InputRequestsHub
     :open="open"
     :scope="scope"
-    :initial-section="initialSection"
     :results-label="summary"
     :results-outside="outside"
     :pane="documentBeside.pane"
@@ -78,15 +82,15 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
         {{ t('requests.hub.resultsOnlyPrimary') }}
       </p>
       <SpaceChanges
-        v-if="open && !outside && scope?.space"
+        v-if="open && !outside && boardScope?.space"
         ref="changes"
-        :scope="scope"
+        :scope="boardScope"
         @open="(route) => emit('open', route)"
       />
       <TurnResults
         v-if="open && !outside"
         ref="results"
-        :scope="scope ?? null"
+        :scope="boardScope ?? null"
         @summary="resultLabel = $event"
       />
     </template>

@@ -70,12 +70,9 @@ function portfolio(locale: 'en' | 'ru' = 'en', shown = spaces) {
 
 describe('«All spaces»', () => {
   for (const writable of [false, true]) {
-    it.each([
-      ['en', 'Agent results · primary store'],
-      ['ru', 'Результаты агентов · основное хранилище'],
-    ] as const)(
-      `offers results without spaces in %s, writable ${writable}`,
-      async (locale, label) => {
+    it.each(['en', 'ru'] as const)(
+      'shows first space action according to access in %s',
+      (locale) => {
         const root = mount(
           {
             setup() {
@@ -88,10 +85,6 @@ describe('«All spaces»', () => {
         )
         const frame = root.getComponent(PlanningPortfolioFrame)
         expect(frame.find('[data-part="create-first"]').exists()).toBe(writable)
-        const results = frame.get('[data-part="primary-results"]')
-        expect(results.text()).toBe(label)
-        await results.trigger('click')
-        expect(frame.emitted('requests')).toEqual([[null, 'results']])
         root.unmount()
       },
     )
@@ -119,22 +112,11 @@ describe('«All spaces»', () => {
     const answer = first.get('button[data-part="waiting"]')
     await answer.trigger('click')
     expect(wrapper.emitted('requests')).toEqual([
-      [{ space: waiting.space_ref, project: null, labels: [], kinds: [] }],
+      [{ space: waiting.space_ref, ownQuestionsOnly: true, project: null, labels: [], kinds: [] }],
     ])
     expect(second.find('button[data-part="waiting"]').exists()).toBe(false)
     await second.get('[data-part="open-space"]').trigger('click')
     expect(wrapper.emitted('open-space')).toEqual([[active.space_ref]])
-    await wrapper.get('[data-part="primary-results"]').trigger('click')
-    expect(wrapper.emitted('requests')?.at(-1)).toEqual([null, 'results'])
-  })
-
-  it('keeps owner questions on zero local tasks when its board includes work from a different space', () => {
-    const empty = spaces[1]
-    if (!empty) throw new Error('expected an empty space')
-    const waiting = { ...empty, numbers: { triage: 0, ready: 0, active: 0, waiting_owner: 1 } }
-    const card = portfolio('ru', [waiting])
-    expect(card.get('button[data-part="waiting"]').text()).toContain('1')
-    expect(card.get('.space-count').text()).toBe('Задач: 0')
   })
 
   it('shows every space by its name and key, with its work and its projects', () => {
