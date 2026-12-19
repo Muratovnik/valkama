@@ -69,7 +69,7 @@ const cutLabel = computed(() =>
   width: 7px;
   height: 7px;
   border: 1px solid currentcolor;
-  background: transparent;
+  background: var(--color-state-dot, transparent);
   border-radius: 50%;
 }
 
@@ -120,7 +120,7 @@ const cutLabel = computed(() =>
   color: var(--color-danger);
 }
 
-/* Filled for a state that has a tone, hollow for `neutral`, which is the
+/* Filled for a state that has a tone, hollow by default for `neutral`, which is the
    ordinary state of an agent and gets no colour. The four are named rather than
    inverted with `:not([data-tone='neutral'])`: that selector matches every ancestor that
    is not the neutral root, so it would fill the dot even there. */

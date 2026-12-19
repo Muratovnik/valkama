@@ -117,8 +117,23 @@ export type Move = { reference: string; state: string }
 
 export const toggle = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
-export async function serve(page: Page, locale: 'en' | 'ru', width: number): Promise<Move[]> {
+export async function serve(
+  page: Page,
+  locale: 'en' | 'ru',
+  width: number,
+  done = 0,
+): Promise<Move[]> {
   const moves: Move[] = []
+  const archive = Array.from({ length: done }, (_, index) =>
+    brief(
+      1000 + index,
+      'Check that the completed work can still be reached in the archive',
+      'done',
+      {
+        closed_at: new Date(Date.UTC(2025, 0, 1, 0, 0, -index)).toISOString(),
+      },
+    ),
+  )
   await page.setViewportSize({ width, height: 900 })
   await page.addInitScript((language) => localStorage.setItem('valkama-locale', language), locale)
   await installBackend(page)
@@ -126,7 +141,7 @@ export async function serve(page: Page, locale: 'en' | 'ru', width: number): Pro
     const response = planningReadFor(new URL(route.request().url()).searchParams)
     if (response.status === 200 && 'work_items' in response.body) {
       response.body.workflow = workflow as never
-      response.body.work_items = space as never[]
+      response.body.work_items = [...space, ...archive] as never[]
       response.body.links = links as never[]
       response.body.stale_claims = []
       Object.assign(response.body, { live_work: { [identity(610)]: { state: 'working' } } })

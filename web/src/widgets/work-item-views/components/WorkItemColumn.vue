@@ -13,12 +13,14 @@
  * opened or regrouped, which held the page for over a tenth of a second while
  * only the first four could be seen. The column draws a page of them, and the
  * next page once the end of what is drawn comes within reach of the scroll. The
- * count in the header is always the whole state's.
+ * scroll handler also checks the distance directly. Fast scrolling can keep
+ * the marker in view across pages without crossing the observer threshold.
+ * The count in the header is always the whole state's.
  *
- * A column that folds (`useColumnFolds`) says so in its head, after its count: the press
- * folds it to a strip.
+ * Each column offers folding after its count. The viewport that pages the
+ * stack carries `data-column-scroll`.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useIntersectionObserver } from '@vueuse/core'
@@ -47,8 +49,6 @@ const props = defineProps<{
   state: WorkflowState
   waiting: Map<string, string>
   writable: boolean
-  /** The column folds to a strip, and its head offers that. */
-  foldable?: boolean
   hintId?: string
   moving?: boolean
   selectedId?: string | null
@@ -74,12 +74,27 @@ const scroll = ref<HTMLElement | null>(null)
 const end = ref<HTMLElement | null>(null)
 const drawn = ref(PAGE)
 
+watch(
+  () => props.items.length,
+  (count) => {
+    drawn.value = Math.max(PAGE, Math.min(drawn.value, count))
+  },
+)
+
+const ahead = 600
+
+function drawNearEnd() {
+  const box = scroll.value
+  if (!box || drawn.value >= props.items.length || !box.clientHeight) return
+  if (box.scrollHeight - box.scrollTop - box.clientHeight <= ahead) drawn.value += PAGE
+}
+
 useIntersectionObserver(
   end,
   ([entry]) => {
-    if (entry?.isIntersecting) drawn.value += PAGE
+    if (entry?.isIntersecting) drawNearEnd()
   },
-  { root: scroll, rootMargin: '0px 0px 600px 0px' },
+  { root: scroll, rootMargin: `0px 0px ${ahead}px 0px` },
 )
 </script>
 
@@ -109,7 +124,6 @@ useIntersectionObserver(
         </h2>
       </ColumnActivity>
       <VButton
-        v-if="props.foldable"
         v-tooltip.name="foldLabel"
         class="column-fold-button"
         variant="ghost"
@@ -130,6 +144,8 @@ useIntersectionObserver(
     <div
       ref="scroll"
       class="column-scroll"
+      data-column-scroll
+      @scroll.passive="drawNearEnd"
     >
       <WorkItemStack
         class="column-stack"
@@ -176,7 +192,7 @@ useIntersectionObserver(
   min-width: 0;
   height: 100%;
   min-height: 0;
-  padding: var(--space-3) calc(var(--space-3) - var(--size-scrollbar)) var(--space-2) var(--space-3);
+  padding: var(--space-2) calc(var(--space-3) - var(--size-scrollbar)) var(--space-2) var(--space-3);
   background: var(--color-surface);
   overflow: hidden;
   border-radius: var(--radius-card);
@@ -195,7 +211,7 @@ useIntersectionObserver(
     flex: 0 0 auto;
     gap: var(--space-2);
     align-items: center;
-    padding: 0 var(--space-1) var(--space-2) 0;
+    padding: 0 calc(var(--size-scrollbar)) var(--space-2) 0;
   }
 
   .column-name {

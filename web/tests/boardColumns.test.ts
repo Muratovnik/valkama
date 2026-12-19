@@ -36,10 +36,10 @@ describe('the order of the columns', () => {
 
 describe('the width of a column', () => {
   it('fits as many whole columns as the floor allows and shares the width between them', () => {
-    // A 1440px window leaves the board 1116px: five columns, the sixth starts at the edge.
+    // A 1440px window leaves the board 1116px: four columns, the fifth starts at the edge.
     const width = columnWidth(1116, 7, 8)
-    expect(width).toBeCloseTo((1116 - 4 * 8) / 5)
-    expect(5 * (width ?? 0) + 4 * 8).toBeCloseTo(1116)
+    expect(width).toBeCloseTo((1116 - 3 * 8) / 4)
+    expect(4 * (width ?? 0) + 3 * 8).toBeCloseTo(1116)
   })
 
   it('shares all of the width when every column fits', () => {
@@ -47,14 +47,14 @@ describe('the width of a column', () => {
   })
 
   it('reserves one reachable strip on narrow workflows without shrinking a full row', () => {
-    expect(columnWidth(314, 8, 8, true)).toBe(266)
-    expect(columnWidth(240, 8, 8, true)).toBe(COLUMN_FLOOR)
-    expect(columnWidth(314, 1, 8, true)).toBe(314)
-    expect(columnWidth(1116, 8, 8, true)).toBe(columnWidth(1116, 8, 8))
+    expect(columnWidth(366, 8, 8)).toBe(318)
+    expect(columnWidth(240, 8, 8)).toBe(COLUMN_FLOOR)
+    expect(columnWidth(314, 1, 8)).toBe(314)
+    expect(columnWidth(552, 8, 8)).toBe(272)
   })
 
   it('never draws a column narrower than the floor, and says nothing when nothing was measured', () => {
-    expect(columnWidth(390 - 76, 7, 8)).toBe(314)
+    expect(columnWidth(390 - 76, 7, 8)).toBe(COLUMN_FLOOR)
     expect(columnWidth(120, 7, 8)).toBe(COLUMN_FLOOR)
     expect(columnWidth(0, 7, 8)).toBeNull()
     expect(columnWidth(1116, 0, 8)).toBeNull()
