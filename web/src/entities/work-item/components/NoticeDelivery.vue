@@ -12,7 +12,7 @@ const issues = computed(() =>
     const failed = receipt.state === 'queue_failed'
     if (!failed && receipt.state !== 'queue_uncertain') return []
     const action = failed ? t('workItem.noticeDelivery.share') : t('workItem.noticeDelivery.check')
-    return [{ receipt, failed, action }]
+    return [{ receipt, action }]
   }),
 )
 function receiptKey(row: NoticeReceipt) {
@@ -33,12 +33,12 @@ const receivedAt = (at: string) => d(new Date(at), 'activity')
     class="notice-delivery"
   >
     <p
-      v-for="{ receipt, failed, action } in issues"
+      v-for="{ receipt, action } in issues"
       :key="receiptKey(receipt)"
       class="notice-issue"
       role="status"
     >
-      <strong :class="{ 'notice-failed': failed }">
+      <strong>
         {{ t(`workItem.noticeDelivery.${receipt.state}`) }}
       </strong>
       · {{ recipient(receipt) }}. {{ action }}
@@ -69,10 +69,6 @@ const receivedAt = (at: string) => d(new Date(at), 'activity')
 .notice-issue {
   margin: 0;
   color: var(--color-text);
-}
-
-.notice-failed {
-  color: var(--color-danger);
 }
 
 .notice-delivery-records {
