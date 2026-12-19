@@ -231,7 +231,7 @@ describe('FacetMarks', () => {
       'ru',
     )
     expect(wrapper.findAll('.label-chip').map((chip) => chip.text())).toEqual(['a', 'b', 'c'])
-    expect(wrapper.get('[data-facet="labels"]').text()).toBe('+2')
+    expect(wrapper.get('[data-facet="labels"]').text()).toBe('Ещё 2 метки')
   })
 })
 

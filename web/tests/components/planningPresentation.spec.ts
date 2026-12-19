@@ -142,7 +142,7 @@ describe('Planning semantic presentation', () => {
     expect(priority.get('.facet-word').classes()).toContain('facet-word-hidden')
     expect(priority.get('.facet-word').text()).toBe('Urgent')
     const kind = wrapper.get('.tile-line [data-facet="kind"]')
-    expect(kind.get('.facet-word').classes()).toContain('facet-word-hidden')
+    expect(kind.get('.facet-word').classes()).not.toContain('facet-word-hidden')
     expect(kind.get('.facet-word').text()).toBe('Improvement')
     expect(wrapper.get('.work-item-tile').attributes('data-tone')).toBeUndefined()
     // Read, not pressed: the glyphs are no buttons, and the one Tab stop says them.

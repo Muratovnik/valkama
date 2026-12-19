@@ -2563,12 +2563,16 @@ whole sentence, «Очередь её не выдаёт: она ждёт отв�
 hover text. Tone alone means nothing and a hint is not seen, so the word is on the tile; a
 line short of room keeps the sign. Elsewhere the column says why: work in triage, put off or
 at work is not ready, and a ready tile the queue gives is the norm and says nothing.
+When there is no exception to name, show the kind beside its glyph and name
+low priority beside the downward arrow. The shaft distinguishes the arrow
+from a menu chevron. With an exception, keep both glyphs and their name hints.
 The title follows, at most three lines,
 its whole words laid over them while they cut it (Hints), while the pointer rests
 on its lines rather than anywhere on the sheet, and on the focus a key brings it,
 then the labels on one line — as many whole ones as it holds, up to three, then
-«+N», which opens the card like the rest of the sheet — then the holder and the
-steps when there are any, the steps only while the item is open. The holder is
+a button naming the remaining labels («2 more labels»). It reveals the complete
+set in place, even for one label too long for the line. The holder and the
+steps follow when present. Only open items show steps. The holder is
 its executor: the glyph of the client whose session holds the item — Claude's,
 Codex's, a client's for any other — and after it what that session is doing, as the
 session's sign (`SessionSign`) the side panel draws, at the client glyph's 14px and on its
@@ -2587,18 +2591,14 @@ finished turn nor asks a person to act.
 Printed as a name and a «Захват устарел» beside it, the holder was the loudest line
 of a tile after the title and stood it 28px taller. Only the title takes the full ink and the row-title weight; a finished
 item's takes the muted ink, so a column of a thousand closed items does not stand
-level with the work still open. On a tile and a list row a label is its word, in
-the tertiary ink: a press filters, and its 28px pointer box reaches past the line
-into the air around it, so the line is a line of text tall. It takes a face under
-the pointer and while it is in the filter, and everywhere else it stands alone, a
-card's head, it is a chip with a face at rest. The face is a percentage of white
-over whatever it lies on, so it stays a step above a resting tile, a hovered tile
-and a list row alike; the control grey it used to be is the hovered tile's own
-tone. Workable, medium and a plain task are
-never printed: they are the norm of the columns that hold them. The title is
-the open target, stretched over the whole sheet, so the sheet opens wherever it
-is clicked and stays one Tab stop; the chips lie above it as filter buttons out
-of the Tab order. The priority and kind glyphs are read, not pressed, as on a
+level with the work still open. Labels on a tile or list row have a quiet face
+with an inset at each end. Their 28px targets reach into the air around the
+line. A label filters, and its face brightens on hover and while selected.
+The title opens the tile. The list and the board keep one entry point per
+list or stack. Once focus enters a row or tile, Tab visits its label buttons.
+Expanding with the keyboard focuses the first newly shown label. Escape
+collapses the set and returns focus to the disclosure.
+The priority and kind glyphs on a tile are read, not pressed, as on a
 graph node: each spends its 14px and no 28px pointer box, keeps the line's own
 small gap from the reference, and the list, the card and the filter's menu filter by
 them. The reference is set in the line's own figures, not tabular ones: no

@@ -32,7 +32,7 @@ const pathFact = (path: string) =>
   ])
 
 interface UnderTitleList {
-  runs: Pick<ReturnType<typeof useListRuns>, 'context' | 'facts' | 'filtering'>
+  runs: Pick<ReturnType<typeof useListRuns>, 'context' | 'facts' | 'under'>
   fit: () => Fit
   /** Whether a column has folded under the title. */
   folded: (key: SortKey) => boolean
@@ -66,7 +66,7 @@ export function listUnderTitle({ fit, folded, goal, project, runs, updated }: Un
 
   return (item: WorkItemBrief): VNode => {
     if (!labelsUnder(fit())) return facts(item)
-    const under = runs.filtering(surfaceMarks('list', item, runs.context(item), UNDER))
+    const under = runs.under(item, surfaceMarks('list', item, runs.context(item), UNDER))
     const led = lead(item)
     return h(Fragment, [
       led.some(Boolean) ? h('span', { class: 'list-facts' }, led) : null,
