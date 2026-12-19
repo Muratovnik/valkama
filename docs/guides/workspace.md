@@ -44,8 +44,9 @@ Select **Agent results · primary store** to
 
 ## Arranging tab groups
 
-Each group has its own strip and selected tab. When you start dragging a
-tab, the available destinations light up. Press **Escape** before releasing
+Each group has its own strip and selected tab. During a drag, a line marks
+the new position on a strip. Move into a pane to see the available
+destinations. Press **Escape** before releasing
 to cancel.
 
 - Drop the tab along a strip to choose its position. Drop it in the centre
