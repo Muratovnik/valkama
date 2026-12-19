@@ -989,9 +989,14 @@ and save the order on this device. Show a personal order as one list since it
 can split a group. Restore the headings with the original order. Settings stays
 in the footer.
 
+Drag a grip to move a destination, either list, a space or a conversation
+within its list. Release over a peer to take its position. Escape or release
+outside the list cancels the move. Press the same grip to open its menu.
+
 The desktop rail shows current activity across spaces and the conversation list
 together. Each section folds independently. Start with current work above
-spaces and let the reader swap the two sections on this device. A space without conversations occupies
+spaces and let the reader swap the two sections on this device. The Spaces
+heading opens the overview. Its arrow folds the list. A space without conversations occupies
 one line. The arrow beside a populated space folds its conversations. The name
 opens its board, and a
 conversation opens its transcript. A session attached to several tasks has one row.
@@ -1002,7 +1007,8 @@ on this device. Keep the menus for spaces and conversations visible. In an
 unfiltered list, offer moves in the menu and show their Alt+Shift+Up and
 Alt+Shift+Down shortcuts. Keep the live queue in activity order. An editable space's
 own menu configures that space or adds a project to it,
-even while another board is selected. The plus beside Spaces creates a space.
+even while another board is selected. Outside the overview the plus beside
+Spaces creates a space.
 Both sections use the latest live
 frame. The shell opens its own stream at startup and closes it when a visible
 board delivers the frame. A board gives up its stream while both it and its cards are hidden.

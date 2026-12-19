@@ -35,6 +35,7 @@ export const liveWorkMessages = {
     },
     liveWork: {
       spaces: 'Spaces',
+      moveSpaces: 'Move spaces and conversations',
       hideChats: 'Hide spaces and conversations',
       hideQueue: 'Hide current work across spaces',
       showQueue: 'Show current work across spaces',
@@ -159,6 +160,7 @@ export const liveWorkMessages = {
     },
     liveWork: {
       spaces: 'Пространства',
+      moveSpaces: 'Переместить пространства и беседы',
       hideChats: 'Скрыть пространства и беседы',
       hideQueue: 'Скрыть текущую работу во всех пространствах',
       showQueue: 'Показать текущую работу во всех пространствах',

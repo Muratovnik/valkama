@@ -19,6 +19,7 @@ import NavConnectionButton, {
   connectionTroubled,
 } from '@/widgets/app-nav/components/NavConnectionButton.vue'
 import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
+import NavOrderMenu from '@/widgets/app-nav/components/NavOrderMenu.vue'
 import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
@@ -125,6 +126,7 @@ function openSession(target: TranscriptTarget, title: string, space: string) {
 const liveListId = `nav-live-${useId()}`
 const liveFoldId = `${liveListId}-fold`
 const liveExpanded = computed(() => navOpen.isOpen('work'))
+const overview = computed(() => props.active === 'planning' && !props.currentSpace)
 const queueAction = computed(() =>
   t(liveExpanded.value ? 'liveWork.hideQueue' : 'liveWork.showQueue'),
 )
@@ -220,7 +222,7 @@ const sections = computed(() => {
       key,
       controls,
       shortcut: controls?.shortcut,
-      moveLabel: t('liveWork.move', { name: label }),
+      moveLabel: key === 'spaces' ? t('liveWork.moveSpaces') : t('liveWork.move', { name: label }),
     }
   })
 })
@@ -304,6 +306,11 @@ function forwardNavigate(module: ModuleId) {
   emit('navigate', module)
 }
 
+function home() {
+  menuOpen.value = false
+  emit('home')
+}
+
 function go(route: PlatformRoute) {
   menuOpen.value = false
   emit('go', route)
@@ -344,7 +351,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         class="app-brand"
         type="button"
         :aria-label="homeLabel"
-        @click="emit('home')"
+        @click="home"
       >
         <BrandMark
           tone="chrome"
@@ -461,6 +468,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 <div
                   v-show="!folded"
                   class="nav-queue-heading"
+                  v-bind="section.controls?.target"
                 >
                   <VButton
                     :id="liveFoldId"
@@ -487,16 +495,17 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                       :value="liveStore.count"
                     />
                   </VButton>
-                  <VMenu
+                  <NavOrderMenu
                     v-if="section.controls"
                     size="inline"
-                    icon="grip-vertical"
+                    :drag="section.controls.drag"
                     :label="section.moveLabel"
                     :entries="section.controls.actions"
                   />
                 </div>
                 <NavWorkGroup
                   class="nav-live"
+                  v-bind="section.controls?.target"
                   :fold-id="liveFoldId"
                   :list-id="liveListId"
                   :open="navOpen"
@@ -509,6 +518,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 v-else-if="section.key === 'spaces'"
                 v-show="!folded"
                 ref="spaces"
+                v-bind="section.controls?.target"
+                :overview="overview"
                 :section-order="section.controls"
                 :active-session="activeSession"
                 :current-space="currentSpace"
@@ -516,13 +527,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 :shown="liveShown"
                 :target="liveTarget"
                 :touch="across"
+                @home="home"
                 @go="go"
                 @open-session="openSession"
               >
-                <VMenu
+                <NavOrderMenu
                   v-if="section.controls"
                   size="inline"
-                  icon="grip-vertical"
+                  :drag="section.controls.drag"
                   :label="section.moveLabel"
                   :entries="section.controls.actions"
                 />
@@ -645,6 +657,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   </aside>
 </template>
 
+<style scoped src="./navDrop.css"></style>
 <style scoped>
 .app-nav-shell {
   /* The width the reader chose, which the element's own style writes over. */

@@ -1,0 +1,186 @@
+import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+
+import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+
+import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { centre } from './boardPage.ts'
+import { installLiveStreams } from './liveWorkPage.ts'
+import { globalScope, identity, spaceScope, workItemRef } from './planningFixtures.ts'
+import { test } from './test.ts'
+import { serveTwoSpaces } from './twoSpaces.ts'
+import { visibleCard } from './workspacePage.ts'
+
+const settings = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
+const overview = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
+const task = serializePlatformRoute({
+  module_id: 'planning',
+  scope: spaceScope,
+  entity: planningWorkItemEntity(workItemRef),
+})
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const main = (page: Page) => page.locator('[data-nav-space="MAIN"]')
+const next = (page: Page) => page.locator('[data-nav-space="NEXT"]')
+const frame = liveFrame([
+  liveSpace('MAIN', [], {
+    sessions: ['First', 'Second', 'Third'].map((title, i) =>
+      liveSession(identity(101 + i), { title }),
+    ),
+  }),
+])
+
+async function open(page: Page, route = settings) {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await serveTwoSpaces(page)
+  const streams = await installLiveStreams(page)
+  async function publish() {
+    await expect.poll(() => streams.open()).not.toHaveLength(0)
+    await streams.live(frame)
+    await expect(button(page, 'Move First')).toBeVisible()
+  }
+  await page.goto(route)
+  await publish()
+  return publish
+}
+
+async function startDrag(page: Page, from: Locator, to: Locator) {
+  const start = await centre(from)
+  const end = await centre(to)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(end.x, end.y, { steps: 6 })
+}
+
+async function reset(page: Page, grip: Locator) {
+  await grip.click()
+  await page.getByRole('menuitem', { name: 'Restore default order' }).click()
+  await expect(grip).toBeFocused()
+}
+
+test('drag crosses destinations, Escape cancels and a finger can reorder in the phone menu', async ({
+  page,
+}) => {
+  await open(page)
+  const source = button(page, 'Move Analytics')
+  const target = button(page, 'Move Volumes')
+  const below = () => precedes(target, source)
+  await startDrag(page, source, target)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  expect(await below()).toBe(false)
+  await source.dragTo(target)
+  await expect.poll(below).toBe(true)
+  await expect(page).toHaveURL(settings)
+  await page.reload()
+  await expect(source).toBeVisible()
+  await expect.poll(below).toBe(true)
+  await reset(page, source)
+  await expect.poll(below).toBe(false)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button(page, 'Product areas').click()
+  await expect(target).toBeInViewport()
+  await source.click({ trial: true })
+  const session = await page.context().newCDPSession(page)
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [await centre(source)],
+  })
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [await centre(target)],
+  })
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await session.detach()
+  await expect.poll(below).toBe(true)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await reset(page, source)
+  await expect.poll(below).toBe(false)
+})
+
+test('sections, spaces and recent conversations each keep and reset their own order', async ({
+  page,
+}) => {
+  const publish = await open(page)
+  await page.setViewportSize({ width: 1458, height: 1000 })
+  const queue = button(page, 'Move Work going on now')
+  const spaces = button(page, 'Move spaces and conversations')
+  const space = button(page, 'Space actions · MAIN')
+  const chat = button(page, 'Move First')
+  const chats = main(page).locator('[data-nav-session]')
+  const groups = page.locator('[data-nav-space]')
+  const above = () => precedes(queue, spaces)
+  await expect(chats).toHaveText(['First', 'Second', 'Third'])
+  await expect(groups.first()).toHaveAttribute('data-nav-space', 'MAIN')
+  await chat.dragTo(next(page).getByRole('link'))
+  await expect(chats).toHaveText(['First', 'Second', 'Third'])
+  await chat.dragTo(button(page, 'Move Third'))
+  await expect(chats).toHaveText(['Second', 'Third', 'First'])
+  await space.dragTo(next(page).getByRole('link'))
+  await expect(groups.first()).toHaveAttribute('data-nav-space', 'NEXT')
+  await queue.dragTo(spaces)
+  await expect.poll(above).toBe(false)
+  await expect(page).toHaveURL(settings)
+  await page.reload()
+  await publish()
+  await expect.poll(above).toBe(false)
+  await expect(groups.first()).toHaveAttribute('data-nav-space', 'NEXT')
+  await expect(chats).toHaveText(['Second', 'Third', 'First'])
+  await reset(page, queue)
+  await expect.poll(above).toBe(true)
+  await reset(page, space)
+  await expect(groups.first()).toHaveAttribute('data-nav-space', 'MAIN')
+  await reset(page, chat)
+  await expect(chats).toHaveText(['First', 'Second', 'Third'])
+})
+
+test('the arrow folds recent conversations while the heading opens the overview', async ({
+  page,
+}) => {
+  await open(page, task)
+  await expect(visibleCard(page)).toBeVisible()
+  await expect(next(page).getByRole('button', { name: /Conversations in/ })).toHaveCount(0)
+  await button(page, 'Hide spaces and conversations').press('Enter')
+  await expect(main(page)).toBeHidden()
+  await expect(visibleCard(page)).toBeVisible()
+  await button(page, 'Show spaces and conversations').press('Enter')
+  await next(page).getByRole('link').click()
+  await expect(page).toHaveURL(/\/NEXT(?:\?|$)/u)
+  await page
+    .getByRole('region', { name: 'Spaces', exact: true })
+    .getByRole('button', { name: /^Go to / })
+    .click()
+  await expect(page).toHaveURL(overview)
+})
+
+async function precedes(first: Locator, second: Locator) {
+  const [a, b] = await Promise.all([centre(first), centre(second)])
+  return a.y < b.y
+}
+
+test('a task can open a recent conversation without switching boards', async ({ page }) => {
+  await open(page, task)
+  await page.route('**/api/session-transcript?*', (route) =>
+    route.fulfill({
+      json: {
+        state: 'ready',
+        after: 'latest',
+        before: null,
+        live: false,
+        skipped: 0,
+        entries: [{ id: 'one', kind: 'user', text: 'Which files do we need?' }],
+      },
+    }),
+  )
+  await expect(visibleCard(page)).toBeVisible()
+  const recent = main(page).getByRole('button', { name: /Conversations in/ })
+  const chat = main(page).getByRole('button', { name: 'Second', exact: true })
+  await recent.press('Space')
+  await expect(chat).toBeHidden()
+  await expect(visibleCard(page)).toBeVisible()
+  await recent.press('Space')
+  await chat.press('Enter')
+  await expect(page.getByText('Which files do we need?')).toBeVisible()
+  await expect(chat).toHaveAttribute('aria-current', 'page')
+})
