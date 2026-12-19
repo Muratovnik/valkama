@@ -174,7 +174,6 @@ const forms = [
     name: 'reply',
     render: (submit: () => void) =>
       h(ReplyComposer, {
-        canMark: false,
         error: '',
         pending: false,
         text: 'A reply',

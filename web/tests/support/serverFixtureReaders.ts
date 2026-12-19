@@ -7,7 +7,7 @@ import {
   validateQuotaWindowAnswer,
   validateUsageAnswer,
 } from '@/shared/api/analyticsApi.ts'
-import { validateCommentResolved, validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
+import { validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import { validateDecisionsPage } from '@/shared/api/decisionsApi.ts'
 import {
   validateDocument,
@@ -78,7 +78,6 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'commit-attached.json': validateAttachedCommit,
   'decisions.json': validateDecisionsPage,
   'comment-reply.json': validateCommentWritten,
-  'comment-resolved.json': validateCommentResolved,
   'description-told.json': (value) => validateWorkItemRecord(value),
   'documents-read.json': validateDocument,
   'documents-refused.json': validateRefusal,
@@ -132,5 +131,4 @@ export const AGENT_ONLY = new Set([
   'doctor-vocabulary.json',
   'mcp-get-work-item.json',
   'mcp-get-work-item-thread.json',
-  'mcp-get-work-item-unresolved.json',
 ])

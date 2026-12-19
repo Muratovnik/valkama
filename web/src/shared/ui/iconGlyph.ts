@@ -287,7 +287,6 @@ const ICONS: Record<string, Component> = {
   // What a person does to an entry of a discussion. The mark's own glyph says the talk
   // stopped and how to start it again, and has no colour of success.
   'reply': Reply,
-  'resolve': CircleCheck,
   'reopen': RotateCcw,
   'outcome': Flag,
   // The side panel's list of work going on now: its button on a phone's rail, the agents a

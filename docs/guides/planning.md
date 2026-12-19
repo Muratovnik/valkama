@@ -197,11 +197,9 @@ and when it expires. The exact rules are in
 
 The inspector keeps editable descriptions and a shared discussion. A comment can
 target a checklist step, and a reply stands under the comment, report or question
-it answers, one level deep. A thread can be marked resolved with a one-line
-decision, by a person in the card or by an agent in the `resolutions` of
-`apply_work_item_changes`, and `get_work_item` with `unresolved: true` reads the
-threads still open, twenty roots a page, as its `comments` part
-([details](../connection-contract.md#threads-and-the-resolved-mark)). Work
+it answers, one level deep. The discussion shows every thread. For earlier
+decisions and changes of decision, open History on the card. Agents can read
+[threads](../connection-contract.md#threads) with `get_work_item`. Work
 reports show in the discussion with “What was done / Why / What comes next”: an
 agent's closing summary is one, and in the card any of them can be selected as
 the task outcome. Closing a task

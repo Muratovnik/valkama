@@ -209,7 +209,6 @@ def _task_line(item: dict, most_title: int, most_condition: int, root: str | Non
     counts = [
         _counted(item[name], noun)
         for name, noun in (
-            ("open_threads", "open thread"),
             ("pending_questions", "open question"),
             ("new_answers", "new answer"),
         )

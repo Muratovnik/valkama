@@ -50,7 +50,6 @@ def entry(reference: str, title: str, **facts: object) -> dict:
         "pending_questions": 0,
         "url": f"http://127.0.0.1:8642/open/{reference}",
         "next_condition": None,
-        "open_threads": 0,
         "new_answers": 0,
         "to_confirm": 0,
         "stage": None,
@@ -102,7 +101,6 @@ class ComposeTests(unittest.TestCase):
                     "total": 5,
                     "flagged": False,
                 },
-                open_threads=3,
                 new_answers=1,
                 stage="MAIN-3",
                 goal="MAIN-1",
@@ -135,7 +133,7 @@ class ComposeTests(unittest.TestCase):
                 (
                     "Valkama now: this session holds 4 open items; the 3 it wrote to last:",
                     "- MAIN-12 «Widen the check», Dev. Next condition 2/5: «Add the probe for"
-                    " the second client». 3 open threads; 1 new answer. Stage MAIN-3 of goal"
+                    " the second client». 1 new answer. Stage MAIN-3 of goal"
                     " MAIN-1.",
                     "- MAIN-14 «Retire the old reader», Dev, held by a condition. Next condition"
                     " 1/4: «Measure the cold start» (to confirm). 1 to confirm.",
@@ -331,7 +329,6 @@ class PropertyTests(unittest.TestCase):
             steps={"done": 1200, "total": 1200},
             next_condition=held.next_condition(steps, self.SUFFIX),
             pending_questions=10**4,
-            open_threads=10**4,
             new_answers=10**4,
             to_confirm=1200,
             stage=longest,
@@ -567,7 +564,6 @@ class PropertyTests(unittest.TestCase):
             steps={"done": sum(1 for s in steps if s["done"]), "total": len(steps)},
             next_condition=held.next_condition(steps, self.SUFFIX),
             pending_questions=rng.choice(counts),
-            open_threads=rng.choice(counts),
             new_answers=rng.choice(counts),
             to_confirm=sum(1 for s in steps if s[held.FLAG]),
             goal=goal,

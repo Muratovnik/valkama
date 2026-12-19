@@ -1354,18 +1354,9 @@ class _Scenario:
             id=ref,
             comment={"body": "Then the claims go in next.", "reply_to": reply["comment_id"]},
         )
-        resolved = self.http(
+        self.http(
             "/api/planning/work-item/comment",
             {"id": ref, "body": "Is the old route still served?", "author": "user"},
-        )
-        mark = self.http(
-            "/api/planning/work-item/comment/resolve",
-            {
-                "id": ref,
-                "comment_id": resolved["comment_id"],
-                "resolution": "Moved to MAIN-14",
-                "author": "user",
-            },
         )
         asked = self.tool(
             "create_work_item_request",
@@ -1440,7 +1431,6 @@ class _Scenario:
         executors = self.executor_card()
         return {
             "comment-reply": reply,
-            "comment-resolved": mark,
             "description-told": described,
             "card": self.http(f"/api/modules/planning/work-item?{self.scope(reference=ref)}"),
             "card-executors": executors,
@@ -1461,7 +1451,6 @@ class _Scenario:
             "mcp-get-work-item-thread": self.tool(
                 "get_work_item", id=ref, thread=agent_root["applied"]["comment"]["comment_id"]
             ),
-            "mcp-get-work-item-unresolved": self.tool("get_work_item", id=ref, unresolved=True),
             **self.documents(),
             **self.open_plans(),
             "live-frame": self.live_frame(),

@@ -35,19 +35,10 @@ export const root = (id: number, body: string, change: Partial<Row> = {}): Row =
     ...change,
   }) as Row
 
-export const SETTLED = 'Moved to MAIN-14 with the step claims it needs'
-
 /** A card a few agents have talked on: one thread each of what a thread can be. */
 export function talkedOn(): Row[] {
   return [
-    root(1, 'The export leaves out **step claims**. Reading the code it looks deliberate.', {
-      resolution: {
-        at: '2026-08-13T11:00:00Z',
-        by: 'user',
-        by_person: true,
-        text: SETTLED,
-      },
-    }),
+    root(1, 'The export leaves out **step claims**. Reading the code it looks deliberate.'),
     reply(2, 1, 'Only the claims, the steps are there.'),
     root(3, 'Should the second report replace the first or stand beside it?'),
     reply(4, 3, 'Beside it, the first holds the numbers.', { by_person: true, author: 'user' }),

@@ -170,7 +170,7 @@ describe('a list under a comment', () => {
     expect(listIn(wrapper).text()).toContain('recommended')
   })
 
-  it('adds no thread and nothing unresolved to the heading’s counts', () => {
+  it('adds no thread to the heading’s counts', () => {
     expect(counted([list(), question()])).toBe(counted([question()]))
     expect(counted([list()])).toBe(counted([]))
   })

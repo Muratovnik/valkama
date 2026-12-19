@@ -6,9 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   hasNewReply,
-  isUnresolved,
   keepThreadPlaces,
-  threadCounts,
   threadGroups,
   threadRows,
 } from '@/widgets/work-item-inspector/utils/threadRows.ts'
@@ -20,7 +18,6 @@ import { asRoot } from './support/threads.ts'
 
 type Row = WorkItem['comments'][number]
 
-const MARK = { at: '2026-01-09T00:00:00Z', by: 'user', by_person: true, text: '' }
 const at = (day: number) => `2026-01-${String(day).padStart(2, '0')}T00:00:00Z`
 const root = (id: number, day: number, change: Record<string, unknown> = {}) =>
   ({
@@ -72,8 +69,6 @@ describe('threadGroups', () => {
     const rows = threadGroups([root(1, 1)], [list, asked('q', 2, 'pending')])
     expect(rows.map((row) => row.kind)).toEqual(['comment', 'question'])
     expect(rows[0]?.kind === 'comment' && rows[0].list).toBe(list)
-    // The comment's own mark is what the unresolved view counts it by; the list adds nothing.
-    expect(threadCounts(rows)).toEqual({ markable: 1, threads: 2, unresolved: 2 })
   })
 
   it('stands a list whose comment this card does not hold as a question, so it is not lost', () => {
@@ -141,51 +136,5 @@ describe('where a thread stands', () => {
     const later = threadGroups([...opened, reply(5, 2, 20, { by_person: null })], [])
     const raised = later.find((row) => row.key === 'comment-2')
     expect(raised && hasNewReply(raised, places.get('comment-2'))).toBe(true)
-  })
-})
-
-describe('the unresolved view', () => {
-  it('counts comment and report roots with no mark, and no reply as a thread of its own', () => {
-    const report = root(3, 3, { kind: 'report', body: '', report: { done: 'd', next: 'n' } })
-    const rows = threadGroups(
-      [root(1, 1), root(2, 2, { resolution: MARK }), report, reply(4, 1, 4)],
-      [],
-    )
-    expect(threadCounts(rows)).toEqual({ markable: 3, threads: 3, unresolved: 2 })
-  })
-
-  it('counts what the view keeps: a waiting question and replies with nothing over them', () => {
-    // The view showed a waiting question among the unresolved while its count left it out,
-    // so «Unresolved 1» stood over two threads.
-    const rows = threadGroups(
-      [root(1, 1), reply(2, 0, 2, { reply_to: null, reply_to_request: 'unread' })],
-      [asked('waits', 1, 'pending'), asked('closed', 1)],
-    )
-    expect(threadCounts(rows)).toEqual({ markable: 1, threads: 4, unresolved: 3 })
-    expect(threadCounts(rows).unresolved).toBe(
-      rows.filter((row) => isUnresolved(row, new Set())).length,
-    )
-  })
-
-  it('keeps open threads, waiting questions and replies with nothing to read them under', () => {
-    const open = (row: ReturnType<typeof threadGroups>[number]) => isUnresolved(row, new Set())
-    const [plain, marked, waiting, closed, detached] = threadGroups(
-      [
-        root(1, 1),
-        root(2, 2, { resolution: MARK }),
-        reply(3, 0, 3, { reply_to: null, reply_to_request: 'unread' }),
-      ],
-      [asked('waits', 1, 'pending'), asked('closed', 1)],
-    )
-    expect(plain && open(plain)).toBe(true)
-    expect(marked && open(marked)).toBe(false)
-    expect(waiting && open(waiting)).toBe(true)
-    expect(closed && open(closed)).toBe(false)
-    expect(detached && open(detached)).toBe(true)
-  })
-
-  it('keeps a question answered while the card was open where the reader left it', () => {
-    const [row] = threadGroups([], [asked('kept', 1)])
-    expect(row && isUnresolved(row, new Set(['kept']))).toBe(true)
   })
 })

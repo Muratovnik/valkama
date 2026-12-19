@@ -392,9 +392,6 @@ class SchemaLimitTests(unittest.TestCase):
                 refs=[{"kind": "memory", "value": "mem_one", "label": v}]
             ),
             "links[].other": lambda v: batch(links=[{"other": v, "kind": "relates-to"}]),
-            "resolutions[].resolution": lambda v: batch(
-                comment={"body": "A root."}, resolutions=[{"comment_id": 1, "resolution": v}]
-            ),
             "questions[].prompt": lambda v: ask(prompt=v),
             "questions[].execution_id": lambda v: ask(execution_id=v),
             "questions[].session_id": lambda v: ask(session_id=v),

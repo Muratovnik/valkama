@@ -72,7 +72,7 @@ for (const locale of ['en', 'ru'])
   for (const width of [1280, 390]) {
     const at = `${locale} at ${width}`
 
-    test(`${at}: the heads of a discussion's entries, folded and open`, async ({ page }) => {
+    test(`${at}: the heads of a discussion's entries`, async ({ page }) => {
       await inLocale(page, locale, width)
       const opened = await openCard(page)
       opened.backend.item.comments.push(...talkedOn())
@@ -89,12 +89,6 @@ for (const locale of ['en', 'ru'])
         expect(Math.round(row.height), `${at}: a head of one line is as tall as its icons`).toBe(
           inline(width),
         )
-      // The mark of a resolved thread folds it and brings it back.
-      const fold = drawer.locator('.thread-entry .entry-actions button[aria-expanded]').first()
-      await fold.click()
-      await expectIconsOnFirstLine(iconHeads, ...HEAD, `${at} unfolded`)
-      await fold.click()
-      await expectIconsOnFirstLine(iconHeads, ...HEAD, `${at} folded again`)
     })
 
     test(`${at}: the head of a question, answered and while its answer is changed`, async ({

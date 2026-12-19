@@ -49,7 +49,6 @@ export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
 export {
   deliverySchema,
   type NoticeReceipt,
-  resolutionSchema,
   summarySchema,
   toldSchema,
 } from '@/shared/api/planningCommentModel.ts'

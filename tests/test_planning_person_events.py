@@ -323,21 +323,6 @@ class WhatCountsTests(Harness):
         self.assertIn("[person_spoke]", message)
         self.assertIn("Wait for me", message)
 
-    def test_the_resolved_mark_names_its_root_and_quotes_the_decision(self) -> None:
-        root = self.agent("apply_work_item_changes", id=self.ref, comment={"body": "Root"})[
-            "applied"
-        ]["comment"]["comment_id"]
-        path = "/api/planning/work-item/comment/resolve"
-        self.person(path, id=self.ref, comment_id=root, resolution="Not now: later")
-        self.person(path, id=self.ref, comment_id=root, reopen=True)
-        self.person(path, id=self.ref, comment_id=root)
-        marked, reopened, bare = self.window()
-        self.assertEqual(("thread_resolved", root), (marked["kind"], marked["comment_id"]))
-        self.assertEqual("Not now: later", marked["text"], "a colon in the decision stays")
-        self.assertEqual(("thread_reopened", root), (reopened["kind"], reopened["comment_id"]))
-        self.assertNotIn("text", reopened)
-        self.assertNotIn("text", bare, "a mark with no decision has nothing to quote")
-
     def changed(self, fields: list[dict], first: dict, then: dict, **parts: object) -> dict:
         request = self.agent(
             "create_work_item_request", id=self.ref, kind="question", prompt="Say it", fields=fields

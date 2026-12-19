@@ -62,9 +62,8 @@ The second side:
   other side, which holds the item or a step of it, and the answer wakes you. The
   last reply, which waits for nothing, goes without it and still wakes the other
   side, whose own last reply awaited it.
-- Leave the thread unresolved and the item in its active state until the
-  exchange ends. A reply under a resolved mark wakes nobody, and a move to
-  review, a completed or a cancelled state ends both sides' claims, so a comment
+- Keep the item active until the exchange ends. Moving to review, a completed
+  or a cancelled state ends both sides' claims, so a comment
   then wakes neither. Do not tick the second side's step before the end either:
   the tick ends its claim.
 - Ask the owner on the item, with `create_work_item_request`, rather than in

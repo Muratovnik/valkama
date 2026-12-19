@@ -145,7 +145,6 @@
             "reply_to": null,
             "reply_to_request": null,
             "by_person": false,
-            "resolution": null,
             "mentions": [],
             "author_session": {
               "client": "claude",
@@ -165,7 +164,6 @@
             "reply_to": null,
             "reply_to_request": null,
             "by_person": true,
-            "resolution": null,
             "mentions": [
               "MAIN-1"
             ]

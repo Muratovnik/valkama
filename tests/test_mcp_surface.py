@@ -2403,7 +2403,6 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
                 "links",
                 "comment",
                 "comments",
-                "resolutions",
                 "questions",
                 "watch",
                 "watch_cancel",
@@ -3226,7 +3225,7 @@ class CompactWorkItemReadTests(WireCallTestCase):
                     },
                     "continuation": {
                         "type": "boolean",
-                        "description": "Include the latest report, direct blockers, open threads and questions.",
+                        "description": "Include the latest report, direct blockers, recent discussions and open questions.",
                     },
                     "session_check": {
                         "type": "boolean",
@@ -3246,13 +3245,6 @@ class CompactWorkItemReadTests(WireCallTestCase):
                         "description": "What to read: card, the default, or any other part by"
                         " name; one name reads as a list of it.",
                     },
-                    "unresolved": {
-                        "type": "boolean",
-                        "description": "Read one page of the roots without the resolved mark,"
-                        " each with replies and last_reply, cut at 240 characters; thread reads"
-                        " one whole. comments_after is where the next page starts. Not together"
-                        " with thread.",
-                    },
                     "thread": {
                         "type": "integer",
                         "minimum": 1,
@@ -3264,8 +3256,7 @@ class CompactWorkItemReadTests(WireCallTestCase):
                         "type": "integer",
                         "minimum": 0,
                         "description": "A comment id: read one flat page of the comments"
-                        " after it, oldest first, 0 starting from the first; beside"
-                        " unresolved, where the next page of roots starts.",
+                        " after it, oldest first, 0 starting from the first.",
                     },
                     "events": {
                         "type": "integer",
@@ -3333,10 +3324,6 @@ class CompactWorkItemReadTests(WireCallTestCase):
                 "thread reads the comments part: add comments to parts or leave parts out",
             ),
             (
-                {"parts": ["card"], "unresolved": True},
-                "unresolved reads the comments part: add comments to parts or leave parts out",
-            ),
-            (
                 {"parts": ["events"], "comments_after": 0},
                 "comments_after reads the comments part: add comments to parts or leave parts out",
             ),
@@ -3358,7 +3345,6 @@ class CompactWorkItemReadTests(WireCallTestCase):
             ({"events": 1001}, "events must be between 1 and 1000"),
             ({"events": True}, "events must be between 1 and 1000"),
             ({"events": "3"}, "events must be between 1 and 1000"),
-            ({"thread": root, "unresolved": True}, "thread and unresolved exclude each other"),
             ({"thread": root, "comments_after": 0}, "thread and comments_after exclude each other"),
         ):
             with self.subTest(arguments=arguments):
@@ -3468,7 +3454,7 @@ class CompactWorkItemReadTests(WireCallTestCase):
 class CommentModeSizeTests(WireCallTestCase):
     """A comment mode answers with the comments and their counts, and a page fits one answer.
 
-    The item stands for a long digest: 36 open threads of rows near 1500 characters,
+    The item stands for a long digest: 36 threads of rows near 1500 characters,
     each answered once, and one thread of five comments.
     """
 
@@ -3480,7 +3466,6 @@ class CommentModeSizeTests(WireCallTestCase):
             "comments",
             "comments_total",
             "threads_total",
-            "unresolved_total",
             "truncated",
         }
     )
@@ -3515,45 +3500,29 @@ class CommentModeSizeTests(WireCallTestCase):
         self.assertFalse(result["isError"], result)
         return str(result["content"][0]["text"])
 
-    def test_an_unresolved_page_of_a_long_digest_fits_one_answer(self) -> None:
+    def test_a_long_digest_still_allows_reading_one_whole_thread(self) -> None:
         self.assertGreater(len(self.ROW), 1400)
-        text = self.text({"unresolved": True})
-        self.assertLess(len(text), 20_000)
-        answer = json.loads(text)
-        self.assertEqual(self.ONLY_COMMENTS, set(answer))
-        self.assertEqual(
-            (37, 37, True),
-            (answer["unresolved_total"], answer["threads_total"], answer["truncated"]),
-        )
-        self.assertEqual(self.roots[:20], [root["id"] for root in answer["comments"]])
-        for root in answer["comments"]:
-            self.assertEqual(
-                (planning_tools.UNRESOLVED_CLIP, True, 1),
-                (len(root["body"]), root["clipped"], root["replies"]),
-            )
-            self.assertEqual(
-                (planning_tools.UNRESOLVED_CLIP, True),
-                (len(root["last_reply"]["body"]), root["last_reply"]["clipped"]),
-            )
-        # The next page starts after the last root read; the thread reads one whole.
-        rest = json.loads(self.text({"unresolved": True, "comments_after": self.roots[19]}))
-        self.assertEqual([*self.roots[20:], self.thread], [root["id"] for root in rest["comments"]])
-        self.assertFalse(rest["truncated"])
         whole = json.loads(self.text({"thread": self.roots[0]}))
         self.assertEqual(f"Row 0. {self.ROW}".strip(), whole["comments"][0]["body"])
         self.assertNotIn("clipped", whole["comments"][0])
 
-    def test_a_short_root_is_whole_and_says_nothing_of_a_cut(self) -> None:
-        reference = planning_service.create_work_item(self.conn, space=SPACE_KEY, title="Short")[
-            "reference"
-        ]
-        planning_service.comment_work_item(
-            self.conn, reference, "x" * planning_tools.UNRESOLVED_CLIP
-        )
-        self.conn.commit()
-        [root] = self.answer("get_work_item", {"id": reference, "unresolved": True})["comments"]
-        self.assertEqual("x" * planning_tools.UNRESOLVED_CLIP, root["body"])
-        self.assertEqual((None, False), (root["last_reply"], "clipped" in root))
+    def test_removed_thread_modes_refuse_the_whole_call(self) -> None:
+        for tool, field, arguments in (
+            ("get_work_item", "unresolved", {"unresolved": True}),
+            (
+                "apply_work_item_changes",
+                "resolutions",
+                {
+                    "comment": {"body": "Must not land"},
+                    "resolutions": [{"comment_id": self.thread}],
+                },
+            ),
+        ):
+            with self.subTest(tool=tool):
+                error = self.refusal(tool, {"id": self.reference, **arguments})
+                self.assertEqual("invalid_request", error["code"])
+                self.assertIn(field, error["message"])
+        self.assertEqual(77, json.loads(self.text({"comments_after": 0}))["comments_total"])
 
     def test_a_thread_of_five_comments_and_a_page_after_an_id_carry_no_envelope(self) -> None:
         text = self.text({"thread": self.thread})
@@ -3940,7 +3909,6 @@ REPLACED_BY = {
     "report_work_item": ("apply_work_item_changes", "summary"),
     "select_work_item_summary": ("apply_work_item_changes", "summary"),
     "comment_work_item": ("apply_work_item_changes", "comment"),
-    "resolve_work_item_comment": ("apply_work_item_changes", "resolutions"),
     "decline_work_item_request": ("expire_work_item_request", None),
 }
 

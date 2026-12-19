@@ -303,7 +303,9 @@ test.describe('a page that is up', () => {
   })
 })
 
-test('the unresolved view keeps the question, and the order finds it there', async ({ page }) => {
+test('a retired filter in session storage hides neither existing comments nor a question link', async ({
+  page,
+}) => {
   await page.addInitScript(() => sessionStorage.setItem('valkama-thread-filter', 'unresolved'))
   const { backend } = await installLongCard(page, [asked()])
   backend.item.comments = [
@@ -315,13 +317,12 @@ test('the unresolved view keeps the question, and the order finds it there', asy
       ...asRoot,
       report: null,
       body: 'Settled long ago.',
-      resolution: { at: now, by: 'user', by_person: true, text: 'Done.' },
     },
     { id: 2, kind: 'comment', author: 'codex', at: now, ...asRoot, report: null, body: 'Open.' },
   ]
   await page.goto(askingRoute(ASKED))
-  await expect(drawerOf(page).getByRole('radio', { name: /^Unresolved/u })).toBeChecked()
-  await expect(drawerOf(page).getByText('Settled long ago.')).toHaveCount(0)
+  await expect(drawerOf(page).getByRole('radio', { name: /^Unresolved/u })).toHaveCount(0)
+  await expect(drawerOf(page).getByText('Settled long ago.')).toBeVisible()
   await expectBroughtToQuestion(page)
 })
 

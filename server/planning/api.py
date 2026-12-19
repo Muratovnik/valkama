@@ -314,6 +314,8 @@ def _work_item(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
     with their text, and without `parts` reads that part alone.
     """
 
+    if "unresolved" in parameters:
+        raise PlanningHttpError(400, "invalid_request", "unknown parameter: unresolved")
     names = _part_names(parameters)
     section = parameters.get("section")
     event_id = _count(parameters, "event_id")
@@ -330,7 +332,6 @@ def _work_item(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
                 names,
                 comments_after=_count(parameters, "comments_after"),
                 thread=_count(parameters, "thread"),
-                unresolved=_switch(parameters, "unresolved"),
                 events=_events_count(parameters),
                 event_id=event_id,
                 section=section or None,
@@ -345,7 +346,6 @@ def _work_item(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
             comments_after=_count(parameters, "comments_after") or 0,
             threads=_count(parameters, "threads"),
             thread=_count(parameters, "thread"),
-            unresolved=_switch(parameters, "unresolved"),
             events=_count(parameters, "events"),
             sessions=_switch(parameters, "sessions"),
             participants=True,
@@ -432,7 +432,6 @@ def _parts_of(
     *,
     comments_after: int | None,
     thread: int | None,
-    unresolved: bool,
     events: int | None = None,
     event_id: int | None = None,
     section: list[str] | None = None,
@@ -450,7 +449,6 @@ def _parts_of(
     identity = str(row["work_item_id"])
     modes = {
         "thread": ("comments", thread),
-        "unresolved": ("comments", unresolved or None),
         "comments_after": ("comments", comments_after),
         "events": ("events", events),
         "event_id": ("events", event_id),
@@ -469,9 +467,7 @@ def _parts_of(
         if name == "card":
             part = read_model.card(conn, row, counted=_card_counts(conn, row))
         elif name == "comments":
-            part = read_model.comments_part(
-                conn, row, comments_after=comments_after, thread=thread, unresolved=unresolved
-            )
+            part = read_model.comments_part(conn, row, comments_after=comments_after, thread=thread)
         elif name == "events":
             part = read_model.events_part(conn, row, events, event_id=event_id)
         elif name == "sections":
@@ -1295,17 +1291,6 @@ def _comment_id(payload: Mapping[str, object]) -> int:
     return comment_id
 
 
-def _resolve(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
-    return service.resolve_comment(
-        conn,
-        _text(payload, "id"),
-        _comment_id(payload),
-        resolution=_optional_text(payload, "resolution"),
-        reopen=_flag(payload, "reopen"),
-        author=_author(payload),
-    )
-
-
 def _request_fields(payload: Mapping[str, object], allowed: set[str]) -> None:
     if set(payload) - allowed:
         raise PlanningHttpError(400, "invalid_request", "request has unknown fields")
@@ -1619,7 +1604,6 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ("links", frozenset({"other", "kind", "remove"})),
     ("comment", _COMMENT_FIELDS),
     ("comments", _COMMENT_FIELDS),
-    ("resolutions", frozenset({"comment_id", "resolution", "reopen"})),
     (
         "questions",
         frozenset(
@@ -1665,11 +1649,9 @@ CREATE_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ("group", frozenset({"items", "answer", "until", "why"})),
 )
 #: The groups that are lists of entries rather than one object.
-_APPLY_LISTS = frozenset(
-    {"checklist_ticks", "refs", "commits", "links", "comments", "resolutions", "questions"}
-)
+_APPLY_LISTS = frozenset({"checklist_ticks", "refs", "commits", "links", "comments", "questions"})
 #: The list groups whose answer says what each entry left rather than how many.
-_APPLY_LISTED = frozenset({"checklist_ticks", "comments", "resolutions", "questions"})
+_APPLY_LISTED = frozenset({"checklist_ticks", "comments", "questions"})
 #: The most entries one list in a batch may hold.
 MAX_APPLY_ENTRIES = 100
 #: What a batch says of each comment it wrote: the comment, the root a reply
@@ -1714,6 +1696,8 @@ _Step = tuple[str, int, Mapping[str, object]]
 def _apply_entries(payload: Mapping[str, object]) -> list[_Step]:
     """Every step a batch names, in application order; a batch must name one."""
 
+    if "resolutions" in payload:
+        raise PlanningHttpError(400, "invalid_request", "unknown group: resolutions")
     if payload.get("comment") is not None and payload.get("comments") is not None:
         raise PlanningHttpError(
             400, "invalid_request", "comment and comments exclude each other; send comments"
@@ -1891,9 +1875,6 @@ def _apply_step(
         written = _comment(conn, {**entry, **base})
         # The root a reply joined, as the single tool's answer says it, and its list.
         return {}, {name: written[name] for name in _COMMENT_ANSWER if name in written}
-    if group == "resolutions":
-        marked = _resolve(conn, {**entry, **base})
-        return {}, {name: marked[name] for name in ("comment_id", "resolution")}
     if group == "questions":
         asked = _create_request(conn, {**entry, **base})
         # An entry asked of sessions answers as the single write does: its requests,
@@ -2201,7 +2182,6 @@ _WRITES: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], dict]] =
     "/api/planning/work-item/watch/cancel": _cancel_watch,
     "/api/planning/work-item/summary": _summary,
     "/api/planning/work-item/comment": _comment,
-    "/api/planning/work-item/comment/resolve": _resolve,
     "/api/planning/work-item/report": _report,
     "/api/planning/work-item/summary/select": _select_summary,
     "/api/planning/work-item/ref": _ref,

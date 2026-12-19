@@ -320,7 +320,7 @@ test('inspector facts and section headings keep a shared spacing rhythm', async 
     [
       ['.description-heading h3', '.description-copy'],
       ['.discussion .section-header h3', '.discussion .executor-questions'],
-      ['.discussion .executor-questions', '.thread-filter'],
+      ['.discussion .executor-questions', '.discussion-form'],
     ].map(([heading, content]) => {
       const title = element.querySelector(heading)
       const next = element.querySelector(content)

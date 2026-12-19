@@ -31,8 +31,6 @@ export interface ThreadPlace {
   time: number
 }
 
-export type ThreadFilter = 'all' | 'unresolved'
-
 function time(at: string | null) {
   const value = at === null ? Number.NaN : Date.parse(at)
   return Number.isNaN(value) ? Number.NEGATIVE_INFINITY : value
@@ -192,39 +190,6 @@ export function amongThreads(
   return result
 }
 
-/**
- * How many threads there are, and how many the unresolved view keeps by their own standing:
- * a question counts as a thread, and while it waits as an open one. The count used to read
- * the comments alone, so «Unresolved 3» stood over four threads whenever a question waited.
- * What the view keeps for the reader's hands — a thread marked or answered while it stands,
- * a form still open — is not counted: it is settled, and stays only until the view changes.
- */
-export function threadCounts(rows: readonly ThreadRow[]) {
-  return {
-    /** Threads that can carry the mark: the filter stands only where one does. */
-    markable: rows.filter((row) => row.kind === 'comment').length,
-    threads: rows.length,
-    unresolved: rows.filter((row) => isUnresolved(row, NONE_KEPT)).length,
-  }
-}
-
-const NONE_KEPT: ReadonlySet<string> = new Set()
-
-/**
- * Whether the unresolved view shows a thread: a comment or report with no mark, a question
- * still open (a question's status is its mark), and a reply with nothing to read it under.
- */
-export function isUnresolved(row: ThreadRow, kept: ReadonlySet<string>) {
-  return row.kind === 'comment'
-    ? row.comment.resolution === null
-    : row.kind === 'detached' || stillOpen(row, kept)
-}
-
-/**
- * Whether an entry asked and still waits for its reply: it said so with `awaits_reply`, the
- * read does not yet say another session or a person has `answered` in its thread, and its
- * thread is not resolved. A resolved thread ends the wait, as it ends it for the wakes. A root
- * carries its thread's mark; a reply is told it.
- */
-export const waitsForReply = (entry: ThreadComment, resolved = entry.resolution !== null) =>
-  !resolved && entry.awaits_reply === true && entry.answered !== true
+/** A previous decision can end an unanswered wait. */
+export const waitsForReply = (entry: ThreadComment) =>
+  entry.awaits_reply === true && entry.answered !== true && !entry.wait_ended

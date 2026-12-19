@@ -62,7 +62,7 @@ _INT = {"type": "integer"}
 _BOOL = {"type": "boolean"}
 _CONTINUATION = {
     "type": "boolean",
-    "description": "Include the latest report, direct blockers, open threads and questions.",
+    "description": "Include the latest report, direct blockers, recent discussions and open questions.",
 }
 _LABELS = {"type": "array", "items": _text(model.MAX_LABEL_LENGTH)}
 #: The label a list or a search keeps the items of.
@@ -227,10 +227,6 @@ COMPACT_LIMIT = 50
 #: Rows a search answers with for each query when the caller names no limit. Most
 #: of the rows of a search an agent goes on to name stand in its first ten.
 COMPACT_SEARCH_LIMIT = 10
-#: How much of a root's text and of its newest reply's an unresolved page carries:
-#: enough to tell which threads to read, which `thread` reads whole. Twenty roots in
-#: full ran past what a client shows of one answer.
-UNRESOLVED_CLIP = 240
 _VERBOSE_ROWS = {
     "type": "boolean",
     "description": "Answer with each item's list record instead of one compact row per item."
@@ -255,19 +251,6 @@ _REPLY_TO_REQUEST = {
     "maxLength": service.REPLY_TO_REQUEST_LIMIT,
     "description": "The id of the question this replies to. Not together with reply_to.",
 }
-#: What a resolved mark takes, in the single tool and in the batch's group.
-_RESOLVED_ROOT = {
-    "type": "integer",
-    "minimum": 1,
-    "description": "The id of the thread's root on this item; a reply is refused.",
-}
-_RESOLUTION = {
-    "type": "string",
-    "maxLength": service.MAX_RESOLUTION,
-    "description": "The decision, one line, in words such as: moved to MAIN-14, postponed,"
-    " declined. Leave it out when the thread says it. Not together with reopen.",
-}
-_REOPEN = {"type": "boolean", "description": "true removes the mark. Not together with resolution."}
 #: Why the asker recommends an option or a verdict, which the owner reads on the mark.
 _WHY = {
     "type": "string",
@@ -803,10 +786,7 @@ TOOLS = [
         " of that name"
         f" beside reference and revision. comments: the {read_model.PART_THREADS} threads"
         " with the newest activity, each root with replies (how many) and last_reply;"
-        " thread one thread whole; unresolved the roots without the resolved mark, oldest"
-        f" first, at most {read_model.UNRESOLVED_PAGE}, each body and last_reply cut at"
-        f" {UNRESOLVED_CLIP} characters with clipped, with truncated, the next page being"
-        " comments_after the last root read; comments_after alone every comment after that"
+        " thread one thread whole; comments_after every comment after that"
         f" id, roots and replies alike, at most {read_model.COMMENTS_PAGE} with truncated, 0"
         f" starting from the first. events: the newest {read_model.PART_EVENTS} history"
         " events, or the newest n, with events_total and events_truncated."
@@ -822,8 +802,8 @@ TOOLS = [
         " sections, by heading or, without"
         " headings, by paragraph, each with its key and size; section reads the ones named,"
         " so a long description is refreshed without reading it all. Each comment names its"
-        " parent in reply_to or reply_to_request (null on a root), by_person, resolution, a"
-        " root's mark, and mentions, the items it told. A comment mode, events or section"
+        " parent in reply_to or reply_to_request (null on a root), by_person and"
+        " mentions, the items it told. A comment mode, events or section"
         " without parts reads that part alone. An accepted"
         " open goal or stage shows state null and container_state: not_started,"
         " in_progress or awaiting_confirmation. workable says whether its space's queue may"
@@ -849,13 +829,6 @@ TOOLS = [
                 "description": "What to read: card, the default, or any other part by"
                 " name; one name reads as a list of it.",
             },
-            "unresolved": {
-                "type": "boolean",
-                "description": "Read one page of the roots without the resolved mark, each"
-                f" with replies and last_reply, cut at {UNRESOLVED_CLIP} characters; thread"
-                " reads one whole. comments_after is where the next page starts. Not together"
-                " with thread.",
-            },
             "thread": {
                 "type": "integer",
                 "minimum": 1,
@@ -867,8 +840,7 @@ TOOLS = [
                 "type": "integer",
                 "minimum": 0,
                 "description": "A comment id: read one flat page of the comments after it,"
-                " oldest first, 0 starting from the first; beside unresolved, where the next"
-                " page of roots starts.",
+                " oldest first, 0 starting from the first.",
             },
             "events": {
                 "type": "integer",
@@ -1214,7 +1186,7 @@ TOOLS = [
         " in this order: claim,"
         " subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs, commits,"
         " links, comment or comments,"
-        " resolutions, questions, summary, triage_seen, then one of transition, defer or"
+        " questions, summary, triage_seen, then one of transition, defer or"
         " move_out — so a claim and"
         " its steps take one call, and a closing"
         " transition sees the ticks and the summary sent with it, and a transition"
@@ -1507,25 +1479,6 @@ TOOLS = [
                         "awaits_reply": _BOOL,
                     },
                     "required": ["body"],
-                },
-            },
-            "resolutions": {
-                "type": "array",
-                "maxItems": api.MAX_APPLY_ENTRIES,
-                "description": "Thread roots to mark resolved, which collapses the thread"
-                " and leaves it out of the unresolved read, with a one-line decision of"
-                f" at most {service.MAX_RESOLUTION} characters that may be left out;"
-                " reopen=true removes the mark, and marking again replaces the decision."
-                " A reply and a question's thread take no mark, and the mark changes no"
-                " revision. applied.resolutions lists each root's mark as it now stands.",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "comment_id": _RESOLVED_ROOT,
-                        "resolution": _RESOLUTION,
-                        "reopen": _REOPEN,
-                    },
-                    "required": ["comment_id"],
                 },
             },
             "questions": {
@@ -1942,8 +1895,6 @@ REMOVED_TOOLS: dict[str, str] = {
     ' outcome: {"id": "MAIN-12", "summary": {"done": "…", "next": "…"}}',
     "comment_work_item": 'apply_work_item_changes with comment: {"id": "MAIN-12",'
     ' "comment": {"body": "…"}}',
-    "resolve_work_item_comment": "apply_work_item_changes with resolutions:"
-    ' {"id": "MAIN-12", "resolutions": [{"comment_id": 7, "resolution": "…"}]}',
     "decline_work_item_request": "expire_work_item_request, which withdraws a pending"
     ' question: {"id": "<request_id>", "expected_revision": 1}; the owner declines one in'
     " Valkama's interface",
@@ -2150,7 +2101,6 @@ def _get(
 _MODE_PARTS = {
     "comments_after": "comments",
     "thread": "comments",
-    "unresolved": "comments",
     "events": "events",
     "event_id": "events",
     "section": "sections",
@@ -2167,7 +2117,6 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
     modes = {
         "comments_after": arguments.get("comments_after"),
         "thread": arguments.get("thread"),
-        "unresolved": _is_verbose(arguments, "unresolved") or None,
         "events": arguments.get("events"),
         "event_id": arguments.get("event_id"),
         "section": _section_keys(arguments.get("section")),
@@ -2180,9 +2129,7 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
         "parts": [",".join(read_model.part_names(_part_names(arguments.get("parts"), named)))],
     }
     for mode, value in modes.items():
-        if value is True:
-            parameters[mode] = ["true"]
-        elif mode == "events" and value is not None:
+        if mode == "events" and value is not None:
             parameters[mode] = [str(read_model.events_count(value))]
         elif isinstance(value, list):
             parameters[mode] = value
@@ -2192,8 +2139,6 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
     if answer is None:  # pragma: no cover - the path table above is closed
         raise ValueError("no planning work item read")
     item = answer[1]["work_item"]
-    if modes["unresolved"]:
-        item["comments"] = [_unresolved_root(root) for root in item["comments"]]
     if _is_verbose(arguments, "continuation"):
         item["continuation"] = continuation.read(conn, read_model.item_row(conn, arguments["id"]))
     if _is_verbose(arguments, "session_check"):
@@ -2201,22 +2146,6 @@ def _work_item(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> dic
             conn, read_model.item_row(conn, arguments["id"])
         )
     return item
-
-
-def _clipped(record: dict) -> dict:
-    """A comment with its body cut at `UNRESOLVED_CLIP`, and `clipped: true` when it was."""
-
-    body = str(record["body"])
-    if len(body) <= UNRESOLVED_CLIP:
-        return record
-    return {**record, "body": body[:UNRESOLVED_CLIP], "clipped": True}
-
-
-def _unresolved_root(root: dict) -> dict:
-    """A root of an unresolved page as a model scans it: its start and its newest reply's."""
-
-    reply = root.get("last_reply")
-    return {**_clipped(root), "last_reply": _clipped(reply) if reply else reply}
 
 
 def _section_keys(keys: object) -> list[str] | None:

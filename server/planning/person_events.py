@@ -98,8 +98,6 @@ KINDS = {
     "request_answered": "question_answered",
     "request_declined": "question_declined",
     "request_expired": "question_withdrawn",
-    "comment_resolved": "thread_resolved",
-    "comment_reopened": "thread_reopened",
     "request_changed": "question_changed",
     # A person's words about this item, written on another one in a comment's `mentions`.
     "mentioned": "mentioned",
@@ -655,30 +653,23 @@ def _feed_speaker(source: object, state: object, tool: object, session: object) 
 
 #: A thread's comments in order, with what the call that wrote each proved: whoever
 #: waits for a reply there is told, and woken, by the first that answers it.
-_THREAD_ROWS = (
+_THREAD_ROWS_SQL = (
     "SELECT m.id, m.call_id, m.awaits_reply, c.identity_state, c.identity_source, c.tool,"
-    " c.session_id, c.agent_id FROM work_item_comments m"
+    " c.session_id, c.agent_id, {ended_wait} FROM work_item_comments m"
     " LEFT JOIN execution_events c ON c.id = m.call_id"
     " WHERE m.id = ? OR m.reply_to = ? ORDER BY m.id"
 )
+_THREAD_ROWS = _THREAD_ROWS_SQL.format(ended_wait=event_detail.ENDED_WAIT_SQL.format(row="m"))
 _QUESTION_THREAD_ROWS = (
     "SELECT m.id, m.call_id, m.awaits_reply, c.identity_state, c.identity_source, c.tool,"
-    " c.session_id, c.agent_id FROM work_item_comments m"
+    " c.session_id, c.agent_id, NULL FROM work_item_comments m"
     " LEFT JOIN execution_events c ON c.id = m.call_id"
     " WHERE m.reply_to_request = ? ORDER BY m.id"
-)
-#: The calls that set a root's resolved mark, `<id>` or `<id>: <decision>` in the event,
-#: and those that removed it, `<id>`, in order: whether each set it.
-_THREAD_MARKS = (
-    "SELECT call_id, action = 'comment_resolved' FROM work_item_events WHERE work_item_id = ?"
-    " AND action IN ('comment_resolved', 'comment_reopened') AND (detail = ? OR detail LIKE ?)"
-    " ORDER BY id"
 )
 
 
 def awaited(
     conn: sqlite3.Connection,
-    work_item_id: str,
     entry: dict,
     session_id: str,
     agent_id: str | None,
@@ -689,10 +680,7 @@ def awaited(
     The recipient waits from a comment its own call wrote with `awaits_reply`: its
     session for an orchestrator, itself for a subagent. A wait ends at the first
     later reply by a person or by another confirmed session; the recipient's own
-    session never answers it. That reply is the awaited answer unless the thread
-    carried its resolved mark when it was written: the wait follows the mark, so a
-    resolved thread waits for nothing and a reopened one waits again, and a reply
-    under the mark ends the wait as no answer. Every comment after the first wait is
+    session never answers it. Every comment after the first wait is
     addressed to the recipient. Empty when it never waited in this thread, which is
     one query for a thread nobody waits in.
     """
@@ -706,41 +694,21 @@ def awaited(
         return {}
     if not any(row[2] and _wrote(row, session_id, agent_id) for row in rows):
         return {}
-    marks = (
-        [
-            (int(row[0]), bool(row[1]))
-            for row in conn.execute(_THREAD_MARKS, (work_item_id, str(root), f"{root}: %"))
-            if row[0] is not None
-        ]
-        if root is not None
-        else []
-    )
     found: dict[int, bool] = {}
     waiting = started = False
     for row in rows:
-        call = int(row[1] or 0)
         if _wrote(row, session_id, agent_id):
             if row[2]:
-                waiting = started = True
+                started = True
+                waiting = not row[8]
             continue
         if not started:
             continue
         answers = _answers(row, session_id)
-        found[int(row[0])] = answers and waiting and not _marked(marks, call)
+        found[int(row[0])] = answers and waiting
         if answers:
             waiting = False
     return found
-
-
-def _marked(marks: list[tuple[int, bool]], call: int) -> bool:
-    """Whether a thread carried its resolved mark when `call` wrote in it: the last
-    mark set or removed by an earlier call says."""
-
-    state = False
-    for mark, resolved in marks:
-        if mark < call:
-            state = resolved
-    return state
 
 
 def _wrote(row: tuple, session_id: str, agent_id: str | None) -> bool:
@@ -973,10 +941,6 @@ def _event_content(conn: sqlite3.Connection, row: tuple, work_item_id: str) -> d
         # `<count>`, then the positions only clarified and the reason, as the service writes it.
         count = detail[: len(detail) - len(detail.lstrip("0123456789"))]
         return _entry(kind, at, text=f"{count} steps{detail[len(count) :]}")
-    if action in ("comment_resolved", "comment_reopened"):
-        # `<id>: <decision>` or `<id>`, as `service.resolve_comment` logs it.
-        root, decision = event_detail.event_parts(detail)
-        return _entry(kind, at, comment_id=int(root), text=decision)
     if action == "mentioned" and detail.startswith(_IN_DESCRIPTION):
         return _described(conn, at, detail.removeprefix(_IN_DESCRIPTION), work_item_id)
     if action == "mentioned":

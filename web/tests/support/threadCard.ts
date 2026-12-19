@@ -28,7 +28,6 @@ export function heldReread() {
 }
 
 export const time = (minute: number) => `2026-11-03T10:${String(minute).padStart(2, '0')}:00Z`
-export const MARK = { at: time(50), by: 'user', by_person: true, text: 'Moved to MAIN-14' }
 export const root = (id: number, change: Record<string, unknown> = {}) =>
   ({
     id,

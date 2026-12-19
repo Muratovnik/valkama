@@ -30,8 +30,7 @@ _NOW = f"({utc_time.SQL_NOW})"
 
 #: What schemas 10, 12 and 13 append, by table, in the order they append it. A comment
 #: is the root of a thread when it names no parent and a reply when it names one --
-#: a root comment or a question, never both -- and only a root carries the
-#: resolve mark. A question keeps the number of its current answer; the answers
+#: a root comment or a question, never both. A question keeps the number of its current answer; the answers
 #: it replaced live in `work_item_request_answers`. Schema 12 lets a question stand
 #: on a root comment, as the list of choices under it, and schema 13 lets a comment
 #: say it waits for a reply (`awaits_reply`). ALTER TABLE can only append,
@@ -44,10 +43,6 @@ _THREAD_COLUMNS = {
             "reply_to_request",
             "reply_to_request TEXT REFERENCES work_item_requests(request_id) ON DELETE CASCADE",
         ),
-        ("resolved_at", "resolved_at TEXT"),
-        ("resolved_by", "resolved_by TEXT NOT NULL DEFAULT ''"),
-        ("resolution", "resolution TEXT NOT NULL DEFAULT ''"),
-        ("resolved_call_id", "resolved_call_id INTEGER REFERENCES execution_events(id)"),
         (
             "awaits_reply",
             "awaits_reply INTEGER NOT NULL DEFAULT 0 CHECK(awaits_reply IN (0,1))",
@@ -1010,7 +1005,7 @@ def rebuild_table(conn: sqlite3.Connection, table: str, definition: str, rows: s
 
 #: What a thread may be, refused by the store rather than only by the service:
 #: a reply names one parent, that parent is a root, it is on the reply's own work
-#: item, and only a root is resolved. One body, two triggers, because a SQLite
+#: item. One body, two triggers, because a SQLite
 #: trigger stands on one event. Neither stands on `work_item_id`: a merge moves a
 #: root and its replies in one UPDATE, and a parent checked against the reply's
 #: item halfway through that statement would stop the move.
@@ -1032,17 +1027,14 @@ _THREAD_RULES = """
         WHERE parent.request_id = NEW.reply_to_request
           AND parent.work_item_id != NEW.work_item_id
     );
-    SELECT RAISE(ABORT, 'only a root is resolved')
-    WHERE NEW.resolved_at IS NOT NULL
-      AND (NEW.reply_to IS NOT NULL OR NEW.reply_to_request IS NOT NULL);
 """
 _THREAD_TRIGGERS = {
     "work_item_comments_thread_shape_insert": "INSERT",
-    "work_item_comments_thread_shape_update": "UPDATE OF reply_to, reply_to_request, resolved_at",
+    "work_item_comments_thread_shape_update": "UPDATE OF reply_to, reply_to_request",
 }
 #: Created here rather than in the base schema, which runs before this against a
 #: table that may not have the columns yet. The partial indexes serve the two
-#: ways a thread is read -- its replies by parent -- and the open roots of an item.
+#: ways a thread is read by parent.
 #: Schema 12 adds the list a root carries, by its comment, and the mentions of an
 #: item read back from the comment that made them; that one comes after the event
 #: table is rebuilt for its action, so the rebuild has nothing to carry.
@@ -1051,9 +1043,6 @@ _THREAD_INDEXES = (
     " ON work_item_comments(reply_to) WHERE reply_to IS NOT NULL",
     "CREATE INDEX IF NOT EXISTS work_item_comments_reply_to_request"
     " ON work_item_comments(reply_to_request) WHERE reply_to_request IS NOT NULL",
-    "CREATE INDEX IF NOT EXISTS work_item_comments_unresolved"
-    " ON work_item_comments(work_item_id, id)"
-    " WHERE reply_to IS NULL AND reply_to_request IS NULL AND resolved_at IS NULL",
     "CREATE INDEX IF NOT EXISTS work_item_requests_comment"
     " ON work_item_requests(comment_id) WHERE comment_id IS NOT NULL",
     "CREATE INDEX IF NOT EXISTS work_item_events_mentioned"
@@ -1062,7 +1051,7 @@ _THREAD_INDEXES = (
 
 
 def migrate_threads(conn: sqlite3.Connection) -> None:
-    """Schema 10's, 12's and 13's Planning step: threads, the resolve mark, answer
+    """Schema 10's, 12's and 13's Planning step: threads, answer
     versions, a question on a root comment, the mention action and a comment that
     waits for a reply, once.
 

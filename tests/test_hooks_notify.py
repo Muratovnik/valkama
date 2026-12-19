@@ -668,36 +668,6 @@ class AddressedTests(Harness):
             f"in thread on question {request} of agent {notify.label_id(CHILD)}", self.hook()
         )
 
-    def test_the_resolved_mark_reaches_only_the_holder(self) -> None:
-        """Owner's decision D3: a decision on a line is not addressed to its author."""
-
-        self.claim_with_a_step_for_the_subagent()
-        third = {"sessionId": SESSION, "threadId": STRANGER}
-        root = self.root_by(third)
-        self.settle(None, CHILD, STRANGER)
-        resolve = "/api/planning/work-item/comment/resolve"
-        self.person(resolve, id=self.ref, comment_id=root, resolution="Not now")
-
-        self.assertIsNone(self.hook(STRANGER), "the author of the root holds nothing here")
-        for agent in (None, CHILD):
-            told = self.hook(agent)
-            assert told is not None
-            self.assertIn(f"on thread #{root}: «Not now»", told)
-            self.assertIsNone(self.hook(agent), f"once: {agent}")
-
-        self.person(resolve, id=self.ref, comment_id=root, reopen=True)
-        self.assertIsNone(self.hook(STRANGER))
-        self.assertIn("thread_reopened at", self.hook() or "")
-
-    def test_the_resolved_mark_on_an_item_nobody_holds_reaches_nobody(self) -> None:
-        root = self.root_by(SUBAGENT)
-        self.settle(None, CHILD)
-        self.person(
-            "/api/planning/work-item/comment/resolve", id=self.ref, comment_id=root, resolution="No"
-        )
-        self.assertIsNone(self.hook(CHILD))
-        self.assertIsNone(self.hook())
-
     def test_an_item_given_up_is_told_once_whole_and_then_only_what_is_addressed(self) -> None:
         self.agent("claim_work_item", id=self.ref)
         root = self.root_by(ORCHESTRATOR)

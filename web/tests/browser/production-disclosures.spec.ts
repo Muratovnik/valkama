@@ -5,11 +5,9 @@
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
-import { openCard } from './editorPage.ts'
 import { asked, routeField, wordsField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
-import { talkedOn } from './threadFixtures.ts'
 
 const BARE = 'rgba(0, 0, 0, 0)'
 
@@ -69,24 +67,4 @@ test('earlier answers open from a bare line in the answer’s column', async ({ 
   expect(earlier.ground).toBe(BARE)
   const column = await startOf(card.locator('.request-reply-meta'))
   expect(Math.abs(earlier.words - column)).toBeLessThanOrEqual(1)
-})
-
-test('the threads a view hides come back from a bare line after the words that count them', async ({
-  page,
-}) => {
-  const { backend, drawer } = await openCard(page)
-  backend.item.comments.push(...talkedOn())
-  await page.reload()
-  await drawer.getByRole('radio', { name: 'Unresolved 3' }).click()
-  const hidden = drawer.locator('.thread-hidden')
-  await expect(hidden).toContainText('1 resolved thread hidden')
-  const show = await look(hidden.getByRole('button', { name: 'Show all', exact: true }))
-  expect(show.ground).toBe(BARE)
-  // One gap after the sentence, as the next word of the line, not a gap and an inset.
-  const said = await hidden.evaluate((node) => {
-    const range = document.createRange()
-    range.selectNodeContents(node.firstChild as Node)
-    return Math.max(...[...range.getClientRects()].map((rect) => rect.right))
-  })
-  expect(show.words - said).toBeLessThanOrEqual(9)
 })

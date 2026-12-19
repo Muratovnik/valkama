@@ -64,15 +64,13 @@ _LAST_WRITES = (
     " WHERE session_id = ? AND kind = ? AND identity_state = ? AND work_item_id IS NOT NULL"
     " AND (? IS NULL OR agent_id = ?) GROUP BY work_item_id"
 )
-#: An item's threads with no resolved mark, and its questions answered after a time:
+#: An item's questions answered after a time:
 #: every answer when the time is NULL. A changed answer moves `resolved_at`, so it
 #: counts as new again.
-_NOTE_COUNTS = (
-    "SELECT (SELECT COUNT(*) FROM work_item_comments WHERE work_item_id = :item"
-    "  AND reply_to IS NULL AND reply_to_request IS NULL AND resolved_at IS NULL),"
-    " (SELECT COUNT(*) FROM work_item_requests WHERE work_item_id = :item"
+_NEW_ANSWERS = (
+    "SELECT COUNT(*) FROM work_item_requests WHERE work_item_id = :item"
     "  AND status = 'answered'"
-    "  AND (:after IS NULL OR julianday(resolved_at) > julianday(:after)))"
+    "  AND (:after IS NULL OR julianday(resolved_at) > julianday(:after))"
 )
 _REFERENCES = (
     "SELECT w.work_item_id, p.key, w.number FROM work_items w"
@@ -141,7 +139,7 @@ def held_for_note(
       first step that is not done or that a previous holder ticked, as
       `{text, done, total, flagged}`, where `done` counts the ticked steps no
       previous holder ticked; null when every step is ticked so, or there is none;
-    - `open_threads`, the roots with no resolved mark; `new_answers`, the questions
+    - `new_answers`, the questions
       answered after the recipient's newest write on the item, every answered one
       when it wrote none; `to_confirm`, the steps a previous holder ticked;
     - `stage` and `goal`: the nearest container over the item when it is a stage,
@@ -350,13 +348,10 @@ def _note_facts(
 ) -> dict:
     identity = str(row["work_item_id"])
     steps = model.checklist(row["checklist"])
-    threads, answers = conn.execute(
-        _NOTE_COUNTS, {"item": identity, "after": last_write_at}
-    ).fetchone()
+    (answers,) = conn.execute(_NEW_ANSWERS, {"item": identity, "after": last_write_at}).fetchone()
     stage, goal = _containers(conn, row["parent_id"])
     return {
         "next_condition": next_condition(steps, suffix),
-        "open_threads": int(threads),
         "new_answers": int(answers),
         "to_confirm": sum(1 for step in steps if step.get(FLAG)),
         "stage": stage,

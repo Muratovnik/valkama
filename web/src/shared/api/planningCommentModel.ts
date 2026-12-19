@@ -19,17 +19,6 @@ export const summarySchema = strictObject({
   friction: blankable(4000).optional(),
 })
 
-/**
- * A root's resolved mark: who set it, when, and the one-line decision, which may
- * be blank. `by_person` is the server's fact about the call, as on a comment.
- */
-export const resolutionSchema = strictObject({
-  at: boundedText(ISO, 96),
-  by: actor(),
-  by_person: z.boolean().nullable(),
-  text: blankable(280).refine((value) => !/[\r\n]/u.test(value), { message: 'expected one line' }),
-})
-
 export const deliverySchema = strictObject({
   state: z.enum(['queue_failed', 'queue_uncertain', 'queued', 'hook_excerpt', 'hook_output']),
   client: z.enum(['claude', 'codex']),
@@ -43,7 +32,7 @@ export type NoticeReceipt = z.infer<typeof deliverySchema>
 /**
  * Who wrote a comment and where it hangs. `by_person` is true for a write that
  * came through the interface, false for another call, and null for a row with no
- * call. A root has neither parent; a reply has one and never a mark.
+ * call. A root has neither parent; a reply has one at most.
  */
 const commentIdentity = {
   author_session: sessionAuthorSchema.nullish(),
@@ -51,10 +40,11 @@ const commentIdentity = {
   id: positiveInt(),
   author: actor(),
   by_person: z.boolean().nullable(),
-  resolution: resolutionSchema.nullable(),
   /** The other items the comment told, by reference; a number in its text tells nobody. */
   mentions: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 20).optional(),
-  /** Present only on a comment that waits for a reply, with whether another session or a person gave one. */
+  /** A past decision ended this wait without recording an answer. */
+  wait_ended: z.literal(true).optional(),
+  /** Whether a reply was requested and another session or a person gave one. */
   awaits_reply: z.literal(true).optional(),
   answered: z.boolean().optional(),
 }
@@ -98,9 +88,8 @@ export const commentSchema = z.union([
     (comment) =>
       (comment.reply_to === null && comment.reply_to_request === null) ||
       ((comment.reply_to === null) !== (comment.reply_to_request === null) &&
-        !comment.checklist_item_id &&
-        comment.resolution === null),
-    { message: 'a reply has one parent, no step and no mark' },
+        !comment.checklist_item_id),
+    { message: 'a reply has one parent, no step' },
   ),
   // A report is always a root: no write takes a parent for one.
   strictObject({

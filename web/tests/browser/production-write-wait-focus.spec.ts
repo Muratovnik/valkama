@@ -58,11 +58,8 @@ const WORDS = {
     execution: 'Execution',
     stop: 'Stop',
     makeOutcome: 'Make task outcome',
-    expand: 'Expand',
-    reopen: 'Reopen',
     reply: 'Reply',
     replyField: 'Your reply',
-    markWithReply: 'Mark the thread resolved',
     attachTo: 'Attach to a card',
     attach: 'Attach',
     memory: 'Memory',
@@ -75,11 +72,8 @@ const WORDS = {
     execution: 'Исполнение',
     stop: 'Остановить',
     makeOutcome: 'Сделать итогом задачи',
-    expand: 'Развернуть',
-    reopen: 'Снять отметку',
     reply: 'Ответить',
     replyField: 'Ваш ответ',
-    markWithReply: 'Отметить ветку разобранной',
     attachTo: 'Прикрепить к карточке',
     attach: 'Прикрепить',
     memory: 'Память',
@@ -279,27 +273,7 @@ for (const width of [1440, 1024] as const)
         expect(sent).toHaveLength(1)
       })
 
-      test('a thread’s mark taken off with Enter has the focus back once refused', async ({
-        page,
-      }) => {
-        const { drawer } = await cardWithThreads(page)
-        const thread = drawer.locator('.thread-entry').filter({ hasText: 'step claims' })
-        await thread.getByRole('button', { name: words.expand, exact: true }).click()
-        const { release, sent } = await heldWrites(page, '/api/planning/work-item/comment/resolve')
-        const reopen = thread.getByRole('button', { name: words.reopen, exact: true })
-        const onward = await pressHeld(page, reopen, 'Enter', sent)
-
-        release()
-        await expect(thread.getByRole('alert')).toContainText(REASON)
-        await frames(drawer)
-        await focusedByKey(reopen)
-        await tabGoesOn(page, onward)
-        expect(sent).toHaveLength(1)
-      })
-
-      test('a reply sent with Enter from its mark has the focus back on the mark once refused', async ({
-        page,
-      }) => {
+      test('a refused keyboard reply returns focus to the editor', async ({ page }) => {
         const { drawer } = await cardWithThreads(page)
         const thread = drawer
           .locator('.thread-entry')
@@ -307,13 +281,13 @@ for (const width of [1440, 1024] as const)
         await thread.getByRole('button', { name: words.reply, exact: true }).first().click()
         await thread.getByRole('textbox', { name: words.replyField }).fill('Beside it, then.')
         const { release, sent } = await heldWrites(page, '/api/planning/work-item/comment')
-        const mark = thread.getByRole('checkbox', { name: words.markWithReply })
-        const onward = await pressHeld(page, mark, 'Enter', sent)
+        const field = thread.getByRole('textbox', { name: words.replyField })
+        const onward = await pressHeld(page, field, 'Control+Enter', sent)
 
         release()
         await expect(thread.getByText(REASON)).toBeVisible()
         await frames(drawer)
-        await focusedByKey(mark)
+        await focusedByKey(field)
         await expect(thread.getByRole('textbox', { name: words.replyField })).toHaveValue(
           'Beside it, then.',
         )

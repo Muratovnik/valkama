@@ -146,9 +146,8 @@ At most 30 overlaps appear, with `file_overlaps_omitted` counting the rest.
 The warning leaves both claims in place. A release carries neither field.
 
 A comment the batch wrote is named in `applied` by its `comment_id`, and the
-`reply_to` and `reply_to_request` of the root a reply landed under; a resolved
-mark by its `comment_id` and `resolution`. Both are described in
-[Threads and the resolved mark](#threads-and-the-resolved-mark). A comment or a
+`reply_to` and `reply_to_request` of the root a reply landed under, as
+[Threads](#threads) describes. A comment or a
 summary also carries `list_request_id` when the call wrote a
 [list](#a-list-on-a-comment), and `mentions` when the call named other items (see
 [Mentions](#mentions)).
@@ -1176,16 +1175,15 @@ whole record and took `full`, is in
 | --- | --- | --- |
 | `id` | a work item | required: the item |
 | `parts` | a part name, or a list of them | those parts, each once in the order named |
-| `unresolved` | boolean | a page of the roots without the resolved mark |
 | `thread` | integer, at least 1 | one thread |
-| `comments_after` | integer, at least 0 | a flat page of comments after that id; beside `unresolved`, where the next page of roots starts |
+| `comments_after` | integer, at least 0 | a flat page of comments after that id |
 | `events` | integer, 1 to 1000 | that many of the newest history events |
 | `section` | a section key, or a list of them | those sections of the description, with their text |
 
 The parts are `card`, `comments`, `events`, `links`, `refs`, `commits`,
 `questions`, `mentions`, `sessions`, `images`, `subscribers`, `claim`, `sections`,
 `participants` and `confirmation`. Without `parts` and without a mode the read is `["card"]`. A
-mode without `parts` reads only the part it cuts: `unresolved`, `thread` and
+mode without `parts` reads only the part it cuts: `thread` and
 `comments_after` the comments, `events` the events, `section` the sections, and
 several modes read each of their parts. Each of these is refused with
 `invalid_request`:
@@ -1193,9 +1191,9 @@ several modes read each of their parts. Each of these is refused with
 | Call | Refusal |
 | --- | --- |
 | a part no item has | `unknown part 'history'; parts are card, comments, events, links, refs, commits, questions, mentions, sessions, images, subscribers, claim, sections, participants, confirmation` |
-| a mode beside a `parts` without its part | `thread reads the comments part: add comments to parts or leave parts out`, and the same for `unresolved` and `comments_after`; `events reads the events part: …`; `section reads the sections part: …` |
+| a mode beside a `parts` without its part | `thread reads the comments part: add comments to parts or leave parts out`, and the same for `comments_after`; `events reads the events part: …`; `section reads the sections part: …` |
 | `events` outside its bounds | `events must be between 1 and 1000` |
-| `thread` with `comments_after` or `unresolved` | `thread and comments_after exclude each other`, or `thread and unresolved …` |
+| `thread` with `comments_after` | `thread and comments_after exclude each other` |
 | `parts` that is neither a name nor a list of names | `parts must be a part name or a list of them` |
 | `section` that is neither a key nor a list of keys | `section must be a section key or a list of them` |
 | a key the description does not have | see [Sections of the description](#sections-of-the-description) |
@@ -1207,7 +1205,7 @@ at, and beside them the fields of each part named:
 | Part | Fields |
 | --- | --- |
 | `card` | the card's fields below, with `parts` |
-| `comments` | `comments`, `comments_total` (every row), `threads_total` (the roots), `unresolved_total` (the roots without the resolved mark) and `truncated` |
+| `comments` | `comments`, `comments_total` (every row), `threads_total` (the roots) and `truncated` |
 | `events` | `events`, the newest 10 or the newest `events`, oldest first; `events_total` and `events_truncated`, true when some are left out. The flag has its own name because both parts may come in one answer |
 | `mentions` | `mentions`, the newest 50, oldest first, and `mentions_total`; see [Mentions](#mentions) |
 | `sections` | `sections`, as [Sections of the description](#sections-of-the-description) says |
@@ -1251,7 +1249,7 @@ nothing in it:
 
 | Part | Its entry |
 | --- | --- |
-| `comments` | `count`, `threads` (the roots), `unresolved` (the roots without the mark) and `chars`, the length of every body and report |
+| `comments` | `count`, `threads` (the roots) and `chars`, the length of every body and report |
 | `events` | `count` and `chars`, the length of every `detail` |
 | `questions` | `count` and `open`, the questions to the owner, and `addressed_open`, the open requests asked of agent sessions; it stands while any of them is above 0 |
 | `sections` | `count`, and only for a description longer than 2,000 characters; a shorter one is cheaper to read whole |
@@ -1271,22 +1269,19 @@ nothing in it:
  "url": "http://127.0.0.1:8642/open/MAIN-12", "parent": "MAIN-3", "description": "…",
  "checklist": [{"id": "…", "text": "Inventory", "done": true, "done_by": "claude (session 019a…)"},
                {"id": "…", "text": "Tests", "done": false}],
- "parts": {"comments": {"count": 9, "threads": 4, "unresolved": 4, "chars": 5210},
+ "parts": {"comments": {"count": 9, "threads": 4, "chars": 5210},
            "events": {"count": 22, "chars": 1830}, "refs": {"count": 3},
            "sessions": {"count": 2}, "claim": {"count": 1}}}
 ```
 
 #### The comments part
 
-Comments form threads (see
-[Threads and the resolved mark](#threads-and-the-resolved-mark)), and the
-comments part takes one of four modes:
+Comments form [threads](#threads). The comments part offers three modes.
 
 | Mode | `comments` holds |
 | --- | --- |
 | none | the 5 threads with the latest activity -- a thread's activity is the greatest id in it -- oldest first; each root carries `replies` and `last_reply`. `truncated` says older threads are left out |
 | `thread: <id>` | that thread: its root and every reply, oldest first. The id of a reply reads the thread of its root. The replies under a question are read with `get_work_item_request` |
-| `unresolved: true` | the unresolved roots, oldest first, at most 20, each with `replies` and `last_reply`; `truncated` says more remain, and the next page is read with `comments_after` set to the id of the last root read |
 | `comments_after: <id>` | at most 50 rows with a greater id, roots and replies alike, including replies under questions, flat and oldest first; `truncated` says more follow, and the next page starts after the last id read. `0` reads from the first |
 
 A reply to an old thread moves that thread up in the read without a mode, so
@@ -1392,7 +1387,7 @@ no section says `sections are none`.
 The HTTP read `GET /api/planning/work-item` takes the same parts: `parts` as a
 comma-separated list of part names, and `section`, which may repeat because a
 heading may hold a comma. With either it answers with what the tool answers,
-inside `work_item`, and reads `unresolved`, `thread`, `comments_after` and
+inside `work_item`, and reads `thread`, `comments_after` and
 `events` as the tool's modes. Without either it answers with the item's full
 record, as before 3.0, and the parameters below are the cuts of that record.
 
@@ -1401,7 +1396,7 @@ links, refs, commits, summary, the lease as `claim`, its followers as `subscribe
 with every comment and every history event, oldest first, and `mentions` with
 `mentions_total`, the texts on other items that named this one (see
 [Mentions](#mentions)). A cut adds `comments_total`, `threads_total`,
-`unresolved_total`, `events_total` and `history_truncated`, true when fewer
+`events_total` and `history_truncated`, true when fewer
 threads, rows or events are shown than exist.
 
 The full record carries no `sessions` and no `images`. It takes these cuts as
@@ -1420,9 +1415,8 @@ threads itself. Neither it nor the card's read through the exact space scope
 returns: the web interface draws an item from the whole record, however long its
 discussion and history are, and a client must not refuse a record for its length.
 Without `parts` the same read takes the comment modes as cuts of the full record:
-`unresolved=true` with
 `comments_after`, `thread=<id>`, and `threads=<count>` for that many threads with
-the latest activity. `unresolved` other than `true` or `false` is `invalid_request`.
+the latest activity.
 
 **Since 2.5.** The card's read through the exact space scope also takes
 `brief=true`, which answers in the same envelope with the brief record a space's
@@ -1622,7 +1616,7 @@ shows.
 Deleting an item deletes every picture no other item keeps; a merge carries the
 pictures of the merged item to the survivor.
 
-### Threads and the resolved mark
+### Threads
 
 **Since 2.5.** A comment is either a root or a reply. A root has no parent; a
 reply has exactly one, the comment or the question it answers. Comments,
@@ -1632,24 +1626,21 @@ answer says which root that was. A reply lives on the same item as its root,
 carries no `checklist_item_id` (the root carries the step), and a report is
 never a reply. The store enforces the same shape, so no writer can break it.
 
-Every comment, in every read, carries four keys beside the ones it had:
+Every read includes these fields on each comment.
 
 | Key | Meaning |
 | --- | --- |
 | `reply_to` | the id of the comment this one replies to, or `null` |
 | `reply_to_request` | the `request_id` of the question this one replies to, or `null` |
 | `by_person` | `true` when the call that wrote it came through the interface, `false` for any other call, `null` when the row has no call: one older than call identity, or written by a launch |
-| `resolution` | the resolved mark, `{at, by, by_person, text}`, or `null`; always `null` on a reply |
 
-A resolved root:
+A root comment
 
 ```json
 {"id": 41, "kind": "comment", "author": "codex", "by_person": false,
  "body": "The export leaves out step claims.", "at": "2026-11-03T09:00:00.000000Z",
  "report": null, "checklist_item_id": null, "checklist_item_text": null,
- "reply_to": null, "reply_to_request": null,
- "resolution": {"at": "2026-11-03T11:30:00.000000Z", "by": "user", "by_person": true,
-                "text": "Moved to MAIN-14"}}
+ "reply_to": null, "reply_to_request": null}
 ```
 
 A reply to it, and a reply under a question:
@@ -1658,12 +1649,11 @@ A reply to it, and a reply under a question:
 {"id": 44, "kind": "comment", "author": "user", "by_person": true,
  "body": "Only the claims, the steps are there.", "at": "2026-11-03T09:20:00.000000Z",
  "report": null, "checklist_item_id": null, "checklist_item_text": null,
- "reply_to": 41, "reply_to_request": null, "resolution": null}
+ "reply_to": 41, "reply_to_request": null}
 {"id": 45, "kind": "comment", "author": "codex", "by_person": false,
  "body": "Does the second option include the docs?", "at": "2026-11-03T09:25:00.000000Z",
  "report": null, "checklist_item_id": null, "checklist_item_text": null,
- "reply_to": null, "reply_to_request": "7d1c2a9e-3f4b-4c5d-8e6f-0a1b2c3d4e5f",
- "resolution": null}
+ "reply_to": null, "reply_to_request": "7d1c2a9e-3f4b-4c5d-8e6f-0a1b2c3d4e5f"}
 ```
 
 **Writing a reply.** The `comment` group of `apply_work_item_changes`, each
@@ -1680,44 +1670,21 @@ HTTP write answers:
 ```
 
 A report takes no parent. A reply, like a comment, writes no history
-event and changes no revision. A reply in a resolved thread leaves the mark in
-place; to reopen the discussion of a resolved root, write a new root that names
-it.
+event and changes no revision.
 
-**The resolved mark.** A root comment or report can be marked resolved, with a
-short decision of one line and at most 280 characters, which may be empty. A
-reply cannot, and a question's thread has none: a question has its own status.
-An entry of the `resolutions` group of `apply_work_item_changes` takes
-`comment_id`, `resolution` and `reopen`, and
-`POST /api/planning/work-item/comment/resolve` takes:
+**Breaking change with schema 35.** A separate compatibility exception retires
+the status of a discussion. It covers only the former `unresolved` read mode,
+its `unresolved` and `unresolved_total` counts, the comment field `resolution`,
+the `resolutions` write group and its result, the HTTP route
+`POST /api/planning/work-item/comment/resolve`, and the `thread_resolved` and
+`thread_reopened` notices. Remove these inputs from calls. A batch that still
+names the group fails as a whole. Use `parts: ["comments"]` for the discussion
+and `thread` for a whole thread. The transport and handshake stay the same.
 
-```json
-{"id": "MAIN-12", "comment_id": 41, "resolution": "Moved to MAIN-14", "author": "codex"}
-```
-
-`resolution` may be left out, which is a blank decision. `reopen: true` in place of
-`resolution` removes the mark; naming both is refused with `invalid_request`, and so
-is a decision of two lines. The answer names the root and its mark as it now stands,
-`null` after a reopen, in `applied.resolutions` for the batch; the HTTP write
-answers:
-
-```json
-{"work_item": "MAIN-12", "comment_id": 41,
- "resolution": {"at": "2026-11-03T11:30:00.000000Z", "by": "codex", "by_person": false,
-                "text": "Moved to MAIN-14"}}
-```
-
-Marking a resolved root again replaces its decision and is recorded as a new
-mark; reopening a root that has no mark writes nothing. A reply and a comment of
-another item are refused with `invalid_request`, and a comment that does not exist
-with `not_found`. The mark is not a field of the item: it changes no revision and
-takes no `expected_revision`. It writes a history event, `comment_resolved`
-with the detail `<comment id>: <decision>`, the id alone for a blank decision, or
-`comment_reopened` with the detail `<comment id>`, so the history says who set
-and removed it and when. The mark is a write like any other, and its answer
-carries `from_person`. A mark set in the interface is a person's act and is told
-to the agent working the item (see
-[What a person did reaches the agent](#what-a-person-did-reaches-the-agent)).
+History still includes every decision as `comment_resolved` with the detail
+`<comment id>: <decision>` (just the id for an empty decision), and every
+`comment_reopened` with the id. Read `parts: ["events"]` to see who made each
+decision and when, including decisions since replaced or withdrawn.
 
 ### A comment that waits for a reply
 
@@ -1738,11 +1705,11 @@ A comment that waits says so in every read, with whether it has been answered:
 `answered` turns true with the first later reply in the same thread written by a
 person, or by a confirmed session other than the one whose call wrote the comment;
 a reply from the asker's own session, its subagents included, is not an answer.
-The thread's resolved mark does not change `answered`, but the wait follows it: a
-comment in a resolved thread does not wait, and once the thread is reopened an
-unanswered one waits again. A reply written while the thread is resolved answers it
-without waking the asker. A comment that does not wait carries neither key. The flag writes no event and
-changes no revision, as a comment does not. What it makes the client hooks do, wake
+A decision recorded before schema 35 can end a wait without an answer. When
+that decision still applied, the earlier request carries `wait_ended: true`
+alongside `awaits_reply: true` and `answered: false`. A later request in the same
+thread can still wait. Comments that ask for nothing carry none of these keys.
+The flag writes no event and changes no revision. What it makes the client hooks do, wake
 the holders of the item and of the items named in `mentions` and then the asker
 with the answer, each once, is in the
 [hook contract](hook-contract.md#when-another-sessions-news-wakes).
@@ -4109,7 +4076,6 @@ summary and moves its state. It takes `id`, `author`, `expected_revision`,
 | `commits` | list of `{repository, hash, label?, remove?}` | only here |
 | `links` | list of `{other, kind, remove?}`, linking from this item | `/link` |
 | `comment` or `comments` | `{body, checklist_item_id?, reply_to?, reply_to_request?, list?, mentions?, awaits_reply?}`, or a list of them | `/comment` |
-| `resolutions` | list of `{comment_id, resolution?, reopen?}` | `/comment/resolve` |
 | `questions` | list of `{kind, prompt, fields, expires_at?, execution_id?, session_id?, addressees?}` | `/request`, as `create_work_item_request` |
 | `summary` | `{done, next, why?, friction?, list?, mentions?}` | `/summary` |
 | `triage_seen` | `true` or `false`; not with `transition`, `defer` or `move_out` | only here, see [The triage stack](#the-triage-stack) |
@@ -4175,7 +4141,7 @@ writes one. The older `comment` group, one comment, still
 works; a call that names both is refused with `invalid_request`. A parent named
 in `reply_to` must already exist when that entry is written: the id of a
 comment the same call writes is not known to the caller, so a reply to it is a
-second call. The same holds for `resolutions`.
+second call.
 
 **Since 3.0.** `commits` attaches commits by hand, or detaches them with
 `remove: true`. Valkama attaches the commits a session makes and says so in the
@@ -4277,18 +4243,7 @@ of one step stays as it is; the MCP tools that made one step each are gone (see
 
 **Since 2.5.** The `comment` group takes a parent, and `applied.comment` then
 carries `reply_to` and `reply_to_request` beside
-`comment_id`. The `resolutions` group, applied after `comment` and before
-`summary`, sets or removes the resolved mark on up to 100 roots of the item in
-one call, which is how a digest is reviewed in one write; one refused entry
-writes none of them. `applied.resolutions` lists each root's mark as it now
-stands:
-
-```json
-{"comment": {"comment_id": 61, "reply_to": null, "reply_to_request": null},
- "resolutions": [{"comment_id": 41, "resolution": {"at": "2026-11-03T11:30:00.000000Z",
-   "by": "codex", "by_person": false, "text": "Review 2026-11-03"}},
-  {"comment_id": 43, "resolution": null}]}
-```
+`comment_id`.
 
 ### Creating an item with its claim, steps and links
 
@@ -4376,9 +4331,8 @@ What moves to the survivor:
   refused, writing nothing. A survivor elsewhere is asked when it enters review
   with a `to_check` that covers the merged work. A warning names each question
   the merge ended this way and the one it asked;
-- **since 2.5**, comments move by thread: a comment root moves with its replies
-  and its resolved mark, a report's thread stays with the report on the merged
-  item, and the replies under a question move with the question. `moved.comments`
+- **since 2.5**, a comment moves with its replies. A report stays on the
+  merged item with its thread. Replies under a question move with the question. `moved.comments`
   counts the rows that moved;
 - the refs, except one the survivor already has, which stays where it was;
 - **since 3.0**, the attached commits, except one the survivor has already,
@@ -4452,7 +4406,7 @@ nothing below the MCP surface reads them.
 A Planning tool refuses an argument its schema does not have, and a required
 argument that is missing, naming the tool, the argument and the arguments the
 tool takes, for example
-`get_work_item: unknown argument 'item'; expected 'id' (required), 'parts', 'unresolved', 'thread', 'comments_after', 'events', 'section'`.
+`get_work_item: unknown argument 'item'; expected 'id' (required), 'parts', 'thread', 'comments_after', 'events', 'section'`.
 
 Prompts and resources are deliberately not offered. Planning tools manage work;
 project context belongs elsewhere.
@@ -5445,8 +5399,6 @@ window. Order is the call rows' ids.
 | `kind` | When | Also carries |
 | --- | --- | --- |
 | `reply` | a person replied in a thread; a new root is still told as `comment` | `comment_id`; `reply_to` or `reply_to_request`, the root; `text`, the reply |
-| `thread_resolved` | a person marked a root resolved | `comment_id`; `text`, the decision |
-| `thread_reopened` | a person removed the mark | `comment_id` |
 | `question_changed` | a person changed a given answer | `request_id`; `text`, [what changed](#the-difference-between-two-answers), within the 1500 characters |
 
 ```json
@@ -6190,8 +6142,8 @@ That is the boundary of local credentials, not a proof of who was at the keyboar
 its fields and options, its answers and its note, and a row found that way carries
 `question_hit`, the prompt. An option that was offered and not chosen is found too.
 An export carries every question in `planning.requests`, whole. Since 2.5 a search
-also reads own variants and field comments, and the decision of a resolved mark
-with the comments.
+also reads own variants and field comments. Historical discussion decisions
+are available in the card's history.
 
 The browser's mapped search and request endpoints read every space of the
 primary store and of each attached store, and every space the registry binds a
