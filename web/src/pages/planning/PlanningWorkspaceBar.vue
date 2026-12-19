@@ -81,6 +81,7 @@ const props = defineProps<{
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
   reading?: boolean
+  restored?: boolean
   returnLabel?: string
   /** The order the view on the stage draws in; null for a view with none. */
   sort?: ViewSort | null
@@ -162,9 +163,16 @@ const field = useTemplateRef<{ takeFocus: () => void }>('field')
 function focusField() {
   field.value?.takeFocus()
 }
+const resetDescription = computed(() =>
+  props.restored ? undefined : t('workItem.filter.resetAll'),
+)
+const resetLabel = computed(() =>
+  t(props.restored ? 'workItem.filter.resetView' : 'workItem.filter.reset'),
+)
 /** Reset takes the button that did it away, so the caret goes to the field. */
 function reset() {
-  filter.value = EMPTY_WORK_FILTER
+  if (props.restored) emit('state', {})
+  else filter.value = EMPTY_WORK_FILTER
   focusField()
 }
 const chips = useTemplateRef<{ focusLast: () => boolean }>('chips')
@@ -341,14 +349,14 @@ defineExpose({ focusField, scopeTarget, panelOpen })
             @click="emit('reveal')"
             >{{ t('workItem.revealCard') }}</VButton
           ></template
-        ><template v-if="filtered">
+        ><template v-if="filtered || restored">
           ·
           <VButton
             size="inline"
             variant="ghost"
-            :aria-description="t('workItem.filter.resetAll')"
+            :aria-description="resetDescription"
             @click="reset"
-            >{{ t('workItem.filter.reset') }}</VButton
+            >{{ resetLabel }}</VButton
           ></template
         >
       </p>

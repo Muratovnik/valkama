@@ -32,6 +32,7 @@ import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
 import { graphView } from '@/pages/planning/utils/graphView.ts'
+import { wasRestored } from '@/pages/planning/utils/lastWorkFilter.ts'
 import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
@@ -371,9 +372,14 @@ const triageQueue = computed(() =>
     : null,
 )
 const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
+const restored = computed(() => wasRestored(props.routeState))
+const resetLabel = computed(() =>
+  t(restored.value ? 'workItem.filter.resetView' : 'workItem.filter.resetAll'),
+)
 /** Reset removes its button, so return focus to the filter that remains. */
 function resetAndFocusFilter() {
-  resetFilter()
+  if (restored.value) restoreView({})
+  else resetFilter()
   bar.value?.focusField()
 }
 const { field, retainedView, source, rememberFocus, returnToSource } = usePlanningReturn({
@@ -485,6 +491,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       :sort="barSort"
       :items="countedItems"
       :stored="filterStored"
+      :restored="restored"
       :route-state="savedState"
       :return-label="returnLabel"
       :view-place="viewPlace"
@@ -540,9 +547,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           :description="hiddenDescription"
         >
           <template #action
-            ><VButton @click="resetAndFocusFilter">{{
-              t('workItem.filter.resetAll')
-            }}</VButton></template
+            ><VButton @click="resetAndFocusFilter">{{ resetLabel }}</VButton></template
           >
         </DataEmptyState>
         <DataEmptyState
