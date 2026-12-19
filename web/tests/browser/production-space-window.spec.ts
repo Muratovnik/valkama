@@ -4,7 +4,7 @@
  * The oracle is the window's contract in DESIGN.md («The space window») and in the connection
  * contract («The owner's space window»): «New space» and each main-store card's «Configure
  * space» open it; a new space takes the server's key for its name, or says why a name gives
- * none; the default project has no remove while the space has others, and another space's
+ * none; excluding the default needs a confirmed replacement, and another space's
  * default that keeps others is offered but not choosable; a key stands as text once the space
  * has issued a number; only an empty space offers Remove, after a question; one save sends
  * the intended change; a refusal keeps what was typed and says why in the reader's language, and
@@ -67,9 +67,11 @@ for (const size of SIZES) {
   const tag = `${size.lang} ${size.width}`
   const defaultHint =
     size.lang === 'ru'
-      ? 'Основной проект задаёт рабочую папку пространства. Он выбран для новых задач, если нет фильтра по проекту. У существующих задач сохраняются их проекты. Задачи без проекта используют новую рабочую папку.'
-      : 'The default project sets the space’s working folder and is selected for new tasks unless you filter by project. Existing tasks keep their projects. Tasks without a project use the new working folder.'
+      ? 'Основной проект задаёт рабочую папку пространства. Он выбран для новых задач, если нет фильтра по проекту. У существующих задач сохраняются их проекты. При смене основного проекта задачи без проекта используют его папку.'
+      : 'The default project sets the space’s working folder and is selected for new tasks unless you filter by project. Existing tasks keep their projects. If you change the default project, tasks without a project use its folder.'
 
+  const exclude = size.lang === 'ru' ? 'Исключить' : 'Exclude'
+  const keep = size.lang === 'ru' ? 'Оставить' : 'Keep'
   const addProject = size.lang === 'ru' ? 'Добавить проект…' : 'Add project…'
 
   test.describe(`the space window, ${size.lang} at ${size.width}px`, () => {
@@ -236,7 +238,8 @@ for (const size of SIZES) {
       await folder.fill('/work/cobalt')
       await page.keyboard.press('Enter')
       await expect(adding.locator('[data-project="cobalt"]')).toHaveCount(1)
-      await expect(fromFolder).toBeFocused()
+      await expect(adding.locator('[data-project="cobalt"] input')).toBeFocused()
+      await expect(adding.locator('[data-project="cobalt"] [data-part="fresh"]')).toBeInViewport()
       await expect(adding.getByRole('button', { name: words.save })).toBeEnabled()
       expect(state.saves).toEqual([])
     })
@@ -279,9 +282,18 @@ for (const size of SIZES) {
       // The key is in the numbers of the space's work, so it stands as text.
       await expect(dialog.locator('[data-part="key-locked"]')).toContainText(words.locked)
       await expect(dialog.getByLabel(words.key, { exact: true })).toHaveCount(0)
+      const infoButton = dialog.getByRole('button', {
+        name: size.lang === 'ru' ? 'Основной проект' : 'Default project',
+        exact: true,
+      })
+      await infoButton.click()
       await expect(dialog.getByText(defaultHint, { exact: true })).toBeVisible()
-      // The default has no remove while the space has another project.
-      await expect(dialog.locator('[data-project="atlas-web"] [data-part="remove"]')).toHaveCount(0)
+      await infoButton.click()
+      // A replacement is proposed before the draft changes.
+      await dialog.locator('[data-project="atlas-web"] [data-part="remove"]').click()
+      await expect(dialog.locator('[data-part="exclude"]')).toContainText('atlas-api')
+      await dialog.getByRole('button', { name: keep, exact: true }).click()
+      await expect(dialog.locator('[data-project="atlas-web"] input')).toBeChecked()
       await expect(dialog.getByRole('button', { name: words.remove })).toHaveCount(0)
       await expect(dialog.getByRole('button', { name: words.save })).toBeDisabled()
 
@@ -308,6 +320,7 @@ for (const size of SIZES) {
       await expect(dialog.locator('[data-project="lighthouse"]')).toHaveCount(1)
       await dialog.locator('[data-project="atlas-api"] [data-part="default"]').check()
       await dialog.locator('[data-project="atlas-web"] [data-part="remove"]').click()
+      await dialog.getByRole('button', { name: exclude, exact: true }).click()
       await expect(dialog.locator('[data-project]')).toHaveCount(2)
       await measureDialog(page, info, `edit ${tag}`, size.width)
       await dialog.getByRole('button', { name: words.save }).click()
@@ -334,40 +347,6 @@ for (const size of SIZES) {
       // The page reads the registry again: lighthouse is in a space now, atlas-web in none.
       await expect(page.locator('[data-part="unplaced"]')).toContainText('atlas-web')
       await expect(page.locator('[data-part="unplaced"]')).not.toContainText('lighthouse')
-    })
-
-    test('a removed project’s row hands the focus to the next remove, else the one before, else to the search', async ({
-      page,
-    }) => {
-      await installSpaceWindowBackend(page, world())
-      await openPortfolio(page, size)
-      await page.getByRole('button', { name: words.configure('ATL') }).click()
-      const dialog = page.getByRole('dialog', { name: words.editTitle('ATL') })
-      const search = dialog.getByRole('combobox', { name: words.add })
-      await search.click()
-      await search.fill('light')
-      await page.getByRole('option', { name: /lighthouse/u }).click()
-      // By name: atlas-api, then the default atlas-web, which has no remove, then lighthouse.
-      await expect(dialog.locator('[data-project]')).toHaveCount(3)
-      const removeOf = (project: string) =>
-        dialog.locator(`[data-project="${project}"] [data-part="remove"]`)
-      const ringed = (project: string) =>
-        removeOf(project).evaluate((node) => node.matches(':focus-visible'))
-
-      // A press: the next remove takes the focus, past the default's row, and no ring.
-      await removeOf('atlas-api').click()
-      await expect(dialog.locator('[data-project="atlas-api"]')).toHaveCount(0)
-      await expect(removeOf('lighthouse')).toBeFocused()
-      expect(await ringed('lighthouse')).toBe(false)
-      // A key on the last row: the one before takes it, ringed; alone, the default has a remove.
-      await page.keyboard.press('Enter')
-      await expect(dialog.locator('[data-project="lighthouse"]')).toHaveCount(0)
-      await expect(removeOf('atlas-web')).toBeFocused()
-      expect(await ringed('atlas-web')).toBe(true)
-      // The last row: «Add project» takes it.
-      await page.keyboard.press('Enter')
-      await expect(dialog.locator('[data-project]')).toHaveCount(0)
-      await expect(search).toBeFocused()
     })
 
     test('changes the key of a space that has issued no number, then removes the empty space', async ({

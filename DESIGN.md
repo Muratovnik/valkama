@@ -949,9 +949,11 @@ the letter and one dot; and its remove. The radio is named by the project's name
 by its folder, so a reader walking the radios hears which folder each one is, and focus a key
 brings onto it lays a cut folder whole (Hints). A focused remove that leaves with its row hands the
 focus to the next row's remove, else the one before, else to «Add project», where the page lost
-it. The default has no remove while the space has other
-projects, so the window repeats the server's rule rather than meeting its refusal, and the first
-project added becomes the default by itself. «Add project» searches the registered projects
+it. The first project added becomes the default. New rows take focus and carry a draft
+mark until saved. The default's folder stands above the list, with its explanation on request.
+Exclusion asks before changing the draft. For a departing default the next row, or the first
+after the last, is proposed, and the reader can choose another before confirming. The last
+project leaves the space without a default. Below the rows, «Add project» searches the registered projects
 the space does not have, those in no
 space first, then those of other spaces with what moving one means, each part by name as the
 rows are; what is typed finds a project by its name before one only its folder matches, those
