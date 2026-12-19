@@ -179,6 +179,7 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
   .graph-bar {
     flex-wrap: nowrap;
     gap: var(--space-2);
+    padding-block-end: var(--space-1);
   }
 
   .graph-options-toggle {

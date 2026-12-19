@@ -36,51 +36,61 @@ test.beforeEach(async ({ page }) => {
   )
 })
 
-test('grouped navigation keeps one optical icon box and corner badge without persisted collapse state', async ({
+test('grouped navigation keeps the same destinations and icon sizes when folded', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/tests/browser/harness.html?lang=ru')
   const rail = page.getByRole('navigation', { name: 'Разделы продукта', exact: true })
-  // The harness's sections by the names the rail gives them, each a button whose name starts
-  // with its title (Work's goes on with its count). A section added to the rail is one more
-  // entry and fails none of this; one of these gone fails its own line.
-  const entry = (title: string) =>
-    rail.getByRole('button', { name: new RegExp(`^${title}(?:\\s|$)`, 'u') })
-  const work = entry('Работа')
-  for (const title of ['Работа', 'Аналитика', 'Настройки']) {
-    await expect(entry(title), title).toHaveCount(1)
-    const icon = entry(title).locator('.nav-item-icon')
-    await expect(icon).toHaveCSS('width', '20px')
-    await expect(icon).toHaveCSS('height', '20px')
+  const entry = (name: string) => rail.getByRole('button', { name, exact: true })
+  const spaces = entry('Пространства 2')
+  const uncounted = ['Аналитика', 'Решения агентов', 'Объёмы', 'Настройки'].map((name) =>
+    entry(name),
+  )
+  const badge = spaces.locator('.count-badge')
+  const label = spaces.locator('.nav-item-label')
+  const checkDestinations = async () => {
+    await expect(spaces).toHaveAttribute('aria-current', 'page')
+    await expect(badge).toHaveText('2')
+    for (const button of uncounted) await expect(button.locator('.count-badge')).toHaveCount(0)
+    // The side rail keeps headings for readers without taking a line from the list.
+    for (const name of ['Работа', 'Анализ']) {
+      const heading = rail.getByRole('heading', { name, exact: true })
+      await expect(heading).toHaveCSS('width', '1px')
+    }
+    let bottom = 0
+    for (const button of [spaces, ...uncounted]) {
+      await expect(button).toHaveCount(1)
+      const icon = button.locator('.nav-item-icon')
+      await expect(icon).toHaveCSS('width', '20px')
+      await expect(icon).toHaveCSS('height', '20px')
+      const box = await button.evaluate((element) => {
+        const { y, bottom } = element.getBoundingClientRect()
+        return { y, bottom }
+      })
+      expect(box.y).toBeGreaterThanOrEqual(bottom)
+      bottom = box.bottom
+      await button.press('Enter')
+      await expect(button).toHaveAttribute('aria-current', 'page')
+    }
+    await expect(spaces).not.toHaveAttribute('aria-current', 'page')
   }
-  // The count stands next to the label it belongs to. It used to be asserted
-  // past the middle of the row, which is where a track pushed to the rail's far
-  // edge put it: a two-word entry's own number an inch away from itself, and
-  // six numbers in a right-hand column that means nothing read on its own.
-  const labelBox = await work.locator('.nav-item-label').boundingBox()
-  const badgeBox = await work.locator('.count-badge').boundingBox()
+
+  await checkDestinations()
+  const labelBox = await label.boundingBox()
+  const badgeBox = await badge.boundingBox()
   expect(labelBox && badgeBox && badgeBox.x >= labelBox.x + labelBox.width).toBeTruthy()
   expect(labelBox && badgeBox && badgeBox.x - (labelBox.x + labelBox.width) <= 16).toBeTruthy()
-  // The harness counts two for Work and nothing for the rest: the count Work shows is the
-  // present control of the absence beside it.
-  await expect(work.locator('.count-badge')).toHaveText('2')
-  for (const title of ['Аналитика', 'Настройки'])
-    await expect(entry(title).locator('.count-badge'), title).toHaveCount(0)
-  // The groups by their headings: Work, and Understand with Analytics. The Work heading
-  // repeats the name of its one entry: it stays for readers and takes no line.
-  const echoedHeading = rail.getByRole('heading', { name: 'Работа', exact: true })
-  await expect(echoedHeading).toHaveCount(1)
-  const echoed = await echoedHeading.boundingBox()
-  expect(echoed?.width ?? 2).toBeLessThanOrEqual(1)
-  await expect(rail.getByRole('heading', { name: 'Анализ', exact: true })).toBeVisible()
-  // Settings, which is a destination too, stands in the rail's foot beside the connection
-  // state, so a long list does not move it: under every other entry.
-  const settingsBox = await entry('Настройки').boundingBox()
-  for (const title of ['Работа', 'Аналитика']) {
-    const above = await entry(title).boundingBox()
-    expect(above && settingsBox && settingsBox.y >= above.y + above.height, title).toBe(true)
-  }
+
+  await entry('Свернуть панель').press('Enter')
+  await expect(entry('Развернуть панель')).toBeFocused()
+  await page.reload()
+  await expect(entry('Развернуть панель')).toHaveAttribute('aria-expanded', 'false')
+  await checkDestinations()
+  await expect(label).toHaveCSS('width', '1px')
+  const icon = await spaces.locator('.nav-item-icon').boundingBox()
+  const corner = await badge.boundingBox()
+  expect(icon && corner && corner.x > icon.x && corner.y < icon.y).toBeTruthy()
 })
 
 test('long Russian copy remains readable at narrow and 200 percent text layouts', async ({

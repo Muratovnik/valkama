@@ -226,7 +226,17 @@ for (const locale of ['ru', 'en'] as const)
   test(`${locale}: an author renamed on a read places the mark again, at the same width`, async ({
     page,
   }) => {
+    // Leave the date but not the waiting mark beside the reviewer's name.
+    // The actions and the pane can take a different share of the same window.
     const opened = await openAsked(page, locale, 680)
+    const initial = await placements(page)
+    expect(initial).toHaveLength(MARKED)
+    expect(offRule(initial), 'at the starting width').toEqual([])
+    const line = opened.thread('Should the digest').locator('.meta-line').first()
+    const width = await line.evaluate((node) => Math.round(node.getBoundingClientRect().width))
+    await page.setViewportSize({ width: 680 + 400 - width, height: 900 })
+    await settle(page)
+    await settle(page)
     const before = await placements(page)
     expect(offRule(before), 'before the rename').toEqual([])
     expect(before).toHaveLength(MARKED)

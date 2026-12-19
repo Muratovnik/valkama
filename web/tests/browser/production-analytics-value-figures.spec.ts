@@ -5,7 +5,7 @@
  * the task's figures of all time, its agents' time and its cost, are the very figures the task's
  * card says in its line, by the same names, since both are one read said one way: the agents'
  * time is the card's «Agent time», never its «Time spent». A session's panel says its
- * figures of all time as the card's Agents tab reads them, with how long its agents waited for
+ * figures of all time as the card's Analytics tab reads them, with how long its agents waited for
  * their own background work beside the agents' time under its own word, and neither those nor the
  * period's figures and share count that wait as work.
  */
@@ -19,6 +19,7 @@ import { task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { WORK_GROUP as WORK } from '../fixtures/quotaSpent.ts'
 import { richUsage, sessionUsage, usageAnswer } from '../fixtures/usage.ts'
+import { openCardAnalytics } from './agentsUsagePage.ts'
 import { pageAt, record, serve, serveTask } from './analyticsPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { workItem } from './planningFixtures.ts'
@@ -77,8 +78,11 @@ test('a task’s panel names the period of its figures and says the figures of a
 
   // The week, from Monday the 9th to Wednesday afternoon.
   const panel = await openPanel(page, detail)
-  const heading = panel.locator('[data-part="figures"]').getByRole('heading')
+  const figures = panel.locator('[data-part="figures"]')
+  const heading = figures.getByRole('heading')
   await expect(heading).toHaveText('Figures · Nov 9 – 11')
+  await expect(figures.locator('[data-figure="time"] dd')).toHaveText('3 h')
+  await expect(figures.locator('[data-figure="cost"] dd')).toHaveText('≈ $28.00')
   const allTime = panel.locator('[data-part="all-time"]')
   await expect(allTime.getByRole('heading')).toHaveText('All time')
   const agents = allTime.locator('[data-figure="agents"]')
@@ -97,8 +101,10 @@ test('a task’s panel names the period of its figures and says the figures of a
 
   // The task's card says the same figures in its line, the agents' time by the same name.
   await panel.getByRole('link', { name: 'Open the card' }).click()
-  await expect(page.locator('.drawer [data-fact="cost"]')).toHaveText(said.cost)
-  await expect(page.locator('.drawer [data-fact="agents"]')).toHaveText(said.agents)
+  const analytics = await openCardAnalytics(page)
+  const totals = analytics.getByRole('button', { name: /^Time spent/u })
+  await expect(totals.locator('[data-fact="cost"]')).toHaveText(said.cost)
+  await expect(totals.locator('[data-fact="agents"]')).toHaveText(said.agents)
 
   // The reader's own days, Tuesday and Wednesday: the panel names them instead.
   const own = await openPanel(page, {

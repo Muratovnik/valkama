@@ -337,17 +337,23 @@ for (const [width, height] of [
   })
 }
 
-test('the mark brings the question back from another section', async ({ page }) => {
-  const { drawer, card } = await openQuestion(page, [asked()])
-  await drawer
-    .locator('.inspector-tabs')
-    .getByRole('tab', { name: 'Relations', exact: true })
-    .click()
-  await expect(card).toBeHidden()
-  await answerMark(drawer).click()
-  await expect(card.getByRole('radio').first()).toBeFocused()
-  await expect(card).toBeInViewport()
-})
+for (const reducedMotion of ['reduce', 'no-preference'] as const)
+  test(`the mark brings the question back from another section with motion ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion })
+    await page.setViewportSize({ width: 1280, height: 720 })
+    const { drawer, card } = await openQuestion(page, [asked()])
+    await drawer
+      .locator('.inspector-tabs')
+      .getByRole('tab', { name: 'Relations', exact: true })
+      .click()
+    await expect(card).toBeHidden()
+    await answerMark(drawer).click()
+    await expect(card.getByRole('radio').first()).toBeFocused()
+    await expect(card).toBeInViewport()
+    await expect(card.getByRole('radio').first()).toBeInViewport({ ratio: 1 })
+  })
 
 test('the history names a question by its title, with no read of its own', async ({ page }) => {
   const { backend, drawer } = await openQuestion(page, [

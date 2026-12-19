@@ -615,4 +615,14 @@ function toggleFrame(frameId: string) {
   min-height: var(--size-control-target);
   padding: var(--space-2) var(--space-3);
 }
+
+/* The key moves into Graph options here. Leave the counter one line and
+   room for the inline Retry button, so the camera stays below the field
+   without scrolling away in a phone-wide workspace. */
+@container workspace (width <= 586px) {
+  .graph-legend-place {
+    min-height: var(--size-control-inline);
+    padding-block: 0;
+  }
+}
 </style>

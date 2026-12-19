@@ -182,12 +182,19 @@ test('in a list of wide rows a hint stands beside its element inside its row, as
   const control = box(862, 906, 499, 560)
   const wide = (over: Partial<HintSetting>) =>
     placeHint(setting({ aside: control, frame: row, list: 'wide-rows', width: 400, ...over }))
-  assert.deepEqual(wide({}), { align: 'start', aside: true, side: 'left', widest: 556 })
+  assert.deepEqual(wide({}), {
+    align: 'start',
+    aside: true,
+    inRow: true,
+    side: 'left',
+    widest: 556,
+  })
   // A control at the row's start has its room on the right, 1400 - 344 - 6 = 1050: drawn no
   // wider than twice the widest hint, 640px, however wide the row.
   assert.deepEqual(wide({ aside: box(300, 344, 499, 560) }), {
     align: 'start',
     aside: true,
+    inRow: true,
     side: 'right',
     widest: 640,
   })
@@ -196,6 +203,7 @@ test('in a list of wide rows a hint stands beside its element inside its row, as
   assert.deepEqual(wide({ aside: box(1000, 1040), frame: { left: 900, right: 1300 } }), {
     align: 'start',
     aside: true,
+    inRow: true,
     side: 'right',
     widest: 246,
   })
@@ -217,6 +225,7 @@ test('in a list of wide rows a hint with no room beside its element stands above
   assert.deepEqual(placeHint(setting({ ...narrow, width: 120 })), {
     align: 'start',
     aside: true,
+    inRow: true,
     side: 'right',
     widest: 154,
   })

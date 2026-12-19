@@ -22,6 +22,7 @@ import { drawnBox } from './edges.ts'
 import { asked, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 type Locale = 'en' | 'ru'
 const WIDTHS = [1280, 390] as const
@@ -143,26 +144,30 @@ function expectStill(after: Awaited<ReturnType<typeof still>>, before: typeof af
 }
 
 test.describe('a point is one row', () => {
-  test('in a wide pane the verdict shares the label’s line on every point', async ({ page }) => {
-    const { card } = await openWays(page, 1680)
-    for (const name of POINTS) {
-      const row = point(card, name)
-      const label = await drawnBox(row.locator('.request-point-label'))
-      const segments = await box(segmentsOf(row))
-      const whole = await box(row)
-      expect(whole.width, name).toBeGreaterThanOrEqual(30 * 16)
-      // On the first line of the label, and after its words.
-      expect(segments.y, name).toBeLessThan(label.top + 4)
-      expect(segments.y + segments.height, name).toBeGreaterThan(label.top + 4)
-      expect(segments.x, name).toBeGreaterThan(label.right)
-    }
-  })
+  for (const width of [1680, 1280])
+    test(`in a wide pane at ${width} the verdict shares the label’s line on every point`, async ({
+      page,
+    }) => {
+      const { card } = await openWays(page, width)
+      for (const name of POINTS) {
+        const row = point(card, name)
+        const label = await drawnBox(row.locator('.request-point-label'))
+        const segments = await box(segmentsOf(row))
+        const whole = await box(row)
+        expect(whole.width, name).toBeGreaterThanOrEqual(30 * 16)
+        // On the first line of the label, and after its words.
+        expect(segments.y, name).toBeLessThan(label.top + 4)
+        expect(segments.y + segments.height, name).toBeGreaterThan(label.top + 4)
+        expect(segments.x, name).toBeGreaterThan(label.right)
+      }
+    })
 
   for (const width of WIDTHS)
     test(`at ${width} the verdict stands on its own line across every narrow row, at one edge`, async ({
       page,
     }) => {
       const { card } = await openWays(page, width)
+      await pairOnWideScreen(page)
       const lefts = []
       for (const name of POINTS) {
         const row = point(card, name)

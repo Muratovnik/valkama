@@ -84,6 +84,11 @@ test.describe('one stream for the tab', () => {
     // The list stays drawn across the change of stream.
     await expect(liveRow(page, 'MAIN-12')).toBeVisible()
     await page.locator('.nav-item.module-planning').click()
+    // Spaces opens the overview. Only the original board needs a space stream.
+    await expect(page).toHaveURL(PORTFOLIO)
+    await expect.poll(() => streams.open()).toEqual(['/api/events?view=live&turns=1'])
+    await page.getByRole('tab', { name: /Work MAIN/u }).click()
+    await expect(page).toHaveURL(firstSpace())
     await expect.poll(() => streams.open()).toEqual([expect.stringContaining('view=planning')])
   })
 })
