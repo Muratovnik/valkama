@@ -3563,9 +3563,11 @@ band between the bar and the scroller, at full width, however far down the write
 Its height follows what it says and never the scroller. Overview names each
 open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
 8px between the state and its reasons and 12px before the next fact, including
-in a split pane and when a reason wraps. On deferred work a pause icon next
-to the state shows the condition for returning and the reason for the wait.
-Hover or press to read them and use Escape to dismiss them.
+in a split pane and when a reason wraps. Deferred work shows the return condition
+and the reason for the wait beside the state. When a state change and a single
+comment were recorded in the same call on this item, the comment also shows
+the change and its reason. Expand the numbered event there to read the original
+record, then collapse it to continue reading. All changes remain in System events.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
 and a refusal keeps what was chosen with the server's reason under it. Completing a task asks
 next to its state which card will close and in which state. An override is for the revision and

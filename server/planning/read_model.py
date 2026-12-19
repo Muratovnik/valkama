@@ -1007,7 +1007,7 @@ def present(
     )
     if more is not None:
         record["truncated"] = more
-    record["events"] = _events(conn, identity, events)
+    record["events"] = _events(conn, identity, events, with_comments=bool(record["comments"]))
     if shown_threads is not None or comments is not None or comments_after or events is not None:
         counts = _thread_counts(conn, identity)
         events_total = _events_total(conn, identity)
@@ -1786,7 +1786,7 @@ def _cut_comments(
 
 
 _EVENT_ROWS = (
-    "SELECT e.id, e.action, e.detail, e.author, e.created_at,"
+    "SELECT e.id, e.call_id, e.action, e.detail, e.author, e.created_at,"
     " c.identity_state, c.identity_source, c.session_id, c.agent_id, {point} AS point"
     " FROM work_item_events e LEFT JOIN execution_events c ON c.id = e.call_id{marks}"
     " WHERE e.work_item_id = ?"
@@ -1800,7 +1800,12 @@ _UNMARKED_EVENTS = _EVENT_ROWS.format(point="NULL", marks="")
 
 
 def _events(
-    conn: sqlite3.Connection, identity: str, limit: int | None, *, event_id: int | None = None
+    conn: sqlite3.Connection,
+    identity: str,
+    limit: int | None,
+    *,
+    event_id: int | None = None,
+    with_comments: bool = False,
 ) -> list[dict]:
     """An item's history, oldest first: every event, or only the newest `limit`.
 
@@ -1816,6 +1821,16 @@ def _events(
         if str(error) != "no such table: agent_decisions":
             raise
         rows = _newest(conn, _UNMARKED_EVENTS + exact, "e.id", bound, limit)
+    related = {}
+    if with_comments and any(e["action"] == "transitioned" for e in rows):
+        related = dict(
+            conn.execute(
+                "SELECT call_id, MIN(id) FROM work_item_comments"
+                " WHERE work_item_id = ? AND call_id IS NOT NULL"
+                " GROUP BY call_id HAVING COUNT(*) = 1",
+                (identity,),
+            )
+        )
     found = []
     for event in rows:
         shown = {
@@ -1825,6 +1840,8 @@ def _events(
             "at": event["created_at"],
             "identity": _identity(event),
         }
+        if event["action"] == "transitioned" and event["call_id"] in related:
+            shown["related"] = {"event_id": event["id"], "comment_id": related[event["call_id"]]}
         if event["point"] is not None:
             shown["point"] = event["point"]
         if event_id is not None:

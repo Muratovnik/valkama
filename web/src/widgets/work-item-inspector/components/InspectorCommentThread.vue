@@ -18,6 +18,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import InspectorCommentMove from '@/widgets/work-item-inspector/components/InspectorCommentMove.vue'
 import InspectorEntrySteps from '@/widgets/work-item-inspector/components/InspectorEntrySteps.vue'
 import InspectorReport from '@/widgets/work-item-inspector/components/InspectorReport.vue'
 import InspectorStepsAction from '@/widgets/work-item-inspector/components/InspectorStepsAction.vue'
@@ -296,6 +297,11 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
         class="thread-text"
         :text="root.body"
         keep-table-words
+      />
+      <InspectorCommentMove
+        v-for="move in root.moves"
+        :key="move.eventId"
+        :move="move"
       />
       <NoticeDelivery :receipts="root.delivery" />
       <slot name="list" />

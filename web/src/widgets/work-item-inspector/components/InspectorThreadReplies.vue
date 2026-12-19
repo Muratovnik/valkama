@@ -13,6 +13,7 @@
 import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import InspectorCommentMove from '@/widgets/work-item-inspector/components/InspectorCommentMove.vue'
 import InspectorEntrySteps from '@/widgets/work-item-inspector/components/InspectorEntrySteps.vue'
 import InspectorStepsAction from '@/widgets/work-item-inspector/components/InspectorStepsAction.vue'
 import { waitsForReply } from '@/widgets/work-item-inspector/utils/threadRows.ts'
@@ -207,6 +208,11 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
           :text="reply.body"
           :lines="6"
           :keep-table-words="inComment"
+        />
+        <InspectorCommentMove
+          v-for="move in reply.moves"
+          :key="move.eventId"
+          :move="move"
         />
         <NoticeDelivery :receipts="reply.delivery" />
         <InspectorEntrySteps

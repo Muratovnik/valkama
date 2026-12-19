@@ -1,4 +1,4 @@
-import { blankable, boundedText, strictObject, z } from '@/shared/api/contract.ts'
+import { blankable, boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import { actor, callField } from '@/shared/api/planningText.ts'
 import { enumField, ISO } from '@/shared/api/platformApiGuards.ts'
@@ -83,6 +83,7 @@ export const eventSchema = strictObject({
   author: actor(),
   at: boundedText(ISO, 96),
   identity: eventIdentitySchema,
+  related: strictObject({ event_id: positiveInt(), comment_id: positiveInt() }).optional(),
   /** The decision point an agent's own decision marked this event with; absent on any other. */
   point: z.enum(DECISION_POINTS).optional(),
   /** On a watch's event, the words of the watch its line names; absent on any other. */
