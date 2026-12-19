@@ -30,13 +30,13 @@ export const workItemAgentMessages = {
     },
     agents: {
       tab: 'Agents {count}',
-      usageTab: 'Agents',
+      usageTab: 'Analytics',
       stopUnknown:
         'The stop request has no confirmed result. Check the status before trying again.',
       stopPending: 'The process ended. The attempt record is still being updated.',
       checkStatus: 'Check status',
-      treeSessions: 'Other sessions in this work tree ({count})',
-      treeRuns: 'Sessions in this work tree ({count})',
+      treeSessions: 'Agents on subtasks',
+      treeRuns: 'Agents in this work tree',
       type: 'Type: {type}',
       holdsStep: 'Holds condition:',
       started: 'Started',
@@ -83,13 +83,13 @@ export const workItemAgentMessages = {
     },
     agents: {
       tab: 'Агенты {count}',
-      usageTab: 'Агенты',
+      usageTab: 'Аналитика',
       stopUnknown:
         'Ответ на запрос остановки не получен. Проверьте статус перед повторной попыткой.',
       stopPending: 'Процесс завершился. Запись о попытке ещё обновляется.',
       checkStatus: 'Проверить статус',
-      treeSessions: 'Другие сессии в дереве работ ({count})',
-      treeRuns: 'Сессии в дереве работ ({count})',
+      treeSessions: 'Агенты подзадач',
+      treeRuns: 'Агенты задачи и подзадач',
       type: 'Тип: {type}',
       holdsStep: 'Держит условие:',
       started: 'Запущен',

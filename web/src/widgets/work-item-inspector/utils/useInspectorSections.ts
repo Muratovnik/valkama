@@ -9,7 +9,7 @@ import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 
 export type InspectorSection =
-  'activity' | 'agents' | 'chain' | 'execution' | 'memory' | 'overview' | 'relations'
+  'activity' | 'agents' | 'analytics' | 'chain' | 'execution' | 'memory' | 'overview' | 'relations'
 
 /** What the card says about itself that decides which sections it offers. */
 interface SectionSources {
@@ -44,10 +44,6 @@ export function useInspectorSections(sources: SectionSources) {
   const offersExecution = computed(() => sources.writable() && settings.value.executionTab)
   const agentCount = computed(sources.agents)
   const hasUsage = computed(sources.hasUsage)
-  const agentTab = computed(() => {
-    if (agentCount.value) return t('workItem.agents.tab', { count: agentCount.value })
-    return hasUsage.value ? t('workItem.agents.usageTab') : ''
-  })
   const chained = computed(sources.chained)
   const section = ref<InspectorSection>('overview')
   provideMemorySource(sources.projectId)
@@ -58,13 +54,11 @@ export function useInspectorSections(sources: SectionSources) {
 
   const sections = computed<ChoiceOption[]>(() => [
     { value: 'overview' as const, label: t('workItem.overview') },
-    ...(agentTab.value
-      ? [
-          {
-            value: 'agents' as const,
-            label: agentTab.value,
-          },
-        ]
+    ...(agentCount.value
+      ? [{ value: 'agents' as const, label: t('workItem.agents.tab', { count: agentCount.value }) }]
+      : []),
+    ...(hasUsage.value || agentCount.value
+      ? [{ value: 'analytics' as const, label: t('workItem.agents.usageTab') }]
       : []),
     // In Relations the chain stood after every link and reference, a long scroll down a goal.
     // A card Back returned to it keeps its tab until the read says there is no chain.
@@ -82,7 +76,9 @@ export function useInspectorSections(sources: SectionSources) {
   /** Off a section once the card no longer offers it. */
   function leaveUnoffered() {
     const executionGone = section.value === 'execution' && !offersExecution.value
-    const agentsGone = section.value === 'agents' && agentCount.value === 0 && !hasUsage.value
+    const agentsGone =
+      agentCount.value === 0 &&
+      (section.value === 'agents' || (section.value === 'analytics' && !hasUsage.value))
     const chainGone = section.value === 'chain' && chained.value === false
     if (executionGone || agentsGone || chainGone) section.value = 'overview'
   }

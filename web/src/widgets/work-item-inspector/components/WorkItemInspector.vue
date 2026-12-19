@@ -210,7 +210,6 @@ const {
   missing,
   pending,
   retryable: readRetryable,
-  spent,
   labelScope,
   hasUsage,
   state,
@@ -251,12 +250,13 @@ const { offersExecution, section, sections, shownSection, tabs } = useInspectorS
   writable: () => props.writable,
   scrollToStart: () => frame.value?.scrollToContent(),
   projectId: () => props.projectId,
-  agents: () => (pending.value ? null : agentCount(item.value?.agents ?? [], spent.value)),
+  agents: () => (pending.value ? null : agentCount(item.value?.agents ?? [], labelScope.value)),
   hasUsage: () => hasUsage.value,
   // An item with children has a chain before it is read; another, once the read says so.
   chained: () => item.value && (WORK_ITEM_TREE.isContainer(item.value) || chain.grown.value),
 })
 
+const analyticsOpen = computed(() => section.value === 'analytics')
 async function load() {
   writeError.value = ''
   await loadResource()
@@ -340,7 +340,7 @@ const settled = () => item.value !== null && chain.answered.value
 
 const chainSection = ref<InstanceType<typeof InspectorChain> | null>(null)
 
-const { capture, holding, relationsOpened } = useInspectorReturn({
+const { capture, holding, relationsOpened, rememberAnalytics } = useInspectorReturn({
   card: props,
   chain: chainSection,
   frame,
@@ -563,7 +563,6 @@ defineExpose({ close, openFrom, dirty })
         @fact="changeFacts"
         @filter="(token) => emit('filter', token)"
         @open="openFrom"
-        @usage="shownSection = 'agents'"
       />
     </template>
 
@@ -723,8 +722,10 @@ defineExpose({ close, openFrom, dirty })
               />
             </KeepAlive>
             <InspectorAgents
-              v-if="section === 'agents'"
+              v-if="section === 'agents' || section === 'analytics'"
+              :analytics="analyticsOpen"
               :agents="payload.agents ?? []"
+              @click="rememberAnalytics"
             />
             <InspectorExecution
               v-else-if="section === 'execution'"

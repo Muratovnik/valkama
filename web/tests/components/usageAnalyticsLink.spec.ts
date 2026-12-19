@@ -98,7 +98,7 @@ describe('the way to Analytics', () => {
     const usage = tabUsage()
     expect(follow(usage)).toEqual({
       view: filteredTo([usage.work_item_id]),
-      words: 'Open in Analytics',
+      words: 'Open usage report',
     })
   })
 
@@ -123,7 +123,7 @@ describe('the way to Analytics', () => {
     const usage = goalUsage(2)
     expect(follow(usage)).toEqual({
       view: filteredTo([usage.work_item_id, child(1), child(2)]),
-      words: 'Open in Analytics',
+      words: 'Open usage report',
     })
   })
 
@@ -134,14 +134,14 @@ describe('the way to Analytics', () => {
     expect(JSON.stringify(filteredTo(items).filters)).toHaveLength(15 + 39 * 5)
     expect(15 + 39 * 5).toBeLessThanOrEqual(240)
     expect(15 + 39 * 6).toBeGreaterThan(240)
-    expect(follow(usage)).toEqual({ view: filteredTo(items), words: 'Open in Analytics' })
+    expect(follow(usage)).toEqual({ view: filteredTo(items), words: 'Open usage report' })
   })
 
   it('opens the goal’s own work, and says so, once they do not fit, six ids', () => {
     const usage = goalUsage(5)
     expect(follow(usage)).toEqual({
       view: filteredTo([usage.work_item_id]),
-      words: 'Open its own work in Analytics',
+      words: 'Open report without subtasks',
     })
   })
 })

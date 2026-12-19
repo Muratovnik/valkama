@@ -13,7 +13,7 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 import { NO_TOKENS, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
 import { expectPriceNote, expectUsageAlignment } from './agentsUsageAlignment.ts'
-import { openAgents, serve as serveAgents } from './agentsUsagePage.ts'
+import { openCardAnalytics, serve as serveAgents } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
@@ -56,6 +56,7 @@ test('the line says the time, the estimated cost and the tokens processed anew',
   await installBackend(page)
   const asked = await serveUsage(page, fulfil(richUsage()))
   await page.goto(CARD)
+  await openCardAnalytics(page)
   // The time on the clock, and beside it the agents' time that ran side by side, each named.
   await expect(line(page).locator('[data-fact="time"]')).toHaveText(
     'Time spent ≈\u{A0}7\u{A0}h\u{A0}38\u{A0}min',
@@ -102,6 +103,7 @@ for (const [seconds, time, agents] of [
     const usage = richUsage({ elapsed_seconds: 20, agent_seconds: seconds, quality: 'observed' })
     await serveUsage(page, fulfil(usage))
     await page.goto(CARD)
+    await openCardAnalytics(page)
     await expect(line(page).locator('[data-fact="time"]')).toHaveText(`Time spent ${time}`)
     await expect(line(page).locator('[data-fact="agents"]')).toHaveText([...agents])
   })
@@ -114,8 +116,9 @@ test('a failed read offers a retry and leaves the rest of the card working', asy
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
   await expect(drawer.locator('.overview')).toBeVisible()
+  await openCardAnalytics(page)
   await expect(line(page)).toHaveCount(0)
-  await expect(drawer.locator('.card-facts-block .work-usage-failed')).toContainText(
+  await expect(drawer.locator('.agents .work-usage-failed')).toContainText(
     'Could not read how much work this took.',
   )
   await expect(drawer.locator('.card-facts')).toBeVisible()
@@ -135,6 +138,7 @@ test('a read that answers late never moves what stands under the head', async ({
   // The head waits for the read, as it waits for the record: nothing stands to be pushed.
   await expect(page.locator('.drawer .card-facts')).toHaveCount(0)
   held.resolve()
+  await openCardAnalytics(page)
   await expect(line(page)).toBeVisible()
   await expect(page.locator('.drawer .card-facts')).toBeVisible()
 })
@@ -157,6 +161,7 @@ test('news from the stream reads the numbers again once a minute at most, and si
   const stream = await installStreamDouble(page)
   await page.clock.install()
   await page.goto(CARD)
+  await openCardAnalytics(page)
   await expect(line(page)).toContainText('$240.67')
   expect(asked).toHaveLength(1)
 
@@ -180,27 +185,13 @@ test('news from the stream reads the numbers again once a minute at most, and si
   expect(asked).toHaveLength(3)
 })
 
-test('a press on the line goes to the Agents tab', async ({ page }) => {
-  await installBackend(page, {
-    agents: () => [
-      {
-        agent_id: 'agent00000000000',
-        session_id: '6f1c2a8e-0000-4000-8000-000000000001',
-        agent_type: 'general-purpose',
-        label: 'An agent',
-        started_at: '2026-08-13T08:00:00Z',
-        last_activity_at: '2026-08-13T08:29:00Z',
-        ended_at: null,
-        steps: [],
-        link: 'exact',
-        coordinator_items: null,
-      },
-    ],
-  })
+test('a press on the line expands the breakdown in Analytics', async ({ page }) => {
+  await installBackend(page)
   await serveUsage(page, fulfil(richUsage()))
   await page.goto(CARD)
+  await openCardAnalytics(page)
   await line(page).click()
-  await expect(page.locator('.drawer .agents')).toBeVisible()
+  await expect(page.locator('.drawer .work-usage-totals')).toBeVisible()
 })
 
 for (const width of [390, 1280]) {
@@ -221,10 +212,11 @@ for (const width of [390, 1280]) {
       ),
     )
     await page.goto(CARD)
+    await openCardAnalytics(page)
     await expect(line(page)).toContainText('$13,000.55 (partial)')
     await expectPriceNote(line(page), 'Without a price · 400 tokens including cache reads')
     await expectNoSilentClipping(page, `usage line at ${width}px`)
-    const facts = page.locator('.drawer .card-facts-block')
+    const facts = page.locator('.drawer .agents')
     expect(await facts.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
     const bounds = await facts.boundingBox()
     const time = await line(page).locator('[data-fact="time"]').boundingBox()
@@ -285,6 +277,7 @@ test('a goal reads its whole scope, and each member of its chain says its share'
     ),
   )
   await page.goto(CARD)
+  await openCardAnalytics(page)
   await expect(line(page)).toContainText('Time spent including subtasks')
   // The whole scope for the summary and the chain; the item's own runs for the agents' rows.
   expect(asked.map((url) => url.searchParams.get('scope'))).toEqual(
@@ -300,7 +293,7 @@ test('a goal reads its whole scope, and each member of its chain says its share'
 })
 
 /**
- * The Agents tab of an item three agents worked on, said the way the read says the owner's goal:
+ * The Analytics tab of an item three agents worked on, said the way the read says the owner's goal:
  * the work split by effort into rows of one role and class, and rows of under a minute with no
  * tokens. The figures are synthetic.
  */
@@ -373,13 +366,13 @@ test('at 1440×900 the tab shows the figures and the way to Analytics without a 
   const usage = { ...threeAgents(), unpriced_models: ['model-with-no-price'] }
   await serveAgents(page, usage)
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').nth(1)).toHaveText(
     'Agents 3',
   )
   const head = section.locator('.work-usage')
   const figures = head.locator('.work-usage-figures')
-  const link = head.getByRole('link', { name: 'Open in Analytics' })
+  const link = head.getByRole('link', { name: 'Open usage report' })
   await expect(figures).toBeVisible()
   await expect(link).toBeVisible()
   expect(await figures.evaluate(standsInView), 'the figures stand in view').toBe(true)
@@ -433,7 +426,7 @@ test.describe('under a finger', () => {
   }, info) => {
     await serveAgents(page, threeAgents())
     await page.goto(CARD)
-    const section = await openAgents(page)
+    const section = await openCardAnalytics(page)
     const figures = section.locator('.work-usage-totals')
     await expect(figures).toBeHidden()
     await expect(section.locator('.work-usage-figures').getByRole('button')).toHaveText(

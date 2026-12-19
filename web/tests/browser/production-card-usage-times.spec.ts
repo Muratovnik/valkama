@@ -33,6 +33,10 @@ for (const width of [390, 720, 1024, 1280, 1440])
       }),
     )
     await page.goto(CARD)
+    await page
+      .locator('.drawer')
+      .getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u })
+      .click()
     const line = page.locator('.drawer .usage-line')
     await expect(line.locator('[data-fact="agents"]')).toBeVisible()
     await page.evaluate(() => document.fonts.ready)

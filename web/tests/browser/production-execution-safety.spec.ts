@@ -45,12 +45,12 @@ for (const kind of ['goal', 'stage'] as const) {
       await page.goto(CARD)
       const card = visibleCard(page)
       await check(card)
-      await card.locator('.usage-line').click()
-      await expect(card.getByRole('tab', { name: 'Agents', exact: true })).toHaveAttribute(
+      await card.getByRole('tab', { name: 'Agents 2', exact: true }).click()
+      await expect(card.getByRole('tab', { name: 'Agents 2', exact: true })).toHaveAttribute(
         'aria-selected',
         'true',
       )
-      await expect(card.getByText('Sessions in this work tree (1)', { exact: true })).toBeVisible()
+      await expect(card.getByText('Agents in this work tree', { exact: true })).toBeVisible()
       const child = card.getByRole('button', {
         name: 'Read transcript for agent00000000000',
         exact: true,
