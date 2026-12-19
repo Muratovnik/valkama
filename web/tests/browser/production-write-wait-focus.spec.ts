@@ -60,6 +60,7 @@ const WORDS = {
     makeOutcome: 'Make task outcome',
     reply: 'Reply',
     replyField: 'Your reply',
+    refresh: 'Refresh task',
     attachTo: 'Attach to a card',
     attach: 'Attach',
     memory: 'Memory',
@@ -74,6 +75,7 @@ const WORDS = {
     makeOutcome: 'Сделать итогом задачи',
     reply: 'Ответить',
     replyField: 'Ваш ответ',
+    refresh: 'Обновить задачу',
     attachTo: 'Прикрепить к карточке',
     attach: 'Прикрепить',
     memory: 'Память',
@@ -291,6 +293,9 @@ for (const width of [1440, 1024] as const)
         await expect(thread.getByRole('textbox', { name: words.replyField })).toHaveValue(
           'Beside it, then.',
         )
+        // A refusal adds Refresh before the original Cancel action.
+        await page.keyboard.press('Tab')
+        await expect(thread.getByRole('button', { name: words.refresh })).toBeFocused()
         await tabGoesOn(page, onward)
         expect(sent).toHaveLength(1)
       })

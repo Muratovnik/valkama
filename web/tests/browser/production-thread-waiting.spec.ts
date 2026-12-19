@@ -268,7 +268,7 @@ for (const locale of ['ru', 'en'] as const)
       }
     })
 
-    test(`${at}: a short author keeps the date on the first line, the mark with it`, async ({
+    test(`${at}: a short author keeps the date on the first line when the wait wraps`, async ({
       page,
     }) => {
       const { thread } = await openAsked(page, locale, width)
@@ -277,7 +277,8 @@ for (const locale of ['ru', 'en'] as const)
       expect(drawn.authorLines, at).toBe(1)
       expect(Math.abs(drawn.timeTop - drawn.authorTop), at).toBeLessThanOrEqual(2)
       expect(drawn.marks).toHaveLength(1)
-      expect(drawn.followsTime, at).toBe(true)
+      expect(drawn.placed, at).toBe(true)
+      expect(drawn.followsTime, at).toBe(width === 1280)
     })
 
     test(`${at}: an answered question has no mark, and a reply that asks has one`, async ({
