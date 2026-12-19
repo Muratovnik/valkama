@@ -717,8 +717,8 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
 
 .board-match {
   max-inline-size: 100%;
-  overflow-wrap: anywhere;
   text-align: start;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
