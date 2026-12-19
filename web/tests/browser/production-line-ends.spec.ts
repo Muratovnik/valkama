@@ -11,7 +11,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { REVIEW_PROMPT, reviewFields } from '../support/reviewQuestion.ts'
-import { boxes, listEntry, openList } from './commentListBackend.ts'
+import { boxes, LIST_LABEL, listEntry, openList, OPTIONS } from './commentListBackend.ts'
 import { openCard } from './editorPage.ts'
 import { expectIconsOnFirstLine, expectWrapped } from './lineEnd.ts'
 import { asked, routeField } from './questionBackend.ts'
@@ -197,9 +197,12 @@ for (const locale of ['en', 'ru'])
 
     test(`${at}: the rows of a list under a comment, ticked, opened and sent`, async ({ page }) => {
       await inLocale(page, locale, width)
-      const { list } = await openList(page, [longList()])
+      const { list, requests } = await openList(page, [longList()])
       const rows = list.locator('.request-option')
-      const toggle = list.locator('.request-option-toggle')
+      const toggle = list.getByRole('button', { name: LONG })
+      const label = list.getByText(LONG, { exact: true })
+      await expect(boxes(list)).toHaveCount(OPTIONS)
+      await expect(label).toHaveCount(2)
       const form = await expectIconsOnFirstLine(rows, ...OPTION, `${at} a list`)
       expectWrapped(form, `${at} a list`)
       expectTargets(form, [28], at)
@@ -209,10 +212,22 @@ for (const locale of ['en', 'ru'])
       await boxes(list).first().check()
       await list.locator('.request-onward').click()
       await expect(boxes(list)).toHaveCount(0)
-      const sent = await expectIconsOnFirstLine(rows, ...OPTION, `${at} a list sent`)
+      expect(requests.writes).toHaveLength(1)
+      expect(requests.writes[0]?.body.answers).toEqual({ items: ['a'] })
+      // Only the first option was ticked. Reveal the long alternative in the saved list.
+      const saved = list.getByRole('list', { name: LIST_LABEL }).getByRole('listitem')
+      await expect(saved).toHaveCount(1)
+      await expect(saved).toContainText('Widen the check')
+      await expect(label).toBeHidden()
+      await list.getByRole('button', { name: /Other options|Другие варианты/u }).press('Enter')
+      await expect(saved).toHaveCount(OPTIONS)
+      await expect(label).toHaveCount(2)
+      await expect(toggle).toBeVisible()
+      const sent = await expectIconsOnFirstLine(saved, ...OPTION, `${at} a list sent`)
       expectWrapped(sent, `${at} a list sent`)
       expectTargets(sent, [28], at)
       await toggle.click()
-      await expectIconsOnFirstLine(rows, ...OPTION, `${at} a list sent, its row opened`)
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await expectIconsOnFirstLine(saved, ...OPTION, `${at} a list sent, its row opened`)
     })
   }
