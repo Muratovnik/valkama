@@ -109,7 +109,10 @@ function tokenValue(token: WorkFilterToken, t: Translate, words?: FilterWords): 
 /** What a chip says: «Метка: coordinator», «Метка: не coordinator»; a condition by its own name. */
 export function tokenName(token: WorkFilterToken, t: Translate, words?: FilterWords): string {
   if (isFlag(token)) return tokenValue(token, t)
-  if (token.facet === 'closed') return t(`workItem.filter.closedIn.chip.${token.closed.period}`)
+  if (token.facet === 'closed')
+    return t(
+      `workItem.filter.${token.closed.event ? 'createdIn' : 'closedIn'}.chip.${token.closed.period}`,
+    )
   if (token.facet === 'elsewhere')
     return token.not ? t('workItem.facet.notElsewhere') : tokenValue(token, t)
   return t(token.not ? 'workItem.filter.chipNot' : 'workItem.filter.chip', {
@@ -228,7 +231,14 @@ function goalPath(items: readonly WorkItemBrief[]) {
 function closedToken(period: Period, filter: WorkFilter, now: Date): WorkFilterToken {
   const chosen = filter.closed?.period === period ? filter.closed : undefined
   const own = period === 'custom' ? customDays(now) : { from: '', to: '' }
-  return { facet: 'closed', closed: chosen ?? { period, ...own } }
+  return {
+    facet: 'closed',
+    closed: chosen ?? {
+      period,
+      ...own,
+      ...(filter.closed?.event ? { event: filter.closed.event } : {}),
+    },
+  }
 }
 
 /** A value of a closed vocabulary as the registry draws it; a label or a holder has no mark. */

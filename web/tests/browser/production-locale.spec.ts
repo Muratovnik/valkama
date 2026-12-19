@@ -210,7 +210,7 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
   }
   // The conditions are the menu's first group, at every width.
   await expect(conditions).toHaveCount(0)
-  await field.click()
+  await field.press('ArrowDown')
   await expect(conditions).toBeVisible()
   await expect(conditions.getByRole('option')).toHaveText([
     'Можно брать',
@@ -221,7 +221,7 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
     'Закрыто за период',
   ])
   await page.keyboard.press('Escape')
-  await field.click()
+  await field.press('ArrowDown')
   // The menu opens on the facets; a state is a step further in.
   await page.getByRole('option', { name: 'Состояние', exact: true }).click()
   await page.getByRole('option', { name: 'В работе' }).click()

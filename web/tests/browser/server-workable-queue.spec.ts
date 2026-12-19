@@ -89,7 +89,7 @@ test('«Workable» lets through exactly what the queue hands out', async ({ page
   await expect(page.locator('.drawer')).toHaveCSS('transform', 'none')
   await page.keyboard.press('Escape')
   await selectView(page, 'List')
-  await page.getByRole('combobox', { name: 'Filter work' }).click()
+  await page.getByRole('combobox', { name: 'Filter work' }).press('ArrowDown')
   await page.getByRole('option', { name: 'Workable', exact: true }).click()
   await page.keyboard.press('Escape')
   const rows = page.locator('tbody .list-open')

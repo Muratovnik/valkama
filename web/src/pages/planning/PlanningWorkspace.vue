@@ -522,6 +522,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
     />
     <div
       class="workspace-stage"
+      :inert="bar?.panelOpen"
       :class="{ 'with-board-matches': boardMatches.length }"
       :data-view="stageView"
     >
@@ -675,6 +676,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
   --space-workspace-leading: var(--space-5);
   --space-workspace-trailing: calc(2 * var(--size-page-gutter) - var(--space-workspace-leading));
 
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

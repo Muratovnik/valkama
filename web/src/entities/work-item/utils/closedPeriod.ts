@@ -14,11 +14,16 @@
  * own `from` and `to`, the first and the last day taken in.
  */
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { dayBounds, dayOf, periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
+import { dayBounds, dayOf, localDay, periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
 import type { PeriodView } from '@/shared/lib/periodDays.ts'
 
 /** The period a card came to a close in; the days are empty for a preset. */
-export type ClosedPeriod = PeriodView
+export type ClosedPeriod = PeriodView & { event?: 'created' }
+
+/** Bare periods in existing links and Volumes always refer to closure. */
+export function periodKey(period: ClosedPeriod) {
+  return period.event ? `created:${period.period}` : period.period
+}
 
 /** The categories a card comes to a close in, as the Volumes read counts them. */
 const CLOSED_CATEGORIES: ReadonlySet<string> = new Set(['completed', 'cancelled'])
@@ -28,10 +33,16 @@ const CLOSED_CATEGORIES: ReadonlySet<string> = new Set(['completed', 'cancelled'
  * reader's own whose days are not both chosen, or are the wrong way round, keeps no card.
  */
 export function closedWithin(item: WorkItemBrief, closed: ClosedPeriod, now: Date): boolean {
-  if (item.state === null || !CLOSED_CATEGORIES.has(item.state.category)) return false
+  const created = closed.event === 'created'
+  if (!created && (item.state === null || !CLOSED_CATEGORIES.has(item.state.category))) return false
   const days = periodDays(closed, now)
-  const moment = Date.parse(item.closed_at ?? '')
+  const moment = Date.parse(created ? item.created_at : (item.closed_at ?? ''))
   if (days === null || Number.isNaN(moment)) return false
+  if (created) {
+    // Use the offset of the day the card was created, even across a clock change.
+    const day = localDay(new Date(moment))
+    return days.from <= day && day < days.to
+  }
   const { begins, ends } = dayBounds(days)
   return begins <= moment && moment < ends
 }
@@ -42,13 +53,17 @@ export function closedWithin(item: WorkItemBrief, closed: ClosedPeriod, now: Dat
  * the filter written wrongly is read.
  */
 export function readClosedPeriod(period: unknown, from: unknown, to: unknown): ClosedPeriod | null {
-  const chosen = PERIODS.find((value) => value === period)
+  const chosen = readInterval(period)
+  const event = chosen === period ? {} : { event: 'created' as const }
   if (chosen === undefined) return null
-  if (chosen !== 'custom') return { period: chosen, from: '', to: '' }
+  if (chosen !== 'custom') return { ...event, period: chosen, from: '', to: '' }
   const [first, last] = [dayOf(from), dayOf(to)]
-  return first && last ? { period: chosen, from: first, to: last } : null
+  return first && last ? { ...event, period: chosen, from: first, to: last } : null
 }
+
+const readInterval = (period: unknown) =>
+  PERIODS.find((value) => value === period || `created:${value}` === period)
 
 /** Whether an address's period is one this build reads; absent is no condition, and reads. */
 export const readsClosedPeriod = (period: unknown) =>
-  period === undefined || (PERIODS as readonly unknown[]).includes(period)
+  period === undefined || readInterval(period) !== undefined

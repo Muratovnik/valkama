@@ -77,7 +77,7 @@ async function finderRows(page: Page) {
 
 /** The state values the filter offers, by name. */
 async function filterStates(page: Page) {
-  await page.getByRole('combobox', { name: 'Фильтр работы' }).click()
+  await page.getByRole('combobox', { name: 'Фильтр работы' }).press('ArrowDown')
   const menu = page.getByRole('listbox', { name: 'Признаки для фильтра' })
   await menu.getByRole('option', { name: 'Состояние', exact: true }).click()
   const names = await menu.getByRole('option').allInnerTexts()

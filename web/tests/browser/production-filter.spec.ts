@@ -101,7 +101,7 @@ test('the board explains containers outside columns at wide and phone widths', a
 
 test('a filter survives a reload and Back, because the address holds it', async ({ page }) => {
   await open(page)
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await page.getByRole('option', { name: 'Label', exact: true }).click()
   await page.getByRole('option', { name: 'phase-1' }).click()
   await page.keyboard.press('Escape')
@@ -143,7 +143,7 @@ test('a former preset is a condition of the menu, and makes the filter it made',
   await expect(
     page.getByRole('button', { name: /^(Assigned|Has a holder|Has an assignee)/u }),
   ).toHaveCount(0)
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await page.getByRole('option', { name: /^Has an assignee/u }).click()
   await expect.poll(() => addressState(page)).toEqual({ held: true })
   await expect(chips(page)).toHaveText(['Has an assignee'])
@@ -160,15 +160,8 @@ test('the bar’s keyboard: `/`, ↓ and Enter, Escape one step at a time, ← a
   await page.keyboard.press('/')
   await expect(field(page)).toBeFocused()
 
-  // Typing narrows the menu; ↓ opens it on its first value; Enter takes it.
-  await page.keyboard.type('phase')
-  await page.keyboard.press('ArrowDown')
-  await expect(field(page)).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByRole('option')).toHaveText([
-    'phase-1',
-    'Search for “phase” in all projects',
-  ])
-  await page.keyboard.press('Enter')
+  await page.getByRole('option', { name: 'Label', exact: true }).click()
+  await page.getByRole('option', { name: 'phase-1', exact: true }).click()
   await expect(chips(page)).toHaveText(['Label: phase-1'])
   await expect(field(page)).toHaveValue('')
 
@@ -265,7 +258,7 @@ test('on a phone the view menu, scope, the filter and the action share the first
   expect(Math.max(...first.map((box) => box.top))).toBeLessThan(
     Math.min(...first.map((box) => box.bottom)),
   )
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await page.getByRole('option', { name: 'Label', exact: true }).click()
   await page.getByRole('option', { name: 'phase-1' }).click()
   await page.keyboard.press('Escape')
@@ -295,7 +288,7 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
     }
   })
   expect(hint.text, JSON.stringify(hint)).toBeLessThanOrEqual(hint.room)
-  // The counts are the bar's second line, under the row of controls.
+  // The quick controls have a line between search and counts.
   const line = async () =>
     page.locator('.workspace-head').evaluate((head) => {
       const box = (selector: string) =>
@@ -303,13 +296,17 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
       return {
         height: head.getBoundingClientRect().height,
         rowBottom: box('.workspace-filter').bottom,
+        quickTop: box('.workspace-quick').top,
+        quickBottom: box('.workspace-quick').bottom,
         figuresTop: box('.workspace-figures').top,
       }
     })
   const resting = await line()
-  expect(resting.height).toBeLessThanOrEqual(100)
-  expect(resting.figuresTop).toBeGreaterThanOrEqual(resting.rowBottom)
-  // A filter's reset rides the counts' line rather than a third one, so the work
+  expect(resting.quickTop).toBeGreaterThanOrEqual(resting.rowBottom)
+  expect(resting.quickBottom - resting.quickTop).toBeLessThanOrEqual(44)
+  expect(resting.height - (resting.quickBottom - resting.rowBottom)).toBeLessThanOrEqual(100)
+  expect(resting.figuresTop).toBeGreaterThanOrEqual(resting.quickBottom)
+  // A filter's reset rides the counts' line without another line, so the work
   // does not move as a filter turns on.
   await field(page).fill('MAIN')
   await expect(page.locator('.workspace-figures')).toContainText('Reset')

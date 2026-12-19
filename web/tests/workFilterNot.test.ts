@@ -53,6 +53,19 @@ const route = (state: Record<string, string | number | boolean>) =>
   ).state
 
 describe('which items a negated value keeps out', () => {
+  test('alternatives within state and priority intersect across fields, including a real empty result', () => {
+    assert.deepEqual(
+      passing({ text: '', category: ['triage', 'active'], priority: ['high', 'low'] }),
+      [1, 3],
+    )
+    assert.deepEqual(
+      passing({ text: '', category: ['triage', 'active'], priority: ['urgent'] }),
+      [],
+    )
+    const assigned = boardItem(5, 'todo', { workable: true, claim_ref: 'Teammate' })
+    assert.equal(matchesWorkFilter(assigned, { text: '', ready: true, held: true }), true)
+  })
+
   test('a value negated keeps out every item that carries it, in each facet', () => {
     assert.deepEqual(passing({ text: '', not: { kind: ['bug'] } }), [2, 4])
     assert.deepEqual(passing({ text: '', not: { priority: ['high', 'low'] } }), [2])

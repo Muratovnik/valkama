@@ -44,6 +44,28 @@ export const workFilterMessages = {
       // The filters ready-made, over «Filter by»: a condition is a point of a card's acceptance.
       conditions: 'Filters',
       // «Closed in a period»: its periods in the menu, its chip, and its days' fields.
+      period: 'Period',
+      none: 'Any time',
+      apply: 'Apply',
+      cancel: 'Cancel',
+      searchFor: 'Search · {name}',
+      noMatches: 'No matching values',
+      more: 'Show more',
+      rules:
+        'Match all fields. Within each field, match any value except excluded ones. For labels, choose all or any.',
+      event: 'Date event',
+      created: 'Created',
+      closed: 'Closed',
+      createdIn: {
+        chip: {
+          today: 'Created today',
+          week: 'Created this week',
+          weeks4: 'Created in the past 4 weeks',
+          custom: 'Created in range',
+        },
+        from: 'Created from',
+        to: 'Created to',
+      },
       closedIn: {
         name: 'Closed in a period',
         today: 'Today',
@@ -115,6 +137,28 @@ export const workFilterMessages = {
         },
       },
       conditions: 'Фильтры',
+      period: 'Период',
+      none: 'За всё время',
+      apply: 'Применить',
+      cancel: 'Отмена',
+      searchFor: 'Поиск · {name}',
+      noMatches: 'Нет подходящих значений',
+      more: 'Показать ещё',
+      rules:
+        'Между полями действует «И», внутри поля — «ИЛИ». Исключённые значения не проходят. Для меток можно выбрать все или любую.',
+      event: 'Событие',
+      created: 'Созданы',
+      closed: 'Закрыты',
+      createdIn: {
+        chip: {
+          today: 'Созданы сегодня',
+          week: 'Созданы на этой неделе',
+          weeks4: 'Созданы за 4 недели',
+          custom: 'Созданы за период',
+        },
+        from: 'Созданы с',
+        to: 'Созданы по',
+      },
       closedIn: {
         name: 'Закрыто за период',
         today: 'Сегодня',

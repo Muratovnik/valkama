@@ -1,8 +1,7 @@
 /**
  * The filter's menu opens to what a person did, in the field itself, and to nothing else:
  * not to Tab, not to focus coming back when a card or a dialog closes or the window returns.
- * It opens on the facets and steps into one facet's values. Typing narrows it, and the text's
- * own row, the search over every project, ends it.
+ * It opens on the facets and steps into one facet's values. Typing leaves just the search over every project.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
@@ -24,14 +23,6 @@ import { sixtyLabelSpace } from './served/filter.ts'
 import { test } from './test.ts'
 
 const everywhere = (text: string) => `Search for “${text}” in all projects`
-/**
- * The goals whose titles hold «boa» and «board», as «Goal or stage» offers them: typed text
- * finds a value of any facet, and the labels stand last.
- */
-const BOARD_GOALS = [
-  'MAIN-401 · Board lanes: read the space by chain, with each lane’s open and closed work counted where its lane begins',
-  'MAIN-420 · The first board',
-]
 const expanded = (page: Page, value: 'false' | 'true') =>
   expect(field(page)).toHaveAttribute('aria-expanded', value)
 
@@ -40,16 +31,17 @@ async function board(page: Page, width = 1440, height = 900) {
   await expect(page.locator('.work-item-tile').first()).toBeVisible()
 }
 
-test('there is no Filter button; a press in the field opens the facets, a facet its values, picked ones marked', async ({
+test('Filters has a panel; only an explicit key opens the shortcuts, a facet its values, picked ones marked', async ({
   page,
 }) => {
   await board(page)
-  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible()
+  await field(page).click()
   await expect(field(page)).toHaveAttribute('placeholder', 'Filter: reference, title…')
   await expanded(page, 'false')
   await expect(menu(page)).toBeHidden()
 
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await expanded(page, 'true')
   for (const group of ['Filters', 'Filter by'])
     await expect(menu(page).getByRole('group', { name: group, exact: true })).toBeVisible()
@@ -143,7 +135,7 @@ test('focus that comes back by itself does not open the menu', async ({ page }) 
 
 test('the window leaving closes the menu, and its return does not open it', async ({ page }) => {
   await board(page)
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await expanded(page, 'true')
   // What Alt+Tab does to a field in focus, which a headless browser never gets: focus leaves
   // and comes back to it with no press and no key.
@@ -163,17 +155,17 @@ test('the window leaving closes the menu, and its return does not open it', asyn
   await expect(field(page)).toBeFocused()
   await expanded(page, 'false')
   // The next press in it is a press like any other.
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await expanded(page, 'true')
 })
 
-test('text narrows the menu and the work; a number leaves the search over every project, and Escape the work in sight', async ({
+test('text searches work without offering facet matches; a number leaves the search over every project, and Escape the work in sight', async ({
   page,
 }) => {
   await board(page)
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await page.keyboard.type('boa')
-  await expect(page.getByRole('option')).toHaveText([...BOARD_GOALS, 'board', everywhere('boa')])
+  await expect(page.getByRole('option')).toHaveText([everywhere('boa')])
 
   await field(page).fill('MAIN-402')
   await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402'])
@@ -202,7 +194,7 @@ test('text narrows the menu and the work; a number leaves the search over every 
 
   // Letters typed away bring the list back with them.
   await field(page).fill('board')
-  await expect(page.getByRole('option')).toHaveText([...BOARD_GOALS, 'board', everywhere('board')])
+  await expect(page.getByRole('option')).toHaveText([everywhere('board')])
 })
 
 test('the menu’s last row opens the search over every project on the text', async ({ page }) => {
@@ -257,7 +249,7 @@ test('Escape takes one step per press, and the list does not come back with the 
   page,
 }) => {
   await board(page)
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await page.keyboard.type('board')
   await expanded(page, 'true')
 
@@ -296,14 +288,14 @@ test('× takes the text and opens nothing that was not open', async ({ page }) =
 
 test('a press in the open field keeps the menu; a press elsewhere closes it', async ({ page }) => {
   await board(page)
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await field(page).click()
   await expanded(page, 'true')
   await page.locator('.workspace-stage').click({ position: { x: 4, y: 4 } })
   await expanded(page, 'false')
 
   // The view's menu stands beside it, and a press there is not a press in the menu.
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await expanded(page, 'true')
   await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
   await expect(page.getByRole('menu')).toBeVisible()
@@ -314,7 +306,7 @@ test('a press on a group’s name stays in the menu, and the caret stays in the 
   page,
 }) => {
   await board(page)
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await menu(page).getByText('Filters', { exact: true }).click()
   await expect(menu(page)).toBeVisible()
   await expect(field(page)).toBeFocused()
@@ -341,10 +333,12 @@ test('a press that lands on the field only because what stood there went does no
   await page.mouse.down()
   await page.mouse.up()
   await expect(menu(page)).toBeHidden()
-  // A hand that moved to it means it.
+  // Even a deliberate click just positions the caret.
   await page.mouse.move(x + 8, y)
   await page.mouse.down()
   await page.mouse.up()
+  await expect(menu(page)).toBeHidden()
+  await field(page).press('ArrowDown')
   await expect(menu(page)).toBeVisible()
 })
 
@@ -367,7 +361,7 @@ test('opening the menu changes nothing on the board', async ({ page }) => {
     }).observe(stage, { attributes: true, characterData: true, childList: true, subtree: true })
     Object.assign(window, { seen })
   })
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await expect(menu(page)).toBeVisible()
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)))
   expect(await boxes()).toEqual(before)
@@ -382,7 +376,7 @@ test('opening the menu moves nothing on the graph', async ({ page }) => {
   const pane = page.locator('.vue-flow__transformationpane')
   const held = await pane.getAttribute('style')
   const stage = await page.locator('.workspace-stage').boundingBox()
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await expect(menu(page)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.graph')).not.toHaveAttribute('aria-busy', 'true')
@@ -392,7 +386,7 @@ test('opening the menu moves nothing on the graph', async ({ page }) => {
 
 test('on a phone the menu stands under the bar and inside the screen', async ({ page }) => {
   await board(page, 390, 844)
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await expect(menu(page)).toBeVisible()
   const box = await boxOf(menu(page))
   const head = await boxOf(page.locator('.workspace-head'))
@@ -455,7 +449,7 @@ test('the open menu passes the accessibility checks at either step', async ({ pa
       .analyze()
     return results.violations.map((violation) => violation.id)
   }
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await expect(menu(page)).toBeVisible()
   expect(await axe()).toEqual([])
   await openFacet(page, 'Label')

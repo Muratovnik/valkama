@@ -10,6 +10,7 @@
 
 import {
   closedWithin,
+  periodKey,
   readClosedPeriod,
   readsClosedPeriod,
 } from '@/entities/work-item/utils/closedPeriod.ts'
@@ -273,7 +274,8 @@ const listOf = (filter: WorkFilter, token: ValueToken): readonly string[] =>
   (token.not ? filter.not?.[token.facet] : filter[token.facet]) ?? []
 
 export function hasToken(filter: WorkFilter, token: WorkFilterToken): boolean {
-  if (token.facet === 'closed') return filter.closed?.period === token.closed.period
+  if (token.facet === 'closed')
+    return filter.closed !== undefined && periodKey(filter.closed) === periodKey(token.closed)
   return isFlag(token) ? filter[token.facet] === true : listOf(filter, token).includes(token.value)
 }
 
@@ -548,7 +550,7 @@ function lastToken(filter: WorkFilter, facet: ListFacet): ValueToken | undefined
 /** What «Closed in a period» writes: its period, and the days only for days of the reader's own. */
 function closedEntries(closed: ClosedPeriod | undefined): RouteState {
   if (!closed) return {}
-  const period = { [WORK_FILTER_STATE_KEYS.closed]: closed.period }
+  const period = { [WORK_FILTER_STATE_KEYS.closed]: periodKey(closed) }
   if (closed.period !== 'custom') return period
   return {
     ...period,

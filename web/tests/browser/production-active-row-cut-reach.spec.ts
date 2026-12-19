@@ -188,7 +188,7 @@ async function labels(page: Page, lang: Lang, width: number, height = 900) {
   const words = messages[lang].workItem.filter
   const field = page.getByRole('combobox', { name: words.label })
   const menu = page.getByRole('listbox', { name: words.menuLabel })
-  await field.click()
+  await field.press('ArrowDown')
   await menu.getByRole('option', { name: words.facet.labels, exact: true }).click()
   const values = menu.getByRole('group', { name: words.facet.labels, exact: true })
   const row = (label: string) => values.getByRole('option').filter({ hasText: label })
