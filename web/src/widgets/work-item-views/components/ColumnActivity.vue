@@ -62,15 +62,21 @@ const label = computed(() =>
 }
 
 .column-summary {
+  --color-state-dot: currentcolor;
+
   flex-wrap: wrap;
 }
 
 .column-count,
 .column-working {
   flex: none;
-  color: var(--color-text-muted);
+  color: var(--color-text-tertiary);
   font: var(--font-count);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.column-working {
+  color: var(--color-text-muted);
 }
 </style>

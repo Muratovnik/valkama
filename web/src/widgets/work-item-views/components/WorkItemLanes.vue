@@ -58,8 +58,6 @@ const props = defineProps<{
   filter: WorkFilter
   /** A queue or search filter is narrowing what the lanes draw. */
   filtered: boolean
-  /** The states whose column folds, and those folded now, by state id. */
-  foldable: ReadonlySet<string>
   folded: ReadonlySet<string>
   lanes: BoardLane[]
   /** What an agent's session is doing on each item with live work, by item id. */
@@ -99,7 +97,6 @@ const { columnWidth, measured, visibleWidth } = useColumnFit(
   scroller,
   track,
   () => props.states.length,
-  () => props.foldable.size > 0,
 )
 
 const isFoldedState = (state: WorkflowState) => props.folded.has(state.state_id)
@@ -257,7 +254,6 @@ function laneGroup(lane: BoardLane): string {
         :states="props.states"
         :items="stateItems"
         :live="props.live"
-        :foldable="props.foldable"
         :folded="props.folded"
         :moving-column="props.movingColumn"
         @fold="emit('fold', $event)"
@@ -345,7 +341,7 @@ function laneGroup(lane: BoardLane): string {
    the bar's width; the container stays for the fallback and the narrow wrap. */
 .work-item-lanes {
   --column-count: 1;
-  --column-width: minmax(208px, 1fr);
+  --column-width: minmax(272px, 1fr);
 
   /* What a lane heading is held to until the scroller has been measured. */
   --board-visible-width: 100cqi;

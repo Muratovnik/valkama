@@ -86,7 +86,7 @@ describe('the column of work put off', () => {
     await strip(wrapper).trigger('click')
     expect(strip(wrapper).exists()).toBe(false)
     expect(wrapper.findAll('[data-state="later"] li[data-reference]')).toHaveLength(2)
-    const fold = wrapper.get('.column-fold-button')
+    const fold = wrapper.get('[data-state="later"] .column-fold-button')
     expect(fold.attributes('aria-label')).toBe('Fold Later')
     expect(fold.attributes('aria-expanded')).toBe('true')
 
@@ -116,6 +116,8 @@ describe('the column of work put off', () => {
     expect(wrapper.find('li[data-reference="MAIN-11"]').exists()).toBe(false)
     await head.trigger('click')
     expect(wrapper.find('.lane-folded').exists()).toBe(false)
-    expect(wrapper.get('.lanes-fold').attributes('aria-label')).toBe('Fold Later')
+    expect(
+      wrapper.get(`[data-column-track="${PUT_OFF.state_id}"] .lanes-fold`).attributes('aria-label'),
+    ).toBe('Fold Later')
   })
 })

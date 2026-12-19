@@ -35,7 +35,7 @@ import { selectView } from './workspacePage.ts'
 
 for (const [width, oneRow, activityPosition] of [
   [1440, true, 'beside'],
-  [1024, true, 'below'],
+  [1024, true, 'beside'],
   [390, false, 'beside'],
 ] as const) {
   test(`the board reads by goal at ${width}px`, async ({ page }, info) => {

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 /**
  * The row of state names over the lanes (`WorkItemLanes`): each state's name and how much
  * of it the lanes drawn hold, said once for all of them, for the eye; a lane's cells name
- * their own. A column that folds offers it after its count, and a folded one stands here
+ * their own. Each column offers folding after its count, and a folded one stands here
  * as its narrow strip (`WorkItemColumnFold`), its chevron and its count.
  */
 import ColumnActivity from '@/widgets/work-item-views/components/ColumnActivity.vue'
@@ -19,8 +19,6 @@ import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
-  /** The states whose column folds, and those folded now, by state id. */
-  foldable: ReadonlySet<string>
   folded: ReadonlySet<string>
   /** What each state's column holds across the lanes drawn, by state id. */
   items: ReadonlyMap<string, WorkItemBrief[]>
@@ -36,7 +34,6 @@ const stateName = useStateName()
 const itemsOf = (state: WorkflowState) => props.items.get(state.state_id) ?? []
 const countOf = (state: WorkflowState) => itemsOf(state).length
 const isFoldedState = (state: WorkflowState) => props.folded.has(state.state_id)
-const canFold = (state: WorkflowState) => props.foldable.has(state.state_id)
 const columnIsMoving = (state: WorkflowState) => props.movingColumn === state.state_id
 const foldLabel = (state: WorkflowState) =>
   t('workItem.columnFold.fold', { state: stateName(state) })
@@ -75,7 +72,6 @@ const foldLabel = (state: WorkflowState) =>
           />
         </ColumnActivity>
         <VButton
-          v-if="canFold(state)"
           v-tooltip.name="foldLabel(state)"
           class="lanes-fold"
           variant="ghost"

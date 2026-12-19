@@ -19,7 +19,6 @@ export function useColumnFit(
   scroller: Ref<HTMLElement | null>,
   track: Ref<HTMLElement | null>,
   count: () => number,
-  hasFolding: () => boolean,
 ) {
   const available = ref(0)
   const gap = ref(0)
@@ -30,7 +29,7 @@ export function useColumnFit(
     gap.value = element === null ? 0 : Number.parseFloat(getComputedStyle(element).columnGap) || 0
   })
 
-  const width = computed(() => columnWidth(available.value, count(), gap.value, hasFolding()))
+  const width = computed(() => columnWidth(available.value, count(), gap.value))
   return {
     /** The measured numbers behind the two strings, for a reader that has to do arithmetic with them. */
     measured: computed(() => ({ available: available.value, gap: gap.value, width: width.value })),

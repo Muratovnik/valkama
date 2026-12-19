@@ -99,7 +99,7 @@ const countId = `${useId()}-count`
 
   /* Over the lanes the strip is one row of the row of state names. */
   &.compact {
-    flex-direction: row;
+    flex-direction: column;
     gap: var(--space-1);
     justify-content: center;
     height: auto;
@@ -126,6 +126,7 @@ const countId = `${useId()}-count`
 }
 
 .fold-count {
+  color: var(--color-text-tertiary);
   font: var(--font-count);
   font-variant-numeric: tabular-nums;
 }

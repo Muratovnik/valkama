@@ -135,12 +135,10 @@ const folds = useColumnFolds({
   holds: (state) => held.value.get(state.state_id) ?? 0,
   space: () => props.spaceId,
 })
-const idsWhere = (rule: (state: WorkflowState) => boolean) =>
-  new Set(states.value.filter((state) => rule(state)).map((state) => state.state_id))
-const foldable = computed(() => idsWhere(folds.foldable))
-const folded = computed(() => idsWhere(folds.folded))
+const folded = computed(
+  () => new Set(states.value.filter((state) => folds.folded(state)).map((state) => state.state_id)),
+)
 const isFolded = (state: WorkflowState) => folded.value.has(state.state_id)
-const canFold = (state: WorkflowState) => foldable.value.has(state.state_id)
 const movingColumn = ref<string>()
 const columnIsMoving = (state: WorkflowState) => movingColumn.value === state.state_id
 const renderedWidth = '--board-fold-width'
@@ -187,12 +185,7 @@ function revealFirst() {
   placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
   showAcross(tile)
 }
-const { columnWidth, measured } = useColumnFit(
-  flatRoot,
-  flatRoot,
-  () => columns.value.length,
-  () => foldable.value.size > 0,
-)
+const { columnWidth, measured } = useColumnFit(flatRoot, flatRoot, () => columns.value.length)
 
 // When only one column fits the first may look like an empty board. Reveal work
 // on the first measured layout only. Later resizes, filters and live reads must
@@ -377,7 +370,6 @@ defineExpose({ canReveal, revealFirst })
       :lanes="lanes"
       :selected-id="props.selectedId"
       :states="states"
-      :foldable="foldable"
       :folded="folded"
       :moving-column="movingColumn"
       :tracks="tracks"
@@ -417,7 +409,6 @@ defineExpose({ canReveal, revealFirst })
           :hint-id="hintId"
           :writable="props.writable"
           :empty-label="t('workItem.columnEmpty')"
-          :foldable="canFold(column.state)"
           :moving="columnIsMoving(column.state)"
           @fold="fold(column.state)"
           @dragging="dragging = $event"
@@ -460,7 +451,7 @@ defineExpose({ canReveal, revealFirst })
      declaration here is the fallback, so a board with no inline style is one
      wide rather than zero. */
   --column-count: 1;
-  --column-width: minmax(208px, 1fr);
+  --column-width: minmax(272px, 1fr);
   --board-fold-width: 0px;
 
   /* One track per column, a folded one at its strip's width: the board says which inline. */
