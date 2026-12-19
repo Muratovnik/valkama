@@ -370,8 +370,8 @@ A blocked or full browser store can prevent recovery. Choosing to discard
 the edits clears their recovery copy.
 
 Open the same card in the same space and tab to continue. Compare a saved
-description with the current one before resuming it. A draft reply does not
-carry a request to resolve the thread or notify an agent. Submitting a reply
+description with the current one before resuming it. A restored draft reply
+keeps its text and clears the notification choices. Submitting the reply
 clears its draft. A pending answer only reappears on its own question. No
 draft is sent when the card opens. The text stays in browser session storage,
 which can be restored along with a tab by the browser.

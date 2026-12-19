@@ -64,10 +64,19 @@ From every supported starting schema, the last step, `discussion-history`,
 keeps discussion decisions in card history and removes the status columns. It
 replays changes by event id, preserving previous decisions and withdrawals.
 For each current mark it verifies the root, item, author, call, time and text.
-It restores a missing decision from the matching mark and keeps the original
-time to the microsecond when an event had only whole seconds. A mismatch
-rolls back the transaction. The report counts `events`, `marks` and
-`decisions_filled`. After the upgrade, search the card's History for a decision.
+It restores a missing decision from the matching mark. The event time must
+match the mark exactly or equal its UTC time with fractional seconds dropped.
+In the latter case the event inherits the mark's full precision. The report
+counts `events`, `marks` and `decisions_filled`. After the upgrade, search the
+card's History for a decision.
+
+Any mismatch stops the migration and rolls back the transaction. In earlier
+builds, Python recorded the mark's time and SQLite separately recorded the
+event's time. The second could change between those writes. A mark at
+`12:00:00.999999Z` and an event at `12:00:01Z`
+therefore stop the upgrade even if the other fields agree. Keep the original
+store and snapshot. Use the comment and event IDs in the error to investigate
+on a copy. Do not select the nearest event or edit the history to make it fit.
 
 To go back, [restore the `pre3.2` snapshot](#restoring-a-snapshot)
 and pin the build that created the original store with

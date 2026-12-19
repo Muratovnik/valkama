@@ -1056,11 +1056,13 @@ model's own description and is kept to the one place the store holds it:
 - reply at 2026-11-03T10:12:00Z in your thread #41: «Agreed, take the second option.»
 - reply at 2026-11-03T10:12:00Z in thread #41 of agent reviewer-2: «Agreed, take the second option.»
 - reply at 2026-11-03T10:12:00Z in your thread on question 7d1c2a9e-3f4b-4c5d-8e6f-0a1b2c3d4e5f: «Why do you ask?»
-- thread_reopened at 2026-11-03T11:05:00Z on thread #41
 - question_changed at 2026-11-03T12:00:00Z: «changed: route flat→threads»
 - mentioned at 2026-11-05T20:31:00Z from MAIN-12 #61: «Decided to keep the old route; MAIN-14 can drop it.»
 - mentioned at 2026-11-05T20:40:00Z in the description of MAIN-12: «MAIN-14 drops the old route first.»
 ```
+
+Past thread decisions and withdrawals remain in card history as
+`comment_resolved` and `comment_reopened`. Neither event sends a notification.
 
 `question_changed` quotes
 [what changed](connection-contract.md#the-difference-between-two-answers), row by

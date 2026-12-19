@@ -174,9 +174,9 @@ answers with the full item.
 
 `list_work_items` and `search_work_items` answer one compact row per item:
 `reference`, `title`, `kind`, `state` (the key), `priority`, `parent` (a
-reference, or `null`), `claim_ref` and `claim_state`, plus `comment_hit` and
-`summary_hit` on a search that matched there. The row of an accepted open goal or
-stage has `state` `null` and adds its `container_state` (see
+reference, or `null`), `claim_ref` and `claim_state`, plus `comment_hit`,
+`question_hit` and `summary_hit` on a search that matched there. The row of an
+accepted open goal or stage has `state` `null` and adds its `container_state` (see
 [The work model](#the-work-model)). Without a `limit` a list returns at most 50 rows.
 A search's row says only what tells its item apart: it leaves out a `null`
 `parent`, an empty `claim_ref`, a `claim_state` that is `null` or `live`, and, for
@@ -185,7 +185,7 @@ a closed item, `priority`, `claim_ref`, `claim_state` and `withheld`. Without a
 A search reads its query as words: an item matches when its title, description,
 labels, source, the ids of its projects (see
 [The projects an item changes](#the-projects-an-item-changes)), summary,
-comments, decisions or questions hold every word, in any order and across
+comments, reports or questions hold every word, in any order and across
 fields, each word matched by its first five letters as a prefix. A project id
 is split into words as any text is, so `relay` and `service` each find an item
 that names `event-relay-service`; a project's display name is not searched, and
@@ -193,11 +193,15 @@ a goal or stage, which names no projects, is not found by those of its tasks.
 Words such as `the` or `and` are left out of a query that has others.
 An item whose title holds more of the words comes first, then the best match
 over every field, the title weighing three times the rest, and a tie goes to the
-most recently changed item. `comment_hit`, `question_hit` and `summary_hit` then
-name the newest comment, decision or question holding every word, and whether
-the summary does; a hit is the stretch of that text around the first word that
-matched, on one line, at most 120 characters with `…` where it was cut, a report
-read as the text of its fields. A search whose query is exactly a work-item
+most recently changed item. `comment_hit` quotes the newest comment or report
+holding every word. Reports contribute the text of their fields. `question_hit`
+quotes the prompt of the newest matching question. Each excerpt shows the text
+around the first match, or the start of the prompt if only another part of the
+question matched. It fits on one line, at most 120 characters with `…` where
+cut. `summary_hit` is true when the summary holds every word. If the words
+match only across fields, the item can appear without any of these hits.
+For decisions recorded under the former thread status, search the card's History.
+A search whose query is exactly a work-item
 reference -- `MAIN-12`, in any case, with surrounding spaces ignored -- is read
 as one phrase, as every query was before words: it answers that item first, and
 every other match keeps its order, most recently changed first. A query that is
@@ -4033,10 +4037,10 @@ path or different fields gives `400 invalid_request`. On the same path the
 `[intent_saved]` guard tells the form that an earlier version was saved and
 the new fields were not applied.
 
-A reply restored after a tab reload keeps its text and ID, without the earlier
-notification choices or a request to resolve the thread. Its read-only check
-can omit `mentions` when every other field matches. A write still needs the
-full original request to match a saved reply. If the earlier reply arrived
+A reply restored after a tab reload keeps its text and ID. The earlier
+notification choices are cleared. Its read-only check can omit `mentions`
+when every other field matches. A write still needs the full original
+request to match a saved reply. If the earlier reply arrived
 after a check found nothing, a retry without those mentions gives
 `409 intent_changed` and leaves that reply in place.
 
@@ -4060,8 +4064,8 @@ override a guard that disallows force.
 
 `apply_work_item_changes` applies several writes to one item in one call, all or
 nothing. It is the one MCP tool that edits an item's fields, sets and ticks its
-steps, attaches refs and commits, links it, writes and resolves its discussion, records its
-summary and moves its state. It takes `id`, `author`, `expected_revision`,
+steps, attaches refs and commits, links it, adds comments and replies,
+records its summary and moves its state. It takes `id`, `author`, `expected_revision`,
 `verbose` and any of these groups, and applies them in this order:
 
 | Group | Shape | HTTP write of one step |

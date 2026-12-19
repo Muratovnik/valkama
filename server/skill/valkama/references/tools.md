@@ -399,8 +399,8 @@ and `moved`, each item that took steps along (`{to, count}`).
 
 `apply_work_item_changes` takes `id`, `author`, `expected_revision`, `verbose`
 and any of these groups, applied in this order. It is the one tool that edits
-an item's fields, sets and ticks its steps, attaches refs and commits, links it, writes and
-resolves its discussion, records its summary and moves its state:
+an item's fields, sets and ticks its steps, attaches refs and commits, links it,
+adds comments and replies, records its summary and moves its state.
 
 | Group | Shape | Does |
 | --- | --- | --- |
