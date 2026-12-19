@@ -119,7 +119,7 @@ const emit = defineEmits<{
   'notice': [message: string, kind?: NoticeKind]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
-  'requests': [scope: QuestionScope | null, section?: 'results']
+  'requests': [scope: QuestionScope | null]
   'state': [state: Record<string, string | number | boolean>]
 }>()
 
@@ -533,7 +533,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     :portfolio="directory.state.value"
     :missing-space="missingSpace"
     @retry="directory.load"
-    @requests="(asked, section) => emit('requests', asked, section)"
+    @requests="emit('requests', $event)"
     @open-space="(space) => emit('open-space', space)"
   />
 

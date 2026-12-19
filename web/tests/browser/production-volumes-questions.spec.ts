@@ -143,7 +143,6 @@ for (const size of SIZES) {
       await expect(chip).toHaveCount(0)
       await expect(cards).toHaveCount(2)
       await expect(dialog).toContainText('Pick a region')
-      // Every space's questions are what the window lists unless told otherwise: no line says so.
       await expect(dialog).not.toContainText(words.narrowed)
       await page.screenshot({
         path: info.outputPath(`questions-all-${tag}.png`),
@@ -241,7 +240,6 @@ for (const size of SIZES) {
       await chip.click()
       await expect(chip).toHaveCount(0)
       await expect(dialog.locator('[data-request-waiting]')).toHaveCount(2)
-      // Every space's questions are what the window lists unless told otherwise: no line says so.
       await expect(dialog).not.toContainText(words.narrowed)
       await record(info, `questions filtered ${tag}`, { narrowed, parts, sideways })
     })

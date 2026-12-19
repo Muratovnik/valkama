@@ -115,7 +115,6 @@ const {
   requestsOpen,
   requestsReader,
   requestsVisible,
-  requestsSection,
   requestsScope,
   openRequests,
   pendingRequestCount,
@@ -744,7 +743,6 @@ usePlatformEntryRestore({
     v-if="documentPage === null"
     :open="requestsOpen"
     :suspended="Boolean(requestsReader)"
-    :initial-section="requestsSection"
     :primary-scope-id="contextReady?.primary.data_scope_id"
     :scope="requestsScope"
     @all="requestsScope = null"

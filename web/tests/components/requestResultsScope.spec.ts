@@ -183,17 +183,20 @@ describe('inbox results scope', () => {
     expect(scopes()).toEqual([filters, other, other, undefined])
   })
 
-  it('honours the requested section only on opening, including the first mount', async () => {
+  it('opens on questions after closing on results', async () => {
     const wrapper = mount(AppRequestsHub, {
-      props: { open: true, initialSection: 'results' },
+      props: { open: true },
       attachTo: document.body,
       global: { plugins: [createAppI18n('en')], stubs: { teleport: true } },
     })
     wrappers.push(wrapper)
     await flushPromises()
     const selected = () => wrapper.get('.hub-sections [aria-selected="true"]').text()
-    expect(selected()).toBe('Results')
-    await wrapper.setProps({ initialSection: 'questions' })
+    expect(selected()).toBe('Questions')
+    await present(
+      wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'Results'),
+      'Results',
+    ).trigger('click')
     expect(selected()).toBe('Results')
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })

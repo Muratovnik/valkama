@@ -36,7 +36,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
 const emit = defineEmits<{
   'open-space': [space: PlanningSpaceRef]
-  'requests': [scope: QuestionScope | null, section?: 'results']
+  'requests': [scope: QuestionScope | null]
 }>()
 const spaceRefs = computed(() => props.spaces.map((space) => space.space_ref))
 const { t } = useI18n()
@@ -63,15 +63,20 @@ const waitingLabel = (space: PortfolioSpace) =>
   t('platform.planning.waitingQuestions', { count: space.numbers?.waiting_owner })
 const waitingName = (space: PortfolioSpace) => [waitingLabel(space), keyOf(space)].join(' · ')
 
-// Keep the directory order within each group. Linked projects can put one
-// question in two spaces, so the portfolio never sums their counts.
+// Keep the directory order within each group.
 function rank(space: PortfolioSpace) {
   if (space.numbers?.waiting_owner) return 0
   return inProgress(space) ? 1 : 2
 }
 const ordered = computed(() => [...props.spaces].sort((a, b) => rank(a) - rank(b)))
 function questions(space: PortfolioSpace) {
-  emit('requests', { space: space.space_ref, project: null, labels: [], kinds: [] })
+  emit('requests', {
+    space: space.space_ref,
+    ownQuestionsOnly: true,
+    project: null,
+    labels: [],
+    kinds: [],
+  })
 }
 // A space with no local work may still have work from a linked project.
 // Missing figures must keep the reason and their dashes.
@@ -125,16 +130,11 @@ function projectsLine(space: PortfolioSpace): string {
 </script>
 
 <template>
-  <div class="portfolio-head">
+  <div
+    v-if="creatable"
+    class="portfolio-head"
+  >
     <VButton
-      variant="text"
-      data-part="primary-results"
-      flush
-      @click="emit('requests', null, 'results')"
-      >{{ t('platform.planning.results') }}</VButton
-    >
-    <VButton
-      v-if="creatable"
       data-part="new-space"
       @click="newSpace"
       ><VIcon
@@ -327,7 +327,7 @@ function projectsLine(space: PortfolioSpace): string {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
 }
 

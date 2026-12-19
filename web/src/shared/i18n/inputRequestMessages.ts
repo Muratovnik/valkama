@@ -8,6 +8,9 @@ export const inputRequestMessages = {
   en: {
     requests: {
       title: 'Needs my answer',
+      everywhere: 'Questions in all spaces',
+      ownSpace: 'Questions in {space}',
+      backToAll: 'All spaces',
       scopeSpace: 'On the board of {space}',
       scopeProject: 'On the board of {space}, project {project}',
       scopeAll: 'Show every space’s questions, not only those of {space}',
@@ -129,6 +132,9 @@ export const inputRequestMessages = {
   ru: {
     requests: {
       title: 'Ждут моего ответа',
+      everywhere: 'Вопросы во всех пространствах',
+      ownSpace: 'Вопросы в пространстве «{space}»',
+      backToAll: 'Все пространства',
       scopeSpace: 'На доске пространства {space}',
       scopeProject: 'На доске пространства {space}, проект {project}',
       scopeAll: 'Показать вопросы всех пространств, а не только {space}',

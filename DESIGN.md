@@ -873,9 +873,8 @@ keep them at the end of the context bar. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and projects. Put spaces awaiting an answer
 first, then the remaining spaces with work in progress. Keep directory order
-within each group. The question count opens that space's questions, including
-linked projects. The same question can belong to two spaces, so their counts
-are never added together. After the last answer, move focus from the removed
+within each group. The question count opens only questions on that space's own
+items. Sharing a project never puts a question on two space cards. After the last answer, move focus from the removed
 question button to the way into that space.
 Triage, ready and in progress share a row, counted as on the space's Volumes
 page. Omit that row only when the total and all four counts are zero.
@@ -3887,10 +3886,10 @@ row scrolls away only if keeping it would still hide them. Scrolling back reveal
 Confirmation sends the token of the list just shown. The original question's token covers only
 the findings it listed. If the work has changed again, the server sends back the new list for
 another reading.
-«Needs my answer» opens on Questions. «Agent results · primary store» above
-the space cards opens the same dialog on Results. The choice applies only on
-opening. Its chip and subtitle describe the active
-section. Questions keep the board, project, kind and label filters. Findings
+«Needs my answer» opens on Questions for all spaces and includes the Results tab.
+A space card opens Questions for that space alone. Name the scope beside the
+question count and offer a return to all spaces. From Volumes, Questions keep
+the board, project, kind and label filters. Findings
 cover a space's whole stack even when opened from a filtered report. The chip
 there names only the space, and the subtitle explains which filters were set
 aside. Results keep the task filters within the primary store. For an attached

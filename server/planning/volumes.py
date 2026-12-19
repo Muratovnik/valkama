@@ -308,22 +308,22 @@ def portfolio_numbers(
 ) -> dict[str, int] | None:
     """The four numbers a space's card in the portfolio shows, or None for a store of before.
 
-    The space reads as its board and its Volumes page hold it (`space_scope`), so the
-    card's numbers are the page's: `triage`, every card waiting to be taken up, tasks,
+    The work counts follow the board and Volumes: `triage`, every card waiting to be taken up, tasks,
     goals and stages; `ready` and `active`, the tasks; and `waiting_owner`, the
-    questions open for the owner on its items.
+    questions open for the owner on its own items only, even with shared projects.
     """
 
     if not holds_the_work_model(conn):
         return None
     scope = space_scope(conn, space, listing=listing)
+    own = space_scope(conn, space, other_spaces=False, listing=listing)
     counted = category_counts(conn, scope)
     triage = counted["triage"]
     return {
         "triage": triage["tasks"] + triage["goals"] + triage["stages"],
         "ready": counted["ready"]["tasks"],
         "active": counted["active"]["tasks"],
-        "waiting_owner": len(questions.open_on(conn, scope.where(), scope.parameters)),
+        "waiting_owner": len(questions.open_on(conn, own.where(), own.parameters)),
     }
 
 

@@ -17,8 +17,7 @@ export type QuestionScopeWords = {
 /**
  * The words of the window's narrowing. The space and the project are named as the context bar
  * names them (`spaceName`, `projectName`), a kind as the Volumes page's filter names it, and a
- * label as it is written. With no narrowing the window has no subtitle: that it lists the open
- * questions is what it always does, and a line saying so said nothing.
+ * label as it is written. Directory questions are local; the results tab still follows the board.
  */
 export function questionScopeWords(
   scope: QuestionScope | null,
@@ -37,7 +36,16 @@ export function questionScopeWords(
     }
   }
   const words = taskScopeWords(scope, space, spaces, t)
-  if (section !== 'results') return words
+  if (section !== 'results') {
+    if (!scope) return { ...words, subtitle: t('requests.everywhere') }
+    if (scope.ownQuestionsOnly && space)
+      return {
+        ...words,
+        subtitle: t('requests.ownSpace', { space }),
+        chip: t('requests.backToAll'),
+      }
+    return words
+  }
   return {
     chip: outside ? (space ?? '') : words.chip,
     exit: t('requests.hub.resultsExit'),

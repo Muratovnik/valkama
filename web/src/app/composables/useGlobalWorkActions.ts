@@ -33,7 +33,6 @@ export function useGlobalWorkActions(
   const requestsOpen = ref(false)
   const requestsReader = ref('')
   const requestsVisible = computed(() => requestsOpen.value && !requestsReader.value)
-  const requestsSection = ref<'questions' | 'results'>('questions')
   /** The scope the questions window is narrowed to, or none for every space's. */
   const requestsScope = ref<QuestionScope | null>(null)
   const pendingRequestCount = ref<PendingCount | null>(null)
@@ -46,15 +45,11 @@ export function useGlobalWorkActions(
   }
 
   /** The questions window, narrowed to a scope when a place in that scope opens it. */
-  function openRequests(
-    scope: QuestionScope | null = null,
-    section: 'questions' | 'results' = 'questions',
-  ) {
+  function openRequests(scope: QuestionScope | null = null) {
     if (requestsReader.value) {
       requestsReader.value = ''
       return
     }
-    requestsSection.value = section
     requestsScope.value = scope
     requestsOpen.value = true
   }
@@ -123,7 +118,6 @@ export function useGlobalWorkActions(
     requestsOpen,
     requestsReader,
     requestsVisible,
-    requestsSection,
     requestsScope,
     openRequests,
     pendingRequestCount,
