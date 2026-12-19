@@ -73,7 +73,7 @@ async function chooseWithPointer(page: Page, trigger: Locator, option: RegExp) {
 async function openComposer(page: Page) {
   await installBackend(page)
   await page.goto(boardRoute())
-  await page.getByRole('button', { name: 'New work item' }).click()
+  await page.getByRole('button', { name: 'New task' }).click()
   const dialog = page.getByRole('dialog', { name: 'New work' })
   await expect(dialog).toHaveCSS('transform', 'none')
   return dialog
@@ -113,7 +113,7 @@ test('a first press on a phone chooses the view and rings nothing', async ({ pag
   }
   await page.getByRole('menuitemradio', { name: 'List', exact: true }).click()
   await expect(page.getByRole('menu')).toBeHidden()
-  await expect(view).toHaveText('List')
+  await expect(view).toHaveText('List', { useInnerText: true })
   await expect(view).toBeFocused()
   await expectQuiet(page, 'button')
 })

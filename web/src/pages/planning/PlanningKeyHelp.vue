@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { viewOf } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
 
 import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
@@ -11,8 +12,14 @@ import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-const props = defineProps<{ open: boolean; view: PlanningViewMode; writable: boolean }>()
+const props = defineProps<{
+  open: boolean
+  writable: boolean
+  state?: Parameters<typeof viewOf>[0]
+  view?: PlanningViewMode
+}>()
 const emit = defineEmits<{ close: [] }>()
+const mode = computed(() => props.view ?? viewOf(props.state))
 const { t, locale } = useI18n()
 const query = ref('')
 watch(
@@ -61,8 +68,8 @@ const commands = computed(() => {
   const shortcut = search.replaceAll(' ', '')
   return order.filter((id) => {
     if (id === 'create' && !props.writable) return false
-    if (LIST_ONLY.has(id) && props.view !== 'list') return false
-    if (id === 'horizontal' && props.view === 'list') return false
+    if (LIST_ONLY.has(id) && mode.value !== 'list') return false
+    if (id === 'horizontal' && mode.value === 'list') return false
     if (holdsTerm(t(WORK_COMMANDS[id].label), search)) return true
     return [...WORK_COMMANDS[id].keys, ...keys(id)].some((key) => holdsTerm(key, shortcut))
   })
@@ -73,7 +80,7 @@ const commands = computed(() => {
   <DialogFrame
     :open="open"
     :title="t(WORK_COMMANDS.help.label)"
-    :subtitle="t(`workCommands.scope.${view}`)"
+    :subtitle="t(`workCommands.scope.${mode}`)"
     :close-label="t('workCommands.close')"
     @close="emit('close')"
   >

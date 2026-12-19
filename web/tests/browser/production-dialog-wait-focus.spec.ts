@@ -100,7 +100,7 @@ for (const { width, height } of [
 /** What «New work» is called and says, in each language. */
 const COMPOSER = {
   'ru-RU': {
-    open: 'Новая работа',
+    open: 'Новая задача',
     dialog: 'Новая работа',
     title: 'Название',
     description: 'Описание',
@@ -108,7 +108,7 @@ const COMPOSER = {
       'Результат неизвестен. Введённое сохранено. Проверьте, вступило ли изменение в силу, прежде чем отправлять снова.',
   },
   'en-US': {
-    open: 'New work item',
+    open: 'New task',
     dialog: 'New work',
     title: 'Title',
     description: 'Description',

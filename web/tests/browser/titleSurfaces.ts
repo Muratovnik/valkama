@@ -213,7 +213,7 @@ export const TITLE_SURFACES: Record<string, (page: Page, title: string) => Promi
     await page.goto(boardRoute())
     await expect(page.locator('.work-item-board')).toBeVisible()
     await page
-      .getByRole('button', { name: /New work item/iu })
+      .getByRole('button', { name: /New task/iu })
       .first()
       .click()
     await page

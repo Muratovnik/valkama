@@ -1039,7 +1039,7 @@ When a tab leaves both panes, hide its dialogs, release the keyboard and scrolli
 and dismiss open menus and option lists. Preserve the form and return focus to the
 previous field if it is still usable. Closing that tab first brings its form back
 for an explicit choice. A card can use its board's data while the board is hidden.
-Only an explicit **New work item** command in the finder brings the board's form
+Only an explicit **New task** command in the finder brings the board's form
 over that card. A confirmed creation on a hidden board reports the new reference
 without moving the reader. Refresh the destination board when it returns.
 
@@ -1106,7 +1106,7 @@ they were; with room it opens the rail on its spaces.
 The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
-On the narrow Work bar the current view keeps its name. The task actions
+On the narrow Work bar the current view keeps its name. The bulk edit
 button keeps its icon and hint so Reset fits beside the count. If the context and
 the tools would crowd out the view in a short window, the main column
 scrolls and the view keeps room for its heading and a card.
@@ -2431,7 +2431,8 @@ grouping», «By goal», «By stage» and «By project»; the list's «No groupi
 of the whole scope in one order, «By goal», its tree, and «By project»; the graph has
 none, its frames are its grouping.
 
-On the board and in the list, «Sort» in the View menu opens a dialog with separate
+On the board and in the list, the view button shows «Sort» beside the view name,
+or paired arrows in a narrow pane. «Sort» precedes grouping in that menu and opens a dialog with separate
 order and direction fields. The orders include «Queue order», «Time in state», «Updated»,
 «Created» and «Priority». The default follows the take-next queue. «Time in state»
 starts with the longest wait since a task entered its current state. Reversing the
@@ -2447,9 +2448,9 @@ same panel in place. Escape dismisses it. A list sorted by «Time in state»
 shows that duration beside the task, falling back to the activity age for an
 item without an entry time.
 
-When bulk editing is available, «Task actions» groups it with the keyboard
-guide. Otherwise a direct «Keyboard shortcuts» button shows the guide for the
-current view. On narrow screens the question mark identifies that button.
+«New task» starts a task in the selected scope. The type can change in the form.
+«Bulk edit tasks…» opens the selection directly when available. The question
+mark beside «Keyboard shortcuts» in navigation opens the current view's guide.
 Scroll the board horizontally to reach columns outside the pane.
 Pressing `?` while a task has focus opens the same guide.
 «Save view…» keeps the address's state —

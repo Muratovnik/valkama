@@ -92,13 +92,13 @@ describe('the work bar', () => {
     for (const word of ['Workable', 'Has an assignee', 'Has a holder', 'Assigned', 'By goal'])
       expect(buttons).not.toContain(word)
     // The one primary action ends the row, not the line of state under it.
-    expect(row.get('.workspace-action').text()).toBe('+New work item')
+    expect(row.get('.workspace-action').text()).toBe('+New task')
     expect(wrapper.get('.workspace-status').find('.workspace-action').exists()).toBe(false)
     // No queue of five segments beside a search: the filter is one model.
     expect(wrapper.find('[aria-label="Work queue"]').exists()).toBe(false)
   })
 
-  it('offers the groupings of the current view and keeps keyboard help on the graph', async () => {
+  it('offers the groupings of the current view and omits arrangement on the graph', async () => {
     const wrapper = bar({ grouping: 'goal' })
     const { grouping } = viewMenu(wrapper)
     expect(grouping).toMatchObject({ label: 'Grouping', value: 'goal' })
@@ -119,21 +119,14 @@ describe('the work bar', () => {
     const graph = viewMenu(wrapper)
     expect(graph.grouping).toBeUndefined()
     expect(graph.entries.map((entry) => entry.key)).toEqual(['mode', 'save'])
-    expect(
-      wrapper.findAllComponents(MenuStub).some((menu) => menu.props('label') === 'Task actions'),
-    ).toBe(false)
-    const direct = wrapper.get('button[aria-label="Keyboard shortcuts"]')
-    expect(direct.text()).toContain('?')
-    await direct.trigger('click')
-    expect(wrapper.emitted('help')).toEqual([[]])
+    expect(wrapper.get('[data-workspace-view]').text()).toBe('Graph')
   })
 
   it('switches modes in the same menu as grouping and keeps task actions separate', async () => {
     const wrapper = bar({ bulk: true })
-    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual([
-      'View',
-      'Task actions',
-    ])
+    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual(['View'])
+    await wrapper.get('button[aria-label="Bulk edit tasks…"]').trigger('click')
+    expect(wrapper.emitted('bulk')).toEqual([[]])
     const { entries } = viewMenu(wrapper)
     const mode = entries[0]
     if (mode?.kind !== 'choice') throw new Error('Missing view modes')

@@ -182,7 +182,7 @@ test('the description and the new task’s dialog ask for their own height, and 
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'New work item', exact: true }).first().click()
+  await page.getByRole('button', { name: 'New task', exact: true }).first().click()
   const dialog = page.getByRole('dialog', { name: 'New work' })
   const field = dialog.getByRole('textbox', { name: 'Description', exact: true })
   expect(await linesTall(field)).toBe(4)

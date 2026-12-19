@@ -14,7 +14,7 @@ import { planningReadFor } from './planningReadFixture.ts'
 
 export const WORDS = {
   en: {
-    menu: /^View: (?:Kanban|List|Graph)$/u,
+    menu: /^View: (?:(?:Kanban|List) · Sort|Graph)$/u,
     grouping: 'By goal',
     flat: 'No grouping',
     save: 'Save view…',
@@ -30,7 +30,7 @@ export const WORDS = {
     gone: ['Workable', 'Assigned', 'Has a holder', 'By goal', 'Group the board by goal'],
   },
   ru: {
-    menu: /^Вид: (?:Канбан|Список|Граф)$/u,
+    menu: /^Вид: (?:(?:Канбан|Список) · Сортировка|Граф)$/u,
     grouping: 'По цели',
     flat: 'Без группировки',
     save: 'Сохранить вид…',

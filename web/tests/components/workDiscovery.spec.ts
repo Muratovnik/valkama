@@ -272,7 +272,7 @@ describe('supporting copy', () => {
       await wrapper.get('form').trigger('submit')
       await flushPromises()
       expect(createWorkItem).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Ship the improvement', space: 'MAIN' }),
+        expect.objectContaining({ title: 'Ship the improvement', space: 'MAIN', kind: 'task' }),
       )
       expect(wrapper.emitted('created')).toEqual([['MAIN-264']])
     },

@@ -135,7 +135,7 @@ for (const [width, oneRow, activityPosition] of [
 
 /** The board's grouping, chosen in the view menu. */
 async function chooseGrouping(page: Page, choice: 'By goal' | 'No grouping') {
-  await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
+  await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).click()
   await page.getByRole('menuitemradio', { name: choice }).click()
   await expect(page.getByRole('menu')).toHaveCount(0)
 }

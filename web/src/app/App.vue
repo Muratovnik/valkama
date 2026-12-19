@@ -37,6 +37,7 @@ import { minimumSize } from '@/app/composables/workspaceGeometry.ts'
 import { prefetchModule, primaryReport } from '@/app/moduleViews.ts'
 
 import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
+import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 
 import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.vue'
@@ -554,7 +555,16 @@ const { resumeScope } = usePlatformEntryRestore({
       @prefetch="prefetchModule"
       @home="goHome"
       @refresh="refreshAll"
-    />
+    >
+      <template #help="{ open, close: closeHelp }">
+        <PlanningKeyHelp
+          :open="open"
+          :state="route.state"
+          :writable="Boolean(moduleStage?.createPlace)"
+          @close="closeHelp"
+        />
+      </template>
+    </AppNav>
 
     <div class="app-main">
       <AppBuildNotice />

@@ -129,7 +129,7 @@ for (const lang of ['en', 'ru']) {
   const all = lang === 'ru' ? 'В MAIN' : 'In MAIN'
   const from = lang === 'ru' ? 'Из SIDE' : 'From SIDE'
   const across = lang === 'ru' ? 'В MAIN · из SIDE' : 'In MAIN · from SIDE'
-  const create = lang === 'ru' ? 'Новая работа' : 'New work item'
+  const create = lang === 'ru' ? 'Новая задача' : 'New task'
 
   for (const width of [1440, 1024, 720, 390]) {
     test(`project origin and creation payload, ${lang} at ${width}`, async ({ page }) => {
@@ -188,6 +188,7 @@ for (const lang of ['en', 'ru']) {
       expect(sent[0]).toMatchObject({
         space: 'SIDE',
         state: 'side-inbox',
+        kind: 'task',
         title: 'External work',
         projects: ['side-project'],
       })

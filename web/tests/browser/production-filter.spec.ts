@@ -35,7 +35,7 @@ async function open(page: Page, width = 1440, height = 900) {
 const field = (page: Page) => page.getByRole('combobox', { name: 'Filter work' })
 /** The board's grouping, chosen in the Kanban menu. */
 async function group(page: Page, choice: 'By goal' | 'No grouping') {
-  await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
+  await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).click()
   await page.getByRole('menuitemradio', { name: choice }).click()
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
@@ -63,9 +63,7 @@ for (const width of [1440, 1024]) {
     // The field has room for its whole hint here.
     await expect(field(page)).toHaveAttribute('placeholder', 'Filter: reference, title…')
     // The one primary action ends the row.
-    const primary = await page
-      .getByRole('button', { name: 'New work item', exact: true })
-      .boundingBox()
+    const primary = await page.getByRole('button', { name: 'New task', exact: true }).boundingBox()
     expect(Math.abs((primary?.x ?? 0) + (primary?.width ?? 0) - geometry.end)).toBeLessThanOrEqual(
       0.5,
     )
