@@ -767,6 +767,7 @@ export const en = {
     viewLabel: 'View',
     countsExclude: {
       containers: 'Goals and stages outside columns: {count} ({open} open)',
+      otherSpaces: 'Work from other spaces ({count})',
       fromSpace: 'From {space} · {state}',
     },
     ...boardMessages.en,

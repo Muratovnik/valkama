@@ -58,6 +58,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{
   model: PlanningReadModel
@@ -409,6 +410,8 @@ const returnLabel = computed(() => {
     view: t(`workItem.view.${held.view}`),
   })
 })
+// Filter matches include local goals without a tile and must remain immediately visible.
+const boardMatchesHost = computed(() => (filtered.value ? 'div' : VDisclosure))
 const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
 const showBoard = computed(
   () => stageView.value === 'kanban' && stageReady.value && boardVisible.value,
@@ -567,32 +570,38 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
             >
           </template>
         </DataEmptyState>
-        <ul
+        <component
+          :is="boardMatchesHost"
           v-if="boardMatches.length"
-          class="board-matches"
+          :key="model.planning_space?.planning_space_id"
         >
-          <li
-            v-for="item in boardMatches"
-            :key="item.work_item_id"
-          >
-            <VButton
-              class="board-match"
-              size="compact"
-              variant="ghost"
-              :data-reference="item.reference"
-              @click="emit('open', item.reference)"
+          <template #summary>{{
+            t('workItem.countsExclude.otherSpaces', { count: boardMatches.length })
+          }}</template>
+          <ul class="board-matches">
+            <li
+              v-for="item in boardMatches"
+              :key="item.work_item_id"
             >
-              <strong>{{ item.reference }}</strong>
-              <span v-work-item-title="item.title" />
-              <span v-if="item.other_space">{{
-                t('workItem.countsExclude.fromSpace', {
-                  space: item.other_space.name,
-                  state: standingName(item),
-                })
-              }}</span>
-            </VButton>
-          </li>
-        </ul>
+              <VButton
+                class="board-match"
+                size="compact"
+                variant="ghost"
+                :data-reference="item.reference"
+                @click="emit('open', item.reference)"
+              >
+                <strong>{{ item.reference }}</strong>
+                <span v-work-item-title="item.title" />
+                <span v-if="item.other_space">{{
+                  t('workItem.countsExclude.fromSpace', {
+                    space: item.other_space.name,
+                    state: standingName(item),
+                  })
+                }}</span>
+              </VButton>
+            </li>
+          </ul>
+        </component>
         <WorkItemGraph
           v-if="stageView === 'graph'"
           v-show="matchedItems.length > 0"
@@ -711,6 +720,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
 .board-match {
   max-inline-size: 100%;
   text-align: start;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
