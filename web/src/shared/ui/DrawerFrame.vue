@@ -119,6 +119,9 @@ async function scrollToContent() {
   // section, once v-show has taken the old one out of the layout.
   await nextTick()
   if (scroller !== body.value || !content.value) return
+  // A destination in the new section (for example a waiting question)
+  // may already have scrolled into view. Keep that more precise position.
+  if (scroller.scrollTop > 0) return
   if (content.value.offsetTop <= scroller.clientHeight / 2) return
   const start = stuckFrom()
   const end = scroller.scrollHeight - scroller.clientHeight

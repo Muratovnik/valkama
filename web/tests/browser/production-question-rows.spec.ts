@@ -113,18 +113,40 @@ async function expectContinues(detail: Locator, line: Line, room: number) {
   expectNear(await widthOf(detail.locator('p').first()), room, 'its measure')
 }
 
+const otherOptions = (card: Locator, count: number) =>
+  card.getByRole('button', { name: `Other options (${count})`, exact: true })
+
+async function showAlternatives(card: Locator, change: Asked) {
+  if (change.status === 'answered') await otherOptions(card, 2).click()
+}
+
 for (const width of WIDTHS) {
   test(`an answered row starts its words at its own inset, chosen or not, at ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 })
-    const { card } = await openQuestion(page, [
+    const { card, requests } = await openQuestion(page, [
       asked(
         answered([mixedField, routeField], { mixed: 'long' }, { route: 'Only after acceptance' }),
       ),
     ])
-    const rows = card.locator('.request-option')
+    const rows = card.getByRole('listitem')
+    const saved = ['With a text', 'Only after acceptance']
+    await expect(rows).toHaveCount(2)
+    await expect(rows).toContainText(saved)
+    await otherOptions(card, 2).press('Enter')
+    await expect(rows).toHaveCount(4)
+    await otherOptions(card, 3).click()
     await expect(rows).toHaveCount(7)
+    await expect(rows).toContainText([
+      'With a line',
+      'With a text',
+      'With nothing',
+      'Keep the comments',
+      'Move them',
+      'Drop them',
+      'Only after acceptance',
+    ])
     const expected = await rows
       .first()
       .locator('.request-option-line')
@@ -145,6 +167,16 @@ for (const width of WIDTHS) {
     await expectStartsAt(chosen.locator('.request-option-detail'), x)
     const own = rows.last()
     await expectStartsAt(own.locator('.request-option-below'), x)
+    // Close the description's own list before counting the saved choices again.
+    await chosen.getByRole('button').click()
+    await expect(chosen.locator('.request-option-detail')).toHaveCount(0)
+    const hide = card.getByRole('button', { name: 'Hide alternatives' })
+    await hide.last().click()
+    await hide.press('Enter')
+    await expect(otherOptions(card, 2)).toBeFocused()
+    await expect(rows).toHaveCount(2)
+    await expect(rows).toContainText(saved)
+    expect(requests.writes).toEqual([])
   })
 }
 
@@ -152,7 +184,9 @@ test('the chosen row is told apart by its ground and its word, and in a forced p
   page,
 }) => {
   const { card } = await openQuestion(page, [asked(answered([mixedField], { mixed: 'long' }))])
+  await otherOptions(card, 2).click()
   const rows = card.locator('.request-option')
+  await expect(card.getByRole('listitem')).toHaveCount(3)
   const chosen = rows.nth(1)
   const passed = rows.nth(0)
   await expect(chosen).toContainText('selected')
@@ -176,6 +210,7 @@ for (const width of WIDTHS) {
     }) => {
       await page.setViewportSize({ width, height: 844 })
       const { drawer, card } = await openQuestion(page, [asked(change)])
+      await showAlternatives(card, change)
       const scroller = drawer.locator('.drawer-frame-body')
       const row = card.locator('.request-option').nth(1)
       const above = card.locator('.request-option').first()
