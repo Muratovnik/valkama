@@ -395,9 +395,9 @@ watch(
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
-  overflow-wrap: anywhere;
   color: var(--color-text-muted);
   font: var(--font-note);
+  overflow-wrap: anywhere;
 }
 
 /* The body is a grid, which would stretch the chip across the window. */
