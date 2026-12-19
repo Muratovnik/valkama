@@ -247,9 +247,17 @@ child to read its conversation in the same pane. Choose **Back to parent
 conversation** to return to the message you were reading, or select an
 earlier conversation in the path above the messages.
 
-On a goal or stage, select the time summary to open **Agents**. The tab
-counts the item's own agents. Sessions from work lower in the tree appear
-in a separate group, even if the goal or stage has no agents of its own.
+On a goal or stage, **Agents** counts each agent once across the tree.
+Expand the group for subtasks to find additional conversations. A main
+agent and its subagent can share a session.
+
+Open **Analytics** on the card for time, cost and new tokens. A goal's
+totals include cancelled work. The summary shows how excluding it changes
+agent time and new tokens. Expand **Usage breakdown** for individual items
+or **Agent shares including subtasks** for each agent's contribution.
+**Whole session** can include work outside the goal. **Open in Analytics**
+shows the goal's timeline. The separate report link says when it covers
+only the goal itself.
 
 The **Agents** tab groups subagents by their parent session. The last activity
 shows when Valkama saw a sign of work. An agent may have stopped without

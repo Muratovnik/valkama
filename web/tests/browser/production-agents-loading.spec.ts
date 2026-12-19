@@ -7,7 +7,7 @@ import {
   CARD,
   LEFT_OUT,
   narrowUsageRows,
-  openAgents,
+  openCardAnalytics,
   serve,
   usageWithExcluded,
 } from './agentsUsagePage.ts'
@@ -109,7 +109,7 @@ for (const locale of ['en', 'ru'] as const) {
           await route.fallback()
         },
       )
-      const section = await openAgents(page)
+      const section = await openCardAnalytics(page)
       const agent = section.getByRole('listitem').filter({ hasText: 'Agent number 1' })
       const progress = agent.locator('.agent-progress')
       let waiting
@@ -151,7 +151,7 @@ for (const locale of ['en', 'ru'] as const) {
           await route.fulfill({ json: usageAnswer(session) })
         })
         await page.goto(CARD)
-        const section = await openAgents(page)
+        const section = await openCardAnalytics(page)
         const usage = section.locator('.session-usage')
         const progress = usage.locator('.session-progress')
         let waiting

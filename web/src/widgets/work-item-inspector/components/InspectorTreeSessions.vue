@@ -2,8 +2,10 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import { agentRowGroups } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
+import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
@@ -11,9 +13,10 @@ import { useSessionLabel } from '@/shared/lib/sessionReading.ts'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
-const props = defineProps<{ ownKeys: ReadonlySet<string> }>()
+const props = defineProps<{ ownKeys: ReadonlySet<string>; analytics?: boolean }>()
 const { t } = useI18n()
 const usage = injectInspectorUsage()
+const { figures } = useUsageWords()
 const label = useSessionLabel()
 
 // A whole-tree answer has run identities but no evidence tying any one
@@ -22,20 +25,23 @@ const groups = computed(() => {
   const tree = usage?.read.usage.value
   if (!usage?.isContainer.value || tree?.scope !== 'tree') return []
   return agentRowGroups([], tree.agents, label).flatMap(({ session, shortSession, rows }) => {
-    const extra = rows.filter(({ key }) => !props.ownKeys.has(key))
+    const extra = props.analytics ? rows : rows.filter(({ key }) => !props.ownKeys.has(key))
     if (!extra.length) return []
-    const children = extra.filter(({ childId }) => childId)
+    const children = extra.map((row) => ({
+      ...row,
+      role: t(row.childId ? 'transcript.subagent' : 'workItem.usage.role.main'),
+      facts: props.analytics && row.spent ? figures(row.spent, isEstimated(tree)) : [],
+    }))
     return [{ session, shortSession, children }]
   })
 })
-const summary = computed(() =>
-  t(props.ownKeys.size ? 'workItem.agents.treeSessions' : 'workItem.agents.treeRuns', {
-    count: groups.value.length,
-  }),
-)
+const summary = computed(() => {
+  if (props.analytics) return t('workItem.usage.treeShares')
+  return t(props.ownKeys.size ? 'workItem.agents.treeSessions' : 'workItem.agents.treeRuns')
+})
 const chosen = ref<boolean>()
 const shown = computed({
-  get: () => chosen.value ?? props.ownKeys.size === 0,
+  get: () => chosen.value ?? (!props.analytics && props.ownKeys.size === 0),
   set: (value: boolean) => {
     chosen.value = value
   },
@@ -68,11 +74,16 @@ const shown = computed({
           :key="row.key"
           class="tree-agent"
         >
-          {{ t('transcript.subagent') }}
+          {{ row.role }}
           <TranscriptAction
+            v-if="row.childId"
             :session="group.session"
             :agent="row.childId"
             :short-id="row.shortId"
+          />
+          <UsageFacts
+            v-if="analytics"
+            :facts="row.facts"
           />
         </span>
       </li>

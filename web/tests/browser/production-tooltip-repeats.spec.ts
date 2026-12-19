@@ -80,7 +80,7 @@ async function card(page: Page, locale: Locale, width = 1280, before?: () => Pro
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
   await expect(drawer.locator('.card-facts .card-row-value')).toBeVisible()
-  await expect(drawer.locator('.usage-line')).toBeVisible()
+  await expect(drawer.getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u })).toBeVisible()
   await expect(drawer).toHaveCSS('transform', 'none')
   return drawer
 }
@@ -360,6 +360,7 @@ for (const width of [1280, 390] as const)
       const drawn = await note.evaluate(drawnColours, 'own' as const)
       expect(drawn.contrast).toBeGreaterThanOrEqual(4.5)
 
+      await drawer.getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u }).click()
       await pointAt(page, drawer.locator('.usage-line'))
       await expect(hint(page)).toHaveCount(0)
     })

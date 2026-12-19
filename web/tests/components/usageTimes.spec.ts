@@ -2,7 +2,7 @@
  * The two times of an item's work, each by its own name. The oracle is the requirement: the
  * card's line names its first time as the time on the clock, «Time spent», and where
  * agents worked side by side, so that the sum of each one's time says another figure, that sum
- * stands beside it as «Agent time», the name Analytics gives the same sum; the Agents tab names
+ * stands beside it as «Agent time», the name Analytics gives the same sum; the Analytics tab names
  * them alike. Where the two say one figure, the agents' time is not said again.
  */
 import type { VueWrapper } from '@vue/test-utils'
@@ -36,6 +36,19 @@ describe('the two times on the card', () => {
     expect(Object.keys(said)).toEqual(['time', 'agents', 'cost', 'tokens'])
   })
 
+  it.each([
+    [0, 0, '≈ $0.00'],
+    [null, 0, 'no data'],
+    [null, 80, 'no price'],
+    [0.23, 80, '≈ $0.23 (partial)'],
+  ] as const)('reports cost %s with %s unpriced tokens', (amount, missing, expected) => {
+    const line = mountSummary(
+      richUsage({ estimated_api_cost_usd: amount, unpriced_tokens: missing }),
+      { part: InspectorUsageLine },
+    )
+    expect(facts(line).cost).toEqual(['Cost', expected])
+  })
+
   it('names them in Russian', () => {
     const line = mountSummary(richUsage({ quality: 'observed' }), {
       part: InspectorUsageLine,
@@ -55,7 +68,7 @@ describe('the two times on the card', () => {
     expect(facts(line).time).toEqual(['Time spent', '1 h'])
   })
 
-  it('names them alike on the Agents tab', () => {
+  it('names them alike on the Analytics tab', () => {
     const tab = mountSummary(richUsage({ quality: 'observed' }))
     const text = words(tab.text())
     expect(text).toContain('Time spent 7 h 38 min')

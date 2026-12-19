@@ -13,19 +13,10 @@
  * under its head, as one count or the range of its rows' counts. The row keeps its own exact
  * count in its tooltip and its accessible description.
  *
- * This is what the card's Agents tab shows. The tab names and counts them, so this has no
- * heading of its own, and every row stands at once, newest first: a parent can leave dozens on
- * one item, and they are what the tab is opened for. Each row opens the selected
- * agent's transcript. The parent session id opens its own conversation here,
- * beside the separate action for the external client.
- *
- * It is also where a card says how much work the item took. The whole of it stands at the head,
- * the session's under the session's way back, and each agent's beside its name, in columns
- * shared by every session so that they compare down the list. Those who spent something on the item come
- * first, whether the record names them or not: the session's own run, which no row of the record
- * is, and on a goal the goal's own runs, while its children's time stands in the chain.
+ * The same grouping keeps names and transcript links stable across Agents and Analytics.
+ * Only Analytics reads whole sessions. Direct shares and tree shares are separate scopes.
  */
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useIntervalFn, useTimestamp } from '@vueuse/core'
@@ -33,6 +24,7 @@ import { useIntervalFn, useTimestamp } from '@vueuse/core'
 import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
 import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
 import AgentsUsageSummary from '@/widgets/work-item-inspector/components/AgentsUsageSummary.vue'
+import InspectorCardUsage from '@/widgets/work-item-inspector/components/InspectorCardUsage.vue'
 import InspectorTreeSessions from '@/widgets/work-item-inspector/components/InspectorTreeSessions.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import { agentFacts } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
@@ -52,8 +44,9 @@ import RichText from '@/shared/ui/RichText.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
-const props = defineProps<{ agents: readonly WorkItemAgent[] }>()
+const props = defineProps<{ agents: readonly WorkItemAgent[]; analytics?: boolean }>()
 
+const expanded = ref(false)
 const { t, d } = useI18n()
 const inspector = injectInspectorUsage()
 const usage = inspector?.read
@@ -164,7 +157,7 @@ const ownKeys = computed(
   () => new Set(groups.value.flatMap((group) => group.rows.map((row) => row.key))),
 )
 const sessions = useSessionUsage(
-  () => (usage ? groups.value.map((group) => group.usageSession) : []),
+  () => (props.analytics && usage ? groups.value.map((group) => group.usageSession) : []),
   () => usage?.version.value ?? 0,
 )
 
@@ -180,8 +173,27 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
     class="agents"
     data-hint-walk
   >
-    <AgentsUsageSummary />
-    <InspectorTreeSessions :own-keys="ownKeys" />
+    <template v-if="analytics">
+      <p
+        v-if="inspector?.isContainer.value"
+        class="agent-group-link"
+      >
+        {{ t('workItem.usage.treeScope') }}
+      </p>
+      <div class="analytics-summary"><InspectorCardUsage @details="expanded = !expanded" /></div>
+      <AgentsUsageSummary v-model:expanded="expanded" />
+    </template>
+    <InspectorTreeSessions
+      :key="String(analytics)"
+      :own-keys="ownKeys"
+      :analytics="analytics"
+    />
+    <p
+      v-if="analytics && groups.length"
+      class="agent-group-link"
+    >
+      {{ t('workItem.usage.directScope') }}
+    </p>
     <div
       v-for="group in groups"
       :key="group.session"
@@ -213,6 +225,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
         />
       </div>
       <AgentSessionUsage
+        v-if="analytics"
         v-slot="{ hasRows }"
         :session="sessionOf(group)"
         :waiting="sessionWaits(group)"
@@ -255,6 +268,11 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
         >
           <!-- The name carries the hint, not the row: the row holds links of its own. -->
           <div class="agent-name">
+            <span
+              v-if="!analytics && childId"
+              class="agent-role"
+              >{{ t('workItem.usage.role.subagent') }}</span
+            >
             <RichText
               v-if="name"
               v-tooltip.detail="hint"
@@ -282,7 +300,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
             />
           </div>
           <UsageFacts
-            v-if="spentFigures.length"
+            v-if="analytics && spentFigures.length"
             class="agent-spent"
             :facts="spentFigures"
             :time-label="timeLabel(facts?.elapsed)"
@@ -450,6 +468,12 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 }
 
 /* One line for the group's ambiguous rows, in the quiet ink the rows' facts use. */
+.analytics-summary {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.agent-role,
 .agent-group-link {
   margin: 0;
   color: var(--color-text-muted);

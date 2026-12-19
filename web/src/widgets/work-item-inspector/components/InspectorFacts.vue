@@ -39,7 +39,6 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import InspectorCardUsage from '@/widgets/work-item-inspector/components/InspectorCardUsage.vue'
 import InspectorHindrances from '@/widgets/work-item-inspector/components/InspectorHindrances.vue'
 import InspectorHolderRows from '@/widgets/work-item-inspector/components/InspectorHolderRows.vue'
 import InspectorStateRow from '@/widgets/work-item-inspector/components/InspectorStateRow.vue'
@@ -88,7 +87,6 @@ const emit = defineEmits<{
   open: [reference: string]
   question: []
   release: []
-  usage: []
 }>()
 
 const stateRow = ref<InstanceType<typeof InspectorStateRow>[]>([])
@@ -324,9 +322,6 @@ defineExpose({ actionCell, requestMove })
       <p class="card-row-value card-accepted">{{ accepted }}</p>
     </div>
     <MissingPlaces class="card-missing" />
-    <div class="card-usage">
-      <InspectorCardUsage @details="emit('usage')" />
-    </div>
   </div>
 </template>
 

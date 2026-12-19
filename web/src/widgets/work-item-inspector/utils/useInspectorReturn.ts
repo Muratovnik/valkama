@@ -53,6 +53,16 @@ interface ReturnOptions {
   settled: () => boolean
 }
 
+// Analytics links leave the document. Keep the return point on this history
+// entry only, preserving the router's own state and the card's public URL.
+function takeAnalyticsReturn(reference: string): InspectorReturn | null {
+  const state = window.history.state
+  const saved = state?.cardAnalytics
+  if (saved?.reference !== reference || !Number.isFinite(saved.scroll)) return null
+  window.history.replaceState({ ...state, cardAnalytics: null }, '')
+  return { reference, scroll: saved.scroll, section: 'analytics', opened: saved.link, chain: null }
+}
+
 /**
  * Leaving a card for another opened from it, and coming back to it by Back.
  *
@@ -72,7 +82,33 @@ interface ReturnOptions {
  */
 export function useInspectorReturn(options: ReturnOptions) {
   const { card } = options
-  const point = card.returnTo?.reference === card.reference ? card.returnTo : null
+  const point =
+    card.returnTo?.reference === card.reference
+      ? card.returnTo
+      : takeAnalyticsReturn(card.reference)
+  function rememberAnalytics(event: MouseEvent) {
+    if (
+      event.button ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.defaultPrevented
+    )
+      return
+    const target = event.target
+    const link =
+      target instanceof Element
+        ? target.closest<HTMLElement>('[data-card-analytics]')?.dataset.cardAnalytics
+        : null
+    if (!link) return
+    const cardAnalytics = {
+      reference: card.reference,
+      link,
+      scroll: options.frame.value?.position() ?? 0,
+    }
+    window.history.replaceState({ ...window.history.state, cardAnalytics }, '')
+  }
   /**
    * The groups of Relations the reader opened or folded. They hold while the card is open, so
    * a tab away and back finds them as they were, and come back with it by Back, where a group
@@ -142,7 +178,12 @@ export function useInspectorReturn(options: ReturnOptions) {
       await nextTick()
       const chain = options.chain.value
       if (at.chain && chain) await chain.restore(at.chain)
-      const source = at.source && linksTo(at.opened, at.source.area)[at.source.index]
+      const source =
+        at.section === 'analytics'
+          ? options.frame.value?.$el?.querySelector<HTMLElement>(
+              `[data-card-analytics="${CSS.escape(at.opened)}"]`,
+            )
+          : at.source && linksTo(at.opened, at.source.area)[at.source.index]
       const row = source ?? (chain ? await chain.reveal(at.opened) : null) ?? linksTo(at.opened)[0]
       options.frame.value?.restore(at.scroll)
       if (!row) return
@@ -195,5 +236,5 @@ export function useInspectorReturn(options: ReturnOptions) {
     )
   }
 
-  return { capture, holding, relationsOpened }
+  return { capture, holding, relationsOpened, rememberAnalytics }
 }

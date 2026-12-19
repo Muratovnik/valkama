@@ -9,7 +9,7 @@ import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 
 export type InspectorSection =
-  'activity' | 'agents' | 'execution' | 'memory' | 'overview' | 'relations'
+  'activity' | 'agents' | 'analytics' | 'execution' | 'memory' | 'overview' | 'relations'
 
 /** What the card says about itself that decides which sections it offers. */
 interface SectionSources {
@@ -26,7 +26,8 @@ interface SectionSources {
  * scroll that follows the choice.
  *
  * Execution exists only for an item of the primary store, and only once the owner
- * has turned its tab on, and Agents while the card has agents or usage.
+ * has turned its tab on. Agents appears when the card names an agent. Analytics
+ * also appears on an item with recorded usage alone.
  *
  * A section shows the moment it is chosen, which is what lets the arrows choose as they
  * move: what one reads is read with the card, as its attempts are, and Memory's source
@@ -38,10 +39,6 @@ export function useInspectorSections(sources: SectionSources) {
   const offersExecution = computed(() => sources.writable() && settings.value.executionTab)
   const agentCount = computed(sources.agents)
   const hasUsage = computed(sources.hasUsage)
-  const agentTab = computed(() => {
-    if (agentCount.value) return t('workItem.agents.tab', { count: agentCount.value })
-    return hasUsage.value ? t('workItem.agents.usageTab') : ''
-  })
   const section = ref<InspectorSection>('overview')
   provideMemorySource(sources.projectId)
 
@@ -51,13 +48,11 @@ export function useInspectorSections(sources: SectionSources) {
 
   const sections = computed<ChoiceOption[]>(() => [
     { value: 'overview' as const, label: t('workItem.overview') },
-    ...(agentTab.value
-      ? [
-          {
-            value: 'agents' as const,
-            label: agentTab.value,
-          },
-        ]
+    ...(agentCount.value
+      ? [{ value: 'agents' as const, label: t('workItem.agents.tab', { count: agentCount.value }) }]
+      : []),
+    ...(hasUsage.value || agentCount.value
+      ? [{ value: 'analytics' as const, label: t('workItem.agents.usageTab') }]
       : []),
     ...(offersExecution.value
       ? [{ value: 'execution' as const, label: t('workItem.section.execution') }]
@@ -70,7 +65,9 @@ export function useInspectorSections(sources: SectionSources) {
   /** Off a section once the card no longer offers it. */
   function leaveUnoffered() {
     const executionGone = section.value === 'execution' && !offersExecution.value
-    const agentsGone = section.value === 'agents' && agentCount.value === 0 && !hasUsage.value
+    const agentsGone =
+      agentCount.value === 0 &&
+      (section.value === 'agents' || (section.value === 'analytics' && !hasUsage.value))
     if (executionGone || agentsGone) section.value = 'overview'
   }
   watch([offersExecution, agentCount, hasUsage], leaveUnoffered)

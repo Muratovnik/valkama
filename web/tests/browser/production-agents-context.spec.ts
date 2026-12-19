@@ -1,5 +1,5 @@
 /**
- * «What the context went to» on an item's Agents tab in the real app: at the widths the card is
+ * «What the context went to» on an item's Analytics tab in the real app: at the widths the card is
  * used at, in English and Russian, its seven rows stand whole, the share and the cost of each on
  * one line in columns that end on the summary's own edge, or on a line of their own under the name
  * where the drawer is narrow; nothing overlaps and nothing clips. Its columns are the summary's:
@@ -20,7 +20,7 @@ import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 
 import { contextUsage, noUsage, richUsage, usageAnswer, whoUsage } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
-import { CARD, openAgents, serve, serveGoal } from './agentsUsagePage.ts'
+import { CARD, openCardAnalytics, serve, serveGoal } from './agentsUsagePage.ts'
 import {
   againstRoles,
   columnsOf,
@@ -151,7 +151,7 @@ for (const language of ['en', 'ru'] as const) {
         await page.setViewportSize({ width, height })
         await serve(page, whoUsage({ context: contextUsage() }))
         await page.goto(CARD)
-        const section = await openAgents(page)
+        const section = await openCardAnalytics(page)
         await openBreakdown(section)
         await expect(rows(section)).toHaveCount(7)
         await expect(block(section)).toHaveAccessibleName(words.caption)
@@ -225,7 +225,7 @@ for (const language of ['en', 'ru'] as const) {
           }),
         )
         await page.goto(CARD)
-        const section = await openAgents(page)
+        const section = await openCardAnalytics(page)
         await openBreakdown(section)
         await expect(rows(section)).toHaveCount(7)
         const long = block(section).locator(`[data-source="tool/${LONG_NAME}"]`)
@@ -275,7 +275,7 @@ for (const language of ['en', 'ru'] as const) {
       await page.setViewportSize({ width: 1280, height: 800 })
       await serve(page, richUsage({ context: contextUsage() }))
       await page.goto(CARD)
-      const section = await openAgents(page)
+      const section = await openCardAnalytics(page)
       await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       // The list the other checks measure against is not drawn for this work.
@@ -303,7 +303,7 @@ for (const language of ['en', 'ru'] as const) {
         })
       })
       await page.goto(CARD)
-      const section = await openAgents(page)
+      const section = await openCardAnalytics(page)
       await expect(section.locator('.agent')).toHaveCount(1)
       await expect(section.locator('.work-usage')).toHaveCount(0)
       await expect(block(section)).toHaveCount(0)
@@ -319,7 +319,7 @@ for (const language of ['en', 'ru'] as const) {
     test('work that took nothing has no block', async ({ page }) => {
       await serve(page, noUsage({ context: contextUsage() }))
       await page.goto(CARD)
-      const section = await openAgents(page)
+      const section = await openCardAnalytics(page)
       await expect(section.locator('.agent')).toHaveCount(1)
       await expect(section.locator('.work-usage')).toHaveCount(0)
       await expect(block(section)).toHaveCount(0)
@@ -331,7 +331,7 @@ for (const language of ['en', 'ru'] as const) {
     }) => {
       await serve(page, richUsage({ context: contextUsage({ unread: 0.4 }) }))
       await page.goto(CARD)
-      const section = await openAgents(page)
+      const section = await openCardAnalytics(page)
       await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       const unattributed = rows(section).last()
@@ -354,7 +354,7 @@ for (const language of ['en', 'ru'] as const) {
     test('a first read that fails draws no block and reads again on Retry', async ({ page }) => {
       await serve(page, null)
       await page.goto(CARD)
-      const section = await openAgents(page)
+      const section = await openCardAnalytics(page)
       const failure = section.getByRole('alert')
       await expect(failure).toContainText(words.failed)
       await expect(block(section)).toHaveCount(0)
@@ -377,7 +377,7 @@ for (const language of ['en', 'ru'] as const) {
       const stream = await installStreamDouble(page)
       await page.clock.install()
       await page.goto(CARD)
-      const section = await openAgents(page)
+      const section = await openCardAnalytics(page)
       await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       const before = await readRows(section)
@@ -395,7 +395,7 @@ for (const language of ['en', 'ru'] as const) {
     test('the rows a running turn holds tokens of say it is running', async ({ page }) => {
       await serve(page, richUsage({ context: contextUsage({ running: ['Bash', 'response'] }) }))
       await page.goto(CARD)
-      const section = await openAgents(page)
+      const section = await openCardAnalytics(page)
       await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       const read = await readRows(section)
@@ -411,6 +411,7 @@ for (const language of ['en', 'ru'] as const) {
         richUsage(),
       )
       await page.goto(CARD)
+      await openCardAnalytics(page)
       const fact = page.locator('.drawer .usage-line [data-fact="time"]')
       await expect(fact).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
@@ -433,7 +434,7 @@ for (const language of ['en', 'ru'] as const) {
       const whole: ItemUsage = richUsage({ scope: 'tree', context: contextUsage() })
       await serveGoal(page, whole, () => richUsage())
       await page.goto(CARD)
-      const section = await openAgents(page)
+      const section = await openCardAnalytics(page)
       await openBreakdown(section)
       await expect(rows(section)).toHaveCount(7)
       await expect(block(section)).toHaveAccessibleName(words.captionTree)
@@ -445,7 +446,7 @@ test('figures moved out of the list at 390px are counted outside it', async ({ p
   await page.setViewportSize({ width: 390, height: 844 })
   await serve(page, whoUsage({ context: contextUsage() }))
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   await openBreakdown(section)
   await expect(rows(section)).toHaveCount(7)
   await block(section).scrollIntoViewIfNeeded()

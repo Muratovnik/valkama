@@ -116,7 +116,14 @@ describe('a card’s chain', () => {
     await flushPromises()
     expect(vi.mocked(fetchWorkItem)).toHaveBeenCalled()
     // Execution is on in this harness; Agents stands only where the item has any.
-    expect(tabNames(wrapper)).toEqual(['Overview', 'Execution', 'Memory', 'Relations', 'History'])
+    expect(tabNames(wrapper)).toEqual([
+      'Overview',
+      'Analytics',
+      'Execution',
+      'Memory',
+      'Relations',
+      'History',
+    ])
     expect(wrapper.find('section.chain').exists()).toBe(false)
 
     await showChain(wrapper)

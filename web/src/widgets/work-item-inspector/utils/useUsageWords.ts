@@ -145,7 +145,7 @@ export function useUsageWords() {
    * What the figures of a read are, one sentence each and only those that apply, by the figure
    * each explains, and apart from them what a missing price does to the cost, or nothing.
    */
-  function explanations(usage: ItemUsage) {
+  function explanations(usage: ItemUsage, includeTokenGap = true) {
     const models = usage.unpriced_models.join(', ')
     const { elapsed_seconds: elapsed, agent_seconds: total } = usage
     const agents = elapsed > 0 && total > elapsed ? [t('workItem.usage.parallel')] : []
@@ -169,7 +169,10 @@ export function useUsageWords() {
       work,
       agents,
       cost: usage.estimated_api_cost_usd === null ? [] : [t('workItem.usage.costNote')],
-      unpriced: [models ? t(`workItem.usage.${key}`, { models }) : '', pricingGap(usage)]
+      unpriced: [
+        models ? t(`workItem.usage.${key}`, { models }) : '',
+        includeTokenGap ? pricingGap(usage) : '',
+      ]
         .filter(Boolean)
         .join(' '),
     }

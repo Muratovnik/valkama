@@ -1,5 +1,5 @@
 /**
- * The card whose Agents tab the usage specs open, and the doubles that answer its reads: the
+ * The card whose Analytics tab the usage specs open, and the doubles that answer its reads: the
  * record names one agent, and the usage routes the interface really reads answer with what a
  * spec hands them.
  */
@@ -92,10 +92,10 @@ export async function serve(
   })
 }
 
-export async function openAgents(page: Page) {
+export async function openCardAnalytics(page: Page) {
   const tab = page
     .locator('.drawer .inspector-tabs')
-    .getByRole('tab', { name: /^(?:Agents|Агенты) \d+$/u })
+    .getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u })
   await tab.click()
   return page.locator('.drawer .agents')
 }

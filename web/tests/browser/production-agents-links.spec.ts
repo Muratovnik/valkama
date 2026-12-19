@@ -8,7 +8,7 @@ import { readAddress } from '@/shared/api/analyticsAddress.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { agentsUsageExample } from '../fixtures/agentsUsageExample.ts'
-import { CARD, narrowUsageRows, openAgents, serve } from './agentsUsagePage.ts'
+import { CARD, narrowUsageRows, openCardAnalytics, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { brokenWords } from './brokenWords.ts'
 import { hint } from './hintFramesPage.ts'
@@ -93,7 +93,7 @@ for (const locale of ['ru', 'en'] as const) {
     const { item, sessions } = agentsUsageExample()
     await serve(page, item, sessions)
     await page.goto(CARD)
-    const section = await openAgents(page)
+    const section = await openCardAnalytics(page)
     const named = section.locator('.agent').filter({ hasText: 'Build the export' })
     await expect(named).toHaveCount(1)
     await wrapBoundary(page, named.locator('.agent-spent'), 559)
@@ -115,6 +115,7 @@ for (const locale of ['ru', 'en'] as const) {
       await serve(page, item, sessions, '2026-08-13T16:40:00Z')
       await transcriptFixture(page)
       await page.goto(CARD)
+      const section = await openCardAnalytics(page)
       const taskTimeline = page.getByRole('link', {
         name: ru ? 'Шкала задачи' : 'Task timeline',
         exact: true,
@@ -125,7 +126,6 @@ for (const locale of ['ru', 'en'] as const) {
         scope: 'item',
         references: [workItemRef.reference],
       })
-      const section = await openAgents(page)
       const groups = section.locator('.agent-group')
       await expect(groups).toHaveCount(2)
       const task = section.locator(':scope > .mcp-usage-note')

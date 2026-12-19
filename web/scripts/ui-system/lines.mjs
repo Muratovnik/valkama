@@ -117,7 +117,6 @@ export const LINE_BUDGET = new Map([
   // Planning's own surfaces. Overview divides the facts from the record; the
   // list's sticky header stands on the rule that stops it melting into row one.
   ['widgets/work-item-inspector/components/InspectorFactRows.css', 1], // Separate the people and their status from editable properties.
-  ['widgets/work-item-inspector/components/InspectorFacts.css', 1], // Separate usage totals from the item facts.
   ['widgets/work-item-inspector/components/InspectorDiscussion.vue', 1], // Frozen step quote.
   ['widgets/work-item-inspector/components/InspectorCommentThread.vue', 1], // A comment's frozen step quote.
   ['widgets/work-item-inspector/components/InspectorMentionLine.vue', 1], // The quote of another item's words.

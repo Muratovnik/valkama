@@ -1,23 +1,11 @@
 <script setup lang="ts">
-/**
- * How much work the item took, in the summary under its facts: the time, the estimated cost
- * and the tokens processed anew. An item with nothing to say has no line and none of its room.
- *
- * The line says the numbers and a press goes to the Agents tab, where what they are stands in
- * words. It has no hover hint: three to five sentences about the method stood over the card at
- * every pass of the pointer, and the tab says them. A screen reader hears them as the line's
- * description. The first number is the clock's, «Time spent»; where agents worked side by
- * side, the sum of what each spent stands beside it as «Agent time», the words Analytics gives
- * the same sum, so the two figures are never read as one.
- */
+/** Clock time and agent time differ when agents worked in parallel. */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
-import WorkUsageFailure from '@/widgets/work-item-inspector/components/WorkUsageFailure.vue'
 import { itemTimelineLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
-import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
+import { saysAnything, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 
@@ -38,7 +26,7 @@ const timeline = computed(() =>
 /** Keep the meaning with each reading, even when the first one is missing. */
 const facts = computed(() => {
   const shown = usage.value
-  if (!shown) return []
+  if (!shown || !saysAnything({ ...shown, seconds: shown.agent_seconds })) return []
   const label = t(shown.scope === 'item' ? 'workItem.usage.work' : 'workItem.usage.workTree')
   const { elapsed, agents } = durations(shown)
   return [
@@ -48,7 +36,11 @@ const facts = computed(() => {
       text: props.separateAgentTotals ? '' : agents,
       label: t('workItem.usage.allAgents'),
     },
-    { key: 'cost', text: itemCost(shown), label: t('workItem.usage.cost') },
+    {
+      key: 'cost',
+      text: itemCost(shown) || t('workItem.usage.noData'),
+      label: t('workItem.usage.cost'),
+    },
     {
       key: 'tokens',
       text: props.separateAgentTotals ? '' : tokenFigure(shown.tokens),
@@ -56,8 +48,6 @@ const facts = computed(() => {
     },
   ].filter((fact) => fact.text)
 })
-
-const stale = computed(() => facts.value.length > 0)
 
 const explanation = computed(() => {
   const shown = usage.value
@@ -106,22 +96,11 @@ const explanation = computed(() => {
     </button>
     <ScreenLink
       v-if="timeline"
+      data-card-analytics="timeline"
       :href="timeline"
       >{{ t('workItem.usage.taskTimeline') }}</ScreenLink
     >
   </div>
-  <McpUsageNote
-    v-else-if="usage?.mcp?.writes"
-    :counts="usage.mcp"
-    :measured="false"
-    :scope="usage.scope"
-    :value="usage.work_item_id"
-  />
-  <WorkUsageFailure
-    v-if="read?.failed.value"
-    :stale="stale"
-    @retry="read.read"
-  />
 </template>
 
 <style scoped src="@/shared/ui/metricGroup.css"></style>

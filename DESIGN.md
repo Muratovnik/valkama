@@ -3652,9 +3652,10 @@ A section of a card that holds nothing and offers nothing is absent, rather than
 heading and a sentence saying so on the first screen: the «Agents» tab and «Conditions»
 stand only while they have something in them, and a step arriving with the live stream's next
 frame brings its section back with no reload.
-Show time spent, estimated cost and newly processed tokens below the card's
-facts, separated by a rule. Align the first label and the timeline link with the
-fact labels. Keep each label with its figure and wrap complete pairs. Use two
+Show time spent, estimated cost and newly processed tokens at the top of
+the card's Analytics tab. Align the first label with the timeline link.
+A goal's timeline opens in Analytics with the goal selected. Keep the
+separate usage report available beside the breakdown. Keep each label with its figure and wrap complete pairs. Use two
 columns until the figures have room for four. Put any count of unpriced tokens
 directly under the cost it qualifies. Say that this count includes cache reads,
 which the new token count excludes. Offer a retry on a failed read and mark
@@ -3666,7 +3667,7 @@ both. Otherwise keep omitted seconds and minutes in the calculation details.
 A goal or stage covers its tree. Its card
 adds a line under it with the same distinct figures and token units as the list. The card
 reads its row alone from the Volumes page data, so a
-goal reads the same on its card, in the list and on the page. The «Agents» tab's head adds the
+goal reads the same on its card, in the list and on the page. The summary adds the
 sessions that worked on the item, its why saying they count every session that spent on it or
 wrote to it and can be more than the card lists, and, under the organizations, «Weekly quota»:
 one line per account and week, the latest first, the account by the starts of its ids, the day
@@ -4076,11 +4077,13 @@ on the same card. The discussion offers the same decisions as the queue. If the 
 that would close has changed, show that list and ask for confirmation again.
 The form sends the current list token without asking the person to enter it.
 A card's agents have a tab of their own, right after «Overview», which names and counts
-them («Agents 44») and which the card offers only while it has some; a card that stops
+them across the item and its subtasks («Agents 44») and which the card offers only while it has some; a card that stops
 offering it steps to Overview on the read that says so, a card opened from it opens on
 Overview as any other does, and Back returns to it if it is still offered. On the first
-screen a parent's dozens of rows stood between the next step and the description. Every row
-stands at once, newest first, under the parent session it opens: that session's way back
+screen a parent's dozens of rows stood between the next step and the description. The Agents tab keeps transcripts and roles separate from costs. Show additional
+agents on subtasks together under their own disclosure. In Analytics distinguish
+whole sessions, agent shares on the item alone and shares including subtasks.
+Every direct row stands at once, newest first, under the parent session it opens: that session's way back
 stands once at the head of its rows, because in each row it was the same button down the
 whole list. Its short identifier opens the local conversation when available.
 Opening the external client is a separate action. A row is one record held together by air: what the agent was

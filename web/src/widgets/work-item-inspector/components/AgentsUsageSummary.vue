@@ -1,11 +1,7 @@
 <script setup lang="ts">
 /**
- * The card already shows the totals. Keep the session count, warnings and link to Analytics
- * beside the agents. The breakdown ends with the totals again, so each can explain its scope
- * on a press or on focus, after the reader has seen who did
- * the work — the session's own agent, a subagent by the class it was launched with, an
- * adviser — under which organization, and what it took of each account's weekly quota
- * (`UsageQuota`).
+ * Analytics separates direct agent shares from the whole tree and whole sessions.
+ * Rows by item and rows by role are alternative breakdowns of the same total.
  *
  * Last, what the context of that same work went to (`contextRows`): its first five sources, the
  * rest and what no record explains, each with its share of the work's tokens and its cost, which
@@ -46,6 +42,7 @@ import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import WhyWords from '@/shared/ui/WhyWords.vue'
 
+const expanded = defineModel<boolean>('expanded', { default: false })
 const { n, t, te } = useI18n()
 const {
   cost,
@@ -62,6 +59,18 @@ const runs = inspector?.runs
 const usage = computed(() => {
   const answer = read?.usage.value ?? null
   return answer && saysAnything({ ...answer, seconds: answer.agent_seconds }) ? answer : null
+})
+const itemShares = computed(() => {
+  const data = usage.value
+  if (data?.scope !== 'tree') return []
+  return data.by_item
+    .filter((line) => line.work_item_id)
+    .map((line) => ({
+      key: line.work_item_id ?? '',
+      name:
+        [line.reference, line.title].filter(Boolean).join(' · ') || t('workItem.usage.removedItem'),
+      facts: rowFigures({ ...line, seconds: line.agent_seconds }, isEstimated(data)),
+    }))
 })
 const recorded = computed(() => read?.usage.value)
 const sessionsLabel = computed(() =>
@@ -93,6 +102,7 @@ const analytics = computed(() => {
 })
 
 const noData = computed(() => t('workItem.usage.noData'))
+const modelNote = computed(() => (usage.value ? explanations(usage.value, false).unpriced : ''))
 const explained = computed(() => (usage.value ? explanations(usage.value) : null))
 
 /** Each figure with its word and what it counts, its why; a figure with no data has none. */
@@ -221,13 +231,20 @@ const hasParts = computed(() => {
   const item = usage.value
   return Boolean(
     item &&
-    (who.value.length ||
+    (itemShares.value.length ||
+      who.value.length ||
       item.account_stretches.length ||
       item.quota.weeks.length ||
       item.quota.unknown_share ||
       context.value),
   )
 })
+const breakdowns = computed(() =>
+  [
+    { key: 'items', label: t('workItem.usage.byItem'), rows: itemShares.value },
+    { key: 'roles', label: t('workItem.usage.roles'), rows: who.value },
+  ].filter((group) => group.rows.length),
+)
 const breakdownTitle = computed(() =>
   t(hasParts.value ? 'workItem.usage.breakdown' : 'workItem.usage.calculation'),
 )
@@ -249,30 +266,35 @@ const breakdownTitle = computed(() =>
     </p>
     <ScreenLink
       v-if="analytics"
+      data-card-analytics="report"
       class="work-usage-analytics"
       :href="analytics.href"
       >{{ analytics.words }}</ScreenLink
     >
     <p
-      v-if="explained?.unpriced"
+      v-if="modelNote"
       class="work-usage-note"
     >
-      {{ explained.unpriced }}
+      {{ modelNote }}
     </p>
-    <VDisclosure subgrid>
+    <VDisclosure
+      v-model:open="expanded"
+      subgrid
+    >
       <template #summary>{{ breakdownTitle }}</template>
       <div
-        v-if="who.length"
+        v-for="group in breakdowns"
+        :key="group.key"
         class="work-usage-part"
       >
-        <span class="work-usage-caption">{{ t('workItem.usage.roles') }}</span>
+        <span class="work-usage-caption">{{ group.label }}</span>
         <ul
           class="work-usage-grid usage-rows"
-          data-breakdown="roles"
-          :aria-label="t('workItem.usage.roles')"
+          :data-breakdown="group.key"
+          :aria-label="group.label"
         >
           <li
-            v-for="row in who"
+            v-for="row in group.rows"
             :key="row.key"
             class="work-usage-row usage-row"
           >
@@ -364,6 +386,12 @@ const breakdownTitle = computed(() =>
       </div>
     </VDisclosure>
   </section>
+  <p
+    v-else-if="!failed && !recorded?.mcp?.writes && recorded"
+    class="work-usage-note"
+  >
+    {{ t('workItem.usage.noWork') }}
+  </p>
   <McpUsageNote
     v-if="recorded?.mcp?.writes"
     :counts="recorded.mcp"

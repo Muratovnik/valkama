@@ -1,5 +1,5 @@
 /**
- * Who spent an item's work and under which organization, on its Agents tab in the real app, at
+ * Who spent an item's work and under which organization, on its Analytics tab in the real app, at
  * the three widths the card is used at: the strip of organizations with its marks where work under
  * one known organization is followed by work under another, and each organization with its share. Every box is measured after the
  * last write, and nothing on the tab may clip what it holds. The tab's link opens the Analytics
@@ -11,7 +11,7 @@ import { expect } from '@playwright/test'
 import { DEFAULT_VIEW, readAddress } from '@/shared/api/analyticsAddress.ts'
 
 import { ORG_A, whoUsage } from '../fixtures/usage.ts'
-import { CARD, openAgents, serve } from './agentsUsagePage.ts'
+import { CARD, openCardAnalytics, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { noWorkThisWeek, sixItems } from './served/agentsUsage.ts'
@@ -111,8 +111,8 @@ test('the tab opens Analytics filtered to the item, over the days of its work', 
     return route.fulfill({ json: noWorkThisWeek(query) })
   })
   await page.goto(CARD)
-  const section = await openAgents(page)
-  await section.getByRole('link', { name: 'Open in Analytics' }).click()
+  const section = await openCardAnalytics(page)
+  await section.getByRole('link', { name: 'Open usage report' }).click()
   await expect(page).toHaveURL(/\/modules\/analytics\/global\?state=/u)
   // The app takes the address as the page's own: it opens the page, not the route's recovery.
   const analytics = page.locator('.analytics-page')
@@ -165,7 +165,7 @@ test('nearby changes keep both marks and the full history without overlapping di
     }),
   })
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   await section.getByRole('button', { name: 'Usage breakdown' }).click()
   const accounts = section.locator('.usage-accounts')
   await expect(accounts.locator('.account-mark')).toHaveCount(2)
@@ -181,7 +181,7 @@ for (const width of [1440, 1024, 390]) {
     const usage = whoUsage()
     await serve(page, usage)
     await page.goto(CARD)
-    const section = await openAgents(page)
+    const section = await openCardAnalytics(page)
     await section.getByRole('button', { name: 'Usage breakdown' }).click()
     const accounts = section.locator('.usage-accounts')
     await expect(accounts.locator('.account-part')).toHaveCount(4)
@@ -254,7 +254,7 @@ for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     await serve(page, whoUsage())
     await page.goto(CARD)
-    const section = await openAgents(page)
+    const section = await openCardAnalytics(page)
     await section.getByRole('button', { name: 'Usage breakdown' }).click()
     const roles = section.locator('[data-breakdown="roles"]')
     await expect(roles.locator('.work-usage-row')).toHaveCount(3)
@@ -297,9 +297,9 @@ for (const width of [1440, 1024, 390]) {
     const usage = whoUsage()
     await serve(page, sixItems(usage))
     await page.goto(CARD)
-    const section = await openAgents(page)
+    const section = await openCardAnalytics(page)
     await section.getByRole('button', { name: 'Usage breakdown' }).click()
-    const link = section.getByRole('link', { name: 'Open its own work in Analytics' })
+    const link = section.getByRole('link', { name: 'Open report without subtasks' })
     await link.scrollIntoViewIfNeeded()
     // The list of who did the work, by its name (`AgentsUsageSummary`).
     const list = await section
