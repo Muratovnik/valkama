@@ -75,7 +75,7 @@ describe('workspace groups', () => {
     expect(state.layout.value.kind).toBe('group')
   })
 
-  it('keeps three independent groups on resize, tab move and explicit group close', () => {
+  it('restores nested groups on resize and removes only the branch emptied by a move or close', () => {
     const state = workspace()
     const left = state.activeGroup.value
     const source = state.active.value
@@ -97,29 +97,24 @@ describe('workspace groups', () => {
     expect(state.layout.value).toMatchObject({
       axis: 'x',
       first: { id: left, keys: [source] },
-      second: {
-        axis: 'y',
-        first: { id: top, keys: [one, two], selected: one },
-        second: { id: right, keys: [], selected: null },
-      },
+      second: { id: top, keys: [one, two], selected: one },
     })
-    state.groupAction({ kind: 'focus', group: right })
-    expect(state.active.value).toBe(one)
-    state.openConversation({ session_id: 'three' }, 'Three')
-    expect(state.visibleKeys.value).toEqual([source, one, state.active.value])
-    state.close(state.active.value)
-    expect(state.layout.value).toMatchObject({
-      second: { second: { id: right, keys: [], selected: null } },
-    })
-    state.groupAction({ kind: 'focus', group: left })
-    expect(state.active.value).toBe(one)
-    state.groupAction({ kind: 'close', group: right })
+    state.groupAction({ kind: 'move', key: one, group: top, edge: 'bottom' })
+    const bottom = state.activeGroup.value
+    expect(state.visibleKeys.value).toEqual([source, two, one])
+    state.groupAction({ kind: 'move', key: one, group: bottom, edge: 'right' })
+    expect(state.activeGroup.value).toBe(bottom)
+    state.select(source)
+    state.groupAction({ kind: 'focus', group: bottom })
+    state.close(one)
+    expect(state.activeGroup.value).toBe(left)
     expect(state.layout.value).toMatchObject({
       first: { id: left },
-      second: { id: top, keys: [one, two] },
+      second: { id: top, keys: [two], selected: two },
     })
+    state.select(two)
     state.groupAction({ kind: 'close', group: top })
-    expect(state.layout.value).toMatchObject({ id: left, keys: [source, one, two], selected: one })
+    expect(state.layout.value).toMatchObject({ id: left, keys: [source, two], selected: two })
     expect(state.write).not.toHaveBeenCalled()
   })
 })
