@@ -269,10 +269,16 @@ defineExpose({ focusField, scopeTarget, panelOpen })
         >
         <PlanningPeriod v-model:filter="filter" />
         <ToggleChip
+          v-tooltip.name="{ text: t('workItem.facet.asked'), clipped: true }"
+          :aria-label="t('workItem.facet.asked')"
           :pressed="!!filter.asked"
           reach
           @toggle="filter = toggleToken(filter, { facet: 'asked' })"
-          >{{ t('workItem.facet.asked') }}</ToggleChip
+          ><VIcon
+            class="answer-icon"
+            name="reply"
+            :size="16"
+          /><span class="answer-text">{{ t('workItem.facet.asked') }}</span></ToggleChip
         >
       </div>
       <VButton
@@ -636,8 +642,22 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   }
 }
 
+.answer-icon {
+  display: none;
+}
+
+@container workspace (width <= 390px) {
+  .answer-icon {
+    display: block;
+  }
+
+  .answer-text {
+    display: none;
+  }
+}
+
 /* Preserve the counts and their reset when the second row has little room. */
-@container workspace (width <= 420px) {
+@container workspace (width <= 900px) {
   .workspace-command {
     --size-button-target: var(--size-control-target);
   }

@@ -288,7 +288,7 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
     }
   })
   expect(hint.text, JSON.stringify(hint)).toBeLessThanOrEqual(hint.room)
-  // The counts are the bar's second line, under the row of controls.
+  // The quick controls have a line between search and counts.
   const line = async () =>
     page.locator('.workspace-head').evaluate((head) => {
       const box = (selector: string) =>
@@ -296,13 +296,17 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
       return {
         height: head.getBoundingClientRect().height,
         rowBottom: box('.workspace-filter').bottom,
+        quickTop: box('.workspace-quick').top,
+        quickBottom: box('.workspace-quick').bottom,
         figuresTop: box('.workspace-figures').top,
       }
     })
   const resting = await line()
-  expect(resting.height).toBeLessThanOrEqual(100)
-  expect(resting.figuresTop).toBeGreaterThanOrEqual(resting.rowBottom)
-  // A filter's reset rides the counts' line rather than a third one, so the work
+  expect(resting.quickTop).toBeGreaterThanOrEqual(resting.rowBottom)
+  expect(resting.quickBottom - resting.quickTop).toBeLessThanOrEqual(44)
+  expect(resting.height - (resting.quickBottom - resting.rowBottom)).toBeLessThanOrEqual(100)
+  expect(resting.figuresTop).toBeGreaterThanOrEqual(resting.quickBottom)
+  // A filter's reset rides the counts' line without another line, so the work
   // does not move as a filter turns on.
   await field(page).fill('MAIN')
   await expect(page.locator('.workspace-figures')).toContainText('Reset')
