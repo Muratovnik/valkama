@@ -241,6 +241,11 @@ test('a live title uses two lines and is read whole from the keyboard without mo
   const title = row.locator('.nav-row-title')
   const text = 'Answer a review in one form from the phone and the desktop app alike'
   await expect(title).toHaveText(text)
+  // Reach the preceding control first. The browser may scroll either control into view.
+  await link.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(link).not.toBeFocused()
+  await expect(title).toBeInViewport({ ratio: 1 })
   const layout = () =>
     row.evaluate((node) => {
       const name = node.querySelector('.nav-row-title')
@@ -248,6 +253,7 @@ test('a live title uses two lines and is read whole from the keyboard without mo
       if (!name || !status) throw new Error('missing active title or status')
       const box = name.getBoundingClientRect()
       return {
+        top: box.top,
         lines: box.height / Number.parseFloat(getComputedStyle(name).lineHeight),
         cut: name.scrollHeight > name.clientHeight + 1,
         clear: status.getBoundingClientRect().top >= box.bottom,
@@ -261,8 +267,6 @@ test('a live title uses two lines and is read whole from the keyboard without mo
   const neighbour = list.locator('.nav-row', { has: page.locator('[aria-label^="MAIN-5 "]') })
   const position = () => neighbour.evaluate((node) => node.getBoundingClientRect().top)
   const top = await position()
-  await link.focus()
-  await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Tab')
   await expect(link).toBeFocused()
   await expect(page.locator('.whole-text, .tooltip-hint').filter({ hasText: text })).toBeVisible()
