@@ -67,8 +67,8 @@ for (const size of SIZES) {
   const tag = `${size.lang} ${size.width}`
   const defaultHint =
     size.lang === 'ru'
-      ? 'Основной проект задаёт рабочую папку пространства. Он выбран для новых задач, если нет фильтра по проекту. У существующих задач сохраняются их проекты. При смене основного проекта задачи без проекта используют его папку.'
-      : 'The default project sets the space’s working folder and is selected for new tasks unless you filter by project. Existing tasks keep their projects. If you change the default project, tasks without a project use its folder.'
+      ? 'Проекты задач сохраняются. Для следующего запуска любой задачи режим «Из пространства» предлагает папку нового основного проекта. Режим «Из проекта карточки» предлагает папку единственного проекта задачи. Если проектов нет или их несколько, берётся папка пространства.'
+      : 'Existing tasks keep their projects. For the next launch, “From the space” suggests the new default project’s folder for every task. “From the card’s project” uses the folder of the task’s sole project. With no project or several, it uses the space’s folder.'
 
   const exclude = size.lang === 'ru' ? 'Исключить' : 'Exclude'
   const keep = size.lang === 'ru' ? 'Оставить' : 'Keep'
@@ -286,9 +286,9 @@ for (const size of SIZES) {
         name: size.lang === 'ru' ? 'Основной проект' : 'Default project',
         exact: true,
       })
-      await infoButton.click()
+      await infoButton.press('Enter')
       await expect(dialog.getByText(defaultHint, { exact: true })).toBeVisible()
-      await infoButton.click()
+      await infoButton.press('Enter')
       // A replacement is proposed before the draft changes.
       await dialog.locator('[data-project="atlas-web"] [data-part="remove"]').click()
       await expect(dialog.locator('[data-part="exclude"]')).toContainText('atlas-api')

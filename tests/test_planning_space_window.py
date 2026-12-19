@@ -330,6 +330,38 @@ class SpaceWindowTests(unittest.TestCase):
         self.save(space=self.ref("MAIN"), name="Atlas", projects=[])
         self.assertEqual({"app": None, "docs": None, "lib": None, "loose": None}, self.bindings())
 
+    def test_the_next_launch_follows_the_space_setting_after_replacement(self) -> None:
+        self.create_main()
+
+        def task(*projects: str) -> str:
+            created = service.create_work_item(
+                self.conn, space="MAIN", title="Update", kind="task", projects=list(projects)
+            )
+            self.conn.commit()
+            return str(created["work_item_id"])
+
+        def folder(identity: str) -> str | None:
+            return item_projects.launch_root(self.conn, identity)["root"]
+
+        old, bare, several = task("app"), task(), task("app", "lib")
+        self.assertEqual(str(self.root / "app"), folder(old))
+        self.save(
+            space=self.ref("MAIN"),
+            name="Атлас",
+            projects=[
+                {"project_id": "app", "default": False},
+                {"project_id": "lib", "default": True},
+            ],
+        )
+        new, new_bare = task("app"), task()
+        for identity in (old, new, bare, new_bare, several):
+            self.assertEqual(str(self.root / "lib"), folder(identity))
+        service.set_launch_place(self.conn, "MAIN", "item_project")
+        for identity in (old, new):
+            self.assertEqual(str(self.root / "app"), folder(identity))
+        for identity in (bare, new_bare, several):
+            self.assertEqual(str(self.root / "lib"), folder(identity))
+
     def test_replacement_changes_the_default_folder_but_keeps_tasks_and_files(self) -> None:
         self.create_main()
         self.save(name="Elsewhere", key="OTHER", projects=[{"project_id": "docs", "default": True}])
