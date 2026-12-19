@@ -657,7 +657,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
           :style="placement(group.body)"
         >
           <WorkspaceDropTargets
-            v-if="dragging && !compact"
+            v-if="dragging?.overPane && !compact"
             :horizontal="group.horizontal"
             :vertical="group.vertical"
             :join="canJoin(group)"
@@ -863,22 +863,14 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   position: fixed;
   z-index: 91;
   width: var(--space-1);
+  background: var(--color-accent);
+  border-radius: var(--radius-control);
+  box-shadow: 0 0 0 1px var(--color-canvas);
   transform: translateX(-50%);
   pointer-events: none;
 
-  /* The ends of the insertion mark stay visible without crossing the title. */
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    inset-inline: 0;
-    height: var(--space-2);
-    background: var(--color-accent);
-    border-radius: var(--radius-control);
-  }
-
-  &::after {
-    bottom: 0;
+  @media (forced-colors: active) {
+    outline: var(--size-focus-ring) solid Highlight;
   }
 }
 

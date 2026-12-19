@@ -341,6 +341,7 @@ it('previews only deliberate drops, cancels on Escape and swallows the release c
   expect(view.emitted('close')).toBeUndefined()
   expect(view.emitted('reorder')).toBeUndefined()
   await move(224, 39)
+  expect(view.findAll('[data-workspace-target]')).toHaveLength(0)
   expect(view.find('[data-workspace-drop]').exists()).toBe(false)
   await move(66, 120)
   expect(target()).toBe('left')

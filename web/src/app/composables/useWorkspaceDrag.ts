@@ -24,11 +24,11 @@ const SCROLL_EDGE = 32
 
 // Keep the initial grab point even when the real strip scrolls underneath.
 // Only the copy stops at the viewport edge. Drop tests use the pointer itself.
-function carry(press: Press, event: PointerEvent) {
+function carry(press: Press, event: PointerEvent, overPane: boolean) {
   const { left, top, width, height } = press.box
   const x = Math.max(0, Math.min(left + event.clientX - press.x, window.innerWidth - width))
   const y = Math.max(0, Math.min(top + event.clientY - press.y, window.innerHeight - height))
-  return { key: press.key, width, height, x, y }
+  return { key: press.key, width, height, x, y, overPane }
 }
 
 function buttons(frame: HTMLElement) {
@@ -64,14 +64,11 @@ function hit(host: HTMLElement, selector: string, x: number, y: number) {
 }
 
 function placement(
-  host: HTMLElement,
+  { element, box }: { box: DOMRect; element: HTMLElement },
   { clientX: x, clientY: y }: PointerEvent,
   source: string,
   join: boolean,
 ): Drop | null {
-  const zone = hit(host, '[data-workspace-zone]', x, y)
-  if (!zone) return null
-  const { element, box } = zone
   const { workspaceZone: group, splitX, splitY } = element.dataset
   if (!group) return null
   const targets = workspaceTargets(splitX === 'true', splitY === 'true', join && group !== source)
@@ -123,9 +120,10 @@ export function useWorkspaceDrag(
       cancel()
       return
     }
-    dragging.value = carry(press, event)
     const { clientX: x, clientY: y } = event
     const tabs = hit(host, '[data-workspace-tabs]', x, y)
+    const zone = !tabs && canSplit() && hit(host, '[data-workspace-zone]', x, y)
+    dragging.value = carry(press, event, Boolean(zone))
     const group = tabs?.element.dataset.group
     if (tabs && group) {
       const strip = tabs.element.querySelector<HTMLElement>('[data-choice-strip]') ?? tabs.element
@@ -142,7 +140,7 @@ export function useWorkspaceDrag(
         })
       }
     } else {
-      preview.value = canSplit() ? placement(host, event, press.group, canJoin(press.key)) : null
+      preview.value = zone ? placement(zone, event, press.group, canJoin(press.key)) : null
     }
   }
 
