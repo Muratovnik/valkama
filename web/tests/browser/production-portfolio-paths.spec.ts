@@ -8,7 +8,13 @@ import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
 import { openedLinks } from './openSessionPage.ts'
-import { globalScope, planningReadyFor, shellSpaceFor, spaceRef } from './planningFixtures.ts'
+import {
+  globalScope,
+  planningReadyFor,
+  shellSpaceFor,
+  spaceRef,
+  workItem,
+} from './planningFixtures.ts'
 import { asked, installQuestions, routeField, send } from './questionBackend.ts'
 import { test } from './test.ts'
 
@@ -132,7 +138,7 @@ async function waitingLast(page: Page) {
     if (new URL(route.request().url()).searchParams.get('directory_only') !== 'true')
       return route.fallback()
     const numbers = {
-      triage: 0,
+      triage: 1,
       ready: 0,
       active: 2,
       waiting_owner: Number(pending.request.status === 'pending'),
@@ -212,7 +218,7 @@ for (const size of [
     await expect(cards).toHaveCount(8)
     const main = cards.first()
     await expect(main.locator('.space-key')).toHaveText('MAIN')
-    const answer = main.getByRole('button', { name: 'Waiting for your answer: 1 · MAIN' })
+    const answer = main.getByRole('button', { name: 'Answer questions in MAIN (1)' })
     await expect(answer).toBeInViewport({ ratio: 1 })
     await expect(main.locator('.space-count')).toHaveText('2 work items')
     await expect(page.locator('[data-part="new-space"]')).toBeVisible()
@@ -247,7 +253,7 @@ for (const size of [
     await page.keyboard.press('Escape')
     await expect(hub).toBeHidden()
     await expect(answer).toHaveCount(0)
-    const resume = main.getByRole('button', { name: 'Resume board for MAIN' })
+    const resume = main.getByRole('button', { name: 'Open space MAIN' })
     await expect(resume).toBeFocused()
     const inbox = page.getByRole('button', { name: /^Needs my answer/u })
     await inbox.click()
@@ -277,3 +283,47 @@ for (const size of [
     await expect(filter).toHaveValue('MAIN-264')
   })
 }
+
+test('a status opens its board filter and reset brings the other categories back', async ({
+  page,
+}) => {
+  await installBackend(page)
+  await page.route('**/api/platform/planning?*', (route) => {
+    if (new URL(route.request().url()).searchParams.get('directory_only') !== 'true')
+      return route.fallback()
+    const { spaces } = planningReadyFor()
+    return route.fulfill({
+      json: {
+        interface_version: 'valkama-planning',
+        scope: globalScope,
+        state: {
+          interface_version: 'valkama-ui-state',
+          status: 'ready',
+          payload: {
+            spaces: spaces.map((space) => ({
+              ...space,
+              numbers: { ...space.numbers, triage: 0, active: 2 },
+            })),
+            planning_spaces: [],
+          },
+        },
+      },
+    })
+  })
+  await page.goto(portfolio)
+  await page.locator('[data-number="triage"]').press('Enter')
+  await expect(
+    page.getByRole('button', { name: 'Remove from filter: State: Triage' }),
+  ).toBeVisible()
+  await expect(page.getByText('The filter hides all 2 tasks.')).toBeVisible()
+  await expect(page.getByText(workItem.title, { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect(page.getByText(workItem.title, { exact: true }).first()).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('[data-number="active"]')).toBeVisible()
+  await page.locator('[data-number="active"]').click()
+  await expect(
+    page.getByRole('button', { name: 'Remove from filter: State: In progress' }),
+  ).toBeVisible()
+  await expect(page.getByText(workItem.title, { exact: true }).first()).toBeVisible()
+})

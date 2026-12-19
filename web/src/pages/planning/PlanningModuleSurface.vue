@@ -534,6 +534,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     :missing-space="missingSpace"
     @retry="directory.load"
     @requests="emit('requests', $event)"
+    @go="emit('go', $event)"
     @open-space="(space) => emit('open-space', space)"
   />
 

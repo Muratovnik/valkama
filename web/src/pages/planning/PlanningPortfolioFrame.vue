@@ -22,6 +22,7 @@ import UnplacedProjects from '@/features/space-window/UnplacedProjects.vue'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { uiUnavailable } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -33,6 +34,7 @@ const props = defineProps<{
   missingSpace?: string | null
 }>()
 const emit = defineEmits<{
+  'go': [route: PlatformRoute]
   'open-space': [space: PlanningSpaceRef]
   'requests': [scope: QuestionScope | null]
   'retry': []
@@ -91,6 +93,7 @@ const missingState = computed(() =>
           <PlanningPortfolio
             :spaces="payload.spaces"
             @requests="emit('requests', $event)"
+            @go="emit('go', $event)"
             @open-space="(space) => emit('open-space', space)"
           />
         </template>
