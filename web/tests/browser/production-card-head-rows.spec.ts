@@ -36,6 +36,7 @@ const ROW_HEIGHT = 36
 /** Below this drawer width the action stands under the facts at full width. */
 const WIDE = 1280
 const PHONE = 390
+const BLOCKED_ROWS = ['Состояние', 'Ответственный', 'Приоритет', 'Метки']
 
 interface Opened {
   asking?: boolean
@@ -152,6 +153,14 @@ test('a wait belongs to the state even when its title wraps beside the board', a
   expect(await expectWaitSpacing(drawer)).toBeGreaterThan(oneLine)
   await expect(drawer.getByText(workItem.description, { exact: true })).toBeInViewport()
   await expectNoSilentClipping(page, 'a wrapped wait beside the board')
+  await page.setViewportSize({ width: 1024, height: 420 })
+  const description = drawer.getByText(workItem.description, { exact: true })
+  await description.scrollIntoViewIfNeeded()
+  await expect(description).toBeInViewport()
+  await expect(drawer.locator('.card-row-label')).toHaveText(BLOCKED_ROWS)
+  await expect(
+    page.locator(`[data-board-tile="${workItem.reference}"] [aria-current=true]`),
+  ).toBeVisible()
 })
 
 for (const width of [WIDE, PHONE]) {
@@ -162,12 +171,7 @@ for (const width of [WIDE, PHONE]) {
       card: (read) => ({ ...shortHolderCard(read), links: workItem.links }),
       width,
     })
-    await expect(drawer.locator('.card-row-label')).toHaveText([
-      'Состояние',
-      'Ответственный',
-      'Приоритет',
-      'Метки',
-    ])
+    await expect(drawer.locator('.card-row-label')).toHaveText(BLOCKED_ROWS)
     const reason = drawer.locator('[data-hindrance="link"]')
     await expect(reason).toContainText(`Ждёт ${blockedWorkItem.reference}`)
     await expect(reason).toContainText(blockedWorkItem.title)

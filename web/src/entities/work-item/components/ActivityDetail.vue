@@ -94,6 +94,7 @@ useEventListener(
           :size="14"
         />
         <time
+          v-if="age"
           class="trimmed-word"
           :datetime="timing.last_activity_at"
           >{{ age }}</time

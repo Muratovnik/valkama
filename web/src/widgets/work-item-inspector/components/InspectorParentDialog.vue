@@ -34,21 +34,29 @@ const placeholder = computed(() => (loading.value ? t('workItem.parentEdit.loadi
 const stale = computed(() => props.item.revision !== original.revision)
 
 const byId = computed(() => new Map(items.value.map((item) => [item.work_item_id, item])))
+function awaitingDecision(item: WorkItemBrief) {
+  return item.state?.category === 'triage' || item.state?.category === 'deferred'
+}
+
+function canParent(candidate: WorkItemBrief) {
+  if (
+    !WORK_ITEM_TREE.isContainer(candidate) ||
+    !candidate.open ||
+    candidate.other_space ||
+    candidate.work_item_id === original.parent_id
+  )
+    return false
+  const accepted = original.open && original.acceptance && !awaitingDecision(original)
+  return [candidate, ...ancestorsOf(candidate, byId.value)].every(
+    (part) => part.work_item_id !== original.work_item_id && !(accepted && awaitingDecision(part)),
+  )
+}
+
 const available = computed(
   () =>
     new Map(
       items.value
-        .filter(
-          (candidate) =>
-            WORK_ITEM_TREE.isContainer(candidate) &&
-            candidate.open &&
-            !candidate.other_space &&
-            candidate.work_item_id !== original.work_item_id &&
-            candidate.work_item_id !== original.parent_id &&
-            !ancestorsOf(candidate, byId.value).some(
-              (ancestor) => ancestor.work_item_id === original.work_item_id,
-            ),
-        )
+        .filter((candidate) => canParent(candidate))
         .map((candidate) => [candidate.reference, candidate.work_item_id]),
     ),
 )

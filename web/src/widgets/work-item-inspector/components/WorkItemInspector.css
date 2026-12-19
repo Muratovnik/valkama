@@ -11,3 +11,10 @@
 .inspector-timing {
   margin-block-end: var(--space-3);
 }
+
+.inspector-updated {
+  display: block;
+  margin-block-end: var(--space-1);
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}

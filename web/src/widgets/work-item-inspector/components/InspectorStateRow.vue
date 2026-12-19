@@ -243,7 +243,7 @@ defineExpose({ requestMove })
         v-if="movable"
         ref="choice"
         class="card-state"
-        size="compact"
+        size="fact"
         :model-value="item.state?.key ?? HERE"
         :options="stateOptions"
         :label="t('workItem.head.state', { state: here })"

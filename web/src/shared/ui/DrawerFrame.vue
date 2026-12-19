@@ -259,12 +259,15 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
         class="drawer-frame-lead"
         data-drawer-head
       >
-        <h2
-          ref="name"
-          class="drawer-frame-name"
-        >
-          <slot name="title">{{ title }}</slot>
-        </h2>
+        <div class="drawer-frame-heading">
+          <h2
+            ref="name"
+            class="drawer-frame-name"
+          >
+            <slot name="title">{{ title }}</slot>
+          </h2>
+          <slot name="title-actions" />
+        </div>
         <div
           v-if="$slots.facts"
           class="drawer-frame-facts"
@@ -457,7 +460,14 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   padding-block: var(--space-1) var(--space-4);
 }
 
+.drawer-frame-heading {
+  display: flex;
+  gap: var(--space-1);
+  align-items: flex-start;
+}
+
 .drawer-frame-name {
+  min-width: 0;
   margin: 0;
   font: var(--font-drawer-title);
   letter-spacing: -0.02em;

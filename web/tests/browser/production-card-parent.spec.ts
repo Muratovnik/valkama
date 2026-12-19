@@ -5,7 +5,7 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import { planningReadModel, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { identity, ITEMS, spaceFramesRead } from './served/graphSpaceFrames.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -20,11 +20,46 @@ async function openMove(page: Page, width: number, newer = false) {
   let parentId = identity(1001)
   const sent: unknown[] = []
   const items = ITEMS.map((item) => ({ ...item, planning_space_id: workItem.planning_space_id }))
+  const goal = items[0]
+  const acceptance = { basis: 'owner', at: '2026-03-01T10:00:00Z' }
+  items.push(
+    {
+      ...goal,
+      work_item_id: identity(2000),
+      number: 2000,
+      reference: 'MAIN-2000',
+      acceptance: null,
+      container_state: null,
+      state: {
+        state_id: identity(900),
+        is_terminal: false,
+        key: 'backlog',
+        category: 'triage',
+        name: 'Backlog',
+      },
+    },
+    {
+      ...goal,
+      work_item_id: identity(2001),
+      number: 2001,
+      reference: 'MAIN-2001',
+      kind: 'stage',
+      parent_id: identity(2000),
+    },
+  )
   await installBackend(page, {
-    card: (card) => ({ ...card, parent, parent_id: parentId, revision }),
+    card: (card) => ({ ...card, acceptance, parent, parent_id: parentId, revision }),
   })
   await page.route('**/api/planning?*', (route) =>
-    route.fulfill(spaceAnswer(new URL(route.request().url()).searchParams, spaceFramesRead(items))),
+    route.fulfill(
+      spaceAnswer(
+        new URL(route.request().url()).searchParams,
+        spaceFramesRead([
+          ...items,
+          { ...planningReadModel.work_items[0], parent_id: parentId, revision },
+        ]),
+      ),
+    ),
   )
   await page.route('**/api/planning/work-item/update', async (route) => {
     sent.push(route.request().postDataJSON())
@@ -47,13 +82,14 @@ async function openMove(page: Page, width: number, newer = false) {
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  const more = page.locator('.drawer').getByRole('button', { name: 'More', exact: true })
-  await more.click()
-  await page.getByRole('menuitem', { name: 'Move to goal or stage…', exact: true }).click()
+  const card = page.locator('.drawer')
+  await card.getByRole('tab', { name: 'Relations', exact: true }).click()
+  const trigger = card.getByRole('button', { name: 'Move to goal or stage…', exact: true })
+  await trigger.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Move to goal or stage' })
   return {
     dialog,
-    more,
+    trigger,
     sent,
     destination: dialog.getByRole('combobox', { name: 'New goal or stage' }),
     move: dialog.getByRole('button', { name: 'Move', exact: true }),
@@ -64,8 +100,13 @@ for (const width of [320, 390]) {
   test(`moves a task to a nested stage from a card at ${width} px`, async ({ page }) => {
     const ui = await openMove(page, width)
     await expect(ui.move).toBeDisabled()
-    await ui.destination.fill('ALPHA-42')
-    await expect(page.getByText('No matching goal or stage')).toBeVisible()
+    await ui.destination.fill(PARENT)
+    await expect(page.getByRole('option', { name: /^MAIN-1002 /u })).toBeVisible()
+    await expect(page.getByRole('option', { name: /^MAIN-1001 /u })).toHaveCount(0)
+    for (const excluded of ['MAIN-1006', 'MAIN-2000', 'MAIN-2001', 'ALPHA-42']) {
+      await ui.destination.fill(excluded)
+      await expect(page.getByText('No matching goal or stage')).toBeVisible()
+    }
     await ui.destination.fill(DESTINATION)
     const stage = page.getByRole('option', { name: 'MAIN-1005 · Stage 1005' })
     await expect(stage).toContainText('MAIN-1001 › MAIN-1002 › MAIN-1003 › MAIN-1004')
@@ -80,7 +121,8 @@ for (const width of [320, 390]) {
         expected_revision: workItem.revision,
       },
     ])
-    await expect(ui.more).toBeFocused()
+    await expect(ui.trigger).toBeFocused()
+    await expect(page.locator('[data-fact="parent"]').getByRole('link')).toHaveText(DESTINATION)
   })
 }
 
@@ -92,5 +134,8 @@ test('keeps the selected stage after a newer revision refuses the move', async (
   await expect(ui.dialog).toContainText('This card changed.')
   await expect(ui.destination).toHaveValue(/MAIN-1005/u)
   await expect(ui.move).toBeDisabled()
+  await ui.destination.press('Escape')
+  await expect(ui.trigger).toBeFocused()
+  await expect(page.locator('[data-fact="parent"]').getByRole('link')).toHaveText(PARENT)
   expect(ui.sent).toHaveLength(1)
 })
