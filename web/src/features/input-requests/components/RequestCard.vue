@@ -514,7 +514,6 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     <NoticeDelivery
       v-if="request.status === 'answered' || request.status === 'declined'"
       :receipts="request.delivery"
-      show-unknown
     />
     <RequestFoot
       v-if="hasFoot"
