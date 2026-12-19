@@ -68,6 +68,8 @@ interface List {
    * beside it, over the rest of the row and the element that takes the pointer for it.
    */
   drawn?: string
+  /** When every mark has a hint, wait for that mark’s own content before measuring it. */
+  hints?: readonly string[]
   /** In a list of wide rows, each of its rows. */
   row?: string
 }
@@ -78,6 +80,7 @@ const PERIODS: List = {
   across: true,
   holder: '[data-tooltip-area]',
   drawn: '[data-hint-mark]',
+  hints: ['Monday, November 9', 'Tuesday, November 10', 'Wednesday, November 11'],
 }
 const RANKING: List = { across: true, holder: '.ranked-row', drawn: '.ranked-bar' }
 const STEPS: List = { across: false, holder: '.checklist', row: '.step-row' }
@@ -127,6 +130,12 @@ function overWhat(list: List | null) {
   return list?.across ? 'its own mark' : 'the rows of its list'
 }
 
+async function waitForHint(page: Page, title?: string) {
+  if (!title) return
+  const hint = page.locator('[data-hint-surface]').filter({ hasText: title })
+  await expect(hint).toBeInViewport()
+}
+
 /** Keep the neighbouring rows in the measurement even for an anchor below the fold. */
 async function bringRowIntoView(anchor: Locator) {
   if (await anchor.isVisible()) {
@@ -155,6 +164,7 @@ async function sweep(page: Page, where: Locator, list: List | null = null) {
     await page.clock.runFor(1000)
     await page.mouse.move(...point)
     await page.clock.runFor(1000)
+    await waitForHint(page, list?.hints?.[index])
     const shown = await page.evaluate(placedAt, [point, list] as [[number, number], List | null])
     if (!shown) continue
     placed.push(shown)
@@ -249,8 +259,10 @@ for (const width of [1440, 1024]) {
 
     test('no hint of the Analytics day chart covers its own stack', async ({ page }) => {
       const days = await openDays(page, width)
-      const chart = await sweep(page, days.locator('[data-region="field"]'), PERIODS)
-      expect(chart.placed.length).toBeGreaterThan(2)
+      const field = days.locator('[data-region="field"]')
+      await expect(field.locator('[data-tooltip]')).toHaveCount(3)
+      const chart = await sweep(page, field, PERIODS)
+      expect(chart.placed).toHaveLength(3)
       expect(chart.covered).toEqual([])
     })
 
