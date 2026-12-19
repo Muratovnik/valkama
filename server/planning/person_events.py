@@ -143,6 +143,10 @@ WORK_KINDS = frozenset(
 #: `watch_set`: a watch set, which its setter knows and the card shows; how it ends is told.
 NOT_TOLD = frozenset(
     {
+        # A previous build recorded these decisions. Keep them in history
+        # without replaying them as new notifications.
+        "comment_resolved",
+        "comment_reopened",
         "created",
         "execution_attached",
         "overridden",
@@ -653,19 +657,43 @@ def _feed_speaker(source: object, state: object, tool: object, session: object) 
 
 #: A thread's comments in order, with what the call that wrote each proved: whoever
 #: waits for a reply there is told, and woken, by the first that answers it.
-_THREAD_ROWS_SQL = (
+_THREAD_ROWS = (
     "SELECT m.id, m.call_id, m.awaits_reply, c.identity_state, c.identity_source, c.tool,"
-    " c.session_id, c.agent_id, {ended_wait} FROM work_item_comments m"
+    " c.session_id, c.agent_id FROM work_item_comments m"
     " LEFT JOIN execution_events c ON c.id = m.call_id"
     " WHERE m.id = ? OR m.reply_to = ? ORDER BY m.id"
 )
-_THREAD_ROWS = _THREAD_ROWS_SQL.format(ended_wait=event_detail.ENDED_WAIT_SQL.format(row="m"))
 _QUESTION_THREAD_ROWS = (
     "SELECT m.id, m.call_id, m.awaits_reply, c.identity_state, c.identity_source, c.tool,"
-    " c.session_id, c.agent_id, NULL FROM work_item_comments m"
+    " c.session_id, c.agent_id FROM work_item_comments m"
     " LEFT JOIN execution_events c ON c.id = m.call_id"
     " WHERE m.reply_to_request = ? ORDER BY m.id"
 )
+
+
+def _past_decisions(conn: sqlite3.Connection, root: int | None) -> list[tuple[int, bool]]:
+    """Read history once per recipient's thread, newest first."""
+
+    if root is None:
+        return []
+    return [
+        (call, bool(ended))
+        for call, ended in conn.execute(
+            "SELECT call_id, action = 'comment_resolved' FROM work_item_events"
+            " WHERE work_item_id=(SELECT work_item_id FROM work_item_comments WHERE id = ?)"
+            " AND action IN ('comment_resolved', 'comment_reopened') AND call_id IS NOT NULL"
+            " AND (detail = ? OR detail LIKE ?) ORDER BY id DESC",
+            (root, str(root), f"{root}: %"),
+        )
+    ]
+
+
+def _ended_before_reply(history: list[tuple[int, bool]], asked: int, reply: int) -> bool:
+    """A later withdrawal cannot change a reply already written. A decision
+    in the same call came after its comments. Later requests can wait again.
+    """
+
+    return next((ended for call, ended in history if asked <= call < reply), False)
 
 
 def awaited(
@@ -694,20 +722,26 @@ def awaited(
         return {}
     if not any(row[2] and _wrote(row, session_id, agent_id) for row in rows):
         return {}
+    history = _past_decisions(conn, root)
     found: dict[int, bool] = {}
-    waiting = started = False
+    started = False
+    waiting: int | None = None
     for row in rows:
         if _wrote(row, session_id, agent_id):
             if row[2]:
                 started = True
-                waiting = not row[8]
+                waiting = int(row[1])
             continue
         if not started:
             continue
         answers = _answers(row, session_id)
-        found[int(row[0])] = answers and waiting
+        found[int(row[0])] = (
+            answers
+            and waiting is not None
+            and not _ended_before_reply(history, waiting, int(row[1] or 0))
+        )
         if answers:
-            waiting = False
+            waiting = None
     return found
 
 

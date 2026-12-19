@@ -748,6 +748,18 @@ class Release32MigrationTests(unittest.TestCase):
                 with store.read_only(candidate) as conn:
                     self.assertEqual(before, store.store_backups.logical_identity(conn))
 
+    def test_pre32_rejects_a_schema_34_stamp_without_its_declaration(self) -> None:
+        # Both generations use the pre3.2 label. A label and an owner match
+        # alone cannot make a 30 snapshot stamped 34 safe to restore.
+        point = store.migrate_release_3_2(self.path)["recovery_point"]
+        with contextlib.closing(sqlite3.connect(point)) as conn:
+            conn.execute("PRAGMA user_version=34")
+        self.assertEqual(
+            "backups-unreadable", doctor._backup_check(self.path)["presentation"]["code"]
+        )
+        with self.assertRaisesRegex(sqlite3.OperationalError, "schema-34 declaration"):
+            store.store_generation(point)
+
     def test_schema_33_stamp_without_preview_tables_is_refused_before_backup(self) -> None:
         with contextlib.closing(sqlite3.connect(self.path)) as conn:
             conn.execute("PRAGMA user_version=33")

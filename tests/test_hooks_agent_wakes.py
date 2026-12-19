@@ -179,21 +179,55 @@ class AskerTests(Wakes):
         self.reply(AS_B, root, "C-2")
         self.assertIn("marker C-2", self.stop(A) or "")
 
+    def history(self, root: int, at: int, *, withdrawn: bool = False) -> None:
+        self.conn.execute(
+            "INSERT INTO work_item_events(work_item_id, action, detail, call_id)"
+            " SELECT work_item_id, ?, ?, call_id FROM work_item_comments WHERE id = ?",
+            (
+                "comment_reopened" if withdrawn else "comment_resolved",
+                str(root) if withdrawn else f"{root}: agreed",
+                at,
+            ),
+        )
+        self.conn.commit()
+
     def test_a_historical_decision_ends_only_earlier_waits(self) -> None:
         root = self.ask()
         self.settle()
-        self.conn.execute(
-            "INSERT INTO work_item_events(work_item_id, action, detail, call_id)"
-            " SELECT work_item_id, 'comment_resolved', ?, call_id FROM work_item_comments WHERE id = ?",
-            (f"{root}: agreed", root),
-        )
-        self.conn.commit()
+        self.history(root, root)
         self.reply(AS_B, root, "Later")
         self.assertIsNone(self.stop(A))
         self.assertIn("marker Later", self.hook(session=A) or "")
         self.comment(AS_A, self.held, "Next question", reply_to=root, awaits_reply=True)
         self.reply(AS_B, root, "Next")
         self.assertIn("marker Next", self.stop(A) or "")
+
+    def test_a_later_withdrawal_does_not_make_an_old_reply_a_new_wake(self) -> None:
+        root = self.ask()
+        self.settle()
+        self.history(root, root)
+        reply = self.reply(AS_B, root, "During")
+        self.history(root, reply, withdrawn=True)
+        self.assertIsNone(self.stop(A))
+        self.assertIn("marker During", self.hook(session=A) or "")
+        self.reply(AS_B, root, "Following")
+        self.assertIsNone(self.stop(A))
+
+    def test_a_reply_before_a_decision_in_the_same_call_still_wakes_the_asker(self) -> None:
+        root = self.ask()
+        self.settle()
+        reply = self.reply(AS_B, root, "Before")
+        self.history(root, reply)
+        self.assertIn("marker Before", self.stop(A) or "")
+
+    def test_a_decision_withdrawn_before_the_reply_restores_the_wait(self) -> None:
+        root = self.ask()
+        self.settle()
+        self.history(root, root)
+        own = self.reply(AS_A, root, "Addition")
+        self.history(root, own, withdrawn=True)
+        self.reply(AS_B, root, "After")
+        self.assertIn("marker After", self.stop(A) or "")
 
     def test_a_subagents_question_wakes_its_orchestrator_never_the_subagent(self) -> None:
         root = self.ask(AS_A_CHILD)
