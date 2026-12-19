@@ -69,10 +69,12 @@ const {
 const addingProjects = computed(
   () => target.value?.kind === 'edit' && target.value.focus === 'projects',
 )
+const excluding = ref(false)
 const folderOpen = ref(false)
 const asking = ref(false)
 watch(target, () => {
   asking.value = false
+  excluding.value = false
   folderOpen.value = false
 })
 
@@ -148,6 +150,7 @@ const sendable = computed(
   () =>
     ready.value &&
     !folderOpen.value &&
+    !excluding.value &&
     !asking.value &&
     !saving.value &&
     !needsReview.value &&
@@ -266,7 +269,9 @@ const submitLabel = computed(() => {
       <SpaceProjects
         v-if="registryKnown"
         v-model="draft"
+        v-model:excluding="excluding"
         v-model:folder-open="folderOpen"
+        :saved-ids="origin?.projects"
         :focus-add="addingProjects"
         :choices="choices"
         :disabled="saving || asking"
@@ -291,7 +296,7 @@ const submitLabel = computed(() => {
     </template>
     <template #footer>
       <VButton
-        v-if="ready && removable && !asking && !folderOpen"
+        v-if="ready && removable && !asking && !folderOpen && !excluding"
         class="space-remove"
         variant="danger"
         data-part="remove"

@@ -10,7 +10,7 @@ import {
   spaceRefOf,
   spaceWindowWorld,
 } from './spaceWindowBackend.ts'
-import { openPortfolio, WORDS } from './spaceWindowPage.ts'
+import { openPortfolio, SIZES, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
 const words = WORDS.en
@@ -188,3 +188,110 @@ test('a saved space with an incomplete registry rollback needs review before ano
   expect(state.saves).toHaveLength(1)
   expect(state.spaces.find(({ key }) => key === 'DRF')?.name).toBe('Renamed')
 })
+
+test.describe('project drafts', () => {
+  test.use({ hasTouch: true })
+
+  test('a sorted addition, a folder and a manual replacement survive refusal and retry', async ({
+    page,
+  }) => {
+    const state = spaceWindowWorld()
+    state.projects.push({
+      project_id: 'keenetic',
+      display_name: 'Keenetic',
+      default: false,
+      space: null,
+      root: 'D:/samples/keenetic',
+    })
+    const initial = structuredClone(state.projects)
+    await installSpaceWindowBackend(page, state)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    const { dialog, save } = await configure(page, 'ATL')
+    const row = dialog.locator('[data-project="keenetic"]')
+    const add = async () => {
+      await dialog.getByRole('combobox', { name: words.add }).fill('Keenetic')
+      await expect(row).toHaveCount(0)
+      await page.getByRole('option', { name: /Keenetic/u }).tap()
+      await expect(row.getByText('Draft')).toBeInViewport()
+    }
+    await dialog.getByRole('button', { name: 'Default project' }).tap()
+    await expect(dialog.getByText(/Existing tasks keep/u)).toBeVisible()
+    await add()
+    await dialog.getByRole('button', { name: words.cancel, exact: true }).tap()
+    await expect(dialog).toHaveCount(0)
+    expect(state.projects).toEqual(initial)
+    await page.getByRole('button', { name: words.configure('ATL') }).tap()
+    await add()
+    await dialog.locator('[data-part="from-folder"]').tap()
+    const folder = dialog.getByLabel(words.folder, { exact: true })
+    await folder.fill('D:/samples/atlas-api')
+    await expect(dialog.locator('[data-part="add-folder"]')).toBeDisabled()
+    await folder.fill('D:/samples/cobalt')
+    await dialog.locator('[data-part="add-folder"]').tap()
+    await expect(dialog.locator('[data-project="cobalt"] [data-part="fresh"]')).toBeInViewport()
+    await dialog.locator('[data-project="atlas-web"] [data-part="remove"]').tap()
+    const strip = dialog.locator('[data-part="exclude"]')
+    await expect(strip).toContainText('D:/samples/cobalt')
+    await strip.getByRole('combobox').tap()
+    await page.getByRole('option', { name: /Keenetic/u }).tap()
+    await expect(strip).toContainText('D:/samples/keenetic')
+    await strip.getByRole('button', { name: 'Exclude', exact: true }).tap()
+    await expect(row.getByRole('radio')).toBeChecked()
+    state.registryRefuses = 'busy'
+    await save.tap()
+    await expect(dialog.locator('[data-part="notice"]')).toContainText('another command')
+    expect(state.projects).toEqual(initial)
+    await expect(row.getByRole('radio')).toBeChecked()
+    await dialog.getByRole('button', { name: /Retry binding/u }).tap()
+    await expect(dialog).toHaveCount(0)
+    await page.getByRole('button', { name: words.configure('ATL') }).tap()
+    await expect(row.getByRole('radio')).toBeChecked()
+    await expect(dialog.locator('[data-project="cobalt"]')).toHaveCount(1)
+    await expect(dialog.locator('[data-part="fresh"]')).toHaveCount(0)
+    await expect(save).toBeDisabled()
+  })
+})
+
+for (const size of SIZES) {
+  test.describe(`replacement in ${size.lang} at ${size.width}`, () => {
+    test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
+    const words = WORDS[size.lang]
+    const exclude = size.lang === 'ru' ? 'Исключить' : 'Exclude'
+
+    test('confirmed replacements hand focus to the next project or the search', async ({
+      page,
+    }) => {
+      await installSpaceWindowBackend(page, spaceWindowWorld())
+      await page.emulateMedia({ colorScheme: 'light' })
+      await openPortfolio(page, size.width === 1280 ? { ...size, height: 720 } : size)
+      await page.getByRole('button', { name: words.configure('ATL') }).click()
+      const dialog = page.getByRole('dialog', { name: words.editTitle('ATL') })
+      const search = dialog.getByRole('combobox', { name: words.add })
+      await search.click()
+      await search.fill('light')
+      await page.getByRole('option', { name: /lighthouse/u }).click()
+      await expect(dialog.locator('[data-project]')).toHaveCount(3)
+      const removeOf = (project: string) =>
+        dialog.locator(`[data-project="${project}"] [data-part="remove"]`)
+      const confirm = dialog.getByRole('button', { name: exclude, exact: true })
+      await removeOf('atlas-web').click()
+      await expect(dialog.locator('[data-part="exclude"]')).toContainText('lighthouse')
+      await expect(dialog.getByRole('button', { name: words.save })).toBeDisabled()
+      await confirm.click()
+      await expect(removeOf('lighthouse')).toBeFocused()
+      await expect(dialog.locator('[data-project="lighthouse"] input')).toBeChecked()
+      await expect(dialog.locator('[data-project="atlas-web"]')).toHaveCount(0)
+      await page.keyboard.press('Enter')
+      await confirm.press('Enter')
+      await expect(removeOf('atlas-api')).toBeFocused()
+      await expect(dialog.locator('[data-project="atlas-api"] input')).toBeChecked()
+      await page.keyboard.press('Enter')
+      await expect(dialog.locator('[data-part="exclude"]')).toContainText(
+        size.lang === 'ru' ? 'проектов не останется' : 'no projects will remain',
+      )
+      await confirm.press('Enter')
+      await expect(dialog.locator('[data-project]')).toHaveCount(0)
+      await expect(search).toBeFocused()
+    })
+  })
+}

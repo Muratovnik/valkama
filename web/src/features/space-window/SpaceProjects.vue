@@ -5,8 +5,7 @@
  *
  * Each row is a radio of one group, which picks the default, then the project's name, its folder
  * and its remove; the rows stand in the order of their names, as the interface's language orders
- * them. The default has no remove while the space has other projects: the row repeats the
- * server's rule rather than meeting its refusal. The rows share their columns, so every folder
+ * them. The rows share their columns, so every folder
  * starts at one edge; a long name wraps within its share of the row rather than taking the
  * folder's room, and the radio stands on the name's first line. A folder too long for its row is
  * cut in its middle, so its last folder, which tells one project from the next, stays whole while
@@ -32,7 +31,7 @@
  * `root` (what comes before its last folder `root-head`, its last folder `root-tail`), `fresh`,
  * `remove`.
  */
-import { computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useResizeObserver } from '@vueuse/core'
@@ -41,7 +40,6 @@ import {
   byName,
   namesFirst,
   pathParts,
-  removable,
   withDefault,
   withoutProject,
   withProject,
@@ -52,6 +50,8 @@ import SpaceFolderProject from '@/features/space-window/SpaceFolderProject.vue'
 import { ellipsisFit, ellipsisLeast } from '@/shared/lib/ellipsisFit.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
+import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -63,6 +63,7 @@ const props = defineProps<{
   /** The ids every registered project has, which a folder's new project cannot take. */
   takenIds: readonly string[]
   focusAdd?: boolean
+  savedIds?: readonly string[]
 }>()
 const draft = defineModel<SpaceDraft>({ required: true })
 const { locale, t } = useI18n()
@@ -70,10 +71,12 @@ const group = useId()
 
 /** What is typed in «Add project», which puts the projects it names first. */
 const query = ref('')
+const saved = computed(() => new Set(props.savedIds))
 const rows = computed(() =>
   byName(draft.value.projects, locale.value).map((project) => ({
     ...project,
     path: pathParts(project.root),
+    saved: saved.value.has(project.project_id),
   })),
 )
 
@@ -118,10 +121,12 @@ const addBox = useTemplateRef<HTMLElement>('addBox')
  * asks (`moveFocus`): left to the page, it stood nowhere and unringed until the next Tab.
  */
 async function remove(id: string) {
+  const successor = replacement.value
+  excluding.value = false
   const order = rows.value.map((row) => row.project_id)
   const at = order.indexOf(id)
   const held = document.activeElement
-  draft.value = withoutProject(draft.value, id)
+  draft.value = withoutProject(successor ? withDefault(draft.value, successor) : draft.value, id)
   await nextTick()
   if (!(held instanceof HTMLElement) || held.isConnected) return
   const near = [...order.slice(at + 1), ...order.slice(0, at).reverse()]
@@ -135,6 +140,54 @@ async function remove(id: string) {
 }
 
 const folderOpen = defineModel<boolean>('folderOpen', { default: false })
+
+const excluding = defineModel<boolean>('excluding', { default: false })
+const departing = ref('')
+const replacement = ref('')
+const details = ref(false)
+const helpHint = computed(() => (details.value ? '' : t('spaceWindow.defaultHint')))
+
+const primary = computed(() => rows.value.find((row) => isDefault(row.project_id)))
+const alternatives = computed(() =>
+  rows.value
+    .filter((row) => row.project_id !== departing.value)
+    .map((row) => ({ value: row.project_id, label: row.display_name, description: row.root })),
+)
+
+function propose(id: string) {
+  departing.value = id
+  const next = rows.value.findIndex((row) => row.project_id === id) + 1
+  const suggested = rows.value[next] ?? rows.value[0]
+  replacement.value =
+    isDefault(id) && rows.value.length > 1 && suggested ? suggested.project_id : ''
+  excluding.value = true
+}
+
+function consequence(name: string) {
+  const after = rows.value.find(
+    (row) => row.project_id === (replacement.value || draft.value.default),
+  )
+  return t(rows.value.length === 1 ? 'spaceWindow.lastProject' : 'spaceWindow.excludeProject', {
+    name,
+    count: rows.value.length - 1,
+    project: after?.display_name,
+    root: after?.root,
+  })
+}
+
+watch(
+  () => draft.value.projects,
+  async (now, before) => {
+    const joined = now.find((row) => !before.some((old) => old.project_id === row.project_id))
+    if (!joined) return
+    await nextTick()
+    const row = rowsBox.value?.querySelector<HTMLElement>(
+      `[data-project="${CSS.escape(joined.project_id)}"]`,
+    )
+    moveFocus(row?.querySelector<HTMLInputElement>('input'))
+    row?.scrollIntoView({ block: 'nearest' })
+  },
+)
 
 onMounted(() => {
   if (props.focusAdd) moveFocus(addBox.value?.querySelector<HTMLElement>('input'))
@@ -192,37 +245,6 @@ const headLeast = (project: string) => {
     :aria-label="t('spaceWindow.projects')"
   >
     <h3 class="projects-head">{{ t('spaceWindow.projects') }}</h3>
-    <div
-      ref="addBox"
-      class="projects-add"
-    >
-      <SearchCombobox
-        class="projects-search"
-        :model-value="picked"
-        :options="options"
-        :label="t('spaceWindow.add')"
-        :placeholder="t('spaceWindow.addPlaceholder')"
-        :empty-label="t('spaceWindow.addEmpty')"
-        :disabled="disabled || folderOpen"
-        hide-label
-        @update:model-value="add"
-        @search="query = $event"
-      />
-      <VButton
-        v-if="!folderOpen"
-        variant="ghost"
-        data-part="from-folder"
-        :disabled="disabled"
-        @click="folderOpen = true"
-        >{{ t('spaceWindow.fromFolder') }}</VButton
-      >
-    </div>
-    <SpaceFolderProject
-      v-if="folderOpen"
-      v-model="draft"
-      :taken-ids="takenIds"
-      @close="closeFolder"
-    />
     <span
       ref="dots"
       class="root-dots"
@@ -236,9 +258,29 @@ const headLeast = (project: string) => {
       {{ t('spaceWindow.noProjects') }}
     </p>
     <p
-      v-else
+      v-else-if="primary"
+      class="project-purpose"
+    >
+      {{ t('spaceWindow.forTasks', { root: primary.root }) }}
+      <VButton
+        v-tooltip="helpHint"
+        variant="ghost"
+        size="compact"
+        :aria-label="t('spaceWindow.defaultGroup')"
+        :aria-expanded="details"
+        icon
+        @click="details = !details"
+      >
+        <VIcon
+          name="info"
+          :size="15"
+        />
+      </VButton>
+    </p>
+    <p
       :id="`${group}-purpose`"
       class="project-purpose"
+      :hidden="!details || !primary"
     >
       {{ t('spaceWindow.defaultHint') }}
     </p>
@@ -264,7 +306,7 @@ const headLeast = (project: string) => {
           :name="group"
           :value="project.project_id"
           :checked="isDefault(project.project_id)"
-          :disabled="disabled"
+          :disabled="disabled || excluding || folderOpen"
           :aria-describedby="`${group}-root-${project.project_id}`"
           @change="draft = withDefault(draft, project.project_id)"
         />
@@ -302,36 +344,81 @@ const headLeast = (project: string) => {
             >{{ t('spaceWindow.default') }}</span
           >
           <span
-            v-if="project.fresh"
+            v-if="!project.saved"
             class="project-mark"
             data-part="fresh"
             >{{ t('spaceWindow.fresh') }}</span
           >
         </span>
         <VButton
-          v-if="removable(draft, project.project_id)"
           v-tooltip.name="t('spaceWindow.removeProject', { name: project.display_name })"
           class="project-remove"
           data-part="remove"
           variant="ghost"
           size="compact"
-          :disabled="disabled"
+          :disabled="disabled || excluding || folderOpen"
           :aria-label="t('spaceWindow.removeProject', { name: project.display_name })"
           icon
-          @click="remove(project.project_id)"
+          @click="propose(project.project_id)"
         >
           <VIcon
             name="close"
             :size="15"
           />
         </VButton>
-        <span
-          v-else
-          class="project-remove"
-          aria-hidden="true"
-        />
+        <div
+          v-if="excluding && project.project_id === departing"
+          class="project-confirm"
+          data-part="exclude"
+        >
+          <ChoiceSelect
+            v-if="replacement"
+            v-model="replacement"
+            :label="t('spaceWindow.defaultGroup')"
+            :options="alternatives"
+          />
+          <ConfirmStrip
+            :message="consequence(project.display_name)"
+            :cancel-label="t('spaceWindow.keepProject')"
+            :confirm-label="t('spaceWindow.exclude')"
+            @cancel="excluding = false"
+            @confirm="remove(project.project_id)"
+          />
+        </div>
       </div>
     </div>
+    <h3 class="projects-head">{{ t('spaceWindow.add') }}</h3>
+    <div
+      ref="addBox"
+      class="projects-add"
+    >
+      <SearchCombobox
+        class="projects-search"
+        :model-value="picked"
+        :options="options"
+        :label="t('spaceWindow.add')"
+        :placeholder="t('spaceWindow.addPlaceholder')"
+        :empty-label="t('spaceWindow.addEmpty')"
+        :disabled="disabled || folderOpen || excluding"
+        hide-label
+        @update:model-value="add"
+        @search="query = $event"
+      />
+      <VButton
+        v-if="!folderOpen"
+        variant="ghost"
+        data-part="from-folder"
+        :disabled="disabled || excluding"
+        @click="folderOpen = true"
+        >{{ t('spaceWindow.fromFolder') }}</VButton
+      >
+    </div>
+    <SpaceFolderProject
+      v-if="folderOpen"
+      v-model="draft"
+      :taken-ids="takenIds"
+      @close="closeFolder"
+    />
   </section>
 </template>
 
@@ -342,6 +429,13 @@ const headLeast = (project: string) => {
   min-width: 0;
 }
 
+.project-confirm {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .projects-head {
   margin: 0;
   font: var(--font-label);
@@ -349,6 +443,7 @@ const headLeast = (project: string) => {
 
 .projects-none,
 .project-purpose {
+  overflow-wrap: anywhere;
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-note);
@@ -440,15 +535,25 @@ const headLeast = (project: string) => {
 
 /* Smaller words than the name's, centred on the same middle: a line of the control's height. */
 .project-marks {
-  display: flex;
+  display: grid;
+  align-content: center;
   gap: var(--space-2);
   align-items: center;
   min-height: var(--size-control-height);
 }
 
 .project-mark {
-  color: var(--color-text-muted);
+  justify-self: end;
+  font-weight: 600;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  background: var(--color-surface-muted);
   font-size: var(--font-size-meta);
+}
+
+.project-mark[data-part='fresh'] {
+  color: var(--color-accent);
 }
 
 .project-remove {
