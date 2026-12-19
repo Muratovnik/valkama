@@ -120,14 +120,28 @@ test('@ offers tasks and files; a task is told, a file is a link that opens, and
   expect(backend.item.comments.at(-1)?.mentions).toEqual(['MAIN-3'])
 
   // The link the comment shows is the resolver's, and opens the file in the document viewer.
-  await drawer
-    .getByRole('link', { name: 'plan.md — Open the document in Valkama: docs/plan.md' })
-    .click()
+  const link = drawer.getByRole('link', {
+    name: 'plan.md — Open the document in Valkama: docs/plan.md',
+  })
+  await link.click()
   const viewer = page.locator('.linked-reader .document-viewer:visible')
   const tabs = page.getByRole('tablist', { name: 'Open tabs' })
-  await expect(tabs.getByRole('tab', { name: 'Left pane docs/plan.md' })).toBeVisible()
+  // The card stays with the board. The linked file gets the other group.
+  await expect(tabs).toHaveCount(2)
+  await expect(tabs.getByRole('tab', { name: 'MAIN-264', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  const file = tabs.getByRole('tab', { name: 'Right pane docs/plan.md', exact: true })
+  await expect(file).toBeVisible()
+  await expect(file).toHaveAttribute('aria-selected', 'true')
   await expect(drawer).toBeVisible()
   await expect(viewer.locator('.overlay-header-name')).toHaveText('The migration plan')
+
+  await page.keyboard.press('Escape')
+  await expect(viewer).toHaveCount(0)
+  await expect(tabs).toHaveCount(1)
+  await expect(link).toBeFocused()
 })
 
 const LONG = 'docs/plans/2026/a-file-name-long-enough-to-crowd-out-everything-beside-it.md'
