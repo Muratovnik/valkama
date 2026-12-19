@@ -30,7 +30,7 @@ class SpaceWindowTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        self.root = Path(directory.name).resolve()
         patch = mock.patch.dict(
             os.environ,
             {
@@ -939,7 +939,7 @@ class SpaceWindowTests(unittest.TestCase):
         self.assertEqual(self.ref("MAIN"), listed["app"]["space"])
         self.assertTrue(listed["app"]["default"])
         self.assertIsNone(listed["loose"]["space"])
-        self.assertEqual(str((self.root / "loose").resolve()), listed["loose"]["root"])
+        self.assertEqual(str(self.root / "loose"), listed["loose"]["root"])
 
         self.assertEqual(
             {"key": "MW", "refusal": None}, window.key_read(self.conn, {"name": ["Main work"]})
