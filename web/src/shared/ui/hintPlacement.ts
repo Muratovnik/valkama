@@ -174,6 +174,8 @@ export interface HintPlace {
   side: HintSide
   /** The side of its point's mark the hint stands over, at its corner. */
   corner?: 'left' | 'right'
+  /** The hint shares its row's height with the inline control beside it. */
+  inRow?: boolean
   /** The hint stands at a chart's mark. */
   mark?: boolean
   /** The hint lets the pointer through to what it covers: at a chart's mark, or a legend's. */
@@ -234,7 +236,13 @@ function inRow({ aside, frame, rem, width, window }: HintSetting): HintPlace {
   const room = { left: aside.left - OFFSET - left, right: right - aside.right - OFFSET }
   const side = room.left >= room.right ? 'left' : 'right'
   return room[side] >= Math.min(NARROWEST_BESIDE * rem, width)
-    ? { align: 'start', aside: true, side, widest: Math.min(room[side], WIDEST_IN_ROW * rem) }
+    ? {
+        align: 'start',
+        aside: true,
+        inRow: true,
+        side,
+        widest: Math.min(room[side], WIDEST_IN_ROW * rem),
+      }
     : ABOVE
 }
 

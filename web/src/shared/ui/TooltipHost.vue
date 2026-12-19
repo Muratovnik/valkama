@@ -333,7 +333,11 @@ onScopeDispose(() => markWatch?.disconnect())
       <HoverCardContent
         v-if="hint"
         class="tooltip-hint"
-        :class="{ 'tooltip-hint-body': body, 'tooltip-hint-through': passedThrough }"
+        :class="{
+          'tooltip-hint-body': body,
+          'tooltip-hint-in-row': place?.inRow,
+          'tooltip-hint-through': passedThrough,
+        }"
         :reference="reference"
         :align="place?.align"
         :side="place?.side"
@@ -429,6 +433,12 @@ onScopeDispose(() => markWatch?.disconnect())
 
   /* A hint the pointer raised can be entered, and stays while the pointer is on it. */
   pointer-events: auto;
+
+  /* Count the border inside the step label's inset so a single line fits
+     beside an inline action even when the row starts between pixels. */
+  &.tooltip-hint-in-row {
+    padding-block: calc(var(--space-1) - var(--space-hair));
+  }
 
   /* Over its element the hint casts its shadow up, away from it: cast down, it lay over the
      element, and over a chart's mark at a phone's width it dimmed the keyboard's ring round the
