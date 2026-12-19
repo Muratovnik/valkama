@@ -15,10 +15,18 @@ Open that menu to switch between **Kanban**, **List** and **Graph**, change
 the layout or open a saved view. Scroll the board horizontally to reach
 columns outside the pane.
 
-Choose **Task actions → Keyboard shortcuts** or focus a task and press **?**.
-When bulk editing is unavailable, **Keyboard shortcuts** appears directly
-on the toolbar. On a narrow screen, look for **…** for task actions or **?**
-for shortcuts. The guide lists the current view's keys and lets you search
+On a board or list, open the view menu marked **Sort** (paired arrows in
+a narrow pane). Choose **Sort**, then **Priority** and **Highest first** to
+see urgent tasks first within each group. Grouping by project keeps the
+projects in separate rows for comparison. Filtering by project leaves only
+matches for the chosen project.
+
+Choose **New task** to create a task in the selected space. To create a
+different kind of item, change its type in the form.
+
+Choose **Keyboard shortcuts** above **Settings** in navigation. On a narrow
+screen open **Sections** first. You can also focus a task and press **?**.
+The guide lists the current view's keys and lets you search
 for an action. Arrow keys move focus, and **Enter** opens the focused task.
 In a writable space, **N** on a task opens the create dialog. On the Russian
 keyboard layout the same physical key is **Т**. Text fields keep those keys.
@@ -114,7 +122,7 @@ else's intervening change keeps its revision and the card shows the conflict.
 A label change that accepted a task, or whose reversal could accept a task in
 triage, has no restore action. The editor keeps its own text undo.
 
-From a writable board or list, choose **Task actions → Bulk edit tasks…**. Check
+From a writable board or list, choose **Bulk edit tasks…**. Check
 individual tasks or Shift-click two rows to select a range. Searching keeps
 your selection and shows how many selected tasks are hidden. **Select only shown**
 replaces the selection with the rows already displayed. **Replace with all matches**

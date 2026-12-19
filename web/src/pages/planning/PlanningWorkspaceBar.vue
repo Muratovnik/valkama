@@ -35,13 +35,11 @@ import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
-import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
-import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
   /** A refresh is in flight. */
@@ -93,7 +91,6 @@ const emit = defineEmits<{
   /** Search every project for the filter's text, from the last row of its menu. */
   'find': [text: string]
   'group': [grouping: ViewGrouping]
-  'help': []
   'return': []
   'reveal': []
   'sort': [sort: ViewSort]
@@ -109,25 +106,7 @@ const { t } = useI18n()
 const createHint = computed(() =>
   t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
 )
-const helpLabel = computed(() => t(WORK_COMMANDS.help.label))
-const helpKey = WORK_COMMANDS.help.keys[0]
-const commands = computed<MenuEntry[]>(() => [
-  {
-    kind: 'action',
-    key: 'bulk',
-    label: t('workItem.bulk.open'),
-    opens: true,
-    select: () => emit('bulk'),
-  },
-  {
-    kind: 'action',
-    key: 'help',
-    label: `${helpLabel.value} · ${helpKey}`,
-    opens: true,
-    select: () => emit('help'),
-  },
-])
-const commandLabel = computed(() => t('workItem.viewMenu.commands'))
+const commandLabel = computed(() => t('workItem.bulk.open'))
 
 /**
  * `aria-busy` while a refresh is in flight, and absent otherwise.
@@ -352,41 +331,23 @@ defineExpose({ focusField, scopeTarget, panelOpen })
           ></template
         >
       </p>
-      <div class="workspace-commands">
-        <VMenu
-          v-if="bulk"
-          size="compact"
-          :label="commandLabel"
-          :entries="commands"
-        >
-          <template #trigger>
-            <VButton
-              v-tooltip.name="{ text: commandLabel, clipped: true }"
-              class="workspace-command"
-              size="compact"
-              variant="text"
-              :aria-label="commandLabel"
-            >
-              <VIcon
-                name="more"
-                :size="16"
-              />
-              <span class="workspace-command-label">{{ commandLabel }}</span>
-            </VButton>
-          </template>
-        </VMenu>
+      <div
+        v-if="bulk"
+        class="workspace-commands"
+      >
         <VButton
-          v-else
-          v-tooltip.name="{ text: helpLabel, clipped: true }"
+          v-tooltip.name="{ text: commandLabel, clipped: true }"
           class="workspace-command"
           size="compact"
           variant="text"
-          :aria-label="helpLabel"
-          :aria-keyshortcuts="helpKey"
-          @click="emit('help')"
+          :aria-label="commandLabel"
+          @click="emit('bulk')"
         >
-          <span aria-hidden="true">{{ helpKey }}</span>
-          <span class="workspace-command-label">{{ helpLabel }}</span>
+          <VIcon
+            name="edit"
+            :size="16"
+          />
+          <span class="workspace-command-label">{{ commandLabel }}</span>
         </VButton>
       </div>
       <p

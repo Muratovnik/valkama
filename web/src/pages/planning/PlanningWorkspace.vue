@@ -495,7 +495,6 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       @bulk="bulkOpen = true"
       @update:filter="setFilter"
       @create="emit('create')"
-      @help="keyHelp = true"
       @exit-chain="emit('exit-chain')"
       @find="(text) => emit('find', text)"
       @group="(value) => emit('group', value)"

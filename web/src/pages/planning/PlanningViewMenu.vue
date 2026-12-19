@@ -78,6 +78,12 @@ const MODES: readonly PlanningViewMode[] = ['kanban', 'list', 'graph']
 const modeLabel = (view: PlanningViewMode) => t(`workItem.view.${view}`)
 const current = computed(() => modeLabel(props.view))
 
+const triggerLabel = computed(() =>
+  t(props.sort ? 'workItem.viewMenu.sortable' : 'workItem.viewMenu.current', {
+    view: current.value,
+  }),
+)
+
 function chooseView(value: string) {
   const view = MODES.find((mode) => mode === value)
   if (view && view !== props.view) emit('view', view)
@@ -179,6 +185,20 @@ const entries = computed<MenuEntry[]>(() => {
       options: MODES.map((value) => ({ value, label: modeLabel(value) })),
       select: chooseView,
     },
+    ...(props.sort
+      ? [
+          {
+            kind: 'action' as const,
+            key: 'sort',
+            icon: 'sort',
+            label: t('workItem.viewMenu.changeOrder', { order: sortWord(props.sort.key) }),
+            opens: true,
+            select: () => {
+              sorting.value = true
+            },
+          },
+        ]
+      : []),
     ...(grouping === null
       ? []
       : [
@@ -192,19 +212,6 @@ const entries = computed<MenuEntry[]>(() => {
               emit('group', props.groupings.find((option) => option === value) ?? 'none'),
           },
         ]),
-    ...(props.sort
-      ? [
-          {
-            kind: 'action' as const,
-            key: 'sort',
-            label: t('workItem.viewMenu.changeOrder', { order: sortWord(props.sort.key) }),
-            opens: true,
-            select: () => {
-              sorting.value = true
-            },
-          },
-        ]
-      : []),
     ...(names.length
       ? [
           {
@@ -256,13 +263,25 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
       <VButton
         v-tooltip.detail="t('workItem.viewMenu.hint')"
         size="compact"
-        :aria-label="t('workItem.viewMenu.current', { view: current })"
+        :aria-label="triggerLabel"
         :data-workspace-view="view"
         @focusin="graphView.prefetch"
         @pointerenter="graphView.prefetch"
       >
         {{ current }}
+        <span
+          v-if="sort"
+          class="view-sort-word"
+          >· {{ t('workItem.viewMenu.sorting') }}</span
+        >
         <VIcon
+          v-if="sort"
+          name="sort"
+          class="view-sort-icon"
+          :size="16"
+        />
+        <VIcon
+          class="view-chevron"
           name="chevron-down"
           :size="16"
         />
@@ -307,6 +326,21 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 </template>
 
 <style scoped>
+.view-sort-icon {
+  display: none;
+}
+
+@container workspace (width <= 624px) {
+  .view-sort-word,
+  .view-sort-icon + .view-chevron {
+    display: none;
+  }
+
+  .view-sort-icon {
+    display: block;
+  }
+}
+
 .view-sort-fields,
 .view-sort-field {
   display: grid;

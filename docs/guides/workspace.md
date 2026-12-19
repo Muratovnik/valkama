@@ -130,7 +130,7 @@ Ctrl/Cmd+K finds a task across mapped projects. Results retain their exact store
 and space; unavailable sources and truncated results stay visible. Choose **Actions**
 or type `>` to open a matching section, open a task or copy its link. The task
 commands use the highlighted result, or the open card if the search is blank.
-**New work item** opens the current writable board's form and names its destination
+**New task** opens the current writable board's form and names its destination
 before you choose it. Switching back to **Tasks** restores the search.
 
 If the form loses the response, check the destination for the new item.

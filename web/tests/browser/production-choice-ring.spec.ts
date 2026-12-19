@@ -73,7 +73,7 @@ async function chooseWithPointer(page: Page, trigger: Locator, option: RegExp) {
 async function openComposer(page: Page) {
   await installBackend(page)
   await page.goto(boardRoute())
-  await page.getByRole('button', { name: 'New work item' }).click()
+  await page.getByRole('button', { name: 'New task' }).click()
   const dialog = page.getByRole('dialog', { name: 'New work' })
   await expect(dialog).toHaveCSS('transform', 'none')
   return dialog

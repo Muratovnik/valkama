@@ -1,7 +1,6 @@
 /**
  * The current view names the menu for switching, grouping, sorting and saving views.
  * The short name fits beside the scope, filter and primary action on a phone.
- * Task actions groups bulk editing with keyboard help when both are available.
  */
 export const viewMenuMessages = {
   en: {
@@ -46,7 +45,7 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'View',
-      commands: 'Task actions',
+      sortable: 'View: {view} · Sort',
       current: 'View: {view}',
       hint: 'Switch or configure the view',
       grouping: 'Grouping',
@@ -150,7 +149,7 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'Вид',
-      commands: 'Действия с задачами',
+      sortable: 'Вид: {view} · Сортировка',
       current: 'Вид: {view}',
       hint: 'Сменить или настроить вид',
       grouping: 'Группировка',

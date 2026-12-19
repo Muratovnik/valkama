@@ -23,7 +23,7 @@ import { test } from './test.ts'
 
 /** The button that grouped the board before the view's menu held the grouping. */
 const GROUPING = 'Group the board by goal'
-const VIEW = 'View: Kanban'
+const VIEW = 'View: Kanban · Sort'
 
 /** What a part of the page is drawn at. */
 const drawn = (part: Locator) =>
@@ -329,7 +329,7 @@ test('a window of 1024px keeps the view menu’s word on the row, at the field�
   await installBackend(page)
   await serve(page)
   await openBoard(page, {})
-  await expect(viewMenu(page)).toHaveText('Kanban')
+  await expect(viewMenu(page)).toHaveText('Kanban · Sort', { useInnerText: true })
   const box = await viewMenu(page).boundingBox()
   expect(box?.height).toBe(36)
   const field = await page.locator('.filter-box').boundingBox()

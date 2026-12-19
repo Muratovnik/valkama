@@ -36,14 +36,14 @@ const INLINE = 28
 
 const WORDS = {
   en: {
-    create: 'New work item',
+    create: 'New task',
     labels: 'Labels',
     project: 'Project',
     goal: 'Parent',
     hint: 'pick one, or type a new one',
   },
   ru: {
-    create: 'Новая работа',
+    create: 'Новая задача',
     labels: 'Метки',
     project: 'Проект',
     goal: 'Родитель',

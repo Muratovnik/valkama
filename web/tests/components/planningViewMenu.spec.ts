@@ -283,8 +283,8 @@ describe('the view menu’s grouping and order', () => {
     const wrapper = ordered({ key: 'created', descending: true })
     expect(entriesOf(wrapper).map(({ key, kind, label }) => ({ key, kind, label }))).toEqual([
       { key: 'mode', kind: 'choice', label: 'View' },
-      { key: 'grouping', kind: 'choice', label: 'Grouping' },
       { key: 'sort', kind: 'action', label: 'Sort: Created…' },
+      { key: 'grouping', kind: 'choice', label: 'Grouping' },
       { key: 'save', kind: 'action', label: 'Save view…' },
     ])
     expect(wrapper.findComponent(SelectStub).exists()).toBe(false)

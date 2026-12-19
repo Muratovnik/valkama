@@ -132,8 +132,8 @@ for (const width of [1440, 1260, 1024, 996, 990, 900, 888, 880, 820, 760, 700, 6
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
     await expect(page.locator('.work-item-tile').first()).toBeVisible()
     const bar = await barAt(page)
-    expect(bar.name, 'the menu is named').toBe('Вид: Канбан')
-    expect(bar.word, 'the current view stays visible').toBe('Канбан')
+    expect(bar.name, 'the menu is named').toBe('Вид: Канбан · Сортировка')
+    expect(bar.word, 'the current view stays visible').toMatch(/^Канбан(?:\s*· Сортировка)?$/u)
     expect(bar.cut, 'the word is whole').toBeLessThanOrEqual(0)
     expect(bar.field, 'the field is usable').toBeGreaterThanOrEqual(100)
     expect(bar.overflow, 'the page does not scroll sideways').toBe(0)
@@ -192,7 +192,9 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
     [1024, 768],
   ]) {
     await page.setViewportSize({ width, height })
-    await expect(page.getByRole('button', { name: 'Вид: Канбан', exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Вид: Канбан · Сортировка', exact: true }),
+    ).toBeVisible()
     for (const gone of [
       'Можно брать',
       'Назначено',

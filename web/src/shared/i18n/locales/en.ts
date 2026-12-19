@@ -880,7 +880,7 @@ export const en = {
     description: 'Description',
     labels: 'Labels',
     parent: 'Parent',
-    create: 'New work item',
+    create: 'New task',
     newTitle: 'New work',
     cancel: 'Cancel',
     checklist: 'Conditions',
