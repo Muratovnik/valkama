@@ -182,7 +182,7 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
   &.size-compact {
     --size-button-row: var(--size-control-height-compact);
 
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-compact-button-inset);
   }
 
   &.size-inline {

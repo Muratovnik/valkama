@@ -127,8 +127,12 @@ const {
   rows: rowsText,
 } = useWorkBarLine(() => props)
 const closedFirst = computed(() => closedText.value && !props.counts.matchedOpen)
+const firstMatch = computed(() =>
+  props.filtered && !props.reading ? props.revealTarget : undefined,
+)
 /** The space the line breaks at between two facts with no separator; markup drops a bare one. */
 const BETWEEN = ' '
+const beforeReset = computed(() => (firstMatch.value ? BETWEEN : ' · '))
 
 /** The filter on the shared field and chips (`useWorkFilter`). */
 const work = useWorkFilter({
@@ -322,7 +326,7 @@ defineExpose({ focusField, scopeTarget, panelOpen })
           class="workspace-rows"
         >
           · {{ rowsText }}</span
-        ><template v-if="filtered && !reading && revealTarget">
+        ><template v-if="firstMatch">
           ·
           <VButton
             size="inline"
@@ -330,10 +334,10 @@ defineExpose({ focusField, scopeTarget, panelOpen })
             class="workspace-reveal"
             :aria-description="t('workItem.revealFirst')"
             @click="emit('reveal')"
-            >{{ t('workItem.revealCard', { state: revealTarget }) }}</VButton
+            >{{ t('workItem.revealCard', { state: firstMatch }) }}</VButton
           ></template
         ><template v-if="filtered || restored">
-          ·
+          {{ beforeReset }}
           <VButton
             size="inline"
             variant="ghost"
@@ -413,6 +417,8 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   min-height: var(--size-control-height-compact);
 
   .workspace-filter {
+    --text-input-overflow: ellipsis;
+
     position: static;
   }
 }
@@ -622,7 +628,14 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   display: none;
 }
 
-@container workspace (width <= 390px) {
+/* Keep the reference legible when the clear button joins it. The controls keep
+   their full hit areas. Only the space inside the two selectors and the field changes. */
+@container workspace (width <= 420px) {
+  .workspace-tools {
+    --space-compact-button-inset: var(--space-2);
+    --space-text-input-inline: var(--space-2);
+  }
+
   .answer-icon {
     display: block;
   }
@@ -630,11 +643,10 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   .answer-text {
     display: none;
   }
-}
 
-/* Preserve the counts and their reset when the second row has little room. */
-@container workspace (width <= 420px) {
   .workspace-figures {
+    --space-fill-inset: var(--space-1);
+
     min-block-size: var(--size-control-target);
   }
 
@@ -643,7 +655,21 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   }
 }
 
-@container workspace (width <= 900px) {
+/* Below one reference's worth of room keep the reading and tab order in two rows. */
+@container workspace (width < 380px) {
+  .workspace-tools {
+    display: grid;
+    flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .workspace-action {
+    justify-self: end;
+  }
+}
+
+/* The full bulk command would put a second line under the quick filters and first match. */
+@container workspace (width <= 1080px) {
   .workspace-command-label {
     position: absolute;
     width: 1px;

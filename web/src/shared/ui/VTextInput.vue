@@ -280,6 +280,7 @@ defineExpose({
 
   &:not(textarea) {
     block-size: var(--size-control-height);
+    text-overflow: var(--text-input-overflow, clip);
   }
 
   /* The floor too: the base rule's control height outranks a height, so a compact

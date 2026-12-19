@@ -266,6 +266,35 @@ test('on a phone the view menu, scope, the filter and the action share the first
   await expectNoSilentClipping(page, 'Work bar at 390px')
 })
 
+for (const width of [312, 390]) {
+  test(`the clear button leaves a whole reference readable at ${width}px`, async ({ page }) => {
+    await open(page, width, 844)
+    const input = field(page)
+    const clear = page.getByRole('button', { name: 'Clear the text' })
+    const excess = () => input.evaluate((box) => box.scrollWidth - box.clientWidth)
+    await input.fill('MAIN-264')
+    await input.press('Escape')
+    await expect(clear).toBeVisible()
+    await expect(input).toHaveValue('MAIN-264')
+    await expect.poll(excess).toBe(0)
+    await input.press('Tab')
+    await expect(input).not.toBeFocused()
+    expect(await excess()).toBe(0)
+
+    // A longer value stays editable in full. At rest its prefix cannot pass for a shorter id.
+    const long = 'MAIN-2641 Inspect the new eastern entrance and restore the old gate'
+    await input.fill(long)
+    await input.press('Escape')
+    await input.press('Tab')
+    await expect(input).not.toBeFocused()
+    await expect(input).toHaveValue(long)
+    expect(await excess()).toBeGreaterThan(0)
+    await expect(input).toHaveCSS('text-overflow', 'ellipsis')
+    await clear.click()
+    await expect(input).toHaveValue('')
+  })
+}
+
 test('on a phone the field’s hint fits it, and a filter turned on does not make the bar taller', async ({
   page,
 }) => {

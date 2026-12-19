@@ -2423,7 +2423,10 @@ the one-off cheaper than the shared thing.
 Work presents board, list, and graph views from the same Planning read model.
 The first row starts with a single menu named for the current view, followed by
 the space and project picker, the filter and the primary action, all at compact
-height. The second row says what is shown and how much of it. Keep the view
+height. Keep an ordinary reference readable even when its clear button appears.
+When the selectors leave too little room, the filter and primary action continue
+on the next line, in keyboard order. A longer query shows an ellipsis at rest and
+scrolls to the caret while editing. The counts say what is shown and how much of it. Keep the view
 name visible even on a phone. The same menu opens with «Kanban», «List» and
 «Graph», marks the current view and offers its grouping, order and saved views.
 Grouping depends on the view: the board's «No
