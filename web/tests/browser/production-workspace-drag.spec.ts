@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, shot } from './boardPage.ts'
+import { frames } from './frames.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { identity, spaceRef, workItem } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
@@ -121,26 +122,6 @@ async function openBeside(page: Page) {
   return { card, left, right, filter, tile, original }
 }
 
-test('a short board keeps the open tile in view while the reader scrolls to the description', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1024, height: 420 })
-  await installBackend(page)
-  await page.goto(boardRoute({ group: 'none' }))
-  const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
-  await tile.locator('.tile-open').click()
-  await placeCardRight(page)
-  const marker = tile.getByText('Open in next pane')
-  await expect(marker).toBeInViewport({ ratio: 1 })
-  const card = visibleCard(page)
-  const description = card.getByText(workItem.description, { exact: true })
-  await expect(description).toBeVisible()
-  await card.hover()
-  await page.mouse.wheel(0, 220)
-  await expect(description).toBeInViewport()
-  await expect(marker).toBeInViewport({ ratio: 1 })
-})
-
 for (const { group, width, enter } of [
   { group: 'none', width: 760, enter: (button: Locator) => button.click() },
   { group: 'goal', width: 1024, enter: (button: Locator) => button.press('Enter') },
@@ -184,16 +165,27 @@ for (const { group, width, enter } of [
     await expect.poll(positions).toEqual(reading)
     // A deliberate scroll to an empty drop target after the split is the reader's.
     const board = page.locator('[data-board-columns]')
+    const empty = board.locator(`[data-column-track="${identity(900)}"]`)
+    await expect(empty).not.toBeInViewport({ ratio: 0.99 })
     await board.hover()
     await page.mouse.wheel(-width, 0)
-    await expect(tile).not.toBeInViewport()
+    await expect(empty).toBeInViewport({ ratio: 0.99 })
+    // The next column can still show an edge. What must stay put is the empty one.
+    const inset = async () => {
+      const [first, frame] = await Promise.all([bounds(empty), bounds(board)])
+      return first.x - frame.x
+    }
+    const resting = await inset()
     const before = await bounds(board)
     // Stay on the same side of the navigation rail's breakpoint.
     await page.setViewportSize({ width: width - 16, height: 895 })
     await expect(board).toBeVisible()
     await expect.poll(() => bounds(board).then((box) => box.width)).toBeLessThan(before.width)
-    await expect(tile).not.toBeInViewport()
+    await frames(board)
+    await expect(empty).toBeInViewport({ ratio: 0.99 })
+    expect(await inset()).toBeCloseTo(resting, 0)
     await expect(button).toHaveAttribute('aria-current', 'true')
+    await expect(draft).toHaveValue('Keep this part of the task in sight')
   })
 }
 

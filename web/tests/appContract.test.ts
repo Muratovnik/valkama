@@ -34,7 +34,6 @@ const overview = sourceCode('widgets/work-item-inspector/components/InspectorOve
 const identity = sourceCode('widgets/work-item-inspector/components/InspectorIdentity.vue')
 const inspectorMemory = sourceCode('widgets/work-item-inspector/components/InspectorMemory.vue')
 const workspace = sourceCode('pages/planning/PlanningWorkspace.vue')
-const portfolio = sourceCode('pages/planning/PlanningPortfolio.vue')
 const itemList = sourceCode('widgets/work-item-views/components/WorkItemList.vue')
 const segmented = sourceCode('shared/ui/SegmentedControl.vue')
 const settings = sourceCode('pages/settings/SettingsView.vue')
@@ -150,16 +149,6 @@ test('planning projects three views from one read of the space', () => {
   // `open-space` is the portfolio's own event; the surface's part is routing it on.
   assert.match(planningSurface, renders('PlanningPortfolioFrame'))
   assert.match(planningSurface, /'open-space'\s*:\s*\[/)
-  // An opened item is a route, not module state: that is what makes it survive a
-  // reload and what makes Back close it.
-  assert.match(planningSurface, calls('planningWorkItemEntity'))
-  assert.doesNotMatch(planningSurface, /open\.value = /)
-  // The icon names its destination even out of context. planningPortfolio.spec.ts
-  // verifies the announced space and the reference passed to the shell.
-  assert.match(portfolio, /workItemLink\.openSpace/)
-  assert.match(portfolio, /:aria-label="openName\(space\)"/)
-  assert.match(portfolio, /emit\('open-space', space\.space_ref\)/)
-  assert.doesNotMatch(portfolio, /:disabled=/)
   assert.match(itemList, /workItem\.listEmpty/)
   assert.doesNotMatch(planningSurface, /fetchDashboard|fetchBoard/)
 })

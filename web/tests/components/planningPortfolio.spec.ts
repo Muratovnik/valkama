@@ -276,17 +276,24 @@ describe('«All spaces»', () => {
     expect(cards[0]?.get('.space-count').text()).toBe('5 work items')
   })
 
-  it('opens the whole space a card stands for, an empty one as well', async () => {
-    const wrapper = portfolio()
-    const cards = wrapper.findAll('.portfolio-space')
-    expect(
-      cards.map((card) => card.get('[data-part="open-space"]').attributes('aria-label')),
-    ).toEqual(['Open space MAIN', 'Open space NEW'])
-    await cards[1]?.get('[data-part="open-space"]').trigger('click')
-    await cards[0]?.get('[data-part="open-space"]').trigger('click')
-    expect(wrapper.emitted('open-space')).toEqual([
-      [{ data_scope_id: STORE, space_key: 'NEW' }],
-      [{ data_scope_id: STORE, space_key: 'MAIN' }],
+  it('keeps each space accessible even when empty or missing numbers', async () => {
+    const wrapper = portfolio('en', [
+      ...spaces,
+      absent('OLD', 'old_store'),
+      absent('FAR', 'unreadable'),
     ])
+    const keys = ['NEW', 'MAIN', 'OLD', 'FAR']
+    expect(wrapper.findAll('[data-part="open-space"]')).toHaveLength(keys.length)
+    for (const key of keys) {
+      const entry = wrapper.get<HTMLButtonElement>(
+        `button[data-part="open-space"][aria-label="Open space ${key}"]`,
+      )
+      expect(entry.element.disabled).toBe(false)
+      expect(entry.attributes('aria-disabled')).not.toBe('true')
+      await entry.trigger('click')
+    }
+    expect(wrapper.emitted('open-space')).toEqual(
+      keys.map((space_key) => [{ data_scope_id: STORE, space_key }]),
+    )
   })
 })

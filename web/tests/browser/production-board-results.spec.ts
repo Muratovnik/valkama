@@ -5,8 +5,9 @@ import { boardSpace } from './boardFixtures.ts'
 import { boardRoute, openBoard, serve as serveLanes } from './boardPage.ts'
 import { requireBackend } from './browserDoubles.ts'
 import { serve } from './columnFoldFixture.ts'
-import { identity } from './planningFixtures.ts'
+import { identity, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { visibleCard } from './workspacePage.ts'
 import { placeCardRight } from './workspacePlacement.ts'
 
 for (const width of [390, 1280])
@@ -83,6 +84,29 @@ function closedExample() {
   const item = boardSpace().find((item) => item.reference === 'MAIN-421')
   if (!item) throw new Error('Missing closed work')
   return item
+}
+
+for (const group of ['none', 'goal']) {
+  test(`a short board keeps the open tile in view while the reader scrolls to the description (${group})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 420 })
+    await installBackend(page)
+    await page.goto(boardRoute({ group }))
+    const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
+    await tile.locator('.tile-open').click()
+    await placeCardRight(page)
+    const marker = tile.getByText('Open in next pane')
+    await expect(marker).toBeInViewport({ ratio: 1 })
+    await expect(tile.locator('.tile-open')).toBeInViewport({ ratio: 1 })
+    const card = visibleCard(page)
+    const description = card.getByText(workItem.description, { exact: true })
+    await expect(description).toBeVisible()
+    await card.hover()
+    await page.mouse.wheel(0, 220)
+    await expect(description).toBeInViewport()
+    await expect(marker).toBeInViewport({ ratio: 1 })
+  })
 }
 
 test('a shorter board keeps the selected tile until the reader scrolls away', async ({ page }) => {

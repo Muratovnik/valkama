@@ -570,7 +570,7 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   }
 
   .workspace-quick {
-    flex: 1 1 100%;
+    flex: 1 1 var(--workspace-quick-basis, 100%);
     order: 2;
   }
 

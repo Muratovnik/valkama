@@ -261,10 +261,16 @@ watch(
     const port = tile?.closest<HTMLElement>(inLanes ? '.work-item-lanes' : '.column-scroll')
     if (!tile || !port) return
 
+    const across = inLanes ? port : board
+    let revealedAt: number | undefined
     const resize = new ResizeObserver(() => {
       if (!tile.isConnected || !port.clientHeight || !board.clientWidth) return
-      tile.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      const nearest = { block: 'nearest', inline: 'nearest' } as const
+      tile.scrollIntoView(nearest)
       if (inLanes) clearOfHeading(tile)
+      else if (tile.offsetHeight > port.clientHeight)
+        tile.querySelector('.tile-opened')?.scrollIntoView(nearest)
+      revealedAt = across.scrollLeft
     })
     function release() {
       resize.disconnect()
@@ -273,16 +279,11 @@ watch(
     function scrolled(event: Event) {
       if (!tile || !board || !port || !port.clientHeight || !board.clientWidth) return
       if (event.target !== board && event.target !== port) return
+      // A sliver of the next column can remain even at the start of the row.
+      const moved = revealedAt !== undefined && across.scrollLeft !== revealedAt
       const box = tile.getBoundingClientRect()
-      const across = board.getBoundingClientRect()
       const down = port.getBoundingClientRect()
-      if (
-        box.right <= across.left ||
-        box.left >= across.right ||
-        box.bottom <= down.top ||
-        box.top >= down.bottom
-      )
-        release()
+      if (moved || box.bottom <= down.top || box.top >= down.bottom) release()
     }
     resize.observe(board)
     resize.observe(port)
