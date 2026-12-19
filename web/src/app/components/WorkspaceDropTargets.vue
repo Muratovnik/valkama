@@ -14,7 +14,7 @@ const props = defineProps<{
   join: boolean
   labels: Record<Destination, string>
   vertical: boolean
-  landing?: { height?: string; width?: string }
+  landing?: { height?: string; inset?: string; width?: string }
 }>()
 const targets = computed(() => workspaceTargets(props.horizontal, props.vertical, props.join))
 const isCurrent = (kind: Destination) => kind === props.active
@@ -28,10 +28,15 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
   >
     <div
       v-if="selected"
-      class="landing"
-      :style="{ width: landing?.width, height: landing?.height }"
-      :data-workspace-drop="selected.kind"
-    />
+      class="destination"
+      :style="{ inset: landing?.inset }"
+    >
+      <div
+        class="landing"
+        :style="{ width: landing?.width, height: landing?.height }"
+        :data-workspace-drop="selected.kind"
+      />
+    </div>
     <div
       v-for="target in targets"
       :key="target.kind"
@@ -51,12 +56,14 @@ const selected = computed(() => targets.value.find(({ kind }) => isCurrent(kind)
 </template>
 
 <style scoped>
+.destination,
 .workspace-targets {
   position: absolute;
   inset: 0;
-  overflow: hidden;
   pointer-events: none;
+}
 
+.workspace-targets {
   &::before {
     content: '';
     position: absolute;

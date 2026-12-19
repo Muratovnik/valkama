@@ -34,7 +34,7 @@ import WorkspaceTabLabel from '@/app/components/WorkspaceTabLabel.vue'
 import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
 import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
 import { landingSize, minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
-import { workspaceLeaves } from '@/app/composables/workspaceGroups.ts'
+import { withoutGroup, workspaceLeaves } from '@/app/composables/workspaceGroups.ts'
 import type { GroupAction, WorkspaceLayout } from '@/app/composables/workspaceGroups.ts'
 
 import { WORKSPACE_PAIR_WIDTH } from '@/shared/lib/shellLayout.ts'
@@ -113,7 +113,7 @@ const { width: windowWidth } = useWindowSize()
 const ratios = reactive(new Map<string, number>())
 const minimum = computed(() => minimumSize(props.layout))
 // One narrow strip can visit every tab. Keep the actual groups and divider
-// positions, including empty groups, so widening restores the same layout.
+// positions, so widening restores the same layout.
 const compact = computed(
   () =>
     windowWidth.value < Math.max(WORKSPACE_PAIR_WIDTH, minimum.value.width) ||
@@ -175,10 +175,11 @@ function placement(box?: VisibleGroup['at'] & { height?: string }) {
 }
 const lastGroup = computed(() => groups.value.at(-1))
 const isCurrent = (group: VisibleGroup) => compact.value || group.id === props.activeGroup
+const currentTab = (group: VisibleGroup, position: number) =>
+  paired.value && isCurrent(group) && position === group.index
 const hasAddress = (group: VisibleGroup) => group.selected === props.active
 const selectedReader = (group: VisibleGroup) =>
   group.tabs[group.index]?.kind === 'module' ? undefined : group.selected
-const emptyId = (id: string) => ids.panel(`empty-${id}`)
 const paneTabindex = computed(() => (paired.value ? -1 : undefined))
 const byTab = computed(
   () =>
@@ -216,7 +217,7 @@ function firstPanel(node: WorkspaceLayout, id: string): string | undefined {
   if (node.kind === 'group') return undefined
   if (node.id !== id) return firstPanel(node.first, id) ?? firstPanel(node.second, id)
   const group = workspaceLeaves(node.first)[0]
-  return group?.selected ? ids.panel(group.selected) : group && emptyId(group.id)
+  return group?.selected ? ids.panel(group.selected) : undefined
 }
 
 useEventListener(
@@ -224,7 +225,7 @@ useEventListener(
   ['pointerdown', 'focusin'],
   (event) => {
     const origin = event.target instanceof Element ? event.target : null
-    const panel = origin?.closest<HTMLElement>('[data-workspace-panel], [data-empty-group]')
+    const panel = origin?.closest<HTMLElement>('[data-workspace-panel]')
     const key = panel?.dataset.key
     interacting.value = key && visible(key) ? key : props.active
     const group = panel?.dataset.group
@@ -250,11 +251,7 @@ function focusSelected(strip?: string) {
   const host = workspace.value
   const selected = strip && groups.value.find((group) => group.id === strip)?.selected
   const tab = host?.querySelector<HTMLElement>(`[id="${ids.tab(selected || props.active)}"]`)
-  const empty = host?.querySelector<HTMLElement>(
-    `[data-empty-group][data-group="${props.activeGroup}"] button`,
-  )
-  const target = selected ? tab : (empty ?? tab)
-  target?.focus({ preventScroll: true })
+  tab?.focus({ preventScroll: true })
 }
 function change(action: GroupAction) {
   // Local reordering leaves the address alone. Keep subsequent keys (especially
@@ -327,21 +324,24 @@ function arrangement(group: VisibleGroup): MenuEntry[] {
         select: () => move(key, group.index + 1, group),
       },
     )
-  }
-  for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
-    if (edge === 'left' || edge === 'right' ? !group.horizontal : !group.vertical) continue
-    actions.push({
-      key: edge,
-      kind: 'action',
-      icon: 'split',
-      label: labels.value[edge],
-      opens: true,
-      select: () => change({ kind: 'move', key, group: group.id, edge }),
-    })
+    const edges = [
+      ...(group.horizontal ? (['left', 'right'] as const) : []),
+      ...(group.vertical ? (['top', 'bottom'] as const) : []),
+    ]
+    for (const edge of edges) {
+      actions.push({
+        key: edge,
+        kind: 'action',
+        icon: 'split',
+        label: labels.value[edge],
+        opens: true,
+        select: () => change({ kind: 'move', key, group: group.id, edge }),
+      })
+    }
   }
   for (const [i, to] of groups.value.entries()) {
-    if (to.id === group.id) continue
-    const name = to.tabs[to.index]?.label ?? t('workspace.empty')
+    const name = to.tabs[to.index]?.label
+    if (to.id === group.id || !name) continue
     actions.push({
       key: `to-${to.id}`,
       kind: 'action',
@@ -358,13 +358,14 @@ function arrangement(group: VisibleGroup): MenuEntry[] {
       opens: true,
       select: () => change({ kind: 'close', group: group.id }),
     })
+  if (!paired.value && !compact.value) actions.push(...neighbors.value)
   return actions
 }
 
 const { dragging, preview } = useWorkspaceDrag(
   { root: workspace, headers, focusSelected },
   () => !compact.value,
-  () => paired.value,
+  destinations,
   (key, drop) => {
     if (drop.kind === 'order' && compact.value && props.layout.kind === 'split') {
       emit('reorder', key, drop.index)
@@ -412,13 +413,41 @@ function resize(id: string, value: number) {
   if (layout.kind === 'split' && layout.id === id) outerRatio.set(layout.axis, value)
   ratios.set(id, value)
 }
-const canJoin = (group: VisibleGroup) => sourceGroup.value !== group.id
+// Hit-test the current panes, but draw the landing where the pane will be
+// after its neighbour gives up its last tab and the divider disappears.
+const projected = computed(() => {
+  const source = dragging.value && byTab.value.get(dragging.value.key)
+  if (!source || source.tabs.length > 1 || !paired.value) return geometry.value.groups
+  const layout = withoutGroup(displayed.value, source.id)
+  return workspaceGeometry(layout, width.value, height.value, ratios).groups
+})
+function destinations(id: string) {
+  const box = projected.value.get(id)
+  const join = paired.value && id !== sourceGroup.value
+  return {
+    horizontal: Boolean(box && (box.canSplitX || !paired.value)),
+    vertical: Boolean(box?.canSplitY),
+    join,
+  }
+}
 const dropTarget = (group: VisibleGroup) =>
   preview.value?.group === group.id ? preview.value.kind : null
 function landing(group: VisibleGroup) {
   const edge = dropTarget(group)
-  if (!edge || edge === 'order' || edge === 'join') return {}
-  return landingSize(group.box, edge, paired.value ? undefined : outerRatio)
+  const box = projected.value.get(group.id)
+  if (!box || !edge || edge === 'order') return {}
+  const { x, y, width, height } = group.box
+  const inset = [
+    box.y - y,
+    x + width - box.x - box.width,
+    y + height - box.y - box.height,
+    box.x - x,
+  ]
+    .map((value) => `${value}px`)
+    .join(' ')
+  if (edge === 'join') return { inset }
+  const size = landingSize(box, edge, paired.value ? undefined : outerRatio)
+  return { inset, ...size }
 }
 const carried = computed(() => options.value.find((tab) => tab.key === dragging.value?.key))
 const moving = (key: string) => carried.value?.key === key
@@ -487,16 +516,14 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
                 :tab="group.tabs[position]"
                 :side="sideLabel(group.tabs[position].key)"
                 :data-workspace-tab="group.tabs[position].key"
-                :class="{ moving: moving(group.tabs[position].key) }"
+                :class="{
+                  'moving': moving(group.tabs[position].key),
+                  'workspace-current': currentTab(group, position),
+                }"
+                :aria-current="currentTab(group, position)"
               />
             </template>
           </SegmentedControl>
-          <span
-            v-if="paired && isCurrent(group) && group.index >= 0"
-            class="workspace-current"
-            aria-hidden="true"
-            :style="{ gridColumn: group.index + 1 }"
-          />
           <template v-if="closable">
             <VButton
               v-for="(tab, position) in group.tabs"
@@ -520,17 +547,10 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
           </template>
         </div>
       </ChoiceStrip>
-      <span
-        v-else
-        class="workspace-empty-title one-line"
-        >{{ t('workspace.empty') }}</span
-      >
       <VMenu
-        v-if="
-          group.selected && (group.tabs.length > 1 || paired || group.horizontal || group.vertical)
-        "
+        v-if="group.selected && (group.tabs.length > 1 || paired)"
         size="compact"
-        icon="grip-vertical"
+        icon="split"
         :entries="arrangement(group)"
         :label="t('workspace.arrange')"
       />
@@ -560,34 +580,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         >
           <VIcon
             name="join"
-            :size="18"
-          />
-        </VButton>
-      </template>
-      <template v-else-if="!compact && !paired">
-        <span
-          v-if="neighbors.length > 1"
-          class="workspace-split"
-        >
-          <VMenu
-            size="compact"
-            icon="split"
-            :label="t('workspace.beside')"
-            :entries="neighbors"
-          />
-        </span>
-        <VButton
-          v-else-if="neighbors[0]"
-          v-tooltip.name="neighbors[0].label"
-          class="workspace-split"
-          size="compact"
-          variant="ghost"
-          :aria-label="neighbors[0].label"
-          icon
-          @click="neighbors[0].select"
-        >
-          <VIcon
-            name="split"
             :size="18"
           />
         </VButton>
@@ -625,42 +617,13 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         :key="group.id"
       >
         <div
-          v-if="!group.selected"
-          :id="emptyId(group.id)"
-          class="workspace-empty"
-          :class="{ 'inner-end': group.innerEnd }"
-          :style="placement(group.body)"
-          :data-group="group.id"
-          :data-current-group="isCurrent(group)"
-          data-empty-group
-        >
-          <VIcon
-            name="split"
-            :size="24"
-          />
-          <span>{{ t('workspace.dropHint') }}</span>
-          <VButton
-            v-if="paired"
-            size="compact"
-            variant="ghost"
-            data-pane-title
-            @click="change({ kind: 'close', group: group.id })"
-          >
-            {{ t('workspace.closeGroup') }}
-          </VButton>
-        </div>
-        <div
           class="workspace-zone"
           :data-workspace-zone="group.id"
-          :data-split-x="group.horizontal"
-          :data-split-y="group.vertical"
           :style="placement(group.body)"
         >
           <WorkspaceDropTargets
-            v-if="dragging && !compact"
-            :horizontal="group.horizontal"
-            :vertical="group.vertical"
-            :join="canJoin(group)"
+            v-if="dragging?.overPane && !compact"
+            v-bind="destinations(group.id)"
             :active="dropTarget(group)"
             :landing="landing(group)"
             :labels="labels"
@@ -732,18 +695,11 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 }
 
 .workspace-current {
-  z-index: 1;
-  grid-row: 1;
-  align-self: start;
-  height: var(--size-focus-ring);
-  margin-inline: var(--space-2);
-  background: var(--color-accent);
-  pointer-events: none;
+  font-weight: 700;
 
   @media (forced-colors: active) {
-    margin-block-start: var(--space-1);
-    background: HighlightText;
-    forced-color-adjust: none;
+    outline: var(--size-focus-ring) dashed HighlightText;
+    outline-offset: var(--space-half);
   }
 }
 
@@ -815,14 +771,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   border-start-start-radius: var(--radius-shell);
 }
 
-.workspace-empty-title {
-  flex: 1;
-  padding-inline: var(--space-3);
-  color: var(--color-text-on-dark-muted);
-  font: var(--font-control);
-}
-
-.workspace-empty,
 .workspace-panel {
   position: absolute;
   display: flex;
@@ -833,57 +781,11 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   background: var(--color-canvas);
   overflow: auto;
   border-start-start-radius: var(--radius-shell);
+  container: main workspace / inline-size;
 
   &.inner-end {
     border-start-end-radius: var(--radius-shell);
   }
-}
-
-.workspace-empty {
-  gap: var(--space-3);
-  justify-content: center;
-  align-items: center;
-  padding: var(--space-4);
-  color: var(--color-text-muted);
-  font: var(--font-control);
-  text-align: center;
-
-  &[data-current-group='true'] {
-    outline: var(--size-focus-ring) solid var(--color-accent);
-    outline-offset: calc(-1 * var(--size-focus-ring));
-  }
-}
-
-.workspace-zone {
-  position: absolute;
-  pointer-events: none;
-}
-
-.workspace-insertion {
-  position: fixed;
-  z-index: 91;
-  width: var(--space-1);
-  transform: translateX(-50%);
-  pointer-events: none;
-
-  /* The ends of the insertion mark stay visible without crossing the title. */
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    inset-inline: 0;
-    height: var(--space-2);
-    background: var(--color-accent);
-    border-radius: var(--radius-control);
-  }
-
-  &::after {
-    bottom: 0;
-  }
-}
-
-.workspace-panel {
-  container: main workspace / inline-size;
 
   &.paired {
     container-name: main workspace paired;
@@ -896,6 +798,26 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
     opacity: 0;
     pointer-events: none;
     visibility: hidden;
+  }
+}
+
+.workspace-zone {
+  position: absolute;
+  pointer-events: none;
+}
+
+.workspace-insertion {
+  position: fixed;
+  z-index: 91;
+  width: var(--space-1);
+  background: var(--color-accent);
+  border-radius: var(--radius-control);
+  box-shadow: 0 0 0 1px var(--color-canvas);
+  transform: translateX(-50%);
+  pointer-events: none;
+
+  @media (forced-colors: active) {
+    outline: var(--size-focus-ring) solid Highlight;
   }
 }
 </style>

@@ -24,6 +24,15 @@ export function workspaceLeaves(node: WorkspaceLayout): Group[] {
     : [...workspaceLeaves(node.first), ...workspaceLeaves(node.second)]
 }
 
+export function withoutGroup(node: WorkspaceLayout, id: string): WorkspaceLayout {
+  if (node.kind === 'group') return node
+  if (node.first.id === id) return node.second
+  if (node.second.id === id) return node.first
+  const first = withoutGroup(node.first, id)
+  const second = withoutGroup(node.second, id)
+  return first === node.first && second === node.second ? node : { ...node, first, second }
+}
+
 function parent(node: WorkspaceLayout, id: string): Split | undefined {
   if (node.kind === 'group') return
   if (node.first.id === id || node.second.id === id) return node
@@ -131,6 +140,13 @@ export function useWorkspaceGroups() {
         : (previous ?? group.keys[index] ?? group.keys.at(-1) ?? null)
   }
 
+  function collapse(group: Group) {
+    if (group.keys.length || layout.value.kind === 'group') return
+    layout.value = withoutGroup(layout.value, group.id)
+    if (activeGroup.value === group.id)
+      activeGroup.value = containing(active.value)?.id ?? nearest(layout.value, true).id
+  }
+
   function remove(key: string) {
     const group = containing(key)
     if (!group) return null
@@ -138,6 +154,7 @@ export function useWorkspaceGroups() {
     displaced.delete(key)
     recent.delete(key)
     detach(group, key, restore)
+    collapse(group)
     if (active.value !== key) return null
     active.value = ''
     return restore && containing(restore)?.selected === restore
@@ -151,7 +168,7 @@ export function useWorkspaceGroups() {
     const { key, edge, index } = action
     const from = containing(key)
     const target = byId(action.group)
-    if (!from || !target) return
+    if (!from || !target || (edge && from === target && from.keys.length === 1)) return
     const to = edge ? divide(target, edge) : target
     if (from !== to) displaced.delete(key)
     const selected = from.selected
@@ -159,6 +176,7 @@ export function useWorkspaceGroups() {
     to.keys.splice(index === undefined ? to.keys.length : Math.max(0, index), 0, key)
     to.selected = from === to ? selected : key
     if (active.value === key) activeGroup.value = to.id
+    collapse(from)
   }
 
   function merge(group: Group, branch: Split) {

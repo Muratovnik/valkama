@@ -1053,8 +1053,9 @@ Dragging along the tab strip changes its order. Once the drag starts, keep a
 copy of the tab under the pointer at the original grab point, including its
 icon, distinguishing words and unsaved change mark. It travels even between
 drop targets and stays inside the window as the strip scrolls. Leave the
-original in place and the insertion mark visible. Show the available targets
-in every group from the start of the drag. Highlight the resulting pane under
+original in place. Over a strip, show a continuous line at the insertion
+point without moving the tabs. Show the available pane targets in every
+group only while the pointer is over a pane. Highlight the resulting pane under
 the pointer. A drop in the centre of another group moves the tab there. A
 drop along a strip chooses its position. The left, right, top and bottom
 targets split the destination when there is room. Each group needs 360px

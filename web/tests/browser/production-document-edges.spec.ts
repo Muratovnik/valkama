@@ -37,7 +37,7 @@ for (const [input, activate] of [
     await expect(edge).toHaveAttribute('aria-valuenow', '630')
     const top = await body.evaluate((node) => node.scrollTop)
     const join = page.getByRole('button', { name: 'Show one pane' })
-    const split = page.getByRole('button', { name: 'Show on the right', exact: true })
+    const split = page.getByRole('button', { name: 'Arrange the selected tab', exact: true })
     const plan = page.getByRole('menuitem', { name: 'Show docs/plan.md on the right' })
     const tabs = readingTabs(page)
 

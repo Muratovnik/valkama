@@ -186,10 +186,7 @@ test('the board stands without the card or the questions, and the card downloads
   expect(paired?.y).toBe(header?.y)
   expect(paired?.width).toBeLessThan(header?.width ?? 0)
   await page.getByRole('button', { name: `Close ${workItemRef.reference}` }).click()
-  const empty = page.locator('[data-empty-group]')
-  await expect(empty).toBeVisible()
-  expect(await page.locator('.workspace-head').boundingBox()).toEqual(paired)
-  await empty.getByRole('button', { name: 'Close empty group' }).click()
+  await expect(page.locator('[data-workspace-tabs]')).toHaveCount(1)
   await expect.poll(() => page.locator('.workspace-head').boundingBox()).toEqual(header)
 })
 

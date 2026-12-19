@@ -15,18 +15,8 @@ import { pressWhereItStands } from './stuckPress.ts'
 import { test } from './test.ts'
 import { currentWorkspaceTab, visibleCard } from './workspacePage.ts'
 
-for (const { width, afterEscape } of [
-  {
-    width: 1440,
-    afterEscape: async (empty: Locator) => {
-      await expect(empty).toBeVisible()
-      await empty.getByRole('button', { name: 'Close empty group' }).press('Enter')
-      await expect(empty).toHaveCount(0)
-    },
-  },
-  { width: 390, afterEscape: (empty: Locator) => expect(empty).toHaveCount(0) },
-]) {
-  test(`Escape restores board focus and only a visible split needs closing at ${width}px`, async ({
+for (const width of [1440, 390]) {
+  test(`Escape restores board focus and returns the full workspace at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -51,7 +41,7 @@ for (const { width, afterEscape } of [
     await expect(drawer).toHaveCount(0)
     await expect(opener).toBeFocused()
     await expect.poll(() => parsePlatformRoute(page.url()).entity).toBeUndefined()
-    await afterEscape(page.locator('[data-empty-group]'))
+    await expect(page.locator('[data-workspace-tabs]')).toHaveCount(1)
     await expect.poll(() => workspace.boundingBox()).toEqual(before)
   })
 }
