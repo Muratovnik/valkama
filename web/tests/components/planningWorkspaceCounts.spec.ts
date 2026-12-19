@@ -218,16 +218,26 @@ describe('one population above the stage', () => {
       const wrapper = workspace({ grouping, model: { ...model, work_items: [...space, row] } })
       try {
         await flushPromises()
+        const trigger = present(
+          wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Work from other spaces (1)'),
+          'other spaces',
+        )
+        expect(trigger.attributes('aria-expanded')).toBe('false')
+        await trigger.trigger('click')
+        await flushPromises()
         const reference = wrapper.get('button[data-reference="SIDE-73"]')
         expect(reference.isVisible()).toBe(true)
         expect(reference.text()).toContain('From Side')
         expect(countsLine(wrapper)).toContain('1 from other spaces')
         expect(wrapper.find('[data-lane="space:SIDE"]').exists()).toBe(false)
         await wrapper.get('input[role="combobox"]').setValue('SIDE-73')
-        expect(reference.isVisible()).toBe(true)
+        const match = wrapper.get('button[data-reference="SIDE-73"]')
+        expect(match.isVisible()).toBe(true)
         expect(wrapper.findAll('[data-reference="SIDE-73"]')).toHaveLength(1)
         expect(countsLine(wrapper)).not.toContain('Goals and stages')
-        await reference.trigger('click')
+        await match.trigger('click')
         expect(wrapper.emitted('open')).toEqual([['SIDE-73']])
         expect(wrapper.get('input[role="combobox"]').element).toHaveProperty('value', 'SIDE-73')
       } finally {

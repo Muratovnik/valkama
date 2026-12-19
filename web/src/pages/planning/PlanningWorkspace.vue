@@ -410,6 +410,8 @@ const returnLabel = computed(() => {
     view: t(`workItem.view.${held.view}`),
   })
 })
+// Filter matches include local goals without a tile and must remain immediately visible.
+const boardMatchesHost = computed(() => (filtered.value ? 'div' : VDisclosure))
 const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
 const showBoard = computed(
   () => stageView.value === 'kanban' && stageReady.value && boardVisible.value,
@@ -568,7 +570,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           </template>
         </DataEmptyState>
         <component
-          :is="filtered ? 'div' : VDisclosure"
+          :is="boardMatchesHost"
           v-if="boardMatches.length"
           :key="model.planning_space?.planning_space_id"
         >
