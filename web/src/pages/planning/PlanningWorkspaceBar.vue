@@ -568,15 +568,15 @@ defineExpose({ focusField, scopeTarget, panelOpen })
     margin-inline-start: 0;
   }
 
-  /* The second line: what the filter lets through. As tall as the reset that joins
-     it, as the wide bar's line is, so the work does not move when a filter turns on.
+  /* Keep the command's height beside the counts even while the next space
+     loads or the filter leaves nothing to edit.
      Reserve the longest count before placing commands beside it. With zero
      basis an unbroken count could paint underneath a command in a split pane. */
   .workspace-figures {
     flex: 1 1 min-content;
     align-content: center;
     order: 2;
-    min-block-size: var(--size-control-inline);
+    min-block-size: var(--size-control-height-compact);
   }
 
   .workspace-commands {
@@ -619,6 +619,10 @@ defineExpose({ focusField, scopeTarget, panelOpen })
 
 /* Preserve the counts and their reset when the second row has little room. */
 @container workspace (width <= 420px) {
+  .workspace-figures {
+    min-block-size: var(--size-control-target);
+  }
+
   .workspace-command {
     --size-button-target: var(--size-control-target);
   }

@@ -113,7 +113,7 @@ test('a first press on a phone chooses the view and rings nothing', async ({ pag
   }
   await page.getByRole('menuitemradio', { name: 'List', exact: true }).click()
   await expect(page.getByRole('menu')).toBeHidden()
-  await expect(view).toHaveText('List')
+  await expect(view).toHaveText('List', { useInnerText: true })
   await expect(view).toBeFocused()
   await expectQuiet(page, 'button')
 })
