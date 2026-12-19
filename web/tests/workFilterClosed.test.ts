@@ -51,6 +51,43 @@ afterEach(() => {
 })
 
 describe('«Closed in a period»', () => {
+  it('uses the offset at each event, even when the link is opened in another season', () => {
+    const spring = Date.parse('2026-03-29T01:00Z')
+    const autumn = Date.parse('2026-10-25T01:00Z')
+    vi.spyOn(Date.prototype, 'getTimezoneOffset').mockImplementation(function (this: Date) {
+      return this.getTime() >= spring && this.getTime() < autumn ? -120 : -60
+    })
+    for (const [day, viewed, stamps] of [
+      [
+        '2026-03-29',
+        '2026-04-04',
+        ['03-28T22:59:59', '03-28T23:00:00', '03-29T21:59:59', '03-29T22:00:00'],
+      ],
+      [
+        '2026-10-25',
+        '2026-11-02',
+        [
+          '10-24T21:59:59',
+          '10-24T22:00:00',
+          '10-25T00:30:00',
+          '10-25T01:30:00',
+          '10-25T22:59:59',
+          '10-25T23:00:00',
+        ],
+      ],
+    ] as const) {
+      const cards = stamps.map((stamp, i) => {
+        const moment = `2026-${stamp}Z`
+        return done(i + 1, moment, { created_at: moment })
+      })
+      for (const period of ['custom', 'created:custom']) {
+        const filter = readWorkFilter({ period, from: day, to: day })
+        assert.ok(filter.closed)
+        expect(kept(cards, filter.closed, new Date(viewed))).toEqual(references(cards.slice(1, -1)))
+      }
+    }
+  })
+
   it('distinguishes creation and closure across reopening and old links', () => {
     const created = { ...custom('2026-11-12', '2026-11-12'), event: 'created' as const }
     const closed = custom('2026-11-15', '2026-11-15')

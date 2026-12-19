@@ -637,7 +637,7 @@ def _unattached(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
 #: What the volumes read takes: its scope (`project_id` alone may be left out), its period,
 #: and a filter of its tasks, each part of which may be repeated or left out.
 _VOLUMES_SCOPE = ("scope_kind", "data_scope_id", "space_key", "project_id")
-_VOLUMES_PERIOD = ("from", "to", "utc_offset")
+_VOLUMES_PERIOD = ("from", "to", "utc_offset", "day_offsets")
 _VOLUMES_FILTER = ("kind", "label")
 
 
@@ -662,7 +662,12 @@ def _volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> d
         raise PlanningHttpError(
             400, "invalid_request", "utc_offset must be a whole number of minutes"
         ) from error
-    period = volumes.period(_required(parameters, "from"), _required(parameters, "to"), minutes)
+    period = volumes.period(
+        _required(parameters, "from"),
+        _required(parameters, "to"),
+        minutes,
+        _first(parameters, "day_offsets"),
+    )
     with volumes.sources(conn, scope) as found:
         kept = task_filter.of_store(
             conn, parameters.get("kind", []), parameters.get("label", []), beside=found.stores

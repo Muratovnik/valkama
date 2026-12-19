@@ -43,6 +43,7 @@ import VolumesOwnStore from '@/pages/volumes/components/VolumesOwnStore.vue'
 import { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCommits.ts'
 import { useVolumesFilter } from '@/pages/volumes/composables/useVolumesFilter.ts'
 import { useVolumesRead } from '@/pages/volumes/composables/useVolumesRead.ts'
+import { volumeDays } from '@/pages/volumes/utils/volumeDays.ts'
 import type { VolumesTarget } from '@/pages/volumes/utils/volumesTargets.ts'
 import { readView, writeView } from '@/pages/volumes/utils/volumesView.ts'
 import type { VolumesView } from '@/pages/volumes/utils/volumesView.ts'
@@ -109,10 +110,11 @@ const { barWords, choosePeriod, now, order, periods, readDate, today } = useRepo
 const read = useVolumesRead({
   view: () => ({ ...view.value, scope: props.scope }),
   query: () => {
-    const days = periodDays(view.value, readDate())
+    const asOf = readDate()
+    const days = periodDays(view.value, asOf)
     if (!days) return null
     return {
-      ...days,
+      ...volumeDays(days, asOf),
       kinds: view.value.kinds,
       labels: view.value.labels,
       project: project.value,

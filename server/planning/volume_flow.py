@@ -15,9 +15,9 @@ Each day of the period, a day of the caller's clock, counts four things:
 
 Goals and stages are not counted as created or closed: making or closing a plan is not
 work flowing. `totals` adds the days up. `pace` is the shape a chain's pace is read
-from (`chain.series`, `chain.recent`): the open tasks, the last `chain.RECENT_DAYS`
+from (`chain.series_by_day`, `chain.recent_by_day`): the open tasks, the last `chain.RECENT_DAYS`
 days up to today on the caller's clock, whatever the period, and every day with a
-change. A day is read from a UTC time the way a chain reads it (`chain.day_of`).
+change. The same day of the caller's calendar feeds both the report and the pace.
 """
 
 from __future__ import annotations
@@ -25,9 +25,9 @@ from __future__ import annotations
 import sqlite3
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from datetime import date, timedelta
 
 from . import chain, commits, model, questions, read_model, usage
+from .volume_period import Period
 
 #: The scope's requests closed with an answer or a decline, and when.
 _CLOSED_REQUESTS = (
@@ -50,11 +50,9 @@ def flow(
     where: str,
     parameters: Sequence[object],
     projects: Sequence[str] | None,
-    begins: int,
-    ends: int,
-    utc_offset: int,
+    period: Period,
 ) -> dict:
-    """The flow of a scope over a period from `begins` up to `ends`, read at `utc_offset`.
+    """The flow of a scope over the requested period in the caller's calendar.
 
     `tasks` are the scope's tasks, each with its `created_at`, its `category` and
     `since`, when it came to stand there. `where` and `parameters` keep the scope's
@@ -62,51 +60,42 @@ def flow(
     card it holds, every known repository's with None.
     """
 
-    def in_period(stamps: Iterable[object]) -> Counter[str]:
-        return Counter(
-            chain.day_of(stamp, utc_offset)
-            for stamp in stamps
-            if isinstance(stamp, str) and begins <= usage.stored_micro(stamp) < ends
-        )
+    def in_period(stamps: Iterable[object], history: Counter[str] | None = None) -> Counter[str]:
+        result: Counter[str] = Counter()
+        for stamp in stamps:
+            if not isinstance(stamp, str):
+                continue
+            moment = usage.stored_micro(stamp)
+            day = period.day(moment).isoformat()
+            if history is not None:
+                history[day] += 1
+            if period.holds(moment):
+                result[day] += 1
+        return result
 
-    found = [
-        {
-            "created_at": row["created_at"],
-            "closed_at": row["since"] if row["category"] in model.TERMINAL_CATEGORIES else None,
-        }
-        for row in tasks
-    ]
+    created: Counter[str] = Counter()
+    closed: Counter[str] = Counter()
+    finished = (row["since"] for row in tasks if row["category"] in model.TERMINAL_CATEGORIES)
     counted = {
-        "created": in_period(task["created_at"] for task in found),
-        "closed": in_period(task["closed_at"] for task in found),
+        "created": in_period((row["created_at"] for row in tasks), created),
+        "closed": in_period(finished, closed),
         "decisions": in_period(_decisions(conn, where, parameters)),
         "commits": in_period(_commits(conn, where, parameters, projects)),
     }
     days = [
         {"day": day, **{measure: counted[measure][day] for measure in MEASURES}}
-        for day in _days(begins, ends, utc_offset)
+        for day in period.days()
     ]
-    today = (chain.utc_now() + timedelta(minutes=utc_offset)).date()
+    today = period.day(usage.micro(chain.utc_now()))
     return {
         "days": days,
         "totals": {measure: sum(row[measure] for row in days) for measure in MEASURES},
         "pace": {
-            "open": sum(1 for task in found if task["closed_at"] is None),
-            "recent": chain.recent(found, today, utc_offset),
-            "series": chain.series(found, utc_offset),
+            "open": len(tasks) - closed.total(),
+            "recent": chain.recent_by_day(created, closed, today),
+            "series": chain.series_by_day(created, closed),
         },
     }
-
-
-def _days(begins: int, ends: int, utc_offset: int) -> list[str]:
-    """Every day of the caller's clock the period touches, oldest first."""
-
-    zone = usage.caller_zone(utc_offset)
-    first = date.fromisoformat(usage.at(begins, zone)[:10])
-    last = date.fromisoformat(usage.at(ends - 1, zone)[:10])
-    return [
-        (first + timedelta(days=offset)).isoformat() for offset in range((last - first).days + 1)
-    ]
 
 
 def _decisions(conn: sqlite3.Connection, where: str, parameters: Sequence[object]) -> list[str]:
