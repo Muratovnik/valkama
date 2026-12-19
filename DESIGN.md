@@ -3733,7 +3733,8 @@ task it is and the way there. There each request is a block of questions under a
 project, the task's number, which is the way to the task, and the title, that stays at the top of
 the list while any of the block is in view, over the block's own ground to its edges, and leaves
 with the block's end; what else sticks there, a review's count, stands under it, and focus never
-stays under either. In the head, leave 8px between the task number, title and author.
+stays under either. On a saved answer, let the title scroll past the number so a long title
+leaves room to read the question with its answer. In the head, leave 8px between the task number, title and author.
 Let long titles wrap. Leave 12px between the head, prompt, fields and actions. The comment
 control beside a field label reaches into the gap without pushing the label away from the prompt.
 
@@ -4025,11 +4026,11 @@ that what opens in it only grows downward. Declining is as quiet. A
 selection or a comment held is a draft the guard asks about. A send that fails keeps all of it with the reason in
 the foot, and does not look sent; while a write is out, the buttons read as busy and keep
 focus. Answered, the question folds to its prompt with the reply under it, its author and its
-time, and every field keeps all it offered, so the answer can be read against what it was chosen
-from: the same rows with no control in them and no room kept for one, the chosen one on a
-brighter ground and in full ink
-with the word «selected», the others stepped back. That word and a line in a forced palette are
-what carry it where colour does not. An own option stands as a chosen row with its words, a
+time. Each field shows the chosen rows with a circled check and the word «selected» for
+screen readers. A separate button reveals the other options for reading. A forced palette
+keeps the mark and an outline. A group keeps its original title with the saved answer, the
+decision above the findings it covers and the remaining findings behind a separate button.
+An own option stands as a chosen row with its words, a
 comment as a quote under its field and the one on the question last. They are a list, not disabled
 radios, which a screen reader cannot walk; only the first line of the reply is a live region, or
 every option would be read out when an answer arrives. Declined or closed, the question folds to

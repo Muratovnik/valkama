@@ -27,6 +27,7 @@ import { parseRichInline, plainText, unlinked } from '@/shared/lib/richText.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VIcon from '@/shared/ui/VIcon.vue'
 import WhyWords from '@/shared/ui/WhyWords.vue'
 
 const props = defineProps<{
@@ -75,11 +76,12 @@ const label = computed(() => {
         :text="t('requests.recommended')"
         :why="option.why"
       />
-      <span
-        v-if="chosenMark"
-        class="request-option-mark"
-        :class="{ 'visually-hidden': quietMark }"
-        >{{ t('requests.chosen') }}</span
+      <template v-if="chosenMark"
+        ><VIcon
+          v-if="!quietMark"
+          name="resolve"
+          :size="16"
+        /><span class="visually-hidden">{{ t('requests.chosen') }}</span></template
       >
     </span>
     <RichText
@@ -129,10 +131,5 @@ const label = computed(() => {
 .request-option-excerpt {
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-/* The word is what tells a chosen row from the others wherever colour does not. */
-.request-option-mark {
-  font: var(--font-strong);
 }
 </style>

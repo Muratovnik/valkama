@@ -155,6 +155,7 @@ test('the chosen option says how each write ended and why one was not made', asy
     `Not done: no longer applies — ${TICKED}`,
   )
   // The option passed over still says what it would have done, and how it ended it does not.
+  await card.getByRole('button', { name: /Other options/u }).click()
   const other = card.locator('.request-option').filter({ hasText: 'Keep it' })
   await expect(other.locator('[data-option-action]')).toHaveText([BLOCK_LINE])
   await expect(other.locator('[data-option-action][data-outcome]')).toHaveCount(0)
