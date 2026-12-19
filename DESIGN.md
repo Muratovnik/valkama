@@ -1031,15 +1031,16 @@ Only an explicit **New work item** command in the finder brings the board's form
 over that card. A confirmed creation on a hidden board reports the new reference
 without moving the reader. Refresh the destination board when it returns.
 
-Opening a Kanban card pairs it with its source board. Give that card the
+Open a new task in the group of the link, or in the active group for an
+external address. If the task is already open, select its existing tab and
+keep the draft. Only an explicit move or split puts a new task beside its
+board. When both are visible, give that card the
 selected surface tone and keep the text identifying it as open beside the board.
 When the board narrows to make room, keep the chosen tile in sight. Once
 open, leave horizontal scrolling to the reader, even after a refresh or resize.
 Use the surface and type for the current tab too. Keep outlines for keyboard
-focus and the forced palette. When that board already
-has one of its cards beside it, show the new card there and keep both tabs.
-If the second pane holds unrelated work, follow the link in its source pane
-and restore the source when the reader closes the new tab. Keep a card's
+focus and the forced palette. Restore the source when the reader closes
+the new tab in the same group. Keep a card's
 conversation in a tab too. Open the full conversation from a question or
 an author's name in the workspace. Keep a way back to the questions and
 the draft answer. Only an explicit preview stays inside the dialog. Let the

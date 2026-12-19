@@ -169,7 +169,10 @@ export function useWorkspaceFocus({
       if (opening) remember(key, start)
       // A closed reader can reveal another tab in its own group while the
       // address still belongs to the editor that opened it.
-      const returning = previous !== key || leftVisiblePanel(wasBeside, beside, closed)
+      // Reopening the addressed card from another group changes neither the URL nor
+      // the selected tab. Send the keyboard back to the control holding the draft.
+      const reopened = selected.value?.kind === 'card' && key === previous && now !== earlier
+      const returning = reopened || previous !== key || leftVisiblePanel(wasBeside, beside, closed)
       await nextTick()
       if (key !== props.active || overlayTop() !== null) return
       if (destination && returning && returnOutside(destination)) return

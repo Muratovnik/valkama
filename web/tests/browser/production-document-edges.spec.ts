@@ -155,7 +155,11 @@ test('following a document link retains the original draft and asks only on clos
   await comment.fill('A draft the card asks about')
   await pane.getByRole('link', { name: 'MAIN-265', exact: true }).click()
   const current = visibleCard(page)
-  await expect(current.locator('.head-reference')).toHaveText('MAIN-265')
+  await expect(current).toHaveCount(2)
+  await expect(current.locator('.head-reference')).toHaveText(['MAIN-264', 'MAIN-265'])
+  await expect(pane).toBeHidden()
+  await expect(comment).toHaveValue('A draft the card asks about')
+  await page.getByRole('button', { name: /^Close MAIN-265/u }).click()
   await expect(page.locator('.confirm-strip')).toHaveCount(0)
   await expect(pane).toBeVisible()
 

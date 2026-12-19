@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 
-import { board, item, workspace } from '../support/workspaceTabs.ts'
+import { board, item, placeRight, workspace } from '../support/workspaceTabs.ts'
 
 describe('workspace groups', () => {
   it('reveals a neighbor without replacing the active tab on a narrow screen', () => {
@@ -28,6 +28,7 @@ describe('workspace groups', () => {
     state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
     await nextTick()
     const card = state.active.value
+    placeRight(state)
     const to = state.activeGroup.value
     expect(state.visibleKeys.value).toEqual([source, card])
     state.groupAction({ kind: 'move', key: source, group: to })
@@ -37,11 +38,12 @@ describe('workspace groups', () => {
     expect(state.activeGroup.value).toBe(to)
   })
 
-  it('follows a document reference in the group of the card that opened it', async () => {
+  it('follows a document reference in the document group without replacing the editor', async () => {
     const state = workspace()
     state.openFromWorkspace(state.active.value, { ...board, entity: planningWorkItemEntity(item) })
     await nextTick()
     const editor = state.active.value
+    placeRight(state)
     state.openLink(
       { kind: 'document', document: { project: 'demo', path: 'a.md', line: null, suffix: '' } },
       editor,
@@ -56,13 +58,13 @@ describe('workspace groups', () => {
     })
     await nextTick()
     expect(state.active.value).not.toBe(editor)
-    expect(state.visibleKeys.value).toEqual([file, state.active.value])
+    expect(state.visibleKeys.value).toEqual([state.active.value, editor])
     state.close(state.active.value)
     await nextTick()
     expect(state.visibleKeys.value).toEqual([file, editor])
   })
 
-  it('forgets a refused split when the same address opens later from history', async () => {
+  it('forgets a refused opening when the same address opens later from history', async () => {
     const state = workspace()
     const address = { ...board, entity: planningWorkItemEntity(item) }
     state.write.mockImplementationOnce((_next, _mode, refuse) => refuse?.())

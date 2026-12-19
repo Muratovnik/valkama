@@ -22,6 +22,7 @@ import {
 } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { boardScope, selectView, visibleCard, windowNaming } from './workspacePage.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 /** The address of the fixture space's Planning, with nothing after it. */
 const SPACE_ADDRESS = new RegExp(`/modules/planning/space/${dataScopeId}/${spaceRef.space_key}$`)
@@ -181,6 +182,7 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
   const drawer = visibleCard(page)
   await expect(drawer).toBeVisible()
+  await pairOnWideScreen(page)
   // An item opened from a column is the root of its trail: nowhere to go back to.
   await expect(drawer.locator('.head-back')).toHaveCount(0)
   // The window names the open card by its number and title, after any count of questions.

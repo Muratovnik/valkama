@@ -29,6 +29,7 @@ import {
 import { activity, GOAL, serve, STAGE, toggle, WORDS } from './columnFoldFixture.ts'
 import type { Move } from './columnFoldFixture.ts'
 import { test } from './test.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 const board = (page: Page) => page.locator('.work-item-board')
 const tile = (page: Page, reference: string) =>
@@ -186,6 +187,7 @@ for (const locale of ['en', 'ru'] as const)
         .getByRole('button', { name: `${words.open} MAIN-603 · ${GOAL}`, exact: true })
         .click()
       await expect.poll(() => openedCard(page)).toBe('MAIN-603')
+      await pairOnWideScreen(page)
       await page.goBack()
       await expect.poll(() => openedCard(page)).toBeUndefined()
       await expect(page.locator('[data-workspace-tabs] [role="tab"]').first()).toHaveAttribute(

@@ -8,8 +8,6 @@ import type { Content, Entry } from '@/app/composables/workspaceEntry.ts'
 import { useWorkspaceGroups } from '@/app/composables/workspaceGroups.ts'
 import type { GroupAction } from '@/app/composables/workspaceGroups.ts'
 
-import { viewOf } from '@/pages/planning/composables/usePlanningChainScope.ts'
-
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
@@ -96,9 +94,10 @@ export function useWorkspaceTabs({
     return row?.kind === 'card' && visibleKeys.value.includes(source) ? row.reference : undefined
   }
 
-  function show(key: string) {
+  function show(key: string, from?: string) {
     const row = find(key)
     if (row?.kind === 'conversation') row.openings += 1
+    if (row?.kind === 'card' && from && key === active.value) row.openings = (row.openings ?? 0) + 1
     workspace.show(key)
   }
 
@@ -133,7 +132,6 @@ export function useWorkspaceTabs({
     address: PlatformRoute
     after?: string
     move?: Extract<GroupAction, { kind: 'move' }>
-    source?: string
   }
   let opening: Opening | undefined
   function navigate(intent: Opening) {
@@ -167,17 +165,10 @@ export function useWorkspaceTabs({
     const here = entries.value.find((row) => identifies(row, address))
     if (here && here.route === route.value) {
       onLocalSelection?.()
-      showRelated(here.key, source)
+      show(here.key, source)
       return
     }
-    navigate({ source, address })
-  }
-
-  function shouldPair(source: string, next: PlatformRoute) {
-    return (
-      groups.value.length > 1 ||
-      (find(source)?.kind === 'module' && viewOf(next.state) === 'kanban')
-    )
+    navigate({ after: source, address })
   }
 
   // Only an accepted navigation can select a routed tab. Back and Forward take
@@ -195,7 +186,6 @@ export function useWorkspaceTabs({
       )
       const item = result.status === 'ready' ? result.work_item_ref : null
       const intent = takeOpening(next)
-      const source = intent?.source
       // An item address can be the first navigation. Its board supplies live
       // data and queue actions even before the operator brings it to the front.
       if (item && next.module_id === 'planning' && next.scope.kind === 'space') {
@@ -208,13 +198,12 @@ export function useWorkspaceTabs({
         append(
           item ? { kind: 'card', reference: item.reference } : { kind: 'module', manifest: owner },
           next,
-          source ?? intent?.after,
+          intent?.after,
         )
       row.route = next
       if (row.kind === 'module') row.manifest = owner
       if (intent?.move?.key === row.key) workspace.move(intent.move)
-      if (source && shouldPair(source, next)) showRelated(row.key, source)
-      else show(row.key)
+      show(row.key, intent?.after)
     },
     { immediate: true },
   )
@@ -296,19 +285,10 @@ export function useWorkspaceTabs({
     } else selectLocal(row.key)
   }
 
-  // A work item followed from a document belongs beside the original card.
-  // Reuse its group only while the reader and that card are both on screen.
   function followReader(address: PlatformRoute) {
     const key = workspace.byId(activeGroup.value)?.selected
-    const after = key && find(key)?.kind === 'link' && workspace.opener(key)
-    if (
-      address.entity?.kind === 'work-item' &&
-      after &&
-      find(after)?.kind === 'card' &&
-      visibleKeys.value.includes(key) &&
-      visibleKeys.value.includes(after)
-    )
-      navigate({ address, after })
+    if (address.entity?.kind === 'work-item' && key && find(key)?.kind === 'link')
+      navigate({ address, after: key })
     else write(address)
   }
 

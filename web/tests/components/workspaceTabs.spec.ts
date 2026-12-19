@@ -5,37 +5,43 @@ import { describe, expect, it, vi } from 'vitest'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { board, item, space_ref, workspace } from '../support/workspaceTabs.ts'
+import { board, item, placeRight, space_ref, workspace } from '../support/workspaceTabs.ts'
 
 describe('workspace destinations', () => {
-  it.each([false, true])('opens the card next to its board, compact=%s', async (compact) => {
-    const state = workspace()
-    state.compact.value = compact
-    const source = state.active.value
-    state.updateState(source, { view: 'kanban', filter: 'mine' })
-    await nextTick()
-    const original = state.route.value
-    state.openConversation({ session_id: 'another' }, 'Elsewhere')
-    state.select(source)
-    const target = { ...original, entity: planningWorkItemEntity(item) }
-    state.openFromWorkspace(source, target)
-    expect(state.active.value).toBe(source)
-    await nextTick()
-    const card = state.active.value
-    expect(state.tabs.value.map((row) => row.label)).toEqual(['TEAM', 'TEAM-8', 'Elsewhere'])
-    expect(state.visibleKeys.value).toEqual(compact ? [card] : [source, card])
+  it.each([false, true])(
+    'keeps the card with its board until explicitly split, compact=%s',
+    async (compact) => {
+      const state = workspace()
+      state.compact.value = compact
+      const source = state.active.value
+      state.updateState(source, { view: 'kanban', filter: 'mine' })
+      await nextTick()
+      const original = state.route.value
+      state.openConversation({ session_id: 'another' }, 'Elsewhere')
+      state.select(source)
+      const target = { ...original, entity: planningWorkItemEntity(item) }
+      state.openFromWorkspace(source, target)
+      expect(state.active.value).toBe(source)
+      await nextTick()
+      const card = state.active.value
+      expect(state.tabs.value.map((row) => row.label)).toEqual(['TEAM', 'TEAM-8', 'Elsewhere'])
+      expect(state.layout.value.kind).toBe('group')
+      expect(state.visibleKeys.value).toEqual([card])
+      placeRight(state)
+      expect(state.visibleKeys.value).toEqual(compact ? [card] : [source, card])
 
-    expect(state.openCard(source)).toBe(compact ? undefined : 'TEAM-8')
-    state.openFromWorkspace(source, target)
-    await nextTick()
-    expect(state.active.value).toBe(card)
-    expect(state.tabs.value).toHaveLength(3)
-    state.close(card)
-    await nextTick()
-    expect(state.current.value?.route).toEqual(original)
-    expect(state.visibleKeys.value).toEqual([source])
-    expect(state.openCard(source)).toBeUndefined()
-  })
+      expect(state.openCard(source)).toBe(compact ? undefined : 'TEAM-8')
+      state.openFromWorkspace(source, target)
+      await nextTick()
+      expect(state.active.value).toBe(card)
+      expect(state.tabs.value).toHaveLength(3)
+      state.close(card)
+      await nextTick()
+      expect(state.current.value?.route).toEqual(original)
+      expect(state.visibleKeys.value).toEqual([source])
+      expect(state.openCard(source)).toBeUndefined()
+    },
+  )
 
   it('keeps the previous draft while following another task from the same board', async () => {
     const state = workspace()
@@ -43,6 +49,7 @@ describe('workspace destinations', () => {
     state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
     await nextTick()
     const first = state.active.value
+    placeRight(state)
     const close = vi.fn()
     state.registerCard(first, { dirty: true, selectedId: 'original', close })
     state.openFromWorkspace(source, {
@@ -50,8 +57,13 @@ describe('workspace destinations', () => {
       entity: planningWorkItemEntity({ ...item, reference: 'TEAM-9' }),
     })
     await nextTick()
-    expect(state.openCard(source)).toBe('TEAM-9')
-    expect(state.tabs.value).toHaveLength(3)
+    const second = state.active.value
+    expect(state.visibleKeys.value).toEqual([second, first])
+    expect(state.openCard(source)).toBeUndefined()
+    state.close(second)
+    await nextTick()
+    expect(state.active.value).toBe(source)
+    expect(state.tabs.value).toHaveLength(2)
     expect(close).not.toHaveBeenCalled()
     state.select(first)
     await nextTick()
@@ -95,6 +107,7 @@ describe('workspace destinations', () => {
     state.openFromWorkspace(source, { ...board, entity: planningWorkItemEntity(item) })
     await nextTick()
     const editor = state.active.value
+    placeRight(state)
     const writes = state.write.mock.calls.length
     state.openConversation({ session_id: 'private' }, 'Review', 'TEAM', editor)
     expect(state.tabs.value.map((row) => row.label)).toEqual(['TEAM', 'TEAM-8', 'Review'])
@@ -232,6 +245,7 @@ describe('workspace destinations', () => {
       state.openFromWorkspace(origin, { ...board, entity: planningWorkItemEntity(item) })
       await nextTick()
       const editor = state.active.value
+      placeRight(state)
       expect(state.visibleKeys.value).toEqual(compact ? [editor] : [origin, editor])
       if (!compact) {
         state.select(origin)
@@ -260,6 +274,7 @@ describe('workspace destinations', () => {
     state.openFromWorkspace(origin, { ...board, entity: planningWorkItemEntity(item) })
     await nextTick()
     const editor = state.active.value
+    placeRight(state)
     state.openFromWorkspace(editor, {
       ...board,
       entity: planningWorkItemEntity({ ...item, reference: 'TEAM-9' }),

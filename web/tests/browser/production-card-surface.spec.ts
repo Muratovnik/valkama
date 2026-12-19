@@ -10,6 +10,7 @@ import { clickDrawerScrim, framesOfLeaving, openDetail, scrim, xOf } from './dra
 import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 const BOARD = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
 
@@ -116,6 +117,7 @@ async function openFromBoard(page: Page, width: number) {
 
   const drawer = visibleCard(page)
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
+  await pairOnWideScreen(page)
   await expect(opener).toBeVisible({ visible: width === 1440 })
   await expect(scrim(page)).toHaveCount(0)
   return { drawer, opener }

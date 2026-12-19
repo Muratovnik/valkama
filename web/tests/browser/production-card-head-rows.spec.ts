@@ -20,6 +20,7 @@ import { asked, installQuestions } from './questionBackend.ts'
 import { heldBy } from './served/cards.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
+import { placeCardRight } from './workspacePlacement.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -141,6 +142,7 @@ test('a wait belongs to the state even when its title wraps beside the board', a
   await installBackend(page, { card: shortHolderCard })
   await page.goto(boardRoute())
   await page.locator(`li[data-reference="${workItem.reference}"]`).click()
+  await placeCardRight(page)
   const drawer = visibleCard(page)
   await expect(drawer.locator('[data-hindrance="link"]')).toContainText(blockedWorkItem.title)
   const oneLine = await expectWaitSpacing(drawer)

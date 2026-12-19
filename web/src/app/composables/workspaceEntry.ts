@@ -8,7 +8,7 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 
 export type Content =
   | { kind: 'module'; manifest: ModuleManifest }
-  | { kind: 'card'; reference: string }
+  | { kind: 'card'; reference: string; openings?: number }
   | {
       kind: 'conversation'
       openings: number
