@@ -121,6 +121,114 @@ class FlowCase(VolumesCase):
 
 
 class DayTests(FlowCase):
+    def test_a_day_can_gain_half_an_hour(self) -> None:
+        for i, stamp in enumerate(("2026-04-05T13:29:59Z", "2026-04-05T13:30:00Z")):
+            self.place("MAIN", f"t{i}", created=stamp, state="done", entries=(stamp,))
+        self.conn.commit()
+        days = {"from": "2026-04-05", "to": "2026-04-06"}
+        report = self.volumes("MAIN", **days, utc_offset="660", day_offsets="0:660,29588580:630")
+        self.assertEqual("2026-04-06T00:00:00+10:30", report["period"]["to"])
+        self.assertEqual(1, report["flow"]["totals"]["closed"])
+        self.assertEqual(1, self.categories(report)["completed"]["tasks"])
+        self.assertEqual(2, self.flow(**days, utc_offset="0")["totals"]["closed"])
+
+    def test_a_missing_midnight_and_a_skipped_date(self) -> None:
+        times = {"from": "2018-11-04", "to": "2018-11-05", "utc_offset": "-120"}
+        result = self.volumes("MAIN", **times, day_offsets="0:-180,25688340:-120")
+        self.assertEqual("2018-11-04T01:00:00-02:00", result["period"]["from"])
+        across = {
+            "from": "2011-12-29",
+            "to": "2012-01-01",
+            "utc_offset": "-600",
+            "day_offsets": "0:-600,22087320:840",
+        }
+        self.assertEqual(
+            ["2011-12-29", "2011-12-31"], [day["day"] for day in self.flow(**across)["days"]]
+        )
+        self.assertIn(
+            "day_offsets", self.refused({**across, "scope_kind": "global", "to": "2011-12-30"})
+        )
+
+    def test_the_limit_counts_calendar_days_including_a_long_one(self) -> None:
+        params = {
+            "from": "2020-04-07",
+            "to": "2026-11-02",
+            "utc_offset": "-240",
+            "day_offsets": "0:-240,29891880:-300",
+        }
+        self.assertEqual(2400, len(self.flow(**params)["days"]))
+        self.assertIn(
+            "2400", self.refused({**params, "scope_kind": "global", "from": "2020-04-06"})
+        )
+
+    def test_calendar_changes_apply_to_each_day_and_the_whole_read(self) -> None:
+        # Two changes at 01:00 UTC. The first Sunday has 23 hours, the second has 25.
+        changes = "0:60,29579100:120,29881500:60"
+        for i, stamp in enumerate(
+            (
+                "03-28T22:59:59.999999",
+                "03-28T23:00:00",
+                "03-29T21:59:59.999999",
+                "03-29T22:00:00",
+                "10-24T21:59:59",
+                "10-24T22:00:00",
+                "10-25T00:30:00",
+                "10-25T01:30:00",
+                "10-25T22:59:59",
+                "10-25T23:00:00",
+            )
+        ):
+            moment = f"2026-{stamp}Z"
+            self.place(
+                "MAIN",
+                f"t{i}",
+                state="cancelled" if i == 7 else "done",
+                created=moment,
+                entries=(moment,),
+            )
+        self.place(
+            "MAIN",
+            "again",
+            state="dev",
+            created="2026-03-29T18:00:00Z",
+            entries=("2026-03-29T22:00:00Z",),
+        )
+        self.conn.commit()
+        for day, after, offset, done, cancelled, created, beginning, end in (
+            ("03-29", "03-30", "60", 2, 0, 3, "+01:00", "+02:00"),
+            ("10-25", "10-26", "120", 3, 1, 4, "+02:00", "+01:00"),
+        ):
+            request = {"from": f"2026-{day}", "to": f"2026-{after}", "utc_offset": offset}
+            result = self.volumes("MAIN", day_offsets=changes, **request)
+            self.assertEqual(f"2026-{day}T00:00:00{beginning}", result["period"]["from"])
+            self.assertEqual(f"2026-{after}T00:00:00{end}", result["period"]["to"])
+            categories = self.categories(result)
+            self.assertEqual(done, categories["completed"]["tasks"])
+            self.assertEqual(cancelled, categories["cancelled"]["tasks"])
+            totals = {"created": created, "closed": done + cancelled, "decisions": 0, "commits": 0}
+            self.assertEqual([{"day": f"2026-{day}", **totals}], result["flow"]["days"])
+            self.assertEqual(totals, result["flow"]["totals"])
+        # Fixed-offset callers still count the extra hour on the short day.
+        fixed = self.flow(**{"from": "2026-03-29", "to": "2026-03-30", "utc_offset": "60"})
+        self.assertEqual(3, fixed["totals"]["closed"])
+        with mock.patch.object(
+            chain, "utc_now", return_value=datetime(2026, 10, 30, 23, 30, tzinfo=UTC)
+        ):
+            spring = self.flow(
+                **{
+                    "from": "2026-03-01",
+                    "to": "2026-04-01",
+                    "utc_offset": "60",
+                    "day_offsets": changes,
+                }
+            )
+        self.assertEqual(31, len(spring["days"]))
+        self.assertEqual([1, 2, 1], [row["closed"] for row in spring["days"][27:30]])
+        self.assertEqual(4, spring["totals"]["closed"])
+        self.assertEqual(5, spring["totals"]["created"])
+        self.assertEqual(5, spring["pace"]["recent"]["closed"])
+        self.assertEqual([1, 2, 1, 1, 4, 1], [row["closed"] for row in spring["pace"]["series"]])
+
     def test_days_count_the_store_in_the_callers_day(self) -> None:
         # Tasks: created and closed on both sides of the caller's midnight, 21:00 UTC.
         self.place("MAIN", "t1", state="triage", created="2026-11-10T21:30:00Z")

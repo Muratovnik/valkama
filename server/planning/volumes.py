@@ -3,7 +3,7 @@
 A read names its scope and its period. The scope is every space, or one space of
 the store this service writes, or one space narrowed to a project; a space holds the
 items its board holds (`item_projects.space_read`): a number here opens the board on
-the same items. The period is the Analytics grammar (`usage.period`): a
+the same items. The period uses the caller's calendar (`volume_period`). A
 date is the start of that day in the caller's zone, and `to` is not in it.
 
 The read is a frame — the scope, the period and the moment usage was first counted
@@ -74,6 +74,8 @@ from . import (
     volume_flow,
 )
 from .routing import PlanningRouting
+from .volume_period import Period
+from .volume_period import period as period
 
 SCOPE_KINDS = ("global", "space")
 UNKNOWN_SCOPE = "scope_kind must be global or space"
@@ -111,25 +113,6 @@ class Scope(NamedTuple):
 
     def where(self) -> str:
         return " AND ".join(self.clauses) if self.clauses else "1 = 1"
-
-
-class Period(NamedTuple):
-    """From `begins` up to `ends`, in microseconds since the epoch, read at the caller's offset."""
-
-    begins: int
-    ends: int
-    utc_offset: int
-
-    def holds(self, moment: int) -> bool:
-        return self.begins <= moment < self.ends
-
-    def answer(self) -> dict:
-        zone = usage.caller_zone(self.utc_offset)
-        return {
-            "from": usage.at(self.begins, zone),
-            "to": usage.at(self.ends, zone),
-            "utc_offset": self.utc_offset,
-        }
 
 
 class Request(NamedTuple):
@@ -325,16 +308,6 @@ def portfolio_numbers(
         "active": counted["active"]["tasks"],
         "waiting_owner": len(questions.open_on(conn, own.where(), own.parameters)),
     }
-
-
-def period(start: str, end: str, utc_offset: int) -> Period:
-    """The period a caller names by days of its zone, refused in the words Analytics uses."""
-
-    try:
-        begins, ends = usage.period(start, end, step="day", utc_offset=utc_offset)
-    except usage.UsageQueryError as error:
-        raise model.PlanningError(str(error)) from error
-    return Period(begins, ends, utc_offset)
 
 
 def _store_path(conn: sqlite3.Connection) -> str:
@@ -667,9 +640,7 @@ def _flow(reading: Reading) -> dict:
         where=kept.where(),
         parameters=kept.parameters,
         projects=projects,
-        begins=period.begins,
-        ends=period.ends,
-        utc_offset=period.utc_offset,
+        period=period,
     )
 
 

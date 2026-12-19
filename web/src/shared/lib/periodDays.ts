@@ -6,8 +6,7 @@
  * Every page on the period bar (`PeriodBar`) and the Work filter's closing period count their
  * days here, so two places never disagree over where this week began. `periodDays` is how a read
  * by days is asked for one: from the first day to the day after the last, which the read does
- * not take in, at the reader's offset from UTC that day, as the Volumes read's grammar names a
- * period. So whatever counts by a period here counts the days the Volumes read counts. A moment
+ * not take in. Reads that use one offset get today's. Volumes sends the changes too. A moment
  * a read is asked for at an offset is written here too (`momentAtOffset`), one way for every read.
  */
 
@@ -119,17 +118,4 @@ export function periodDays(
     to: localDay(shiftDays(now, 1)),
     utcOffset,
   }
-}
-
-/**
- * The two moments a read by days stands between, in milliseconds since the epoch: the first
- * day's midnight and the midnight that ends it, both at the one offset, as the server reads a
- * day it is named (`usage.period`). The first is in the period, the second is not.
- */
-export function dayBounds(days: { from: string; to: string; utcOffset: number }) {
-  const at = (day: string) => {
-    const [year, month, date] = day.split('-').map(Number)
-    return Date.UTC(year, month - 1, date) - days.utcOffset * 60_000
-  }
-  return { begins: at(days.from), ends: at(days.to) }
 }

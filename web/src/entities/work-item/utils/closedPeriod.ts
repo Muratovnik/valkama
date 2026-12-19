@@ -5,7 +5,7 @@
  *
  * It keeps exactly the cards the Volumes read counts as Done and Cancelled for the same period:
  * the period is asked of the read by its days, and a card counts there when it came to stand in
- * its finished state from the first day's midnight up to the midnight after the last (`dayBounds`).
+ * its finished state from the first day's midnight up to the midnight after the last.
  * That moment is the record's `closed_at`, when the card last entered its finished state, the
  * moment the read counts by. With the state category beside it, the condition is «Done in a
  * period» or «Cancelled in a period».
@@ -14,7 +14,7 @@
  * own `from` and `to`, the first and the last day taken in.
  */
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { dayBounds, dayOf, localDay, periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
+import { dayOf, momentAtOffset, periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
 import type { PeriodView } from '@/shared/lib/periodDays.ts'
 
 /** The period a card came to a close in; the days are empty for a preset. */
@@ -38,13 +38,8 @@ export function closedWithin(item: WorkItemBrief, closed: ClosedPeriod, now: Dat
   const days = periodDays(closed, now)
   const moment = Date.parse(created ? item.created_at : (item.closed_at ?? ''))
   if (days === null || Number.isNaN(moment)) return false
-  if (created) {
-    // Use the offset of the day the card was created, even across a clock change.
-    const day = localDay(new Date(moment))
-    return days.from <= day && day < days.to
-  }
-  const { begins, ends } = dayBounds(days)
-  return begins <= moment && moment < ends
+  const day = momentAtOffset(moment).slice(0, 10)
+  return days.from <= day && day < days.to
 }
 
 /**

@@ -343,10 +343,21 @@ def series(found: list[dict], utc_offset: int = 0) -> list[dict]:
     `utc_offset` is the caller's offset from UTC in minutes; each stamp moves by it before its day is taken.
     """
 
-    created = Counter(day_of(member["created_at"], utc_offset) for member in found)
-    closed = Counter(
-        day_of(member["closed_at"], utc_offset) for member in found if member["closed_at"]
-    )
+    return series_by_day(*_day_counts(found, utc_offset))
+
+
+def _day_counts(found: list[dict], utc_offset: int) -> tuple[Counter[str], Counter[str]]:
+    def counts(field: str) -> Counter[str]:
+        return Counter(
+            day_of(member[field], utc_offset) for member in found if member[field] is not None
+        )
+
+    return counts("created_at"), counts("closed_at")
+
+
+def series_by_day(created: Counter[str], closed: Counter[str]) -> list[dict]:
+    """Accumulate the counts already grouped by the reader's calendar."""
+
     rows = []
     total = closed_total = 0
     for day in sorted(set(created) | set(closed)):
@@ -370,13 +381,14 @@ def recent(found: list[dict], today: date, utc_offset: int = 0) -> dict:
     `today` is the caller's day; the window is read against it, and nothing here reads the clock.
     """
 
-    first = (today - timedelta(days=RECENT_DAYS - 1)).isoformat()
-    last = today.isoformat()
+    return recent_by_day(*_day_counts(found, utc_offset), today)
 
-    def within(stamp: object) -> bool:
-        return stamp is not None and first <= day_of(stamp, utc_offset) <= last
 
-    created = sum(1 for member in found if within(member["created_at"]))
-    closed = sum(1 for member in found if within(member["closed_at"]))
+def recent_by_day(added: Counter[str], finished: Counter[str], today: date) -> dict:
+    """Count the same local days as the series, ending today."""
+
+    days = [(today - timedelta(days=i)).isoformat() for i in range(RECENT_DAYS)]
+    created = sum(added[day] for day in days)
+    closed = sum(finished[day] for day in days)
     trend = "growing" if created > closed else "converging" if created < closed else "steady"
     return {"days": RECENT_DAYS, "created": created, "closed": closed, "trend": trend}

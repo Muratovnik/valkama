@@ -30,6 +30,110 @@ const listRows = (page: Page) =>
     .locator('.work-item-list tbody [data-reference]')
     .evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset.reference ?? ''))
 
+function closedAtBounds(first: number, end: number) {
+  const times = new Map([
+    ['MAIN-420', first - 1],
+    ['MAIN-406', first],
+    ['MAIN-422', end - 1],
+    ['MAIN-421', end],
+  ])
+  return closedSpace().map((item) => {
+    const time = times.get(item.reference)
+    return time === undefined
+      ? item
+      : {
+          ...item,
+          created_at: new Date(first - 60_000).toISOString(),
+          closed_at: new Date(time).toISOString(),
+        }
+  })
+}
+
+for (const day of [
+  {
+    zone: 'Pacific/Apia',
+    date: '2011-12-29',
+    after: '2011-12-31',
+    first: '2011-12-29T00:00:00-10:00',
+    end: '2011-12-31T00:00:00+14:00',
+    offset: -600,
+    change: '22087320:840',
+    label: 'Dec 29, 2011',
+    width: 1280,
+    height: 720,
+  },
+  {
+    zone: 'America/New_York',
+    date: '2026-11-01',
+    after: '2026-11-02',
+    first: '2026-11-01T00:00:00-04:00',
+    end: '2026-11-02T00:00:00-05:00',
+    offset: -240,
+    change: '29891880:-300',
+    label: 'Nov 1, 2026',
+    width: 1280,
+    height: 720,
+  },
+  {
+    zone: 'Australia/Lord_Howe',
+    date: '2026-04-05',
+    after: '2026-04-06',
+    first: '2026-04-05T00:00:00+11:00',
+    end: '2026-04-06T00:00:00+10:30',
+    offset: 660,
+    change: '29588580:630',
+    label: 'Apr 5, 2026',
+    width: 390,
+    height: 844,
+  },
+]) {
+  test.describe(day.zone, () => {
+    test.use({ timezoneId: day.zone })
+
+    test('a day across an offset change includes the first and last millisecond', async ({
+      page,
+    }) => {
+      const first = Date.parse(day.first)
+      const end = Date.parse(day.end)
+      await page.clock.setFixedTime(new Date(end - 60_000))
+      await page.setViewportSize({ width: day.width, height: day.height })
+      await installBackend(page)
+      await serveSpace(page, closedAtBounds(first, end))
+      const asked: URLSearchParams[] = []
+      await page.route('**/api/planning/volumes?*', (route) => {
+        asked.push(new URL(route.request().url()).searchParams)
+        const answer = volumesAnswer({ categories: { completed: 2 } })
+        answer.volumes.period = { from: day.first, to: day.end, utc_offset: day.offset }
+        return route.fulfill({ json: answer })
+      })
+      await page.goto(
+        serializePlatformRoute({
+          module_id: 'volumes',
+          scope: spaceScope,
+          state: { period: 'today' },
+        }),
+      )
+      const number = page.locator('[data-number="completed"]')
+      await expect(number.locator('[data-part="figure"]')).toHaveText('2')
+      await expect(
+        page.getByRole('heading', { name: `Closed · ${day.label}`, exact: true }),
+      ).toBeVisible()
+      expect(asked).toHaveLength(1)
+      expect(asked[0].get('from')).toBe(day.date)
+      expect(asked[0].get('to')).toBe(day.after)
+      expect(asked[0].get('utc_offset')).toBe(String(day.offset))
+      expect(asked[0].get('day_offsets')?.split(',')).toContain(day.change)
+      await number.press('Enter')
+      await expect
+        .poll(async () => {
+          const rows = await listRows(page)
+          return rows.toSorted()
+        })
+        .toEqual(['MAIN-406', 'MAIN-422'])
+    })
+  })
+}
+
 for (const { width, height, locale, done, today } of CASES) {
   test(`at ${width}px in ${locale} Done opens the Work list of the cards closed in the period`, async ({
     page,

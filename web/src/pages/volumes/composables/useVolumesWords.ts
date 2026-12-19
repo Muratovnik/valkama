@@ -19,7 +19,8 @@ import {
 import type { Figure } from '@/entities/work-item/composables/useGoalSpendWords.ts'
 
 import type { Volumes, VolumesGoal } from '@/shared/api/volumesReadApi.ts'
-import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
+import { dayFrom } from '@/shared/lib/periodDays.ts'
+import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 
 type ProjectGroup = Volumes['outside']['by_project'][number]['project']
@@ -39,12 +40,11 @@ export function useVolumesWords() {
    * rather than a named format: a range is written by `formatRange`, which `d()` cannot write.
    */
   function dateRange(period: Volumes['period']): string {
-    const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeZone: 'UTC' })
-    const offset = period.utc_offset * MINUTE
-    return format.formatRange(
-      new Date(Date.parse(period.from) + offset),
-      new Date(Date.parse(period.to) + offset - 1),
-    )
+    const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' })
+    // Both dates are already in the reader's calendar. Their offsets can differ.
+    const from = dayFrom(period.from.slice(0, 10))
+    const end = dayFrom(period.to.slice(0, 10))
+    return format.formatRange(from, new Date(end.getTime() - 1))
   }
 
   /** How long ago a moment was, in its largest unit: «74 d», «5 h», «12 min». */
