@@ -756,6 +756,24 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
   }
 }
 
+/* Two fixed headings can leave a grouped board with less than one line of
+   work. Keep room for the title and the open label, and let the pane scroll
+   when even the compact tools have to wrap. */
+@media (height <= 560px) {
+  .workspace:has(> .workspace-stage[data-view='kanban']) {
+    --workspace-quick-basis: auto;
+
+    gap: var(--space-2);
+    min-height: auto;
+    padding-block: var(--space-2);
+  }
+
+  .workspace-stage[data-view='kanban'] {
+    min-block-size: min(75dvh, 14rem);
+    contain: size;
+  }
+}
+
 @media (height <= 480px) {
   .workspace {
     min-height: auto;
