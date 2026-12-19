@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /**
  * A question no longer waiting: what was asked, and under it how that ended. An answer
- * stands as a reply, with who gave it and when, and every field shows all it offered with
- * what was chosen set apart, because an answer read without its options says neither what
- * was weighed nor what was left. A question declined or closed says so on one quiet line.
+ * stands as a reply with the author, time and a way to read the other options.
+ * A question declined or closed says so on one quiet line.
  *
  * Only that first line of the reply is a status, and it describes the question focus comes
  * to (`outcomeId`). Everything under it is there to be read on, and a live region around
@@ -59,6 +58,7 @@ const props = withDefaults(
     unsent: string
     /** What was chosen and not sent when it closed, a line per field. */
     unsentChosen: readonly string[]
+    standalone?: boolean
     target?: PlanningTarget
     /** The answer given here was recorded and carried nothing out. */
     warned?: boolean
@@ -74,6 +74,13 @@ const spoken = computed(() => spokenRequest(props.request, t, te))
 /** The prompt in the reader's language where the service composed it, else as written. */
 const composed = useComposedText()
 const prompt = computed(() => composed.prompt(props.request))
+const groupTitle = computed(() => {
+  const message = props.request.prompt_message
+  if (message?.key !== 'group_asked') return null
+  return props.standalone && props.request.title === message.values.title
+    ? null
+    : message.values.title
+})
 const answered = computed(() => props.request.status === 'answered')
 const when = computed(() => {
   const at = props.request.resolved_at
@@ -147,6 +154,7 @@ const answerIdentity = computed(() =>
       :lines="4"
     >
       <RichText :source="prompt" />
+      <strong v-if="groupTitle">{{ groupTitle }}</strong>
     </CollapsibleText>
     <div
       v-if="answered"

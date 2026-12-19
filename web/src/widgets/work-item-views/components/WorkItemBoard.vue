@@ -30,6 +30,7 @@ import WorkItemColumnFold from '@/widgets/work-item-views/components/WorkItemCol
 import WorkItemLanes from '@/widgets/work-item-views/components/WorkItemLanes.vue'
 import { useColumnFit } from '@/widgets/work-item-views/composables/useColumnFit.ts'
 import { useColumnFolds } from '@/widgets/work-item-views/composables/useColumnFolds.ts'
+import { clearOfHeading } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
 import {
   byState,
   COLUMN_FLOOR,
@@ -111,6 +112,7 @@ const emit = defineEmits<{
 const { locale, t } = useI18n()
 const hintId = `${useId()}-keys`
 
+const nameOf = useStateName()
 const standingName = useStandingName()
 /**
  * The items in the order the board draws them. In the queue's order, from its start,
@@ -135,12 +137,10 @@ const folds = useColumnFolds({
   holds: (state) => held.value.get(state.state_id) ?? 0,
   space: () => props.spaceId,
 })
-const idsWhere = (rule: (state: WorkflowState) => boolean) =>
-  new Set(states.value.filter((state) => rule(state)).map((state) => state.state_id))
-const foldable = computed(() => idsWhere(folds.foldable))
-const folded = computed(() => idsWhere(folds.folded))
+const folded = computed(
+  () => new Set(states.value.filter((state) => folds.folded(state)).map((state) => state.state_id)),
+)
 const isFolded = (state: WorkflowState) => folded.value.has(state.state_id)
-const canFold = (state: WorkflowState) => foldable.value.has(state.state_id)
 const movingColumn = ref<string>()
 const columnIsMoving = (state: WorkflowState) => movingColumn.value === state.state_id
 const renderedWidth = '--board-fold-width'
@@ -180,19 +180,37 @@ const flatRoot = computed(() => (grouped.value ? null : root.value))
 const firstColumn = computed(() =>
   columns.value.find(({ items, state }) => items.length && !isFolded(state)),
 )
-const canReveal = computed(() => props.visible && !grouped.value && Boolean(firstColumn.value))
-function revealFirst() {
-  const tile = flatRoot.value?.querySelector('[data-board-tile]')
+const laneView = ref<InstanceType<typeof WorkItemLanes> | null>(null)
+const firstMatch = computed(() => {
+  if (!props.filtered || !props.visible) return undefined
+  const lane = lanes.value.find((row) => row.items.length)
+  if (grouped.value && !lane) return undefined
+  for (const { state, items } of columns.value) {
+    const item = lane
+      ? lane.items.find((candidate) => candidate.state?.state_id === state.state_id)
+      : items[0]
+    if (item) return { state, lane, reference: item.reference }
+  }
+  return undefined
+})
+const revealTarget = computed(() => {
+  const match = firstMatch.value
+  return match && nameOf(match.state)
+})
+async function revealFirst() {
+  const match = firstMatch.value
+  if (!match) return
+  stopColumnMotion()
+  if (isFolded(match.state)) folds.toggle(match.state)
+  if (match.lane) laneView.value?.reveal(match.lane, match.state)
+  await nextTick()
+  const tile = root.value?.querySelector(`[data-board-tile="${CSS.escape(match.reference)}"]`)
   if (!tile) return
   placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
   showAcross(tile)
+  if (match.lane) clearOfHeading(tile)
 }
-const { columnWidth, measured } = useColumnFit(
-  flatRoot,
-  flatRoot,
-  () => columns.value.length,
-  () => foldable.value.size > 0,
-)
+const { columnWidth, measured } = useColumnFit(flatRoot, flatRoot, () => columns.value.length)
 
 // When only one column fits the first may look like an empty board. Reveal work
 // on the first measured layout only. Later resizes, filters and live reads must
@@ -221,34 +239,55 @@ watch(
 const reduced = usePreferredReducedMotion()
 let motion: Animation | undefined
 let revealFrame = 0
-let sourceFrame = 0
 
 function stopColumnMotion() {
   motion?.cancel()
   motion = undefined
   movingColumn.value = undefined
   cancelAnimationFrame(revealFrame)
-  cancelAnimationFrame(sourceFrame)
 }
 
 watch([dragging, reduced], stopColumnMotion, { flush: 'sync' })
 watch([grouped, () => props.spaceId], stopColumnMotion, { flush: 'sync' })
 onBeforeUnmount(stopColumnMotion)
 
-// Opening a card can turn a board showing several columns into one showing
-// just one. Let the flat or grouped track apply its measured column width
-// before showing the source. Never follow it on later resizes or live reads.
+// Keep a visible selection through pane and column resizes. A scroll away
+// releases it until the reader opens a card again.
 watch(
-  () => props.selectedId,
-  (id) => {
-    cancelAnimationFrame(sourceFrame)
-    if (!id || !props.visible) return
-    sourceFrame = requestAnimationFrame(() => {
-      sourceFrame = requestAnimationFrame(() => {
-        const tile = root.value?.querySelector('[data-board-tile]:has([aria-current="true"])')
-        if (tile) showAcross(tile)
-      })
+  [() => props.selectedId, root, grouped, () => props.visible],
+  ([id, board, inLanes, visible], _, onCleanup) => {
+    if (!board || !id || !visible) return
+    const tile = board.querySelector<HTMLElement>('[data-board-tile]:has([aria-current="true"])')
+    const port = tile?.closest<HTMLElement>(inLanes ? '.work-item-lanes' : '.column-scroll')
+    if (!tile || !port) return
+
+    const resize = new ResizeObserver(() => {
+      if (!tile.isConnected || !port.clientHeight || !board.clientWidth) return
+      tile.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      if (inLanes) clearOfHeading(tile)
     })
+    function release() {
+      resize.disconnect()
+      board?.removeEventListener('scroll', scrolled, true)
+    }
+    function scrolled(event: Event) {
+      if (!tile || !board || !port || !port.clientHeight || !board.clientWidth) return
+      if (event.target !== board && event.target !== port) return
+      const box = tile.getBoundingClientRect()
+      const across = board.getBoundingClientRect()
+      const down = port.getBoundingClientRect()
+      if (
+        box.right <= across.left ||
+        box.left >= across.right ||
+        box.bottom <= down.top ||
+        box.top >= down.bottom
+      )
+        release()
+    }
+    resize.observe(board)
+    resize.observe(port)
+    board.addEventListener('scroll', scrolled, true)
+    onCleanup(release)
   },
   { flush: 'post' },
 )
@@ -314,8 +353,6 @@ function fold(state: WorkflowState) {
   })
 }
 
-const nameOf = useStateName()
-
 function announce(text: string) {
   // Cleared first so the same sentence twice in a row is read twice.
   announcement.value = ''
@@ -352,7 +389,7 @@ watch(
   },
   { flush: 'post' },
 )
-defineExpose({ canReveal, revealFirst })
+defineExpose({ revealTarget, revealFirst })
 </script>
 
 <template>
@@ -374,10 +411,10 @@ defineExpose({ canReveal, revealFirst })
   >
     <WorkItemLanes
       v-if="grouped"
+      ref="laneView"
       :lanes="lanes"
       :selected-id="props.selectedId"
       :states="states"
-      :foldable="foldable"
       :folded="folded"
       :moving-column="movingColumn"
       :tracks="tracks"
@@ -417,7 +454,6 @@ defineExpose({ canReveal, revealFirst })
           :hint-id="hintId"
           :writable="props.writable"
           :empty-label="t('workItem.columnEmpty')"
-          :foldable="canFold(column.state)"
           :moving="columnIsMoving(column.state)"
           @fold="fold(column.state)"
           @dragging="dragging = $event"
@@ -460,7 +496,7 @@ defineExpose({ canReveal, revealFirst })
      declaration here is the fallback, so a board with no inline style is one
      wide rather than zero. */
   --column-count: 1;
-  --column-width: minmax(208px, 1fr);
+  --column-width: minmax(272px, 1fr);
   --board-fold-width: 0px;
 
   /* One track per column, a folded one at its strip's width: the board says which inline. */

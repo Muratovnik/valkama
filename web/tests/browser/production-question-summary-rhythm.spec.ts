@@ -160,6 +160,9 @@ for (const { locale, show, word } of CASES) {
         await expect(rows.locator('.request-summary-point').first()).toContainText(word)
         await expect(rows.locator('.request-summary-under')).toHaveCount(10)
 
+        const alternatives = rows.getByRole('button', { name: /Other options|Другие варианты/u })
+        await expect(alternatives).toHaveCount(10)
+        for (let index = 0; index < 10; index += 1) await alternatives.first().press('Enter')
         const steps = rhythmOf(await rows.evaluate(drawnRows))
         const seen = `${locale} at ${width}: ${JSON.stringify(steps)}`
         // Every level is present, so no comparison below passes on an empty list.

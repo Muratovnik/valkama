@@ -11,7 +11,7 @@
  * offers only what can be done to it: confirm its close while it awaits that, put it off, cancel
  * it. While it awaits confirmation, «Confirm close» also stands beside its state.
  *
- * The pause button beside a deferred state opens its terms and reason. A pending question
+ * A deferred state shows its terms and reason. A pending question
  * beside the state leads to its answer on Overview.
  *
  * Until its space is read the state is the menu it will be, naming only where the item is, so
@@ -37,7 +37,6 @@ import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
-import InfoTip from '@/shared/ui/InfoTip.vue'
 import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
@@ -80,10 +79,6 @@ const deferral = computed(() => {
   const line = `${t('workItem.closeActions.deferred.label')} ${until}`
   return put.reason ? `${line} — ${put.reason}` : line
 })
-
-function deferralHint(expanded?: boolean) {
-  return expanded ? '' : (deferral.value ?? '')
-}
 
 /** The value an accepted open goal's menu names where it stands by: it is in no state. */
 const HERE = 'standing'
@@ -243,7 +238,7 @@ defineExpose({ requestMove })
         v-if="movable"
         ref="choice"
         class="card-state"
-        size="compact"
+        size="fact"
         :model-value="item.state?.key ?? HERE"
         :options="stateOptions"
         :label="t('workItem.head.state', { state: here })"
@@ -285,36 +280,16 @@ defineExpose({ requestMove })
           :label="here"
         />
       </span>
-      <InfoTip
+      <div
         v-if="deferral"
-        :label="t('workItem.closeActions.deferred.label')"
-        interactive
+        data-hindrance="deferred"
+        class="deferral-detail"
       >
-        <template #trigger="{ toggle, popup }">
-          <VButton
-            v-tooltip.name="deferralHint(popup.expanded)"
-            variant="ghost"
-            size="inline"
-            data-hindrance="deferred"
-            :aria-label="deferral"
-            :aria-expanded="popup.expanded"
-            :aria-controls="popup.controls"
-            icon
-            @click="toggle"
-          >
-            <VIcon
-              name="pause"
-              :size="16"
-            />
-          </VButton>
-        </template>
-        <div class="deferral-detail">
-          <RichText
-            :source="deferral"
-            inline
-          />
-        </div>
-      </InfoTip>
+        <RichText
+          :source="deferral"
+          inline
+        />
+      </div>
       <VButton
         v-if="confirmable"
         class="card-confirm-close"
@@ -383,9 +358,9 @@ defineExpose({ requestMove })
 }
 
 .deferral-detail {
-  max-block-size: 40dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .state-move-prompt {

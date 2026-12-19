@@ -23,7 +23,7 @@ import { test } from './test.ts'
 
 /** The button that grouped the board before the view's menu held the grouping. */
 const GROUPING = 'Group the board by goal'
-const VIEW = 'View: Kanban'
+const VIEW = 'View: Kanban · Sort'
 
 /** What a part of the page is drawn at. */
 const drawn = (part: Locator) =>
@@ -56,7 +56,7 @@ test('one thing leads a tile: its title, and at less than a heading’s weight',
   expect(title.weight).toBeGreaterThan(label.weight)
   // The identity and the labels recede in ink as well.
   expect(reference.color).not.toBe(title.color)
-  expect(label.color).toBe(reference.color)
+  expect(label.color).not.toBe(title.color)
   // A finished tile stands back from the open work beside it.
   const finished = await drawn(page.locator('[data-reference="MAIN-406"] .tile-title'))
   expect(finished.color).not.toBe(title.color)
@@ -94,7 +94,7 @@ test('a list row starts at its own top, with its labels as one line of words', a
   const face = await chip
     .locator('.chip-face')
     .evaluate((node) => getComputedStyle(node).backgroundColor)
-  expect(face).toBe('rgba(0, 0, 0, 0)')
+  expect(face).not.toBe('rgba(0, 0, 0, 0)')
   const line = await row.locator('.list-under .facet-marks').boundingBox()
   expect(line?.height).toBeLessThan(24)
   // It still filters, from the same 28px under the pointer.
@@ -102,7 +102,7 @@ test('a list row starts at its own top, with its labels as one line of words', a
   const raised = await chip
     .locator('.chip-face')
     .evaluate((node) => getComputedStyle(node).backgroundColor)
-  expect(raised).not.toBe('rgba(0, 0, 0, 0)')
+  expect(raised).not.toBe(face)
   await chip.click()
   await expect(page.locator('.drawer')).toHaveCount(0)
   await expect(page.locator('.workspace-figures')).toContainText('Reset')
@@ -329,7 +329,7 @@ test('a window of 1024px keeps the view menu’s word on the row, at the field�
   await installBackend(page)
   await serve(page)
   await openBoard(page, {})
-  await expect(viewMenu(page)).toHaveText('Kanban')
+  await expect(viewMenu(page)).toHaveText('Kanban · Sort', { useInnerText: true })
   const box = await viewMenu(page).boundingBox()
   expect(box?.height).toBe(36)
   const field = await page.locator('.filter-box').boundingBox()

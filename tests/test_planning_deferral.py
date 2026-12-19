@@ -164,6 +164,26 @@ class Deferral(Tree):
 
 
 class PuttingOffTests(Deferral):
+    def test_move_names_only_the_single_comment_written_in_its_call(self) -> None:
+        for count in (1, 0, 2):
+            with self.subTest(count=count):
+                item = self.made(f"Delay {count}")
+                self.person(APPLY, id=item, comment={"body": "Earlier"})
+                extra = {"comments": [{"body": f"Part {i}"} for i in range(count)]} if count else {}
+                self.person(APPLY, id=item, defer={"until": TOMORROW, "reason": WHY}, **extra)
+                record = service.get_work_item(self.conn, item)
+                move = next(e for e in reversed(record["events"]) if e["action"] == "transitioned")
+                self.assertIn(WHY, move["detail"])
+                if count == 1:
+                    link = move["related"]
+                    self.assertEqual(record["comments"][-1]["id"], link["comment_id"])
+                    event = self.conn.execute(
+                        "SELECT detail FROM work_item_events WHERE id = ?", (link["event_id"],)
+                    ).fetchone()
+                    self.assertEqual(move["detail"], event[0])
+                else:
+                    self.assertNotIn("related", move)
+
     def test_it_waits_deferred_with_no_basis_no_claim_and_no_place_in_the_queue(
         self,
     ) -> None:

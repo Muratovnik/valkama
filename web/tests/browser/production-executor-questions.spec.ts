@@ -3,7 +3,6 @@ import type { Page } from '@playwright/test'
 
 import type { ExecutorQuestion } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
@@ -11,7 +10,7 @@ import { firstAnswer } from '../support/inputRequests.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
 import { frames } from './frames.ts'
 import { identity, now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
-import { checkQuestionActions, openQuestionCard } from './questionActions.ts'
+import { assign, checkQuestionActions, openQuestionCard } from './questionActions.ts'
 import { question } from './questionBackend.ts'
 import { test } from './test.ts'
 
@@ -25,31 +24,6 @@ const successor = identity(81)
 const prompt = 'What did the comparison show?'
 const reply = 'The two reports contain the same totals.'
 const answerNote = 'Only settled entries were compared.'
-
-function assign(item: WorkItem, session: string, lastSeen = now) {
-  const holder = `codex (session ${session})`
-  item.revision += 1
-  item.claim_ref = holder
-  item.claim_state = 'live'
-  item.claim = {
-    holder,
-    session_id: session,
-    agent_id: null,
-    state: 'live',
-    source: 'codex-meta',
-    acquired_at: now,
-    last_seen: lastSeen,
-    expires_at: null,
-    executor: {
-      session,
-      agent: null,
-      opened_in: '',
-      opened_host: '',
-      family: 'codex',
-      state: 'live',
-    },
-  }
-}
 
 function delayedResponse<T>() {
   let release: ((value: T) => void) | undefined
@@ -164,6 +138,31 @@ const words = {
   },
 }
 
+test('question history distinguishes loading and failure from an empty read', async ({ page }) => {
+  await setup(page)
+  const delayed = delayedResponse<void>()
+  await page.route(
+    '**/api/modules/planning/request/to-executor?*',
+    async (request) => {
+      await delayed.promise
+      return request.fulfill({ status: 503, json: {} })
+    },
+    { times: 1 },
+  )
+  await page.goto(route)
+  const panel = page.getByRole('region', { name: words.en.history })
+  await expect(panel.getByRole('status')).toHaveText('Loading questions…')
+  delayed.release(undefined)
+  await expect(panel.getByRole('status')).toHaveText('Could not load questions.')
+  await panel.getByRole('button', { name: 'Refresh answers' }).click()
+  await expect(panel.getByRole('status')).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: words.en.history })).toHaveCount(0)
+  const ask = panel.getByRole('button', { name: words.en.ask })
+  await ask.press('Enter')
+  await panel.getByRole('button', { name: 'Cancel' }).press('Enter')
+  await expect(ask).toBeFocused()
+})
+
 for (const width of [1440, 1024, 390])
   test(`executor actions keep their fill and keyboard ring at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -171,7 +170,7 @@ for (const width of [1440, 1024, 390])
     const backend = await setup(page)
     await openQuestionCard(page, route, width)
     const panel = page.getByRole('region', { name: words.ru.history })
-    await checkQuestionActions(panel, words.ru)
+    await expect(panel.getByRole('button', { name: words.ru.history })).toHaveCount(0)
     await panel.getByRole('button', { name: words.ru.ask }).click()
     await panel.getByRole('textbox', { name: words.ru.prompt }).fill(prompt)
     await panel.getByRole('button', { name: words.ru.send }).click()
@@ -205,7 +204,7 @@ for (const viewport of [
       await expect(draft).toBeFocused()
       await expect(panel.getByText(first, { exact: false })).toBeVisible()
       await draft.fill(prompt)
-      expect(backend.historyRead).toBe(0)
+      await expect.poll(() => backend.historyRead).toBe(1)
       expect(backend.attempts).toHaveLength(0)
 
       assign(backend.item, successor)

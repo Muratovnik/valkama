@@ -59,7 +59,7 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 /** What «New work» is called and says, in each language. */
 const WORDS = {
   'ru-RU': {
-    open: 'Новая работа',
+    open: 'Новая задача',
     create: 'Создать работу',
     check: 'Я проверил, разрешить повтор',
     dialog: 'Новая работа',
@@ -69,7 +69,7 @@ const WORDS = {
       'Результат неизвестен. Введённое сохранено. Проверьте, вступило ли изменение в силу, прежде чем отправлять снова.',
   },
   'en-US': {
-    open: 'New work item',
+    open: 'New task',
     create: 'Create work item',
     check: 'I checked, allow retry',
     dialog: 'New work',

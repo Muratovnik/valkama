@@ -146,7 +146,8 @@ test('Ctrl+F stays the browser’s over an open card and on the board', async ({
   expect(await findTaken(page)).toBe(false)
   await expect(barOf(page)).toHaveCount(0)
   // Even a visible list beside the card leaves the card's Find to the browser.
-  await page.getByRole('button', { name: /^Show .+ on the right$/u }).click()
+  await page.getByRole('button', { name: 'Arrange the selected tab' }).click()
+  await page.getByRole('menuitem', { name: /^Show .+ on the right$/u }).click()
   await expect(page.locator('.work-item-list')).toBeVisible()
   await page.locator('.drawer').getByRole('tab', { name: 'Overview', exact: true }).focus()
   await page.keyboard.press('Control+f')
@@ -175,7 +176,7 @@ test('Ctrl+F stays the browser’s while a menu or the filter’s list is open o
   await hearFind(page)
 
   // The view's menu.
-  const viewMenu = page.getByRole('button', { name: 'View: List', exact: true })
+  const viewMenu = page.getByRole('button', { name: 'View: List · Sort', exact: true })
   await viewMenu.click()
   await expect(page.getByRole('menu')).toBeVisible()
   await page.keyboard.press('Control+f')
@@ -186,7 +187,7 @@ test('Ctrl+F stays the browser’s while a menu or the filter’s list is open o
 
   // The filter field's list of facets, which is no menu of the library's.
   const filter = page.getByRole('combobox', { name: 'Filter work' })
-  await filter.click()
+  await filter.press('ArrowDown')
   await expect(page.getByRole('listbox', { name: 'Facets to filter by' })).toBeVisible()
   await page.keyboard.press('Control+f')
   expect(await findTaken(page)).toBe(false)

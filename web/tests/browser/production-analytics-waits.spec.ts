@@ -22,7 +22,7 @@ test.use({ timezoneId: 'UTC' })
 
 const scopeWords = {
   en: {
-    title: 'Goal timeline',
+    title: 'Open in Analytics',
     select: 'Choose a session, card, or goal',
     invalid: 'Enter the IDs or references for this scope',
     group: 'Group by',
@@ -41,7 +41,7 @@ const scopeWords = {
     states: ['Accepted', 'Ready', 'Done', 'Cancelled'],
   },
   ru: {
-    title: 'Шкала цели',
+    title: 'Открыть в аналитике',
     select: 'Выберите сессию, карточку или цель',
     invalid: 'Укажите идентификаторы или номера для выбранного охвата',
     group: 'Группировать по',
@@ -87,11 +87,23 @@ for (const locale of ['en', 'ru'] as const) {
           entity: planningWorkItemEntity(workItemRef),
         }),
       )
-      await page.getByRole('link', { name: words.title, exact: true }).click()
+      await page
+        .locator('.drawer')
+        .getByRole('tab', { name: /^(Analytics|Аналитика)$/u })
+        .click()
+      const timeline = page.getByRole('link', { name: words.title, exact: true })
+      await timeline.focus()
+      await timeline.press('Enter')
       await expect(
         page.getByText(`${workItemRef.reference} · Paper mill`, { exact: true }),
       ).toBeVisible()
 
+      await page.goBack()
+      await expect(timeline).toBeInViewport()
+      await expect(timeline).toBeFocused()
+      await expect(
+        page.locator('.drawer').getByRole('tab', { name: /^(Analytics|Аналитика)$/u }),
+      ).toHaveAttribute('aria-selected', 'true')
       await openPanel(page, pageAt({ by: 'timeline', period: 'today', open: 'section' }))
       await expect(page.getByText(words.select, { exact: true })).toBeVisible()
       const scope = page.getByRole('combobox', {

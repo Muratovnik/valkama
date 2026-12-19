@@ -1,5 +1,5 @@
 /**
- * How much work an item took, on its Agents tab in the real app: the whole at the head with what
+ * How much work an item took, on its Analytics tab in the real app: the whole at the head with what
  * each figure counts, each agent's share beside it, and its session's total with what bound to no
  * item. The doubles answer on the routes the interface
  * really reads, `/api/planning/work-item/usage` and `/api/planning/session/usage`.
@@ -14,7 +14,7 @@ import {
   CARD,
   LEFT_OUT,
   narrowUsageRows,
-  openAgents,
+  openCardAnalytics,
   serve,
   serveGoal,
   usageWithExcluded,
@@ -38,7 +38,7 @@ test('the tab counts the session’s own run with the agents the record names', 
   await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').nth(1)).toHaveText(
     'Agents 2',
   )
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   const rows = section.locator('.agent')
   await expect(rows).toHaveCount(2)
   // Most time first, each with what it spent, the run the record does not name included.
@@ -67,7 +67,7 @@ test('a time under a minute reads «<1 min» at the head and in an agent’s row
     }),
   )
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   await section
     .getByRole('button', { name: /^(?:Usage breakdown|How usage is calculated)$/u })
     .click()
@@ -86,7 +86,7 @@ test('the head says the whole, and each figure says what it counts', async ({ pa
   const { item, sessions } = noCacheWriteUsage()
   await serve(page, item, sessions)
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   const sessionCount = section.locator('.work-usage-figures').getByRole('button')
   await expect(sessionCount).toHaveText('Sessions 1')
   await expect(sessionCount).toHaveAccessibleDescription(/each once/u)
@@ -123,7 +123,7 @@ test('the head says the whole, and each figure says what it counts', async ({ pa
 test('a cost that leaves models out says which, and is marked incomplete', async ({ page }) => {
   await serve(page, unpricedUsage())
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   await section
     .getByRole('button', { name: /^(?:Usage breakdown|How usage is calculated)$/u })
     .click()
@@ -139,7 +139,7 @@ test('the session’s head says its whole, its background beside its work and wh
   const { item, session } = usageWithExcluded(LEFT_OUT)
   await serve(page, item, session)
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   const totals = section.locator('.session-usage-row')
   await expect(totals).toHaveCount(3)
   await expect(totals.nth(0)).toContainText('Whole session')
@@ -177,7 +177,7 @@ test('a session that waited for no background work says so in the background’s
   const { item, session } = usageWithExcluded({ ...LEFT_OUT, background: 0 })
   await serve(page, item, session)
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   const totals = section.locator('.session-usage-row')
   await expect(totals).toHaveCount(3)
   await expect(totals.nth(0)).toContainText('Whole session')
@@ -215,7 +215,7 @@ for (const [width, checkReadings] of [
     const { item, sessions } = agentsUsageExample({ twoSessions: true })
     await serve(page, item, sessions)
     await page.goto(CARD)
-    const section = await openAgents(page)
+    const section = await openCardAnalytics(page)
     const groups = section.locator('.agent-group')
     await expect(groups).toHaveCount(2)
     await expect(groups.first().locator('.session-usage-row').first()).toBeVisible()
@@ -233,7 +233,7 @@ for (const [width, checkReadings] of [
 test('a session nothing was read for has no totals and no zeros', async ({ page }) => {
   await serve(page, agentsUsageExample().item, emptySession())
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   await expect(section.locator('.agent')).toHaveCount(2)
   await expect(section.locator('.session-usage')).toHaveCount(0)
   await expect(section.locator('.session-usage-row')).toHaveCount(0)
@@ -245,7 +245,7 @@ test('a session nothing was read for has no totals and no zeros', async ({ page 
 test('a session keeps its columns when there are no figures for this item', async ({ page }) => {
   await serve(page, noUsage())
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   await expect(section.locator('.agent')).toHaveCount(1)
   await expect(section.locator('.work-usage')).toHaveCount(0)
   await expect(section.locator('.agent-spent')).toHaveCount(0)
@@ -257,7 +257,7 @@ test('a failed read says so on the tab and reads again on request', async ({ pag
   const { item, sessions } = agentsUsageExample()
   await serve(page, null, sessions)
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   await expect(section.locator('.agent')).toHaveCount(1)
   const failure = section.getByRole('alert')
   await expect(failure).toContainText('Could not read how much work this took.')
@@ -282,7 +282,7 @@ test('a later read that fails keeps the numbers, says so and reads again on requ
   const stream = await installStreamDouble(page)
   await page.clock.install()
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   await expect(section.locator('.work-usage')).toBeVisible()
 
   await page.unroute('**/api/planning/work-item/usage?*')
@@ -293,9 +293,8 @@ test('a later read that fails keeps the numbers, says so and reads again on requ
   await stream.signal('agents')
   const failure = section.getByRole('alert')
   const previous = 'Could not update usage. Showing previous figures.'
-  const summaryFailure = page.locator('.card-facts-block .work-usage-failed')
   await expect(failure).toContainText(previous)
-  await expect(summaryFailure).toContainText(previous)
+  await expect(section.locator('.usage-line')).toBeVisible()
   await expect(section.locator('.work-usage')).toBeVisible()
   expect(await narrowUsageRows(section)).toEqual([])
 
@@ -308,17 +307,16 @@ test('a later read that fails keeps the numbers, says so and reads again on requ
   )
   await failure.getByRole('button', { name: 'Retry' }).click()
   await expect(section.getByRole('alert')).toHaveCount(0)
-  await expect(summaryFailure).toHaveCount(0)
   await expect(section.locator('.work-usage')).toBeVisible()
 })
 
-test('a goal’s tab lists its own agents, and its counter counts only them', async ({ page }) => {
+test('a goal counts all agents and separates direct shares from tree shares', async ({ page }) => {
   const asked = await serveGoal(page, goalWhole(), () => richUsage())
   await page.goto(CARD)
   await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').nth(1)).toHaveText(
-    'Agents 2',
+    'Agents 4',
   )
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   const rows = section.locator('.agent')
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toContainText('Build the export')
@@ -327,6 +325,9 @@ test('a goal’s tab lists its own agents, and its counter counts only them', as
   // The children's runs have no row on the goal, so no short id stands in for them.
   await expect(section).not.toContainText('a3a79fc9')
   await expect(section).not.toContainText('a58241d0')
+  await section.getByRole('button', { name: 'Agent shares including subtasks' }).click()
+  await expect(section.getByText('a3a79fc9', { exact: false })).toBeVisible()
+  await expect(section.getByText('a58241d0', { exact: false })).toBeVisible()
   // The summary keeps the whole of the goal, the children's time included.
   await section
     .getByRole('button', { name: /^(?:Usage breakdown|How usage is calculated)$/u })
@@ -344,7 +345,7 @@ test('a goal whose own runs did not read says so on the tab and reads them on re
   let answering = false
   await serveGoal(page, goalWhole(), () => (answering ? richUsage() : null))
   await page.goto(CARD)
-  const section = await openAgents(page)
+  const section = await openCardAnalytics(page)
   // The whole still stands; the rows stand without their figures, and say why.
   await expect(section.locator('.work-usage')).toBeVisible()
   await expect(section.locator('.agent')).toHaveCount(1)
@@ -372,7 +373,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     await serve(page, extremeUsage())
     await page.goto(CARD)
-    const section = await openAgents(page)
+    const section = await openCardAnalytics(page)
     await expect(section.locator('.agent')).toHaveCount(41)
     await expect(section.locator('.agent-spent').first()).toContainText('≈\u{A0}$13,000.55')
     await expectNoSilentClipping(page, `agents usage at ${width}px`)

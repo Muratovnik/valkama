@@ -92,13 +92,13 @@ describe('the work bar', () => {
     for (const word of ['Workable', 'Has an assignee', 'Has a holder', 'Assigned', 'By goal'])
       expect(buttons).not.toContain(word)
     // The one primary action ends the row, not the line of state under it.
-    expect(row.get('.workspace-action').text()).toBe('+New work item')
+    expect(row.get('.workspace-action').text()).toBe('+New task')
     expect(wrapper.get('.workspace-status').find('.workspace-action').exists()).toBe(false)
     // No queue of five segments beside a search: the filter is one model.
     expect(wrapper.find('[aria-label="Work queue"]').exists()).toBe(false)
   })
 
-  it('offers the groupings of the current view and keeps keyboard help on the graph', async () => {
+  it('offers the groupings of the current view and omits arrangement on the graph', async () => {
     const wrapper = bar({ grouping: 'goal' })
     const { grouping } = viewMenu(wrapper)
     expect(grouping).toMatchObject({ label: 'Grouping', value: 'goal' })
@@ -119,21 +119,14 @@ describe('the work bar', () => {
     const graph = viewMenu(wrapper)
     expect(graph.grouping).toBeUndefined()
     expect(graph.entries.map((entry) => entry.key)).toEqual(['mode', 'save'])
-    expect(
-      wrapper.findAllComponents(MenuStub).some((menu) => menu.props('label') === 'Task actions'),
-    ).toBe(false)
-    const direct = wrapper.get('button[aria-label="Keyboard shortcuts"]')
-    expect(direct.text()).toContain('?')
-    await direct.trigger('click')
-    expect(wrapper.emitted('help')).toEqual([[]])
+    expect(wrapper.get('[data-workspace-view]').text()).toBe('Graph')
   })
 
   it('switches modes in the same menu as grouping and keeps task actions separate', async () => {
     const wrapper = bar({ bulk: true })
-    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual([
-      'View',
-      'Task actions',
-    ])
+    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual(['View'])
+    await wrapper.get('button[aria-label="Bulk edit tasks…"]').trigger('click')
+    expect(wrapper.emitted('bulk')).toEqual([[]])
     const { entries } = viewMenu(wrapper)
     const mode = entries[0]
     if (mode?.kind !== 'choice') throw new Error('Missing view modes')
@@ -198,16 +191,16 @@ describe('the work bar', () => {
 
   it.each([
     ['en', [42, 319, 0], '42 of 319 open · Reset'],
-    ['en', [5, 319, 2], '5 of 319 open · 2 closed matches · Reset'],
+    ['en', [5, 319, 2], '5 of 319 open · 2 closed · Reset'],
     ['ru', [42, 319, 0], '42 из 319\u{A0}открытых · Сбросить'],
-    ['ru', [1, 21, 1], '1 из 21\u{A0}открытой · есть 1\u{A0}закрытая · Сбросить'],
+    ['ru', [1, 21, 1], '1 из 21\u{A0}открытой · 1\u{A0}закрытая · Сбросить'],
     // With nothing open let through, the closed ones that came with it are said.
-    ['en', [0, 319, 1], '0 of 319 open · 1 closed match · Reset'],
-    ['en', [0, 319, 3], '0 of 319 open · 3 closed matches · Reset'],
-    ['ru', [0, 319, 1], '0 из 319\u{A0}открытых · есть 1\u{A0}закрытая · Сбросить'],
-    ['ru', [0, 319, 2], '0 из 319\u{A0}открытых · есть 2\u{A0}закрытые · Сбросить'],
-    ['ru', [0, 319, 5], '0 из 319\u{A0}открытых · есть 5\u{A0}закрытых · Сбросить'],
-    ['ru', [0, 319, 21], '0 из 319\u{A0}открытых · есть 21\u{A0}закрытая · Сбросить'],
+    ['en', [0, 319, 1], '1 closed · 0 of 319 open · Reset'],
+    ['en', [0, 319, 3], '3 closed · 0 of 319 open · Reset'],
+    ['ru', [0, 319, 1], '1\u{A0}закрытая · 0 из 319\u{A0}открытых · Сбросить'],
+    ['ru', [0, 319, 2], '2\u{A0}закрытые · 0 из 319\u{A0}открытых · Сбросить'],
+    ['ru', [0, 319, 5], '5\u{A0}закрытых · 0 из 319\u{A0}открытых · Сбросить'],
+    ['ru', [0, 319, 21], '21\u{A0}закрытая · 0 из 319\u{A0}открытых · Сбросить'],
     // Nothing let through is a number too, not the open count it is out of.
     ['en', [0, 319, 0], '0 of 319 open · Reset'],
     ['ru', [0, 319, 0], '0 из 319\u{A0}открытых · Сбросить'],
@@ -296,7 +289,7 @@ describe('the work bar', () => {
       filtered: true,
       items: [],
     })
-    await wrapper.get('input[role="combobox"]').trigger('click')
+    await wrapper.get('input[role="combobox"]').trigger('keydown', { key: 'ArrowDown' })
     const kind = wrapper.findAll('[role="option"]').find((option) => option.text() === 'Kind')
     await kind?.trigger('click')
     const bug = wrapper.findAll('[role="option"]').find((option) => option.text() === 'Bug')

@@ -143,7 +143,7 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await installBackend(page)
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-    await page.getByRole('button', { name: 'New work item' }).click()
+    await page.getByRole('button', { name: 'New task' }).click()
     const dialog = page.getByRole('dialog', { name: 'New work' })
     await expect(dialog).toHaveCSS('transform', 'none')
     const { line, controls, under } = await rowAxes(dialog.locator('.overlay-header'))

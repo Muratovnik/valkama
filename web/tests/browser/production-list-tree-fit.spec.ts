@@ -189,7 +189,7 @@ for (const locale of ['en', 'ru'] as const) {
       .evaluate((input) => input.getBoundingClientRect().bottom)
     const commandsTop = await page
       .getByRole('button', {
-        name: locale === 'ru' ? 'Действия с задачами' : 'Task actions',
+        name: locale === 'ru' ? 'Массовое редактирование…' : 'Bulk edit tasks…',
         exact: true,
       })
       .evaluate((button) => button.getBoundingClientRect().top)

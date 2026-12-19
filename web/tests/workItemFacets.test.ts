@@ -263,8 +263,8 @@ describe('labels', () => {
     // The tile measures its line; the registry still says what prints and counts the rest.
     assert.deepEqual(values('tile', { labelRoom: 2 }), ['a', 'b', '+3'])
     assert.deepEqual(values('tile', { labelRoom: 9 }), ['a', 'b', 'c', '+2'])
-    // A lone chip too wide for the line is shortened, not replaced by a bare count.
-    assert.deepEqual(values('tile', { labelRoom: 0 }), ['a', '+4'])
+    // With no room for a whole chip, the button reveals all labels.
+    assert.deepEqual(values('tile', { labelRoom: 0 }), ['+5'])
     assert.deepEqual(
       facetMarks('labels', 'tile', item({ labels: ['a', 'b'] }), { labelRoom: 2 }).map(
         (mark) => mark.value,

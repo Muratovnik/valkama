@@ -37,6 +37,7 @@ import { minimumSize } from '@/app/composables/workspaceGeometry.ts'
 import { prefetchModule, primaryReport } from '@/app/moduleViews.ts'
 
 import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
+import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 
 import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.vue'
@@ -115,7 +116,6 @@ const {
   requestsOpen,
   requestsReader,
   requestsVisible,
-  requestsSection,
   requestsScope,
   openRequests,
   pendingRequestCount,
@@ -201,8 +201,10 @@ const workspaceReady = computed(() =>
     activeManifest.value,
   ),
 )
-const moduleName = (owner: ModuleManifest) =>
-  te(owner.title_key) ? t(owner.title_key) : owner.module_id
+function moduleName(owner: ModuleManifest, board = false) {
+  if (board) return t('modules.planning')
+  return te(owner.title_key) ? t(owner.title_key) : owner.module_id
+}
 const {
   active,
   activeGroup,
@@ -263,6 +265,10 @@ const selectedLivePlace = computed(() =>
   current.value?.kind === 'module' || current.value?.kind === 'card' ? liveShown.value : null,
 )
 const hidesProjects = (address: PlatformRoute) => address.module_id === 'settings'
+const isBoard = (address: PlatformRoute) =>
+  address.module_id === 'planning' && address.scope.kind === 'space'
+const overview = (address: PlatformRoute) =>
+  address.module_id === 'planning' && address.scope.kind === 'global'
 const hidesScopes = (address: PlatformRoute) =>
   hidesProjects(address) && address.state?.section !== 'participation'
 const connected = (key: string, state: PlanningConnectionState | null) =>
@@ -273,10 +279,11 @@ function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
   if (entity) openEntity(address, entity, key)
   else remove(key)
 }
-const navigateModule = (module_id: ModuleId) => resume({ module_id, scope: operatingScope.value })
+const navigateModule = (module_id: ModuleId) =>
+  module_id === 'planning' ? goHome() : resume({ module_id, scope: operatingScope.value })
 function openFromRail(next: PlatformRoute) {
   if (next.entity) writeRoute(next)
-  else resume(next)
+  else resume(next, resumeScope)
 }
 function readSession(target: TranscriptTarget, title: string, space: string) {
   if (target.client === 'other') void openSession(target.session_id)
@@ -502,7 +509,7 @@ useAppReferenceLinks({
 })
 const selectLocale = useLocaleChoice()
 
-usePlatformEntryRestore({
+const { resumeScope } = usePlatformEntryRestore({
   route,
   contextState,
   contextReady,
@@ -548,7 +555,16 @@ usePlatformEntryRestore({
       @prefetch="prefetchModule"
       @home="goHome"
       @refresh="refreshAll"
-    />
+    >
+      <template #help="{ open, close: closeHelp }">
+        <PlanningKeyHelp
+          :open="open"
+          :state="route.state"
+          :writable="Boolean(moduleStage?.createPlace)"
+          @close="closeHelp"
+        />
+      </template>
+    </AppNav>
 
     <div class="app-main">
       <AppBuildNotice />
@@ -606,16 +622,25 @@ usePlatformEntryRestore({
         >
           <template #default="{ tab, visible }">
             <template v-if="tab.kind === 'module'">
+              <h1
+                v-if="overview(tab.route) && !compact"
+                class="visually-hidden"
+              >
+                {{ moduleName(tab.manifest) }}
+              </h1>
               <AppContextBar
-                :title="moduleName(tab.manifest)"
+                v-else
+                :title="moduleName(tab.manifest, isBoard(tab.route))"
                 :scope="tab.route.scope"
                 :inline-target="inlineTarget(tab.key)"
                 :suspended="!visible || !workspaceReady"
-                :hide-scopes="hidesScopes(tab.route)"
+                :hide-scopes="overview(tab.route) || hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
                 :primary-only="primaryReport(tab.route.module_id, contextReady)"
                 :spaces="barSpaces"
-                @scope="(scope) => resume(inScope(tab.route.module_id, scope, tab.route))"
+                @scope="
+                  (scope) => resume(inScope(tab.route.module_id, scope, tab.route), resumeScope)
+                "
               />
               <div class="module-stage">
                 <AppModuleStage
@@ -642,7 +667,10 @@ usePlatformEntryRestore({
                   @notice="(message, kind) => say(message, kind ?? 'refused')"
                   @open-space="
                     (space) =>
-                      resume(inScope('planning', { kind: 'space', space_ref: space }, tab.route))
+                      resume(
+                        inScope('planning', { kind: 'space', space_ref: space }, tab.route),
+                        resumeScope,
+                      )
                   "
                   @requests="openRequests"
                   @state="(state, mode) => updateState(tab.key, state, mode)"
@@ -744,7 +772,6 @@ usePlatformEntryRestore({
     v-if="documentPage === null"
     :open="requestsOpen"
     :suspended="Boolean(requestsReader)"
-    :initial-section="requestsSection"
     :primary-scope-id="contextReady?.primary.data_scope_id"
     :scope="requestsScope"
     @all="requestsScope = null"

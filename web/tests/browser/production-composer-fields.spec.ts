@@ -52,7 +52,7 @@ async function openComposer(page: Page, width: number, height = 900) {
     return route.fulfill({ json: workItem })
   })
   await page.goto(BOARD)
-  await page.getByRole('button', { name: 'New work item' }).click()
+  await page.getByRole('button', { name: 'New task' }).click()
   const dialog = page.getByRole('dialog', { name: 'New work' })
   await expect(dialog).toHaveCSS('transform', 'none')
   return { dialog, sent }

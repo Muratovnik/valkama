@@ -212,12 +212,17 @@ test('with agents the tab stands after Overview and the arrows reach it with no 
   const agents = [agent(0)]
   await installBackend(page, { agents: () => agents })
   await page.goto(CARD)
-  await expect(tabs(page)).toHaveText(['Overview', 'Agents 1', ...WITHOUT_AGENTS.slice(1)])
+  await expect(tabs(page)).toHaveText([
+    'Overview',
+    'Agents 1',
+    'Analytics',
+    ...WITHOUT_AGENTS.slice(1),
+  ])
   // A screen reader hears the name and the number as one phrase.
   await expect(page.getByRole('tab', { name: 'Agents 1', exact: true })).toBeVisible()
   const panel = page.locator('.drawer .inspector-panel')
   await tabs(page).first().focus()
-  for (const reached of [1, 2, 3, 4]) {
+  for (const reached of [1, 2, 3, 4, 5]) {
     await page.keyboard.press('ArrowRight')
     await expect(tabs(page).nth(reached)).toBeFocused()
     await expect(tabs(page).nth(reached)).toHaveAttribute('aria-selected', 'true')

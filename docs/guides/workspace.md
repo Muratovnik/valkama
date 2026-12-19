@@ -16,7 +16,7 @@ worked is in [Kanban planning](planning.md).
 
 ## Choosing what to do next
 
-In **Work**, choose **All spaces**. Spaces with questions come first.
+Select **Spaces** or the Valkama logo to open the overview. Spaces with questions come first.
 Select **Waiting for your answer** on a space to see its questions,
 including those from linked projects. A shared question can appear in
 several spaces. Answer it once. Close the dialog to refresh the counts.
@@ -24,16 +24,23 @@ several spaces. Answer it once. Close the dialog to refresh the counts.
 Spaces with work in progress come next. Choose **Resume board** to
 return to an open board with its filter or open that space's board.
 Each readable space shows its work item total and projects. Use
-**New space** above the list to create one.
+**New space** above the list to create one if the main store is writable.
 
-Select **Agent results · primary store** to
+On a board, select **Space and project** beside the filter. In a narrow pane
+look for the space key and arrow. Choose a project to narrow the board and
+use that project for new work. **Configure space…** opens the current space's
+settings. **New space…** opens a blank form. Only available actions appear.
+
+Select **Needs my answer**, then **Turn results** to
 [read unopened results](planning.md#opening-a-turn-result).
 
 ## Keeping a board in reach
 
-1. Select a card on the Kanban board. It opens in a tab beside the board.
-   When there is room for two panes, the board stays visible. Opening a
-   second card there keeps the first card in its tab, including unsent edits.
+1. Select a task on the board or list. It opens in the same group, as does
+   a task you follow from a link. An external address uses the active group.
+   If the task is already open, its tab comes forward with your unsent edits.
+   To keep the board visible, choose **Arrange the selected tab** and then
+   **Place on the right** when there is room for two panes.
 2. Select a session ID on the card to [read its conversation](planning.md#reading-a-session).
    If both panes are occupied, the conversation takes the card's place.
 3. Close the conversation to return to the card. Select the board tab to
@@ -44,8 +51,9 @@ Select **Agent results · primary store** to
 
 ## Arranging tab groups
 
-Each group has its own strip and selected tab. When you start dragging a
-tab, the available destinations light up. Press **Escape** before releasing
+Each group has its own strip and selected tab. During a drag, a line marks
+the new position on a strip. Move into a pane to see the available
+destinations. Press **Escape** before releasing
 to cancel.
 
 - Drop the tab along a strip to choose its position. Drop it in the centre
@@ -53,11 +61,12 @@ to cancel.
 - Drop it at the left, right, top or bottom of a group to split that group.
   Only edges with room for both groups appear. Drag a divider or focus it
   and use the arrow keys to give one group more room.
-- Moving or closing the last tab leaves an empty group. Drop a tab there
-  or use **Close empty group** to give its space back to the adjacent group.
+- Moving or closing the last tab in a group gives its space back to the
+  neighboring group. The final workspace stays open.
 
-Use **Arrange the selected tab** to split a group or move a tab without
-dragging. **Alt+Shift+Left** and **Alt+Shift+Right** move the focused tab
+The bold tab marks the current group. Open **Arrange the selected tab**
+with Enter or a tap to split a group, show another tab alongside it or move a
+tab without dragging. **Alt+Shift+Left** and **Alt+Shift+Right** move the focused tab
 along its strip. **Show one pane** brings all tabs together. A temporary
 switch to one strip when the window gets smaller keeps your layout for when
 you have room again.
@@ -121,7 +130,7 @@ Ctrl/Cmd+K finds a task across mapped projects. Results retain their exact store
 and space; unavailable sources and truncated results stay visible. Choose **Actions**
 or type `>` to open a matching section, open a task or copy its link. The task
 commands use the highlighted result, or the open card if the search is blank.
-**New work item** opens the current writable board's form and names its destination
+**New task** opens the current writable board's form and names its destination
 before you choose it. Switching back to **Tasks** restores the search.
 
 If the form loses the response, check the destination for the new item.

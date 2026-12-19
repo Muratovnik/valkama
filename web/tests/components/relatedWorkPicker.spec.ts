@@ -353,6 +353,7 @@ describe('grouped related tasks', () => {
       {
         ...related,
         direction: 'incoming' as const,
+        reference: 'MAIN-909',
         work_item_id: item.work_item_id.replace(/.$/u, '9'),
       },
     ]
@@ -365,7 +366,7 @@ describe('grouped related tasks', () => {
     expect(groups[0].get('h4').text()).toBe('Relates to 2')
     expect(groups[0].findAll('.link-row')).toHaveLength(2)
     // The count stands apart from the words it counts, in the accessible text too.
-    expect(wrapper.get('h3').text()).toBe('Related work 2')
+    expect(wrapper.findAll('h3').map((heading) => heading.text())).toContain('Related work 2')
     wrapper.unmount()
   })
 })

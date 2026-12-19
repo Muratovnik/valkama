@@ -63,7 +63,7 @@ const emit = defineEmits<{
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
   /** The questions window, asked for by a page: narrowed to the page's scope, or not at all. */
-  'requests': [scope: QuestionScope | null, section?: 'results']
+  'requests': [scope: QuestionScope | null]
   'state': [state: Record<string, string | number | boolean>, mode?: 'push' | 'replace']
 }>()
 /**
@@ -211,7 +211,7 @@ defineExpose({
     :question-asked="questionAsked"
     :requests-open="requestsOpen"
     :state-bytes="stateBytes"
-    @requests="(asked, section) => emit('requests', asked, section)"
+    @requests="emit('requests', $event)"
     @question-taken="emit('question-taken')"
     @connection="(state) => emit('connection', state)"
     @entity="(entity) => emit('entity', entity)"

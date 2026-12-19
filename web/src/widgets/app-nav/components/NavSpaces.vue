@@ -8,6 +8,7 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import NavOrderMenu from '@/widgets/app-nav/components/NavOrderMenu.vue'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
@@ -31,13 +32,13 @@ import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
-import VMenu from '@/shared/ui/VMenu.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
   activeSession: string | null
   currentSpace: PlanningSpaceRef | null
   open: NavOpen
+  overview: boolean
   shown: NavShown | null
   target: NavTarget
   touch: boolean
@@ -45,6 +46,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'go': [route: PlatformRoute]
+  'home': []
   'open-session': [target: TranscriptTarget, title: string, space: string]
 }>()
 
@@ -183,17 +185,17 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
       ref="heading"
       class="spaces-heading"
     >
-      <span v-if="touch">{{ t('liveWork.spaces') }}</span>
       <VButton
-        v-else
-        v-tooltip.clipped="t('liveWork.spaces')"
+        v-if="!touch"
+        v-tooltip.name="spaceAction"
         class="spaces-toggle"
         variant="text"
         size="inline"
-        :aria-description="spaceAction"
+        :aria-label="spaceAction"
         :aria-expanded="expanded"
         :aria-controls="prefix"
         :aria-keyshortcuts="sectionOrder?.keys"
+        icon
         @keydown="shortcut($event, sectionOrder)"
         @click="toggleSpaces"
       >
@@ -201,8 +203,18 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
           :name="arrow(expanded)"
           :size="16"
         />
-        {{ t('liveWork.spaces') }}
       </VButton>
+      <VButton
+        v-tooltip.clipped="t('liveWork.spaces')"
+        class="spaces-overview"
+        variant="text"
+        :size="actionSize"
+        :aria-label="t('navigation.home')"
+        :aria-keyshortcuts="sectionOrder?.keys"
+        @keydown="shortcut($event, sectionOrder)"
+        @click="emit('home')"
+        ><span class="one-line">{{ t('liveWork.spaces') }}</span></VButton
+      >
       <VButton
         v-if="!touch"
         v-tooltip.name="t('liveWork.searchSessions')"
@@ -221,7 +233,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
         />
       </VButton>
       <VButton
-        v-if="createSpace"
+        v-if="createSpace && !overview"
         v-tooltip.name="t('spaceWindow.create')"
         variant="ghost"
         :size="actionSize"
@@ -274,6 +286,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
         v-for="group in visible"
         :key="group.id"
         :data-nav-space="group.key"
+        :data-nav-order="group.order?.drag?.bucket"
+        :data-nav-index="group.order?.drag?.index"
       >
         <header class="space-head">
           <button
@@ -309,8 +323,9 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
             class="space-name one-line"
             >{{ group.label }}</span
           >
-          <VMenu
+          <NavOrderMenu
             v-if="group.actions.length"
+            :drag="group.order?.drag"
             :label="group.menuLabel"
             :entries="group.actions"
             :size="actionSize"
@@ -326,6 +341,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
             v-for="row in group.rows"
             :key="row.target.session_id"
             class="conversation-row"
+            :data-nav-order="row.order?.drag?.bucket"
+            :data-nav-index="row.order?.drag?.index"
           >
             <button
               type="button"
@@ -353,9 +370,9 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
                 :size="14"
               />
             </button>
-            <VMenu
+            <NavOrderMenu
               v-if="row.order?.actions.length"
-              icon="grip-vertical"
+              :drag="row.order.drag"
               :label="t('liveWork.move', { name: row.label })"
               :entries="row.order.actions"
               :size="actionSize"
@@ -382,6 +399,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
 </template>
 
 <style scoped src="./navSearch.css"></style>
+<style scoped src="./navDrop.css"></style>
 <style scoped>
 .spaces-panel {
   display: flex;
@@ -411,7 +429,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   }
 }
 
-.spaces-toggle {
+.spaces-overview {
   flex: 1;
   justify-content: flex-start;
   min-width: 0;

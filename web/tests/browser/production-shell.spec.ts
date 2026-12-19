@@ -22,6 +22,7 @@ import {
 } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { boardScope, selectView, visibleCard, windowNaming } from './workspacePage.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 /** The address of the fixture space's Planning, with nothing after it. */
 const SPACE_ADDRESS = new RegExp(`/modules/planning/space/${dataScopeId}/${spaceRef.space_key}$`)
@@ -181,6 +182,7 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
   const drawer = visibleCard(page)
   await expect(drawer).toBeVisible()
+  await pairOnWideScreen(page)
   // An item opened from a column is the root of its trail: nowhere to go back to.
   await expect(drawer.locator('.head-back')).toHaveCount(0)
   // The window names the open card by its number and title, after any count of questions.
@@ -209,7 +211,7 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await expect(page).toHaveTitle(windowNaming(blockedWorkItem.reference, blockedWorkItem.title))
   await tabs.getByRole('button', { name: `Close ${blockedWorkItem.reference}` }).click()
   await expect(drawer).toBeHidden()
-  await expect(page.locator('[data-empty-group]')).toBeVisible()
+  await expect(page.locator('[data-workspace-tabs]')).toHaveCount(1)
   await expect(page).toHaveTitle(/Valkama$/u)
   await expect(page).not.toHaveTitle(/MAIN-\d+/u)
 })
@@ -293,7 +295,7 @@ test('an attached same-key space stays readable but never reaches primary-only p
   )
 
   await expect(page.locator('.work-item-list')).toBeVisible()
-  await expect(page.getByRole('button', { name: /New work item/i })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /New task/i })).toHaveCount(0)
   await expect(page.locator('.workspace-note')).toContainText(
     'attached data stores remain read-only',
   )

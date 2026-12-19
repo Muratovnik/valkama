@@ -205,7 +205,7 @@ test('a member chain that never answers cannot block closing its tab or reading 
   const { drawer, body, place, row } = await leftFromDepth(page)
   await page.keyboard.press('Escape')
   await expect(row).toBeFocused()
-  await expect(drawer.getByRole('tab', { name: 'Chain', exact: true })).toHaveAttribute(
+  await expect(drawer.getByRole('tab', { name: 'Relations', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   )

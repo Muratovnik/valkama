@@ -142,9 +142,11 @@ test('the state chip moves the item from the keyboard and says why the server re
   const { drawer, moves } = await openCard(page, 1440)
   const chip = drawer.getByRole('combobox', { name: /^Состояние: В работе/u })
   await drawer.locator('[data-drawer-controls]').getByRole('button').last().focus()
-  // More, the reference, its link, the source, the priority, then the state: the facts stand
-  // in the registry's order.
-  for (let step = 0; step < 5; step += 1) await page.keyboard.press('Tab')
+  for (let step = 0; step < 4; step += 1) await page.keyboard.press('Tab')
+  await expect(drawer.getByRole('button', { name: 'Переименовать задачу…' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(drawer.getByRole('combobox', { name: /^Приоритет/u })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(chip).toBeFocused()
 
   await page.keyboard.press('Enter')
@@ -334,14 +336,7 @@ for (const width of [1440, 390]) {
   })
 }
 
-/**
- * Where the head would give a reason in place of the action — a goal, an item
- * waiting on a blocker — the reason is a fact and goes with the facts: the bar has
- * nothing to press, and the title keeps its room.
- */
-test('a read-down goal has no action in its bar and its reason goes with the facts', async ({
-  page,
-}) => {
+test('an empty goal omits assignment and has no action in its bar', async ({ page }) => {
   const drawer = await openLongCard(page, 390, (opened) =>
     opened.route('**/api/modules/planning/work-item?*', (route) =>
       route.fulfill({
@@ -349,11 +344,10 @@ test('a read-down goal has no action in its bar and its reason goes with the fac
       }),
     ),
   )
-  const reason = drawer.locator('[data-fact="participants"]')
-  await expect(reason).toContainText('Исполнители назначаются на отдельные задачи.')
+  await expect(drawer.locator('[data-fact="participants"]')).toHaveCount(0)
+  await expect(drawer.getByText(/^Обновлено /iu).filter({ visible: true })).toHaveCount(1)
   await toEnd(drawer)
   await settled(drawer)
-  await expect(reason).not.toBeInViewport()
   await expect(drawer.locator('.drawer-frame-action').getByRole('button')).toHaveCount(0)
   await expect(drawer.locator('.drawer-frame-action')).toHaveText('')
   // The title takes what the empty cell leaves: most of the row up to the first press after it,

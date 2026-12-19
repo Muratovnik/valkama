@@ -3,16 +3,15 @@
  *
  * A row holds seven of them, and a component for each came to eleven instances
  * a row, some fourteen thousand on a space of a thousand rows, for marks that
- * hold no state of their own. The marks that filter are drawn out of the Tab
- * order, so the row stays one stop, and a glyph filters only where it is not
- * read instead, which on a phone's list it is.
+ * hold no state of their own. Filter glyphs stay out of the Tab
+ * order. A row offers its labels to Tab only while it has focus.
  *
  * What a row's marks need beyond the item is the item it waits on and the
  * width the marks read, which decides whether labels print: a row is drawn and
  * read for the find again where the list crosses such a width, not on every
  * pixel.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 
 import { ROW_FACETS } from '@/widgets/work-item-views/utils/listRowWords.ts'
@@ -38,10 +37,23 @@ interface ListRuns {
 
 export function useListRuns({ filter, items, links, narrow, onFilter, width }: ListRuns) {
   const words = useMarkWords()
+  const entered = ref<string>()
+  const expanded = ref<string>()
+  const labelsOf = (item: WorkItemBrief) => ({
+    entered: entered.value === item.work_item_id,
+    expanded: expanded.value === item.work_item_id,
+    toggle: () => {
+      expanded.value = expanded.value === item.work_item_id ? undefined : item.work_item_id
+    },
+  })
   const waiting = computed(() => waitingOn([...links()], [...items()]))
   const readWidth = computed(() => markWidth('list', width.value))
   function context(item: WorkItemBrief): FacetContext {
-    return { waitingOn: waiting.value.get(item.work_item_id) ?? null, width: readWidth.value }
+    return {
+      labelsExpanded: expanded.value === item.work_item_id,
+      waitingOn: waiting.value.get(item.work_item_id) ?? null,
+      width: readWidth.value,
+    }
   }
   /** A glyph is a 14px mark; on a phone's list it is read, and the bar filters. */
   const glyphsFilter = computed(() => !narrow())
@@ -67,7 +79,10 @@ export function useListRuns({ filter, items, links, narrow, onFilter, width }: L
     /** One mark in a cell of its own. */
     fact: (item: WorkItemBrief, facet: readonly FacetId[]) =>
       drawMarks(surfaceMarks('list', item, {}, facet), { solo: true, surface: 'list', words }),
-    filtering,
+    entered,
+    expanded,
+    under: (item: WorkItemBrief, marks: readonly FacetMark[]) =>
+      drawMarks(marks, { ...filterRun(), labels: labelsOf(item) }),
     /** The glyph before a reference, in its fixed slot. */
     lead: (item: WorkItemBrief, facet: FacetId) =>
       filtering(leadMarks(facet, 'list', item), glyphsFilter.value),

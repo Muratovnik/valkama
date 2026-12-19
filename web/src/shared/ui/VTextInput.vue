@@ -225,7 +225,7 @@ defineExpose({
       ref="element"
       v-tooltip.detail="detail"
       class="control"
-      :class="`size-${size}`"
+      :class="[`size-${size}`, { 'one-line': completion }]"
       :type="type"
       :value="String(modelValue)"
       :placeholder="shownPlaceholder"

@@ -172,7 +172,7 @@ async function render(
 }
 
 const createButtons = (wrapper: Awaited<ReturnType<typeof render>>) =>
-  wrapper.findAll('button').filter((button) => button.text().includes('New work item'))
+  wrapper.findAll('button').filter((button) => button.text().includes('New task'))
 
 describe('planning write ownership', () => {
   it('offers Create only for the exact writable primary space, colliding keys and all', async () => {

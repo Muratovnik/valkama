@@ -462,10 +462,9 @@ const cardRoute = () =>
     entity: planningWorkItemEntity(workItemRef),
   })
 
-/** Opens a tab of the card: Relations, where its links stand, or its Chain. */
+/** Wait for the requested part of Relations. */
 async function showTab(page: Page, locale: string, tab: 'chain' | 'relations') {
-  const names = { chain: ['Chain', 'Цепочка'], relations: ['Relations', 'Связи'] }[tab]
-  const name = locale === 'ru-RU' ? names[1] : names[0]
+  const name = locale === 'ru-RU' ? 'Связи' : 'Relations'
   await page.locator('.drawer').getByRole('tab', { name, exact: true }).click()
   await expect(
     page.locator(tab === 'chain' ? '.drawer section.chain' : '.drawer .relations'),

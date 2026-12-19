@@ -148,12 +148,9 @@ describe('a card’s facts, each where the record gives it', () => {
     expect(wrapper.findAll('button').filter((button) => button.text() === 'Take')).toHaveLength(0)
   })
 
-  it('explains assignment on an empty open goal without offering the goal itself to take', () => {
+  it('omits empty participant rows and preserves task assignment', () => {
     const open = facts(goal({ participants: [] }))
-    const assignment = row(open, 'participants')
-    expect(assignment.get('.card-row-label').text()).toBe('Assignment')
-    expect(assignment.text()).toContain('Work is assigned on the tasks inside.')
-    expect(assignment.find('[data-participant]').exists()).toBe(false)
+    expect(row(open, 'participants').exists()).toBe(false)
     expect(row(open, 'holder').exists()).toBe(false)
     expect(open.findAll('button').some((button) => button.text() === 'Take')).toBe(false)
     const closed = facts(goal({ open: false, participants: [] }))

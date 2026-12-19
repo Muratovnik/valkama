@@ -46,7 +46,6 @@ import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   open: boolean
-  initialSection?: 'questions' | 'results'
   pane?: OverlayPaneNames | null
   resultsLabel?: string
   resultsOutside?: boolean
@@ -91,9 +90,7 @@ function settles(entry: InputRequestEntry) {
   return !kept && !(list.value?.holdsReader?.(entry) ?? false)
 }
 const slots = useSlots()
-const openingSection = () =>
-  props.initialSection === 'results' && slots.results ? 'results' : 'questions'
-const section = ref<string>(props.open ? openingSection() : 'questions')
+const section = ref<string>('questions')
 const seesAnswer = (entry: InputRequestEntry) =>
   props.open &&
   section.value === 'questions' &&
@@ -162,6 +159,15 @@ const words = computed(() =>
     outside: props.resultsOutside,
   }),
 )
+const directoryQuestions = computed(
+  () => section.value === 'questions' && (!props.scope || props.scope.ownQuestionsOnly),
+)
+const subtitle = computed(() => (directoryQuestions.value ? '' : words.value.subtitle))
+const scopeCount = computed(() => {
+  const count = shown.value.count
+  if (!count || count === 'unknown') return words.value.subtitle
+  return [words.value.subtitle, count.incomplete ? `${count.value}+` : count.value].join(' · ')
+})
 const hasVisibleAnswer = () => shown.value.entries.some((entry) => seesAnswer(entry))
 const refreshButton = ref<InstanceType<typeof VButton> | null>(null)
 const refreshHint = computed(() =>
@@ -200,7 +206,7 @@ watch(
 watch(
   () => props.open,
   (open) => {
-    if (open) section.value = openingSection()
+    if (open) section.value = 'questions'
   },
 )
 // The dialog's forms can be gone while their drafts and the last list remain.
@@ -221,7 +227,7 @@ watch(
     placement="start"
     :open="open"
     :title="t('requests.title')"
-    :subtitle="words.subtitle"
+    :subtitle="subtitle"
     :close-label="t('requests.close')"
     :pane="pane"
     :pane-room="DIALOG_ROOM_BESIDE_DOCUMENT"
@@ -231,8 +237,21 @@ watch(
     @pane-fit="(fit) => emit('pane-fit', fit)"
   >
     <div class="hub">
+      <div
+        v-if="directoryQuestions"
+        class="directory-questions"
+      >
+        <span>{{ scopeCount }}</span>
+        <VButton
+          v-if="scope"
+          variant="text"
+          :aria-label="words.exit"
+          @click="emit('all')"
+          >{{ words.chip }}</VButton
+        >
+      </div>
       <ScopeChip
-        v-if="words.chip"
+        v-else-if="words.chip"
         class="requests-scope"
         data-part="scope"
         :label="words.chip"
@@ -369,6 +388,16 @@ watch(
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
+}
+
+.directory-questions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-text-muted);
+  font: var(--font-note);
+  overflow-wrap: anywhere;
 }
 
 /* The body is a grid, which would stretch the chip across the window. */

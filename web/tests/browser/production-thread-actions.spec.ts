@@ -1,6 +1,6 @@
 /**
  * Discussion actions in the built app at both widths and in both languages. Comments name
- * Reply and Resolve in visible text. The actions keep their reach and lead to the same forms.
+ * Resolve in visible text. The actions keep their reach and lead to the same forms.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -157,9 +157,9 @@ for (const locale of ['en', 'ru'] as const) {
       const { answeredQuestion, comment, drawer, report, resolvedThread, waiting, words } =
         await openDiscussion(page, locale, width)
       await page.mouse.move(0, 0)
-      await expectActions(ownActions(comment), 'a comment', [words.reply, words.resolve])
-      await expectActions(ownActions(comment.locator('.reply')), 'a reply', [words.reply])
-      await expectActions(ownActions(report), 'a report', [words.reply, words.resolve])
+      await expectActions(ownActions(comment), 'a comment', [words.resolve])
+      await expectActions(ownActions(comment.locator('.reply')), 'a reply')
+      await expectActions(ownActions(report), 'a report', [words.resolve])
       await expectActions(ownActions(resolvedThread), 'a folded thread')
       await expectActions(ownActions(answeredQuestion), 'an answered question')
       await expect(named(waiting, words.reply)).toBeVisible()
@@ -315,7 +315,7 @@ test('a press elsewhere in a thread with the form open goes back to the form and
   await expect(under).toBeFocused()
 })
 
-test('a reply goes to the root of its thread from wherever it was asked for', async ({ page }) => {
+test('a reply addresses the selected entry while staying in its thread', async ({ page }) => {
   const { backend, answeredQuestion, comment, requests, waiting, words } =
     await openDiscussion(page)
   const send = async (scope: Locator, press: Locator, body: string) => {
@@ -327,17 +327,15 @@ test('a reply goes to the root of its thread from wherever it was asked for', as
   await send(comment, named(comment, words.reply).first(), 'To the comment')
   expect(backend.writes.at(-1)).toMatchObject({ body: 'To the comment', reply_to: 3 })
   await send(comment, named(comment.locator('.reply'), words.reply).first(), 'To the reply')
-  expect(backend.writes.at(-1)).toMatchObject({ body: 'To the reply', reply_to: 3 })
+  expect(backend.writes.at(-1)).toMatchObject({ body: 'To the reply', reply_to: 4 })
   await send(waiting, named(waiting, words.reply), 'To the question')
   expect(backend.writes.at(-1)).toMatchObject({
     body: 'To the question',
     reply_to_request: QUESTION_ID,
   })
+  const selected = backend.item.comments.at(-1)?.id
   await send(waiting, named(waiting.locator('.reply'), words.reply), 'To its reply')
-  expect(backend.writes.at(-1)).toMatchObject({
-    body: 'To its reply',
-    reply_to_request: QUESTION_ID,
-  })
+  expect(backend.writes.at(-1)).toMatchObject({ body: 'To its reply', reply_to: selected })
   await send(answeredQuestion, named(answeredQuestion, words.reply), 'To the answered one')
   expect(backend.writes.at(-1)).toMatchObject({
     body: 'To the answered one',

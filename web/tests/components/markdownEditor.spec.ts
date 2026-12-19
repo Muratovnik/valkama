@@ -279,7 +279,7 @@ describe('MarkdownEditor', () => {
   it('switches between writing and preview from its own toolbar, which the host can bind', async () => {
     const { wrapper } = mountEditor()
     // Write and Preview show the text or its preview: tabs over a panel, not a value.
-    const switcher = wrapper.get('[role="tablist"][aria-label="Write or preview"]')
+    const switcher = wrapper.get('[role="tablist"][aria-label="Write or preview formatting"]')
     expect(switcher.get('[aria-selected="true"]').text()).toBe('Write')
     const writing = wrapper.get('.markdown-input')
     expect(writing.attributes('role')).toBe('tabpanel')

@@ -20,7 +20,7 @@ from typing import Any
 from unittest import mock
 
 from server import cli, http_surface, mcp_surface, store
-from server.planning import api, calls, model, service
+from server.planning import api, calls, item_projects, model, service
 from server.planning import space_window as window
 from server.projects import project_registry, registry_owner, space_binding
 from server.store_identity.metadata import read_store_metadata
@@ -30,7 +30,7 @@ class SpaceWindowTests(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        self.root = Path(directory.name).resolve()
         patch = mock.patch.dict(
             os.environ,
             {
@@ -329,6 +329,84 @@ class SpaceWindowTests(unittest.TestCase):
         # The space may be left with no project, its default leaving last.
         self.save(space=self.ref("MAIN"), name="Atlas", projects=[])
         self.assertEqual({"app": None, "docs": None, "lib": None, "loose": None}, self.bindings())
+
+    def test_the_next_launch_follows_the_space_setting_after_replacement(self) -> None:
+        self.create_main()
+
+        def task(*projects: str) -> str:
+            created = service.create_work_item(
+                self.conn, space="MAIN", title="Update", kind="task", projects=list(projects)
+            )
+            self.conn.commit()
+            return str(created["work_item_id"])
+
+        def folder(identity: str) -> str | None:
+            return item_projects.launch_root(self.conn, identity)["root"]
+
+        old, bare, several = task("app"), task(), task("app", "lib")
+        self.assertEqual(str(self.root / "app"), folder(old))
+        self.save(
+            space=self.ref("MAIN"),
+            name="Атлас",
+            projects=[
+                {"project_id": "app", "default": False},
+                {"project_id": "lib", "default": True},
+            ],
+        )
+        new, new_bare = task("app"), task()
+        for identity in (old, new, bare, new_bare, several):
+            self.assertEqual(str(self.root / "lib"), folder(identity))
+        service.set_launch_place(self.conn, "MAIN", "item_project")
+        for identity in (old, new):
+            self.assertEqual(str(self.root / "app"), folder(identity))
+        for identity in (bare, new_bare, several):
+            self.assertEqual(str(self.root / "lib"), folder(identity))
+
+    def test_replacement_changes_the_default_folder_but_keeps_tasks_and_files(self) -> None:
+        self.create_main()
+        self.save(name="Elsewhere", key="OTHER", projects=[{"project_id": "docs", "default": True}])
+
+        def task(space: str, project: str) -> str:
+            created = service.create_work_item(
+                self.conn, space=space, title="Update", kind="task", projects=[project]
+            )
+            self.conn.commit()
+            return str(created["work_item_id"])
+
+        first = task("MAIN", "app")
+        other = task("OTHER", "docs")
+        before = self.registry_bytes()
+        self.refused(
+            "registry",
+            space=self.ref("MAIN"),
+            name="Атлас",
+            projects=[
+                {"project_id": "lib", "default": True},
+                {"project_id": "absent", "default": False},
+            ],
+            new_projects=[
+                {
+                    "project_id": "absent",
+                    "display_name": "Absent",
+                    "canonical_root": str(self.root / "absent"),
+                }
+            ],
+        )
+        self.assertEqual(before, self.registry_bytes())
+        self.save(
+            space=self.ref("MAIN"), name="Атлас", projects=[{"project_id": "lib", "default": True}]
+        )
+        newest = task("MAIN", "lib")
+        self.assertEqual(
+            str(self.root / "lib"), item_projects.launch_root(self.conn, newest)["root"]
+        )
+        self.save(space=self.ref("MAIN"), name="Атлас", projects=[])
+        self.assertEqual(("OTHER", True), self.bindings()["docs"])
+        for identity, project in ((first, "app"), (other, "docs"), (newest, "lib")):
+            roots = item_projects.project_roots(self.conn, identity)
+            self.assertEqual([project], [entry["project_id"] for entry in roots])
+            self.assertEqual("mapped", roots[0]["status"])
+            self.assertEqual(str(self.root / project), roots[0]["root"])
 
     def test_a_save_that_changes_nothing_writes_nothing(self) -> None:
         self.create_main()
@@ -861,7 +939,7 @@ class SpaceWindowTests(unittest.TestCase):
         self.assertEqual(self.ref("MAIN"), listed["app"]["space"])
         self.assertTrue(listed["app"]["default"])
         self.assertIsNone(listed["loose"]["space"])
-        self.assertEqual(str((self.root / "loose").resolve()), listed["loose"]["root"])
+        self.assertEqual(str(self.root / "loose"), listed["loose"]["root"])
 
         self.assertEqual(
             {"key": "MW", "refusal": None}, window.key_read(self.conn, {"name": ["Main work"]})

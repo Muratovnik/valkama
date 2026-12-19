@@ -231,7 +231,7 @@ test('a new filter keeps the zoom the operator chose', async ({ page }) => {
   expect(chosen).toBeDefined()
 
   // A state picked from the filter's menu, then the filter reset.
-  await page.getByRole('combobox', { name: 'Filter work' }).click()
+  await page.getByRole('combobox', { name: 'Filter work' }).press('ArrowDown')
   await page.getByRole('option', { name: 'State', exact: true }).click()
   await page.getByRole('option', { name: 'In progress' }).click()
   await page.keyboard.press('Escape')

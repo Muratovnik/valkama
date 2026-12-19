@@ -242,7 +242,7 @@ test('a closed filter menu draws none of its options', async ({ page }) => {
   // A space's labels made the closed menu a list of hundreds of rows, built
   // before the first tile could show.
   await expect(menu.locator('[role="option"]')).toHaveCount(0)
-  await page.getByRole('combobox', { name: 'Filter work' }).click()
+  await page.getByRole('combobox', { name: 'Filter work' }).press('ArrowDown')
   // It opens on the facets; the labels are built when their step is taken.
   await expect(menu.locator('[role="option"]', { hasText: 'agent-packets' })).toHaveCount(0)
   await menu.getByRole('option', { name: 'Label', exact: true }).click()
@@ -277,7 +277,10 @@ test('a press on a tile opens its card wherever it lands, marks included', async
   }
 })
 
-for (const width of [1440, 1024] as const)
+for (const [width, narrow] of [
+  [1440, 200],
+  [1024, 216],
+] as const)
   test(`the widest first line keeps its blocker whole at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await installBackend(page)
@@ -297,19 +300,35 @@ for (const width of [1440, 1024] as const)
     const sheet = page.locator('[data-reference="KIT-1008"] .work-item-tile')
     const mark = sheet.locator('[data-facet="readiness"]')
     await expect(mark).toBeVisible()
-    const line = await mark.evaluate((element) => {
-      const word = element.querySelector('.facet-word:not(.facet-word-hidden)')
-      const box = element.getBoundingClientRect()
-      const drawnWord = word?.getBoundingClientRect()
-      return {
-        sheet: element.closest('.work-item-tile')?.getBoundingClientRect().width ?? 0,
-        word: word?.textContent,
-        // Folded, the word wraps under the glyph onto a line that is clipped.
-        whole: drawnWord !== undefined && drawnWord.width > 0 && drawnWord.top < box.bottom - 1,
-      }
-    })
-    // The narrow desktop column this case folded in.
-    expect(line.sheet).toBeLessThanOrEqual(width === 1440 ? 200 : 216)
-    expect(line.word).toBe('KIT-1012')
-    expect(line.whole).toBe(true)
+    const checkBlocker = async () => {
+      const line = await mark.evaluate((element) => {
+        const word = element.querySelector('.facet-word:not(.facet-word-hidden)')
+        const box = element.getBoundingClientRect()
+        const text = document.createRange()
+        if (word) text.selectNodeContents(word)
+        const drawn = text.getBoundingClientRect()
+        return {
+          word: word?.textContent,
+          // A second line under the glyph can exist in the DOM but be clipped by the mark.
+          whole:
+            drawn.width > 0 &&
+            drawn.top < box.bottom - 1 &&
+            drawn.bottom <= box.bottom + 1 &&
+            drawn.right <= box.right + 1,
+        }
+      })
+      expect(line.word).toBe('KIT-1012')
+      expect(line.whole).toBe(true)
+    }
+
+    // Exercise the real column first. Its new minimum leaves the tile wider than the
+    // old regression case, so put the same tile under the original constraint as well.
+    await checkBlocker()
+    await sheet.evaluate((tile, pixels) => {
+      tile.style.maxInlineSize = `${pixels}px`
+    }, narrow)
+    await stillFrames(page)
+    const box = await sheet.boundingBox()
+    expect(box?.width).toBe(narrow)
+    await checkBlocker()
   })

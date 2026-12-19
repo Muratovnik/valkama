@@ -201,11 +201,10 @@ for (const locale of ['ru', 'en'] as const) {
         await expect(drawer.locator('[data-hindrance="link"]')).toHaveCount(blocked ? 1 : 0)
         const rows = await factBaselines(page)
         console.info(`facts ${example} ${locale} ${width}px`, JSON.stringify(rows))
-        // The state and assignment lead when blocked. A goal names its participants,
-        // while a task names its own holder.
+        // A goal with no participants leaves the row out.
         expect(rows.map(({ fact }) => fact)).toEqual(
           blocked
-            ? ['state', 'participants', 'priority', 'labels', 'parent']
+            ? ['state', 'priority', 'labels', 'parent']
             : ['priority', 'state', 'labels', 'holder', 'parent'],
         )
         const answer = drawer.locator('.card-question')

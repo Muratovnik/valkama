@@ -47,18 +47,6 @@
   grid-column: 1 / -1;
 }
 
-.card-usage {
-  grid-column: 1 / -1;
-  min-width: 0;
-  padding-block-start: var(--space-1);
-  margin-block-start: var(--space-1);
-  border-block-start: 1px solid var(--color-rule);
-
-  &:empty {
-    display: none;
-  }
-}
-
 .card-accepted {
   color: var(--color-text);
   font: var(--font-detail);

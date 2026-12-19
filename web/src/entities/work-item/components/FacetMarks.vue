@@ -7,7 +7,7 @@
  * slot, the run is the item's head (`drawHead`): the kind, the number, the rest.
  *
  * A run of label chips that must keep one line fits: as many whole chips as
- * the line has room for, then «+N». The room comes from the line's width and
+ * the line has room for, then the number left. The room comes from the line's width and
  * the chips' words, worked out without drawing anything to measure, and is
  * handed to the registry, which still says which chips print and what the
  * count says.
@@ -38,7 +38,7 @@ const props = withDefaults(
     filter?: WorkFilter
     /** Kind, priority and label marks become buttons that filter. */
     filterable?: boolean
-    /** Label chips keep one line: the ones with no room fold into «+N». */
+    /** Label chips keep one line: the ones with no room are counted at the end. */
     fit?: boolean
     /** The run stays on one line: short of room, a mark shows its glyph alone. */
     fold?: boolean

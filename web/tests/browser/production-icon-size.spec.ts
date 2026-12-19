@@ -132,11 +132,11 @@ async function links(page: Page) {
   await expect(page.locator('.drawer .relations svg.lucide').first()).toBeVisible()
 }
 
-/** The card's chain, on its own tab: its actions, its map and its rows. */
+/** The card's chain in Relations: its actions, its map and its rows. */
 async function chainTab(page: Page) {
   const small = smallChain()
   await card(page, () => serveChain(page, small.chain, small.items))
-  await page.getByRole('tab', { name: /^(Chain|Цепочка)$/u }).click()
+  await page.getByRole('tab', { name: /^(Relations|Связи)$/u }).click()
   await expect(page.locator('.drawer section.chain .chain-row').first()).toBeVisible()
 }
 

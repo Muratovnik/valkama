@@ -87,14 +87,15 @@ test('Settings has nothing to switch modules with and nothing the registry used 
     await openSettingsSection(page, section)
     for (const heading of ['Modules', 'Integrations', 'Project assignments'])
       await expect(page.getByRole('heading', { name: heading, exact: true })).toHaveCount(0)
-    await expect(page.locator('.settings-page').getByRole('switch', { name: 'Work' })).toHaveCount(
-      0,
-    )
+    await expect(
+      page.locator('.settings-page').getByRole('switch', { name: 'Spaces' }),
+    ).toHaveCount(0)
   }
   await expect(
     page
       .getByRole('navigation', { name: 'Product areas' })
-      .getByRole('button', { name: 'Work', exact: true }),
+      .getByRole('button', { name: 'Spaces', exact: true })
+      .and(page.locator('.module-planning')),
   ).toBeVisible()
 })
 

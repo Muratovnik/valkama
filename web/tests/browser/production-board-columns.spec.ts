@@ -29,6 +29,7 @@ import {
 import { activity, GOAL, serve, STAGE, toggle, WORDS } from './columnFoldFixture.ts'
 import type { Move } from './columnFoldFixture.ts'
 import { test } from './test.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 const board = (page: Page) => page.locator('.work-item-board')
 const tile = (page: Page, reference: string) =>
@@ -38,7 +39,7 @@ const openedCard = (page: Page) =>
 
 for (const locale of ['en', 'ru'] as const)
   for (const [width, activityPosition] of [
-    [1280, 'below'],
+    [1280, 'beside'],
     [390, 'beside'],
   ] as const) {
     const words = WORDS[locale]
@@ -52,7 +53,6 @@ for (const locale of ['en', 'ru'] as const)
       await expect(strip).toHaveCount(1)
       await expect(board(page).locator('.work-item-column')).toHaveCount(7)
       const active = page.locator('[data-column-track][data-state="dev"] > header')
-      // On the phone one column gets most of the viewport. The desktop fits several across.
       await expectColumnActivity(active, {
         state: { en: 'In progress', ru: 'В работе' }[locale],
         count: '1',
@@ -186,6 +186,7 @@ for (const locale of ['en', 'ru'] as const)
         .getByRole('button', { name: `${words.open} MAIN-603 · ${GOAL}`, exact: true })
         .click()
       await expect.poll(() => openedCard(page)).toBe('MAIN-603')
+      await pairOnWideScreen(page)
       await page.goBack()
       await expect.poll(() => openedCard(page)).toBeUndefined()
       await expect(page.locator('[data-workspace-tabs] [role="tab"]').first()).toHaveAttribute(
@@ -358,4 +359,73 @@ test('a drop in its own column asks nothing, and a phone shows one column at a t
     }).length
   })
   expect(shown).toBe(1)
+})
+
+for (const locale of ['en', 'ru'] as const)
+  test(`activity moves below the total on a narrower track (${locale})`, async ({ page }) => {
+    await serve(page, locale, 1458)
+    await page.goto(boardRoute())
+    const header = page.locator('[data-column-track][data-state="dev"] > header')
+    await expect(header.locator('[data-column-fold]')).toBeVisible()
+    await expectColumnActivity(header, {
+      state: { en: 'In progress', ru: 'В работе' }[locale],
+      count: '1',
+      label: activity[locale],
+      position: 'below',
+    })
+  })
+
+test('every column folds to its count and reopens from the keyboard', async ({ page }) => {
+  const moves = await serve(page, 'en', 1280)
+  await page.goto(boardRoute())
+  const controls = board(page).locator('[data-column-fold]')
+  await expect(controls).toHaveCount(8)
+  const open = board(page).locator('[data-column-fold][aria-expanded="true"]')
+  await expect(open).toHaveCount(7)
+  for (const count of [6, 5, 4, 3, 2, 1, 0]) {
+    await open.first().click()
+    await expect(open).toHaveCount(count)
+  }
+  await expect(controls).toHaveText([
+    'Triage1',
+    'Deferred2',
+    'Ready4',
+    'In progress1',
+    'Review0',
+    'Blocked0',
+    'Done0',
+    'Cancelled0',
+  ])
+  await expect(controls.last()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(toggle(page, 'Fold Cancelled')).toBeFocused()
+  await toggle(page, 'Unfold Ready').click()
+  await expect(cell(board(page), 'ready').locator('li[data-reference]')).toHaveCount(4)
+  expect(moves).toEqual([])
+})
+
+test('fast scrolling reaches the entire Done archive without leaving the end between pages', async ({
+  page,
+}) => {
+  await serve(page, 'en', 1280, 217)
+  await page.goto(boardRoute())
+  const done = page.locator('[data-column-track][data-state="done"]')
+  await expect(done.locator('[data-column-total]')).toHaveText('217')
+  await done.scrollIntoViewIfNeeded()
+  const cards = done.locator('li[data-reference]')
+  await expect(cards).toHaveCount(30)
+  await done.locator('[data-column-scroll]').evaluate(async (box) => {
+    for (let i = 0; i < 24 && box.querySelectorAll('li[data-reference]').length < 217; i++) {
+      box.scrollTop = box.scrollHeight
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    }
+  })
+  await expect(cards).toHaveCount(217)
+  await expect(cards.nth(200)).toHaveAttribute('data-reference', 'MAIN-1200')
+  await expect(cards.last()).toHaveAttribute('data-reference', 'MAIN-1216')
+  await toggle(page, 'Fold Done').click()
+  await expect(toggle(page, 'Unfold Done')).toContainText('217')
+  await expect(cards).toHaveCount(0)
+  await toggle(page, 'Unfold Done').click()
+  await expect(cards).toHaveCount(30)
 })

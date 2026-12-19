@@ -15,9 +15,8 @@
  * the words the sheet shows. While the clamp cuts it, its whole words are laid over
  * those lines instead, while the pointer rests on those lines, never on the rest of the
  * sheet, and on the focus a key brings the open target (`v-tooltip.clipped`); the card says
- * it whole. The labels on one line, up to three whole chips and «+N» for the
- * rest, which opens the card like the rest of the sheet; and, only when there is
- * something to say, its executor and how far its steps are. The executor is the
+ * it whole. The label line offers the full set in place when any chip would
+ * be cut. The executor is the
  * glyph of the client that holds it, then what that client's session is doing, as
  * the side panel draws it (`SessionSign`): one ring whose inside says the state, an
  * arc that turns while it works on the item, a question while it asks a person, a
@@ -30,30 +29,18 @@
  *
  * Three tones rank what is on it, and only one thing leads: the title in the
  * full ink at the row-title weight; the holder and what stops the work in the
- * muted ink; the reference and the labels in the tertiary one. A finished tile's
+ * muted ink, as are the labels on their faces. The reference uses tertiary ink. A finished tile's
  * title takes the muted ink too, so a column of a thousand closed items does not
  * stand level with the work still open, and so does a ready tile the queue holds back:
  * the norm of a ready column is work the queue gives.
  *
- * The tile used to print every facet as a word, defaults included: «Средний»
- * on most tiles, the kind word beside it, and «можно брать» on nearly every
- * tile of the two columns where it can be true at all, which is the norm
- * there and so says nothing. What each facet prints, and when, is the facet
- * registry's to say (`surface: 'tile'`); this file only places the runs.
+ * The registry omits default values. When there is no exception to name,
+ * the head has room to give the kind and low priority their words.
  *
- * The open target is the title, stretched over the whole sheet, so the sheet
- * still opens wherever it is clicked and is still one Tab stop. The label
- * chips filter, and are buttons beside it rather than inside it, out of the
- * Tab order: a button cannot hold a button, and a board of a thousand tiles
- * stays a handful of Tab stops. The card's labels and the bar's filter reach
- * the same filter from the keyboard. The priority and kind glyphs are read,
- * not pressed — the registry says so for the tile — so they spend their
- * 14px and no pointer box, and the line keeps its room for what stops the
- * work. They and the exceptions lie above the open target to say on hover what
- * they stand for, so a press on them opens the card itself: for a pointer the
- * sheet is one target, and the keyboard's way in stays the open target.
+ * The title opens the sheet. Tab reaches the current tile's time control
+ * and, while focus is inside the tile, its label buttons.
  */
-import { computed, h, useId, useTemplateRef } from 'vue'
+import { computed, h, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { drawHead, drawMarks } from '@/entities/work-item/components/drawMarks.ts'
@@ -123,14 +110,23 @@ const FACTS: readonly FacetId[] = ['holder', 'steps']
 /** The runs are drawn here as plain elements: a tile holds three or four, a board hundreds. */
 const words = useMarkWords()
 const context = computed<FacetContext>(() => ({ live: props.live, waitingOn: props.waitingOn }))
-const leadRun = computed(() => surfaceMarks('tile', props.item, context.value, LEAD))
+const leadRun = computed(() => {
+  const marks = surfaceMarks('tile', props.item, context.value, LEAD)
+  return exceptions.value
+    ? marks
+    : marks.map((mark) =>
+        mark.facet === 'kind' || mark.value === 'low'
+          ? { ...mark, form: 'glyph-word' as const }
+          : mark,
+      )
+})
 const exceptionRun = computed(() => surfaceMarks('tile', props.item, context.value, EXCEPTIONS))
 const factRun = computed(() => surfaceMarks('tile', props.item, context.value, FACTS))
 /** The number the head holds between its marks: read by the open target, not twice. */
 const referenceNode = () =>
   h('span', { 'class': 'tile-reference', 'aria-hidden': 'true' }, props.item.reference)
 
-/** The chips keep one line: as many as it has room for, and «+N» for the rest. */
+/** The chips keep one line: as many as it has room for, and a disclosure for the rest. */
 const room = useLabelFit(useTemplateRef<HTMLElement>('labelLine'), {
   context: () => ({}),
   enabled: () => (props.item.labels?.length ?? 0) > 0,
@@ -138,11 +134,16 @@ const room = useLabelFit(useTemplateRef<HTMLElement>('labelLine'), {
   surface: () => 'tile',
   words,
 })
+const entered = ref(false)
+const expanded = ref(false)
 const labelRun = computed(() =>
   surfaceMarks(
     'tile',
     props.item,
-    room.value === undefined ? {} : { labelRoom: room.value },
+    {
+      ...(room.value === undefined ? {} : { labelRoom: room.value }),
+      labelsExpanded: expanded.value,
+    },
     LABELS,
   ),
 )
@@ -192,6 +193,8 @@ const describedBy = computed(() => {
     class="work-item-tile"
     :data-board-tile="item.reference"
     :class="{ finished: !props.item.open, withheld: heldBack(props.item), opened: props.opened }"
+    @focusin="entered = true"
+    @focusout="entered = false"
   >
     <span class="tile-line">
       <component
@@ -244,7 +247,8 @@ const describedBy = computed(() => {
         drawMarks(labelRun, {
           filter: props.filter,
           filterable: true,
-          fit: true,
+          fit: !expanded,
+          labels: { entered, expanded, toggle: () => (expanded = !expanded) },
           onFilter: (token) => emit('filter', token),
           surface: 'tile',
           tabbable: false,
@@ -253,7 +257,7 @@ const describedBy = computed(() => {
       "
       v-if="labelRun.length"
       ref="labelLine"
-      v-memo="[labelKey, props.filter, locale]"
+      v-memo="[labelKey, entered, expanded, props.filter, locale]"
       class="tile-labels"
     />
     <WorkItemTiming
@@ -261,8 +265,7 @@ const describedBy = computed(() => {
       :id="timingId"
       class="tile-timing"
       :timing="item.timing"
-      compact
-      @click="open"
+      :tab-stop="props.tabStop"
     />
     <component
       :is="drawMarks(factRun, { surface: 'tile', words })"
@@ -381,6 +384,7 @@ const describedBy = computed(() => {
   flex: 0 0 auto;
   flex-wrap: nowrap;
   column-gap: var(--space-1);
+  max-width: 100%;
   color: var(--color-text-tertiary);
   white-space: nowrap;
 }

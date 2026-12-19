@@ -868,22 +868,28 @@ the board and the graph 46px down for as long as the server
 was away; a card read that never reached the server names the connection the
 same way, not a record that could not be loaded.
 
-The board opens both scope choices from one button beside its filter. Other views
+The logo and «Spaces» in navigation lead to the same overview and tab. Its grid
+replaces the scope picker. Keep its page heading visible in compact layouts and
+available to screen readers at every width. Offer creation once above the cards.
+The board opens both labelled scope choices from «Space and project» beside its filter.
+In a narrow pane the space key and arrow identify that button. Place the available
+space actions below the choices and separate creation from configuration. Other views
 keep them at the end of the context bar. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and projects. Put spaces awaiting an answer
 first, then the remaining spaces with work in progress. Keep directory order
-within each group. The question count opens that space's questions, including
-linked projects. The same question can belong to two spaces, so their counts
-are never added together. After the last answer, move focus from the removed
+within each group. The question count opens only questions on that space's own
+items. Sharing a project never puts a question on two space cards. After the last answer, move focus from the removed
 question button to the way into that space.
-Triage, ready and in progress share a row, counted as on the space's Volumes
-page. Omit that row only when the total and all four counts are zero.
+Show triage, ready and in progress as separate rows, counted as on the space's Volumes
+page. Keep zero counts visible. Each row opens the space's board filtered by that category.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
-The arrow at the bottom right opens the board or resumes its existing tab.
-Its accessible name includes the space key. Cards in a row share a height so the arrows line up
-even when the project names wrap. The second choice in the bar appears only in
+Align the status rows across cards and give every card the height of the fullest one.
+Limit the project preview to four lines. Reveal clipped names on hover and focus,
+and open the full list on activation. The full-width «Open space» at the foot opens
+the board or resumes its existing tab. Its accessible name includes the space key.
+The second choice in the bar appears only in
 a space with more than one project to choose, and an address that
 narrows to a project keeps it on show: «All projects» names the current space on its second line. Local projects
 come first. Each external project names its source space, for example «From SIDE».
@@ -896,12 +902,10 @@ address names and this workstation lacks stands in its choice marked as missing,
 cannot be chosen. An address in the retired form, which named a project alone, opens
 nothing: it says it is unavailable and offers «Choose a space», which opens the first
 choice, and it carries none of its state or open card over. After the choices stands the
-gear menu «Space actions». A writable space of the main store offers «Configure space…»
+menu «Space actions». A writable space of the main store offers «Configure space…»
 and «Add project…». The latter focuses the search above the project list. Inside a
 folder draft, Enter adds the project to the draft. The outer save waits for that draft
-to be added or cancelled. «New space…» requires a writable main store. It stands at
-the bar's end from the first frame, keeping its box until the spaces are read as the space's
-choice does, so no control moves once they are. Where the workspace is 586px wide or
+to be added or cancelled. «New space…» requires a writable main store. Where the workspace is 586px wide or
 narrower, the two choices stack at its full width and the menu stays on the space's line,
 after it.
 
@@ -949,9 +953,11 @@ the letter and one dot; and its remove. The radio is named by the project's name
 by its folder, so a reader walking the radios hears which folder each one is, and focus a key
 brings onto it lays a cut folder whole (Hints). A focused remove that leaves with its row hands the
 focus to the next row's remove, else the one before, else to «Add project», where the page lost
-it. The default has no remove while the space has other
-projects, so the window repeats the server's rule rather than meeting its refusal, and the first
-project added becomes the default by itself. «Add project» searches the registered projects
+it. The first project added becomes the default. New rows take focus and carry a draft
+mark until saved. The default's folder stands above the list, with its explanation on request.
+Exclusion asks before changing the draft. For a departing default the next row, or the first
+after the last, is proposed, and the reader can choose another before confirming. The last
+project leaves the space without a default. Below the rows, «Add project» searches the registered projects
 the space does not have, those in no
 space first, then those of other spaces with what moving one means, each part by name as the
 rows are; what is typed finds a project by its name before one only its folder matches, those
@@ -988,9 +994,14 @@ and save the order on this device. Show a personal order as one list since it
 can split a group. Restore the headings with the original order. Settings stays
 in the footer.
 
+Drag a grip to move a destination, either list, a space or a conversation
+within its list. Release over a peer to take its position. Escape or release
+outside the list cancels the move. Press the same grip to open its menu.
+
 The desktop rail shows current activity across spaces and the conversation list
 together. Each section folds independently. Start with current work above
-spaces and let the reader swap the two sections on this device. A space without conversations occupies
+spaces and let the reader swap the two sections on this device. The Spaces
+heading opens the overview. Its arrow folds the list. A space without conversations occupies
 one line. The arrow beside a populated space folds its conversations. The name
 opens its board, and a
 conversation opens its transcript. A session attached to several tasks has one row.
@@ -1001,7 +1012,8 @@ on this device. Keep the menus for spaces and conversations visible. In an
 unfiltered list, offer moves in the menu and show their Alt+Shift+Up and
 Alt+Shift+Down shortcuts. Keep the live queue in activity order. An editable space's
 own menu configures that space or adds a project to it,
-even while another board is selected. The plus beside Spaces creates a space.
+even while another board is selected. Outside the overview the plus beside
+Spaces creates a space.
 Both sections use the latest live
 frame. The shell opens its own stream at startup and closes it when a visible
 board delivers the frame. A board gives up its stream while both it and its cards are hidden.
@@ -1027,19 +1039,20 @@ When a tab leaves both panes, hide its dialogs, release the keyboard and scrolli
 and dismiss open menus and option lists. Preserve the form and return focus to the
 previous field if it is still usable. Closing that tab first brings its form back
 for an explicit choice. A card can use its board's data while the board is hidden.
-Only an explicit **New work item** command in the finder brings the board's form
+Only an explicit **New task** command in the finder brings the board's form
 over that card. A confirmed creation on a hidden board reports the new reference
 without moving the reader. Refresh the destination board when it returns.
 
-Opening a Kanban card pairs it with its source board. Give that card the
+Open a new task in the group of the link, or in the active group for an
+external address. If the task is already open, select its existing tab and
+keep the draft. Only an explicit move or split puts a new task beside its
+board. When both are visible, give that card the
 selected surface tone and keep the text identifying it as open beside the board.
 When the board narrows to make room, keep the chosen tile in sight. Once
 open, leave horizontal scrolling to the reader, even after a refresh or resize.
 Use the surface and type for the current tab too. Keep outlines for keyboard
-focus and the forced palette. When that board already
-has one of its cards beside it, show the new card there and keep both tabs.
-If the second pane holds unrelated work, follow the link in its source pane
-and restore the source when the reader closes the new tab. Keep a card's
+focus and the forced palette. Restore the source when the reader closes
+the new tab in the same group. Keep a card's
 conversation in a tab too. Open the full conversation from a question or
 an author's name in the workspace. Keep a way back to the questions and
 the draft answer. Only an explicit preview stays inside the dialog. Let the
@@ -1051,8 +1064,9 @@ Dragging along the tab strip changes its order. Once the drag starts, keep a
 copy of the tab under the pointer at the original grab point, including its
 icon, distinguishing words and unsaved change mark. It travels even between
 drop targets and stays inside the window as the strip scrolls. Leave the
-original in place and the insertion mark visible. Show the available targets
-in every group from the start of the drag. Highlight the resulting pane under
+original in place. Over a strip, show a continuous line at the insertion
+point without moving the tabs. Show the available pane targets in every
+group only while the pointer is over a pane. Highlight the resulting pane under
 the pointer. A drop in the centre of another group moves the tab there. A
 drop along a strip chooses its position. The left, right, top and bottom
 targets split the destination when there is room. Each group needs 360px
@@ -1092,7 +1106,7 @@ they were; with room it opens the rail on its spaces.
 The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
-On the narrow Work bar the current view keeps its name. The task actions
+On the narrow Work bar the current view keeps its name. The bulk edit
 button keeps its icon and hint so Reset fits beside the count. If the context and
 the tools would crowd out the view in a short window, the main column
 scrolls and the view keeps room for its heading and a card.
@@ -1967,10 +1981,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a stop shows only by its focus ring.
   In a work item's inspector the clock and the short age of the last event are visible
   together. Pointer hover, keyboard focus and a tap each give the exact local date and
-  time. On the board, each column has one Tab stop. Arrow keys move between tiles
-  and reveal the date even when the last event and the state change coincide.
-  A tap anywhere on the tile, including the age, opens the item. When the flat list
-  shows event ages, its row navigation reveals the same dates.
+  time. On the board, arrow keys move between tiles. Only the current tile in a
+  column and the current list row offer a Tab stop for their time control.
+  Pressing the age opens a selectable reading without opening the task.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole
@@ -2409,7 +2422,10 @@ the one-off cheaper than the shared thing.
 Work presents board, list, and graph views from the same Planning read model.
 The first row starts with a single menu named for the current view, followed by
 the space and project picker, the filter and the primary action, all at compact
-height. The second row says what is shown and how much of it. Keep the view
+height. Keep an ordinary reference readable even when its clear button appears.
+When the selectors leave too little room, the filter and primary action continue
+on the next line, in keyboard order. A longer query shows an ellipsis at rest and
+scrolls to the caret while editing. The counts say what is shown and how much of it. Keep the view
 name visible even on a phone. The same menu opens with «Kanban», «List» and
 «Graph», marks the current view and offers its grouping, order and saved views.
 Grouping depends on the view: the board's «No
@@ -2417,7 +2433,8 @@ grouping», «By goal», «By stage» and «By project»; the list's «No groupi
 of the whole scope in one order, «By goal», its tree, and «By project»; the graph has
 none, its frames are its grouping.
 
-On the board and in the list, «Sort» in the View menu opens a dialog with separate
+On the board and in the list, the view button shows «Sort» beside the view name,
+or paired arrows in a narrow pane. «Sort» precedes grouping in that menu and opens a dialog with separate
 order and direction fields. The orders include «Queue order», «Time in state», «Updated»,
 «Created» and «Priority». The default follows the take-next queue. «Time in state»
 starts with the longest wait since a task entered its current state. Reversing the
@@ -2425,17 +2442,17 @@ direction puts the shortest wait first. Tasks with no recorded entry time come l
 in both directions. «Direction» names what comes first for the selected order.
 Sorting the list from a column header also selects that column in the dialog. The
 address records the order in `sort` and `desc`, omitting both for the default.
-A tile shows one age beside a clock, measured from the last recorded activity.
-Its hint names the event date and time and, where recorded, the exact state entry
-date and duration in that state. In the inspector hovering over the age reveals the same details.
-A press keeps that
-same panel in place. Escape dismisses it. A list sorted by «Time in state»
+A tile names the last activity and shows how long ago it happened.
+Press the age to read and copy it with the time spent in the current state
+where recorded. The reading stays open while selecting text. Escape closes
+it and restores focus to the age. Exact dates remain in the task's history
+and in the inspector's clock preview. A list sorted by «Time in state»
 shows that duration beside the task, falling back to the activity age for an
 item without an entry time.
 
-When bulk editing is available, «Task actions» groups it with the keyboard
-guide. Otherwise a direct «Keyboard shortcuts» button shows the guide for the
-current view. On narrow screens the question mark identifies that button.
+«New task» starts a task in the selected scope. The type can change in the form.
+«Bulk edit tasks…» opens the selection directly when available. The question
+mark beside «Keyboard shortcuts» in navigation opens the current view's guide.
 Scroll the board horizontally to reach columns outside the pane.
 Pressing `?` while a task has focus opens the same guide.
 «Save view…» keeps the address's state —
@@ -2545,12 +2562,16 @@ whole sentence, «Очередь её не выдаёт: она ждёт отв�
 hover text. Tone alone means nothing and a hint is not seen, so the word is on the tile; a
 line short of room keeps the sign. Elsewhere the column says why: work in triage, put off or
 at work is not ready, and a ready tile the queue gives is the norm and says nothing.
+When there is no exception to name, show the kind beside its glyph and name
+low priority beside the downward arrow. The shaft distinguishes the arrow
+from a menu chevron. With an exception, keep both glyphs and their name hints.
 The title follows, at most three lines,
 its whole words laid over them while they cut it (Hints), while the pointer rests
 on its lines rather than anywhere on the sheet, and on the focus a key brings it,
 then the labels on one line — as many whole ones as it holds, up to three, then
-«+N», which opens the card like the rest of the sheet — then the holder and the
-steps when there are any, the steps only while the item is open. The holder is
+a button naming the remaining labels («2 more labels»). It reveals the complete
+set in place, even for one label too long for the line. The holder and the
+steps follow when present. Only open items show steps. The holder is
 its executor: the glyph of the client whose session holds the item — Claude's,
 Codex's, a client's for any other — and after it what that session is doing, as the
 session's sign (`SessionSign`) the side panel draws, at the client glyph's 14px and on its
@@ -2569,18 +2590,16 @@ finished turn nor asks a person to act.
 Printed as a name and a «Захват устарел» beside it, the holder was the loudest line
 of a tile after the title and stood it 28px taller. Only the title takes the full ink and the row-title weight; a finished
 item's takes the muted ink, so a column of a thousand closed items does not stand
-level with the work still open. On a tile and a list row a label is its word, in
-the tertiary ink: a press filters, and its 28px pointer box reaches past the line
-into the air around it, so the line is a line of text tall. It takes a face under
-the pointer and while it is in the filter, and everywhere else it stands alone, a
-card's head, it is a chip with a face at rest. The face is a percentage of white
-over whatever it lies on, so it stays a step above a resting tile, a hovered tile
-and a list row alike; the control grey it used to be is the hovered tile's own
-tone. Workable, medium and a plain task are
-never printed: they are the norm of the columns that hold them. The title is
-the open target, stretched over the whole sheet, so the sheet opens wherever it
-is clicked and stays one Tab stop; the chips lie above it as filter buttons out
-of the Tab order. The priority and kind glyphs are read, not pressed, as on a
+level with the work still open. Labels on a tile or list row have a quiet face
+with an inset at each end. Their 28px targets reach into the air around the
+line. A label filters, and its face brightens on hover and while selected.
+The title opens the tile. The time control opens its details separately.
+Each list or stack keeps one current row or tile in the Tab order, along
+with its time control when shown. Tab also reaches the labels once focus
+enters that row or tile.
+Expanding with the keyboard focuses the first newly shown label. Escape
+collapses the set and returns focus to the disclosure.
+The priority and kind glyphs on a tile are read, not pressed, as on a
 graph node: each spends its 14px and no 28px pointer box, keeps the line's own
 small gap from the reference, and the list, the card and the filter's menu filter by
 them. The reference is set in the line's own figures, not tabular ones: no
@@ -2682,7 +2701,8 @@ in and about its scrolled window, and gaps hidden from a reader hold the height
 of the rest, so the scroll bar is as long as the whole list. Its columns are as
 wide as all the rows need wherever it scrolls; a sort and a filter act on every
 row; ↑/↓, Home/End and Page Up/Page Down move by a row's place in the whole list
-and bring the row into view; the rows are the list's one Tab stop, and the head's sorts
+and bring the row into view. Tab reaches the current row and its time control
+when shown. The head's sorts
 and its choice of orders are none of their own, since Tab came to the rows only after a
 stop at every sort, seven for a reader before the first row: ↑ from the first row goes to
 the heading above the cell focus was in, ← and →, Home and End walk the head, and ↓ goes
@@ -3538,10 +3558,11 @@ Taking work from an active holder requires confirmation. Where the facts argue a
 goal and «Этап — возьмите задачу из него» on a stage.
 Reading down, the tabs stick to the top of the scroller, on one row that scrolls inside
 itself where it has to, the one shown and the one focused brought into it, and whatever
-is scrolled into view comes to rest under them. The bar answers with two fades on the
-surface motion tokens, at once under reduced motion, and moves nothing: the title takes
-the identity's place once the big title has passed under the bar, and the action fades
-in beside Close as the scroller starts to clip its place among the facts. Each has its
+is scrolled into view comes to rest under them. Once the big title has passed under
+the bar, the identity fades out and the title fades in where it stood. Each uses half
+of one surface transition. No two lines show through each other. Under reduced motion
+the change is immediate. The action fades in beside Close as the scroller starts to
+clip its place among the facts. Each has its
 room from the start, so its arrival cuts no word and shifts no neighbour; a reason goes
 with the facts and leaves the title its room. A control the keyboard holds in the bar stays until the keyboard moves on, and
 one a press went down on until the press ends; what has begun to fade takes no press, and
@@ -3560,9 +3581,11 @@ band between the bar and the scroller, at full width, however far down the write
 Its height follows what it says and never the scroller. Overview names each
 open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
 8px between the state and its reasons and 12px before the next fact, including
-in a split pane and when a reason wraps. On deferred work a pause icon next
-to the state shows the condition for returning and the reason for the wait.
-Hover or press to read them and use Escape to dismiss them.
+in a split pane and when a reason wraps. Deferred work shows the return condition
+and the reason for the wait beside the state. When a state change and a single
+comment were recorded in the same call on this item, the comment also shows
+the change and its reason. Expand the numbered event there to read the original
+record, then collapse it to continue reading. All changes remain in System events.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
 and a refusal keeps what was chosen with the server's reason under it. Completing a task asks
 next to its state which card will close and in which state. An override is for the revision and
@@ -3636,9 +3659,10 @@ A section of a card that holds nothing and offers nothing is absent, rather than
 heading and a sentence saying so on the first screen: the «Agents» tab and «Conditions»
 stand only while they have something in them, and a step arriving with the live stream's next
 frame brings its section back with no reload.
-Show time spent, estimated cost and newly processed tokens below the card's
-facts, separated by a rule. Align the first label and the timeline link with the
-fact labels. Keep each label with its figure and wrap complete pairs. Use two
+Show time spent, estimated cost and newly processed tokens at the top of
+the card's Analytics tab. Align the first label with the timeline link.
+A goal's timeline opens in Analytics with the goal selected. Keep the
+separate usage report available beside the breakdown. Keep each label with its figure and wrap complete pairs. Use two
 columns until the figures have room for four. Put any count of unpriced tokens
 directly under the cost it qualifies. Say that this count includes cache reads,
 which the new token count excludes. Offer a retry on a failed read and mark
@@ -3650,7 +3674,7 @@ both. Otherwise keep omitted seconds and minutes in the calculation details.
 A goal or stage covers its tree. Its card
 adds a line under it with the same distinct figures and token units as the list. The card
 reads its row alone from the Volumes page data, so a
-goal reads the same on its card, in the list and on the page. The «Agents» tab's head adds the
+goal reads the same on its card, in the list and on the page. The summary adds the
 sessions that worked on the item, its why saying they count every session that spent on it or
 wrote to it and can be more than the card lists, and, under the organizations, «Weekly quota»:
 one line per account and week, the latest first, the account by the starts of its ids, the day
@@ -3730,7 +3754,8 @@ task it is and the way there. There each request is a block of questions under a
 project, the task's number, which is the way to the task, and the title, that stays at the top of
 the list while any of the block is in view, over the block's own ground to its edges, and leaves
 with the block's end; what else sticks there, a review's count, stands under it, and focus never
-stays under either. In the head, leave 8px between the task number, title and author.
+stays under either. On a saved answer, let the title scroll past the number so a long title
+leaves room to read the question with its answer. In the head, leave 8px between the task number, title and author.
 Let long titles wrap. Leave 12px between the head, prompt, fields and actions. The comment
 control beside a field label reaches into the gap without pushing the label away from the prompt.
 
@@ -3887,10 +3912,10 @@ row scrolls away only if keeping it would still hide them. Scrolling back reveal
 Confirmation sends the token of the list just shown. The original question's token covers only
 the findings it listed. If the work has changed again, the server sends back the new list for
 another reading.
-«Needs my answer» opens on Questions. «Agent results · primary store» above
-the space cards opens the same dialog on Results. The choice applies only on
-opening. Its chip and subtitle describe the active
-section. Questions keep the board, project, kind and label filters. Findings
+«Needs my answer» opens on Questions for all spaces and includes the Results tab.
+A space card opens Questions for that space alone. Name the scope beside the
+question count and offer a return to all spaces. From Volumes, Questions keep
+the board, project, kind and label filters. Findings
 cover a space's whole stack even when opened from a filtered report. The chip
 there names only the space, and the subtitle explains which filters were set
 aside. Results keep the task filters within the primary store. For an attached
@@ -4022,11 +4047,11 @@ that what opens in it only grows downward. Declining is as quiet. A
 selection or a comment held is a draft the guard asks about. A send that fails keeps all of it with the reason in
 the foot, and does not look sent; while a write is out, the buttons read as busy and keep
 focus. Answered, the question folds to its prompt with the reply under it, its author and its
-time, and every field keeps all it offered, so the answer can be read against what it was chosen
-from: the same rows with no control in them and no room kept for one, the chosen one on a
-brighter ground and in full ink
-with the word «selected», the others stepped back. That word and a line in a forced palette are
-what carry it where colour does not. An own option stands as a chosen row with its words, a
+time. Each field shows the chosen rows with a circled check and the word «selected» for
+screen readers. A separate button reveals the other options for reading. A forced palette
+keeps the mark and an outline. A group keeps its original title with the saved answer, the
+decision above the findings it covers and the remaining findings behind a separate button.
+An own option stands as a chosen row with its words, a
 comment as a quote under its field and the one on the question last. They are a list, not disabled
 radios, which a screen reader cannot walk; only the first line of the reply is a live region, or
 every option would be read out when an answer arrives. Declined or closed, the question folds to
@@ -4059,11 +4084,13 @@ on the same card. The discussion offers the same decisions as the queue. If the 
 that would close has changed, show that list and ask for confirmation again.
 The form sends the current list token without asking the person to enter it.
 A card's agents have a tab of their own, right after «Overview», which names and counts
-them («Agents 44») and which the card offers only while it has some; a card that stops
+them across the item and its subtasks («Agents 44») and which the card offers only while it has some; a card that stops
 offering it steps to Overview on the read that says so, a card opened from it opens on
 Overview as any other does, and Back returns to it if it is still offered. On the first
-screen a parent's dozens of rows stood between the next step and the description. Every row
-stands at once, newest first, under the parent session it opens: that session's way back
+screen a parent's dozens of rows stood between the next step and the description. The Agents tab keeps transcripts and roles separate from costs. Show additional
+agents on subtasks together under their own disclosure. In Analytics distinguish
+whole sessions, agent shares on the item alone and shares including subtasks.
+Every direct row stands at once, newest first, under the parent session it opens: that session's way back
 stands once at the head of its rows, because in each row it was the same button down the
 whole list. Its short identifier opens the local conversation when available.
 Opening the external client is a separate action. A row is one record held together by air: what the agent was

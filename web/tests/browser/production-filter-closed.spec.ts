@@ -93,7 +93,7 @@ for (const { width, locale } of CASES) {
   }) => {
     await page.clock.setFixedTime(new Date(2026, 9, 25, 12))
     await open(page, width, locale, {})
-    await page.getByRole('combobox', { name: WORDS[locale].field }).click()
+    await page.getByRole('combobox', { name: WORDS[locale].field }).press('ArrowDown')
     const menu = page.getByRole('listbox', { name: WORDS[locale].menu })
     await menu.getByRole('option', { name: WORDS[locale].row, exact: true }).click()
     await menu.getByRole('option', { name: WORDS[locale].period, exact: true }).click()
@@ -134,7 +134,7 @@ for (const width of [1280, 390]) {
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-421', 'MAIN-422'])
     await to.fill('2026-10-25')
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-422'])
-    await field(page).click()
+    await field(page).press('ArrowDown')
     await expect(menu(page)).toBeVisible()
     const head = await boxOf(page.locator('.workspace-head'))
     const list = await boxOf(menu(page))

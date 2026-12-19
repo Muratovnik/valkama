@@ -37,6 +37,7 @@ export function useNavOrder() {
     const keys = rows.map((row) => token(identify(row)))
     const { indices, order, available, hasOrder, merge } = listOrder(keys, saved)
     const sorted = indices.map((index) => rows[index])
+    const sequence = order.join('.')
 
     function controls(index: number, label: string, reveal?: () => void) {
       function move(to: number | null) {
@@ -87,7 +88,8 @@ export function useNavOrder() {
       if (actions.length)
         actions.unshift({ key: 'order-keys', kind: 'note', label: t('liveWork.orderKeys') })
       const shortcuts = actions.length ? 'Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined
-      return { actions, shortcut, keys: shortcuts }
+      const drag = available && order.length > 1 ? { bucket, index, sequence, move } : undefined
+      return { actions, shortcut, keys: shortcuts, drag }
     }
 
     return { rows: sorted, controls }

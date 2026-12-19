@@ -14,19 +14,15 @@ import { sixtyEvents } from './served/cardParts.ts'
 import { pressWhereItStands } from './stuckPress.ts'
 import { test } from './test.ts'
 import { currentWorkspaceTab, visibleCard } from './workspacePage.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
-for (const { width, afterEscape } of [
-  {
-    width: 1440,
-    afterEscape: async (empty: Locator) => {
-      await expect(empty).toBeVisible()
-      await empty.getByRole('button', { name: 'Close empty group' }).press('Enter')
-      await expect(empty).toHaveCount(0)
-    },
-  },
-  { width: 390, afterEscape: (empty: Locator) => expect(empty).toHaveCount(0) },
-]) {
-  test(`Escape restores board focus and only a visible split needs closing at ${width}px`, async ({
+async function openTile(page: Page) {
+  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
+  await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
+}
+
+for (const width of [1440, 390]) {
+  test(`Escape restores board focus and returns the full workspace at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -41,6 +37,7 @@ for (const { width, afterEscape } of [
     await expect(drawer).toBeVisible()
     await expect(drawer).toHaveCSS('transform', 'none')
     await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
+    await pairOnWideScreen(page)
     await expect(workspace).toBeAttached()
     await expect(workspace).toBeVisible({ visible: width === 1440 })
     const bounds = await drawer.boundingBox()
@@ -51,7 +48,7 @@ for (const { width, afterEscape } of [
     await expect(drawer).toHaveCount(0)
     await expect(opener).toBeFocused()
     await expect.poll(() => parsePlatformRoute(page.url()).entity).toBeUndefined()
-    await afterEscape(page.locator('[data-empty-group]'))
+    await expect(page.locator('[data-workspace-tabs]')).toHaveCount(1)
     await expect.poll(() => workspace.boundingBox()).toEqual(before)
   })
 }
@@ -62,8 +59,7 @@ test('Russian relations keep one hierarchy, aligned controls, and narrow content
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await page.setViewportSize({ width: 1440, height: 1000 })
   await installBackend(page)
-  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-  await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
+  await openTile(page)
   const drawer = page.locator('.drawer')
   // The holder is named once, among the facts in the head, and the body holds
   // no fact grid that says it again (a step's own holder is the step's).
@@ -141,8 +137,8 @@ test('an unsent comment survives browser Back, global search and a reload until 
       },
     }),
   )
-  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-  await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
+  await openTile(page)
+  await pairOnWideScreen(page)
   const drawer = visibleCard(page)
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
   const itemUrl = page.url()
@@ -250,8 +246,7 @@ for (const width of [1440, 390]) {
     await enableExecutionTab(page)
     await page.setViewportSize({ width, height: 700 })
     await installBackend(page, { longRead: true })
-    await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-    await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
+    await openTile(page)
     const drawer = page.locator('.drawer')
     await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
     await expect(drawer).toHaveCSS('transform', 'none')
@@ -319,8 +314,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 500 })
     // A long Activity as well as a long Overview: nothing to clamp the scroll between them.
     await installBackend(page, { events: sixtyEvents(), longRead: true })
-    await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-    await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
+    await openTile(page)
     const drawer = page.locator('.drawer')
     const body = drawer.locator('.drawer-frame-body')
     const tabs = drawer.locator('.drawer-frame-tabs')
@@ -342,8 +336,7 @@ for (const width of [1440, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 700 })
     await installBackend(page, { longRead: true })
-    await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-    await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
+    await openTile(page)
     const drawer = page.locator('.drawer')
     const body = drawer.locator('.drawer-frame-body')
     const tabs = drawer.locator('.drawer-frame-tabs')

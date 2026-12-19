@@ -63,7 +63,7 @@ test('moves the queue below spaces, restores it after reload and moves it back w
   const { streams, frame } = await open(page, { width: 1280, height: 800 })
   const edge = page.getByRole('separator', { name: 'Navigation width' })
   const queue = page.getByRole('button', { name: 'Work going on now: 7', exact: true })
-  const spaces = page.getByRole('button', { name: 'Spaces', exact: true })
+  const spaces = page.getByRole('button', { name: 'Hide spaces and conversations', exact: true })
   const move = page.getByRole('button', { name: 'Move Work going on now', exact: true })
   const above = async (first: Locator, second: Locator) => {
     await expect(first).toBeVisible()
@@ -185,7 +185,9 @@ for (const width of [1280, 1920]) {
     expect(await railWidth(page)).toBe(276)
     await edge.press('Enter')
     await nav.getByRole('button', { name: 'Show spaces and conversations' }).click()
-    await expect(nav.getByRole('button', { name: 'Spaces', exact: true })).toBeFocused()
+    await expect(
+      nav.getByRole('button', { name: 'Hide spaces and conversations', exact: true }),
+    ).toBeFocused()
     expect(await railWidth(page)).toBe(276)
   })
 }

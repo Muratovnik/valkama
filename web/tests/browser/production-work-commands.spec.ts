@@ -16,10 +16,10 @@ const CASES = [
     groupings: ['No grouping', 'By goal', 'By stage', 'By project'],
     save: 'Save view…',
     sort: 'Sort: Queue order…',
-    view: 'View: Kanban',
+    view: 'View: Kanban · Sort',
     apply: 'Apply (51)',
     bulk: 'Bulk edit tasks…',
-    commands: 'Task actions',
+    sections: 'Product areas',
     dialog: 'Bulk edit tasks',
     find: 'Find in the list',
     guide: 'Keyboard shortcuts',
@@ -34,7 +34,8 @@ const CASES = [
     restored: 'Restored to No labels',
     conflict: 'The later edit was kept.',
     search: 'Find a command or shortcut',
-    select: 'Select all matches (51)',
+    action: 'Choose action (51)',
+    select: 'Replace with all matches (51)',
     selected: 'Selected: 51',
     showing: 'Showing 50 of 51',
     width: 1440,
@@ -45,13 +46,13 @@ const CASES = [
     groupings: ['Без группировки', 'По цели', 'По этапу', 'По проекту'],
     save: 'Сохранить вид…',
     sort: 'Сортировка: Порядок очереди…',
-    view: 'Вид: Канбан',
+    view: 'Вид: Канбан · Сортировка',
     apply: 'Применить (51)',
     bulk: 'Массовое редактирование…',
-    commands: 'Действия с задачами',
+    sections: 'Разделы продукта',
     dialog: 'Массовое редактирование задач',
     find: 'Поиск по списку',
-    guide: 'Клавиши задач',
+    guide: 'Сочетания клавиш',
     label: 'Метка',
     locale: 'ru',
     more: 'Показать ещё (1)',
@@ -63,7 +64,8 @@ const CASES = [
     restored: 'Восстановлено прежнее значение: Без меток',
     conflict: 'Более поздняя правка сохранена.',
     search: 'Найти команду или сочетание клавиш',
-    select: 'Выбрать все совпадения (51)',
+    action: 'К действию (51)',
+    select: 'Заменить на все по фильтру (51)',
     selected: 'Выбрано: 51',
     showing: 'Показано 50 из 51',
     width: 390,
@@ -78,9 +80,10 @@ type Edit = { add_label: string; expected_revision: number; id: string }
 
 const commands = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
-async function openCommand(page: Page, name: string, entry: string) {
-  await commands(page, name).press('Enter')
-  await page.getByRole('menuitem', { name: entry, exact: true }).press('Enter')
+async function helpButton(page: Page, words: (typeof CASES)[number]) {
+  const sections = commands(page, words.sections)
+  if (await sections.isVisible()) await sections.click()
+  return commands(page, words.guide)
 }
 
 const deferred = {
@@ -103,18 +106,21 @@ for (const words of CASES) {
     await installBackend(page)
     await openBoard(page)
     const input = page.locator('.workspace-filter input')
+    await input.press('?')
+    await expect(input).toHaveValue('?')
+    await expect(page.getByRole('dialog', { name: words.guide })).toHaveCount(0)
     await input.fill('zz9')
     await page.keyboard.press('Escape')
-    const help = commands(page, words.guide)
+    await expect(commands(page, words.bulk)).toHaveCount(0)
+    const help = await helpButton(page, words)
     await expect(help).toBeInViewport({ ratio: 1 })
-    await expect(commands(page, words.commands)).toHaveCount(0)
     await expect(commands(page, words.columns)).toHaveCount(0)
     await expect(help).toContainText('?')
-    await help.press('Enter')
+    await help.click()
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(page.getByRole('dialog', { name: words.guide, exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(help).toBeFocused()
+    await expect(help.or(commands(page, words.sections))).toBeFocused()
     await expect(input).toHaveValue('zz9')
     await expectNoSilentClipping(page, 'Empty board with direct shortcut help')
   })
@@ -142,7 +148,7 @@ for (const words of CASES) {
     await openBoard(page, { group: 'none' })
     await expect(commands(page, words.columns)).toHaveCount(0)
     const trigger = commands(page, words.view)
-    await expect(trigger).toHaveText(words.modes[0])
+    await expect(trigger).toHaveText(words.view.replace(/^.+: /u, ''))
     await trigger.click()
     const menu = page.getByRole('menu')
     await expect(menu).toBeInViewport({ ratio: 1 })
@@ -155,12 +161,13 @@ for (const words of CASES) {
       })
     for (const name of [words.sort, words.save])
       await expect(menu.getByRole('menuitem', { name, exact: true })).toBeInViewport({ ratio: 1 })
-    const bulk = menu.getByRole('menuitem', { name: words.bulk, exact: true })
-    await expect(bulk).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await commands(page, words.commands).click()
+    const bulk = commands(page, words.bulk)
     await expect(bulk).toBeInViewport({ ratio: 1 })
+    await bulk.click()
+    await expect(page.getByRole('dialog', { name: words.dialog })).toBeVisible()
     await page.keyboard.press('Escape')
+    await expect(bulk).toBeFocused()
 
     const fold = page.locator(`[data-column-fold="${deferred.state_id}"][aria-expanded="false"]`)
     await expect(fold).toBeVisible()
@@ -212,7 +219,8 @@ for (const words of CASES)
     })
 
     await openList(page, { sort: 'reference' })
-    await openCommand(page, words.commands, `${words.guide} · ?`)
+    const listHelp = await helpButton(page, words)
+    await listHelp.press('Enter')
     const guide = page.getByRole('dialog', { name: words.guide, exact: true })
     const search = guide.getByRole('textbox', { name: words.search })
     await search.fill('Ctrl + F')
@@ -224,10 +232,11 @@ for (const words of CASES)
     await expectNoSilentClipping(page, 'list shortcut help', '[role="dialog"]')
     await search.press('Escape')
     await expect(guide).toBeHidden()
-    await expect(commands(page, words.commands)).toBeFocused()
+    await expect(commands(page, words.guide).or(commands(page, words.sections))).toBeFocused()
 
     await openBoard(page)
-    await openCommand(page, words.commands, `${words.guide} · ?`)
+    const tile = page.locator('[data-reference] .tile-open').first()
+    await tile.press('?')
     await search.fill('F3')
     await expect(guide.getByRole('status')).toBeVisible()
     await expect(guide.locator('dt')).toHaveCount(0)
@@ -235,9 +244,10 @@ for (const words of CASES)
     await expect(guide.locator('dt')).toHaveCount(0)
     await search.press('Escape')
     await expect(guide).toBeHidden()
+    await expect(tile).toBeFocused()
 
     await openList(page, { sort: 'reference' })
-    await openCommand(page, words.commands, words.bulk)
+    await commands(page, words.bulk).press('Enter')
     const bulk = page.getByRole('dialog', { name: words.dialog, exact: true })
     const count = bulk.getByRole('status')
     const more = bulk.getByRole('button', { name: words.more, exact: true })
@@ -251,6 +261,9 @@ for (const words of CASES)
     expect(countContrast).toBeGreaterThanOrEqual(4.5)
     await expectNoSilentClipping(page, 'bulk edit selection', '[role="dialog"]')
 
+    await bulk.getByRole('button', { name: words.select, exact: true }).click()
+    await expect(count).toContainText(words.selected)
+    await bulk.getByRole('button', { name: words.action, exact: true }).press('Enter')
     const label = bulk.getByRole('textbox', { name: words.label, exact: true })
     await label.fill(`${LABEL}!`)
     await expect(label).toHaveValue(`${LABEL}!`)
@@ -260,8 +273,6 @@ for (const words of CASES)
     await label.press('Control+z')
     await expect(label).toHaveValue(`${LABEL}!`)
     await label.press('Backspace')
-    await bulk.getByRole('button', { name: words.select, exact: true }).click()
-    await expect(count).toContainText(words.selected)
     expect(writes).toEqual([])
     await bulk.getByRole('button', { name: words.preview, exact: true }).click()
     const review = bulk.getByRole('listitem')

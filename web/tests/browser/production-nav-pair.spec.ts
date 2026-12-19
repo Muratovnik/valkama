@@ -5,9 +5,11 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
+import { boxOf } from './filterPage.ts'
 import { emptySpaceRef, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
+import { placeCardRight } from './workspacePlacement.ts'
 
 const viewport = (page: Page, width: number) => page.setViewportSize({ width, height: 895 })
 const navigation = (page: Page) => page.locator('[data-navigation]')
@@ -24,6 +26,7 @@ async function open(page: Page, width: number) {
 
 async function pair(page: Page) {
   await page.locator(`[data-board-tile="${workItem.reference}"] .tile-open`).press('Enter')
+  await placeCardRight(page)
   const draft = visibleCard(page).locator('.discussion-form').getByRole('textbox')
   await draft.fill('Keep this for later')
   return draft
@@ -41,6 +44,23 @@ async function both(page: Page, placement: 'top' | 'side') {
   expect(widths).toHaveLength(2)
   expect(Math.min(...widths)).toBeGreaterThanOrEqual(360)
 }
+
+test('the filter panel stays inside its group and leaves a neighbouring draft in place', async ({
+  page,
+}) => {
+  await open(page, 1280)
+  const draft = await pair(page)
+  const before = await boxOf(visibleCard(page))
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
+  const panel = page.getByRole('region', { name: 'Filters' })
+  await expect(panel).toBeVisible()
+  const bounds = await boxOf(panel)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(before.x)
+  await expect(draft).toHaveValue('Keep this for later')
+  await panel.getByRole('button', { name: 'Cancel' }).click()
+  await expect(draft).toHaveValue('Keep this for later')
+  await expect(filter(page)).toHaveValue(workItem.reference)
+})
 
 test('widening through the top bar breakpoint never hides an open board', async ({ page }) => {
   await open(page, 760)
@@ -84,7 +104,8 @@ test('joining and splitting again gives the rail back the space the pair release
   await page.getByRole('button', { name: 'Show one pane' }).press('Enter')
   await expect(edge(page)).toHaveAttribute('aria-valuenow', '260')
   await expect(beside(page)).toHaveCount(0)
-  await page.getByRole('button', { name: /Show .* on the right/ }).press('Enter')
+  await page.getByRole('button', { name: 'Arrange the selected tab' }).press('Enter')
+  await page.getByRole('menuitem', { name: /Show .* on the right/ }).press('Enter')
   await both(page, 'top')
   await expect(draft).toHaveValue('Keep this for later')
 })

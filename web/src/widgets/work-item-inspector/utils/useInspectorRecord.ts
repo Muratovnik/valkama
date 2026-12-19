@@ -19,7 +19,7 @@ export interface InspectorUsage {
   isContainer: ComputedRef<boolean>
   /** The read of the card's own numbers. */
   read: ReturnType<typeof useWorkItemUsage>
-  /** The read whose runs the tab's rows and its count name: a container's own, else the card's. */
+  /** The read for the direct rows: a container's own, else the card's. */
   rows: ComputedRef<ItemUsage | null>
   /** A container's own runs, read for its rows; no target, so no read, on any other item. */
   runs: ReturnType<typeof useWorkItemUsage>
@@ -105,22 +105,25 @@ export function useInspectorRecord(
     },
   )
   watch(agentsToken, () => void resource.load())
-  // The totals can cover children even when this item has no agents of its
-  // own. Keep the scope of the summary and the count of direct runs distinct.
+  // A goal has a timeline even before its first measured run.
   const hasUsage = computed(() => {
     const data = read.usage.value
     return Boolean(
-      data &&
-      (data.agents.length ||
-        data.elapsed_seconds > 0 ||
-        saysAnything({ ...data, seconds: data.agent_seconds })),
+      read.failed.value ||
+      runs.failed.value ||
+      isContainer.value ||
+      data?.mcp?.writes ||
+      (data &&
+        (data.agents.length ||
+          data.elapsed_seconds > 0 ||
+          saysAnything({ ...data, seconds: data.agent_seconds }))),
     )
   })
   const spent = computed(() => rows.value?.agents ?? [])
   const labelScope = computed(() =>
     isContainer.value ? [...spent.value, ...(read.usage.value?.agents ?? [])] : spent.value,
   )
-  return { ...resource, spent, labelScope, hasUsage }
+  return { ...resource, labelScope, hasUsage }
 }
 
 /** What the card's parts read their numbers from; a test hands them its own. */

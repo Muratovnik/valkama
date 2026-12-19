@@ -116,6 +116,7 @@ const figures = computed(() => {
     </dl>
     <ScreenLink
       v-if="timeline"
+      data-card-analytics="timeline"
       :href="timeline"
       >{{ t('workItem.usage.goalTimeline') }}</ScreenLink
     >

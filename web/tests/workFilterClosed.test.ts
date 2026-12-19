@@ -51,6 +51,32 @@ afterEach(() => {
 })
 
 describe('«Closed in a period»', () => {
+  it('distinguishes creation and closure across reopening and old links', () => {
+    const created = { ...custom('2026-11-12', '2026-11-12'), event: 'created' as const }
+    const closed = custom('2026-11-15', '2026-11-15')
+    const card = done(1, at(15), { created_at: at(12, 0) })
+    const reopened = boardItem(1, 'dev', {
+      created_at: at(12, 0),
+      updated_at: at(17),
+      closed_at: null,
+    })
+    expect(kept([card], closed)).toEqual(['MAIN-1'])
+    expect(kept([reopened], closed)).toEqual([])
+    for (const item of [card, reopened]) {
+      expect(kept([item, done(2, at(15), { created_at: at(13, 0) })], created)).toEqual(['MAIN-1'])
+      expect(kept([item], { ...created, to: '2026-11-11' })).toEqual([])
+    }
+    for (const [period, value] of [
+      ['custom', closed],
+      ['created:custom', created],
+    ] as const) {
+      const state = { period, from: value.from, to: value.to }
+      expect(readsEveryFilterValue(state)).toBe(true)
+      expect(readWorkFilter(state)).toEqual({ text: '', closed: value })
+      expect(writeWorkFilter(undefined, { text: '', closed: value }, 1024).state).toEqual(state)
+    }
+  })
+
   it('takes the days of the reader’s own whole, the first one from its midnight', () => {
     const space = [
       done(1, at(11, 23, 59, 59)),

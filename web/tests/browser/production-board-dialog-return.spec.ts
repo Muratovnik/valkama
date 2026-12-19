@@ -75,7 +75,7 @@ test('Back takes the retained board composer off the screen and Forward returns 
   page,
 }) => {
   const path = await board(page, 390)
-  await page.getByRole('button', { name: 'New work item', exact: true }).first().click()
+  await page.getByRole('button', { name: 'New task', exact: true }).first().click()
   const dialog = dialogForTask(page)
   const field = taskName(page)
   await field.fill(title)
@@ -103,17 +103,18 @@ test('Back takes the retained bulk edit off the screen and Forward returns the s
   page,
 }) => {
   const path = await board(page, 1440)
-  await page.getByRole('button', { name: 'Task actions', exact: true }).press('Enter')
-  await page.getByRole('menuitem', { name: 'Bulk edit tasks…', exact: true }).press('Enter')
+  await page.getByRole('button', { name: 'Bulk edit tasks…', exact: true }).press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Bulk edit tasks', exact: true })
-  const field = dialog.getByRole('textbox', { name: 'Label', exact: true })
-  await field.fill(label)
   const pick = dialog.getByRole('checkbox').first()
   await pick.check()
+  await dialog.getByRole('button', { name: 'Choose action (1)' }).press('Enter')
+  const field = dialog.getByRole('textbox', { name: 'Label', exact: true })
+  await field.fill(label)
   await leaveAndReturn(page, path, dialog)
   await expect(field).toHaveValue(label)
-  await expect(pick).toBeChecked()
   await expect(dialog.getByRole('button', { name: 'Preview (1)', exact: true })).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Edit selection' }).click()
+  await expect(pick).toBeChecked()
   expect(path.writes).toEqual([])
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
@@ -157,7 +158,7 @@ test('Finding a card on the same board leaves a previous task draft on its own t
   page,
 }) => {
   const path = await board(page, 390)
-  await page.getByRole('button', { name: 'New work item', exact: true }).first().click()
+  await page.getByRole('button', { name: 'New task', exact: true }).first().click()
   await taskName(page).fill(title)
   await backToPortfolio(page, path, dialogForTask(page))
 

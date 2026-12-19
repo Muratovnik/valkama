@@ -335,7 +335,8 @@ export function usePlatformNavigation(
   }
 
   function switchModule(moduleId: ModuleId) {
-    writeRoute({ module_id: moduleId, scope: operatingScope.value })
+    if (moduleId === 'planning') goHome()
+    else writeRoute({ module_id: moduleId, scope: operatingScope.value })
   }
 
   /**

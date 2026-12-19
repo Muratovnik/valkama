@@ -53,23 +53,23 @@ for (const locale of ['en', 'ru'] as const) {
       ? {
           questions: 'Вопросы',
           findings: 'Находки',
-          failed: 'Результаты · Ошибка',
-          results: 'Результаты',
+          failed: 'Итоги ходов · Ошибка',
+          results: 'Итоги ходов',
           retry: 'Повторить',
           refresh: 'Обновить',
           lists: 'Обновить вопросы и находки',
-          turns: 'Обновить результаты',
-          empty: 'Нет непросмотренных результатов.',
+          turns: 'Обновить итоги ходов',
+          empty: 'Нет непросмотренных итогов ходов.',
         }
       : {
           questions: 'Questions',
           findings: 'Findings',
-          failed: 'Results · Error',
-          results: 'Results',
+          failed: 'Turn results · Error',
+          results: 'Turn results',
           retry: 'Retry',
           refresh: 'Refresh',
           lists: 'Refresh questions and findings',
-          turns: 'Refresh results',
+          turns: 'Refresh turn results',
           empty: 'No unopened turn results.',
         }
 

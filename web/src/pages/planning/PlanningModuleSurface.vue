@@ -48,7 +48,10 @@ import { usePlanningComposer } from '@/pages/planning/composables/usePlanningCom
 import { usePlanningDownloads } from '@/pages/planning/composables/usePlanningDownloads.ts'
 import { usePlanningMoves } from '@/pages/planning/composables/usePlanningMoves.ts'
 import { usePlanningPortfolio } from '@/pages/planning/composables/usePlanningPortfolio.ts'
-import { usePlanningReferenceLinks } from '@/pages/planning/composables/usePlanningReferenceLinks.ts'
+import {
+  showPlanningCard,
+  usePlanningReferenceLinks,
+} from '@/pages/planning/composables/usePlanningReferenceLinks.ts'
 import { usePlanningRouteSelection } from '@/pages/planning/composables/usePlanningRouteSelection.ts'
 import { usePlanningSubscription } from '@/pages/planning/composables/usePlanningSubscription.ts'
 import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
@@ -71,10 +74,8 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { CutoverPendingError, fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
-import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
-import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { uiError, uiLoading, uiUnavailable } from '@/shared/api/platformUiState.ts'
@@ -90,7 +91,6 @@ import {
 import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 import type { NoticeKind } from '@/shared/lib/notice.ts'
-import { referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
 const props = defineProps<{
@@ -119,7 +119,7 @@ const emit = defineEmits<{
   'notice': [message: string, kind?: NoticeKind]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
-  'requests': [scope: QuestionScope | null, section?: 'results']
+  'requests': [scope: QuestionScope | null]
   'state': [state: Record<string, string | number | boolean>]
 }>()
 
@@ -460,20 +460,8 @@ onBeforeUnmount(() => {
   resource.value = cancelResource(resource.value)
 })
 
-/** A foreign card keeps its store and names its own space; Back keeps the source tab. */
 function show(reference: string | null) {
-  const space = boundSpace.value
-  if (space === undefined) return
-  const key = reference === null ? space.space_key : referenceSpaceKey(reference)
-  if (reference !== null && key !== space.space_key) {
-    const target = { reference, space_ref: { ...space, space_key: key }, writable: writable.value }
-    emit('go', planningTargetRoute(target))
-    return
-  }
-  emit(
-    'entity',
-    reference === null ? undefined : planningWorkItemEntity({ space_ref: space, reference }),
-  )
+  showPlanningCard(boundSpace.value, reference, writable.value, emit)
 }
 
 // References written in this space's texts open its items (see the composable).
@@ -533,7 +521,8 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     :portfolio="directory.state.value"
     :missing-space="missingSpace"
     @retry="directory.load"
-    @requests="(asked, section) => emit('requests', asked, section)"
+    @requests="emit('requests', $event)"
+    @go="emit('go', $event)"
     @open-space="(space) => emit('open-space', space)"
   />
 
@@ -592,7 +581,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     class="planning-frame"
     tabindex="-1"
     data-scroll-owner="planning-state"
-    :aria-label="t('platform.modules.planning')"
+    :aria-label="t('modules.planning')"
   >
     <div class="planning-frame-content">
       <PlatformStatePanel

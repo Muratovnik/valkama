@@ -4,7 +4,7 @@
  * («Work», the list by goal, and the card's line of what work took): a goal's or a stage's row
  * says «Spent» and «Including cancelled» under its title, read in one `goal-volumes` read for the
  * rows drawn and none for a task; a goal's card says the same two numbers under its line of
- * work, and its Agents tab the sessions and the weekly quota. Nothing runs past the page's
+ * work, and its Analytics tab the sessions and the weekly quota. Nothing runs past the page's
  * width and no figure is cut. Each run keeps a picture of each place.
  */
 import { expect } from '@playwright/test'
@@ -201,6 +201,7 @@ for (const size of SIZES) {
         }),
       )
       const drawer = page.locator('.drawer')
+      await drawer.getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u }).click()
       await expect(drawer.locator('[data-part="goal-spend"] [data-spend]')).toHaveText([
         words.excluding,
         words.goal[1],
@@ -233,7 +234,6 @@ for (const size of SIZES) {
       expect(await sideways(page)).toBeLessThanOrEqual(0)
       await page.screenshot({ path: info.outputPath(`card-${tag}.png`), animations: 'disabled' })
 
-      await drawer.locator('.usage-line').click()
       await drawer.getByRole('button', { name: words.breakdown }).click()
       await expect(drawer.getByText(words.quota, { exact: true })).toBeVisible()
       await expect(drawer.locator('[data-week] [data-part="percent"]')).toHaveText(words.percent)

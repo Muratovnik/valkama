@@ -17,7 +17,12 @@ const key = (lane: BoardLane, state: WorkflowState) => `${lane.id}:${state.state
 export function useLandedCells(states: () => readonly WorkflowState[]) {
   const landed = reactive(new Set<string>())
 
+  function revealCell(lane: BoardLane, state: WorkflowState) {
+    landed.add(key(lane, state))
+  }
+
   return {
+    revealCell,
     isLanded: (lane: BoardLane, state: WorkflowState) => landed.has(key(lane, state)),
     /**
      * A move that lands past what its destination cell draws opens that cell of
@@ -25,8 +30,7 @@ export function useLandedCells(states: () => readonly WorkflowState[]) {
      */
     land(lane: BoardLane, move: BoardMove, landing: { position: number }) {
       const target = states().find((state) => state.key === move.state)
-      if (target !== undefined && landing.position > drawnInCell(target))
-        landed.add(key(lane, target))
+      if (target !== undefined && landing.position > drawnInCell(target)) revealCell(lane, target)
     },
     /** The reader closed the cell, so a landing no longer holds it open. */
     settle(lane: BoardLane, state: WorkflowState) {

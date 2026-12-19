@@ -15,10 +15,18 @@ Open that menu to switch between **Kanban**, **List** and **Graph**, change
 the layout or open a saved view. Scroll the board horizontally to reach
 columns outside the pane.
 
-Choose **Task actions → Keyboard shortcuts** or focus a task and press **?**.
-When bulk editing is unavailable, **Keyboard shortcuts** appears directly
-on the toolbar. On a narrow screen, look for **…** for task actions or **?**
-for shortcuts. The guide lists the current view's keys and lets you search
+On a board or list, open the view menu marked **Sort** (paired arrows in
+a narrow pane). Choose **Sort**, then **Priority** and **Highest first** to
+see urgent tasks first within each group. Grouping by project keeps the
+projects in separate rows for comparison. Filtering by project leaves only
+matches for the chosen project.
+
+Choose **New task** to create a task in the selected space. To create a
+different kind of item, change its type in the form.
+
+Choose **Keyboard shortcuts** above **Settings** in navigation. On a narrow
+screen open **Sections** first. You can also focus a task and press **?**.
+The guide lists the current view's keys and lets you search
 for an action. Arrow keys move focus, and **Enter** opens the focused task.
 In a writable space, **N** on a task opens the create dialog. On the Russian
 keyboard layout the same physical key is **Т**. Text fields keep those keys.
@@ -114,10 +122,15 @@ else's intervening change keeps its revision and the card shows the conflict.
 A label change that accepted a task, or whose reversal could accept a task in
 triage, has no restore action. The editor keeps its own text undo.
 
-From a writable board or list, choose **Task actions → Bulk edit tasks…**. Check
-individual tasks or Shift-click two rows to select a range. Preview the old and
-new values, then apply the label or priority. Each row has its own revision and
-result. If it changed meanwhile, read the current version and decide whether
+From a writable board or list, choose **Bulk edit tasks…**. Check
+individual tasks or Shift-click two rows to select a range. Searching keeps
+your selection and shows how many selected tasks are hidden. **Select only shown**
+replaces the selection with the rows already displayed. **Replace with all matches**
+includes every local match, even beyond the displayed rows, and drops prior
+selections outside the filter. Choose an action, enter its value and preview
+the old and new values. The Apply count excludes tasks already at that value.
+You can pause after the current task. Continue in the same dialog to apply
+the remaining changes. Each row has its own revision and result. If it changed meanwhile, read the current version and decide whether
 to apply that row again. A label that would also accept the task is refused.
 
 ## Several changes in one call
@@ -138,8 +151,7 @@ closes as its duplicate with its own history intact
 
 ## Opening a turn result
 
-Open **Needs my answer** and select **Results**. From **All spaces**, choose
-**Agent results · primary store** to open that section directly. Open a row's
+Open **Needs my answer** and select **Turn results**. Open a row's
 session to view the result. The browser and desktop share the receipt for that turn.
 Another session's result stays in place. A later turn from the same session appears
 again. Reading a result leaves the question waiting until someone answers it.
@@ -243,9 +255,17 @@ child to read its conversation in the same pane. Choose **Back to parent
 conversation** to return to the message you were reading, or select an
 earlier conversation in the path above the messages.
 
-On a goal or stage, select the time summary to open **Agents**. The tab
-counts the item's own agents. Sessions from work lower in the tree appear
-in a separate group, even if the goal or stage has no agents of its own.
+On a goal or stage, **Agents** counts each agent once across the tree.
+Expand the group for subtasks to find additional conversations. A main
+agent and its subagent can share a session.
+
+Open **Analytics** on the card for time, cost and new tokens. A goal's
+totals include cancelled work. The summary shows how excluding it changes
+agent time and new tokens. Expand **Usage breakdown** for individual items
+or **Agent shares including subtasks** for each agent's contribution.
+**Whole session** can include work outside the goal. **Open in Analytics**
+shows the goal's timeline. The separate report link says when it covers
+only the goal itself.
 
 The **Agents** tab groups subagents by their parent session. The last activity
 shows when Valkama saw a sign of work. An agent may have stopped without

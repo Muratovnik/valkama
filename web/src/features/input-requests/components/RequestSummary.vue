@@ -7,7 +7,7 @@
  * Every row stands behind «Show all 18 rows», folded at first: a review answered whole runs to
  * thousands of pixels and would push the discussion under it out of reach. Opened, each point
  * says its verdict in a word, its own variant and its comment, and what stood under it shows
- * every option with what was chosen, as any answered field does (`RequestFieldAnswer`). A
+ * the chosen options first, as any answered field does (`RequestFieldAnswer`). A
  * question with only a few verdicts and no group shows its rows open, as a plain one does.
  */
 import { computed, ref, useId } from 'vue'
@@ -74,16 +74,37 @@ const named = computed(() =>
 const folds = computed(() => isReview(props.request.fields))
 const open = ref(false)
 const shown = computed(() => !folds.value || open.value)
-const groups = computed(() => sections(props.request.fields))
+const triage = computed(() => props.request.purpose === 'triage')
+const isFindings = (field: InputRequestField) => triage.value && field.id === 'items'
+const groups = computed(() => {
+  if (!triage.value) return sections(props.request.fields)
+  const items = answers.value['items']
+  return sections(
+    props.request.fields.map((field) => {
+      if (field.id === 'answer') return { ...field, label: t('requests.groupDecision') }
+      if (field.id !== 'items') return field
+      return {
+        ...field,
+        label: t('requests.groupScope', { n: Array.isArray(items) ? items.length : 0 }),
+        options: field.options.map((option) => ({ ...option, recommended: false })),
+      }
+    }),
+  )
+})
 const rowCount = computed(() => groups.value.reduce((sum, group) => sum + group.fields.length, 0))
 const toggleLabel = computed(() =>
   open.value
     ? t('requests.review.hideRows')
     : t('requests.review.showRows', { n: rowCount.value }, rowCount.value),
 )
+function shownChild(child: InputRequestField) {
+  if (!isShown(child, answers.value)) return false
+  if (!triage.value || child.id !== 'cancels') return true
+  return Boolean(answers.value[child.id] || own.value[child.id] || notes.value[child.id])
+}
 const rowsOf = (field: InputRequestField) => [
   field,
-  ...childrenOf(props.request.fields, field.id).filter((child) => isShown(child, answers.value)),
+  ...childrenOf(props.request.fields, field.id).filter((child) => shownChild(child)),
 ]
 const ownOf = (field: InputRequestField) => own.value[field.id] ?? ''
 const noteOf = (field: InputRequestField) => notes.value[field.id] ?? ''
@@ -180,6 +201,7 @@ function wordOf(field: InputRequestField) {
               v-else
               :class="{ 'request-summary-under': field.under }"
               :bare-text="false"
+              :findings="isFindings(field)"
               :field="field"
               :note="notes[field.id]"
               :own="own[field.id]"

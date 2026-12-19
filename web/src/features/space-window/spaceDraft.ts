@@ -7,8 +7,8 @@ import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
  * they are listed and which of them is the default, and the projects it registers from a
  * folder. Nothing in it is written until «Create» or «Save». A rename alone sends no projects.
  *
- * The window says before it is saved what the server would refuse: the default project has
- * no remove while the space has others, and a project that is another space's default while
+ * The window says before it is saved what the server would refuse: a departing default needs
+ * a confirmed successor while the space has others, and a project that is another space's default while
  * that space has others is offered with the reason it cannot move.
  */
 import type {

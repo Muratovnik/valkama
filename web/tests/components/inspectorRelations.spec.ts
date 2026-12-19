@@ -63,7 +63,7 @@ describe('relation rows', () => {
       link('MAIN-12', { kind: 'relates-to' }),
       link('MAIN-13', {}),
     ])
-    expect(wrapper.get('h3').text()).toContain('Items 2 · Links 3')
+    expect(wrapper.get('.relation-section h3').text()).toContain('Items 2 · Links 3')
     expect(wrapper.findAll('.link-row')).toHaveLength(3)
   })
 

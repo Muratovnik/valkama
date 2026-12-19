@@ -40,7 +40,7 @@ const PATH = 'MAIN-1001 › MAIN-1002 › MAIN-1003 › MAIN-1004'
 /** What the window is called and says, in each language. */
 const WORDS = {
   'ru-RU': {
-    open: 'Новая работа',
+    open: 'Новая задача',
     create: 'Создать работу',
     dialog: 'Новая работа',
     title: 'Название',
@@ -58,7 +58,7 @@ const WORDS = {
       'Результат неизвестен. Введённое сохранено. Проверьте, вступило ли изменение в силу, прежде чем отправлять снова.',
   },
   'en-US': {
-    open: 'New work item',
+    open: 'New task',
     create: 'Create work item',
     dialog: 'New work',
     title: 'Title',

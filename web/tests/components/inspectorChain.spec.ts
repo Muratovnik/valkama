@@ -376,7 +376,7 @@ describe('the chain section of a card', () => {
     await flushPromises()
     expect(wrapper.emitted('open')).toEqual([
       [reference, expect.objectContaining({ opened: reference, reference: ROOT.reference })],
-      ['MAIN-779', expect.objectContaining({ opened: 'MAIN-779', section: 'chain' })],
+      ['MAIN-779', expect.objectContaining({ opened: 'MAIN-779', section: 'relations' })],
     ])
   })
 

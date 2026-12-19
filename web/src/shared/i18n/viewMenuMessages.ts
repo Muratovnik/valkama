@@ -1,7 +1,6 @@
 /**
  * The current view names the menu for switching, grouping, sorting and saving views.
  * The short name fits beside the scope, filter and primary action on a phone.
- * Task actions groups bulk editing with keyboard help when both are available.
  */
 export const viewMenuMessages = {
   en: {
@@ -16,12 +15,20 @@ export const viewMenuMessages = {
       filter: 'Find tasks in this view',
       showing: 'Showing {shown} of {total}',
       selected: 'Selected: {count}',
-      selectMatches: 'Select all matches ({count})',
+      choose: 'Choose tasks',
+      next: 'Choose action ({count})',
+      hidden: 'Hidden selection: {count}. Continue to keep it.',
+      clearHidden: 'Deselect hidden ({count})',
+      selectShown: 'Select only shown ({count})',
+      selectMatches: 'Replace with all matches ({count})',
       clear: 'Clear selection',
       more: 'Show more ({count})',
       noLabels: 'No labels',
       preview: 'Preview ({count})',
       apply: 'Apply ({count})',
+      saving: 'Saving…',
+      pause: 'Pause after this task',
+      resume: 'Continue ({count})',
       back: 'Edit selection',
       saved: 'Saved',
       restored: 'Restored to {value}',
@@ -38,7 +45,7 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'View',
-      commands: 'Task actions',
+      sortable: 'View: {view} · Sort',
       current: 'View: {view}',
       hint: 'Switch or configure the view',
       grouping: 'Grouping',
@@ -112,12 +119,20 @@ export const viewMenuMessages = {
       filter: 'Найти задачу в этом виде',
       showing: 'Показано {shown} из {total}',
       selected: 'Выбрано: {count}',
-      selectMatches: 'Выбрать все совпадения ({count})',
+      choose: 'Выберите задачи',
+      next: 'К действию ({count})',
+      hidden: 'Из них скрыто: {count}. При переходе они останутся в выборе.',
+      clearHidden: 'Снять скрытые ({count})',
+      selectShown: 'Только показанные ({count})',
+      selectMatches: 'Заменить на все по фильтру ({count})',
       clear: 'Снять выбор',
       more: 'Показать ещё ({count})',
       noLabels: 'Без меток',
       preview: 'Предпросмотр ({count})',
       apply: 'Применить ({count})',
+      saving: 'Сохранение…',
+      pause: 'Пауза после этой задачи',
+      resume: 'Продолжить ({count})',
       back: 'Изменить выбор',
       saved: 'Сохранено',
       restored: 'Восстановлено прежнее значение: {value}',
@@ -134,7 +149,7 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'Вид',
-      commands: 'Действия с задачами',
+      sortable: 'Вид: {view} · Сортировка',
       current: 'Вид: {view}',
       hint: 'Сменить или настроить вид',
       grouping: 'Группировка',

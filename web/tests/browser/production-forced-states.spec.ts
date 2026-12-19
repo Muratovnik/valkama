@@ -198,7 +198,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       }),
     )
     await page.goto(BOARD)
-    await page.getByRole('button', { name: 'New work item' }).click()
+    await page.getByRole('button', { name: 'New task' }).click()
     const dialog = page.getByRole('dialog', { name: 'New work' })
     await dialog.getByRole('textbox', { name: 'Description' }).click()
     await page.keyboard.type('After @b')

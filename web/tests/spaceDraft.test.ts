@@ -2,7 +2,7 @@
  * The space window's draft: what it starts from, what it lets the reader do before a save,
  * and the save it sends. The oracle is the window's contract in `docs/connection-contract.md`
  * («The owner's space window») and DESIGN.md: a space with projects has exactly one default;
- * the default has no remove while the space has others; a project that is another space's
+ * removing the default requires a successor unless it is alone; a project that is another space's
  * default while that space keeps others cannot be added; a creation sends no `space`, an edit
  * names the space it started from.
  */
@@ -72,7 +72,7 @@ describe('the draft of an edited space', () => {
     assert.equal(draftChanged(draft, origin), false)
   })
 
-  test('the default has no remove while the space has others, and has one once alone', () => {
+  test('the default can leave only after replacement or once alone', () => {
     const { draft } = draftOf(ATL, FORM, REGISTERED)
     assert.equal(removable(draft, 'atlas-web'), false)
     assert.equal(withoutProject(draft, 'atlas-web'), draft)

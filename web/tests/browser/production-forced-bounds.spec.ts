@@ -186,7 +186,7 @@ test('in the forced palette the board keeps the bounds its grounds drew', async 
   // A label picked in the filter, and the menu's choice between all and any of them.
   await page.emulateMedia({ forcedColors: 'none' })
   await openBoard(page, { labels: 'coordinator' })
-  await page.getByRole('combobox', { name: 'Filter work' }).click()
+  await page.getByRole('combobox', { name: 'Filter work' }).press('ArrowDown')
   // The menu opens on the facets; the labels' choice stands in their own step.
   await page.getByRole('option', { name: 'Label', exact: true }).click()
   await expect(page.locator('.option-choices')).toBeVisible()

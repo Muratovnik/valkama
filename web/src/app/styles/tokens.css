@@ -55,6 +55,10 @@
   /* The air at a text field's ends (`VTextInput`); a host whose field holds one short word in a
      row with no room to spare narrows it. */
   --space-text-input-inline: var(--space-3);
+
+  /* A compact button can yield some padding to the field beside it without
+     changing the size of its hit area. */
+  --space-compact-button-inset: var(--space-3);
   --space-label-value: var(--space-2);
   --space-heading-content: var(--space-3);
 

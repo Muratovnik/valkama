@@ -77,7 +77,7 @@ async function finderRows(page: Page) {
 
 /** The state values the filter offers, by name. */
 async function filterStates(page: Page) {
-  await page.getByRole('combobox', { name: 'Фильтр работы' }).click()
+  await page.getByRole('combobox', { name: 'Фильтр работы' }).press('ArrowDown')
   const menu = page.getByRole('listbox', { name: 'Признаки для фильтра' })
   await menu.getByRole('option', { name: 'Состояние', exact: true }).click()
   const names = await menu.getByRole('option').allInnerTexts()
@@ -109,7 +109,7 @@ test.describe('in Russian', () => {
       await expectColumnActivity(heading, {
         state: 'В работе',
         count: '1',
-        label: grouped ? 'Агенты выполняют: 1' : 'Нет признаков работы',
+        label: grouped ? 'Агенты выполняют: 1' : 'Активность неизвестна',
         position: 'below',
       })
       await heading.scrollIntoViewIfNeeded()
@@ -172,7 +172,15 @@ test.describe('in Russian', () => {
     await naming.click()
     await page.getByRole('option', { name: 'Как в процессе', exact: true }).click()
     await expect(naming).toHaveText(/Как в процессе/u)
-    await areas.getByRole('button', { name: 'Работа', exact: true }).click()
+    await areas
+      .getByRole('button', { name: 'Пространства', exact: true })
+      .and(page.locator('.module-planning'))
+      .click()
+    await page
+      .getByRole('article')
+      .filter({ hasText: 'MAIN' })
+      .locator('[data-part="open-space"]')
+      .click()
 
     await expect(column(page, 'dev')).toHaveText('Dev')
     expect(await columnNames(page)).toEqual(['Ready', 'Dev', 'Code review', 'Done'])

@@ -80,7 +80,7 @@ async function card(page: Page, locale: Locale, width = 1280, before?: () => Pro
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
   await expect(drawer.locator('.card-facts .card-row-value')).toBeVisible()
-  await expect(drawer.locator('.usage-line')).toBeVisible()
+  await expect(drawer.getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u })).toBeVisible()
   await expect(drawer).toHaveCSS('transform', 'none')
   return drawer
 }
@@ -224,14 +224,21 @@ for (const locale of ['en', 'ru'] as const) {
       await serveChain(page, small.chain, small.items)
     })
     await drawer.getByRole('tab', { name: /^(Relations|Связи)$/u }).click()
-    await expect(drawer.locator('.relations .link-row').first()).toBeVisible()
-    const inRelations = await sweep(page, drawer)
-    await drawer.getByRole('tab', { name: /^(Chain|Цепочка)$/u }).click()
-    await expect(drawer.locator('section.chain .chain-row').first()).toBeVisible()
+    const chain = drawer.locator('section.chain')
+    await expect(chain.locator('.chain-row').first()).toBeVisible()
+    const head = await sweep(page, drawer)
+    await chain.evaluate((node) => node.scrollIntoView({ block: 'start' }))
     const inChain = await sweep(page, drawer)
-    expect(inRelations.pointed).toBeGreaterThan(2)
-    expect(inChain.pointed).toBeGreaterThan(2)
-    expect([...inRelations.said, ...inChain.said]).toEqual([])
+    await drawer
+      .getByRole('button', {
+        name: /^(Related work and evidence|Связанные работы и свидетельства)$/u,
+      })
+      .click()
+    await expect(drawer.locator('.relations .link-row').first()).toBeInViewport()
+    const inRelations = await sweep(page, drawer)
+    expect(head.pointed + inRelations.pointed).toBeGreaterThan(2)
+    expect(head.pointed + inChain.pointed).toBeGreaterThan(2)
+    expect([...head.said, ...inRelations.said, ...inChain.said]).toEqual([])
   })
 
   test(`no hint in the \`@\` list says what its anchor shows, and a cut path says itself whole, ${locale}`, async ({
@@ -353,6 +360,7 @@ for (const width of [1280, 390] as const)
       const drawn = await note.evaluate(drawnColours, 'own' as const)
       expect(drawn.contrast).toBeGreaterThanOrEqual(4.5)
 
+      await drawer.getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u }).click()
       await pointAt(page, drawer.locator('.usage-line'))
       await expect(hint(page)).toHaveCount(0)
     })

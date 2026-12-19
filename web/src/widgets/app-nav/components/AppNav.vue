@@ -19,6 +19,7 @@ import NavConnectionButton, {
   connectionTroubled,
 } from '@/widgets/app-nav/components/NavConnectionButton.vue'
 import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
+import NavOrderMenu from '@/widgets/app-nav/components/NavOrderMenu.vue'
 import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
@@ -125,6 +126,7 @@ function openSession(target: TranscriptTarget, title: string, space: string) {
 const liveListId = `nav-live-${useId()}`
 const liveFoldId = `${liveListId}-fold`
 const liveExpanded = computed(() => navOpen.isOpen('work'))
+const overview = computed(() => props.active === 'planning' && !props.currentSpace)
 const queueAction = computed(() =>
   t(liveExpanded.value ? 'liveWork.hideQueue' : 'liveWork.showQueue'),
 )
@@ -150,6 +152,10 @@ const toggleLive = () => navOpen.set('work', !liveExpanded.value)
 const railId = `nav-rail-${useId()}`
 const menuId = `${railId}-menu`
 const menuOpen = ref(false)
+const helpOpen = ref(false)
+function closeHelp() {
+  helpOpen.value = false
+}
 const menuBody = useTemplateRef<HTMLElement>('menu-body')
 const menuControls = computed(() => (menuBody.value ? menuId : undefined))
 const menuTarget = computed(() => menuBody.value ?? undefined)
@@ -220,7 +226,7 @@ const sections = computed(() => {
       key,
       controls,
       shortcut: controls?.shortcut,
-      moveLabel: t('liveWork.move', { name: label }),
+      moveLabel: key === 'spaces' ? t('liveWork.moveSpaces') : t('liveWork.move', { name: label }),
     }
   })
 })
@@ -304,13 +310,22 @@ function forwardNavigate(module: ModuleId) {
   emit('navigate', module)
 }
 
+function home() {
+  menuOpen.value = false
+  emit('home')
+}
+
 function go(route: PlatformRoute) {
   menuOpen.value = false
   emit('go', route)
 }
 
-function openCommand(action: 'find' | 'requests') {
+function openCommand(action: 'find' | 'requests' | 'help') {
   menuOpen.value = false
+  if (action === 'help') {
+    helpOpen.value = true
+    return
+  }
   if (action === 'find') {
     emit('find')
     return
@@ -344,7 +359,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         class="app-brand"
         type="button"
         :aria-label="homeLabel"
-        @click="emit('home')"
+        @click="home"
       >
         <BrandMark
           tone="chrome"
@@ -461,6 +476,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 <div
                   v-show="!folded"
                   class="nav-queue-heading"
+                  :data-nav-order="section.controls?.drag?.bucket"
+                  :data-nav-index="section.controls?.drag?.index"
                 >
                   <VButton
                     :id="liveFoldId"
@@ -487,16 +504,18 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                       :value="liveStore.count"
                     />
                   </VButton>
-                  <VMenu
+                  <NavOrderMenu
                     v-if="section.controls"
                     size="inline"
-                    icon="grip-vertical"
+                    :drag="section.controls.drag"
                     :label="section.moveLabel"
                     :entries="section.controls.actions"
                   />
                 </div>
                 <NavWorkGroup
                   class="nav-live"
+                  :data-nav-order="section.controls?.drag?.bucket"
+                  :data-nav-index="section.controls?.drag?.index"
                   :fold-id="liveFoldId"
                   :list-id="liveListId"
                   :open="navOpen"
@@ -509,6 +528,9 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 v-else-if="section.key === 'spaces'"
                 v-show="!folded"
                 ref="spaces"
+                :data-nav-order="section.controls?.drag?.bucket"
+                :data-nav-index="section.controls?.drag?.index"
+                :overview="overview"
                 :section-order="section.controls"
                 :active-session="activeSession"
                 :current-space="currentSpace"
@@ -516,13 +538,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 :shown="liveShown"
                 :target="liveTarget"
                 :touch="across"
+                @home="home"
                 @go="go"
                 @open-session="openSession"
               >
-                <VMenu
+                <NavOrderMenu
                   v-if="section.controls"
                   size="inline"
-                  icon="grip-vertical"
+                  :drag="section.controls.drag"
                   :label="section.moveLabel"
                   :entries="section.controls.actions"
                 />
@@ -598,6 +621,23 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             @refresh="emit('refresh')"
             @settled="settle"
           />
+          <VButton
+            v-tooltip.name="{ text: t('workCommands.help'), clipped: !folded }"
+            class="nav-help"
+            size="compact"
+            variant="text"
+            :class="{ 'nav-help-wide': !folded }"
+            :aria-label="t('workCommands.help')"
+            :icon="folded"
+            @click="openCommand('help')"
+          >
+            <span
+              class="nav-help-mark"
+              aria-hidden="true"
+              >?</span
+            >
+            <span v-if="!folded">{{ t('workCommands.help') }}</span>
+          </VButton>
           <div class="nav-tools">
             <NavModuleList
               v-if="systemModules.length"
@@ -629,6 +669,11 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
       </nav>
     </Teleport>
 
+    <slot
+      name="help"
+      :open="helpOpen"
+      :close="closeHelp"
+    />
     <OverlayResizer
       v-if="!across"
       at="after"
@@ -645,6 +690,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   </aside>
 </template>
 
+<style scoped src="./navDrop.css"></style>
 <style scoped>
 .app-nav-shell {
   /* The width the reader chose, which the element's own style writes over. */
@@ -795,6 +841,21 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     padding-top: 0;
     border-top: 0;
   }
+}
+
+.nav-help {
+  justify-self: center;
+}
+
+.nav-help-wide {
+  gap: var(--space-3);
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.nav-help-mark {
+  width: var(--nav-section-icon-width, 22px);
+  text-align: center;
 }
 
 .nav-tools {

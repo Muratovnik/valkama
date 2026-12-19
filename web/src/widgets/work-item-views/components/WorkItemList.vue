@@ -15,9 +15,9 @@
  * stands only where the host gives the space's projects: a space of several, with no
  * project chosen, as a tile marks its project.
  *
- * The rows are one Tab stop, as the board's tiles are: the row last focused.
- * Enter on it or a click anywhere in a row opens the card, and closing the
- * card brings focus back to the row it was opened from (`useListKeys.ts`).
+ * Only the current row and its time control, when shown, take Tab in the list
+ * before entry. Enter on the row or a click outside its controls opens the card.
+ * Closing the card brings focus back to that row (`useListKeys.ts`).
  *
  * A long list draws only the rows in and about its window, with gap rows for
  * the rest, and keeps the Tab stop and the row focus is in drawn wherever it
@@ -32,9 +32,8 @@
  * the priority column says the priority, the default quietly, and where that
  * column has folded away the priority's glyph follows the reference instead; the holder column says nobody with a dash, never
  * «Можно брать», which is the norm of the backlog and the queue preset's to
- * ask; an open blocker is the one readiness a row says. The glyphs and the
- * labels filter, out of the Tab order: the row stays one stop, and the bar
- * reaches the same filter from the keyboard.
+ * ask; an open blocker is the one readiness a row says. The glyphs filter by
+ * pointer. Tab reaches the labels once focus enters the row.
  *
  * Grouped by goal, the list is a tree (`useListTree.ts`) and a `treegrid`: the
  * whole scope as rows by depth, each goal and stage folding what is under it,
@@ -231,6 +230,8 @@ function memo(entry: ListEntry<WorkItemBrief>): unknown[] {
     goalOf(item),
     list.held(item),
     tabStop(item),
+    runs.entered.value === item.work_item_id,
+    runs.expanded.value === item.work_item_id,
     spend.memoOf(item),
     waiting.value.get(item.work_item_id),
     fit.value,
@@ -252,9 +253,18 @@ const gapOf = (gap: { height: number }) => `${gap.height}px`
  */
 function rowAttrs(entry: ListEntry<WorkItemBrief>) {
   if (entry.kind === 'gap') return { 'aria-hidden': true }
+  const focus = {
+    onFocusin: () => {
+      runs.entered.value = entry.row.work_item_id
+    },
+    onFocusout: () => {
+      runs.entered.value = undefined
+    },
+  }
   const row = treeOf(entry.row)
-  if (!row) return { 'aria-rowindex': entry.rowIndex }
+  if (!row) return { ...focus, 'aria-rowindex': entry.rowIndex }
   return {
+    ...focus,
     ...treeRowAttrs(row, entry.rowIndex),
     'aria-description': tree.describedBy(row),
     'aria-labelledby': tree.labelledBy(entry.row),
@@ -375,6 +385,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                   v-if="entry.row.timing && showsTiming()"
                   :id="timingId(entry.row)"
                   :timing="entry.row.timing"
+                  :tab-stop="tabStop(entry.row)"
                   state-first
                 />
                 <component :is="spendLine(entry.row)" />

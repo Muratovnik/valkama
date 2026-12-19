@@ -79,6 +79,8 @@ export interface QuestionScope {
   project: string | null
   /** The space whose board's questions are kept; null for every space's. */
   space: PlanningSpaceRef | null
+  /** Directory counts belong to the owning space even when a project is shared. */
+  ownQuestionsOnly?: boolean
 }
 
 /** The most questions one page of the server's list holds. */
@@ -115,7 +117,7 @@ export async function fetchInputRequests(
       ...(status === 'all' ? {} : { status }),
       limit: String(PAGE),
       ...(target ? { ...serializePlanningTarget(target), reference: target.reference } : {}),
-      ...(space ? { ...space, other_spaces: 'true' } : {}),
+      ...(space ? { ...space, ...(scope?.ownQuestionsOnly ? {} : { other_spaces: 'true' }) } : {}),
       ...(space && scope?.project ? { project_id: scope.project } : {}),
     }),
     ...(scope?.kinds ?? []).map((kind) => ['task_kind', kind]),

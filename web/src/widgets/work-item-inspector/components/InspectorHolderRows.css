@@ -25,11 +25,6 @@
   overflow-wrap: anywhere;
 }
 
-.card-container-work {
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-}
-
 .card-holder-stale {
   flex: none;
 }

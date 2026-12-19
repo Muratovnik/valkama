@@ -35,7 +35,7 @@ import { selectView } from './workspacePage.ts'
 
 for (const [width, oneRow, activityPosition] of [
   [1440, true, 'beside'],
-  [1024, true, 'below'],
+  [1024, true, 'beside'],
   [390, false, 'beside'],
 ] as const) {
   test(`the board reads by goal at ${width}px`, async ({ page }, info) => {
@@ -49,7 +49,7 @@ for (const [width, oneRow, activityPosition] of [
     await expectColumnActivity(active, {
       state: 'In progress',
       count: '3',
-      label: 'No work detected',
+      label: 'Activity unknown',
       position: activityPosition,
     })
     await expect(lanes.locator('.lane-reference')).toHaveText(['MAIN-401', 'MAIN-410', 'MAIN-420'])
@@ -135,7 +135,7 @@ for (const [width, oneRow, activityPosition] of [
 
 /** The board's grouping, chosen in the view menu. */
 async function chooseGrouping(page: Page, choice: 'By goal' | 'No grouping') {
-  await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
+  await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).click()
   await page.getByRole('menuitemradio', { name: choice }).click()
   await expect(page.getByRole('menu')).toHaveCount(0)
 }

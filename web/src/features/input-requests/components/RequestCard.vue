@@ -432,6 +432,12 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
         />
       </CollapsibleText>
       <p
+        v-if="request.purpose === 'triage'"
+        class="request-fact"
+      >
+        {{ t('requests.groupHint') }}
+      </p>
+      <p
         v-if="request.expires_at"
         :id="deadlineId"
         ref="deadlineLine"
@@ -496,6 +502,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     </template>
     <RequestFold
       v-else
+      :standalone="standalone"
       :target="entry.target"
       :outcome-id="outcomeId"
       :request="request"
@@ -514,7 +521,6 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     <NoticeDelivery
       v-if="request.status === 'answered' || request.status === 'declined'"
       :receipts="request.delivery"
-      show-unknown
     />
     <RequestFoot
       v-if="hasFoot"

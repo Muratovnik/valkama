@@ -1,0 +1,79 @@
+import { expect } from '@playwright/test'
+import type { Locator } from '@playwright/test'
+
+import { ofPurpose, openKinds } from './questionKindsPage.ts'
+import { test } from './test.ts'
+
+const title = 'Settings accessibility'
+const names = ['Keyboard focus', 'Hint contrast', 'Switch name', 'Link target']
+const options = names.map((label, index) => ({ id: `row${index}`, label, recommended: true }))
+function group() {
+  const entry = ofPurpose('triage', {
+    title,
+    prompt: 'Group of 4 items: «Settings accessibility»',
+    prompt_message: { key: 'group_asked', values: { title, count: 4 } },
+  })
+  entry.request.fields = entry.request.fields.map((field) =>
+    field.id === 'items' ? { ...field, options } : field,
+  )
+  return entry
+}
+async function checkSaved(record: Locator, decision: string) {
+  const reply = record.locator('.request-fold')
+  await expect(reply).toContainText('Group of 4 items')
+  await expect(record.getByText(title, { exact: true })).toHaveCount(1)
+  await expect(reply.getByRole('status')).toContainText(/You answered.*2026/u)
+  const selected = reply.getByRole('listitem')
+  await expect(selected).toHaveCount(3)
+  await expect(selected).toContainText([decision, 'Keyboard focus', 'Switch name'])
+  await expect(reply).toContainText('Covered by this decision (2)')
+  const outside = reply.getByRole('button', { name: 'Outside the group (2)' })
+  await outside.press('Enter')
+  await expect(selected).toHaveCount(5)
+  await expect(selected).toContainText([decision, ...names])
+  await reply.getByRole('button', { name: 'Hide alternatives' }).click()
+  await expect(selected).toHaveCount(3)
+}
+
+for (const [answer, decision, width] of [
+  ['do', 'Do', 390],
+  ['later', 'Later…', 1280],
+  ['drop', 'Don’t do', 390],
+] as const) {
+  test(`group records only the findings included in ${answer}`, async ({ page }) => {
+    const entry = group()
+    const { dialog, card, requests } = await openKinds(page, [entry], width)
+    await page.setViewportSize({ width, height: 844 })
+    const here = dialog.locator('.request-card')
+    const boxes = here.getByRole('checkbox')
+    await expect(boxes).toHaveCount(4)
+    await boxes.nth(1).uncheck()
+    await boxes.nth(3).uncheck()
+    await send(here, answer)
+    await checkSaved(here, decision)
+    await here.locator('.request-header').getByRole('link').click()
+    await checkSaved(card, decision)
+    await page.reload()
+    await checkSaved(card, decision)
+    await page.getByRole('button', { name: /^Needs my answer/u }).click()
+    await expect(dialog).toContainText('No questions need your answer.')
+    await expect(dialog.getByText('Group of 4 items')).toHaveCount(0)
+    expect(requests.writes).toHaveLength(1)
+    expect(requests.writes[0]?.body).toMatchObject({
+      id: entry.request.request_id,
+      answers: { answer, items: ['row0', 'row2'] },
+    })
+  })
+}
+
+async function send(here: Locator, answer: string) {
+  const button = (name: string) => here.getByRole('button', { name, exact: true })
+  if (answer === 'do') return button('Do: 2').click()
+  if (answer === 'later') {
+    await button('Later…').click()
+    await here.getByLabel('Until a day').fill('2099-03-01')
+    return button('Put off').click()
+  }
+  await button('Don’t do').click()
+  return button('Don’t do').last().click()
+}

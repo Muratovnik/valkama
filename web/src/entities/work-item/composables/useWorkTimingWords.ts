@@ -16,6 +16,8 @@ export function useWorkTimingWords() {
           duration: spanWords(now.value - Date.parse(timing.state_since), words.value),
         })
       : '',
-    age: agoWords(Date.parse(timing.last_activity_at), now.value, words.value),
+    activity: t('workTiming.activity', {
+      age: agoWords(Date.parse(timing.last_activity_at), now.value, words.value),
+    }),
   })
 }

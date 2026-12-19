@@ -90,7 +90,7 @@ test.describe('where a finger presses', () => {
     await installBackend(page)
     await serve(page)
     await openBoard(page)
-    const add = page.locator('.workspace-head').getByRole('button', { name: 'New work item' })
+    const add = page.locator('.workspace-head').getByRole('button', { name: 'New task' })
     await expect(add).toBeVisible()
     await expectReach(add, 44, 18)
   })

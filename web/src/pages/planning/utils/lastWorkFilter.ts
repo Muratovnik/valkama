@@ -1,8 +1,17 @@
+import { toRaw } from 'vue'
+
+import {
+  groupingOf,
+  VIEW_GROUPINGS,
+  viewOf,
+  withGrouping,
+} from '@/pages/planning/composables/usePlanningChainScope.ts'
+import { readsSort, sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
+
 import {
   filterRouteState,
   readsEveryFilterValue,
   readWorkFilter,
-  WORK_FILTER_STATE_KEYS,
 } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
@@ -15,8 +24,13 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
  * so there is nothing to keep in step with another window; a `useStorage` made on each call
  * would leave its listener behind on every navigation.
  */
-const keys = new Set<string>(Object.values(WORK_FILTER_STATE_KEYS))
-const modes = new Set(['kanban', 'list', 'graph'])
+
+// Only this navigation was restored. A shared URL or named view with identical
+// values is an explicit choice and must never carry the reset prompt.
+const restored = new WeakSet<object>()
+export function wasRestored(state: PlatformRoute['state']) {
+  return state !== undefined && restored.has(toRaw(state))
+}
 
 /** Only the server chooses the space and project to return to. */
 function keyFor(route: PlatformRoute) {
@@ -29,11 +43,18 @@ function keyFor(route: PlatformRoute) {
   ])}`
 }
 
-function decode(raw: unknown, manifest: ModuleManifest) {
+function displayed(state: NonNullable<PlatformRoute['state']>, mode: ReturnType<typeof viewOf>) {
+  const filter = filterRouteState(readWorkFilter(state))
+  if (mode === 'graph') return filter
+  const group = groupingOf(state)
+  const grouped = withGrouping(filter, VIEW_GROUPINGS[mode].includes(group) ? group : 'none')
+  return withSort(grouped, sortOf(state))
+}
+
+function decode(raw: unknown, manifest: ModuleManifest, mode: ReturnType<typeof viewOf>) {
   const values = validateManifestRouteState(manifest, raw)
-  if (Object.keys(values).some((key) => !keys.has(key)) || !readsEveryFilterValue(values))
-    return null
-  const canonical = filterRouteState(readWorkFilter(values))
+  if (!readsEveryFilterValue(values) || !readsSort(values)) return null
+  const canonical = displayed(values, mode)
   return Object.keys(values).length !== Object.keys(canonical).length ||
     Object.keys(values).some((key) => canonical[key] !== values[key])
     ? null
@@ -49,14 +70,12 @@ export function rememberWorkFilter(route: PlatformRoute, manifest: ModuleManifes
     route.state?.chain_scope !== undefined
   )
     return
-  const mode = route.state?.view ?? 'kanban'
-  if (typeof mode !== 'string' || !modes.has(mode)) return
+  const mode = viewOf(route.state)
+  if (route.state?.view !== undefined && route.state.view !== mode) return
   try {
-    const values = Object.fromEntries(
-      Object.entries(route.state ?? {}).filter(([name]) => keys.has(name)),
-    )
-    const filter = decode(values, manifest)
-    if (!filter) return
+    const values = route.state ?? {}
+    if (!readsEveryFilterValue(values) || !readsSort(values)) return
+    const filter = validateManifestRouteState(manifest, displayed(values, mode))
     const slot = `${key}:${mode}`
     if (Object.keys(filter).length) localStorage.setItem(slot, JSON.stringify(filter))
     else localStorage.removeItem(slot)
@@ -69,28 +88,30 @@ export function rememberWorkFilter(route: PlatformRoute, manifest: ModuleManifes
 export function restoreWorkFilter(
   route: PlatformRoute,
   manifest: ModuleManifest,
-): { route: PlatformRoute; discarded?: true } {
+): { route: PlatformRoute; discarded?: true; found?: true } {
   const key = keyFor(route)
-  if (!key) return { route }
+  if (!key || route.state) return { route }
   let mode: string | null
   let raw: string | null
   try {
     mode = localStorage.getItem(key)
     if (!mode) return { route }
-    if (!modes.has(mode)) return { route, discarded: true }
+    if (mode !== viewOf({ view: mode })) return { route, discarded: true }
     raw = localStorage.getItem(`${key}:${mode}`)
   } catch {
     return { route }
   }
   try {
     if (raw && raw.length > manifest.state_schema.max_bytes) return { route, discarded: true }
-    const filter = decode(raw === null ? {} : JSON.parse(raw), manifest)
+    const filter = decode(raw === null ? {} : JSON.parse(raw), manifest, viewOf({ view: mode }))
     if (!filter) return { route, discarded: true }
     const state = validateManifestRouteState(
       manifest,
       mode === 'kanban' ? filter : { ...filter, view: mode },
     )
-    return Object.keys(state).length ? { route: { ...route, state } } : { route }
+    if (!Object.keys(state).length) return { route, found: true }
+    restored.add(state)
+    return { route: { ...route, state }, found: true }
   } catch {
     return { route, discarded: true }
   }

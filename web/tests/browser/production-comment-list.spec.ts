@@ -331,6 +331,7 @@ async function everyState(page: Page, words: Words) {
   await expect(tick(list, 'Leave it for later')).toBeChecked()
   await button(list, words.send).click()
   await expect(list).toContainText(words.ticked(1))
+  await list.getByRole('button', { name: /Other options|Другие варианты/u }).press('Enter')
   await expectEdges(page, article, list)
   await button(list, words.change).click()
   await expect(button(list, words.cancel)).toBeVisible()
@@ -339,6 +340,7 @@ async function everyState(page: Page, words: Words) {
   await button(list, words.save).click()
   await moveItem(opened, true)
   await expect(list).toContainText(words.frozen)
+  await list.getByRole('button', { name: /Other options|Другие варианты/u }).press('Enter')
   await expectEdges(page, article, list)
   return list
 }

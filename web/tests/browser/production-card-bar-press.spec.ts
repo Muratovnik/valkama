@@ -137,6 +137,37 @@ function scrollActionIn(body: Locator, into: number) {
   )
 }
 
+test('the pinned title and the reference never read through one another', async ({ page }) => {
+  const drawer = await openLongCard(page)
+  const bar = drawer.locator('.drawer-frame-bar')
+  const identity = bar.locator('.drawer-frame-identity')
+  const title = bar.locator('.drawer-frame-pinned-title')
+  await expect(identity).toHaveCSS('opacity', '1')
+  await expect(title).toHaveCSS('opacity', '0')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const before = await bar.boundingBox()
+  expect(await scrollActionIn(drawer.locator('.drawer-frame-body'), 1)).toBeGreaterThan(0)
+  const samples = await bar.evaluate((node) => {
+    const old = node.querySelector('.drawer-frame-identity')
+    const next = node.querySelector('.drawer-frame-pinned-title')
+    if (!old || !next) throw new Error('Both lines must share the same space')
+    const fades = node.getAnimations({ subtree: true })
+    return [60, 120, 180].map((time) => {
+      for (const fade of fades) fade.currentTime = time
+      return [Number(getComputedStyle(old).opacity), Number(getComputedStyle(next).opacity)]
+    })
+  })
+  const [leaving, between, entering] = samples
+  expect(leaving?.[0]).toBeGreaterThan(0)
+  expect(leaving?.[0]).toBeLessThan(1)
+  expect(leaving?.[1]).toBe(0)
+  expect(between).toEqual([0, 0])
+  expect(entering?.[0]).toBe(0)
+  expect(entering?.[1]).toBeGreaterThan(0)
+  expect(entering?.[1]).toBeLessThan(1)
+  expect(await bar.boundingBox()).toEqual(before)
+})
+
 test('the action coming into the bar takes no press until it is there to see', async ({ page }) => {
   const drawer = await openLongCard(page)
   const bar = drawer.locator('.drawer-frame-bar')

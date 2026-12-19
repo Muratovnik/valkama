@@ -21,7 +21,9 @@ const working = computed(
   () => props.items.filter((item) => props.live[item.work_item_id]?.state === 'working').length,
 )
 const hint = computed(() =>
-  t('workItem.columnActivity', { working: working.value, total: props.items.length }),
+  working.value
+    ? t('workItem.columnActivity', { working: working.value, total: props.items.length })
+    : t('workItem.columnSignalHint'),
 )
 const label = computed(() =>
   working.value
@@ -62,15 +64,21 @@ const label = computed(() =>
 }
 
 .column-summary {
+  --color-state-dot: currentcolor;
+
   flex-wrap: wrap;
 }
 
 .column-count,
 .column-working {
   flex: none;
-  color: var(--color-text-muted);
+  color: var(--color-text-tertiary);
   font: var(--font-count);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.column-working {
+  color: var(--color-text-muted);
 }
 </style>

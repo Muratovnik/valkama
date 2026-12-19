@@ -35,17 +35,16 @@ export async function serve(
 }
 
 /**
- * Open the card's Chain tab from the keys: a press would leave the pointer's modality behind
- * for a check of what keyboard focus draws. The card offers the tab once it knows the item has
- * a chain, which for an item with no children is once its chain has been read.
+ * Open the card's Relations tab from the keys: a press would leave the pointer's modality behind
+ * for a check of what keyboard focus draws.
  */
 export async function showChain(page: Page) {
-  await page.locator('.drawer').getByRole('tab', { name: 'Chain', exact: true }).focus()
+  await page.locator('.drawer').getByRole('tab', { name: 'Relations', exact: true }).focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('.drawer section.chain')).toBeVisible()
 }
 
-/** The card of the suite's item on its Chain tab, or on the graph's, and the chain section on it. */
+/** The card of the suite's item on its Relations tab, or on the graph's, and the chain section on it. */
 export async function openChainCard(page: Page, view?: 'graph') {
   await page.goto(
     serializePlatformRoute({

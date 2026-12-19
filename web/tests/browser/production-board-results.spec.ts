@@ -1,13 +1,18 @@
 import { expect } from '@playwright/test'
 
-import { boardRoute } from './boardPage.ts'
+import { installBackend } from './backend.ts'
+import { boardSpace } from './boardFixtures.ts'
+import { boardRoute, openBoard, serve as serveLanes } from './boardPage.ts'
+import { requireBackend } from './browserDoubles.ts'
 import { serve } from './columnFoldFixture.ts'
+import { identity } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { placeCardRight } from './workspacePlacement.ts'
 
 for (const width of [390, 1280])
-  for (const [query, count] of [
-    ['MAIN-610', 1],
-    ['blocker', 2],
+  for (const [query, count, target] of [
+    ['MAIN-610', 1, 'In progress'],
+    ['blocker', 2, 'Ready'],
   ] as const)
     test(`the action reveals the first of ${count} cards without pulling a swipe back at ${width}`, async ({
       page,
@@ -17,14 +22,14 @@ for (const width of [390, 1280])
       const board = page.locator('[data-board-columns]')
       const tiles = board.locator('[data-board-tile]')
       const field = page.getByRole('combobox', { name: 'Filter work' })
-      const reveal = page.getByRole('button', { name: 'Go to card', exact: true })
+      const reveal = page.getByRole('button', { name: `First · ${target}`, exact: true })
       await expect(board.locator('[data-board-tile="MAIN-601"]')).toBeInViewport()
       await field.fill(query)
       await field.press('Escape')
       await expect(tiles).toHaveCount(count)
       await page.setViewportSize({ width: 390, height: 844 })
       await expect(tiles.first()).not.toBeInViewport()
-      await expect(reveal).toHaveText('Go to card')
+      await expect(reveal).toHaveText(`First · ${target}`)
       await expect(reveal).toHaveAccessibleDescription('Go to the first card on the board')
       await reveal.click()
       await expect(tiles.first()).toBeInViewport({ ratio: 0.98 })
@@ -46,3 +51,66 @@ for (const width of [390, 1280])
       await expect(field).toHaveValue('')
       await expect(board.locator('[data-board-tile="MAIN-601"]')).toBeAttached()
     })
+
+for (const width of [390, 1280]) {
+  test(`show a closed result inside a folded goal at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await installBackend(page)
+    await serveLanes(page)
+    await openBoard(page)
+    const field = page.getByRole('combobox', { name: 'Filter work' })
+    const lane = page.getByRole('region', { name: 'The first board' })
+    await field.fill('MAIN-421')
+    await field.press('Escape')
+    const result = page.locator('[data-board-tile="MAIN-421"]')
+    const reveal = page.getByRole('button', { name: 'First · Done' })
+    const fold = lane.getByRole('button', { name: /The first board/u }).first()
+    await expect(fold).toHaveAttribute('aria-expanded', 'true')
+    await fold.press('Enter')
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await expect(reveal).toBeVisible()
+    await expect(result).toHaveCount(0)
+    await reveal.press('Enter')
+    await expect(result).toBeInViewport({ ratio: 0.98 })
+    await expect(result.getByRole('button', { name: /MAIN-421 /u })).toBeFocused()
+    await field.fill('nothing matches this')
+    await expect(reveal).toHaveCount(0)
+    await expect(page.getByText('No work matches this filter.')).toBeVisible()
+  })
+}
+
+function closedExample() {
+  const item = boardSpace().find((item) => item.reference === 'MAIN-421')
+  if (!item) throw new Error('Missing closed work')
+  return item
+}
+
+test('a shorter board keeps the selected tile until the reader scrolls away', async ({ page }) => {
+  await page.setViewportSize({ width: 1458, height: 780 })
+  await installBackend(page)
+  await serveLanes(page)
+  const fixture = requireBackend(page, 'closed work')
+  const last = closedExample()
+  const earlier = Array.from({ length: 29 }, (_, i) => ({
+    ...last,
+    reference: `MAIN-${700 + i}`,
+    number: 700 + i,
+    work_item_id: identity(700 + i),
+    closed_at: '2026-10-25T10:00:00Z',
+  }))
+  fixture.boardItems = () => [...earlier, last]
+  await openBoard(page, {})
+  const tile = page.locator('[data-board-tile="MAIN-421"]')
+  await tile.getByRole('button', { name: /MAIN-421 /u }).click()
+  await placeCardRight(page)
+  await expect(tile).toBeInViewport()
+  await page.setViewportSize({ width: 1024, height: 420 })
+  await expect(tile).toBeInViewport({ ratio: 0.95 })
+  const top = page.locator('[data-board-tile="MAIN-728"]')
+  await top.scrollIntoViewIfNeeded()
+  await expect(top).toBeInViewport()
+  await expect(tile).not.toBeInViewport()
+  await page.setViewportSize({ width: 1458, height: 780 })
+  await expect(tile).not.toBeInViewport()
+  await expect(top).toBeInViewport()
+})

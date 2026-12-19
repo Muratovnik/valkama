@@ -49,6 +49,7 @@ const header = ref<InstanceType<typeof RequestHeader> | null>(null)
 /** How much of the panel's top the head that sticks covers; none where no head sticks. */
 const height = computed(() => header.value?.height ?? 0)
 const request = computed(() => props.entry.request)
+const saved = computed(() => request.value.status === 'answered' && !props.changing)
 const asked = computed(() => d(new Date(request.value.created_at), 'activity'))
 /** An agent asks, whatever name it signs with: this interface asks nothing. */
 const authorName = computed(
@@ -79,6 +80,7 @@ defineExpose({ height })
     v-if="standalone"
     ref="header"
     :entry="entry"
+    :saved="saved"
     :project="project"
     :space="space"
     :title-id="titleId"

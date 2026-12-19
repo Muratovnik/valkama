@@ -12,7 +12,7 @@
  *
  * A goal or a stage is held by nobody: its work is its tasks. Where the read says who works
  * on it, the row says «Участники: N» and names those sessions, each with the tasks it holds in
- * its hint. With nobody listed, the row points to assignments on the individual tasks.
+ * its hint. Empty containers omit this row.
  *
  * The action ends the holder's row where the drawer is wide and stands at full width under
  * everything else where it is not, within reach of a thumb. Its place is exposed: the host
@@ -127,10 +127,9 @@ const working = computed(() => (container.value ? (props.item.participants ?? []
 /** The row is the holder's on a task, and says how many work on a goal that has any. */
 const rowFact = computed(() => (container.value ? 'participants' : 'holder'))
 const rowLabel = computed(() => {
-  if (!container.value) return holderLabel.value
-  return working.value.length
+  return container.value
     ? t('workItem.facts.participants', { count: working.value.length })
-    : t('workItem.head.assignment')
+    : holderLabel.value
 })
 /** A participant's hint: its whole session, then the tasks it holds where it holds any. */
 function participantHint(participant: NonNullable<WorkItem['participants']>[number]) {
@@ -159,7 +158,7 @@ defineExpose({ actionCell })
 
 <template>
   <div
-    v-if="!container || item.open || working.length"
+    v-if="!container || working.length"
     class="card-row card-holder"
     :class="{ 'card-group-start': !isBlocked(item) }"
     :data-fact="rowFact"
@@ -178,12 +177,6 @@ defineExpose({ actionCell })
         :comma="hasNext(index, working)"
         data-participant
       />
-    </p>
-    <p
-      v-else-if="container"
-      class="card-row-value card-container-work"
-    >
-      {{ t('workItem.head.containerWork') }}
     </p>
     <div
       v-else

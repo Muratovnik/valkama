@@ -32,6 +32,7 @@ import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
 import { graphView } from '@/pages/planning/utils/graphView.ts'
+import { wasRestored } from '@/pages/planning/utils/lastWorkFilter.ts'
 import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
@@ -58,6 +59,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{
   model: PlanningReadModel
@@ -370,9 +372,14 @@ const triageQueue = computed(() =>
     : null,
 )
 const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
+const restored = computed(() => wasRestored(props.routeState))
+const resetLabel = computed(() =>
+  t(restored.value ? 'workItem.filter.resetView' : 'workItem.filter.resetAll'),
+)
 /** Reset removes its button, so return focus to the filter that remains. */
 function resetAndFocusFilter() {
-  resetFilter()
+  if (restored.value) restoreView({})
+  else resetFilter()
   bar.value?.focusField()
 }
 const { field, retainedView, source, rememberFocus, returnToSource } = usePlanningReturn({
@@ -410,6 +417,14 @@ const returnLabel = computed(() => {
   })
 })
 const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
+const boardMatchesTitle = computed(() =>
+  t(filtered.value ? 'workItem.outsideMatches' : 'workItem.countsExclude.otherSpaces', {
+    count: boardMatches.value.length,
+  }),
+)
+const boardMatchesHost = computed(() =>
+  filtered.value && (!boardVisible.value || boardMatches.value.length === 1) ? 'div' : VDisclosure,
+)
 const showBoard = computed(
   () => stageView.value === 'kanban' && stageReady.value && boardVisible.value,
 )
@@ -462,12 +477,12 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
   <main
     ref="workspace"
     class="workspace"
-    :aria-label="t('platform.modules.planning')"
+    :aria-label="t('modules.planning')"
     @focusin="rememberFocus"
   >
     <PlanningWorkspaceBar
       ref="bar"
-      :can-reveal="boardView?.canReveal"
+      :reveal-target="boardView?.revealTarget"
       :busy="stale"
       :bulk="bulkAvailable"
       :reading="reading"
@@ -482,6 +497,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       :sort="barSort"
       :items="countedItems"
       :stored="filterStored"
+      :restored="restored"
       :route-state="savedState"
       :return-label="returnLabel"
       :view-place="viewPlace"
@@ -492,7 +508,6 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       @bulk="bulkOpen = true"
       @update:filter="setFilter"
       @create="emit('create')"
-      @help="keyHelp = true"
       @exit-chain="emit('exit-chain')"
       @find="(text) => emit('find', text)"
       @group="(value) => emit('group', value)"
@@ -522,6 +537,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
     />
     <div
       class="workspace-stage"
+      :inert="bar?.panelOpen"
       :class="{ 'with-board-matches': boardMatches.length }"
       :data-view="stageView"
     >
@@ -536,9 +552,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
           :description="hiddenDescription"
         >
           <template #action
-            ><VButton @click="resetAndFocusFilter">{{
-              t('workItem.filter.resetAll')
-            }}</VButton></template
+            ><VButton @click="resetAndFocusFilter">{{ resetLabel }}</VButton></template
           >
         </DataEmptyState>
         <DataEmptyState
@@ -566,32 +580,42 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
             >
           </template>
         </DataEmptyState>
-        <ul
+        <component
+          :is="boardMatchesHost"
           v-if="boardMatches.length"
-          class="board-matches"
+          :key="model.planning_space?.planning_space_id"
         >
-          <li
-            v-for="item in boardMatches"
-            :key="item.work_item_id"
+          <template #summary>{{ boardMatchesTitle }}</template>
+          <p
+            v-if="filtered && !boardVisible"
+            class="outside-only"
           >
-            <VButton
-              class="board-match"
-              size="compact"
-              variant="ghost"
-              :data-reference="item.reference"
-              @click="emit('open', item.reference)"
+            {{ t('workItem.onlyOutside') }}
+          </p>
+          <ul class="board-matches">
+            <li
+              v-for="item in boardMatches"
+              :key="item.work_item_id"
             >
-              <strong>{{ item.reference }}</strong>
-              <span v-work-item-title="item.title" />
-              <span v-if="item.other_space">{{
-                t('workItem.countsExclude.fromSpace', {
-                  space: item.other_space.name,
-                  state: standingName(item),
-                })
-              }}</span>
-            </VButton>
-          </li>
-        </ul>
+              <VButton
+                class="board-match"
+                size="compact"
+                variant="ghost"
+                :data-reference="item.reference"
+                @click="emit('open', item.reference)"
+              >
+                <strong>{{ item.reference }}</strong>
+                <span v-work-item-title="item.title" />
+                <span v-if="item.other_space">{{
+                  t('workItem.countsExclude.fromSpace', {
+                    space: item.other_space.name,
+                    state: standingName(item),
+                  })
+                }}</span>
+              </VButton>
+            </li>
+          </ul>
+        </component>
         <WorkItemGraph
           v-if="stageView === 'graph'"
           v-show="matchedItems.length > 0"
@@ -675,6 +699,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
   --space-workspace-leading: var(--space-5);
   --space-workspace-trailing: calc(2 * var(--size-page-gutter) - var(--space-workspace-leading));
 
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -697,6 +722,12 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
   }
 }
 
+.outside-only {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-count);
+}
+
 .board-matches {
   display: grid;
   max-block-size: min(30vh, 12rem);
@@ -709,6 +740,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
 .board-match {
   max-inline-size: 100%;
   text-align: start;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 

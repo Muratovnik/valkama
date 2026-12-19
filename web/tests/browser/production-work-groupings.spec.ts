@@ -12,8 +12,10 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { installBackend } from './backend.ts'
 import { boardSpace, LONG_GOAL } from './boardFixtures.ts'
-import { routeState, shot } from './boardPage.ts'
+import { openBoard, routeState, shot, tiles } from './boardPage.ts'
+import { brief, serveSpace, stateOf } from './longSpace.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { dataScopeId, planningSpace, projectId } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
@@ -146,7 +148,7 @@ async function openSorting(page: Page) {
 
 /** A value of the filter's menu: a condition at once, or a facet's value through its step. */
 async function filterBy(page: Page, value: string, facet?: string) {
-  await page.getByRole('combobox', { name: WORDS.en.filter }).click()
+  await page.getByRole('combobox', { name: WORDS.en.filter }).press('ArrowDown')
   if (facet) await page.getByRole('option', { name: facet, exact: true }).click()
   await page.getByRole('option', { name: value }).first().click()
   await page.keyboard.press('Escape')
@@ -191,7 +193,7 @@ for (const width of [1280, 390]) {
   }, info) => {
     await serveGrouped(page, width)
     await openSpace(page)
-    await page.getByRole('combobox', { name: WORDS.en.filter }).click()
+    await page.getByRole('combobox', { name: WORDS.en.filter }).press('ArrowDown')
     await page.screenshot(shot(info, `filter-menu-${width}.png`))
     await page.keyboard.press('Escape')
 
@@ -257,7 +259,7 @@ for (const width of [1280, 1024, 390]) {
     await page.getByRole('option', { name: 'Newest first', exact: true }).click()
     await page.keyboard.press('Escape')
     await expect(sorting).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'View: List', exact: true })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'View: List · Sort', exact: true })).toBeFocused()
     expect(routeState(page)).toMatchObject({ view: 'list', sort: 'created', desc: true })
     const first = page.locator('tbody .list-open').first()
     await expect(first).toHaveText('MAIN-442')
@@ -269,3 +271,46 @@ for (const width of [1280, 1024, 390]) {
     await expectNoSilentClipping(page, 'the Work header', '.workspace-head')
   })
 }
+
+test('sorting changes order within a group and filtering changes its members', async ({ page }) => {
+  await installBackend(page)
+  const shared = { projects: [named(projectId, 'Example Project')] }
+  await serveSpace(page, [
+    brief(110, stateOf(1), {
+      ...shared,
+      title: 'Backfill',
+      priority: 'low',
+      created_at: '2026-03-01T10:00:00Z',
+    }),
+    brief(111, stateOf(1), {
+      ...shared,
+      title: 'Release',
+      priority: 'urgent',
+      created_at: '2026-03-02T10:00:00Z',
+    }),
+    brief(112, stateOf(1), { title: 'Inventory' }),
+  ])
+  await openBoard(page, { group: 'none', sort: 'created' })
+  const board = page.locator('.work-item-board')
+  await expect(board.locator('li[data-reference]')).toHaveCount(3)
+  await inMenu(page, 'grouping', 'By project')
+  const project = page.locator('[data-lane][aria-label="Example Project"]')
+  await expect.poll(() => tiles(project)).toEqual(['MAIN-110', 'MAIN-111'])
+  const sorting = await openSorting(page)
+  const order = sorting.getByRole('combobox', { name: 'Sort by' })
+  await expect(order).toContainText('Created')
+  await order.click()
+  await page.getByRole('option', { name: 'Priority', exact: true }).click()
+  const direction = sorting.getByRole('combobox', { name: 'Direction' })
+  await expect(direction).toContainText('Highest first')
+  await expect.poll(() => tiles(project)).toEqual(['MAIN-111', 'MAIN-110'])
+  await direction.click()
+  await page.getByRole('option', { name: 'Lowest first' }).click()
+  await page.keyboard.press('Escape')
+  await expect(viewButton(page)).toBeFocused()
+  await expect.poll(() => tiles(project)).toEqual(['MAIN-110', 'MAIN-111'])
+  await expect(board.locator('li[data-reference]')).toHaveCount(3)
+  await page.getByRole('combobox', { name: WORDS.en.filter }).fill('Release')
+  await expect.poll(() => tiles(board)).toEqual(['MAIN-111'])
+  expect(routeState(page)).toMatchObject({ group: 'project', sort: 'priority' })
+})

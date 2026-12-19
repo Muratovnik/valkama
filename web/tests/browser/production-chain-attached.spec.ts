@@ -1,6 +1,6 @@
 /**
  * A card of an attached store, whose chain the chain read cannot reach: it asks for none,
- * offers no Chain tab on a task, which has nothing to say there is one, and on a goal, which
+ * shows no chain on a task, which has nothing to say there is one, and on a goal, which
  * holds work, its Chain says where the chain is read.
  */
 import { expect } from '@playwright/test'
@@ -32,11 +32,12 @@ test('an attached store item asks for no chain, and as a goal says where it is r
     scope: { kind: 'space', space_ref: attachedSpaceRef },
     entity: planningWorkItemEntity(attachedWorkItemRef),
   })
-  // A task cannot be known to have a chain, so it has no tab for one.
+  // A task cannot be known to have a chain, so its Relations holds no chain.
   await page.goto(attached)
   const tabs = page.locator('.drawer .inspector-tabs')
   await expect(tabs.getByRole('tab', { name: 'Relations', exact: true })).toBeVisible()
-  await expect(tabs.getByRole('tab', { name: 'Chain', exact: true })).toHaveCount(0)
+  await tabs.getByRole('tab', { name: 'Relations', exact: true }).click()
+  await expect(page.locator('.drawer section.chain')).toHaveCount(0)
   goal = true
   await page.reload()
   await showChain(page)

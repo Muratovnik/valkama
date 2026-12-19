@@ -149,7 +149,8 @@ describe('a row', () => {
     ['en', '', '', ['a4d2c8f1', '']],
   ] as const)('in %s names "%s" and type "%s" once', (locale, label, agent_type, [title, type]) => {
     const part = mountAgents([agent({ label, agent_type })], locale)
-    expect(part.get('.agent-name').text()).toBe(title)
+    const role = locale === 'ru' ? 'Субагент' : 'Subagent'
+    expect(part.get('.agent-name').text()).toBe(role + title)
     expect(row(part).match(/(?:Type|Тип):(?: Explore)?/gu) ?? []).toEqual(type ? [type] : [])
     expect(row(part).match(/Explore/gu) ?? []).toEqual(type ? ['Explore'] : [])
     expect(row(part).match(/a4d2c8f1/gu)).toHaveLength(1)

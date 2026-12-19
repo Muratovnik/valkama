@@ -11,6 +11,7 @@ import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
 import { cardTabClose, selectView } from './workspacePage.ts'
+import { pairOnWideScreen } from './workspacePlacement.ts'
 
 /**
  * The code the board does not draw downloads when it is needed: the graph,
@@ -76,7 +77,7 @@ test('the board downloads neither the graph nor Settings, and reaching for eithe
   // Awaited below, and started here: a response that arrives before anyone is
   // waiting for it is never reported, and the wait runs out the test's time.
   const downloaded = page.waitForResponse(GRAPH_CHUNK)
-  await page.getByRole('button', { name: 'View: Kanban', exact: true }).hover()
+  await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).hover()
   await expect.poll(() => graph.length).toBe(1)
   await downloaded
   await selectView(page, 'Graph')
@@ -182,14 +183,12 @@ test('the board stands without the card or the questions, and the card downloads
   expect(card).toHaveLength(1)
   expect(questions).toHaveLength(0)
   // The card takes a pane to the right, with the board still at the same height.
+  await pairOnWideScreen(page)
   const paired = await page.locator('.workspace-head').boundingBox()
   expect(paired?.y).toBe(header?.y)
   expect(paired?.width).toBeLessThan(header?.width ?? 0)
   await page.getByRole('button', { name: `Close ${workItemRef.reference}` }).click()
-  const empty = page.locator('[data-empty-group]')
-  await expect(empty).toBeVisible()
-  expect(await page.locator('.workspace-head').boundingBox()).toEqual(paired)
-  await empty.getByRole('button', { name: 'Close empty group' }).click()
+  await expect(page.locator('[data-workspace-tabs]')).toHaveCount(1)
   await expect.poll(() => page.locator('.workspace-head').boundingBox()).toEqual(header)
 })
 

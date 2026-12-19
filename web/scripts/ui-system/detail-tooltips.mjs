@@ -19,6 +19,10 @@
 /** `file <tag> v-tooltip.detail="…"` or `file script [vTooltip, …]` → what it says that the screen does not. */
 export const DETAIL_TOOLTIPS = new Map([
   [
+    'features/space-window/SpaceProjects.vue <VButton> v-tooltip.detail="helpHint"',
+    'how changing the default project affects existing tasks with and without a project',
+  ],
+  [
     `pages/planning/PlanningViewMenu.vue <VButton> v-tooltip.detail="t('workItem.viewMenu.hint')"`,
     'that the current view also opens its settings and the choice of other views',
   ],
@@ -237,10 +241,6 @@ export const DETAIL_TOOLTIPS = new Map([
   [
     'features/session-open/TranscriptChildren.vue <VButton> v-tooltip.detail="row.hiddenId"',
     'the full subagent identifier behind its short form in the parent conversation',
-  ],
-  [
-    'entities/work-item/components/WorkItemTiming.vue <time> v-tooltip.detail="detail"',
-    'the exact date and clock time of the last event, with time in the current state when known',
   ],
   [
     'widgets/work-item-views/components/ColumnActivity.vue <span> v-tooltip.detail="hint"',

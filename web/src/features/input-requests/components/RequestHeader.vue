@@ -12,7 +12,7 @@
  * covers keeps focus under it (`data-stuck-edge`). The attempt and the session stay behind in
  * the flow: they say who asked, which is read once, and two lines of ids made every block's
  * head that much taller. It stands where the panel keeps what sticks (`--size-stuck-top`).
- * If the title would cover a refusal, it scrolls past the number instead (`useStepAttention`).
+ * The title scrolls past the number on a saved answer or over a refusal (`useStepAttention`).
  *
  * The task's number is a link to it, drawn as a number is in any text, with the same card on
  * a pointer at rest, and it is the way to the task: a button for it in the foot said the same
@@ -26,10 +26,10 @@
  * number, «Field Notes · TASK-7 · Valkama»: the space the number belongs to before it, the
  * project after. Where it says neither, the space's name stands before the number.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useResizeObserver } from '@vueuse/core'
+import { useElementSize } from '@vueuse/core'
 
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 
@@ -51,6 +51,7 @@ const props = withDefaults(
     /** The id of the title, which names the question it stands over. */
     titleId: string
     project?: QuestionRecord['project']
+    saved?: boolean
     space?: QuestionRecord['space']
   }>(),
   { project: null, space: null },
@@ -59,10 +60,15 @@ const emit = defineEmits<{ select: [target: PlanningTarget] }>()
 const { t } = useI18n()
 const head = ref<HTMLElement | null>(null)
 /** How much of the panel's top the head covers while it sticks, its ground included. */
-const height = ref(0)
-useResizeObserver(head, ([entry]) => {
-  height.value = entry?.borderBoxSize[0]?.blockSize ?? 0
+const { height } = useElementSize(head, undefined, { box: 'border-box' })
+const { height: referenceHeight } = useElementSize(useTemplateRef('referenceLine'), undefined, {
+  box: 'border-box',
 })
+const releaseTitle = computed(() =>
+  props.saved
+    ? { '--step-title-scroll': `${Math.max(0, height.value - referenceHeight.value)}px` }
+    : undefined,
+)
 const request = computed(() => props.entry.request)
 /**
  * What stands before the number and after it: the space and the project where the listing names
@@ -99,8 +105,12 @@ defineExpose({ height })
     ref="head"
     class="request-header"
     data-stuck-edge="start"
+    :style="releaseTitle"
   >
-    <div class="request-header-line">
+    <div
+      ref="referenceLine"
+      class="request-header-line"
+    >
       <p class="request-context">
         {{ place.before }}
         <RichText

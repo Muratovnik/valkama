@@ -129,7 +129,7 @@ for (const lang of ['en', 'ru']) {
   const all = lang === 'ru' ? 'В MAIN' : 'In MAIN'
   const from = lang === 'ru' ? 'Из SIDE' : 'From SIDE'
   const across = lang === 'ru' ? 'В MAIN · из SIDE' : 'In MAIN · from SIDE'
-  const create = lang === 'ru' ? 'Новая работа' : 'New work item'
+  const create = lang === 'ru' ? 'Новая задача' : 'New task'
 
   for (const width of [1440, 1024, 720, 390]) {
     test(`project origin and creation payload, ${lang} at ${width}`, async ({ page }) => {
@@ -188,6 +188,7 @@ for (const lang of ['en', 'ru']) {
       expect(sent[0]).toMatchObject({
         space: 'SIDE',
         state: 'side-inbox',
+        kind: 'task',
         title: 'External work',
         projects: ['side-project'],
       })
@@ -211,16 +212,15 @@ for (const width of [1280, 760, 390]) {
         await page.goto(
           serializePlatformRoute({ module_id: 'planning', scope: globalScope, state: { view } }),
         )
-        const portfolio = visibleWorkspace(page).locator(
-          '[data-scope-choice="space"] [role="combobox"]',
-        )
-        await expect(portfolio).toContainText('Все пространства')
-        const heading = visibleWorkspace(page).getByRole('heading', { name: 'Работа', level: 1 })
-        await expect(heading).toBeVisible()
-        // «All spaces» chooses no project.
-        await expect(visibleWorkspace(page).locator('[data-scope-choice="project"]')).toHaveCount(0)
-
-        await choose(portfolio, page, /^MAIN/u)
+        const portfolio = visibleWorkspace(page)
+        const heading = portfolio.getByRole('heading', { name: 'Пространства', level: 1 })
+        await expect(heading).toBeAttached()
+        await expect(portfolio.locator('[data-scope-choice]')).toHaveCount(0)
+        await portfolio
+          .getByRole('article')
+          .filter({ hasText: 'MAIN' })
+          .locator('[data-part="open-space"]')
+          .click()
         await expect(boardScope(page)).toHaveAccessibleDescription('MAIN')
         await expect(heading).toHaveCount(0)
         const surface = visibleWorkspace(page).locator(SURFACES[view])

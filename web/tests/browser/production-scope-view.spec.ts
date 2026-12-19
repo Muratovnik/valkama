@@ -68,7 +68,11 @@ for (const view of ['graph', 'list'] as const) {
 
     await chooseScope(page, 'All spaces')
     await expect(visibleWorkspace(page).locator('.portfolio-space')).toHaveCount(2)
-    await chooseScope(page, spaceRef.space_key, 'bar')
+    await visibleWorkspace(page)
+      .getByRole('article')
+      .filter({ hasText: spaceRef.space_key })
+      .locator('[data-part="open-space"]')
+      .click()
     await expect(visibleWorkspace(page).locator(SURFACES[view])).toBeVisible()
     expect(addressState(page)).toEqual({ view })
   })
@@ -79,7 +83,7 @@ test('the board’s grouping stays from one space to another', async ({ page }) 
   await page.goto(firstSpace({ group: 'goal' }))
   /** The grouping the view's menu checks. */
   const grouped = async () => {
-    await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
+    await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).click()
     const checked = page.getByRole('menuitemradio', { name: 'By goal' })
     await expect(checked).toHaveAttribute('aria-checked', 'true')
     await page.keyboard.press('Escape')

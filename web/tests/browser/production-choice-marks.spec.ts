@@ -118,7 +118,7 @@ test('the new task’s kind and priority draw their values as the card does', as
   await page.setViewportSize({ width: 1280, height: 900 })
   await installBackend(page)
   await page.goto(BOARD)
-  await page.getByRole('button', { name: 'New work item' }).click()
+  await page.getByRole('button', { name: 'New task' }).click()
   const dialog = page.getByRole('dialog', { name: 'New work' })
   await expect(dialog).toHaveCSS('transform', 'none')
   const [kind, priority] = await dialog.locator('.choice-trigger').all()

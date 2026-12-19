@@ -1,13 +1,6 @@
 <script setup lang="ts">
 /**
- * One field of an answered question: everything it offered, with what was chosen set apart,
- * so the answer can be read against what it was chosen from. The rows are the form's own
- * (`RequestOption`), folded by the same press, with no control in them and no room kept for
- * one: their words start at the row's inset, on what was chosen and on what was passed over.
- *
- * The list is a list and not disabled radios, which a screen reader cannot walk with arrows.
- * Colour is not what says which was chosen: the row says it in a word, which is also what is
- * left of it in a forced palette.
+ * A saved answer shows the chosen rows first. Other options open for reading.
  *
  * Your own option stands as a chosen row with its words under it, and only where it was
  * used: the row was on offer everywhere and says nothing where it was left alone. A comment
@@ -20,8 +13,7 @@
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import RequestOption from '@/features/input-requests/components/RequestOption.vue'
-import { useOptionDescriptions } from '@/features/input-requests/composables/useOptionDescriptions.ts'
+import RequestSavedOptions from '@/features/input-requests/components/RequestSavedOptions.vue'
 import { fieldOptions } from '@/features/input-requests/utils/answerDisplay.ts'
 
 import type { InputAnswers, InputRequestField } from '@/shared/api/inputRequestModel.ts'
@@ -36,6 +28,7 @@ const props = defineProps<{
   note: string | undefined
   own: string | undefined
   value: InputAnswers[string] | undefined
+  findings?: boolean
   /** How the writes of the chosen option ended; only where the answer carried some out. */
   results?: readonly OptionActionResult[]
 }>()
@@ -43,17 +36,12 @@ const { t } = useI18n()
 const labelId = useId()
 const isText = computed(() => props.field.type === 'text')
 const options = computed(() => fieldOptions(props.field, t))
-const ownOption = computed(() => ({ id: '_own', label: t('requests.ownVariant') }))
 const given = computed(() => {
   const value = props.value
   if (props.own) return true
   return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== ''
 })
 const textValue = computed(() => (typeof props.value === 'string' ? props.value : ''))
-
-const { isOpen, toggle, isChosen, viewOf } = useOptionDescriptions(options, () => props.value)
-/** How the writes of an option ended: only the chosen option's carried any out. */
-const resultsOf = (option: string) => (isChosen(option) ? props.results : undefined)
 </script>
 
 <template>
@@ -82,39 +70,15 @@ const resultsOf = (option: string) => (isChosen(option) ? props.results : undefi
       />
     </template>
     <template v-else>
-      <!-- A list drawn with no marks loses its role in some browsers, so the role stays said. -->
-      <!-- eslint-disable-next-line vuejs-accessibility/no-redundant-roles -->
-      <ul
-        class="request-answer-options"
-        role="list"
-      >
-        <li
-          v-for="option in options"
-          :key="option.id"
-        >
-          <RequestOption
-            :chosen="isChosen(option.id)"
-            :open="isOpen(option.id)"
-            :option="option"
-            :results="resultsOf(option.id)"
-            :view="viewOf(option.id)"
-            @update:open="toggle(option.id)"
-          />
-        </li>
-        <li v-if="own">
-          <RequestOption
-            view="none"
-            :option="ownOption"
-            chosen
-          >
-            <template #below>
-              <RichText :source="own" />
-            </template>
-          </RequestOption>
-        </li>
-      </ul>
+      <RequestSavedOptions
+        :options="options"
+        :own="own"
+        :results="results"
+        :value="value"
+        :excluded="findings"
+      />
       <DataEmptyState
-        v-if="!given"
+        v-if="!given && !findings"
         :title="t('requests.noAnswer')"
         inline
       />
@@ -146,15 +110,6 @@ const resultsOf = (option: string) => (isChosen(option) ? props.results : undefi
 
 .request-answer-text {
   font: var(--font-editor);
-}
-
-.request-answer-options {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: 0;
-  margin: 0;
-  list-style: none;
 }
 
 /* A quote under the field, set in as a reply to a prompt is, and signed as the comment on

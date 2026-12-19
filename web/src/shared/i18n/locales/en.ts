@@ -186,7 +186,7 @@ export const en = {
     dismiss: 'Dismiss the notice',
   },
   navigation: {
-    home: 'Go to Work',
+    home: 'Go to Spaces',
     resize: 'Navigation width',
   },
   language: {
@@ -715,12 +715,14 @@ export const en = {
     unknownTime: 'Unknown time',
     noticeDelivery: {
       summary: 'Notification delivery',
-      unknown: 'No confirmed delivery',
-      hook_output: 'Included in hook output',
-      hook_excerpt: 'Excerpt included in hook output',
-      queued: 'Accepted by the Codex queue',
-      queue_uncertain: 'Queue outcome unknown',
-      queue_failed: 'Queue attempt failed',
+      hook_output: 'Notification included in client hook output',
+      hook_excerpt: 'Excerpt included in client hook output',
+      queued: 'Notification accepted by the queue',
+      queue_uncertain: 'It is unclear whether the queue accepted the notification',
+      queue_failed: 'Could not queue the notification',
+      share: 'Share the work item link in this session. No need to submit the entry again.',
+      check:
+        'First refresh the card and check the queue in this session. Do not resubmit the entry.',
       agent: 'Agent {agent}',
     },
     unknownAuthor: 'Author not recorded',
@@ -767,6 +769,7 @@ export const en = {
     viewLabel: 'View',
     countsExclude: {
       containers: 'Goals and stages outside columns: {count} ({open} open)',
+      otherSpaces: 'Work from other spaces ({count})',
       fromSpace: 'From {space} · {state}',
     },
     ...boardMessages.en,
@@ -877,7 +880,7 @@ export const en = {
     description: 'Description',
     labels: 'Labels',
     parent: 'Parent',
-    create: 'New work item',
+    create: 'New task',
     newTitle: 'New work',
     cancel: 'Cancel',
     checklist: 'Conditions',

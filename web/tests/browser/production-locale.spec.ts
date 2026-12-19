@@ -82,7 +82,7 @@ test('Russian «All spaces» names an empty space with no projects in Russian', 
   await expect(space.locator('.space-count')).toHaveText('Задач: 0')
   await expect(space.locator('.projects-names')).toHaveText('Проектов нет')
   await expect(space.getByRole('button', { name: 'Открыть пространство' })).toBeVisible()
-  await expect(page.locator('.operating-scope [role="combobox"]')).toContainText('Все пространства')
+  await expect(page.getByRole('tab', { name: 'Пространства', selected: true })).toBeVisible()
 })
 
 /** The vertical extent of each control in the bar's first row that is drawn. */
@@ -132,8 +132,8 @@ for (const width of [1440, 1260, 1024, 996, 990, 900, 888, 880, 820, 760, 700, 6
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
     await expect(page.locator('.work-item-tile').first()).toBeVisible()
     const bar = await barAt(page)
-    expect(bar.name, 'the menu is named').toBe('Вид: Канбан')
-    expect(bar.word, 'the current view stays visible').toBe('Канбан')
+    expect(bar.name, 'the menu is named').toBe('Вид: Канбан · Сортировка')
+    expect(bar.word, 'the current view stays visible').toMatch(/^Канбан(?:\s*· Сортировка)?$/u)
     expect(bar.cut, 'the word is whole').toBeLessThanOrEqual(0)
     expect(bar.field, 'the field is usable').toBeGreaterThanOrEqual(100)
     expect(bar.overflow, 'the page does not scroll sideways').toBe(0)
@@ -192,7 +192,9 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
     [1024, 768],
   ]) {
     await page.setViewportSize({ width, height })
-    await expect(page.getByRole('button', { name: 'Вид: Канбан', exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Вид: Канбан · Сортировка', exact: true }),
+    ).toBeVisible()
     for (const gone of [
       'Можно брать',
       'Назначено',
@@ -210,7 +212,7 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
   }
   // The conditions are the menu's first group, at every width.
   await expect(conditions).toHaveCount(0)
-  await field.click()
+  await field.press('ArrowDown')
   await expect(conditions).toBeVisible()
   await expect(conditions.getByRole('option')).toHaveText([
     'Можно брать',
@@ -221,7 +223,7 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
     'Закрыто за период',
   ])
   await page.keyboard.press('Escape')
-  await field.click()
+  await field.press('ArrowDown')
   // The menu opens on the facets; a state is a step further in.
   await page.getByRole('option', { name: 'Состояние', exact: true }).click()
   await page.getByRole('option', { name: 'В работе' }).click()
@@ -243,12 +245,12 @@ test('the context bar names each module and adds no introductory copy', async ({
   await installBackend(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [module, name, scope] of [
-    ['planning', 'Работа', globalScope],
+    ['planning', 'Пространства', globalScope],
     ['settings', 'Настройки', spaceScope],
   ] as const) {
     await page.goto(serializePlatformRoute({ module_id: module, scope }))
-    const title = page.locator('.context-title')
-    await expect(title.getByRole('heading', { level: 1, name })).toBeVisible()
+    const title = page.getByRole('heading', { level: 1, name })
+    await expect(title).toBeVisible()
     await expect(title).toHaveText(name)
   }
 })

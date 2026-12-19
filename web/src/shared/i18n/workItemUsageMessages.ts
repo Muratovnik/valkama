@@ -1,4 +1,4 @@
-/* How much work an item took: its line on the card, the Agents tab and the work a goal holds. */
+/* How much work an item took: its line on the card, the Analytics tab and the work a goal holds. */
 import { contextSourceMessages } from '@/shared/i18n/contextSourceMessages.ts'
 
 export const workItemUsageMessages = {
@@ -27,7 +27,7 @@ export const workItemUsageMessages = {
       lineChildren: 'With the work of its items.',
       fullElapsed: 'Time spent before rounding down is {time}.',
       fullAgentTime: 'Agent time before rounding down is {time}.',
-      lineDetails: 'Details are on the Agents tab.',
+      lineDetails: 'Show usage details.',
       parallel:
         'Agents worked in parallel. Time spent counts overlapping work once. Agent time adds up each agent’s time.',
       costNote:
@@ -41,7 +41,14 @@ export const workItemUsageMessages = {
       processedNote: 'Input, cache writes and output. Reads from the cache are counted apart.',
       ownRun: 'Main agent',
       taskTimeline: 'Task timeline',
-      goalTimeline: 'Goal timeline',
+      goalTimeline: 'Open in Analytics',
+      byItem: 'Agent time, new tokens and cost by item',
+      removedItem: 'Deleted item',
+      treeScope: 'Including subtasks and cancelled items',
+      directScope: 'Agent shares on this item only',
+      treeShares: 'Agent shares including subtasks',
+      noWork: 'No usage recorded for this item.',
+
       sessionTimeline: 'Session timeline',
       wholeSession: 'Whole session',
       readingSession: 'Loading session usage…',
@@ -59,8 +66,8 @@ export const workItemUsageMessages = {
       accountShare: '{share} of the time',
       accountStart: 'From the start',
       accountChanges: 'Organization changes',
-      inAnalytics: 'Open in Analytics',
-      inAnalyticsOwn: 'Open its own work in Analytics',
+      inAnalytics: 'Open usage report',
+      inAnalyticsOwn: 'Open report without subtasks',
       roles: 'Who did the work',
       role: { main: 'Main agent', subagent: 'Subagent', advisor: 'Adviser' },
       classNone: 'no launch class',
@@ -121,7 +128,7 @@ export const workItemUsageMessages = {
       lineChildren: 'Вместе с работой над составом.',
       fullElapsed: 'Затраченное время без сокращения — {time}.',
       fullAgentTime: 'Сумма времени агентов без сокращения — {time}.',
-      lineDetails: 'Подробности на вкладке «Агенты».',
+      lineDetails: 'Показать подробности расходов.',
       parallel:
         'Агенты работали параллельно. В «Затраченном времени» общие минуты учтены один раз. «Время агентов» складывается из времени каждого.',
       costNote: 'Стоимость — оценка по ценам API, а не счёт: подписка оплачивается иначе.',
@@ -134,7 +141,14 @@ export const workItemUsageMessages = {
       processedNote: 'Ввод, запись в кэш и вывод. Чтение из кэша считается отдельно.',
       ownRun: 'Основной агент',
       taskTimeline: 'Шкала задачи',
-      goalTimeline: 'Шкала цели',
+      goalTimeline: 'Открыть в аналитике',
+      byItem: 'Время агентов, новые токены и стоимость по задачам',
+      removedItem: 'Удалённая задача',
+      treeScope: 'С подзадачами, включая отменённые',
+      directScope: 'Доли агентов только в этой задаче',
+      treeShares: 'Доли агентов с подзадачами',
+      noWork: 'Расходы по этой задаче не записаны.',
+
       sessionTimeline: 'Шкала сессии',
       wholeSession: 'Вся сессия',
       readingSession: 'Загружаем расходы сессии…',
@@ -152,8 +166,8 @@ export const workItemUsageMessages = {
       accountShare: '{share} времени',
       accountStart: 'С начала',
       accountChanges: 'Смена организаций',
-      inAnalytics: 'Открыть в аналитике',
-      inAnalyticsOwn: 'Открыть в аналитике свою работу',
+      inAnalytics: 'Открыть отчёт о расходах',
+      inAnalyticsOwn: 'Отчёт по задаче без подзадач',
       roles: 'Кто работал',
       role: { main: 'Основной агент', subagent: 'Субагент', advisor: 'Советник' },
       classNone: 'без класса запуска',
