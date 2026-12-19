@@ -344,6 +344,13 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   align-items: center;
 }
 
+/* Where the title replaces a reference in the same space, each line gets
+   half of the usual fade. The old line leaves before the new one arrives.
+   Drawers without a reference still use the whole duration for the title. */
+.drawer-frame-bar:has(.drawer-frame-identity) {
+  --drawer-phase: calc(var(--duration-surface) / 2);
+}
+
 /* The fades, and the only things the scroller's position decides. What is out of sight
    is out of reach too, from the moment it starts to go and until it has come in:
    `visibility` holds until a fade out has ended and turns at the first instant of a fade
@@ -357,10 +364,13 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-identity,
 .drawer-frame-pinned-title,
 .drawer-frame-action {
+  --duration-drawer-fade: var(--drawer-phase, var(--duration-surface));
+
   transition:
-    opacity var(--duration-surface) var(--ease-out),
-    visibility var(--duration-surface) var(--ease-out),
-    pointer-events var(--duration-surface) var(--ease-out);
+    opacity var(--duration-drawer-fade) var(--ease-out),
+    visibility var(--duration-drawer-fade) var(--ease-out),
+    pointer-events var(--duration-drawer-fade) var(--ease-out);
+  transition-delay: var(--drawer-phase, 0s), 0s, var(--drawer-phase, 0s);
   transition-behavior: allow-discrete;
 }
 
@@ -368,6 +378,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-action,
 .title-away .drawer-frame-identity {
   opacity: 0;
+  transition-delay: 0s;
   transition-behavior: normal;
   pointer-events: none;
   visibility: hidden;
@@ -378,6 +389,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-identity:has(:focus-visible),
 .drawer-frame-action:has(:focus-visible) {
   opacity: 1;
+  transition-delay: var(--drawer-phase, 0s), 0s, var(--drawer-phase, 0s);
   transition-behavior: allow-discrete;
   pointer-events: auto;
   visibility: visible;
@@ -387,6 +399,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   .drawer-frame-pinned-title,
   .drawer-frame-action {
     opacity: 0;
+    transition-delay: 0s;
     transition-behavior: normal;
     pointer-events: none;
     visibility: hidden;

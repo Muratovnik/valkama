@@ -396,23 +396,33 @@ const fadeOf = (drawer: Locator) =>
   inBar(drawer)
     .locator('.drawer-frame-pinned-title')
     .evaluate((node) => {
-      const { transitionDuration, transitionProperty } = getComputedStyle(node)
-      return { duration: transitionDuration, property: transitionProperty }
+      const { transitionDuration, transitionDelay, transitionProperty } = getComputedStyle(node)
+      return { duration: transitionDuration, delay: transitionDelay, property: transitionProperty }
     })
 
 test('what the bar shows arrives by a fade on the surface tokens, and at once under reduced motion', async ({
   page,
 }) => {
   const drawer = await openLongCard(page, 1024)
-  // Reach goes with the fade: it turns half way in, and at once on the way out.
+  // The outgoing title uses the first half of the surface duration.
   expect(await fadeOf(drawer)).toEqual({
-    duration: '0.24s, 0.24s, 0.24s',
+    duration: '0.12s, 0.12s, 0.12s',
+    delay: '0s',
+    property: 'opacity, visibility, pointer-events',
+  })
+  // On entry both the ink and its pointer target wait for the reference to leave.
+  await drawer.locator('.drawer-frame-body').evaluate((node) => node.scrollTo({ top: 400 }))
+  await expect(inBar(drawer).locator('.drawer-frame-pinned-title')).toHaveCSS('opacity', '1')
+  expect(await fadeOf(drawer)).toEqual({
+    duration: '0.12s, 0.12s, 0.12s',
+    delay: '0.12s, 0s, 0.12s',
     property: 'opacity, visibility, pointer-events',
   })
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const reduced = await fadeOf(drawer)
   expect(Number.parseFloat(reduced.duration)).toBeLessThan(0.001)
+  expect(Number.parseFloat(reduced.delay)).toBe(0)
 })
 
 test('in a window too short to show the facts, they have not gone anywhere yet', async ({

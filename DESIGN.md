@@ -3558,10 +3558,11 @@ Taking work from an active holder requires confirmation. Where the facts argue a
 goal and «Этап — возьмите задачу из него» on a stage.
 Reading down, the tabs stick to the top of the scroller, on one row that scrolls inside
 itself where it has to, the one shown and the one focused brought into it, and whatever
-is scrolled into view comes to rest under them. The bar answers with two fades on the
-surface motion tokens, at once under reduced motion, and moves nothing: the title takes
-the identity's place once the big title has passed under the bar, and the action fades
-in beside Close as the scroller starts to clip its place among the facts. Each has its
+is scrolled into view comes to rest under them. Once the big title has passed under
+the bar, the identity fades out and the title fades in where it stood. Each uses half
+of one surface transition. No two lines show through each other. Under reduced motion
+the change is immediate. The action fades in beside Close as the scroller starts to
+clip its place among the facts. Each has its
 room from the start, so its arrival cuts no word and shifts no neighbour; a reason goes
 with the facts and leaves the title its room. A control the keyboard holds in the bar stays until the keyboard moves on, and
 one a press went down on until the press ends; what has begun to fade takes no press, and
