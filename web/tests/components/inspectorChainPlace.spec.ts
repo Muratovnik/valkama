@@ -1,6 +1,6 @@
 /**
  * Where a card's chain stands and when it offers its two scopes: a tab of its own after
- * Overview, offered only where there is a chain, and neither on Overview nor in Relations;
+ * Analytics on goals, offered only where there is a chain, and neither on Overview nor in Relations;
  * and «Goal | Chain» only where the read says the two scopes hold different work.
  */
 import { flushPromises } from '@vue/test-utils'
@@ -115,7 +115,7 @@ describe('a card’s chain', () => {
     expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
   })
 
-  it('has a tab of its own after Overview, and stands neither on Overview nor in Relations', async () => {
+  it('has a tab of its own after Analytics, and stands neither on Overview nor in Relations', async () => {
     serveChain({ chain: 616, tree: 273 })
     const wrapper = mountInspector(ROOT)
     await flushPromises()
@@ -123,6 +123,7 @@ describe('a card’s chain', () => {
     // Execution is on in this harness; Agents stands only where the item has any.
     expect(tabNames(wrapper)).toEqual([
       'Overview',
+      'Analytics',
       'Chain',
       'Execution',
       'Memory',
