@@ -133,7 +133,7 @@ watch(
   },
   { immediate: true },
 )
-const groups = computed(() => threadGroups(props.item.comments, props.questions))
+const groups = computed(() => threadGroups(props.item.comments, props.questions, props.item.events))
 const places = shallowRef<ReadonlyMap<string, ThreadPlace>>(new Map())
 watch(
   [() => props.item.work_item_id, groups] as const,

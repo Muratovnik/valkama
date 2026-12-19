@@ -41,6 +41,7 @@ const inThread = (entry: Entry, reply: Entry) =>
     : entry.reply_to_request === reply.reply_to_request
 
 export function writeComment(item: WorkItem, body: Record<string, unknown>) {
+  const target = item.comments.find((entry) => entry.id === body.reply_to)
   const reply: WorkItem['comments'][number] = {
     id: nextId(item),
     kind: 'comment',
@@ -50,8 +51,9 @@ export function writeComment(item: WorkItem, body: Record<string, unknown>) {
     ...checklistQuote(item, body.checklist_item_id),
     ...told(body),
     by_person: true,
-    reply_to: (body.reply_to as number | undefined) ?? null,
-    reply_to_request: (body.reply_to_request as string | undefined) ?? null,
+    reply_to: target && !target.reply_to_request ? (target.reply_to ?? target.id) : null,
+    reply_to_request:
+      target?.reply_to_request ?? (body.reply_to_request as string | undefined) ?? null,
     report: null,
     body: String(body.body),
   }

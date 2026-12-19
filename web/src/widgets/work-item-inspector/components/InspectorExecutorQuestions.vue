@@ -61,7 +61,9 @@ const refusal = computed(() => {
 const canReview = computed(() => ['refused', 'unavailable'].includes(refusal.value))
 
 const entries = ref<InputRequestEntry[]>([])
+const ask = ref<InstanceType<typeof VButton> | null>(null)
 const historyOpen = ref(false)
+const hasHistory = computed(() => Boolean(entries.value.length || attempt.value || sendBusy.value))
 const nextOffset = ref<number | null>(null)
 const readBusy = ref(false)
 const readError = ref(false)
@@ -77,6 +79,10 @@ async function read(offset = 0) {
   try {
     const page = await fetchExecutorQuestions(props.target, offset, current.signal)
     if (current.signal.aborted) return
+    if (!offset && !page.items.length && entries.value.length) {
+      readError.value = true
+      return
+    }
     const previous = offset ? entries.value : []
     const known = new Set(previous.map(({ request }) => request.request_id))
     entries.value = [
@@ -95,9 +101,8 @@ async function read(offset = 0) {
 
 watch(
   () => props.refreshToken,
-  () => {
-    if (historyOpen.value) void read()
-  },
+  () => void read(),
+  { immediate: true },
 )
 onScopeDispose(() => {
   reader?.abort()
@@ -124,6 +129,10 @@ function closeDraft() {
   to.value = null
   attempt.value = null
   sendError.value = ''
+  void nextTick(() => {
+    const button = ask.value?.$el as HTMLElement | undefined
+    if (button && document.activeElement === document.body) placeFocus(button)
+  })
 }
 
 function sent() {
@@ -201,12 +210,14 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
 
 <template>
   <section
+    v-if="recipient || to || hasHistory || readError || readBusy || accepted"
     class="executor-questions"
     :aria-label="message('history')"
   >
     <div class="executor-questions-actions">
       <VButton
         v-if="recipient && !to"
+        ref="ask"
         type="button"
         size="inline"
         variant="text"
@@ -216,6 +227,7 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         {{ message('ask') }}
       </VButton>
       <VButton
+        v-if="hasHistory"
         type="button"
         variant="text"
         size="inline"
@@ -287,7 +299,7 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
       {{ message('accepted') }}
     </p>
     <div
-      v-if="historyOpen && (entries.length || attempt || readError)"
+      v-if="readError || (historyOpen && hasHistory)"
       class="executor-questions-actions"
     >
       <VButton
@@ -304,10 +316,11 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
       >
     </div>
     <p
-      v-if="historyOpen && !readBusy && !readError && !entries.length"
+      v-if="readBusy && !entries.length"
+      role="status"
       class="executor-questions-meta"
     >
-      {{ message('empty') }}
+      {{ message('loading') }}
     </p>
     <ul
       v-if="historyOpen && entries.length"

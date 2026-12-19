@@ -63,6 +63,31 @@ afterEach(() => {
 })
 
 describe('a thread on the card', () => {
+  it('shows the move only by its comment and opens its exact record in place', async () => {
+    const item = card([root(1), root(2)])
+    const move = {
+      action: 'transitioned' as const,
+      detail: 'deferred: until 3 comments: Waiting for notes',
+      author: 'worker-b',
+      at: '2026-11-03T10:01:00Z',
+      identity: { state: 'unconfirmed' as const, source: null, session_id: null, agent_id: null },
+    }
+    item.events = [
+      { ...move, detail: 'ready: Different note' },
+      { ...move, related: { comment_id: 2, event_id: 72 } },
+    ]
+    const wrapper = open(item)
+    expect(thread(wrapper, 2).text()).toContain('Waiting for notes')
+    expect(thread(wrapper, 1).text()).not.toContain('Waiting for notes')
+    expect(wrapper.text()).not.toContain('Different note')
+    const toggle = getButton(wrapper, 'Linked history event #72')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(thread(wrapper, 2).text()).toContain(move.detail)
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+  })
+
   it('names its article by the root meta line, and says the mark once it has one', () => {
     const wrapper = open(card([root(1), root(2, { resolution: MARK })]))
     const name = (id: number) =>

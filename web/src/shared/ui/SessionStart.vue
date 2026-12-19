@@ -72,6 +72,7 @@ provideReferenceLinks((reference, parent) => {
    the id's box reached a pixel past the name's: a line holding it stood 17.9px, one without
    16.9px. Its letters keep the name's baseline. */
 .session-start {
+  --rich-reference-ink: var(--color-text-muted);
   --rich-reference-below: 0;
   --rich-reference-ring: var(--space-hair);
 
@@ -81,8 +82,6 @@ provideReferenceLinks((reference, parent) => {
 }
 
 .session-author {
-  --rich-reference-ink: var(--session-author-ink, var(--color-accent));
-
   font-family: inherit;
   white-space: normal;
 }

@@ -12,7 +12,7 @@ export const richTextMessages = {
     editor: {
       write: 'Write',
       preview: 'Preview',
-      view: 'Write or preview',
+      view: 'Write or preview formatting',
       hint: 'Markdown · Ctrl+Enter',
       tools: 'Formatting',
       tool: {
@@ -57,8 +57,8 @@ export const richTextMessages = {
     documentLinks: documentLinkMessages.ru.documentLinks,
     editor: {
       write: 'Текст',
-      preview: 'Просмотр',
-      view: 'Текст или просмотр',
+      preview: 'Предпросмотр',
+      view: 'Текст или предпросмотр оформления',
       hint: 'Markdown · Ctrl+Enter',
       tools: 'Форматирование',
       tool: {

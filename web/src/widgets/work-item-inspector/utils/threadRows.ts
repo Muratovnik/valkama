@@ -3,7 +3,8 @@ import type { MentionLine } from '@/widgets/work-item-inspector/utils/mentionLin
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 
-export type ThreadComment = WorkItem['comments'][number]
+export type ThreadMove = WorkItem['events'][number] & { eventId: number }
+export type ThreadComment = WorkItem['comments'][number] & { moves?: ThreadMove[] }
 
 /**
  * One thread of the discussion. A reply whose parent this card cannot read stands on its
@@ -49,9 +50,19 @@ function parentKey(reply: ThreadComment) {
 
 /** Every comment under its root and every reply under its parent, oldest reply first. */
 export function threadGroups(
-  comments: readonly ThreadComment[],
+  entries: readonly ThreadComment[],
   questions: readonly InputRequestEntry[],
+  events: WorkItem['events'] = [],
 ): ThreadRow[] {
+  const moves = new Map<number, ThreadMove[]>()
+  for (const event of events) {
+    if (event.action !== 'transitioned' || !event.related) continue
+    const { comment_id: id, event_id: eventId } = event.related
+    moves.set(id, [...(moves.get(id) ?? []), { ...event, eventId }])
+  }
+  const comments = entries.map((entry) =>
+    moves.has(entry.id) ? { ...entry, moves: moves.get(entry.id) } : entry,
+  )
   const replies = new Map<string, ThreadComment[]>()
   for (const comment of [...comments].sort((left, right) => left.id - right.id)) {
     if (isRoot(comment)) continue

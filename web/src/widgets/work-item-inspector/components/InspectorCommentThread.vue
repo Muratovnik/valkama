@@ -8,7 +8,7 @@
  * left open in it: the words in there outrank the fold. Folding takes away what held focus,
  * whoever marked it, so focus goes to the article, the element that stays.
  *
- * The head holds the thread's actions: Reply and Resolve or Reopen are labelled, with
+ * The head holds the thread's actions: Resolve or Reopen is labelled, with
  * actions for lists and reports when applicable. The mark says how the thread stands.
  * A write one of them sends disables them all while it waits, which drops focus to the page;
  * the one pressed takes it back once the wait is over (`useFocusThroughWait`), refused or not.
@@ -18,6 +18,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import InspectorCommentMove from '@/widgets/work-item-inspector/components/InspectorCommentMove.vue'
 import InspectorEntrySteps from '@/widgets/work-item-inspector/components/InspectorEntrySteps.vue'
 import InspectorReport from '@/widgets/work-item-inspector/components/InspectorReport.vue'
 import InspectorStepsAction from '@/widgets/work-item-inspector/components/InspectorStepsAction.vue'
@@ -261,7 +262,6 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
             icon="reply"
             :disabled="busy"
             :label="t('threads.reply')"
-            show-label
             @click="pressReply"
           />
           <EntryAction
@@ -296,6 +296,11 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
         class="thread-text"
         :text="root.body"
         keep-table-words
+      />
+      <InspectorCommentMove
+        v-for="move in root.moves"
+        :key="move.eventId"
+        :move="move"
       />
       <NoticeDelivery :receipts="root.delivery" />
       <slot name="list" />
@@ -366,10 +371,6 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
 
 .thread-label {
   font: var(--font-strong);
-}
-
-.thread-meta {
-  --session-author-ink: var(--color-text-muted);
 }
 
 .thread-text {

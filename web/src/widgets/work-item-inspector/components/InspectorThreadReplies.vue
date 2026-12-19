@@ -13,6 +13,7 @@
 import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import InspectorCommentMove from '@/widgets/work-item-inspector/components/InspectorCommentMove.vue'
 import InspectorEntrySteps from '@/widgets/work-item-inspector/components/InspectorEntrySteps.vue'
 import InspectorStepsAction from '@/widgets/work-item-inspector/components/InspectorStepsAction.vue'
 import { waitsForReply } from '@/widgets/work-item-inspector/utils/threadRows.ts'
@@ -69,6 +70,7 @@ const {
   pending,
   replies: drafts,
   replyIntent,
+  replyTo,
   sendReply,
   setReply,
   show,
@@ -101,6 +103,7 @@ const markAction = computed(() =>
   markOffered.value ? t('threads.markResolved') : t('threads.markAgain'),
 )
 const writing = computed(() => isOpen(props.threadKey, 'reply'))
+const addressed = computed(() => props.replies.find((reply) => reply.id === replyTo.value))
 const canReply = computed(() => props.writable && props.parent !== null)
 const inComment = computed(() => props.root !== null)
 const replyError = computed(
@@ -135,7 +138,9 @@ function waitingOf(reply: ThreadComment) {
   return waitsForReply(reply, props.resolved) ? t('threads.awaitsReply') : ''
 }
 function send() {
-  if (props.parent) sendReply(props.threadKey, props.parent, props.root)
+  if (!props.parent) return
+  const target = replyTo.value === null ? props.parent : { reply_to: replyTo.value }
+  sendReply(props.threadKey, target, props.root)
 }
 function retryMark() {
   if (props.root !== null) markAgain(props.threadKey, props.root)
@@ -173,10 +178,9 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
         class="reply focus-landing"
         tabindex="-1"
       >
-        <EntryHead :labelled-actions="inComment">
+        <EntryHead>
           <MetaLine
             class="reply-meta"
-            :class="{ 'comment-reply-meta': inComment }"
             :when="when(reply.at)"
             :session="sessionOf(reply)"
             :identity="replyIdentity(reply)"
@@ -197,8 +201,7 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
               icon="reply"
               :disabled="busy"
               :label="t('threads.reply')"
-              :show-label="inComment"
-              @click="show(threadKey, 'reply', $event)"
+              @click="show(threadKey, 'reply', $event, reply.id)"
             />
           </template>
         </EntryHead>
@@ -207,6 +210,11 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
           :text="reply.body"
           :lines="6"
           :keep-table-words="inComment"
+        />
+        <InspectorCommentMove
+          v-for="move in reply.moves"
+          :key="move.eventId"
+          :move="move"
         />
         <NoticeDelivery :receipts="reply.delivery" />
         <InspectorEntrySteps
@@ -229,6 +237,9 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
         @click="retryMark"
         >{{ markAction }}</VButton
       >
+    </p>
+    <p v-if="writing && addressed">
+      {{ t('threads.replyingTo', { author: authorOf(addressed) }) }}
     </p>
     <ReplyComposer
       v-if="writing"
@@ -284,10 +295,6 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
 
 .reply-text {
   font: var(--font-editor);
-}
-
-.comment-reply-meta {
-  --session-author-ink: var(--color-text-muted);
 }
 
 .reply-mark-failed {

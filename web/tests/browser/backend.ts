@@ -190,6 +190,8 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
       }
 
       const routes: Record<string, () => Promise<void> | void> = {
+        '/api/modules/planning/request/to-executor': () =>
+          fulfill({ items: [], next_offset: null }, request.method() === 'GET' ? 200 : 405),
         '/api/modules/planning/requests': () => fulfill({ ...requestList([]), coverage: [] }),
         '/api/planning/turn-results': () => fulfill({ items: [], has_more: false }),
         '/api/planning/space-changes': () =>
