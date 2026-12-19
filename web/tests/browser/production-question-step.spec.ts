@@ -70,8 +70,8 @@ async function folds(page: Page, at: Point, opened: Awaited<ReturnType<typeof th
 // first question folds: nothing rises, so there is no press to guard. A taller phone puts the
 // question itself at the top, and what is under it rises.
 for (const [width, height, options, pointerOffset] of [
-  [1680, 1050, 6, 0],
-  [390, 932, 7, -12],
+  [1680, 1050, 5, 0],
+  [390, 932, 6, -12],
 ] as const) {
   test(`at ${width} a question folding brings no refusal under a pointer aimed at Send in another`, async ({
     page,
@@ -147,7 +147,7 @@ test('in the list a row kept because something was chosen in it folds, and lifts
 test('the same with no press between: a pointer that only went elsewhere finds no refusal when the question moves', async ({
   page,
 }) => {
-  const opened = await threeInCard(page, 6)
+  const opened = await threeInCard(page, 5)
   const { requests, second, third } = opened
   await choose(page, second)
   const at = await inMiddle(send(second))
