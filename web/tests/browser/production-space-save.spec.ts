@@ -217,7 +217,10 @@ test.describe('project drafts', () => {
     await dialog.getByRole('button', { name: 'Default project' }).tap()
     await expect(dialog.getByText(/Existing tasks keep/u)).toBeVisible()
     await add()
-    await dialog.getByRole('button', { name: words.cancel, exact: true }).tap()
+    await dialog
+      .getByRole('button', { name: words.cancel, exact: true })
+      .filter({ hasText: words.cancel })
+      .tap()
     await expect(dialog).toHaveCount(0)
     expect(state.projects).toEqual(initial)
     await page.getByRole('button', { name: words.configure('ATL') }).tap()
