@@ -34,7 +34,7 @@ import WorkspaceTabLabel from '@/app/components/WorkspaceTabLabel.vue'
 import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
 import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
 import { landingSize, minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
-import { workspaceLeaves } from '@/app/composables/workspaceGroups.ts'
+import { withoutGroup, workspaceLeaves } from '@/app/composables/workspaceGroups.ts'
 import type { GroupAction, WorkspaceLayout } from '@/app/composables/workspaceGroups.ts'
 
 import { WORKSPACE_PAIR_WIDTH } from '@/shared/lib/shellLayout.ts'
@@ -364,7 +364,7 @@ function arrangement(group: VisibleGroup): MenuEntry[] {
 const { dragging, preview } = useWorkspaceDrag(
   { root: workspace, headers, focusSelected },
   () => !compact.value,
-  () => paired.value,
+  destinations,
   (key, drop) => {
     if (drop.kind === 'order' && compact.value && props.layout.kind === 'split') {
       emit('reorder', key, drop.index)
@@ -412,13 +412,41 @@ function resize(id: string, value: number) {
   if (layout.kind === 'split' && layout.id === id) outerRatio.set(layout.axis, value)
   ratios.set(id, value)
 }
-const canJoin = (group: VisibleGroup) => sourceGroup.value !== group.id
+// Hit-test the current panes, but draw the landing where the pane will be
+// after its neighbour gives up its last tab and the divider disappears.
+const projected = computed(() => {
+  const source = dragging.value && byTab.value.get(dragging.value.key)
+  if (!source || source.tabs.length > 1 || !paired.value) return geometry.value.groups
+  const layout = withoutGroup(displayed.value, source.id)
+  return workspaceGeometry(layout, width.value, height.value, ratios).groups
+})
+function destinations(id: string) {
+  const box = projected.value.get(id)
+  const join = paired.value && id !== sourceGroup.value
+  return {
+    horizontal: Boolean(box && (box.canSplitX || !paired.value)),
+    vertical: Boolean(box?.canSplitY),
+    join,
+  }
+}
 const dropTarget = (group: VisibleGroup) =>
   preview.value?.group === group.id ? preview.value.kind : null
 function landing(group: VisibleGroup) {
   const edge = dropTarget(group)
-  if (!edge || edge === 'order' || edge === 'join') return {}
-  return landingSize(group.box, edge, paired.value ? undefined : outerRatio)
+  const box = projected.value.get(group.id)
+  if (!box || !edge || edge === 'order') return {}
+  const { x, y, width, height } = group.box
+  const inset = [
+    box.y - y,
+    x + width - box.x - box.width,
+    y + height - box.y - box.height,
+    box.x - x,
+  ]
+    .map((value) => `${value}px`)
+    .join(' ')
+  if (edge === 'join') return { inset }
+  const size = landingSize(box, edge, paired.value ? undefined : outerRatio)
+  return { inset, ...size }
 }
 const carried = computed(() => options.value.find((tab) => tab.key === dragging.value?.key))
 const moving = (key: string) => carried.value?.key === key
@@ -652,15 +680,11 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         <div
           class="workspace-zone"
           :data-workspace-zone="group.id"
-          :data-split-x="group.horizontal"
-          :data-split-y="group.vertical"
           :style="placement(group.body)"
         >
           <WorkspaceDropTargets
             v-if="dragging?.overPane && !compact"
-            :horizontal="group.horizontal"
-            :vertical="group.vertical"
-            :join="canJoin(group)"
+            v-bind="destinations(group.id)"
             :active="dropTarget(group)"
             :landing="landing(group)"
             :labels="labels"

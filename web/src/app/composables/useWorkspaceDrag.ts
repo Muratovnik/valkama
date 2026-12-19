@@ -9,10 +9,10 @@ import type { Destination } from '@/app/composables/workspaceTargets'
 type Drop =
   | { group: string; height: number; index: number; kind: 'order'; line: number; top: number }
   | { group: string; kind: Destination }
+type Destinations = (group: string) => { horizontal: boolean; join: boolean; vertical: boolean }
 type Press = {
   box: DOMRect
   button: HTMLElement
-  group: string
   key: string
   pointer: number
   x: number
@@ -66,12 +66,12 @@ function hit(host: HTMLElement, selector: string, x: number, y: number) {
 function placement(
   { element, box }: { box: DOMRect; element: HTMLElement },
   { clientX: x, clientY: y }: PointerEvent,
-  source: string,
-  join: boolean,
+  destinations: Destinations,
 ): Drop | null {
-  const { workspaceZone: group, splitX, splitY } = element.dataset
+  const group = element.dataset.workspaceZone
   if (!group) return null
-  const targets = workspaceTargets(splitX === 'true', splitY === 'true', join && group !== source)
+  const { horizontal, vertical, join } = destinations(group)
+  const targets = workspaceTargets(horizontal, vertical, join)
   const dx = (100 * (x - box.left)) / box.width
   const dy = (100 * (y - box.top)) / box.height
   const target = targets.find((area) => area.contains(dx, dy))
@@ -94,7 +94,7 @@ export function useWorkspaceDrag(
     focusSelected: () => void
   },
   canSplit: () => boolean,
-  canJoin: (key: string) => boolean,
+  destinations: Destinations,
   accept: (key: string, drop: Drop) => void,
 ) {
   const dragging = shallowRef<ReturnType<typeof carry> | null>(null)
@@ -140,7 +140,7 @@ export function useWorkspaceDrag(
         })
       }
     } else {
-      preview.value = zone ? placement(zone, event, press.group, canJoin(press.key)) : null
+      preview.value = zone ? placement(zone, event, destinations) : null
     }
   }
 
@@ -153,7 +153,6 @@ export function useWorkspaceDrag(
     const group = button?.closest<HTMLElement>('[data-workspace-tabs]')?.dataset.group
     if (!key || !button || !group) return
     press = {
-      group,
       key,
       button,
       box: button.getBoundingClientRect(),
@@ -187,7 +186,16 @@ export function useWorkspaceDrag(
     if (key && target) accept(key, target)
   })
   useEventListener(window, ['pointercancel', 'lostpointercapture'], (event: PointerEvent) => {
-    if (press?.pointer === event.pointerId) cancel()
+    if (press?.pointer !== event.pointerId) return
+    // Touch implicitly captures the label under the finger. Taking capture on
+    // its button releases that label without ending the gesture.
+    if (
+      event.type === 'lostpointercapture' &&
+      event.target !== press.button &&
+      press.button.hasPointerCapture?.(press.pointer)
+    )
+      return
+    cancel()
   })
   useEventListener(window, 'blur', cancel)
   useEventListener(
