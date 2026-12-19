@@ -49,8 +49,8 @@ async function open(primaryScopeId: string) {
   wrappers.push(wrapper)
   await flushPromises()
   await present(
-    wrapper.findAll('[role="tab"]').find((tab) => tab.text().startsWith('Results')),
-    'Results',
+    wrapper.findAll('[role="tab"]').find((tab) => tab.text().startsWith('Turn results')),
+    'Turn results',
   ).trigger('click')
   return wrapper
 }
@@ -192,9 +192,9 @@ describe('inbox results scope', () => {
     wrappers.push(wrapper)
     await flushPromises()
     const selected = () => wrapper.get('.hub-sections [aria-selected="true"]').text()
-    expect(selected()).toBe('Results')
+    expect(selected()).toBe('Turn results')
     await wrapper.setProps({ initialSection: 'questions' })
-    expect(selected()).toBe('Results')
+    expect(selected()).toBe('Turn results')
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
     expect(selected()).toBe('Questions')
@@ -203,7 +203,7 @@ describe('inbox results scope', () => {
   it('keeps the task filters and identifies the primary source', async () => {
     const wrapper = await open(space.data_scope_id)
     expect(vi.mocked(fetchTurnResults).mock.calls[0]?.[0]).toEqual(filters)
-    expect(wrapper.text()).toContain('Results from the primary store.')
+    expect(wrapper.text()).toContain('Turn results from the primary store.')
     expect(wrapper.get('[data-part="scope"]').text()).toContain('TASK · alpha · Bug · ui')
     expect(wrapper.get('[data-part="scope"]').attributes('aria-label')).toBe(
       'Show all results from the primary store',
@@ -213,7 +213,7 @@ describe('inbox results scope', () => {
   it('does not represent an attached source as an empty primary result', async () => {
     const wrapper = await open('22222222-2222-4222-8222-222222222222')
     expect(fetchTurnResults).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Results are only available for the primary store.')
+    expect(wrapper.text()).toContain('Turn results are only available for the primary store.')
     expect(wrapper.find('button[aria-label="Refresh"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('No unopened turn results.')
     const chip = wrapper.get('[data-part="scope"]')

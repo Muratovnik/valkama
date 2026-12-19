@@ -1,5 +1,6 @@
 /** A foreign native state remains reachable without changing the store that owns the card. */
 import { expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -9,6 +10,7 @@ import {
   attachedSpaceRef,
   identity,
   planningReadModel,
+  projectId,
   shellSpaceFor,
   spaceRef,
   workItem,
@@ -18,28 +20,38 @@ import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
-for (const [source, width] of [
-  [spaceRef, 1280],
-  [attachedSpaceRef, 390],
+test.use({ hasTouch: true })
+
+for (const [source, width, closed] of [
+  [spaceRef, 1280, false],
+  [attachedSpaceRef, 390, false],
+  [attachedSpaceRef, 390, true],
 ] as const)
-  test(`opens a foreign card from its native-state row at ${width}px and returns to the filter`, async ({
+  test(`opens a foreign card from its native-state row (closed ${closed}) at ${width}px and returns to the filter`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 900 })
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 720 })
+
+    await page.emulateMedia({ colorScheme: closed ? 'light' : 'dark' })
     const destination = { ...source, space_key: 'SIDE' }
     const state = {
       state_id: identity(790),
       key: 'side-running',
-      name: 'Side running',
-      category: 'active' as const,
-      is_terminal: false,
+      name: nativeName(closed),
+      category: nativeCategory(closed),
+      is_terminal: closed,
     }
     const details = {
       work_item_id: identity(773),
       planning_space_id: identity(780),
       reference: 'SIDE-73',
       number: 73,
-      title: 'Foreign workflow task',
+      title:
+        'Foreign workflow task with a very long project name and several independent delivery conditions',
+      open: !closed,
+      projects: [
+        { project_id: projectId, display_name: 'Example Project', source: 'named' as const },
+      ],
       state,
       labels: ['shared'],
       claim_ref: '',
@@ -87,6 +99,10 @@ for (const [source, width] of [
             ...workItem,
             ...details,
             description: 'Native foreign card loaded.',
+            summary: {
+              done: 'The controls are ready.',
+              next: 'Check the contrast on the second display.',
+            },
             links: [],
             claim: null,
           },
@@ -96,11 +112,13 @@ for (const [source, width] of [
     const sourceRoute = {
       module_id: 'planning',
       scope: { kind: 'space' as const, space_ref: source },
-      state: { view: 'kanban', query: 'SIDE-73', labels: 'shared' },
+      state: boardState(closed),
     }
     await page.goto(serializePlatformRoute(sourceRoute))
     const link = page.locator('.board-matches [data-reference="SIDE-73"]')
-    await expect(link).toContainText('From Side · Side running')
+    await reveal(page, closed)
+    await expect(link).toContainText(`From Side · ${state.name}`)
+    await expect(link).toBeVisible()
     await link.click()
     await expect(
       visibleCard(page).getByText('Native foreign card loaded.', { exact: true }),
@@ -109,6 +127,12 @@ for (const [source, width] of [
       space_ref: destination,
       reference: details.reference,
     })
+    await visibleCard(page)
+      .getByRole('button', { name: 'Task outcome', exact: true })
+      .press('Enter')
+    await expect(
+      visibleCard(page).getByText('Check the contrast on the second display.'),
+    ).toBeVisible()
     expect(reads).toHaveLength(1)
     await page
       .locator('[data-workspace-tabs]')
@@ -117,3 +141,22 @@ for (const [source, width] of [
     await expect(link).toBeVisible()
     expect(parsePlatformRoute(page.url())).toEqual(sourceRoute)
   })
+
+async function reveal(page: Page, closed: boolean) {
+  if (!closed) return
+  const trigger = page.getByRole('button', { name: 'Work from other spaces (1)' })
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByText('From Side · Side completed')).toBeHidden()
+  await trigger.tap()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+}
+
+function nativeName(closed: boolean) {
+  return closed ? 'Side completed' : 'Side running'
+}
+function nativeCategory(closed: boolean) {
+  return closed ? ('completed' as const) : ('active' as const)
+}
+function boardState(closed: boolean): Record<string, string> {
+  return closed ? { view: 'kanban' } : { view: 'kanban', query: 'SIDE-73', labels: 'shared' }
+}
