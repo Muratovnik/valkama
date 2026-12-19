@@ -263,7 +263,7 @@ const headLeast = (project: string) => {
     >
       {{ t('spaceWindow.forTasks', { root: primary.root }) }}
       <VButton
-        v-tooltip="helpHint"
+        v-tooltip.detail="helpHint"
         variant="ghost"
         size="compact"
         :aria-label="t('spaceWindow.defaultGroup')"
@@ -443,10 +443,10 @@ const headLeast = (project: string) => {
 
 .projects-none,
 .project-purpose {
-  overflow-wrap: anywhere;
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-note);
+  overflow-wrap: anywhere;
 }
 
 /* The radio, the name, the folder, the marks and the remove on one line. The rows borrow the
@@ -536,24 +536,24 @@ const headLeast = (project: string) => {
 /* Smaller words than the name's, centred on the same middle: a line of the control's height. */
 .project-marks {
   display: grid;
-  align-content: center;
   gap: var(--space-2);
+  align-content: center;
   align-items: center;
   min-height: var(--size-control-height);
 }
 
 .project-mark {
   justify-self: end;
-  font-weight: 600;
   padding-inline: var(--space-2);
-  border-radius: var(--radius-card);
   color: var(--color-text);
-  background: var(--color-surface-muted);
   font-size: var(--font-size-meta);
-}
+  font-weight: 600;
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-card);
 
-.project-mark[data-part='fresh'] {
-  color: var(--color-accent);
+  &[data-part='fresh'] {
+    color: var(--color-accent);
+  }
 }
 
 .project-remove {

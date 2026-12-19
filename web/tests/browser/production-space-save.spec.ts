@@ -244,6 +244,7 @@ test.describe('project drafts', () => {
     await expect(row.getByRole('radio')).toBeChecked()
     await dialog.getByRole('button', { name: /Retry binding/u }).tap()
     await expect(dialog).toHaveCount(0)
+    await openPortfolio(page, { width: 390, height: 844 })
     await page.getByRole('button', { name: words.configure('ATL') }).tap()
     await expect(row.getByRole('radio')).toBeChecked()
     await expect(dialog.locator('[data-project="cobalt"]')).toHaveCount(1)

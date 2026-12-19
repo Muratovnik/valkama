@@ -19,6 +19,10 @@
 /** `file <tag> v-tooltip.detail="…"` or `file script [vTooltip, …]` → what it says that the screen does not. */
 export const DETAIL_TOOLTIPS = new Map([
   [
+    'features/space-window/SpaceProjects.vue <VButton> v-tooltip.detail="helpHint"',
+    'how changing the default project affects existing tasks with and without a project',
+  ],
+  [
     `pages/planning/PlanningViewMenu.vue <VButton> v-tooltip.detail="t('workItem.viewMenu.hint')"`,
     'that the current view also opens its settings and the choice of other views',
   ],

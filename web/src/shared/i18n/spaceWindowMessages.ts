@@ -27,7 +27,7 @@ export const spaceWindowMessages = {
       noProjects: 'No default project · You can save without projects',
       defaultGroup: 'Default project',
       defaultHint:
-        'The default project sets the space’s working folder and is selected for new tasks unless you filter by project. Existing tasks keep their projects. Tasks without a project use the new working folder.',
+        'The default project sets the space’s working folder and is selected for new tasks unless you filter by project. Existing tasks keep their projects. If you change the default project, tasks without a project use its folder.',
       default: 'Default',
       fresh: 'Draft',
       removeProject: 'Remove {name} from the space',
@@ -139,7 +139,7 @@ export const spaceWindowMessages = {
       noProjects: 'Нет основного проекта · Можно сохранить без проектов',
       defaultGroup: 'Основной проект',
       defaultHint:
-        'Основной проект задаёт рабочую папку пространства. Он выбран для новых задач, если нет фильтра по проекту. У существующих задач сохраняются их проекты. Задачи без проекта используют новую рабочую папку.',
+        'Основной проект задаёт рабочую папку пространства. Он выбран для новых задач, если нет фильтра по проекту. У существующих задач сохраняются их проекты. При смене основного проекта задачи без проекта используют его папку.',
       default: 'Основной',
       fresh: 'Черновик',
       removeProject: 'Исключить из пространства — {name}',
