@@ -238,8 +238,10 @@ describe('a list under a comment', () => {
     expect(listIn(wrapper).text()).toContain('You ticked 0 of 3')
   })
 
-  it('sent: every row with its mark, how many and when, and the way to change them', () => {
+  it('sent: opens unticked rows without changing the saved marks', async () => {
     const wrapper = discussion(card([root(1)]), [sent(['a', 'c'])])
+    expect(listIn(wrapper).findAll('.request-option')).toHaveLength(2)
+    await press(wrapper, 'Other options (1)')
     const rows = listIn(wrapper).findAll('.request-option')
     expect(rows).toHaveLength(3)
     // The mark is the check glyph on a sent row, whatever the glyph is drawn with.

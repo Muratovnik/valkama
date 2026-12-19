@@ -172,6 +172,11 @@ describe('the answered review', () => {
         .find((field) => field.text().includes('Lock the rain gauge')),
       'p10 steps',
     )
+    expect(p10.findAll('.request-option')).toHaveLength(5)
+    await present(
+      p10.findAll('button').find((button) => button.text() === 'Other options (8)'),
+      'other steps',
+    ).trigger('click')
     expect(p10.findAll('.request-option')).toHaveLength(13)
     expect(p10.text().match(/selected/gu)).toHaveLength(5)
     // A point put off or rejected opened nothing, so nothing of its steps stands.

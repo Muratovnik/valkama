@@ -259,19 +259,25 @@ const answerRows = (wrapper: Wrapper, index = 0) =>
   present(wrapper.findAll('.request-answer')[index], 'field').findAll('.request-option')
 
 describe('an answered question', () => {
-  it('shows every option of every field, says which was chosen and offers no control', () => {
+  it('opens other options for reading without entering the form', async () => {
     const wrapper = card(
       given([route, areas, go], {
         answers: { route: 'merge', areas: ['keep', 'merge'], go: false },
       }),
     )
     expect(wrapper.find('input').exists()).toBe(false)
+    expect(answerRows(wrapper, 0).map((row) => row.text())).toEqual(['Mergeselected'])
+    const toggle = wrapper.get('.request-answer button')
+    expect(toggle.text()).toBe('Other options (1)')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('input').exists()).toBe(false)
     expect(answerRows(wrapper, 0).map((row) => row.text())).toEqual(['Keep', 'Mergeselected'])
     expect(answerRows(wrapper, 1).map((row) => row.text())).toEqual([
       'Keepselected',
       'Mergeselected',
     ])
-    expect(answerRows(wrapper, 2).map((row) => row.text())).toEqual(['Yes', 'Noselected'])
+    expect(answerRows(wrapper, 2).map((row) => row.text())).toEqual(['Noselected'])
     expect(present(answerRows(wrapper, 0)[1], 'row').classes()).toContain('is-chosen')
     expect(present(answerRows(wrapper, 0)[0], 'row').classes()).not.toContain('is-chosen')
     expect(wrapper.findAll('ul[role="list"]')).toHaveLength(3)
@@ -279,12 +285,8 @@ describe('an answered question', () => {
 
   it('stands an own variant as a chosen row with its words, and only where it was used', () => {
     const wrapper = card(given([route, go], { answers: { go: true }, own: { route: 'In a week' } }))
-    expect(answerRows(wrapper, 0).map((row) => row.text())).toEqual([
-      'Keep',
-      'Merge',
-      `${OWN}selectedIn a week`,
-    ])
-    expect(answerRows(wrapper, 1).map((row) => row.text())).toEqual(['Yesselected', 'No'])
+    expect(answerRows(wrapper, 0).map((row) => row.text())).toEqual([`${OWN}selectedIn a week`])
+    expect(answerRows(wrapper, 1).map((row) => row.text())).toEqual(['Yesselected'])
   })
 
   it('quotes a comment under its field and puts the one on the question last', () => {
