@@ -161,6 +161,8 @@ for (const [width, height] of [
   [1600, 520],
   [390, 660],
   [390, 600],
+  [390, 599],
+  [1280, 720],
   [1280, 900],
   [1280, 800],
   [390, 844],
@@ -201,6 +203,8 @@ for (const [width, height] of [
   // With scope on the toolbar, the graph reaches its floor in shorter windows.
   [1600, 460],
   [390, 520],
+  [390, 597],
+  [1024, 420],
   [844, 340],
   [844, 300],
   [667, 300],
