@@ -123,7 +123,7 @@ test('a store that cannot answer offers another try rather than calling it missi
       return box?.width ?? 0
     })
     .toBeGreaterThan(180)
-  await main.getByRole('button', { name: 'Go to Work' }).click()
+  await main.getByRole('button', { name: 'Go to Spaces' }).click()
   await expect(page.locator('.work-item-link')).toHaveCount(0)
 })
 

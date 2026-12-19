@@ -42,7 +42,7 @@ export function useWorkspaceTabs({
   route: Ref<PlatformRoute>
   moduleHoldsDialog?: (key: string) => boolean
   onLocalSelection?: () => void
-  translate: (manifest: ModuleManifest) => string
+  translate: (manifest: ModuleManifest, board?: boolean) => string
   write: (route: PlatformRoute, mode?: 'push' | 'replace', onRefused?: () => void) => void
 }) {
   const entries = shallowRef<Entry[]>([])

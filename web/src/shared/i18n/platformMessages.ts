@@ -4,7 +4,7 @@ import { shellScopeMessages } from '@/shared/i18n/shellScopeMessages.ts'
 export const platformMessages = {
   en: {
     modules: {
-      planning: 'Work',
+      planning: 'Spaces',
       sessions: 'Sessions',
       analytics: 'Analytics',
       decisions: 'Agent decisions',
@@ -103,7 +103,7 @@ export const platformMessages = {
   },
   ru: {
     modules: {
-      planning: 'Работа',
+      planning: 'Пространства',
       sessions: 'Сессии',
       analytics: 'Аналитика',
       decisions: 'Решения агентов',

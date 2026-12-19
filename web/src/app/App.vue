@@ -200,8 +200,10 @@ const workspaceReady = computed(() =>
     activeManifest.value,
   ),
 )
-const moduleName = (owner: ModuleManifest) =>
-  te(owner.title_key) ? t(owner.title_key) : owner.module_id
+function moduleName(owner: ModuleManifest, board = false) {
+  if (board) return t('modules.planning')
+  return te(owner.title_key) ? t(owner.title_key) : owner.module_id
+}
 const {
   active,
   activeGroup,
@@ -262,6 +264,10 @@ const selectedLivePlace = computed(() =>
   current.value?.kind === 'module' || current.value?.kind === 'card' ? liveShown.value : null,
 )
 const hidesProjects = (address: PlatformRoute) => address.module_id === 'settings'
+const isBoard = (address: PlatformRoute) =>
+  address.module_id === 'planning' && address.scope.kind === 'space'
+const overview = (address: PlatformRoute) =>
+  address.module_id === 'planning' && address.scope.kind === 'global'
 const hidesScopes = (address: PlatformRoute) =>
   hidesProjects(address) && address.state?.section !== 'participation'
 const connected = (key: string, state: PlanningConnectionState | null) =>
@@ -272,7 +278,8 @@ function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
   if (entity) openEntity(address, entity, key)
   else remove(key)
 }
-const navigateModule = (module_id: ModuleId) => resume({ module_id, scope: operatingScope.value })
+const navigateModule = (module_id: ModuleId) =>
+  module_id === 'planning' ? goHome() : resume({ module_id, scope: operatingScope.value })
 function openFromRail(next: PlatformRoute) {
   if (next.entity) writeRoute(next)
   else resume(next)
@@ -605,12 +612,19 @@ usePlatformEntryRestore({
         >
           <template #default="{ tab, visible }">
             <template v-if="tab.kind === 'module'">
+              <h1
+                v-if="overview(tab.route) && !compact"
+                class="visually-hidden"
+              >
+                {{ moduleName(tab.manifest) }}
+              </h1>
               <AppContextBar
-                :title="moduleName(tab.manifest)"
+                v-else
+                :title="moduleName(tab.manifest, isBoard(tab.route))"
                 :scope="tab.route.scope"
                 :inline-target="inlineTarget(tab.key)"
                 :suspended="!visible || !workspaceReady"
-                :hide-scopes="hidesScopes(tab.route)"
+                :hide-scopes="overview(tab.route) || hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
                 :primary-only="primaryReport(tab.route.module_id, contextReady)"
                 :spaces="barSpaces"

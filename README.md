@@ -135,7 +135,7 @@ task and request review.
    python valkama.py serve
    ```
 
-2. **Add a project.** Under **All spaces**, select **Create a space**
+2. **Add a project.** Under **Spaces**, select **Create a space**
    (or **New space** if you already have one). Name the space, choose
    **New project from folder…** and enter the full path to your project.
    Select **Add to the space**, then **Create**.

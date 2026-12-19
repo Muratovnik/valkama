@@ -143,8 +143,7 @@ closes as its duplicate with its own history intact
 
 ## Opening a turn result
 
-Open **Needs my answer** and select **Results**. From **All spaces**, choose
-**Agent results · primary store** to open that section directly. Open a row's
+Open **Needs my answer** and select **Turn results**. Open a row's
 session to view the result. The browser and desktop share the receipt for that turn.
 Another session's result stays in place. A later turn from the same session appears
 again. Reading a result leaves the question waiting until someone answers it.

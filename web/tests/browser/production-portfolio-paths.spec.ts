@@ -271,7 +271,7 @@ for (const size of [
     await expect(filter).toHaveValue('MAIN-264')
     await page
       .getByRole('tablist', { name: 'Open tabs' })
-      .getByRole('tab', { name: 'Work', exact: true })
+      .getByRole('tab', { name: 'Spaces', exact: true })
       .click()
     await resume.click()
     await expect(filter).toHaveValue('MAIN-264')

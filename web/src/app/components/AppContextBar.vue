@@ -15,11 +15,6 @@
  * with more than one project to choose, one of them. A project of another space that
  * items of this one name stands in that list with its own space's key under its name.
  *
- * No caption before either selector. A control states its own subject — the
- * space by its key and name, the project by its name — so a label beside it is
- * the same word twice, and it was taking a grid track from the value that has to
- * ellipsize. The word survives as the accessible name.
- *
  * On a board the tab identifies the module. Its toolbar opens the same choices in
  * a dialog, with actions for this space together and creation separate.
  * `data-scope-choice` identifies the board trigger, space and project selectors
@@ -267,6 +262,7 @@ const spaceEntries = computed<SpaceAction[]>(() => {
   if (!spaceWindow) return []
   const actions =
     scope?.kind === 'space' && openSpace.value ? spaceActions(spaceWindow, scope.space_ref, t) : []
+  if (!spaceWindow.creatable()) return actions
   return [
     ...actions,
     {
@@ -274,7 +270,6 @@ const spaceEntries = computed<SpaceAction[]>(() => {
       kind: 'action',
       label: t('spaceWindow.createEntry'),
       icon: 'plus',
-      disabled: !spaceWindow.creatable(),
       opens: true,
       select: spaceWindow.create,
     },
@@ -308,6 +303,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
       data-scope-choice="space"
       :class="{ 'is-unknown': !scopeKnown }"
     >
+      <span v-if="inline">{{ t('platform.scope.label') }}</span>
       <ChoiceSelect
         ref="spaceChoice"
         :model-value="selectedSpaceValue"
@@ -324,6 +320,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
       class="project-scope"
       data-scope-choice="project"
     >
+      <span v-if="inline">{{ t('platform.scope.project') }}</span>
       <ChoiceSelect
         :model-value="selectedProjectValue"
         :options="projectOptions"
@@ -347,13 +344,16 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
       aria-haspopup="dialog"
       :aria-description="scopeDescription"
       :aria-label="t('platform.scope.choices')"
-      :icon="!selectedProject"
       reach
       @click="choosing = true"
     >
+      <span class="scope-name">{{ t('platform.scope.choices') }}</span>
+      <span class="scope-key one-line">{{
+        openSpace?.space_key ?? t('platform.scope.label')
+      }}</span>
       <VIcon
-        name="layers"
-        :size="16"
+        name="chevron-down"
+        :size="14"
       />
       <span
         v-if="selectedProject"
@@ -371,6 +371,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
     >
       <div class="scope-choices">
         <Choices />
+        <strong v-if="spaceEntries.length">{{ t('spaceWindow.menu') }}</strong>
         <VButton
           v-for="action in spaceEntries"
           :key="action.key"
@@ -448,11 +449,21 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   }
 }
 
+.scope-key {
+  display: none;
+}
+
 .scope-project-name {
   max-width: 16cqi;
 }
 
 @container workspace (width <= 840px) {
+  .scope-key {
+    display: inline-block;
+    max-width: 12cqi;
+  }
+
+  .scope-name,
   .scope-project-name {
     display: none;
   }

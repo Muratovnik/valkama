@@ -222,7 +222,15 @@ test('a colour chosen in Settings is everywhere at once and survives a reload wi
 
   // The other surfaces, reached through the rail: the same document, never reloaded.
   await page.evaluate(() => ((window as unknown as { sameDocument: boolean }).sameDocument = true))
-  await page.getByRole('button', { name: 'Work', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Spaces', exact: true })
+    .and(page.locator('.module-planning'))
+    .click()
+  await page
+    .getByRole('article')
+    .filter({ hasText: 'MAIN' })
+    .locator('[data-part="open-space"]')
+    .click()
   await expect(glyphIn(page.locator('[data-reference="MAIN-902"]').first())).toHaveCSS(
     'color',
     CHOSEN,

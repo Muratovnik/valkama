@@ -16,7 +16,7 @@ worked is in [Kanban planning](planning.md).
 
 ## Choosing what to do next
 
-In **Work**, choose **All spaces**. Spaces with questions come first.
+Select **Spaces** or the Valkama logo to open the overview. Spaces with questions come first.
 Select **Waiting for your answer** on a space to see its questions,
 including those from linked projects. A shared question can appear in
 several spaces. Answer it once. Close the dialog to refresh the counts.
@@ -24,9 +24,14 @@ several spaces. Answer it once. Close the dialog to refresh the counts.
 Spaces with work in progress come next. Choose **Resume board** to
 return to an open board with its filter or open that space's board.
 Each readable space shows its work item total and projects. Use
-**New space** above the list to create one.
+**New space** above the list to create one if the main store is writable.
 
-Select **Agent results · primary store** to
+On a board, select **Space and project** beside the filter. In a narrow pane
+look for the space key and arrow. Choose a project to narrow the board and
+use that project for new work. **Configure space…** opens the current space's
+settings. **New space…** opens a blank form. Only available actions appear.
+
+Select **Needs my answer**, then **Turn results** to
 [read unopened results](planning.md#opening-a-turn-result).
 
 ## Keeping a board in reach

@@ -131,7 +131,13 @@ test('the setting turns the tab on without a reload, and it stays on after one',
 
   await page
     .getByRole('navigation', { name: 'Product areas' })
-    .getByRole('button', { name: 'Work', exact: true })
+    .getByRole('button', { name: 'Spaces', exact: true })
+    .and(page.locator('.module-planning'))
+    .click()
+  await page
+    .getByRole('article')
+    .filter({ hasText: 'MAIN' })
+    .locator('[data-part="open-space"]')
     .click()
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
   const drawer = page.locator('.drawer')

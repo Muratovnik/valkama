@@ -465,7 +465,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
   <main
     ref="workspace"
     class="workspace"
-    :aria-label="t('platform.modules.planning')"
+    :aria-label="t('modules.planning')"
     @focusin="rememberFocus"
   >
     <PlanningWorkspaceBar
