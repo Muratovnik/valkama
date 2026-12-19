@@ -5,6 +5,7 @@ import { boardRoute, shot } from './boardPage.ts'
 import { workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
+import { placeCardRight } from './workspacePlacement.ts'
 
 for (const locale of ['ru-RU', 'en-US']) {
   const ru = locale === 'ru-RU'
@@ -22,6 +23,8 @@ for (const locale of ['ru-RU', 'en-US']) {
       await page.goto(boardRoute())
       const opener = page.locator(`[data-board-tile="${workItem.reference}"] .tile-open`)
       await opener.click()
+      await expect(page.locator('[data-workspace-tabs]')).toHaveCount(1)
+      await placeCardRight(page)
       const draft = visibleCard(page).locator('.discussion-form').getByRole('textbox')
       await draft.fill('Keep this comment')
       const headers = page.locator('[data-workspace-tabs]')
