@@ -328,10 +328,10 @@ export function useWorkspaceTabs({
 
   /** The rail returns to a place as it was left. A new address with explicit
    * state (a search, graph or event link) always wins over a remembered view. */
-  function resume(next: PlatformRoute) {
+  function resume(next: PlatformRoute, onNew?: (route: PlatformRoute) => PlatformRoute) {
     const existing = entries.value.find((entry) => identifies(entry, next))
     if (existing && ready.value) select(existing.key)
-    else write(next)
+    else write(onNew ? onNew(next) : next)
   }
 
   function returnTo(next: Entry) {

@@ -103,6 +103,7 @@ export const workFilterMessages = {
       closedToo: '{closed} closed',
       elsewhere: 'and {count} from other spaces',
       reset: 'Reset',
+      resetView: 'Reset restored view',
       incomplete: 'The filter is too long for the address: a reload keeps only part of it.',
       empty: 'No work matches this filter.',
       emptyHint: 'Reset the filter to see all the work again.',
@@ -197,6 +198,7 @@ export const workFilterMessages = {
       closedToo: '{closed}\u{A0}закрытая | {closed}\u{A0}закрытые | {closed}\u{A0}закрытых',
       elsewhere: 'и {count} из других пространств',
       reset: 'Сбросить',
+      resetView: 'Сбросить восстановленный вид',
       incomplete:
         'Фильтр не поместился в адрес целиком: после перезагрузки сохранится только часть.',
       empty: 'Под этот фильтр не подходит ни одна работа.',

@@ -3,7 +3,7 @@ import type { Ref } from 'vue'
 
 import { useDebounceFn } from '@vueuse/core'
 
-import { rememberWorkFilter, restoreWorkFilter } from '@/entities/work-item/utils/lastWorkFilter.ts'
+import { rememberWorkFilter, restoreWorkFilter } from '@/pages/planning/utils/lastWorkFilter.ts'
 
 import { savePlatformUiPrefs } from '@/shared/api/platformApi.ts'
 import type { PlatformContextReady, PlatformUiPrefs } from '@/shared/api/platformApiTypes.ts'
@@ -75,6 +75,15 @@ export function resolvedPreferredRoute(
 }
 
 export function usePlatformEntryRestore(inputs: EntryInputs) {
+  function resumeBoard(base: PlatformRoute, fallback = base) {
+    if (base.module_id !== 'planning' || base.scope.kind !== 'space') return fallback
+    const manifest = inputs.modules.value.find((module) => module.module_id === base.module_id)
+    if (!manifest) return fallback
+    const result = restoreWorkFilter(base, manifest)
+    if (result.discarded) inputs.notifyFallback?.('filter')
+    return result.found || result.discarded ? result.route : fallback
+  }
+
   function restoredEntryRoute(): PlatformRoute {
     const context = inputs.contextReady.value
     const prefs = context?.ui_prefs
@@ -89,13 +98,7 @@ export function usePlatformEntryRestore(inputs: EntryInputs) {
         inputs.notifyFallback?.('project')
         return preferred
       }
-      const manifest = inputs.modules.value.find(
-        (module) => module.module_id === preferred.module_id,
-      )
-      if (!manifest) return inputs.defaultRoute
-      const result = restoreWorkFilter(preferred, manifest)
-      if (result.discarded) inputs.notifyFallback?.('filter')
-      return result.route
+      return resumeBoard(preferred)
     }
     if (prefs?.scope.kind === 'space' && context && !restoredScope(context, prefs.scope))
       inputs.notifyFallback?.('space')
@@ -104,10 +107,11 @@ export function usePlatformEntryRestore(inputs: EntryInputs) {
     const spaces = context?.spaces ?? []
     if (spaces.length === 1) {
       const [{ data_scope_id, space_key }] = spaces
-      return {
+      const only: PlatformRoute = {
         module_id: 'planning',
         scope: { kind: 'space', space_ref: { data_scope_id, space_key } },
       }
+      return prefs ? only : resumeBoard(only)
     }
     return inputs.defaultRoute
   }
@@ -190,5 +194,9 @@ export function usePlatformEntryRestore(inputs: EntryInputs) {
     },
   )
 
-  return { restoredEntryRoute }
+  function resumeScope(carried: PlatformRoute) {
+    return resumeBoard({ module_id: carried.module_id, scope: carried.scope }, carried)
+  }
+
+  return { restoredEntryRoute, resumeScope }
 }

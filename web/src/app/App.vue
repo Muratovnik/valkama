@@ -282,7 +282,7 @@ const navigateModule = (module_id: ModuleId) =>
   module_id === 'planning' ? goHome() : resume({ module_id, scope: operatingScope.value })
 function openFromRail(next: PlatformRoute) {
   if (next.entity) writeRoute(next)
-  else resume(next)
+  else resume(next, resumeScope)
 }
 function readSession(target: TranscriptTarget, title: string, space: string) {
   if (target.client === 'other') void openSession(target.session_id)
@@ -508,7 +508,7 @@ useAppReferenceLinks({
 })
 const selectLocale = useLocaleChoice()
 
-usePlatformEntryRestore({
+const { resumeScope } = usePlatformEntryRestore({
   route,
   contextState,
   contextReady,
@@ -628,7 +628,9 @@ usePlatformEntryRestore({
                 :hide-projects="hidesProjects(tab.route)"
                 :primary-only="primaryReport(tab.route.module_id, contextReady)"
                 :spaces="barSpaces"
-                @scope="(scope) => resume(inScope(tab.route.module_id, scope, tab.route))"
+                @scope="
+                  (scope) => resume(inScope(tab.route.module_id, scope, tab.route), resumeScope)
+                "
               />
               <div class="module-stage">
                 <AppModuleStage
@@ -655,7 +657,10 @@ usePlatformEntryRestore({
                   @notice="(message, kind) => say(message, kind ?? 'refused')"
                   @open-space="
                     (space) =>
-                      resume(inScope('planning', { kind: 'space', space_ref: space }, tab.route))
+                      resume(
+                        inScope('planning', { kind: 'space', space_ref: space }, tab.route),
+                        resumeScope,
+                      )
                   "
                   @requests="openRequests"
                   @state="(state, mode) => updateState(tab.key, state, mode)"

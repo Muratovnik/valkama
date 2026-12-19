@@ -10,7 +10,7 @@ import {
   usePlatformEntryRestore,
 } from '@/app/composables/usePlatformEntryRestore.ts'
 
-import { rememberWorkFilter, restoreWorkFilter } from '@/entities/work-item/utils/lastWorkFilter.ts'
+import { rememberWorkFilter, restoreWorkFilter } from '@/pages/planning/utils/lastWorkFilter.ts'
 
 import { savePlatformUiPrefs } from '@/shared/api/platformApi.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -268,11 +268,9 @@ test('ordinary entry restores the last filter of the same view and scope; a rese
   assert.deepEqual(restored(other.scope, spaces).state, { held: true })
   assert.deepEqual(restored(project.scope, spaces).state, { labels: 'ui' })
   assert.deepEqual(restored(project.scope, [listed(alpha, [])]).state, undefined)
-  assert.ok(
-    Array.from({ length: localStorage.length }, (_, index) =>
-      localStorage.getItem(present(localStorage.key(index), 'filter key')),
-    ).includes('{"query":"before"}'),
-  )
+  const key = `valkama.work-filter.v1:${JSON.stringify([alpha.data_scope_id, alpha.space_key, null])}`
+  localStorage.setItem(key, 'kanban')
+  assert.deepEqual(restored(route.scope, spaces).state, { query: 'before', sort: 'priority' })
   localStorage.clear()
 })
 
