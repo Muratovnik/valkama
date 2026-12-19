@@ -2,7 +2,7 @@
  * No press on a question nobody has put anything into writes, whatever came to stand under
  * the pointer and whatever the pointer did before. Don't answer is two steps, with the way
  * back where the first press was, and Send with nothing in the form only says so. These
- * presses come from a real mouse.
+ * presses come from a mouse or a touchscreen.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -38,7 +38,7 @@ const back = (scope: Locator) => scope.getByRole('button', { name: 'Back', exact
 test('a question rising under a pointer at rest takes nothing from the press that follows', async ({
   page,
 }) => {
-  const { at, next, requests, stream, top } = await inCard(page, 6, 2)
+  const { at, next, requests, stream, top } = await inCard(page)
   await page.mouse.move(at.x, at.y)
   requests.settle(UPPER, closedElsewhere)
   await stream.signal('agents')
@@ -412,4 +412,26 @@ test('a second press lands on nothing in the thread, such as a report rising und
   await settledWrites(page)
   expect(backend.writes).toEqual([])
   expect(backend.item.summary_comment_id).toBeNull()
+})
+
+test.describe('declining by touch', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('a second tap in place goes back and a deliberate tap can decline', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const { card, requests } = await openQuestion(page, pair(8, 2))
+    const top = card.filter({ hasText: 'The upper question' })
+    const { x, y } = await inReach(decline(top))
+    await page.touchscreen.tap(x, y)
+    await expect(back(top)).toBeVisible()
+    await page.touchscreen.tap(x, y)
+    await expect(back(top)).toHaveCount(0)
+    await settledWrites(page)
+    expect(writesTo(requests)).toEqual([])
+    await decline(top).tap()
+    await expect(back(top)).toBeVisible()
+    await decline(top).tap()
+    await expect(top.locator('.request-state')).toContainText('You declined')
+    expect(writesTo(requests)).toEqual([UPPER])
+  })
 })
