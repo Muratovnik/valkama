@@ -2,13 +2,13 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import NavOrderMenu from '@/widgets/app-nav/components/NavOrderMenu.vue'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
-import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -105,7 +105,11 @@ function currentState(module: ModuleManifest) {
       >
         {{ groupHeading }}
       </h2>
-      <div class="nav-entry">
+      <div
+        class="nav-entry"
+        :data-nav-order="controls?.drag?.bucket"
+        :data-nav-index="controls?.drag?.index"
+      >
         <button
           v-tooltip.clipped="title"
           type="button"
@@ -131,9 +135,9 @@ function currentState(module: ModuleManifest) {
             :value="moduleBadge(module)"
           />
         </button>
-        <VMenu
+        <NavOrderMenu
           v-if="!folded && controls?.actions.length"
-          icon="grip-vertical"
+          :drag="controls.drag"
           :size="actionSize"
           :label="moveLabel"
           :entries="controls.actions"
@@ -149,6 +153,7 @@ function currentState(module: ModuleManifest) {
   </section>
 </template>
 
+<style scoped src="./navDrop.css"></style>
 <style scoped>
 .nav-group {
   display: flex;
