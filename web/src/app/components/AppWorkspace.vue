@@ -175,6 +175,8 @@ function placement(box?: VisibleGroup['at'] & { height?: string }) {
 }
 const lastGroup = computed(() => groups.value.at(-1))
 const isCurrent = (group: VisibleGroup) => compact.value || group.id === props.activeGroup
+const currentTab = (group: VisibleGroup, position: number) =>
+  paired.value && isCurrent(group) && position === group.index
 const hasAddress = (group: VisibleGroup) => group.selected === props.active
 const selectedReader = (group: VisibleGroup) =>
   group.tabs[group.index]?.kind === 'module' ? undefined : group.selected
@@ -322,8 +324,11 @@ function arrangement(group: VisibleGroup): MenuEntry[] {
         select: () => move(key, group.index + 1, group),
       },
     )
-    for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
-      if (edge === 'left' || edge === 'right' ? !group.horizontal : !group.vertical) continue
+    const edges = [
+      ...(group.horizontal ? (['left', 'right'] as const) : []),
+      ...(group.vertical ? (['top', 'bottom'] as const) : []),
+    ]
+    for (const edge of edges) {
       actions.push({
         key: edge,
         kind: 'action',
@@ -335,9 +340,8 @@ function arrangement(group: VisibleGroup): MenuEntry[] {
     }
   }
   for (const [i, to] of groups.value.entries()) {
-    if (to.id === group.id) continue
     const name = to.tabs[to.index]?.label
-    if (!name) continue
+    if (to.id === group.id || !name) continue
     actions.push({
       key: `to-${to.id}`,
       kind: 'action',
@@ -486,11 +490,9 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
                 :data-workspace-tab="group.tabs[position].key"
                 :class="{
                   'moving': moving(group.tabs[position].key),
-                  'workspace-current': paired && isCurrent(group) && position === group.index,
+                  'workspace-current': currentTab(group, position),
                 }"
-                :aria-current="
-                  paired && isCurrent(group) && position === group.index ? 'true' : undefined
-                "
+                :aria-current="currentTab(group, position)"
               />
             </template>
           </SegmentedControl>
@@ -672,8 +674,8 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   font-weight: 700;
 
   @media (forced-colors: active) {
-    text-decoration: underline;
-    text-underline-offset: var(--space-1);
+    outline: var(--size-focus-ring) dashed HighlightText;
+    outline-offset: var(--space-half);
   }
 }
 

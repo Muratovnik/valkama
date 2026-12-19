@@ -146,8 +146,7 @@ for (const width of [1440, 1024]) {
     await page.getByRole('button', { name: 'Arrange the selected tab' }).click()
     await page.getByRole('menuitem', { name: /Show Work.*on the right/ }).click()
     await page.getByRole('button', { name: 'Swap panes' }).click()
-    const grip = page.getByRole('separator', { name: /Left pane width/ })
-    await expect(grip).toBeVisible()
+    await expect(page.getByRole('separator', { name: /Left pane width/ })).toBeVisible()
     const selected = cardOf(page, 'MAIN-1105')
     // After splitting, the old camera can leave the task across the divider.
     // Bring it fully into the smaller pane before following its outgoing line.

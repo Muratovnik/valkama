@@ -6,9 +6,12 @@ import { workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
-for (const ru of [false, true]) {
-  test.describe(ru ? 'Russian' : 'English', () => {
-    test.use({ locale: ru ? 'ru-RU' : 'en-US', hasTouch: true })
+for (const locale of ['ru-RU', 'en-US']) {
+  const ru = locale === 'ru-RU'
+  const arrange = ru ? 'Расположить выбранную вкладку' : 'Arrange the selected tab'
+  const place = ru ? 'Разместить справа' : 'Place on the right'
+  test.describe(`Workspace in ${locale}`, () => {
+    test.use({ locale, hasTouch: true })
 
     test('a pane closes only after confirmation and the other keeps its tabs', async ({
       page,
@@ -21,8 +24,6 @@ for (const ru of [false, true]) {
       await draft.fill('Keep this comment')
       const headers = page.locator('[data-workspace-tabs]')
       const card = headers.getByRole('tab', { name: /MAIN-264/u })
-      const arrange = ru ? 'Расположить выбранную вкладку' : 'Arrange the selected tab'
-      const place = ru ? 'Разместить справа' : 'Place on the right'
       await expect(headers).toHaveCount(2)
       const board = headers.first().getByRole('tab')
       await board.click()
@@ -39,31 +40,29 @@ for (const ru of [false, true]) {
       await headers.getByRole('button', { name: arrange }).tap()
       await page.getByRole('menuitem', { name: place }).tap()
       await expect(headers).toHaveCount(2)
-      for (const [width, height] of [
-        [1280, 720],
-        [1920, 1080],
-        [390, 844],
-        [1280, 420],
+      for (const [width, height, colorScheme] of [
+        [1280, 720, 'light'],
+        [1920, 1080, 'dark'],
       ] as const) {
-        await page.emulateMedia({
-          colorScheme: width === 1280 ? 'light' : 'dark',
-          forcedColors: height === 720 || height === 1080 ? 'active' : 'none',
-        })
+        await page.emulateMedia({ colorScheme, forcedColors: 'active' })
         await page.setViewportSize({ width, height })
-        await expect(headers).toHaveCount(width === 390 ? 1 : 2)
+        await expect(headers).toHaveCount(2)
         await expect(card).toBeInViewport()
-        if (height === 720 || height === 1080) {
-          await expect(card.locator('[aria-current=true]')).toHaveCSS(
-            'text-decoration-line',
-            'underline',
-          )
-          await expect(board.locator('[data-workspace-tab]')).toHaveCSS(
-            'text-decoration-line',
-            'none',
-          )
-        }
+        await expect(card.locator('[aria-current=true]')).toHaveCSS('outline-style', 'dashed')
+        await expect(board.locator('[data-workspace-tab]')).toHaveCSS('outline-style', 'none')
         await expect(draft).toHaveValue('Keep this comment')
-        await page.screenshot(shot(info, `arrange-${ru ? 'ru' : 'en'}-${width}-${height}.png`))
+        await page.screenshot(shot(info, `arrange-${locale}-${colorScheme}.png`))
+      }
+      await page.emulateMedia({ forcedColors: 'none' })
+      for (const [width, height, count] of [
+        [390, 844, 1],
+        [1280, 420, 2],
+      ] as const) {
+        await page.setViewportSize({ width, height })
+        await expect(headers).toHaveCount(count)
+        await expect(card).toBeInViewport()
+        await expect(draft).toHaveValue('Keep this comment')
+        await page.screenshot(shot(info, `arrange-${locale}-${width}-${height}.png`))
       }
       await card.press('Delete')
       await page
