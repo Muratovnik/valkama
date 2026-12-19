@@ -6,7 +6,7 @@ import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
  *
  * A space is named exactly as the shell names it, by its store and key, and may be narrowed to a
  * project; every space is the global scope. The period's ends are days of the reader's calendar,
- * the last one not taken in, read at the reader's offset from UTC.
+ * the last one not taken in, with the offset changes that apply to the days of the report.
  */
 import { validateVolumesAnswer } from '@/shared/api/volumesApi.ts'
 
@@ -30,6 +30,8 @@ export interface VolumesQuery {
   to: string
   /** The reader's offset from UTC, in minutes, east positive. */
   utcOffset: number
+  /** Changes of the reader's UTC offset, including the days before the period used by pace. */
+  dayOffsets?: string
 }
 
 /** The read of one view, or a refusal naming what does not fit the contract. */
@@ -45,6 +47,7 @@ export async function readVolumes(query: VolumesQuery, signal?: AbortSignal): Pr
   search.set('from', query.from)
   search.set('to', query.to)
   search.set('utc_offset', String(query.utcOffset))
+  if (query.dayOffsets) search.set('day_offsets', query.dayOffsets)
   for (const kind of query.kinds) search.append('kind', kind)
   for (const label of query.labels) search.append('label', label)
   const { response, payload } = await readJsonResponse(`/api/planning/volumes?${search}`, {

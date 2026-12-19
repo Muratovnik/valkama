@@ -2693,9 +2693,30 @@ these answers. No MCP tool reads them: the numbers would cost an agent context.
 | `data_scope_id`, `space_key` | with `space`, required: the space, named exactly as the shell names it |
 | `project_id` | with `space`, optional: a project, which narrows the space to the items that name it |
 | `from`, `to` | required: a date or a time with its offset, as in [What agent work spent in a period](#what-agent-work-spent-in-a-period). The period holds at most 2,400 days |
-| `utc_offset` | required: the caller's offset from UTC in minutes, from `-840` to `840`; a date means the start of that day at it |
+| `utc_offset` | required. Minutes east of UTC at the start of the period, from `-840` to `840`. Without `day_offsets` the same offset applies to the whole read |
+| `day_offsets` | optional. The caller's changes of UTC offset, including the history used for pace. With this parameter `from` and `to` must be dates |
 | `kind` | optional, repeatable: `task`, `bug` or `improvement`; the read keeps the tasks of any kind named (see [Filtering by kind and label](#filtering-by-kind-and-label)) |
 | `label` | optional, repeatable: a label; the read keeps the tasks carrying every label named |
+
+The browser uses the reader's time zone at each event. This is the same calendar
+as the Work filter uses for creation and closure. An address keeps the dates, so
+readers in different zones can see different cards for the same date.
+
+Send `day_offsets` as up to 256 comma-separated `minute:offset` pairs. Start at
+minute zero of 1970-01-01 UTC, then give each change in increasing order of
+UTC minutes since that epoch. Each offset is a whole number of minutes east
+of UTC in the same range as `utc_offset`. It applies from the given minute
+until the next change. The last continues after the list ends. Include changes
+through today and through the exclusive end of the report, even when asking
+about an earlier period. The server needs no time-zone database.
+
+For example, with `from=2026-03-29`, `to=2026-03-30`, `utc_offset=60` and
+`day_offsets=0:60,29579100:120`, the clock advances an hour at 01:00 UTC
+on March 29. The day starts at 23:00 UTC on March 28 and ends at 22:00 UTC
+on March 29. A repeated hour counts both occurrences. When midnight repeats,
+the first occurrence starts the day. When the clock skips midnight, the day
+starts at its first valid time. A date skipped entirely cannot be an endpoint
+and has no row in `flow.days`.
 
 A space's scope holds the items the space's board holds, so a number opens the board on
 the same work: the space's items, and the items of other spaces that name one of the
@@ -2766,7 +2787,7 @@ of another space that the space's items name keeps only the space's own.
 | Field | What it holds |
 | --- | --- |
 | `scope` | the scope read: `kind`, `space_ref` (`{data_scope_id, space_key}`, or `null` for `global`) and `project_ref` (`{project_id}`, or `null`) |
-| `period` | the period asked for, with `from` and `to` at the caller's offset |
+| `period` | the period asked for, with `from` and `to` each at its own offset and `utc_offset` at the start |
 | `filter` | the filter asked for, `{"kinds": [...], "labels": [...]}` with each in the order named and once, or `null` when the read names no `kind` and no `label` |
 | `measured_from` | the start of the first stretch of agent work counted to an item in this store, as the usage rows hold it, or `null` when none is: an item started before it may have spent more than its usage says (see [How much work an item took](#how-much-work-an-item-took)) |
 | `coverage` | each source the read covers, as the mapped search and request reads name theirs ([Reading a question](#reading-a-question)): `space_ref`, `status` `searched` or `unavailable`, and `reason`, the stable code of why, or `null`. A `space` read names the space alone; a `global` read names every source the read of every source's questions names, from the same list and with the same codes, so a store the questions window says it skipped is skipped here too and counted in no number |
@@ -2838,6 +2859,7 @@ refused rather than counted short.
 | `no work item carries label <label>` | a `label` no item of the store carries, or for `global` no item of any store it counts; a label they hold but the scope does not gives an empty answer instead |
 | the period's refusals of [What agent work spent in a period](#what-agent-work-spent-in-a-period), in its words: `from must be a date or a time with its offset` (and the same of `to`), `to must be later than from`, `from and to must lie between 1970 and 9999, …`, `the period holds more than 2400 steps of one day`, `utc_offset must be from -840 to 840 minutes` | the period |
 | `utc_offset must be a whole number of minutes`, `<name> is required`, `<name> must occur at most once`, `<name> is not a parameter` | a parameter missing, repeated or not one of these |
+| `day_offsets …` | malformed or out-of-range pairs, too many entries, missing minute zero, unordered or duplicate changes, timestamps in place of dates, an absent boundary date, or disagreement with `utc_offset` at `from` |
 
 #### A goal's row
 
@@ -2950,8 +2972,8 @@ answers `interface_version` `valkama-planning-api` and `goals`.
 
 #### The flow
 
-`flow` says how work moved through the scope on each day of the period, a day of the
-caller's clock at `utc_offset`. `days` holds every day the period touches, oldest first,
+`flow` says how work moved through the scope on each day of the period in the
+caller's calendar. `days` holds every day the period touches, oldest first,
 the quiet ones too, and `totals` adds them up.
 
 | Field | What a day counts |
@@ -2970,7 +2992,7 @@ written, so one commit may stand as two records.
 `pace` reads the scope's tasks as [Reading a chain of work](#reading-a-chain-of-work)
 reads a chain's members, with a day of the caller's clock in place of a UTC day: `open`,
 how many stand open now; `recent`, the last 7 days up to today, whatever the period; and
-`series`, each day with a change since the first. With `utc_offset` `0`, the pace of a
+`series`, each day with a change since the first. With `utc_offset` `0` and no `day_offsets`, the pace of a
 scope that holds one goal's tasks and nothing else is what the chain of that goal gives
 in scope `tree`.
 

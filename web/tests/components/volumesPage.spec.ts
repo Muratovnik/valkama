@@ -297,6 +297,7 @@ describe('the Volumes page’s goals', () => {
     field.vm.$emit('pick', 'label:ui', 'label', '')
     await flushPromises()
 
+    expect(double.asked).toHaveLength(3)
     const last = double.asked.at(-1)
     expect(last?.getAll('kind')).toEqual(['task'])
     expect(last?.getAll('label')).toEqual(['ui'])

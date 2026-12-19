@@ -703,6 +703,17 @@ def caller_zone(utc_offset: int) -> dt.timezone:
     return dt.timezone(dt.timedelta(minutes=utc_offset))
 
 
+def check_range(begins: int, ends: int, *, compare: bool = False) -> None:
+    """Keep the requested moments and any comparison inside the store's time range."""
+
+    if ends <= begins:
+        raise UsageQueryError("to must be later than from")
+    if (2 * begins - ends if compare else begins) < _EARLIEST or ends > _LATEST:
+        raise UsageQueryError(
+            "from and to must lie between 1970 and 9999, and with compare the period before too"
+        )
+
+
 def period(
     start: str, end: str, *, step: str = "day", utc_offset: int = 0, compare: bool = False
 ) -> tuple[int, int]:
@@ -719,12 +730,7 @@ def period(
         raise UsageQueryError("step must be minute, hour or day")
     zone = caller_zone(utc_offset)
     begins, ends = _moment(start, "from", zone), _moment(end, "to", zone)
-    if ends <= begins:
-        raise UsageQueryError("to must be later than from")
-    if (2 * begins - ends if compare else begins) < _EARLIEST or ends > _LATEST:
-        raise UsageQueryError(
-            "from and to must lie between 1970 and 9999, and with compare the period before too"
-        )
+    check_range(begins, ends, compare=compare)
     length = dt.timedelta(seconds=STEPS[step]) // _MICRO
     shift = dt.timedelta(minutes=utc_offset) // _MICRO
     steps = -(-(ends + shift) // length) - (begins + shift) // length

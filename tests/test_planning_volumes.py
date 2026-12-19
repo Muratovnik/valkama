@@ -927,6 +927,30 @@ class FrameTests(VolumesCase):
 
 
 class RefusalTests(VolumesCase):
+    def test_calendar_must_be_ordered_bounded_and_agree_with_the_first_day(self) -> None:
+        for offsets in (
+            "0:180,30:120,10:180",
+            "0:120,30:180,30:120",
+            "0:180,50:180",
+            "0:180,10:841",
+            "0:-841,10:180",
+            "1:180",
+            "0:180,x:120",
+            "0:180,",
+            "0:60,30:120",
+            "0:180,9999999999:120",
+            ",".join(f"{i}:{180 - i % 2}" for i in range(257)),
+            ["0:120,1:180", "0:60,1:180"],
+        ):
+            with self.subTest(offsets=offsets):
+                self.assertIn("day_offsets", self.refused({**self.space(), "day_offsets": offsets}))
+        for name, value in (("from", "2026-11-10T00:00:00Z"), ("to", "2026-11-17T00:00:00+03:00")):
+            with self.subTest(name):
+                self.assertIn(
+                    "day_offsets",
+                    self.refused({**self.space(day_offsets="0:120,1:180"), name: value}),
+                )
+
     def space(self, **more: str) -> dict[str, str | list[str]]:
         return {
             "scope_kind": "space",

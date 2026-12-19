@@ -35,41 +35,54 @@ async function restOn(page: Page, what: Locator) {
   await page.clock.runFor(PAST_REST)
 }
 
-/**
- * Where the shown hint stands against the period `period` of the chart `index`: over its own
- * column, out of the window, or as it should.
- */
-const standing = (page: Page, index: number, period: number) =>
-  page.evaluate(
-    ([own, at, edge]) => {
-      const hint = document.querySelector('.tooltip-hint')?.getBoundingClientRect()
-      if (!hint) return 'no hint'
-      const cell = document.querySelectorAll('.spending-multiples .multiple')[own]
-      const drawn = cell
-        ?.querySelectorAll('.multiple-period')
-        [at]?.querySelector('.multiple-column')
-      const column = drawn?.getBoundingClientRect()
+const PROJECT_COUNT = 6
+const DAYS = ['9 Mon', '10 Tue', '11 Wed']
+
+/** Advancing the clock ends the rest, but the first hint can still be loading.
+ * Match the visible project and day, including when a neighbouring period is empty. */
+async function periodHint(page: Page, project: string, day: string) {
+  const hint = page
+    .locator('[data-hint-surface]')
+    .filter({ has: page.getByText(project, { exact: true }) })
+    .filter({ has: page.getByText(day, { exact: true }) })
+  await expect(hint).toBeInViewport()
+  return hint
+}
+
+/** Measure the mark under the pointer, including the floor of a zero column. */
+async function standing(period: Locator, surface: Locator) {
+  const box = await period.locator('[data-hint-mark]').evaluate((mark) => {
+    const { left, right, top, bottom } = mark.getBoundingClientRect()
+    return { left, right, top, bottom }
+  })
+  return surface.evaluate(
+    (element, { column, edge }) => {
+      const hint = element.getBoundingClientRect()
       const covers =
-        column !== undefined &&
         Math.min(hint.right, column.right) - Math.max(hint.left, column.left) > 1 &&
         Math.min(hint.bottom, column.bottom) - Math.max(hint.top, column.top) > 1
-      const width = document.documentElement.clientWidth
-      const out = hint.left < edge - 1 || hint.right > width - edge + 1
+      const { clientWidth, clientHeight } = document.documentElement
+      const out =
+        hint.left < edge - 1 ||
+        hint.right > clientWidth - edge + 1 ||
+        hint.top < edge - 1 ||
+        hint.bottom > clientHeight - edge + 1
       if (covers) return 'over its own column'
       return out ? 'out of the window' : 'at its column'
     },
-    [index, period, EDGE] as const,
+    { column: box, edge: EDGE },
   )
+}
 
 /**
  * Six projects over the three days of the week so far: small charts enough for two rows. The
  * projects are named by identifiers, so their section draws small charts, which the tasks' does
  * not.
  */
-const PROJECTS: TimedStretch[] = Array.from({ length: 12 }, (_, index) => ({
+const PROJECTS: TimedStretch[] = Array.from({ length: PROJECT_COUNT * 2 }, (_, index) => ({
   at: new Date(2026, 10, 9 + (index % 3), 10),
   group: {
-    project: value(`project-${String(index % 6)}`),
+    project: value(`project-${String(index % PROJECT_COUNT)}`),
     account: value('5b0c7e21-4a3f-4d8e-9c16-2f7a8b9d0e1f'),
   },
   spend: { seconds: (13 - index) * 3600, tokens: 1000, cost: 1 },
@@ -86,8 +99,9 @@ async function openMultiples(page: Page, width: number) {
   await multiples.scrollIntoViewIfNeeded()
   if ((await multiples.getAttribute('data-shown')) !== 'chart')
     await multiples.getByRole('radio', { name: 'Chart', exact: true }).click()
-  const cells = multiples.locator('.multiple')
-  await expect(cells.first().locator('.multiple-period').first()).toBeVisible()
+  const cells = multiples.getByRole('listitem').filter({ has: page.getByRole('img') })
+  await expect(cells).toHaveCount(PROJECT_COUNT)
+  await expect(cells.first().getByRole('img').first()).toBeVisible()
   return cells
 }
 
@@ -96,19 +110,20 @@ for (const width of [1440, 1024]) {
     page,
   }) => {
     const cells = await openMultiples(page, width)
-    const count = await cells.count()
-    // Charts enough for a row's first, middle and last, and a row after it.
-    expect(count).toBeGreaterThanOrEqual(4)
     const stood: { at: string; where: string }[] = []
-    for (let index = 0; index < count; index += 1) {
-      const cell = cells.nth(index)
+    for (let index = 0; index < PROJECT_COUNT; index += 1) {
+      const project = `project-${index}`
+      const cell = cells.filter({ has: page.getByText(project, { exact: true }) })
       await cell.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-      const periods = cell.locator('.multiple-period')
-      for (let period = 0, many = await periods.count(); period < many; period += 1) {
-        await restOn(page, periods.nth(period))
+      const periods = cell.getByRole('img')
+      await expect(periods).toHaveCount(DAYS.length)
+      for (const [period, day] of DAYS.entries()) {
+        const target = periods.nth(period)
+        await restOn(page, target)
+        const hint = await periodHint(page, project, day)
         stood.push({
           at: `chart ${index}, period ${period}`,
-          where: await standing(page, index, period),
+          where: await standing(target, hint),
         })
       }
     }
@@ -122,9 +137,9 @@ test('the pointer reaches the next period under a small chart’s hint, which fo
   const cells = await openMultiples(page, 1440)
   const cell = cells.first()
   await cell.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-  const periods = cell.locator('.multiple-period')
-  const hint = page.locator('.tooltip-hint')
+  const periods = cell.getByRole('img')
   await restOn(page, periods.first())
+  const hint = await periodHint(page, 'project-0', '9 Mon')
   const first = await hint.textContent()
   // Along the plot to the next period, under the hint standing beside the first column.
   const next = await periods.nth(1).boundingBox()
@@ -136,7 +151,8 @@ test('the pointer reaches the next period under a small chart’s hint, which fo
     },
   )
   await page.clock.runFor(200)
-  await expect(hint).toBeVisible()
-  await expect(hint).not.toHaveText(first ?? '')
-  expect(await standing(page, 0, 1)).toBe('at its column')
+  const moved = await periodHint(page, 'project-0', '10 Tue')
+  await expect(moved).toBeVisible()
+  await expect(moved).not.toHaveText(first ?? '')
+  expect(await standing(periods.nth(1), moved)).toBe('at its column')
 })
