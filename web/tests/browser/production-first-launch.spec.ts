@@ -38,6 +38,8 @@ const SIZES = [
   { width: 704, height: 441 },
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
+  { width: 760, height: 720 },
+  { width: 761, height: 720 },
 ] as const
 /** The rail as the reader left it; null is a reader who never moved it. */
 const RAILS = [null, 64, 200, 320, 480] as const
@@ -299,13 +301,19 @@ async function settled(page: Page) {
 
 for (const size of SIZES) {
   const commandArea = size.width <= 760 ? '.nav-head' : '.app-nav-frame'
-  for (const rail of RAILS) {
-    const name = `${size.width}×${size.height}, rail ${rail ?? 'never moved'}`
+  // The shortcut label above Settings must fit without widening their shared column.
+  const rails = size.width === 760 || size.width === 761 ? [200] : RAILS
+  for (const [rail, locale] of [
+    ...rails.map((width) => [width, 'en'] as const),
+    [200, 'ru'] as const,
+  ]) {
+    const name = `${size.width}×${size.height}, rail ${rail ?? 'never moved'}, ${locale}`
 
     test(`${name}: the skeleton draws the shell's chrome and the shell takes its place unmoved`, async ({
       page,
     }) => {
       await page.setViewportSize(size)
+      await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
       await installBackend(page)
       await rememberRail(page, rail)
       const release = await holdBundle(page)
@@ -362,9 +370,7 @@ for (const size of SIZES) {
       await expect(answer).toBeInViewport({ ratio: 1 })
 
       // The desktop window's page stands on the same lines, at the width the window remembers.
-      await page.goto(
-        startupPageUrl({ phase: 'starting', locale: 'en', port: 8642, navWidth: rail }),
-      )
+      await page.goto(startupPageUrl({ phase: 'starting', locale, port: 8642, navWidth: rail }))
       await expect(page.locator('.sk-rail')).toBeVisible()
       expect(mismatches(await measure(page, true), shell, hiddenAt(size.width))).toEqual([])
     })
