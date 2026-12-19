@@ -45,6 +45,7 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
   expect(receipts).toHaveLength(0)
   await dialog.getByRole('button', { name: /^Open session MAIN-264 Delivery check/u }).click()
   await expect(dialog.getByText(/Its read mark could not be saved/u)).toBeVisible()
+  await expect(dialog.getByText('Turn results without a read mark', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(dialog.getByText('No unopened turn results.')).toBeVisible()
   const receipt = { event_id: 57, session: IN_DESKTOP }
