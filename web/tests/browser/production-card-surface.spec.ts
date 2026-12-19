@@ -138,6 +138,8 @@ for (const width of [1440, 390]) {
 
     test(`${way} gives focus back to the tile at ${width}px`, async ({ page }) => {
       const { drawer, opener } = await openFromBoard(page, width)
+      // Arranging a tab leaves focus on its strip. Read the card before leaving it.
+      await drawer.getByRole('textbox', { name: 'Comment', exact: true }).focus()
       await leave(page)
       await expect(opener).toBeFocused()
       await expect(drawer).toHaveCount(visibleCards)

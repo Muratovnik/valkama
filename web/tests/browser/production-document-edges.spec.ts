@@ -158,7 +158,10 @@ test('following a document link retains the original draft and asks only on clos
   await expect(current).toHaveCount(2)
   await expect(current.locator('.head-reference')).toHaveText(['MAIN-264', 'MAIN-265'])
   await expect(pane).toBeHidden()
-  await expect(comment).toHaveValue('A draft the card asks about')
+  const original = current.filter({ has: page.locator('.head-reference', { hasText: 'MAIN-264' }) })
+  await expect(original.getByRole('textbox', { name: 'Comment', exact: true })).toHaveValue(
+    'A draft the card asks about',
+  )
   await page.getByRole('button', { name: /^Close MAIN-265/u }).click()
   await expect(page.locator('.confirm-strip')).toHaveCount(0)
   await expect(pane).toBeVisible()
