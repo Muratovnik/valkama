@@ -88,7 +88,7 @@ export function useWorkspaceFocus({
 }: Input) {
   const { lastFocus, notePaneFocus, walkPanes } = usePaneWalk(
     () => workspace.value,
-    '[data-workspace-panel], [data-empty-group]',
+    '[data-workspace-panel]',
   )
   useEventListener(workspace, 'focusin', notePaneFocus)
   useEventListener(workspace, 'keydown', (event) => {

@@ -90,7 +90,12 @@ for (const width of [1440, 1024] as const)
         await page.reload()
         await expect(drawer).toHaveCSS('transform', 'none')
         // Retry ends the card's tab order. The divider gives Tab a destination on the page.
-        await page.getByRole('button', { name: words.beside }).click()
+        await page
+          .getByRole('button', {
+            name: lang === 'ru' ? 'Расположить выбранную вкладку' : 'Arrange the selected tab',
+          })
+          .click()
+        await page.getByRole('menuitem', { name: words.beside }).click()
         await drawer.getByRole('tab', { name: words.chain, exact: true }).click()
         const failure = drawer.locator('.chain-failure')
         const retry = failure.getByRole('button')

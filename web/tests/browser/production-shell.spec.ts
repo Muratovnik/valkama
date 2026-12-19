@@ -209,7 +209,7 @@ test('a related item opens over the one it came from, and Back returns to it', a
   await expect(page).toHaveTitle(windowNaming(blockedWorkItem.reference, blockedWorkItem.title))
   await tabs.getByRole('button', { name: `Close ${blockedWorkItem.reference}` }).click()
   await expect(drawer).toBeHidden()
-  await expect(page.locator('[data-empty-group]')).toBeVisible()
+  await expect(page.locator('[data-workspace-tabs]')).toHaveCount(1)
   await expect(page).toHaveTitle(/Valkama$/u)
   await expect(page).not.toHaveTitle(/MAIN-\d+/u)
 })

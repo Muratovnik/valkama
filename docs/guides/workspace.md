@@ -53,11 +53,12 @@ to cancel.
 - Drop it at the left, right, top or bottom of a group to split that group.
   Only edges with room for both groups appear. Drag a divider or focus it
   and use the arrow keys to give one group more room.
-- Moving or closing the last tab leaves an empty group. Drop a tab there
-  or use **Close empty group** to give its space back to the adjacent group.
+- Moving or closing the last tab in a group gives its space back to the
+  neighboring group. The final workspace stays open.
 
-Use **Arrange the selected tab** to split a group or move a tab without
-dragging. **Alt+Shift+Left** and **Alt+Shift+Right** move the focused tab
+The bold tab marks the current group. Open **Arrange the selected tab**
+with Enter or a tap to split a group, show another tab alongside it or move a
+tab without dragging. **Alt+Shift+Left** and **Alt+Shift+Right** move the focused tab
 along its strip. **Show one pane** brings all tabs together. A temporary
 switch to one strip when the window gets smaller keeps your layout for when
 you have room again.

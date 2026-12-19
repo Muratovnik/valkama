@@ -54,7 +54,13 @@ it('opens a neighbor without replacing the active tab and returns keyboard focus
   const note = view.get(selected)
   expect(note.text()).toContain('Unsaved changes')
   expect(view.get('[role="tabpanel"]').attributes('id')).toBe(note.attributes('aria-controls'))
-  await view.get('[aria-label="Show Board on the right"]').trigger('click')
+  await view.get('[aria-label="Arrange the selected tab"]').trigger('click')
+  const show = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+    (entry) => entry.textContent?.includes('Show Board on the right'),
+  )
+  if (!show) throw new Error('Missing neighbor action')
+  show.click()
+  await nextTick()
   expect(view.emitted('group')).toContainEqual([{ kind: 'beside', key: 'board' }])
   await note.trigger('keydown', { key: 'ArrowRight' })
   expect(view.emitted('select')).toEqual([['board']])
@@ -113,30 +119,31 @@ it('uses a pane as an F6 landing only while split and never as a return target',
   expect(document.activeElement).toBe(view.get('[role="tab"][aria-selected="true"]').element)
 })
 
-it('walks every panel with F6 in both directions, including empty groups', async () => {
+it('walks every panel with F6 in both directions', async () => {
   const view = workspace()
   await view.setProps({
+    tabs: [...tabs, { key: 'other', label: 'Other', kind: 'module', icon: 'layout-dashboard' }],
     layout: {
       kind: 'split',
       axis: 'y',
       id: 'rows',
       first: pair(),
-      second: { id: 'empty', kind: 'group', selected: null, keys: [] },
+      second: leaf('third', 'other'),
     },
   })
   const note = view.get<HTMLInputElement>('input[aria-label="note"]')
   const board = view.get<HTMLElement>('[data-key="board"]')
-  const close = view.get<HTMLButtonElement>('[data-empty-group] button')
+  const third = view.get<HTMLElement>('[data-key="other"]')
   note.element.focus()
   await note.trigger('keydown', { key: 'F6' })
   expect(document.activeElement).toBe(board.element)
   await board.trigger('keydown', { key: 'F6' })
-  expect(document.activeElement).toBe(close.element)
-  await close.trigger('keydown', { key: 'F6' })
+  expect(document.activeElement).toBe(third.element)
+  await third.trigger('keydown', { key: 'F6' })
   expect(document.activeElement).toBe(note.element)
   await note.trigger('keydown', { key: 'F6', shiftKey: true })
-  expect(document.activeElement).toBe(close.element)
-  expect(view.emitted('group')).toContainEqual([{ kind: 'focus', group: 'empty' }])
+  expect(document.activeElement).toBe(third.element)
+  expect(view.emitted('group')).toContainEqual([{ kind: 'focus', group: 'third' }])
 })
 
 it('preserves both drafts and the adjusted split across swaps, folding and reopening', async () => {
@@ -375,27 +382,13 @@ it.each([
   expect(view.emitted('group')).toEqual([[{ kind: 'move', key: 'board', group: 'a', edge }]])
 })
 
-it('keeps an empty group visible and closes it only on request', async () => {
+it('keeps the final workspace and hides actions without a destination', async () => {
   const view = workspace()
-  const empty: WorkspaceLayout = { id: 'b', kind: 'group', keys: [], selected: null }
-  const tree: WorkspaceLayout = {
-    id: 's',
-    axis: 'x',
-    kind: 'split',
-    first: together(),
-    second: empty,
-  }
-  await view.setProps({ layout: tree })
-  expect(view.findAll('[data-workspace-tabs]')).toHaveLength(2)
-  expect(view.get('[data-empty-group]').text()).toContain('Drag a tab')
-  expect(view.emitted('group')).toBeUndefined()
-  width.value = 400
-  await nextTick()
-  expect(view.find('[data-empty-group]').exists()).toBe(false)
-  width.value = 1012
-  await nextTick()
-  await view.get('[data-empty-group] button').trigger('click')
-  expect(view.emitted('group')).toContainEqual([{ kind: 'close', group: 'b' }])
+  await view.setProps({ tabs: tabs.slice(1), active: 'board', layout: leaf('a', 'board') })
+  expect(view.findAll('[data-workspace-tabs]')).toHaveLength(1)
+  await view.get('[role="tab"]').trigger('keydown', { key: 'Delete' })
+  expect(view.emitted('close')).toBeUndefined()
+  expect(view.find('[aria-label="Arrange the selected tab"]').exists()).toBe(false)
 })
 
 it('reorders without needing space for a second pane and keeps the ordinary arrow keys', async () => {

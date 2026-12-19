@@ -113,7 +113,7 @@ const { width: windowWidth } = useWindowSize()
 const ratios = reactive(new Map<string, number>())
 const minimum = computed(() => minimumSize(props.layout))
 // One narrow strip can visit every tab. Keep the actual groups and divider
-// positions, including empty groups, so widening restores the same layout.
+// positions, so widening restores the same layout.
 const compact = computed(
   () =>
     windowWidth.value < Math.max(WORKSPACE_PAIR_WIDTH, minimum.value.width) ||
@@ -178,7 +178,6 @@ const isCurrent = (group: VisibleGroup) => compact.value || group.id === props.a
 const hasAddress = (group: VisibleGroup) => group.selected === props.active
 const selectedReader = (group: VisibleGroup) =>
   group.tabs[group.index]?.kind === 'module' ? undefined : group.selected
-const emptyId = (id: string) => ids.panel(`empty-${id}`)
 const paneTabindex = computed(() => (paired.value ? -1 : undefined))
 const byTab = computed(
   () =>
@@ -216,7 +215,7 @@ function firstPanel(node: WorkspaceLayout, id: string): string | undefined {
   if (node.kind === 'group') return undefined
   if (node.id !== id) return firstPanel(node.first, id) ?? firstPanel(node.second, id)
   const group = workspaceLeaves(node.first)[0]
-  return group?.selected ? ids.panel(group.selected) : group && emptyId(group.id)
+  return group?.selected ? ids.panel(group.selected) : undefined
 }
 
 useEventListener(
@@ -224,7 +223,7 @@ useEventListener(
   ['pointerdown', 'focusin'],
   (event) => {
     const origin = event.target instanceof Element ? event.target : null
-    const panel = origin?.closest<HTMLElement>('[data-workspace-panel], [data-empty-group]')
+    const panel = origin?.closest<HTMLElement>('[data-workspace-panel]')
     const key = panel?.dataset.key
     interacting.value = key && visible(key) ? key : props.active
     const group = panel?.dataset.group
@@ -250,11 +249,7 @@ function focusSelected(strip?: string) {
   const host = workspace.value
   const selected = strip && groups.value.find((group) => group.id === strip)?.selected
   const tab = host?.querySelector<HTMLElement>(`[id="${ids.tab(selected || props.active)}"]`)
-  const empty = host?.querySelector<HTMLElement>(
-    `[data-empty-group][data-group="${props.activeGroup}"] button`,
-  )
-  const target = selected ? tab : (empty ?? tab)
-  target?.focus({ preventScroll: true })
+  tab?.focus({ preventScroll: true })
 }
 function change(action: GroupAction) {
   // Local reordering leaves the address alone. Keep subsequent keys (especially
@@ -327,21 +322,22 @@ function arrangement(group: VisibleGroup): MenuEntry[] {
         select: () => move(key, group.index + 1, group),
       },
     )
-  }
-  for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
-    if (edge === 'left' || edge === 'right' ? !group.horizontal : !group.vertical) continue
-    actions.push({
-      key: edge,
-      kind: 'action',
-      icon: 'split',
-      label: labels.value[edge],
-      opens: true,
-      select: () => change({ kind: 'move', key, group: group.id, edge }),
-    })
+    for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
+      if (edge === 'left' || edge === 'right' ? !group.horizontal : !group.vertical) continue
+      actions.push({
+        key: edge,
+        kind: 'action',
+        icon: 'split',
+        label: labels.value[edge],
+        opens: true,
+        select: () => change({ kind: 'move', key, group: group.id, edge }),
+      })
+    }
   }
   for (const [i, to] of groups.value.entries()) {
     if (to.id === group.id) continue
-    const name = to.tabs[to.index]?.label ?? t('workspace.empty')
+    const name = to.tabs[to.index]?.label
+    if (!name) continue
     actions.push({
       key: `to-${to.id}`,
       kind: 'action',
@@ -358,6 +354,7 @@ function arrangement(group: VisibleGroup): MenuEntry[] {
       opens: true,
       select: () => change({ kind: 'close', group: group.id }),
     })
+  if (!paired.value && !compact.value) actions.push(...neighbors.value)
   return actions
 }
 
@@ -487,16 +484,16 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
                 :tab="group.tabs[position]"
                 :side="sideLabel(group.tabs[position].key)"
                 :data-workspace-tab="group.tabs[position].key"
-                :class="{ moving: moving(group.tabs[position].key) }"
+                :class="{
+                  'moving': moving(group.tabs[position].key),
+                  'workspace-current': paired && isCurrent(group) && position === group.index,
+                }"
+                :aria-current="
+                  paired && isCurrent(group) && position === group.index ? 'true' : undefined
+                "
               />
             </template>
           </SegmentedControl>
-          <span
-            v-if="paired && isCurrent(group) && group.index >= 0"
-            class="workspace-current"
-            aria-hidden="true"
-            :style="{ gridColumn: group.index + 1 }"
-          />
           <template v-if="closable">
             <VButton
               v-for="(tab, position) in group.tabs"
@@ -520,17 +517,10 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
           </template>
         </div>
       </ChoiceStrip>
-      <span
-        v-else
-        class="workspace-empty-title one-line"
-        >{{ t('workspace.empty') }}</span
-      >
       <VMenu
-        v-if="
-          group.selected && (group.tabs.length > 1 || paired || group.horizontal || group.vertical)
-        "
+        v-if="group.selected && (group.tabs.length > 1 || paired)"
         size="compact"
-        icon="grip-vertical"
+        icon="split"
         :entries="arrangement(group)"
         :label="t('workspace.arrange')"
       />
@@ -560,34 +550,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         >
           <VIcon
             name="join"
-            :size="18"
-          />
-        </VButton>
-      </template>
-      <template v-else-if="!compact && !paired">
-        <span
-          v-if="neighbors.length > 1"
-          class="workspace-split"
-        >
-          <VMenu
-            size="compact"
-            icon="split"
-            :label="t('workspace.beside')"
-            :entries="neighbors"
-          />
-        </span>
-        <VButton
-          v-else-if="neighbors[0]"
-          v-tooltip.name="neighbors[0].label"
-          class="workspace-split"
-          size="compact"
-          variant="ghost"
-          :aria-label="neighbors[0].label"
-          icon
-          @click="neighbors[0].select"
-        >
-          <VIcon
-            name="split"
             :size="18"
           />
         </VButton>
@@ -624,31 +586,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         v-for="group in groups"
         :key="group.id"
       >
-        <div
-          v-if="!group.selected"
-          :id="emptyId(group.id)"
-          class="workspace-empty"
-          :class="{ 'inner-end': group.innerEnd }"
-          :style="placement(group.body)"
-          :data-group="group.id"
-          :data-current-group="isCurrent(group)"
-          data-empty-group
-        >
-          <VIcon
-            name="split"
-            :size="24"
-          />
-          <span>{{ t('workspace.dropHint') }}</span>
-          <VButton
-            v-if="paired"
-            size="compact"
-            variant="ghost"
-            data-pane-title
-            @click="change({ kind: 'close', group: group.id })"
-          >
-            {{ t('workspace.closeGroup') }}
-          </VButton>
-        </div>
         <div
           class="workspace-zone"
           :data-workspace-zone="group.id"
@@ -732,19 +669,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 }
 
 .workspace-current {
-  z-index: 1;
-  grid-row: 1;
-  align-self: start;
-  height: var(--size-focus-ring);
-  margin-inline: var(--space-2);
-  background: var(--color-accent);
-  pointer-events: none;
-
-  @media (forced-colors: active) {
-    margin-block-start: var(--space-1);
-    background: HighlightText;
-    forced-color-adjust: none;
-  }
+  font-weight: 700;
 }
 
 .workspace-close {
@@ -815,14 +740,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   border-start-start-radius: var(--radius-shell);
 }
 
-.workspace-empty-title {
-  flex: 1;
-  padding-inline: var(--space-3);
-  color: var(--color-text-on-dark-muted);
-  font: var(--font-control);
-}
-
-.workspace-empty,
 .workspace-panel {
   position: absolute;
   display: flex;
@@ -836,21 +753,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 
   &.inner-end {
     border-start-end-radius: var(--radius-shell);
-  }
-}
-
-.workspace-empty {
-  gap: var(--space-3);
-  justify-content: center;
-  align-items: center;
-  padding: var(--space-4);
-  color: var(--color-text-muted);
-  font: var(--font-control);
-  text-align: center;
-
-  &[data-current-group='true'] {
-    outline: var(--size-focus-ring) solid var(--color-accent);
-    outline-offset: calc(-1 * var(--size-focus-ring));
   }
 }
 

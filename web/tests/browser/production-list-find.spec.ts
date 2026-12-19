@@ -146,7 +146,8 @@ test('Ctrl+F stays the browser’s over an open card and on the board', async ({
   expect(await findTaken(page)).toBe(false)
   await expect(barOf(page)).toHaveCount(0)
   // Even a visible list beside the card leaves the card's Find to the browser.
-  await page.getByRole('button', { name: /^Show .+ on the right$/u }).click()
+  await page.getByRole('button', { name: 'Arrange the selected tab' }).click()
+  await page.getByRole('menuitem', { name: /^Show .+ on the right$/u }).click()
   await expect(page.locator('.work-item-list')).toBeVisible()
   await page.locator('.drawer').getByRole('tab', { name: 'Overview', exact: true }).focus()
   await page.keyboard.press('Control+f')
