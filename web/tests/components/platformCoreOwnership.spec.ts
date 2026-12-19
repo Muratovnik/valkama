@@ -10,7 +10,11 @@ import { inspectorView } from '@/pages/planning/utils/inspectorView.ts'
 import { fetchWorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
-import { planningSpaceEntity, planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import {
+  planningSpaceEntity,
+  planningWorkItemEntity,
+  planningWorkItemRef,
+} from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
@@ -191,16 +195,30 @@ describe('planning write ownership', () => {
     expect(wrapper.text()).toContain('MAIN-264')
   })
 
-  it('routes the item it opens, so a reload comes back to it', async () => {
-    const wrapper = await render(primary.data_scope_id, primary)
-    await wrapper
+  it.each([
+    { view: 'list', space: primary },
+    { view: 'board', space: attached },
+  ])('opens and closes the $view item only when the route changes', async ({ view, space }) => {
+    const wrapper = await render(primary.data_scope_id, space, { view })
+    const route = wrapper.props('route')
+    const inspector = () => wrapper.findComponent({ name: 'WorkItemInspector' })
+    const source = view === 'board' ? wrapper.get('[data-board-tile="MAIN-264"]') : wrapper
+    await source
       .findAll('button')
       .find((button) => button.text().includes('MAIN-264'))
       ?.trigger('click')
-    // The surface asks the shell to route; it never holds the open item itself.
-    expect(wrapper.emitted('entity')).toEqual([
-      [planningWorkItemEntity({ space_ref: primary, reference: 'MAIN-264' })],
-    ])
+    const requests = wrapper.emitted<[EntityRef]>('entity')
+    expect(requests).toHaveLength(1)
+    const entity = requests?.[0]?.[0]
+    expect(planningWorkItemRef(entity)).toEqual({ space_ref: space, reference: 'MAIN-264' })
+    expect(inspector().exists()).toBe(false)
+    await wrapper.setProps({ route: { ...route, entity } })
+    await flushPromises()
+    expect(inspector().props('reference')).toBe('MAIN-264')
+    expect(inspector().props('resourceRef')).toEqual(planningSpaceEntity(space))
+    await wrapper.setProps({ route })
+    await flushPromises()
+    expect(inspector().exists()).toBe(false)
   })
 
   it('keeps a trail when a related item opens over the one it came from', async () => {
