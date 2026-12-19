@@ -10,6 +10,7 @@ for (const locale of ['ru-RU', 'en-US']) {
   const ru = locale === 'ru-RU'
   const arrange = ru ? 'Расположить выбранную вкладку' : 'Arrange the selected tab'
   const place = ru ? 'Разместить справа' : 'Place on the right'
+
   test.describe(`Workspace in ${locale}`, () => {
     test.use({ locale, hasTouch: true })
 
@@ -19,7 +20,8 @@ for (const locale of ['ru-RU', 'en-US']) {
       await installBackend(page)
       await page.setViewportSize({ width: 1458, height: 850 })
       await page.goto(boardRoute())
-      await page.locator(`[data-board-tile="${workItem.reference}"] .tile-open`).click()
+      const opener = page.locator(`[data-board-tile="${workItem.reference}"] .tile-open`)
+      await opener.click()
       const draft = visibleCard(page).locator('.discussion-form').getByRole('textbox')
       await draft.fill('Keep this comment')
       const headers = page.locator('[data-workspace-tabs]')
@@ -73,6 +75,7 @@ for (const locale of ['ru-RU', 'en-US']) {
       await card.press('Delete')
       await page.getByRole('button', { name: ru ? 'Не сохранять' : 'Discard', exact: true }).click()
       await expect(headers).toHaveCount(1)
+      await expect(opener).toBeFocused()
       await expect(board).toHaveAttribute('aria-selected', 'true')
       await expect(headers.getByRole('tab')).toHaveCount(1)
     })
