@@ -44,6 +44,19 @@ export const workFilterMessages = {
       // The filters ready-made, over «Filter by»: a condition is a point of a card's acceptance.
       conditions: 'Filters',
       // «Closed in a period»: its periods in the menu, its chip, and its days' fields.
+      event: 'Date event',
+      created: 'Created',
+      closed: 'Closed',
+      createdIn: {
+        chip: {
+          today: 'Created today',
+          week: 'Created this week',
+          weeks4: 'Created in the past 4 weeks',
+          custom: 'Created in range',
+        },
+        from: 'Created from',
+        to: 'Created to',
+      },
       closedIn: {
         name: 'Closed in a period',
         today: 'Today',
@@ -115,6 +128,19 @@ export const workFilterMessages = {
         },
       },
       conditions: 'Фильтры',
+      event: 'Событие',
+      created: 'Созданы',
+      closed: 'Закрыты',
+      createdIn: {
+        chip: {
+          today: 'Созданы сегодня',
+          week: 'Созданы на этой неделе',
+          weeks4: 'Созданы за 4 недели',
+          custom: 'Созданы за период',
+        },
+        from: 'Созданы с',
+        to: 'Созданы по',
+      },
       closedIn: {
         name: 'Закрыто за период',
         today: 'Сегодня',
