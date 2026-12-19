@@ -146,7 +146,7 @@ async function openSorting(page: Page) {
 
 /** A value of the filter's menu: a condition at once, or a facet's value through its step. */
 async function filterBy(page: Page, value: string, facet?: string) {
-  await page.getByRole('combobox', { name: WORDS.en.filter }).click()
+  await page.getByRole('combobox', { name: WORDS.en.filter }).press('ArrowDown')
   if (facet) await page.getByRole('option', { name: facet, exact: true }).click()
   await page.getByRole('option', { name: value }).first().click()
   await page.keyboard.press('Escape')
@@ -191,7 +191,7 @@ for (const width of [1280, 390]) {
   }, info) => {
     await serveGrouped(page, width)
     await openSpace(page)
-    await page.getByRole('combobox', { name: WORDS.en.filter }).click()
+    await page.getByRole('combobox', { name: WORDS.en.filter }).press('ArrowDown')
     await page.screenshot(shot(info, `filter-menu-${width}.png`))
     await page.keyboard.press('Escape')
 

@@ -296,7 +296,7 @@ describe('the work bar', () => {
       filtered: true,
       items: [],
     })
-    await wrapper.get('input[role="combobox"]').trigger('click')
+    await wrapper.get('input[role="combobox"]').trigger('keydown', { key: 'ArrowDown' })
     const kind = wrapper.findAll('[role="option"]').find((option) => option.text() === 'Kind')
     await kind?.trigger('click')
     const bug = wrapper.findAll('[role="option"]').find((option) => option.text() === 'Bug')

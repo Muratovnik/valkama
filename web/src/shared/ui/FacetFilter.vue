@@ -81,6 +81,8 @@ const props = defineProps<{
   source: FacetSource<Row>
   /** What the menu says of its own rows. */
   words: FacetMenuWords
+  /** Leave a press to the caret. ArrowDown opens the shortcuts on an empty field. */
+  explicitMenu?: boolean
   /** What the field says where it is too narrow for its whole placeholder. */
   shortPlaceholder?: string
 }>()
@@ -128,12 +130,17 @@ function setText(text: string) {
 /** A letter typed is a search of the menu too, so it opens the menu if it was closed. */
 function type(text: string) {
   setText(text)
+  if (props.explicitMenu) {
+    step.value = null
+    if (!text.trim()) closeMenu()
+    highlight.value = -1
+  }
   if (text.trim() && !open.value) openMenu(false)
 }
 
 /** With the text gone the whole list is on offer, so it stays open only if it was in sight. */
 function clearText() {
-  if (!shown.value) closeMenu()
+  if (!shown.value || props.explicitMenu) closeMenu()
   setText('')
   placeFocus(input.value)
 }
@@ -158,7 +165,15 @@ const step = ref<string | null>(null)
 /** A closed menu reads nothing of its source: a space's labels built thousands of rows unseen. */
 const groups = computed(() =>
   open.value
-    ? facetMenu({ source: props.source, step: step.value, text: query.value, words: props.words })
+    ? facetMenu({
+        source:
+          props.explicitMenu && query.value.trim()
+            ? { facets: () => [], values: props.source.values }
+            : props.source,
+        step: step.value,
+        text: query.value,
+        words: props.words,
+      })
     : { entries: [], groups: [] },
 )
 /** What the menu offers in reading order, which is the order the arrows walk. */
@@ -195,7 +210,7 @@ const completion = computed(() => ({
 
 /** The facets whose values are on show: the step's, or all of them while text searches them. */
 const needed = computed<readonly string[]>(() => {
-  if (!open.value) return []
+  if (!open.value || (props.explicitMenu && query.value.trim())) return []
   if (step.value !== null) return [step.value]
   return query.value.trim() ? props.source.facets().map((facet) => facet.id) : []
 })
@@ -253,7 +268,7 @@ function goTo(next: string | null) {
 
 /** A press in the field opens the menu and leaves an open one as it is. */
 function press(event: MouseEvent) {
-  if (!open.value && !isStrayPress(event)) openMenu(false)
+  if (!props.explicitMenu && !open.value && !isStrayPress(event)) openMenu(false)
 }
 
 /** Brings the highlighted row into the list's sight, once it is drawn. */
@@ -405,7 +420,13 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   // A dialog over the page owns the keyboard; the bar behind it does not.
   if (document.querySelector('[aria-modal="true"]')) return
   const field = input.value
-  if (!field || !ownsWorkspaceKeys(field) || field.offsetParent === null) return
+  if (
+    !field ||
+    field.closest('[inert]') ||
+    !ownsWorkspaceKeys(field) ||
+    field.offsetParent === null
+  )
+    return
   event.preventDefault()
   placeFocus(field)
   field.select()

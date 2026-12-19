@@ -113,7 +113,7 @@ export const menuLabels = (page: Page) =>
  * then the facet's row. The menu opens on the facets.
  */
 export async function openFacet(page: Page, facet: string) {
-  if (!(await menu(page).isVisible())) await field(page).click()
+  if (!(await menu(page).isVisible())) await field(page).press('ArrowDown')
   await menu(page).getByRole('option', { name: facet, exact: true }).click()
   await expect(menu(page).getByRole('option', { name: 'Back to the facets' })).toHaveText(facet)
 }

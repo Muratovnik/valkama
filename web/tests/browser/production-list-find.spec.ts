@@ -186,7 +186,7 @@ test('Ctrl+F stays the browser’s while a menu or the filter’s list is open o
 
   // The filter field's list of facets, which is no menu of the library's.
   const filter = page.getByRole('combobox', { name: 'Filter work' })
-  await filter.click()
+  await filter.press('ArrowDown')
   await expect(page.getByRole('listbox', { name: 'Facets to filter by' })).toBeVisible()
   await page.keyboard.press('Control+f')
   expect(await findTaken(page)).toBe(false)

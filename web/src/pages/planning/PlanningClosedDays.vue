@@ -44,6 +44,9 @@ function setDay(next: { from: string } | { to: string }) {
   const day = dayOf('from' in next ? next.from : next.to)
   if (own.value && day) filter.value = { ...filter.value, closed: { ...own.value, ...next } }
 }
+const events = computed(() =>
+  ['closed', 'created'].map((value) => ({ value, label: t(`workItem.filter.${value}`) })),
+)
 </script>
 
 <template>
@@ -52,9 +55,7 @@ function setDay(next: { from: string } | { to: string }) {
     v-model="event"
     size="compact"
     :label="t('workItem.filter.event')"
-    :options="
-      ['closed', 'created'].map((value) => ({ value, label: t(`workItem.filter.${value}`) }))
-    "
+    :options="events"
   />
   <PeriodOwnDays
     v-if="own"

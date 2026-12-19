@@ -5,6 +5,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
+import { boxOf } from './filterPage.ts'
 import { emptySpaceRef, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
@@ -41,6 +42,23 @@ async function both(page: Page, placement: 'top' | 'side') {
   expect(widths).toHaveLength(2)
   expect(Math.min(...widths)).toBeGreaterThanOrEqual(360)
 }
+
+test('the filter panel stays inside its group and leaves a neighbouring draft in place', async ({
+  page,
+}) => {
+  await open(page, 1280)
+  const draft = await pair(page)
+  const before = await boxOf(visibleCard(page))
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
+  const panel = page.getByRole('region', { name: 'Filters' })
+  await expect(panel).toBeVisible()
+  const bounds = await boxOf(panel)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(before.x)
+  await expect(draft).toHaveValue('Keep this for later')
+  await panel.getByRole('button', { name: 'Cancel' }).click()
+  await expect(draft).toHaveValue('Keep this for later')
+  await expect(filter(page)).toHaveValue(workItem.reference)
+})
 
 test('widening through the top bar breakpoint never hides an open board', async ({ page }) => {
   await open(page, 760)

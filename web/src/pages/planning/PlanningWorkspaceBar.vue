@@ -2,26 +2,23 @@
 /**
  * The bar above the work: one row of controls, one line of state.
  *
- * PlanningViewMenu names and changes the view and holds its settings. The
- * space and project picker and the filter narrow the work shown. The filter is one
- * field — text and facet chips — and the menu it opens, because the five queue
- * segments that stood beside a search were two controls for one population, and two
- * of them repeated columns the board already draws. The two presets that stood
- * beside it, and the grouping that stood among them, read as three filters; the
- * presets are conditions in the filter's menu now.
+ * Text, quick conditions and the panel share one filter. Only the panel
+ * has a draft, so a sequence of picks writes the address once, on Apply.
  *
  * The line under it answers the filter: how much of the open work it lets
  * through, with the way back out of it. The held count rides its condition in the
  * filter's menu. On the grouped board the line also says how many goals are drawn
  * as rows, the one thing its columns do not count.
  */
-import { computed, nextTick, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { CensusExclusion } from '@/pages/planning/composables/usePlanningCensus.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { useWorkBarLine } from '@/pages/planning/composables/useWorkBarLine.ts'
 import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
+import PlanningFilterPanel from '@/pages/planning/PlanningFilterPanel.vue'
+import PlanningPeriod from '@/pages/planning/PlanningPeriod.vue'
 import PlanningViewMenu from '@/pages/planning/PlanningViewMenu.vue'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
 
@@ -31,7 +28,7 @@ import { useWorkFilter } from '@/features/work-filter/useWorkFilter.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
-import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
+import { EMPTY_WORK_FILTER, toggleToken } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -40,6 +37,7 @@ import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
+import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -183,11 +181,25 @@ async function pick(...args: Parameters<typeof work.pick>) {
   }
 }
 const scopeTarget = useTemplateRef<HTMLDivElement>('scopeTarget')
-defineExpose({ focusField, scopeTarget })
+const panelOpen = ref(false)
+const quick = useTemplateRef('quick')
+watch([() => props.viewPlace, filter], () => {
+  panelOpen.value = false
+})
+async function finish(next?: WorkFilter) {
+  panelOpen.value = false
+  if (next) filter.value = next
+  await nextTick()
+  placeFocus(quick.value?.querySelector('button'))
+}
+defineExpose({ focusField, scopeTarget, panelOpen })
 </script>
 
 <template>
-  <header class="workspace-head">
+  <header
+    class="workspace-head"
+    :inert="panelOpen"
+  >
     <div class="workspace-tools">
       <PlanningViewMenu
         :grouping="grouping"
@@ -217,6 +229,7 @@ defineExpose({ focusField, scopeTarget })
         :short-placeholder="fieldWords.shortPlaceholder"
         :source="work.source"
         :words="fieldWords.words"
+        explicit-menu
         @chips="focusChips"
         @choose="work.choose"
         @find="(text) => emit('find', text)"
@@ -244,6 +257,24 @@ defineExpose({ focusField, scopeTarget })
       </VButton>
     </div>
     <div class="workspace-status">
+      <div
+        ref="quick"
+        class="workspace-quick"
+      >
+        <VButton
+          size="compact"
+          :aria-expanded="panelOpen"
+          @click="panelOpen = true"
+          >{{ t('workItem.filter.conditions') }}</VButton
+        >
+        <PlanningPeriod v-model:filter="filter" />
+        <ToggleChip
+          :pressed="!!filter.asked"
+          reach
+          @toggle="filter = toggleToken(filter, { facet: 'asked' })"
+          >{{ t('workItem.facet.asked') }}</ToggleChip
+        >
+      </div>
       <VButton
         v-if="returnLabel"
         class="workspace-return"
@@ -372,6 +403,14 @@ defineExpose({ focusField, scopeTarget })
       </p>
     </div>
   </header>
+  <PlanningFilterPanel
+    v-if="panelOpen"
+    :filter="filter"
+    :items="items"
+    :categories="categories"
+    :held="heldCount"
+    @close="finish"
+  />
 </template>
 
 <style scoped>
@@ -397,6 +436,14 @@ defineExpose({ focusField, scopeTarget })
   .workspace-filter {
     position: static;
   }
+}
+
+.workspace-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
 }
 
 .workspace-scope {
@@ -538,6 +585,11 @@ defineExpose({ focusField, scopeTarget })
       order: 1;
       margin-top: calc(-1 * var(--space-2));
     }
+  }
+
+  .workspace-quick {
+    flex: 1 1 100%;
+    order: 2;
   }
 
   .workspace-tools,

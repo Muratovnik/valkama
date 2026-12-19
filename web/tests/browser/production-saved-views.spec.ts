@@ -112,14 +112,14 @@ for (const locale of ['en', 'ru'] as const)
 
       // Each former preset is a condition in the filter's menu, and filters as it did.
       for (const condition of ['ready', 'held'] as const) {
-        await page.getByRole('combobox', { name: words.filter }).click()
+        await page.getByRole('combobox', { name: words.filter }).press('ArrowDown')
         await page.getByRole('option', { name: new RegExp(`^${words[condition]}`, 'u') }).click()
         await page.keyboard.press('Escape')
         await expect.poll(() => routeState(page)).toEqual({ view: 'kanban', [condition]: true })
         await expect
           .poll(() => drawn(page))
           .toEqual(expected(condition).toSorted((a, b) => a.localeCompare(b)))
-        await page.getByRole('combobox', { name: words.filter }).click()
+        await page.getByRole('combobox', { name: words.filter }).press('ArrowDown')
         await page.getByRole('option', { name: new RegExp(`^${words[condition]}`, 'u') }).click()
         await page.keyboard.press('Escape')
         await expect.poll(() => routeState(page)).toEqual({ view: 'kanban' })
@@ -247,7 +247,7 @@ for (const { locale, facet, reset, resetAll } of [
       )
       await openFilteredSpace(page, { items, width })
       const field = page.getByRole('combobox', { name: words.filter })
-      await field.click()
+      await field.press('ArrowDown')
       await page.getByRole('option', { name: facet, exact: true }).click()
       for (const label of labels)
         await page.getByRole('option', { name: label, exact: true }).click()

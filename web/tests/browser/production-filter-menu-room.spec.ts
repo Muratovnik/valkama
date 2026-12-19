@@ -16,7 +16,7 @@ import { test } from './test.ts'
 async function openMenu(page: Page, width: number, height: number, states = 8) {
   await openSpace(page, { height, items: realSpace(), width, workflow: workflowOf(states) })
   await expect(page.locator('.work-item-tile').first()).toBeVisible()
-  await field(page).click()
+  await field(page).press('ArrowDown')
   await expect(menu(page)).toBeVisible()
 }
 
@@ -118,7 +118,9 @@ for (const [width, height] of [
       expect(await overflow(page), 'the facets outrun this window').toBeGreaterThan(0)
       const box = await boxOf(menu(page))
       expect(box.y + box.height).toBeLessThanOrEqual(height)
-      for (const [at, row] of rows.entries()) {
+      await expect(rows[0]).toHaveAttribute('data-highlighted', 'true')
+      await expect(rows[0]).toBeInViewport({ ratio: 1 })
+      for (const [at, row] of rows.slice(1).entries()) {
         await page.keyboard.press('ArrowDown')
         await expect(row, `row ${at}`).toHaveAttribute('data-highlighted', 'true')
         await expect(row, `row ${at}`).toBeInViewport({ ratio: 1 })
@@ -139,8 +141,8 @@ test('the menu takes the height the window has, and no more than its entries nee
   expect(tall.y + tall.height).toBeGreaterThan(760)
 
   await field(page).fill('label-0')
-  // The way back, ten labels and the search over every project.
-  await expect(menu(page).getByRole('option')).toHaveCount(12)
+  // Typing returns to task search, with just the cross-project action.
+  await expect(menu(page).getByRole('option')).toHaveCount(1)
   const short = await boxOf(menu(page))
   expect(short.height).toBeLessThan(tall.height)
   expect(short.y).toBe(tall.y)

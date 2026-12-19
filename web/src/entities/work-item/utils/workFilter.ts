@@ -275,7 +275,7 @@ const listOf = (filter: WorkFilter, token: ValueToken): readonly string[] =>
 
 export function hasToken(filter: WorkFilter, token: WorkFilterToken): boolean {
   if (token.facet === 'closed')
-    return !!filter.closed && periodKey(filter.closed) === periodKey(token.closed)
+    return filter.closed !== undefined && periodKey(filter.closed) === periodKey(token.closed)
   return isFlag(token) ? filter[token.facet] === true : listOf(filter, token).includes(token.value)
 }
 

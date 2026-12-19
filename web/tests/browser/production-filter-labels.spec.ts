@@ -25,8 +25,8 @@ import {
   shownTiles,
   words,
 } from './filterPage.ts'
-import { spaceScope } from './planningFixtures.ts'
-import { oneLabelSpace } from './served/filter.ts'
+import { identity, spaceScope } from './planningFixtures.ts'
+import { labelledSpace, oneLabelSpace } from './served/filter.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
@@ -221,33 +221,44 @@ test('the keyboard reaches the choice along the arrows, and a screen reader hear
   await expect(chips(page)).toHaveText(['Label: ui'])
 })
 
-test('text typed to find a label stays when the reading changes, and goes with a pick', async ({
-  page,
-}) => {
-  await openSpace(page, { state: { labels: 'ui' } })
-  await field(page).fill('label')
-  await anyOf(page).click()
-  await expect(field(page)).toHaveValue('label')
-  await expect(anyOf(page)).toHaveAttribute('aria-selected', 'true')
-  await page.getByRole('option', { name: 'board', exact: true }).click()
-  await expect(field(page)).toHaveValue('')
-  await expect(chips(page)).toHaveText(['Label: ui', 'Label: board'])
-})
-
-test('the highlight stays on a value picked by its text as the list grows back', async ({
-  page,
-}) => {
-  await openSpace(page, {})
-  await field(page).fill('boa')
-  // The two goals whose titles hold the text come first; the labels stand last.
-  for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowDown')
-  await expect(await active(page)).toHaveText('board')
-  await page.keyboard.press('Enter')
-  await expect(field(page)).toHaveValue('')
-  const id = await field(page).getAttribute('aria-activedescendant')
-  await expect(page.locator(`[id="${id}"]`)).toHaveText('board')
-  await expect(page.locator(`[id="${id}"]`)).toBeInViewport()
-})
+for (const [width, height] of [
+  [1280, 720],
+  [390, 844],
+  [320, 568],
+]) {
+  test(`at ${width} a panel search and several picks do not change the board until Apply`, async ({
+    page,
+  }) => {
+    await openSpace(page, { width, height, state: { query: 'MAIN', labels: 'ui' } })
+    const open = page.getByRole('button', { name: 'Filters', exact: true })
+    await open.click()
+    const dialog = page.getByRole('region', { name: 'Filters' })
+    await expect(dialog.getByRole('button', { name: 'Apply' })).toBeInViewport({ ratio: 1 })
+    await dialog.getByRole('button', { name: 'Label', exact: true }).click()
+    const search = dialog.getByRole('searchbox', { name: 'Search · Label' })
+    await search.fill('boa')
+    await dialog.getByRole('button', { name: 'Labels: any of those picked' }).click()
+    await expect(search).toHaveValue('boa')
+    const board = dialog.getByRole('button', { name: 'board', exact: true })
+    await board.focus()
+    await page.keyboard.press('Enter')
+    await expect(board).toBeFocused()
+    await expect(board).toHaveAttribute('aria-pressed', 'true')
+    await expect
+      .poll(() => addressState(page))
+      .toEqual({ view: 'kanban', query: 'MAIN', labels: 'ui' })
+    await dialog.getByRole('button', { name: 'Apply' }).click()
+    await expect(open).toBeFocused()
+    await expect(field(page)).toHaveValue('MAIN')
+    await expect(chips(page)).toHaveText(['Label: ui', 'Label: board'])
+    await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402', 'MAIN-403', 'MAIN-404'])
+    await open.click()
+    await dialog.getByRole('button', { name: 'Waiting for my answer' }).click()
+    await page.keyboard.press('Escape')
+    await expect(open).toBeFocused()
+    await expect(chips(page)).toHaveText(['Label: ui', 'Label: board'])
+  })
+}
 
 test('with one label in the space there is nothing to combine, and no choice', async ({ page }) => {
   await openSpace(page, { items: oneLabelSpace() })
@@ -322,4 +333,82 @@ test('on a phone the choice and the chips hold inside the screen', async ({ page
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
   expect(overflow).toBe(0)
+})
+
+test('the period and pending answer survive clearing text and changing width', async ({ page }) => {
+  const items = labelledSpace().map((item) =>
+    item.number === 402
+      ? { ...item, created_at: new Date().toISOString(), withheld: ['question'], workable: false }
+      : item,
+  )
+  await openSpace(page, { items, width: 1280, height: 720 })
+  await field(page).fill('Persist')
+  await page.getByRole('combobox', { name: 'Period' }).click()
+  await page.getByRole('option', { name: 'Today', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Date event' }).click()
+  await page.getByRole('option', { name: 'Created', exact: true }).click()
+  await page.getByRole('button', { name: 'Waiting for my answer', exact: true }).click()
+  await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402'])
+  await page.getByRole('button', { name: 'Clear the text' }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402'])
+  await expect(field(page)).toHaveValue('')
+  await expect(chips(page)).toHaveText(['Waiting for my answer', 'Created today'])
+  await page.reload()
+  await expect(chips(page)).toHaveText(['Waiting for my answer', 'Created today'])
+  await page.getByRole('button', { name: 'Remove from filter: Created today' }).click()
+  await expect(chips(page)).toHaveText(['Waiting for my answer'])
+})
+
+test.describe('a narrow touch panel', () => {
+  test.use({ hasTouch: true, colorScheme: 'dark' })
+
+  test('independent long goal and stage searches in Russian', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+    const items = labelledSpace()
+    const root = items.find((item) => item.number === 401)
+    if (!root) throw new Error('Missing fixture goal')
+    const title = `Совпадение ${'Подробное название '.repeat(5)}`
+    for (let n = 0; n < 130; n++) {
+      const number = 600 + n
+      items.push({
+        ...root,
+        reference: `MAIN-${number}`,
+        number,
+        work_item_id: identity(number),
+        title: n >= 128 ? title : `Проект ${number}`,
+        kind: n % 2 ? 'stage' : 'goal',
+        parent_id: n % 2 ? root.work_item_id : null,
+      })
+    }
+    await openSpace(page, {
+      items,
+      width: 320,
+      height: 568,
+      state: { labels: 'ui', query: 'MAIN' },
+    })
+    const open = page.getByRole('button', { name: 'Фильтры', exact: true })
+    await open.tap()
+    const region = page.getByRole('region', { name: 'Фильтры' })
+    for (const [name, number] of [
+      ['Цель', 728],
+      ['Этап', 729],
+    ] as const) {
+      await region.getByRole('button', { name, exact: true }).tap()
+      const search = region.getByRole('searchbox', { name: `Поиск · ${name}` })
+      await search.fill('Совпадение')
+      const result = region.getByRole('button', { name: new RegExp(`^MAIN-${number} ·`, 'u') })
+      await result.tap()
+      await expect(result).toHaveAttribute('aria-pressed', 'true')
+      await result.tap()
+      await expect(result).toHaveAttribute('aria-pressed', 'false')
+      await expect(search).toHaveValue('Совпадение')
+    }
+    const apply = region.getByRole('button', { name: 'Применить' })
+    await expect(apply).toBeInViewport({ ratio: 1 })
+    await apply.tap()
+    await expect
+      .poll(() => addressState(page))
+      .toEqual({ view: 'kanban', labels: 'ui', query: 'MAIN' })
+  })
 })

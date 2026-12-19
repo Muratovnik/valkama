@@ -14,7 +14,7 @@
  * own `from` and `to`, the first and the last day taken in.
  */
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { dayBounds, dayOf, periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
+import { dayBounds, dayOf, localDay, periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
 import type { PeriodView } from '@/shared/lib/periodDays.ts'
 
 /** The period a card came to a close in; the days are empty for a preset. */
@@ -38,6 +38,11 @@ export function closedWithin(item: WorkItemBrief, closed: ClosedPeriod, now: Dat
   const days = periodDays(closed, now)
   const moment = Date.parse(created ? item.created_at : (item.closed_at ?? ''))
   if (days === null || Number.isNaN(moment)) return false
+  if (created) {
+    // Use the offset of the day the card was created, even across a clock change.
+    const day = localDay(new Date(moment))
+    return days.from <= day && day < days.to
+  }
   const { begins, ends } = dayBounds(days)
   return begins <= moment && moment < ends
 }
