@@ -52,7 +52,7 @@ test.describe('space ownership across a shared project', () => {
       const main = asked({ prompt: 'Keep original?', fields: [routeField] })
       const away = asked({
         prompt: 'Choose another?',
-        request_id: '44444444-4444-4444-8444-444444444444',
+        request_id: '88888888-8888-4888-8888-888888888888',
         reference: 'AWAY-3',
         work_item_id: '55555555-5555-4555-8555-555555555555',
         fields: [routeField],
@@ -183,10 +183,12 @@ test('retry saves the opened turn without reopening it or answering a question',
   const hub = page.getByRole('dialog', { name: 'Needs my answer' })
   await expect(hub.getByText('Questions in all spaces · 1')).toBeVisible()
   await hub.getByRole('tab', { name: 'Results (1)' }).click()
-  await hub.getByRole('button', { name: /First turn/u }).press('Enter')
+  await hub.getByRole('button', { name: /^Open session MAIN-264 First turn/u }).press('Enter')
   await expect(hub.getByText(/Its read mark could not be saved/u)).toBeVisible()
   await hub.getByRole('button', { name: 'Retry' }).click()
-  await expect(hub.getByRole('button', { name: /Following turn/u })).toBeVisible()
+  await expect(
+    hub.getByRole('button', { name: /^Open session MAIN-264 Following turn/u }),
+  ).toBeVisible()
   expect(await openedLinks(page)).toHaveLength(1)
   const receipt = { event_id: 31, session: IN_DESKTOP }
   expect(receipts).toEqual([receipt, receipt])

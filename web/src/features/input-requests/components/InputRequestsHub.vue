@@ -159,15 +159,13 @@ const words = computed(() =>
     outside: props.resultsOutside,
   }),
 )
-const subtitle = computed(() => {
+const directoryQuestions = computed(
+  () => section.value === 'questions' && (!props.scope || props.scope.ownQuestionsOnly),
+)
+const subtitle = computed(() => (directoryQuestions.value ? '' : words.value.subtitle))
+const scopeCount = computed(() => {
   const count = shown.value.count
-  if (
-    section.value !== 'questions' ||
-    !count ||
-    count === 'unknown' ||
-    (props.scope && !props.scope.ownQuestionsOnly)
-  )
-    return words.value.subtitle
+  if (!count || count === 'unknown') return words.value.subtitle
   return [words.value.subtitle, count.incomplete ? `${count.value}+` : count.value].join(' · ')
 })
 const hasVisibleAnswer = () => shown.value.entries.some((entry) => seesAnswer(entry))
@@ -239,14 +237,19 @@ watch(
     @pane-fit="(fit) => emit('pane-fit', fit)"
   >
     <div class="hub">
-      <VButton
-        v-if="scope?.ownQuestionsOnly && section === 'questions'"
-        class="requests-scope"
-        variant="text"
-        :aria-label="words.exit"
-        @click="emit('all')"
-        >{{ words.chip }}</VButton
+      <div
+        v-if="directoryQuestions"
+        class="directory-questions"
       >
+        <span>{{ scopeCount }}</span>
+        <VButton
+          v-if="scope"
+          variant="text"
+          :aria-label="words.exit"
+          @click="emit('all')"
+          >{{ words.chip }}</VButton
+        >
+      </div>
       <ScopeChip
         v-else-if="words.chip"
         class="requests-scope"
@@ -385,6 +388,16 @@ watch(
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
+}
+
+.directory-questions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font: var(--font-note);
 }
 
 /* The body is a grid, which would stretch the chip across the window. */
