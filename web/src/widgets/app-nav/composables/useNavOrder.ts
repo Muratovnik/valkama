@@ -89,13 +89,7 @@ export function useNavOrder() {
         actions.unshift({ key: 'order-keys', kind: 'note', label: t('liveWork.orderKeys') })
       const shortcuts = actions.length ? 'Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined
       const drag = available && order.length > 1 ? { bucket, index, sequence, move } : undefined
-      return {
-        actions,
-        shortcut,
-        keys: shortcuts,
-        drag,
-        target: drag && { 'data-nav-order': bucket, 'data-nav-index': index },
-      }
+      return { actions, shortcut, keys: shortcuts, drag }
     }
 
     return { rows: sorted, controls }

@@ -286,7 +286,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
         v-for="group in visible"
         :key="group.id"
         :data-nav-space="group.key"
-        v-bind="group.order?.target"
+        :data-nav-order="group.order?.drag?.bucket"
+        :data-nav-index="group.order?.drag?.index"
       >
         <header class="space-head">
           <button
@@ -340,7 +341,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
             v-for="row in group.rows"
             :key="row.target.session_id"
             class="conversation-row"
-            v-bind="row.order?.target"
+            :data-nav-order="row.order?.drag?.bucket"
+            :data-nav-index="row.order?.drag?.index"
           >
             <button
               type="button"

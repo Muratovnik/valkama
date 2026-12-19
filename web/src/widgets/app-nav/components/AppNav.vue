@@ -468,7 +468,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 <div
                   v-show="!folded"
                   class="nav-queue-heading"
-                  v-bind="section.controls?.target"
+                  :data-nav-order="section.controls?.drag?.bucket"
+                  :data-nav-index="section.controls?.drag?.index"
                 >
                   <VButton
                     :id="liveFoldId"
@@ -505,7 +506,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 </div>
                 <NavWorkGroup
                   class="nav-live"
-                  v-bind="section.controls?.target"
+                  :data-nav-order="section.controls?.drag?.bucket"
+                  :data-nav-index="section.controls?.drag?.index"
                   :fold-id="liveFoldId"
                   :list-id="liveListId"
                   :open="navOpen"
@@ -518,7 +520,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 v-else-if="section.key === 'spaces'"
                 v-show="!folded"
                 ref="spaces"
-                v-bind="section.controls?.target"
+                :data-nav-order="section.controls?.drag?.bucket"
+                :data-nav-index="section.controls?.drag?.index"
                 :overview="overview"
                 :section-order="section.controls"
                 :active-session="activeSession"

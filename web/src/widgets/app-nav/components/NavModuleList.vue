@@ -107,7 +107,8 @@ function currentState(module: ModuleManifest) {
       </h2>
       <div
         class="nav-entry"
-        v-bind="controls?.target"
+        :data-nav-order="controls?.drag?.bucket"
+        :data-nav-index="controls?.drag?.index"
       >
         <button
           v-tooltip.clipped="title"
