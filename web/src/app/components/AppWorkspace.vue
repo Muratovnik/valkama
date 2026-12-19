@@ -757,9 +757,23 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   background: var(--color-canvas);
   overflow: auto;
   border-start-start-radius: var(--radius-shell);
+  container: main workspace / inline-size;
 
   &.inner-end {
     border-start-end-radius: var(--radius-shell);
+  }
+
+  &.paired {
+    container-name: main workspace paired;
+  }
+
+  /* Keep the scroll container and its measured rows at their real size. A child
+     can set visibility back to visible (Vue Flow does this for measured nodes).
+     Suppress the whole panel's paint as well, including such descendants. */
+  &[inert] {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
   }
 }
 
@@ -788,23 +802,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 
   &::after {
     bottom: 0;
-  }
-}
-
-.workspace-panel {
-  container: main workspace / inline-size;
-
-  &.paired {
-    container-name: main workspace paired;
-  }
-
-  /* Keep the scroll container and its measured rows at their real size. A child
-     can set visibility back to visible (Vue Flow does this for measured nodes).
-     Suppress the whole panel's paint as well, including such descendants. */
-  &[inert] {
-    opacity: 0;
-    pointer-events: none;
-    visibility: hidden;
   }
 }
 </style>
