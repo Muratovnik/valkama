@@ -343,8 +343,25 @@ describe('one population above the stage', () => {
     await wrapper.get('input[role="combobox"]').setValue('item 1')
     // MAIN-1 heads a lane; MAIN-10 to MAIN-13 are tiles; all five are open.
     expect(figures(wrapper)).toEqual([
-      '5 of 5 open · Goals and stages outside columns: 1 (1 open) · Reset',
+      '5 of 5 open · Goals and stages outside columns: 1 (1 open) · First · Backlog · Reset',
     ])
+  })
+
+  it('keeps multiple outside matches together and the first tile reachable', async () => {
+    const wrapper = workspace({ grouping: 'none' })
+    await wrapper.get('input[role="combobox"]').setValue('item')
+    const more = present(
+      wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Other matches outside columns (2)'),
+      'outside matches',
+    )
+    expect(more.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.text()).toContain('First · Backlog')
+    await more.trigger('click')
+    expect(more.attributes('aria-expanded')).toBe('true')
+    await wrapper.get('button[data-reference="MAIN-2"]').trigger('click')
+    expect(wrapper.emitted('open')).toEqual([['MAIN-2']])
   })
 
   it.each(['goal', 'stage'] as const)(
@@ -359,6 +376,7 @@ describe('one population above the stage', () => {
       const wrapper = workspace({ model: { ...model, work_items: [...space, emptyGoal, stage] } })
       const reference = kind === 'goal' ? emptyGoal.reference : stage.reference
       await wrapper.get('input[role="combobox"]').setValue(reference)
+      expect(wrapper.text()).toContain('All matches are outside the columns')
       const results = wrapper
         .findAll('button')
         .filter((button) => button.text().startsWith(reference))
