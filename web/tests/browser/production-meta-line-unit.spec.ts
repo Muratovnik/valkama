@@ -2,7 +2,7 @@
  * An agent's name and the start of its session are one unit in an entry's head, read off the
  * built page in both languages from a phone's width to a laptop's: in a thread's roots, its
  * replies, a root still waiting for its reply and a question. The start ends the name's last
- * line; the date shares that line where the pair fits beside it and otherwise takes its own
+ * line where it fits beside the last word. The date shares that line or takes its own
  * line under the name. Beside the date the pair broke between its halves: at ru 390 in a reply
  * and a question, at ru 430 in a root, and at en 430 and 320 under a long name, the start
  * stood alone under the name.
@@ -84,7 +84,10 @@ for (const locale of ['en', 'ru'] as const)
   for (const width of [320, 390, 430, 560, 720, 1280]) {
     const at = `${locale} at ${width}`
 
-    test(`${at}: an agent's session start stands right after its name, the date beside the pair or under it`, async ({
+    // At 320 the reply's copy button leaves too little room for “reviewer” and the start.
+    const longReplyStart = width === 320 ? 'own line' : 'after the name'
+
+    test(`${at}: a session follows its author's last word where it fits, then the date`, async ({
       page,
     }) => {
       const { card, drawer, thread } = await openHeads(page, locale, width)
@@ -92,19 +95,22 @@ for (const locale of ['en', 'ru'] as const)
         ['the question', card.locator('.request-meta')],
         ['a root', thread('Four replies below').locator('.thread-meta')],
         ['a short reply', thread('Four replies below').locator('.reply-meta').first()],
-        ['a long reply', thread('Four replies below').locator('.reply-meta').last()],
+        [
+          'a long reply',
+          thread('Four replies below').locator('.reply-meta').last(),
+          longReplyStart,
+        ],
         ['a root over a person', thread('Should the second report').locator('.thread-meta')],
         ['a known reply', thread('A root with a reply').locator('.reply-meta')],
         ['a waiting root', thread('Does the import keep').locator('.thread-meta')],
       ] as const
       const places: string[] = []
-      for (const [name, head] of named) {
+      for (const [name, head, expectedStart = 'after the name'] of named) {
         const where = `${at}, ${name}`
         await expect(head.locator('.meta-session'), where).toBeVisible()
         const placed = await expectSessionWithName(head, where)
-        // Each of these has the room for its name's last line and the start on one line.
-        expect.soft(placed.start, where).toBe('after the name')
-        places.push(`${name}: date on ${placed.date}`)
+        expect.soft(placed.start, where).toBe(expectedStart)
+        places.push(`${name}: start ${placed.start}, date on ${placed.date}`)
       }
       // Every other head with a session on the card holds the same, whatever its entry; a start
       // under its name only where the head's column is narrower than the two.
