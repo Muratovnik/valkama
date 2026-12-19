@@ -34,7 +34,7 @@ const placeholder = computed(() => (loading.value ? t('workItem.parentEdit.loadi
 const stale = computed(() => props.item.revision !== original.revision)
 
 const byId = computed(() => new Map(items.value.map((item) => [item.work_item_id, item])))
-function awaitingDecision(item: WorkItemBrief) {
+function awaitingDecision(item: Pick<WorkItemBrief, 'state'>) {
   return item.state?.category === 'triage' || item.state?.category === 'deferred'
 }
 
