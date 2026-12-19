@@ -52,6 +52,16 @@ for (const ru of [false, true]) {
         await page.setViewportSize({ width, height })
         await expect(headers).toHaveCount(width === 390 ? 1 : 2)
         await expect(card).toBeInViewport()
+        if (height === 720 || height === 1080) {
+          await expect(card.locator('[aria-current=true]')).toHaveCSS(
+            'text-decoration-line',
+            'underline',
+          )
+          await expect(board.locator('[data-workspace-tab]')).toHaveCSS(
+            'text-decoration-line',
+            'none',
+          )
+        }
         await expect(draft).toHaveValue('Keep this comment')
         await page.screenshot(shot(info, `arrange-${ru ? 'ru' : 'en'}-${width}-${height}.png`))
       }

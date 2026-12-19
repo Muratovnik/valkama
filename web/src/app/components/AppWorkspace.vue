@@ -670,6 +670,11 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 
 .workspace-current {
   font-weight: 700;
+
+  @media (forced-colors: active) {
+    text-decoration: underline;
+    text-underline-offset: var(--space-1);
+  }
 }
 
 .workspace-close {
