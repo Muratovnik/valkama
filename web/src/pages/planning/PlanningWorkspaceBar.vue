@@ -657,11 +657,13 @@ defineExpose({ focusField, scopeTarget, panelOpen })
 }
 
 /* Preserve the counts and their reset when the second row has little room. */
-@container workspace (width <= 900px) {
+@container workspace (width <= 420px) {
   .workspace-command {
     --size-button-target: var(--size-control-target);
   }
+}
 
+@container workspace (width <= 900px) {
   .workspace-command-label {
     position: absolute;
     width: 1px;

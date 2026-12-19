@@ -3,6 +3,8 @@
  * that carries one of them. Every view reads the same answer, the chips say which it is, the
  * address keeps it only when it is «any», and Reset takes it out.
  */
+import assert from 'node:assert/strict'
+
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -338,7 +340,12 @@ test('on a phone the choice and the chips hold inside the screen', async ({ page
 test('the period and pending answer survive clearing text and changing width', async ({ page }) => {
   const items = labelledSpace().map((item) =>
     item.number === 402
-      ? { ...item, created_at: new Date().toISOString(), withheld: ['question'], workable: false }
+      ? {
+          ...item,
+          created_at: new Date().toISOString(),
+          withheld: ['question' as const],
+          workable: false,
+        }
       : item,
   )
   await openSpace(page, { items, width: 1280, height: 720 })
@@ -367,7 +374,7 @@ test.describe('a narrow touch panel', () => {
     await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
     const items = labelledSpace()
     const root = items.find((item) => item.number === 401)
-    if (!root) throw new Error('Missing fixture goal')
+    assert.ok(root, 'Missing fixture goal')
     const title = `Совпадение ${'Подробное название '.repeat(5)}`
     for (let n = 0; n < 130; n++) {
       const number = 600 + n

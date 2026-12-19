@@ -146,7 +146,6 @@ const groups = computed(() =>
   gap: var(--space-2);
   width: min(100%, 26rem);
   padding: var(--space-3);
-  border-inline-start: 1px solid var(--color-rule-strong);
   background: var(--color-surface);
   box-shadow: var(--shadow-overlay);
 }

@@ -76,7 +76,8 @@ function button(wrapper: ReturnType<typeof workspace>, text: string) {
 /** A row of the filter's menu, opened from the field, by the words it starts with. */
 async function menuRow(wrapper: ReturnType<typeof workspace>, text: string) {
   const input = wrapper.get('input[role="combobox"]')
-  if (input.attributes('aria-expanded') !== 'true') await input.trigger('click')
+  if (input.attributes('aria-expanded') !== 'true')
+    await input.trigger('keydown', { key: 'ArrowDown' })
   const found = wrapper.findAll('[role="option"]').find((entry) => entry.text().startsWith(text))
   if (!found) throw new Error(`Missing row: ${text}`)
   return found
