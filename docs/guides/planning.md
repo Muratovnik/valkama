@@ -120,8 +120,9 @@ your selection and shows how many selected tasks are hidden. **Select only shown
 replaces the selection with the rows already displayed. **Replace with all matches**
 includes every local match, even beyond the displayed rows, and drops prior
 selections outside the filter. Choose an action, enter its value and preview
-the old and new values. The Apply count excludes tasks already at that value. Each row has its own revision and
-result. If it changed meanwhile, read the current version and decide whether
+the old and new values. The Apply count excludes tasks already at that value.
+You can pause after the current task. Continue in the same dialog to apply
+the remaining changes. Each row has its own revision and result. If it changed meanwhile, read the current version and decide whether
 to apply that row again. A label that would also accept the task is refused.
 
 ## Several changes in one call

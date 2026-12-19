@@ -8,6 +8,7 @@ import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts
 import { fetchWorkItem, planningRefusal, updateReviewedField } from '@/shared/api/planningApi.ts'
 import { PRIORITIES } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
@@ -22,7 +23,16 @@ const props = defineProps<{ items: readonly SelectableItem[]; space: PlanningSpa
 const emit = defineEmits<{ changed: []; close: [] }>()
 const { t } = useI18n()
 type Field = 'priority' | 'add_label' | 'remove_label'
-type Outcome = 'ready' | 'saved' | 'unchanged' | 'failed' | 'restored' | 'restoreFailed' | 'changed'
+type Outcome =
+  | 'ready'
+  | 'retry'
+  | 'saving'
+  | 'saved'
+  | 'unchanged'
+  | 'failed'
+  | 'restored'
+  | 'restoreFailed'
+  | 'changed'
 type BulkItem = Pick<
   WorkItemBrief,
   'work_item_id' | 'planning_space_id' | 'title' | 'reference' | 'revision' | 'priority' | 'labels'
@@ -41,11 +51,22 @@ const rows = ref<Entry[]>([])
 watch([choosing, () => rows.value.length > 0], () => placeFocus(stepHeading.value), {
   flush: 'post',
 })
-const changes = computed(() => rows.value.filter((row) => row.outcome === 'ready').length)
 const applied = ref(false)
 const busy = ref(false)
+const remaining = computed(() => rows.value.filter((row) => row.outcome === 'ready'))
+const pausing = ref(false)
+const running = ref(false)
 let anchor = ''
 let present = true
+watch(
+  () => props.space,
+  (space, previous) => {
+    if (!sameSpace(space, previous)) {
+      present = false
+      emit('close')
+    }
+  },
+)
 watch(filter, () => {
   anchor = ''
 })
@@ -92,6 +113,11 @@ const selected = computed(() =>
 const hidden = computed(
   () => selected.value.length - shown.value.filter((item) => isPicked(item)).length,
 )
+function clearHidden() {
+  const visible = new Set(shown.value.map((item) => item.work_item_id))
+  for (const id of picked.value.keys()) if (!visible.has(id)) picked.value.delete(id)
+  anchor = ''
+}
 function replaceSelection(items: readonly SelectableItem[]) {
   clearPicked()
   for (const item of items) mark(item, true)
@@ -147,15 +173,18 @@ function explain(error: unknown) {
   if (refusal?.code === 'field_changes_state') return t('workItem.bulk.rule')
   return refusal?.message || t('workItem.bulk.failed')
 }
-async function run(entries: Entry[]) {
+async function run(retry?: Entry) {
   if (busy.value || !present) return
   busy.value = true
   applied.value = true
+  running.value = !retry
+  pausing.value = false
   let changed = false
   try {
-    for (const row of entries) {
-      if (!present) break
-      if (row.outcome !== 'ready') continue
+    for (const row of retry ? [retry] : remaining.value) {
+      if (!present || pausing.value) break
+      row.message = ''
+      row.outcome = 'saving'
       try {
         const answer = await updateReviewedField(
           row.item.work_item_id,
@@ -182,6 +211,7 @@ async function run(entries: Entry[]) {
     }
   } finally {
     busy.value = false
+    running.value = false
     if (changed && present) emit('changed')
   }
 }
@@ -250,7 +280,8 @@ async function refresh(row: Entry) {
     }
     row.item = current
     row.message = ''
-    row.outcome = unchanged(current) ? 'unchanged' : 'ready'
+    row.outcome = unchanged(current) ? 'unchanged' : 'retry'
+    if (row.outcome === 'retry') row.message = t('workItem.bulk.ready')
   } catch (error) {
     row.message = explain(error)
   } finally {
@@ -310,6 +341,12 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
             :disabled="!candidates.length"
             @click="replaceSelection(candidates)"
             >{{ t('workItem.bulk.selectMatches', { count: candidates.length }) }}</VButton
+          >
+          <VButton
+            v-if="hidden"
+            size="compact"
+            @click="clearHidden"
+            >{{ t('workItem.bulk.clearHidden', { count: hidden }) }}</VButton
           >
           <VButton
             v-if="selected.length"
@@ -402,9 +439,9 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
               >{{ t('workItem.bulk.reread') }}</VButton
             >
             <VButton
-              v-if="applied && !busy && row.outcome === 'ready'"
+              v-if="applied && !busy && row.outcome === 'retry'"
               size="compact"
-              @click="run([row])"
+              @click="run(row)"
               >{{ t('workItem.bulk.retry') }}</VButton
             >
           </li>
@@ -441,11 +478,24 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
         <span class="bulk-summary">{{ t(`workItem.bulk.${field}`) }} · {{ fieldValue }}</span>
         <VButton
           variant="primary"
-          :disabled="!changes"
-          @click="run(rows)"
-          >{{ t('workItem.bulk.apply', { count: changes }) }}</VButton
+          :disabled="!remaining.length"
+          @click="run()"
+          >{{ t('workItem.bulk.apply', { count: remaining.length }) }}</VButton
         >
       </template>
+      <VButton
+        v-else-if="remaining.length && running"
+        :disabled="pausing"
+        @click="pausing = true"
+        >{{ t('workItem.bulk.pause') }}</VButton
+      >
+      <VButton
+        v-else-if="remaining.length"
+        variant="primary"
+        :disabled="busy"
+        @click="run()"
+        >{{ t('workItem.bulk.resume', { count: remaining.length }) }}</VButton
+      >
     </template>
   </DialogFrame>
 </template>
