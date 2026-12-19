@@ -24,7 +24,7 @@ import RichInlines from '@/shared/ui/RichInlines.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
-const props = defineProps<{ item: WorkItem; space?: string }>()
+const props = defineProps<{ item: WorkItem; space?: string; suspended?: boolean }>()
 const { t, d } = useI18n()
 
 const commits = computed(() => props.item.commits ?? [])
@@ -69,7 +69,15 @@ function resetCheck() {
   active = null
   result.value = null
 }
-watch([() => props.space, () => props.item.work_item_id, () => props.item.source], resetCheck)
+watch(
+  [
+    () => props.space,
+    () => props.item.work_item_id,
+    () => props.item.source,
+    () => props.suspended,
+  ],
+  resetCheck,
+)
 onDeactivated(resetCheck)
 onScopeDispose(resetCheck)
 

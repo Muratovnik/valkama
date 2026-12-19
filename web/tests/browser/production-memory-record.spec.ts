@@ -85,7 +85,6 @@ const readings = [
   {
     locale: 'ru-RU',
     width: 390,
-    chain: 'Цепочка',
     memory: 'Память',
     relations: 'Связи',
     lane: 'Показать только ветку MAIN-264',
@@ -100,7 +99,6 @@ const readings = [
   {
     locale: 'en-US',
     width: 1440,
-    chain: 'Chain',
     memory: 'Memory',
     relations: 'Relations',
     lane: 'Show only lane MAIN-264',
@@ -153,7 +151,7 @@ for (const words of readings) {
       )
       const tab = (name: string) => page.getByRole('tab', { name, exact: true }).click()
       const heading = (name: string) => page.getByRole('heading', { name, exact: true })
-      await tab(words.chain)
+      await tab(words.relations)
       await expect(page.getByRole('slider')).toHaveCount(2)
       await page.getByRole('button', { name: words.lane }).click()
       const selected = page.getByRole('button', { name: words.selected })
@@ -174,7 +172,7 @@ for (const words of readings) {
       await tab(words.memory)
       await expect(query).toHaveValue('ratchet')
       await expect(heading(words.matches)).toBeVisible()
-      await tab(words.chain)
+      await tab(words.relations)
       await expect(selected).toBeVisible()
     })
   })

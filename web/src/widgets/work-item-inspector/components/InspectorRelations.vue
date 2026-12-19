@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, onDeactivated, ref } from 'vue'
+import { computed, onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorEvidence from '@/widgets/work-item-inspector/components/InspectorEvidence.vue'
 import InspectorMovedConditions from '@/widgets/work-item-inspector/components/InspectorMovedConditions.vue'
 import InspectorParentDialog from '@/widgets/work-item-inspector/components/InspectorParentDialog.vue'
 import RelatedWorkPicker from '@/widgets/work-item-inspector/components/RelatedWorkPicker.vue'
+import RelationMap from '@/widgets/work-item-inspector/components/RelationMap.vue'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
 
 import { linkWorkItems, planningRefusal } from '@/shared/api/planningApi.ts'
+import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { LINK_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
@@ -27,8 +29,10 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   item: WorkItem
   writable: boolean
+  chain?: WorkItemChain | null
   parentSpace?: PlanningSpaceRef
   space?: string
+  suspended?: boolean
   /** Reads the card again after a change, done once what it shows is the change. */
   reread: () => Promise<unknown>
 }>()
@@ -47,13 +51,27 @@ function linkState(link: Link): string {
   return stateName({ name: link.state_name ?? '', category: link.state_category ?? undefined })
 }
 
+const direct = ref<HTMLElement | null>(null)
+function jumpToLinks() {
+  direct.value?.focus({ preventScroll: true })
+  direct.value?.scrollIntoView({ block: 'start' })
+}
+
 const moving = ref(false)
 const pickerOpen = ref(false)
 // Keep the submission with this card, but never leave its dialog or search open over another tab.
-onDeactivated(() => {
+function hideDialogs() {
   moving.value = false
   pickerOpen.value = false
-})
+}
+onDeactivated(hideDialogs)
+// Keep the reading and its scroll height in a background workspace tab.
+watch(
+  () => props.suspended,
+  (hidden) => {
+    if (hidden) hideDialogs()
+  },
+)
 const busy = ref(false)
 const root = ref<HTMLElement | null>(null)
 /**
@@ -148,7 +166,28 @@ async function remove(link: Link) {
     class="relations"
     data-focus-return-section
   >
-    <section class="relation-section">
+    <RelationMap
+      :item="item"
+      :chain="chain"
+      :expanded="opened.map"
+      @expand="(map) => (opened = { ...opened, map })"
+      @open="emit('open', $event)"
+    />
+    <VButton
+      v-if="chain?.total"
+      size="inline"
+      variant="ghost"
+      class="jump-links"
+      @click="jumpToLinks"
+    >
+      {{ t('workItem.chain.linksAndEvidence') }}
+    </VButton>
+    <slot />
+    <section
+      ref="direct"
+      tabindex="-1"
+      class="relation-section"
+    >
       <SectionHeader
         :title="t('workItem.links')"
         :count="linkCount || ''"
@@ -289,6 +328,7 @@ async function remove(link: Link) {
     />
 
     <InspectorEvidence
+      :suspended="suspended"
       :item="item"
       :space="space"
     />
@@ -298,6 +338,10 @@ async function remove(link: Link) {
 .relations {
   display: grid;
   gap: var(--space-section);
+}
+
+.jump-links {
+  justify-self: start;
 }
 
 .relation-section {

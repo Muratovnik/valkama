@@ -54,7 +54,7 @@ test('at 390px the row fades at the end that has more sections, and only there',
   await expect.poll(() => fadedEnds(strip)).toMatchObject({ start: false, end: true })
 })
 
-test('at 390px a card with a chain scrolls its row of six sections to the last, whole', async ({
+test('at 390px a card with a chain scrolls its row of five sections to the last, whole', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
@@ -73,8 +73,8 @@ test('at 390px a card with a chain scrolls its row of six sections to the last, 
   )
   const strip = page.locator('.drawer [data-choice-strip]')
   const tabs = strip.getByRole('tab')
-  await expect(tabs).toHaveText(['Обзор', 'Цепочка', 'Исполнение', 'Память', 'Связи', 'История'])
-  console.info('row of six at 390', JSON.stringify({ overrun: await overrun(strip) }))
+  await expect(tabs).toHaveText(['Обзор', 'Исполнение', 'Память', 'Связи', 'История'])
+  console.info('row of five at 390', JSON.stringify({ overrun: await overrun(strip) }))
   await strip.evaluate((node) => node.scrollTo({ left: node.scrollWidth }))
   await still(strip)
   await expect.poll(() => fadedEnds(strip)).toMatchObject({ start: true, end: false })
@@ -84,7 +84,7 @@ test('at 390px a card with a chain scrolls its row of six sections to the last, 
   expect((last?.x ?? 0) + (last?.width ?? Number.NaN)).toBeLessThanOrEqual(
     (row?.x ?? 0) + (row?.width ?? 0) + 0.5,
   )
-  await expectFadeOnCut(strip, 'at the end of six')
+  await expectFadeOnCut(strip, 'at the end of five')
 })
 
 test('at 1280px in one pane the sections fit and the row draws no mask', async ({ page }) => {

@@ -12,7 +12,17 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { routeState, serve, showChain, smallChain } from './chainFixtures.ts'
-import { identity, spaceScope, workItemRef } from './planningFixtures.ts'
+import {
+  blockedWorkItem,
+  identity,
+  shellSpaceFor,
+  spaceRef,
+  spaceScope,
+  workItem,
+  workItemRef,
+} from './planningFixtures.ts'
+import { emptyBoardFor } from './planningReadFixture.ts'
+import { mapCard, sideCard, sideSpace, waitingCard } from './served/cards.ts'
 import { test } from './test.ts'
 import { selectView } from './workspacePage.ts'
 
@@ -45,7 +55,7 @@ test('Back after Show on graph opens the card on its Chain, the chain in view', 
   await expect(page.locator('.graph-chip')).toHaveText('Chain MAIN-264 · 17')
 
   await page.goBack()
-  await expect(shownTab(page)).toHaveText('Chain')
+  await expect(shownTab(page)).toHaveText('Relations')
   const shown = page.locator('.drawer section.chain')
   await expect(shown).toBeVisible()
   await expect(shown).toBeInViewport()
@@ -187,4 +197,83 @@ test('a chain graph returns to a list already narrowed to that chain', async ({ 
   await page.locator('.workspace-return').click()
   await expect.poll(() => routeState(page)).toEqual(state)
   await expect(row).toBeFocused()
+})
+
+test('the map keeps direct links out of the member count and restores the chosen endpoint', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await installBackend(page)
+  const { chain, items, edges } = smallChain()
+  await serve(page, chain, items, edges)
+  await page.route('**/api/modules/planning/work-item?*', (route) =>
+    new URL(route.request().url()).searchParams.get('reference') === workItem.reference
+      ? route.fulfill({ json: mapCard })
+      : route.fallback(),
+  )
+  await page.goto(cardRoute(workItemRef.reference))
+  await showChain(page)
+  const drawer = page.locator('.drawer:visible')
+  const toggle = drawer.getByRole('button', { name: 'Relationship map · 21' })
+  await toggle.press('Enter')
+  const rows = drawer.getByRole('list', { name: 'Relationship map' }).getByRole('listitem')
+  const other = blockedWorkItem.reference
+  for (const label of [
+    'MAIN-12 Contains → MAIN-264',
+    'MAIN-264 Contains → MAIN-1001',
+    'MAIN-264 Contains → MAIN-1002',
+    'MAIN-1101 Discovered from → MAIN-1001',
+    'MAIN-1103 Blocks → MAIN-1105',
+    `${other} Blocks → MAIN-264`,
+    `${other} Duplicates → MAIN-264`,
+    `${other} Relates to ↔ MAIN-264`,
+  ]) {
+    await expect(
+      rows.filter({ hasText: new RegExp(label.split(' ').join(String.raw`\s*`), 'u') }),
+    ).toHaveCount(1)
+  }
+  await expect(drawer.locator('.chain-summary-line')).toContainText(
+    'Child and discovered work items 16',
+  )
+  const endpoint = rows
+    .filter({ hasText: 'Duplicates' })
+    .getByRole('button', { name: other, exact: true })
+  await endpoint.press('Enter')
+  await expect(drawer.locator('.head-reference')).toHaveText(other)
+  await page.keyboard.press('Escape')
+  await expect(endpoint).toBeFocused()
+  await expect(endpoint).toBeInViewport()
+  await toggle.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(drawer.locator('section.chain')).toBeVisible()
+})
+
+test('an external blocker opens in its own space and returns to the same link', async ({
+  page,
+}) => {
+  await installBackend(page, { contextSpaces: [shellSpaceFor(spaceRef), shellSpaceFor(sideSpace)] })
+  await page.route('**/api/planning?*', (route) =>
+    new URL(route.request().url()).searchParams.get('space_key') === 'SIDE'
+      ? route.fulfill({ json: emptyBoardFor('SIDE', 'Side') })
+      : route.fallback(),
+  )
+  await page.route('**/api/modules/planning/work-item?*', (route) =>
+    route.fulfill({ json: waitingCard }),
+  )
+  await page.route('**/api/modules/planning/work-item?*reference=SIDE-73*', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    expect(params.get('reference')).toBe('SIDE-73')
+    expect(params.get('space_key')).toBe('SIDE')
+    expect(params.get('data_scope_id')).toBe(spaceRef.data_scope_id)
+    return route.fulfill({ json: sideCard })
+  })
+  await page.goto(cardRoute(workItemRef.reference))
+  const drawer = page.locator('.drawer:visible')
+  await drawer.getByRole('tab', { name: 'Relations' }).press('Enter')
+  const link = drawer.getByRole('button', { name: /^SIDE-73.*Remote delivery/u })
+  await link.press('Enter')
+  await expect(drawer.locator('.head-reference')).toHaveText('SIDE-73')
+  await page.keyboard.press('Escape')
+  await expect(link).toBeFocused()
+  await expect(link).toBeInViewport()
 })

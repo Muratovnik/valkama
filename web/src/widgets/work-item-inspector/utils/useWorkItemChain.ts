@@ -63,8 +63,8 @@ export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: 
     () => !loading.value && (root() === '' || chain.value !== null || failed.value),
   )
   /**
-   * Offer the tab for known work or a failure the reader can retry.
-   * A refresh keeps the last answer, so the tab stays in place during the read.
+   * Show the chain for known work or a failure the reader can retry.
+   * A refresh keeps the last answer, so the list stays in place during the read.
    */
   const grown = computed(() => {
     if (failed.value) return true

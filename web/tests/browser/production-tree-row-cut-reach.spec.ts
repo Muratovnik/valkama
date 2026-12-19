@@ -48,7 +48,7 @@ const SHORT_TITLE = 'Tidy notes'
 /** A holder whose name is cut in the holder's column. */
 const HOLDER_WORDS = 'reviewer of the night shift handover notes'
 const LONG_HOLDER = `${HOLDER_WORDS} (session 4f2a91c0-0000-4000-8000-000000000001)`
-const CHAIN_TAB = { en: 'Chain', ru: 'Цепочка' }
+const CHAIN_TAB = { en: 'Relations', ru: 'Связи' }
 
 const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
 const DEV = { key: 'dev', name: 'Development', category: 'active', is_terminal: false } as const
@@ -104,7 +104,7 @@ const cardAddress = () =>
     entity: planningWorkItemEntity(workItemRef),
   })
 
-/** Open the card's Chain tab from the keys, so focus is the keyboard's from the start. */
+/** Open the card's Relations tab from the keys, so focus is the keyboard's from the start. */
 async function showChain(page: Page, locale: 'en' | 'ru') {
   await page.locator('.drawer').getByRole('tab', { name: CHAIN_TAB[locale], exact: true }).focus()
   await page.keyboard.press('Enter')

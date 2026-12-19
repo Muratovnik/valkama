@@ -34,8 +34,8 @@ import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
 
 const WORDS = {
-  en: { beside: /^Show .+ on the right$/u, chain: 'Chain', diagnostics: 'Diagnostics' },
-  ru: { beside: /^Показать .+ справа$/u, chain: 'Цепочка', diagnostics: 'Диагностика' },
+  en: { beside: /^Show .+ on the right$/u, chain: 'Relations', diagnostics: 'Diagnostics' },
+  ru: { beside: /^Показать .+ справа$/u, chain: 'Связи', diagnostics: 'Диагностика' },
 } as const
 
 /** A read the double answers as it does any. */

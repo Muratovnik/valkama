@@ -4,13 +4,7 @@
  * how much of it is closed, where the rest stands, and whether the scope is
  * still growing.
  *
- * It is the card's Chain tab, which the card offers only where a chain is
- * certain: an item with children, one whose read found work discovered from it,
- * a failed read that can be retried, or a card Back returned to this tab. So the section holds its place while the
- * chain loads, and an ordinary task, offered no tab, flashes no empty section.
- * The tab names the section, so it opens on its actions, not on a heading that
- * would say «Chain» a second time under «Chain».
- *
+ * Relations offers this list for containers, discovered work and failed reads.
  * An item of an attached store is the exception. The chain read answers for
  * the primary store alone, so the card asks it nothing for one, and the section
  * of an item with children says where its chain can be read instead of leaving

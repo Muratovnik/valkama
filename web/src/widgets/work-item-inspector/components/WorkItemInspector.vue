@@ -233,8 +233,11 @@ watch(pending, (waiting) => {
 // and re-read whenever the inspector itself refreshes: once per open, once per
 // refresh, never twice for one answer. Like executions, the chain endpoint reads
 // the primary store only, so an attached store's item asks it nothing. It is read
-// ahead of the sections, which offer its tab only where there is a chain.
+// before Relations opens, so its map and list share the same scope.
 const chain = useWorkItemChain(item, props)
+const hasChain = computed(
+  () => item.value && (WORK_ITEM_TREE.isContainer(item.value) || chain.grown.value),
+)
 const activityQuery = ref('')
 const activityFilters = ref<Record<string, string>>({})
 const executionQuery = ref('')
@@ -253,8 +256,6 @@ const { offersExecution, section, sections, shownSection, tabs } = useInspectorS
   projectId: () => props.projectId,
   agents: () => (pending.value ? null : agentCount(item.value?.agents ?? [], spent.value)),
   hasUsage: () => hasUsage.value,
-  // An item with children has a chain before it is read; another, once the read says so.
-  chained: () => item.value && (WORK_ITEM_TREE.isContainer(item.value) || chain.grown.value),
 })
 
 async function load() {
@@ -687,23 +688,8 @@ defineExpose({ close, openFrom, dirty })
             </InspectorOverview>
             <!-- Keep a branch, a document search and the receipt of a related task with this card. -->
             <KeepAlive :key="`${resourceRef.resource_id}:${payload.work_item_id}:${projectId}`">
-              <InspectorChain
-                v-if="section === 'chain'"
-                ref="chainSection"
-                :chain="chain.chain.value"
-                :failed="chain.failed.value"
-                :last-root="chain.lastRoot.value"
-                :loading="chain.loading.value"
-                :readable="writable"
-                :scope="chain.scope.value"
-                :space="chain.space.value"
-                @scope="chain.setScope"
-                @retry="chain.load"
-                @graph="(shown, branch) => emit('chain', shown, branch)"
-                @open="openFrom"
-              />
               <InspectorMemory
-                v-else-if="section === 'memory'"
+                v-if="section === 'memory'"
                 :item="payload"
                 :project-id="projectId"
                 :writable="writable"
@@ -712,15 +698,33 @@ defineExpose({ close, openFrom, dirty })
                 @relations="section = 'relations'"
               />
               <InspectorRelations
-                v-else-if="section === 'relations' && !suspended"
+                v-else-if="section === 'relations'"
                 v-model:opened="relationsOpened"
+                :suspended="suspended"
+                :chain="chain.chain.value"
                 :parent-space="target?.space_ref"
                 :space="resourceRef.resource_id"
                 :item="payload"
                 :reread="reloaded"
                 :writable="writable && !busy"
                 @open="openFrom"
-              />
+              >
+                <InspectorChain
+                  v-if="hasChain"
+                  ref="chainSection"
+                  :chain="chain.chain.value"
+                  :failed="chain.failed.value"
+                  :last-root="chain.lastRoot.value"
+                  :loading="chain.loading.value"
+                  :readable="writable"
+                  :scope="chain.scope.value"
+                  :space="chain.space.value"
+                  @scope="chain.setScope"
+                  @retry="chain.load"
+                  @graph="(shown, branch) => emit('chain', shown, branch)"
+                  @open="openFrom"
+                />
+              </InspectorRelations>
             </KeepAlive>
             <InspectorAgents
               v-if="section === 'agents'"
