@@ -881,13 +881,15 @@ first, then the remaining spaces with work in progress. Keep directory order
 within each group. The question count opens only questions on that space's own
 items. Sharing a project never puts a question on two space cards. After the last answer, move focus from the removed
 question button to the way into that space.
-Triage, ready and in progress share a row, counted as on the space's Volumes
-page. Omit that row only when the total and all four counts are zero.
+Show triage, ready and in progress as separate rows, counted as on the space's Volumes
+page. Keep zero counts visible. Each row opens the space's board filtered by that category.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
-The arrow at the bottom right opens the board or resumes its existing tab.
-Its accessible name includes the space key. Cards in a row share a height so the arrows line up
-even when the project names wrap. The second choice in the bar appears only in
+Align the status rows across cards and give every card the height of the fullest one.
+Limit the project preview to four lines. Reveal clipped names on hover and focus,
+and open the full list on activation. The full-width «Open space» at the foot opens
+the board or resumes its existing tab. Its accessible name includes the space key.
+The second choice in the bar appears only in
 a space with more than one project to choose, and an address that
 narrows to a project keeps it on show: «All projects» names the current space on its second line. Local projects
 come first. Each external project names its source space, for example «From SIDE».

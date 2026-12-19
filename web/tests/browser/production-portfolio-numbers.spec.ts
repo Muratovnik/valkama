@@ -34,13 +34,13 @@ const SIZES = [
 const WORDS = {
   en: {
     labels: ['Triage', 'Ready', 'In progress'],
-    waiting: 'Waiting for your answer: 12',
+    waiting: 'Answer questions in MAIN (12)',
     oldStore: 'No data: an earlier build wrote this space’s store.',
     unreadable: 'The space could not be read.',
   },
   ru: {
     labels: ['Не разобрано', 'Готово к работе', 'В работе'],
-    waiting: 'Ждут вашего ответа: 12',
+    waiting: 'Ответить на вопросы в MAIN (12)',
     oldStore: 'Нет данных: хранилище пространства записано прежней сборкой.',
     unreadable: 'Пространство не прочитано.',
   },
@@ -69,7 +69,7 @@ const space = (
 
 const PREFIX = 'ПроектированиеРаспределённыхИнформационныхСистемДляУправленияДокументами'
 const SPACES = [
-  space('MAIN', `${PREFIX}Восток`, { triage: 41, ready: 20, active: 5, waiting_owner: 12 }, null),
+  space('MAIN', `${PREFIX}Восток`, { triage: 283, ready: 293, active: 4, waiting_owner: 12 }, null),
   space('OLD', `${PREFIX}Запад`, null, 'old_store'),
   space('FAR', 'FAR', null, 'unreadable'),
 ]
@@ -134,17 +134,25 @@ for (const size of SIZES) {
             ]),
           )
       expect(await read(0)).toEqual(
-        words.labels.map((label, index) => [label, ['41', '20', '5'][index]]),
+        words.labels.map((label, index) => [label, ['283', '293', '4'][index]]),
       )
       expect(await read(1)).toEqual(words.labels.map((label) => [label, '—']))
       expect(await read(2)).toEqual(words.labels.map((label) => [label, '—']))
-      const tops = await cards
-        .first()
-        .locator('[data-part="figure"]')
-        .evaluateAll((figures) => figures.map((figure) => figure.getBoundingClientRect().top))
-      expect(tops).toHaveLength(3)
-      expect(tops[0]).toBe(tops[1])
-      expect(tops[1]).toBe(tops[2])
+      const geometry = await cards.evaluateAll((all) =>
+        all.map((card) => {
+          const box = card.getBoundingClientRect()
+          return {
+            height: Math.round(box.height),
+            offsets: Array.from(card.querySelectorAll('[data-part="figure"]'), (figure) =>
+              Math.round(figure.getBoundingClientRect().top - box.top),
+            ),
+          }
+        }),
+      )
+      expect(geometry).toHaveLength(3)
+      expect(geometry[0]?.offsets).toHaveLength(3)
+      expect(geometry[1]).toEqual(geometry[0])
+      expect(geometry[2]).toEqual(geometry[0])
       await expect(cards.nth(0).locator('[data-part="waiting"]')).toHaveText(words.waiting)
       await expect(cards.nth(1).locator('[data-part="waiting"]')).toHaveCount(0)
       await expect(cards.nth(0).locator('[data-part="absent"]')).toHaveCount(0)
@@ -202,5 +210,54 @@ for (const size of SIZES) {
       })
       await record(info, `portfolio ${tag}`, { parts, sideways, feet })
     })
+  })
+}
+
+for (const count of [15, 19]) {
+  test(`all ${count} projects remain reachable without moving the next space`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await installBackend(page)
+    const projects = Array.from({ length: count }, (_, index) => ({
+      project_id: `example-${index}`,
+      display_name: `Example project with a long descriptive name ${index + 1}`,
+    }))
+    const full = {
+      ...space('MAIN', 'Main', { triage: 0, ready: 0, active: 0, waiting_owner: 0 }, null),
+      projects,
+    }
+    await page.route('**/api/platform/planning?*', (route) =>
+      route.fulfill({
+        json: {
+          interface_version: 'valkama-planning',
+          scope: globalScope,
+          state: {
+            interface_version: 'valkama-ui-state',
+            status: 'ready',
+            payload: { spaces: [full, SPACES[1]], planning_spaces: [] },
+          },
+        },
+      }),
+    )
+    await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
+    const name = `Projects in MAIN (${count})`
+    const trigger = page.getByRole('button', { name })
+    const next = page.getByRole('button', { name: 'Open space OLD' })
+    await expect(next).toBeVisible()
+    await trigger.focus()
+    const before = await next.boundingBox()
+    await trigger.press('Enter')
+    const dialog = page.getByRole('dialog', { name })
+    await expect(dialog.getByRole('listitem')).toHaveCount(count)
+    const last = dialog.getByText(`Example project with a long descriptive name ${count}`, {
+      exact: true,
+    })
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    expect(await next.boundingBox()).toEqual(before)
+    await trigger.click()
+    await dialog.getByRole('button', { name: 'Close project list' }).click()
+    await expect(dialog).toHaveCount(0)
   })
 }

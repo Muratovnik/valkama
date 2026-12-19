@@ -68,6 +68,14 @@ function portfolio(locale: 'en' | 'ru' = 'en', shown = spaces) {
   })
 }
 
+const route = (space_key: string, cat: string) => [
+  {
+    module_id: 'planning',
+    scope: { kind: 'space', space_ref: { data_scope_id: STORE, space_key } },
+    state: { cat },
+  },
+]
+
 describe('«All spaces»', () => {
   for (const writable of [false, true]) {
     it.each(['en', 'ru'] as const)(
@@ -193,13 +201,17 @@ describe('«All spaces»', () => {
         ['ready', 'Ready', '3'],
         ['active', 'In progress', '2'],
       ],
-      [],
+      [
+        ['triage', 'Triage', '0'],
+        ['ready', 'Ready', '0'],
+        ['active', 'In progress', '0'],
+      ],
     ])
     expect(
       portfolio()
         .findAll('[data-part="waiting"]')
         .map((row) => row.text()),
-    ).toEqual(['Waiting for your answer: 1'])
+    ).toEqual(['Answer questions in MAIN (1)'])
     expect(portfolio().find('[data-part="absent"]').exists()).toBe(false)
   })
 
@@ -223,7 +235,25 @@ describe('«All spaces»', () => {
       'Готово к работе',
       'В работе',
     ])
-    expect(card?.get('[data-part="waiting"]').text()).toBe('Ждут вашего ответа: 1')
+    expect(card?.get('[data-part="waiting"]').text()).toBe('Ответить на вопросы в MAIN (1)')
+  })
+
+  it('opens only the requested category, even at zero, without resuming an old view', async () => {
+    const wrapper = portfolio()
+    const card = wrapper.get('[data-part="open-space"]')
+    expect(card.text()).toBe('Open space')
+    for (const cat of ['triage', 'ready', 'active']) {
+      await wrapper.get(`[data-number="${cat}"]`).trigger('click')
+    }
+    await wrapper.findAll('[data-number="ready"]')[1]?.trigger('click')
+    expect(wrapper.emitted('go')).toEqual([
+      route('MAIN', 'triage'),
+      route('MAIN', 'ready'),
+      route('MAIN', 'active'),
+      route('NEW', 'ready'),
+    ])
+    expect(wrapper.emitted('open-space')).toBeUndefined()
+    expect(wrapper.emitted('requests')).toBeUndefined()
   })
 
   it('shows «—» for each number a space has none for, and says why', () => {
@@ -232,6 +262,7 @@ describe('«All spaces»', () => {
       absent('FAR', 'unreadable'),
     ]).findAll('.portfolio-space')
     expect(cards).toHaveLength(2)
+    expect(cards.map((card) => card.findAll('button[data-number]:disabled').length)).toEqual([3, 3])
     expect(
       cards.map((card) => card.findAll('[data-part="figure"]').map((figure) => figure.text())),
     ).toEqual([
@@ -250,7 +281,7 @@ describe('«All spaces»', () => {
     const cards = wrapper.findAll('.portfolio-space')
     expect(
       cards.map((card) => card.get('[data-part="open-space"]').attributes('aria-label')),
-    ).toEqual(['Resume board for MAIN', 'Open space NEW'])
+    ).toEqual(['Open space MAIN', 'Open space NEW'])
     await cards[1]?.get('[data-part="open-space"]').trigger('click')
     await cards[0]?.get('[data-part="open-space"]').trigger('click')
     expect(wrapper.emitted('open-space')).toEqual([
