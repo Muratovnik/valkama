@@ -68,7 +68,11 @@ for (const view of ['graph', 'list'] as const) {
 
     await chooseScope(page, 'All spaces')
     await expect(visibleWorkspace(page).locator('.portfolio-space')).toHaveCount(2)
-    await chooseScope(page, spaceRef.space_key, 'bar')
+    await visibleWorkspace(page)
+      .getByRole('article')
+      .filter({ hasText: spaceRef.space_key })
+      .locator('[data-part="open-space"]')
+      .click()
     await expect(visibleWorkspace(page).locator(SURFACES[view])).toBeVisible()
     expect(addressState(page)).toEqual({ view })
   })

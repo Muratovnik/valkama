@@ -592,7 +592,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     class="planning-frame"
     tabindex="-1"
     data-scroll-owner="planning-state"
-    :aria-label="t('platform.modules.planning')"
+    :aria-label="t('modules.planning')"
   >
     <div class="planning-frame-content">
       <PlatformStatePanel

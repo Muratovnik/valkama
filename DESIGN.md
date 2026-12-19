@@ -868,7 +868,12 @@ the board and the graph 46px down for as long as the server
 was away; a card read that never reached the server names the connection the
 same way, not a record that could not be loaded.
 
-The board opens both scope choices from one button beside its filter. Other views
+The logo and «Spaces» in navigation lead to the same overview and tab. Its grid
+replaces the scope picker. Keep its page heading visible in compact layouts and
+available to screen readers at every width. Offer creation once above the cards.
+The board opens both labelled scope choices from «Space and project» beside its filter.
+In a narrow pane the space key and arrow identify that button. Place the available
+space actions below the choices and separate creation from configuration. Other views
 keep them at the end of the context bar. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and projects. Put spaces awaiting an answer
@@ -895,12 +900,10 @@ address names and this workstation lacks stands in its choice marked as missing,
 cannot be chosen. An address in the retired form, which named a project alone, opens
 nothing: it says it is unavailable and offers «Choose a space», which opens the first
 choice, and it carries none of its state or open card over. After the choices stands the
-gear menu «Space actions». A writable space of the main store offers «Configure space…»
+menu «Space actions». A writable space of the main store offers «Configure space…»
 and «Add project…». The latter focuses the search above the project list. Inside a
 folder draft, Enter adds the project to the draft. The outer save waits for that draft
-to be added or cancelled. «New space…» requires a writable main store. It stands at
-the bar's end from the first frame, keeping its box until the spaces are read as the space's
-choice does, so no control moves once they are. Where the workspace is 586px wide or
+to be added or cancelled. «New space…» requires a writable main store. Where the workspace is 586px wide or
 narrower, the two choices stack at its full width and the menu stays on the space's line,
 after it.
 

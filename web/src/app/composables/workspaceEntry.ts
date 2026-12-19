@@ -33,7 +33,7 @@ export function identifies(tab: Entry, route: PlatformRoute) {
 function workspaceLabel(
   row: Entry,
   entries: readonly Entry[],
-  translate: (manifest: ModuleManifest) => string,
+  translate: (manifest: ModuleManifest, board?: boolean) => string,
 ) {
   if (row.kind === 'card') {
     const project = row.route.scope.kind === 'space' && row.route.scope.project_ref
@@ -83,7 +83,7 @@ export function boardKey(row: Entry, entries: readonly Entry[]) {
 }
 export function workspaceTabs(
   entries: readonly Entry[],
-  translate: (manifest: ModuleManifest) => string,
+  translate: (manifest: ModuleManifest, board?: boolean) => string,
   dirty: (key: string) => boolean,
 ) {
   const labels = entries.map((row) => workspaceLabel(row, entries, translate))
@@ -97,7 +97,7 @@ export function workspaceTabs(
     return {
       ...row,
       label: duplicate ? `#${row.key} · ${title}` : title,
-      typeName: board ? translate(row.manifest) : '',
+      typeName: board ? translate(row.manifest, true) : '',
       icon: workspaceIcon(row),
       boardKey: boardKey(row, entries),
       cardKey: row.kind === 'card' ? row.key : undefined,

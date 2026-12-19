@@ -82,7 +82,7 @@ test('Russian «All spaces» names an empty space with no projects in Russian', 
   await expect(space.locator('.space-count')).toHaveText('Задач: 0')
   await expect(space.locator('.projects-names')).toHaveText('Проектов нет')
   await expect(space.getByRole('button', { name: 'Открыть пространство' })).toBeVisible()
-  await expect(page.locator('.operating-scope [role="combobox"]')).toContainText('Все пространства')
+  await expect(page.getByRole('tab', { name: 'Пространства', selected: true })).toBeVisible()
 })
 
 /** The vertical extent of each control in the bar's first row that is drawn. */
@@ -243,12 +243,12 @@ test('the context bar names each module and adds no introductory copy', async ({
   await installBackend(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [module, name, scope] of [
-    ['planning', 'Работа', globalScope],
+    ['planning', 'Пространства', globalScope],
     ['settings', 'Настройки', spaceScope],
   ] as const) {
     await page.goto(serializePlatformRoute({ module_id: module, scope }))
-    const title = page.locator('.context-title')
-    await expect(title.getByRole('heading', { level: 1, name })).toBeVisible()
+    const title = page.getByRole('heading', { level: 1, name })
+    await expect(title).toBeVisible()
     await expect(title).toHaveText(name)
   }
 })

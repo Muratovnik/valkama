@@ -34,14 +34,14 @@ describe('rail group heading', () => {
   // word twice, one above the other. The heading stays in the document so the
   // group keeps its structure for a reader, and only its line is taken away.
   it('keeps the heading for readers but hides it when its only entry repeats it', () => {
-    const list = mountList([planning], 'Work')
+    const list = mountList([planning], 'Spaces')
     const heading = list.get('h2')
-    expect(heading.text()).toBe('Work')
+    expect(heading.text()).toBe('Spaces')
     expect(heading.classes()).toContain('nav-group-heading-echo')
   })
 
   it('prints the heading over a group of several entries', () => {
-    const list = mountList([planning, sessions], 'Work')
+    const list = mountList([planning, sessions], 'Spaces')
     expect(list.get('h2').classes()).not.toContain('nav-group-heading-echo')
   })
 })

@@ -186,7 +186,7 @@ export const ru = {
     dismiss: 'Закрыть уведомление',
   },
   navigation: {
-    home: 'К разделу «Работа»',
+    home: 'К разделу «Пространства»',
     resize: 'Ширина навигации',
   },
   language: {

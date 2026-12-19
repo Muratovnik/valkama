@@ -26,7 +26,7 @@ import {
   spaceRefOf as ref,
   spaceWindowWorld as world,
 } from './spaceWindowBackend.ts'
-import { describedText, measureDialog, menuBesideChoice } from './spaceWindowMeasures.ts'
+import { describedText, measureDialog } from './spaceWindowMeasures.ts'
 import { openPortfolio, SIZES, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 import { boardScope, openBoardScope } from './workspacePage.ts'
@@ -176,17 +176,18 @@ for (const size of SIZES) {
       const state = world()
       await installSpaceWindowBackend(page, state)
       await openPortfolio(page, size)
-      const menu = page.getByRole('button', { name: words.menu, exact: true })
-      await menuBesideChoice(page)
-      // Over every space there is no chosen space to configure.
-      await menu.click()
-      await expect(page.getByRole('menuitem')).toHaveText([words.createEntry])
-      await page.getByRole('menuitem', { name: words.createEntry }).click()
+      const create = page
+        .getByRole('main', { name: /Spaces|Пространства/u })
+        .getByRole('button', { name: words.newSpace, exact: true })
+      await expect(create).toHaveCount(1)
+      await expect(create).toBeInViewport()
+      await expect(page.getByRole('button', { name: words.menu, exact: true })).toHaveCount(0)
+      await create.press('Enter')
       const created = page.getByRole('dialog', { name: words.newSpace })
       await expect(created.getByLabel(words.name, { exact: true })).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(created).toBeHidden()
-      await expect(menu).toBeFocused()
+      await expect(create).toBeFocused()
 
       await page.goto(
         serializePlatformRoute({
@@ -259,7 +260,7 @@ for (const size of SIZES) {
       )
       const choices = await openBoardScope(page)
       await expect(choices.locator('[data-scope-choice="space"]')).toContainText('ATL')
-      await expect(choices.getByRole('button', { name: words.createEntry })).toBeDisabled()
+      await expect(choices.getByRole('button', { name: words.createEntry })).toHaveCount(0)
       await expect(
         page.locator('[data-nav-space="ATL"]').getByRole('button', { name: /ATL/ }),
       ).toHaveCount(0)

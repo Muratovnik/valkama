@@ -172,7 +172,15 @@ test.describe('in Russian', () => {
     await naming.click()
     await page.getByRole('option', { name: 'Как в процессе', exact: true }).click()
     await expect(naming).toHaveText(/Как в процессе/u)
-    await areas.getByRole('button', { name: 'Работа', exact: true }).click()
+    await areas
+      .getByRole('button', { name: 'Пространства', exact: true })
+      .and(page.locator('.module-planning'))
+      .click()
+    await page
+      .getByRole('article')
+      .filter({ hasText: 'MAIN' })
+      .locator('[data-part="open-space"]')
+      .click()
 
     await expect(column(page, 'dev')).toHaveText('Dev')
     expect(await columnNames(page)).toEqual(['Ready', 'Dev', 'Code review', 'Done'])

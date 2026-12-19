@@ -186,7 +186,7 @@ export const en = {
     dismiss: 'Dismiss the notice',
   },
   navigation: {
-    home: 'Go to Work',
+    home: 'Go to Spaces',
     resize: 'Navigation width',
   },
   language: {
