@@ -1981,10 +1981,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a stop shows only by its focus ring.
   In a work item's inspector the clock and the short age of the last event are visible
   together. Pointer hover, keyboard focus and a tap each give the exact local date and
-  time. On the board, each column has one Tab stop. Arrow keys move between tiles
-  and reveal the date even when the last event and the state change coincide.
-  A tap anywhere on the tile, including the age, opens the item. When the flat list
-  shows event ages, its row navigation reveals the same dates.
+  time. On the board, arrow keys move between tiles. Only the current tile in a
+  column and the current list row offer a Tab stop for their time control.
+  Pressing the age opens a selectable reading without opening the task.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
   explains what is absent, why it matters, and the next valid action when one
   exists. It stands in the middle of the space the data would fill when a whole
@@ -2443,11 +2442,11 @@ direction puts the shortest wait first. Tasks with no recorded entry time come l
 in both directions. «Direction» names what comes first for the selected order.
 Sorting the list from a column header also selects that column in the dialog. The
 address records the order in `sort` and `desc`, omitting both for the default.
-A tile shows one age beside a clock, measured from the last recorded activity.
-Its hint names the event date and time and, where recorded, the exact state entry
-date and duration in that state. In the inspector hovering over the age reveals the same details.
-A press keeps that
-same panel in place. Escape dismisses it. A list sorted by «Time in state»
+A tile names the last activity and shows how long ago it happened.
+Press the age to read and copy it with the time spent in the current state
+where recorded. The reading stays open while selecting text. Escape closes
+it and restores focus to the age. Exact dates remain in the task's history
+and in the inspector's clock preview. A list sorted by «Time in state»
 shows that duration beside the task, falling back to the activity age for an
 item without an entry time.
 
@@ -2594,8 +2593,10 @@ item's takes the muted ink, so a column of a thousand closed items does not stan
 level with the work still open. Labels on a tile or list row have a quiet face
 with an inset at each end. Their 28px targets reach into the air around the
 line. A label filters, and its face brightens on hover and while selected.
-The title opens the tile. The list and the board keep one entry point per
-list or stack. Once focus enters a row or tile, Tab visits its label buttons.
+The title opens the tile. The time control opens its details separately.
+Each list or stack keeps one current row or tile in the Tab order, along
+with its time control when shown. Tab also reaches the labels once focus
+enters that row or tile.
 Expanding with the keyboard focuses the first newly shown label. Escape
 collapses the set and returns focus to the disclosure.
 The priority and kind glyphs on a tile are read, not pressed, as on a
@@ -2700,7 +2701,8 @@ in and about its scrolled window, and gaps hidden from a reader hold the height
 of the rest, so the scroll bar is as long as the whole list. Its columns are as
 wide as all the rows need wherever it scrolls; a sort and a filter act on every
 row; ↑/↓, Home/End and Page Up/Page Down move by a row's place in the whole list
-and bring the row into view; the rows are the list's one Tab stop, and the head's sorts
+and bring the row into view. Tab reaches the current row and its time control
+when shown. The head's sorts
 and its choice of orders are none of their own, since Tab came to the rows only after a
 stop at every sort, seven for a reader before the first row: ↑ from the first row goes to
 the heading above the cell focus was in, ← and →, Home and End walk the head, and ↓ goes

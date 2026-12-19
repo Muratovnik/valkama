@@ -15,9 +15,9 @@
  * stands only where the host gives the space's projects: a space of several, with no
  * project chosen, as a tile marks its project.
  *
- * The rows are one Tab stop, as the board's tiles are: the row last focused.
- * Enter on it or a click anywhere in a row opens the card, and closing the
- * card brings focus back to the row it was opened from (`useListKeys.ts`).
+ * Only the current row and its time control, when shown, take Tab in the list
+ * before entry. Enter on the row or a click outside its controls opens the card.
+ * Closing the card brings focus back to that row (`useListKeys.ts`).
  *
  * A long list draws only the rows in and about its window, with gap rows for
  * the rest, and keeps the Tab stop and the row focus is in drawn wherever it
@@ -385,6 +385,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                   v-if="entry.row.timing && showsTiming()"
                   :id="timingId(entry.row)"
                   :timing="entry.row.timing"
+                  :tab-stop="tabStop(entry.row)"
                   state-first
                 />
                 <component :is="spendLine(entry.row)" />

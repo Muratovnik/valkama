@@ -2,23 +2,30 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
-import { boardRoute, centre } from './boardPage.ts'
+import { boardRoute } from './boardPage.ts'
 import { LONG_TITLE, whole } from './cutFieldPage.ts'
 import { quietPoint } from './hintFramesPage.ts'
+import { copiedTexts, refuseClipboard } from './pageClipboard.ts'
 import { blockedWorkItem, planningReadModel, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
-const timing = { state_since: '2026-03-08T11:00:00Z', last_activity_at: '2026-04-04T10:17:00Z' }
+const timing = { state_since: '2026-02-05T10:17:00Z', last_activity_at: '2026-04-04T10:17:00Z' }
+
+async function copiedLines(page: Page) {
+  const values = await copiedTexts(page)
+  return values.map((value) => value.replaceAll(/\s+/gu, ' '))
+}
 
 async function openWork(page: Page, view: string) {
+  await page.clock.setFixedTime(new Date('2026-04-08T10:17:00Z'))
   await installBackend(page, {
     space: (model) => ({
       ...model,
       work_items: planningReadModel.work_items.map((item) =>
         item.reference === workItemRef.reference
           ? { ...item, title: LONG_TITLE, timing }
-          : { ...item, timing: { ...timing, last_activity_at: '2026-03-08T11:00:00Z' } },
+          : { ...item, timing: { ...timing, last_activity_at: '2026-02-05T10:17:00Z' } },
       ),
     }),
   })
@@ -32,7 +39,9 @@ async function openWork(page: Page, view: string) {
       : page.locator(`time[datetime="${timing.last_activity_at}"]`)
   await expect(age).toHaveCount(1)
   await age.scrollIntoViewIfNeeded()
-  return centre(age)
+  const scope = view === 'list' ? row : page
+  const at = view === 'list' ? timing.state_since : timing.last_activity_at
+  return scope.getByRole('button').filter({ has: page.locator(`time[datetime="${at}"]`) })
 }
 
 async function tabToTime(page: Page, time: Locator) {
@@ -46,18 +55,30 @@ async function tabToTime(page: Page, time: Locator) {
 const cardTime = (page: Page) =>
   visibleCard(page).locator(`time[datetime="${timing.last_activity_at}"]`)
 
-for (const { locale, name, date } of [
-  { locale: 'ru-RU', name: /Последнее событие/, date: /04 апр\. 2026.*10:17/ },
-  { locale: 'en-US', name: /Last activity/, date: /Apr 04, 2026.*10:17 AM/ },
+for (const { locale, name, date, activity, state, copy } of [
+  {
+    locale: 'ru-RU',
+    name: /Последнее событие/,
+    activity: 'Последнее событие 4 дн. назад',
+    state: 'В состоянии 62 дн.',
+    copy: 'Скопировать время',
+    date: /04 апр\. 2026.*10:17/,
+  },
+  {
+    locale: 'en-US',
+    name: /Last activity/,
+    activity: 'Last activity 4 d ago',
+    state: 'In state for 62 d',
+    copy: 'Copy times',
+    date: /Apr 04, 2026.*10:17 AM/,
+  },
 ])
   test.describe(locale, () => {
     test.use({ locale, timezoneId: 'UTC' })
 
-    test('the board opens the card where pointing or tabbing to the age shows the local date', async ({
-      page,
-    }) => {
-      const { x, y } = await openWork(page, 'kanban')
-      await page.mouse.click(x, y)
+    test('opening the task still gives the exact local date on hover and Tab', async ({ page }) => {
+      await openWork(page, 'kanban')
+      await page.getByText(LONG_TITLE, { exact: true }).click()
       const time = cardTime(page)
       await time.hover()
       const hint = page.getByRole('tooltip').filter({ hasText: date })
@@ -72,28 +93,20 @@ for (const { locale, name, date } of [
       await expect(page.getByRole('button', { name })).toBeFocused()
     })
 
-    test('one Tab stop per column and each arrow shows the date of the focused tile', async ({
+    test('the time control follows the active tile without taking over Enter on the title', async ({
       page,
     }) => {
-      await openWork(page, 'kanban')
+      const age = await openWork(page, 'kanban')
       const tile = (reference: string) =>
         page.getByRole('button', { name: new RegExp(`^${reference} `) })
       const first = tile(workItemRef.reference)
       const next = tile(blockedWorkItem.reference)
-      const detail = page.locator('[data-hint-surface], [data-hint-details]')
       await first.focus()
-      await page.keyboard.press('Tab')
-      const tiles = page.locator('li[data-reference]')
-      await expect(tiles).toHaveCount(2)
-      await expect(tiles.locator('[tabindex="0"]')).toHaveCount(1)
-      await page.keyboard.press('Shift+Tab')
-      await expect(first).toBeFocused()
       await page.keyboard.press('ArrowDown')
       await expect(next).toBeFocused()
-      await expect(detail.filter({ hasText: /11:00/ })).toBeVisible()
+      await expect(age).toHaveAttribute('tabindex', '-1')
       await page.keyboard.press('ArrowUp')
       await expect(first).toBeFocused()
-      await expect(detail.filter({ hasText: date })).toBeVisible()
       await expect(whole(page)).toHaveText(LONG_TITLE)
       await page.keyboard.press('Enter')
       await expect(cardTime(page)).toBeVisible()
@@ -102,50 +115,82 @@ for (const { locale, name, date } of [
       await expect(first).toBeFocused()
     })
 
-    test('the board date can be read under the pointer', async ({ page }) => {
-      const { x, y } = await openWork(page, 'kanban')
-      await page.getByText(LONG_TITLE, { exact: true }).hover()
-      await expect(whole(page)).toHaveText(LONG_TITLE)
-      await page.keyboard.press('Escape')
-      await expect(whole(page)).toBeHidden()
-      await page.mouse.move(x, y)
-      await expect(page.getByRole('tooltip').filter({ hasText: date })).toBeVisible()
-      await page.mouse.click(x, y)
-      await expect(cardTime(page)).toBeVisible()
-    })
+    for (const { view, primary } of [
+      { view: 'kanban', primary: activity },
+      { view: 'list', primary: state },
+    ]) {
+      test(`${view} keeps both readings selectable with the keyboard`, async ({ page }) => {
+        const age = await openWork(page, view)
+        await expect(age).toHaveText(primary)
+        const opener = page.getByRole('button', {
+          name: new RegExp(`^${workItemRef.reference}( |$)`),
+        })
+        await opener.focus()
+        await page.keyboard.press('Tab')
+        await expect(age).toBeFocused()
+        await page.keyboard.press('Enter')
+        const panel = page.getByRole('dialog', { name: primary })
+        const action = panel.getByRole('button', { name: copy })
+        await expect(action).toBeFocused()
+        await expect(panel).toContainText(state)
+        await expect(panel).toContainText(activity)
+        const expected = `${activity} ${state}`
+        expect(await copiedTexts(page)).toEqual([])
+        await page.keyboard.press('Control+c')
+        await page.keyboard.press('Enter')
+        await expect.poll(() => copiedLines(page)).toEqual([expected, expected])
+        await refuseClipboard(page)
+        await action.click()
+        await expect(panel.getByRole('status')).toContainText(/Could not copy|Не удалось/)
+        await page.keyboard.press('Escape')
+        await expect(panel).toBeHidden()
+        await expect(age).toBeFocused()
+        await expect(visibleCard(page)).toHaveCount(0)
+      })
 
-    test('the list exposes the date on hover and when moving between rows', async ({ page }) => {
-      const { x, y } = await openWork(page, 'list')
-      const detail = page
-        .locator('[data-hint-surface], [data-hint-details]')
-        .filter({ hasText: date })
-      await page.mouse.move(x, y)
-      await expect(detail).toBeVisible()
-      await page.keyboard.press('Escape')
-      await expect(detail).toBeHidden()
-      await page.mouse.move(0, 0)
-      await page.getByRole('button', { name: blockedWorkItem.reference, exact: true }).focus()
-      await page.keyboard.press('ArrowUp')
-      await expect(
-        page.getByRole('button', { name: workItemRef.reference, exact: true }),
-      ).toBeFocused()
-      await expect(detail).toBeVisible()
-    })
+      test(`${view} keeps the text under the pointer for selection and copying`, async ({
+        page,
+      }) => {
+        const age = await openWork(page, view)
+        await age.click()
+        const panel = page.getByRole('dialog', { name: primary })
+        const words = panel.getByText(activity, { exact: false })
+        await words.hover()
+        await words.click({ clickCount: 3, position: { x: 12, y: 24 } })
+        await page.mouse.move(0, 0)
+        expect(await copiedTexts(page)).toEqual([])
+        await page.keyboard.press('Control+c')
+        const lines = await copiedLines(page)
+        expect(lines).toHaveLength(1)
+        expect(lines[0]).toContain(state)
+        await panel.getByRole('button', { name: copy }).click()
+        await expect(panel.getByRole('status')).toHaveText(/Times copied|Время скопировано/)
+        await expect(visibleCard(page)).toHaveCount(0)
+      })
+
+      test.describe(`phone ${view}`, () => {
+        test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+        test('a tap on the time stays in the collection', async ({ page }) => {
+          const age = await openWork(page, view)
+          await age.tap()
+          const panel = page.getByRole('dialog', { name: primary })
+          await expect(panel).toBeInViewport({ ratio: 1 })
+          await expect(panel).toContainText(state)
+          await expect(panel).toContainText(activity)
+          await page.keyboard.press('Escape')
+          await expect(age).toBeFocused()
+          await expect(visibleCard(page)).toHaveCount(0)
+        })
+      })
+    }
 
     test.describe('phone', () => {
       test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
-      test('tapping a tile date opens the card', async ({ page }) => {
-        const { x, y } = await openWork(page, 'kanban')
-        await page.touchscreen.tap(x, y)
-        await expect(cardTime(page)).toBeVisible()
-      })
-
-      test('a tap on the list opens the card, where the date stays until dismissed', async ({
-        page,
-      }) => {
-        const { x, y } = await openWork(page, 'list')
-        await page.touchscreen.tap(x, y)
+      test('in the card the exact date stays until dismissed', async ({ page }) => {
+        await openWork(page, 'list')
+        await page.getByRole('button', { name: workItemRef.reference, exact: true }).tap()
         const age = page.getByRole('button', { name })
         await cardTime(page).tap()
         const detail = page.getByRole('tooltip').filter({ hasText: date })

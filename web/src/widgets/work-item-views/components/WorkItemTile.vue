@@ -37,8 +37,8 @@
  * The registry omits default values. When there is no exception to name,
  * the head has room to give the kind and low priority their words.
  *
- * The title opens the sheet. Only while focus is inside the sheet does Tab
- * visit its label buttons, so a walk between columns skips every other set.
+ * The title opens the sheet. Tab reaches the current tile's time control
+ * and, while focus is inside the tile, its label buttons.
  */
 import { computed, h, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -265,8 +265,7 @@ const describedBy = computed(() => {
       :id="timingId"
       class="tile-timing"
       :timing="item.timing"
-      compact
-      @click="open"
+      :tab-stop="props.tabStop"
     />
     <component
       :is="drawMarks(factRun, { surface: 'tile', words })"
