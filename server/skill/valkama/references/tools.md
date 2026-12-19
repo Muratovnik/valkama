@@ -22,7 +22,7 @@ the reported next step. Even a recent report cannot grant permission.
 Each list shows up to three entries. `more` flags omitted entries and
 `clipped` flags an excerpt. Read direct blockers by reference for full
 reports. Only blockers in the same space are shown. Read `parts: ["links"]`
-for the complete list, `unresolved: true` for threads and `parts: ["questions"]`
+for the complete list, `parts: ["comments"]` for threads and `parts: ["questions"]`
 for owner questions. Session-addressed prompts stay out of this handoff.
 Use the existing `summary` in `apply_work_item_changes` to leave progress and
 the next concrete step before passing work on.
@@ -180,7 +180,7 @@ await confirmation: check each and complete it, as the skill's Close section say
 | `create_work_item` | `title`, `kind`, `priority`; `applied` when it took `claim`, `checklist`, `links` or `group`; `started`; `split_from` and `moved_steps`, the ids of the steps it took, for a part split off a task, and `overridden` when `force` split it off another session's task; `waits_for_owner` (`action`, `point`, `question`, `what`) when the owner decides on it and it waits in `triage` for their answer |
 | `claim_work_item` | `started` when the claim moved the item to its active state; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
 | `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, and the findings of its claim, steps and transition: `waits_for_owner` (as `create_work_item` gives it) when the owner decides on one of its writes, `waits_for_sessions` (`action`, `point`, `sessions`, `until`) when a cancel waits for the sessions whose work it ends, `warnings`, and `overridden` with each step's guards when `force` carried one (`person_spoke` among them); `applied.update` the fields sent; `applied.commits` the `attached` and `removed` commits, each `repository` and `hash`, and how many were `unchanged`; `applied.checklist` each step's `item_id`, `text`, `done`; `applied.checklist_add` the same of each step added; `applied.checklist_ticks` each `item_id` and `done`; `applied.comment`, and each entry of `applied.comments`, the comment as below; `applied.resolutions` each root's `comment_id` and `resolution`; `applied.questions` each `request_id` and `revision`, or for an entry with `addressees` its `requests`, each `request_id` with its `addressee`; `applied.summary` its `summary_comment_id`; `applied.triage_seen` `{seen_at}`, or `{cleared: true}` when it took the mark away; `applied.transition` the `state`, `released` when the close ended a claim, and, entering review or completing, `conditions_changed` when steps were taken off, reworded or moved to another item |
+| `apply_work_item_changes` | `applied`, what each group changed, and the findings of its claim, steps and transition: `waits_for_owner` (as `create_work_item` gives it) when the owner decides on one of its writes, `waits_for_sessions` (`action`, `point`, `sessions`, `until`) when a cancel waits for the sessions whose work it ends, `warnings`, and `overridden` with each step's guards when `force` carried one (`person_spoke` among them); `applied.update` the fields sent; `applied.commits` the `attached` and `removed` commits, each `repository` and `hash`, and how many were `unchanged`; `applied.checklist` each step's `item_id`, `text`, `done`; `applied.checklist_add` the same of each step added; `applied.checklist_ticks` each `item_id` and `done`; `applied.comment`, and each entry of `applied.comments`, the comment as below; `applied.questions` each `request_id` and `revision`, or for an entry with `addressees` its `requests`, each `request_id` with its `addressee`; `applied.summary` its `summary_comment_id`; `applied.triage_seen` `{seen_at}`, or `{cleared: true}` when it took the mark away; `applied.transition` the `state`, `released` when the close ended a claim, and, entering review or completing, `conditions_changed` when steps were taken off, reworded or moved to another item |
 | `merge_work_items` | `merged`: for each item, its `reference`, `state` and what it `moved` (`steps`, `comments`, `refs`, `commits`, `links`, `projects`) |
 
 A comment in `applied` has `comment_id`, and `reply_to` and
@@ -399,8 +399,8 @@ and `moved`, each item that took steps along (`{to, count}`).
 
 `apply_work_item_changes` takes `id`, `author`, `expected_revision`, `verbose`
 and any of these groups, applied in this order. It is the one tool that edits
-an item's fields, sets and ticks its steps, attaches refs and commits, links it, writes and
-resolves its discussion, records its summary and moves its state:
+an item's fields, sets and ticks its steps, attaches refs and commits, links it,
+adds comments and replies, records its summary and moves its state.
 
 | Group | Shape | Does |
 | --- | --- | --- |
@@ -417,7 +417,6 @@ resolves its discussion, records its summary and moves its state:
 | `links` | `[{"other": "MAIN-20", "kind": "blocks", "remove": false}]` | adds or removes links |
 | `comment` | `{"body": "…", "checklist_item_id": "…", "reply_to": 12, "reply_to_request": "…", "list": {"label": "…", "options": [...]}, "mentions": ["MAIN-14"]}` | writes one comment |
 | `comments` | `[{"body": "…"}, {"body": "…", "reply_to": 12}]`, not with `comment` | writes comments, in order |
-| `resolutions` | `[{"comment_id": 12, "resolution": "…", "reopen": false}]` | marks thread roots resolved |
 | `questions` | `[{"kind": "question", "prompt": "…", "fields": [...]}]` | asks as `create_work_item_request` does |
 | `summary` | `{"done": "…", "next": "…", "why": "…", "friction": "none", "list": {"label": "…", "options": [...]}}`; bare text is refused showing this object | records the closing summary |
 | `triage_seen` | `true` or `false` | marks an item waiting for a triage review as seen, or takes the mark away; not with `transition`, `defer` or `move_out` |
@@ -430,8 +429,8 @@ resolves its discussion, records its summary and moves its state:
 
 A list group holds at most 100 entries. `checklist_ticks` can name only steps
 the item already had and a `checklist` in the same call kept; send a new step
-done as `{"text": "…", "done": true}` instead. Likewise a `reply_to` or a
-resolution names only a comment that existed before the call. `questions`
+done as `{"text": "…", "done": true}` instead. Likewise a `reply_to` names
+only a comment that existed before the call. `questions`
 beside a `transition` that closes the item is refused, `force` or not: the close
 would end them unanswered. So is a `list` in a comment or the summary of such a
 call. `applied.comment`, each entry of `applied.comments` and `applied.summary`
@@ -475,15 +474,6 @@ are one level deep: a reply to a reply is written under that reply's root, and
 a reply to a reply of a question under the question. Refused, writing nothing:
 both parents at once, a parent that is not on the item, and a reply with a
 `checklist_item_id`.
-
-An entry of the batch's `resolutions` takes `comment_id`, the root of a thread,
-and optionally `resolution`, the decision in one line of at most 280 characters,
-which may be blank, or `reopen: true` in its place to remove the mark. Marking
-again replaces the decision and is recorded as a new mark, and reopening a root with
-no mark writes nothing. A mark writes the history event `comment_resolved` or
-`comment_reopened` and changes no revision. Refused, writing nothing: a reply, a
-comment on another item or none at all (`not_found`), a decision of two lines, and
-`resolution` with `reopen`.
 
 A list under a comment offers the owner findings to choose from: `list` is
 `{"label": "What to take on", "options": [{"id": "a", "label": "Widen the check",
@@ -549,11 +539,11 @@ name or a list: `card`, `comments`, `events`, `links`, `refs`, `commits`,
 awaits confirmation. The
 answer carries `reference`, `revision` and the fields of each part named, the
 card's among them when `card` is. Without `parts` it reads the card, and a mode
-without `parts` reads only the part it cuts: `unresolved`, `thread` and
+without `parts` reads only the part it cuts: `thread` and
 `comments_after` the comments, `events` the events, `section` the sections.
 Refused with `invalid_request`: an unknown part, a mode beside a `parts` that
 leaves its part out (`thread reads the comments part: add comments to parts or
-leave parts out`), `thread` with `comments_after` or `unresolved`, and `events`
+leave parts out`), `thread` with `comments_after`, and `events`
 outside 1 to 1000.
 
 **The card** is what a write with `verbose: true` and `claim_ready_work_item`
@@ -574,7 +564,7 @@ is left out.
 
 | Part | On the card | Read, it answers with |
 | --- | --- | --- |
-| `comments` | `count`, `threads`, `unresolved`, `chars` | `comments` as the table below says, `comments_total` (every row), `threads_total` (the roots), `unresolved_total` (the roots without the mark) and `truncated` |
+| `comments` | `count`, `threads`, `chars` | `comments` as the table below says, `comments_total` (every row), `threads_total` (the roots) and `truncated` |
 | `events` | `count`, `chars` | `events`, the 10 newest oldest first, the newest `events: <n>` or the exact `event_id` on this item; `events_total` and `events_truncated` |
 | `questions` | `count`, `open` and `addressed_open`, the open requests asked of agent sessions | `questions` as [Requests](#requests) says |
 | `mentions` | `count` | `mentions`, the 50 newest texts on other items that named this one, oldest first, each with `in` (`comment`, `report`, `summary` or `description`), `from`, `quote`, `author`, `by_person` and `at`; `mentions_total` |
@@ -607,19 +597,18 @@ The comments part takes one of these modes:
 | --- | --- |
 | no mode | the roots of the 5 threads with the newest activity, the most recent last; a thread's activity is its newest row, so a new reply lifts an old thread, and `truncated` says older threads are left out |
 | `thread: <id>` | one thread, the root and every reply oldest first; a reply's id reads its root's thread, and a reply to a question is refused |
-| `unresolved: true` | the roots without the resolved mark, oldest first, at most 20, each with `replies` and `last_reply`, both bodies cut at 240 characters with `clipped: true` (`thread` reads one whole); while `truncated` is true, read on with `comments_after` set to the last root's id |
 | `comments_after: <id>` | at most 50 comments after that id, roots and replies flat, oldest first; `0` starts from the first, and while `truncated` is true the next page starts after the last id read |
 
 Every comment has `id`, `kind` (`comment` or `report`), `report`,
 `checklist_item_id`, `checklist_item_text`, `author`, `body`, `at`,
 `reply_to` and `reply_to_request` (both null on a root), `by_person`: true
 when the interface wrote it, false for another call, null for a row written
-with no call, `resolution`: a root's resolved mark as `at`, `by`, `by_person`
-and `text`, or null, and always null on a reply, and `mentions`, the items it
-told. With no mode and with `unresolved` each root adds `replies`, how many it
-has, and `last_reply`, its newest reply as `id`, `author`, `by_person`, `at` and
-`body`, the body cut at 500 characters with `clipped: true`, or null; on an
-`unresolved` page the root's body and this one are cut at 240.
+with no call, and `mentions`, the items it told. A past decision on the card can
+end a wait without an answer. In that case `wait_ended: true` accompanies
+`awaits_reply: true` and `answered: false`. With no mode each root adds
+`replies`, how many it has, and `last_reply`, its newest reply as `id`,
+`author`, `by_person`, `at` and `body`, the body cut at 500 characters
+with `clipped: true`, or null.
 
 **Sections.** A line that starts with one to six `#` and a space, outside a
 fenced code block, opens a section, which runs to the next heading of its level

@@ -204,11 +204,9 @@ and when it expires. The exact rules are in
 
 The inspector keeps editable descriptions and a shared discussion. A comment can
 target a checklist step, and a reply stands under the comment, report or question
-it answers, one level deep. A thread can be marked resolved with a one-line
-decision, by a person in the card or by an agent in the `resolutions` of
-`apply_work_item_changes`, and `get_work_item` with `unresolved: true` reads the
-threads still open, twenty roots a page, as its `comments` part
-([details](../connection-contract.md#threads-and-the-resolved-mark)). Work
+it answers, one level deep. The discussion shows every thread. For earlier
+decisions and changes of decision, open History on the card. Agents can read
+[threads](../connection-contract.md#threads) with `get_work_item`. Work
 reports show in the discussion with “What was done / Why / What comes next”: an
 agent's closing summary is one, and in the card any of them can be selected as
 the task outcome. Closing a task
@@ -387,8 +385,8 @@ A blocked or full browser store can prevent recovery. Choosing to discard
 the edits clears their recovery copy.
 
 Open the same card in the same space and tab to continue. Compare a saved
-description with the current one before resuming it. A draft reply does not
-carry a request to resolve the thread or notify an agent. Submitting a reply
+description with the current one before resuming it. A restored draft reply
+keeps its text and clears the notification choices. Submitting the reply
 clears its draft. A pending answer only reappears on its own question. No
 draft is sent when the card opens. The text stays in browser session storage,
 which can be restored along with a tab by the browser.

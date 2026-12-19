@@ -268,7 +268,7 @@ for (const locale of ['ru', 'en'] as const)
       }
     })
 
-    test(`${at}: a short author keeps the date on the first line, the mark with it`, async ({
+    test(`${at}: a short author keeps the date on the first line when the wait wraps`, async ({
       page,
     }) => {
       const { thread } = await openAsked(page, locale, width)
@@ -277,7 +277,8 @@ for (const locale of ['ru', 'en'] as const)
       expect(drawn.authorLines, at).toBe(1)
       expect(Math.abs(drawn.timeTop - drawn.authorTop), at).toBeLessThanOrEqual(2)
       expect(drawn.marks).toHaveLength(1)
-      expect(drawn.followsTime, at).toBe(true)
+      expect(drawn.placed, at).toBe(true)
+      expect(drawn.followsTime, at).toBe(width === 1280)
     })
 
     test(`${at}: an answered question has no mark, and a reply that asks has one`, async ({
@@ -315,34 +316,31 @@ for (const locale of ['ru', 'en'] as const)
     })
   }
 
-/**
- * A question in a thread someone resolved, and a reply in it that asked as well, with nobody
- * answering either: resolving the thread ended the wait, as it ends it for the wakes.
- */
-const resolvedAsking = () => [
+/** A decision ended both waits without recording an answer. */
+const pastAsking = () => [
   root(43, 'Is the cache still needed?', {
     author: ASKER,
     awaits_reply: true,
     answered: false,
-    resolution: { at: '2026-08-13T11:00:00Z', by: 'user', by_person: true, text: 'Dropped' },
+    wait_ended: true,
   }),
   reply(44, 43, 'Does the nightly job still read it?', {
     author: ASKER,
     awaits_reply: true,
     answered: false,
+    wait_ended: true,
   }),
 ]
 
 for (const locale of ['ru', 'en'] as const)
-  test(`${locale}: a resolved thread says nothing waits, folded or open`, async ({ page }) => {
-    const { drawer, thread } = await openAsked(page, locale, 1280, resolvedAsking())
-    const resolved = thread('Is the cache still needed')
-    await expect(resolved).toHaveClass(/is-folded/)
-    await expect(resolved.locator('.meta-after')).toHaveCount(0)
-    await resolved.getByRole('button', { name: WORDS[locale].expand, exact: true }).click()
-    await expect(resolved.locator('.thread-meta')).toBeVisible()
-    await expect(resolved.locator('.reply').filter({ hasText: 'nightly job' })).toBeVisible()
-    await expect(resolved.locator('.meta-after')).toHaveCount(0)
-    // The questions in open threads still say they wait.
+  test(`${locale}: a past decision ends the old waits on both the comment and its reply`, async ({
+    page,
+  }) => {
+    const { drawer, thread } = await openAsked(page, locale, 1280, pastAsking())
+    const past = thread('Is the cache still needed')
+    await expect(past.locator('.thread-meta')).toBeVisible()
+    await expect(past.locator('.reply').filter({ hasText: 'nightly job' })).toBeVisible()
+    await expect(past.locator('.meta-after')).toHaveCount(0)
+    // The other questions still say they wait.
     await expect(drawer.locator('.meta-after')).toHaveCount(3)
   })

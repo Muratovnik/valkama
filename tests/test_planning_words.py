@@ -69,12 +69,8 @@ class EveryWriteKeepsTheIndexTests(_Store):
         for word in ("anemometer", "mast"):
             with self.subTest(replaced=word):
                 self.assertEqual([], self.found(word))
-        comment = service.comment_work_item(self.conn, reference, "Spoke to the harbourmaster")
+        service.comment_work_item(self.conn, reference, "Spoke to the harbourmaster")
         self.assertEqual([reference], self.found("harbourmaster"))
-        service.resolve_comment(
-            self.conn, reference, comment["comment_id"], resolution="Moved to the lighthouse"
-        )
-        self.assertEqual([reference], self.found("lighthouse"))
         service.set_summary(
             self.conn, reference, {"done": "Recorded the isobars", "next": "Compare them"}
         )
@@ -171,7 +167,7 @@ SELECT d.id,
                     SELECT group_concat(r.atom, ' ') FROM json_tree(c.report) r
                     WHERE r.type = 'text'
                 ), '') ELSE c.report END
-                || ' ' || c.resolution, ' ')
+                , ' ')
             FROM work_item_comments c WHERE c.work_item_id = i.work_item_id
         ), '')
         || ' ' || coalesce((
@@ -524,14 +520,6 @@ class EachFieldTests(_Store):
         service.report_work_item(
             self.conn, self.by_word["dugong"], {"done": "dugong seen", "next": "later"}
         )
-        decided = put("cassowary", self.item("Plain"))
-        comment = service.comment_work_item(self.conn, decided["reference"], "First")
-        service.resolve_comment(
-            self.conn,
-            decided["reference"],
-            comment["comment_id"],
-            resolution="Moved to cassowary",
-        )
         for word, prompt, fields in (
             ("platypus", "Which platypus?", [field("Name")]),
             ("wallaby", "Pick one", [field("Name the wallaby")]),
@@ -579,7 +567,6 @@ class EachFieldTests(_Store):
         "echidna": ("summary", {"comment_hit": "echidna found later", "summary_hit": True}),
         "bilby": ("comment", {"comment_hit": "Spoke of a bilby"}),
         "dugong": ("report", {"comment_hit": "dugong seen later"}),
-        "cassowary": ("decision", {"comment_hit": "Moved to cassowary"}),
         "platypus": ("question", {"question_hit": "Which platypus?"}),
         "wallaby": ("question", {"question_hit": "Pick one"}),
         "taipan": ("question", {"question_hit": "Pick one"}),

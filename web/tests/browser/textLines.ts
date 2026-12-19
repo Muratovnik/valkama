@@ -40,25 +40,6 @@ const lettersOf = (node: Locator, selector: string) =>
     return letters
   }, selector)
 
-/** The boxes that clip away what is under `selector` for good: it, and those around it that clip
- *  or hide their overflow, the padding box each. */
-const clipsOf = (node: Locator, selector: string) =>
-  node.evaluate((root, within) => {
-    const boxes: { bottom: number; left: number; right: number; top: number }[] = []
-    let box = root.matches(within) ? root : root.querySelector(within)
-    // The page's own overflow is the window's, which scrolls.
-    for (; box && box !== document.body; box = box.parentElement) {
-      // A scroller hides only what is scrolled away, which a scroll brings back.
-      const { overflowX, overflowY } = getComputedStyle(box)
-      if (![overflowX, overflowY].some((overflow) => overflow === 'clip' || overflow === 'hidden'))
-        continue
-      const rect = box.getBoundingClientRect()
-      const [left, top] = [rect.left + box.clientLeft, rect.top + box.clientTop]
-      boxes.push({ bottom: top + box.clientHeight, left, right: left + box.clientWidth, top })
-    }
-    return boxes
-  }, selector)
-
 /** The letters set on lines: one more than half a letter lower than the line before starts one. */
 function linesOf(letters: readonly Letter[]): DrawnLine[] {
   const lines: DrawnLine[] = []
@@ -82,26 +63,6 @@ function linesOf(letters: readonly Letter[]): DrawnLine[] {
  */
 export const drawnLines = async (node: Locator, selector = ':scope') =>
   linesOf(await lettersOf(node, selector))
-
-/**
- * The lines the words under `selector` are seen on, as `drawnLines` reads them less the letters
- * whose middle a box clips away, the node or one around it, and those letters, as `hidden`.
- */
-export async function seenLines(node: Locator, selector = ':scope') {
-  const [letters, boxes] = await Promise.all([lettersOf(node, selector), clipsOf(node, selector)])
-  const seen = ({ bottom, left, right, top }: Letter) => {
-    const [x, y] = [(left + right) / 2, (top + bottom) / 2]
-    return boxes.every((box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)
-  }
-  const hidden = letters.filter((letter) => !seen(letter))
-  return {
-    hidden: hidden
-      .map(({ letter }) => letter)
-      .join('')
-      .trim(),
-    lines: linesOf(letters.filter((letter) => seen(letter))),
-  }
-}
 
 /** How wide the words under `selector` would be on one line, at the font they are drawn in. */
 const oneLineWidth = (node: Locator, selector = ':scope') =>

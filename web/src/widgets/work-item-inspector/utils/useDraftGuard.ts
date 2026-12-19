@@ -24,7 +24,6 @@ const DRAFT_KINDS = [
   'description',
   'comment',
   'reply',
-  'resolution',
   'outcome',
   'answer',
   'executorQuestion',

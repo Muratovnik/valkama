@@ -6,7 +6,7 @@ from .store_identity import ownership
 
 # The hooks must check the store generation without importing the full service.
 # tests/test_hooks_statusline.py pins this against store.STORE_SCHEMA_VERSION.
-SCHEMA_VERSION = 34
+SCHEMA_VERSION = 35
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -90,7 +90,16 @@ def matches(conn: sqlite3.Connection, *, before_interactions: bool = False) -> b
     return problem(conn, before_interactions=before_interactions) is None
 
 
-def problem(conn: sqlite3.Connection, *, before_interactions: bool = False) -> str | None:
+THREAD_MARKS = frozenset({"resolved_at", "resolved_by", "resolution", "resolved_call_id"})
+
+
+def thread_columns(conn: sqlite3.Connection) -> set[str]:
+    return {row[1] for row in conn.execute("PRAGMA table_info(work_item_comments)")} & THREAD_MARKS
+
+
+def problem(
+    conn: sqlite3.Connection, *, before_interactions: bool = False, legacy_threads: bool = False
+) -> str | None:
     """Describe a declaration the current build cannot safely use or complete."""
 
     import _sqlite3
@@ -109,6 +118,8 @@ def problem(conn: sqlite3.Connection, *, before_interactions: bool = False) -> s
         missing = missing | {"platform_ui_prefs"}
     if missing:
         return "missing " + ", ".join(sorted(missing))
+    if not legacy_threads and thread_columns(conn):
+        return "unexpected discussion columns"
     if "work_item_requests" not in tables:
         if not before_interactions or not _before_interactions(conn):
             return "missing work_item_requests"

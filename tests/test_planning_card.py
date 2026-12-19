@@ -144,7 +144,6 @@ class FullItemCase(CardCase):
             return {
                 "count": answer["comments_total"],
                 "threads": answer["threads_total"],
-                "unresolved": answer["unresolved_total"],
             }
         if name == "events":
             return {"count": answer["events_total"]}
@@ -233,7 +232,6 @@ class DefaultReadTests(FullItemCase):
         fields: set[str] = set()
         for parameters in ({}, {"sessions": "true", "threads": "5", "events": "10"}):
             fields |= set(self.http(**parameters))
-        fields |= set(self.http(unresolved="true"))
         placed = set(read_model.CARD_FIELDS) | set(read_model.PARTS) | set(read_model.OFF_CARD)
         self.assertEqual(set(), fields - placed)
         self.assertEqual(set(), set(read_model.CARD_FIELDS) & set(read_model.PARTS))
@@ -268,7 +266,7 @@ class PartTests(FullItemCase):
             "images": images.of_item(self.conn, identity),
         }
         own = {
-            "comments": {"comments_total", "threads_total", "unresolved_total", "truncated"},
+            "comments": {"comments_total", "threads_total", "truncated"},
             "events": {"events_total", "events_truncated"},
             "mentions": {"mentions_total"},
             # The description's sections, which no field of the full record holds.
@@ -551,7 +549,7 @@ class SizeTests(unittest.TestCase):
 
         most = 999_999_999
         counts: dict[str, dict[str, int]] = {name: {"count": most} for name in read_model.PARTS}
-        counts["comments"] |= {"threads": most, "unresolved": most, "chars": most}
+        counts["comments"] |= {"threads": most, "chars": most}
         counts["events"] |= {"chars": most}
         counts["questions"] |= {"open": most, "addressed_open": most}
         # An item has one lease or none.

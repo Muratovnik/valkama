@@ -134,11 +134,6 @@ class ThreadShapeTests(unittest.TestCase):
     def test_a_reply_to_a_root_comment_or_a_question_lands(self) -> None:
         under_comment = self.comment(self.item, reply_to=self.root)
         under_question = self.comment(self.item, reply_to_request=self.request)
-        self.conn.execute(
-            "UPDATE work_item_comments SET resolved_at=?, resolved_by='owner', resolution='done'"
-            " WHERE id=?",
-            (CREATED_AT, self.root),
-        )
         self.conn.commit()
         self.assertEqual(
             {under_comment: (self.root, None), under_question: (None, self.request)},
@@ -200,20 +195,6 @@ class ThreadShapeTests(unittest.TestCase):
             "same work item",
             "UPDATE work_item_comments SET reply_to=? WHERE id=?",
             (self.root, root),
-        )
-
-    def test_only_a_root_is_resolved(self) -> None:
-        reply = self.comment(self.item, reply_to=self.root)
-        self.refused(
-            "only a root",
-            "UPDATE work_item_comments SET resolved_at=? WHERE id=?",
-            (CREATED_AT, reply),
-        )
-        self.refused(
-            "only a root",
-            "INSERT INTO work_item_comments(work_item_id,body,reply_to,resolved_at)"
-            " VALUES(?,'marked',?,?)",
-            (self.item, self.root, CREATED_AT),
         )
 
     def test_moving_a_whole_thread_to_another_item_is_one_statement(self) -> None:

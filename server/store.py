@@ -48,7 +48,13 @@ from . import (
 from .analytics import store as analytics_store
 from .executions import store as execution_store
 from .ops import configuration
-from .planning import check_receipts, description_versions, item_projects_map, work_model_migration
+from .planning import (
+    check_receipts,
+    description_versions,
+    discussion_history,
+    item_projects_map,
+    work_model_migration,
+)
 from .planning import images as planning_images
 from .planning import store as planning_store
 from .planning import words as planning_words
@@ -388,7 +394,8 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # 18 straight to 33, `migrate 3.1` one at 25, and `migrate 3.2` one 3.1.0 left at 30.
 # 34 adds check receipts, description history and anonymous tunnel read counts.
 # Stores from the schema-33 preview keep their watches, outcomes and option results on the same explicit 3.2 route.
-STORE_SCHEMA_VERSION = 34
+# 35 keeps historical thread decisions in the event stream alone.
+STORE_SCHEMA_VERSION = 35
 
 
 class StoreTooNewError(RuntimeError):
@@ -464,6 +471,7 @@ RELEASE_3_0_SCHEMA_VERSION = 25
 #: The schema Valkama 3.1 leaves a store at, which `migrate 3.2` carries to this build.
 RELEASE_3_1_SCHEMA_VERSION = 30
 PREVIEW_3_2_SCHEMA_VERSION = 33
+RELEASE_3_2_SCHEMA_VERSION = 34
 
 
 class ReleaseMigrationRequiredError(RuntimeError):
@@ -482,7 +490,7 @@ class ReleaseMigrationRequiredError(RuntimeError):
 
 
 class Release32MigrationRequiredError(RuntimeError):
-    """A 3.1 or schema-33 preview store awaiting the explicit 3.2 migration."""
+    """A store at schema 30, 33 or 34 awaiting the explicit 3.2 migration."""
 
     def __init__(self, stored: int) -> None:
         super().__init__(
@@ -801,7 +809,17 @@ def refuse_another_generation(
         or planning_store.option_results_missing(conn)
     ):
         raise sqlite3.OperationalError("this store does not have the schema-33 preview declaration")
-    if stored_version in (RELEASE_3_1_SCHEMA_VERSION, PREVIEW_3_2_SCHEMA_VERSION):
+    if stored_version == RELEASE_3_2_SCHEMA_VERSION:
+        issue = store_shape.problem(conn, legacy_threads=True)
+        if issue or store_shape.thread_columns(conn) != store_shape.THREAD_MARKS:
+            raise sqlite3.OperationalError(
+                f"this store does not have the schema-34 declaration ({issue or 'discussion columns'})"
+            )
+    if stored_version in (
+        RELEASE_3_1_SCHEMA_VERSION,
+        PREVIEW_3_2_SCHEMA_VERSION,
+        RELEASE_3_2_SCHEMA_VERSION,
+    ):
         _require_primary(conn)
         raise Release32MigrationRequiredError(stored_version)
     indexed = (
@@ -1155,7 +1173,7 @@ WORK_MODEL_LABEL = "pre3.0"
 
 def store_generation(path: str) -> str:
     """`current` for a store of this build, `2.9` for one Valkama 2.9 left, `3.0` for one
-    Valkama 3.0 left, `3.1` for one Valkama 3.1 left and `3.2 preview` for schema 33.
+    Valkama 3.0 left, `3.1` for one Valkama 3.1 left, `3.2 preview` for schema 33 and `3.2` for schema 34.
 
     Any other store is refused as `refuse_another_generation` refuses it, and a file
     that holds no table as a store older than 2.9 would be: none of them is one a
@@ -1173,6 +1191,8 @@ def store_generation(path: str) -> str:
         except ReleaseMigrationRequiredError:
             return "3.0"
         except Release32MigrationRequiredError as error:
+            if error.stored == RELEASE_3_2_SCHEMA_VERSION:
+                return "3.2"
             return "3.2 preview" if error.stored == PREVIEW_3_2_SCHEMA_VERSION else "3.1"
         stored = int(probe.execute("PRAGMA user_version").fetchone()[0])
         if stored != STORE_SCHEMA_VERSION:
@@ -1641,6 +1661,7 @@ LINE_3_2_STEPS = (
     CHECK_RECEIPTS,
     DESCRIPTION_VERSIONS,
     MCP_ACTIVITY,
+    discussion_history.STEP,
 )
 
 
@@ -1704,30 +1725,15 @@ RELEASE_3_1_LABEL = "pre3.1"
 def _count_rows(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
     """`rows-before`: what every table holds before the first write, for `rows-kept`."""
 
-    context.memo["rows_before"] = _row_counts(conn)
+    context.memo["rows_before"] = work_model_migration.row_counts(conn)
     return {"tables": len(context.memo["rows_before"])}
-
-
-def _row_counts(conn: sqlite3.Connection) -> dict[str, int]:
-    tables = [
-        str(row[0])
-        for row in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
-            " AND substr(name, 1, 7) != 'sqlite_' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%'"
-            " ORDER BY name"
-        )
-    ]
-    return {
-        table: int(conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
-        for table in tables
-    }
 
 
 def _holds_rows_kept(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
     """`rows-kept`: every table holds the rows it held, and a table the store gained none."""
 
     before: dict[str, int] = context.memo.get("rows_before", {})
-    after = _row_counts(conn)
+    after = work_model_migration.row_counts(conn)
     found = [
         f"{table} holds {after.get(table)} rows, not {rows}"
         for table, rows in sorted(before.items())
@@ -1813,7 +1819,7 @@ RELEASE_3_2_LABEL = "pre3.2"
 
 
 def migrate_release_3_2(path: str | None = None) -> dict[str, Any]:
-    """Carry a 3.1 store or a schema-33 preview store to this build once and report the run.
+    """Carry a store at schema 30, 33 or 34 to this build once and report the run.
 
     The only way such a store reaches this build: `connect()` refuses it with
     `Release32MigrationRequiredError`, which names this. A store of this build is left alone
@@ -1831,7 +1837,7 @@ def migrate_release_3_2(path: str | None = None) -> dict[str, Any]:
         path,
         _Migration(
             "3.2",
-            ("3.1", "3.2 preview"),
+            ("3.1", "3.2 preview", "3.2"),
             RELEASE_3_2_LABEL,
             (ROWS_BEFORE, ANALYTICS_KINDS, *LINE_3_2_STEPS),
             _RELEASE_POSTCONDITIONS,

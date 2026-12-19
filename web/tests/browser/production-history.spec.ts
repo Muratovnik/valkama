@@ -5,9 +5,11 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { openCard as openDiscussion } from './editorPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { sixtyEvents } from './served/cardParts.ts'
 import { test } from './test.ts'
+import { root } from './threadFixtures.ts'
 
 async function openCard(page: Page) {
   await installBackend(page, { events: sixtyEvents() })
@@ -19,6 +21,95 @@ async function openCard(page: Page) {
     }),
   )
   return page.locator('.drawer')
+}
+
+const historyWords = {
+  en: {
+    tab: 'History',
+    author: 'Senior maintainer of the nightly export utility',
+    search: 'Search',
+    reply: 'Reply',
+  },
+  ru: {
+    tab: 'История',
+    author: 'Старший разработчик ежедневной выгрузки отчётов',
+    search: 'Поиск',
+    reply: 'Ответить',
+  },
+} as const
+
+for (const [width, height, language, colorScheme, zoom] of [
+  [390, 844, 'ru', 'light', 1],
+  [1280, 720, 'en', 'dark', 1],
+  [1024, 420, 'ru', 'dark', 1],
+  [1458, 820, 'en', 'light', 1.25],
+  [1920, 1080, 'ru', 'dark', 1.5],
+] as const) {
+  test(`a past decision stays in History and its thread stays readable at ${width} × ${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ colorScheme })
+    await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), language)
+    const words = historyWords[language]
+    const { backend, drawer } = await openDiscussion(page)
+    backend.item.comments.push(
+      root(41, 'Export schedule', {
+        author: words.author,
+        awaits_reply: true,
+        answered: false,
+        wait_ended: true,
+      }),
+    )
+    const identity = {
+      agent_id: null,
+      session_id: null,
+      source: null,
+      state: 'unconfirmed',
+    } as const
+    backend.item.events.push(
+      {
+        action: 'comment_resolved',
+        author: 'Kim',
+        at: '2026-08-13T10:00:00Z',
+        detail: '41: Friday',
+        identity,
+      },
+      {
+        action: 'comment_reopened',
+        author: 'Lee',
+        at: '2026-08-13T11:00:00Z',
+        detail: '41',
+        identity,
+      },
+      {
+        action: 'comment_resolved',
+        author: 'Pat',
+        at: '2026-08-13T12:00:00.654321Z',
+        detail: '41: Monday',
+        identity,
+      },
+    )
+    await page.reload()
+    await page.evaluate((scale) => {
+      document.documentElement.style.zoom = String(scale)
+    }, zoom)
+    const discussion = drawer.locator('.thread-entry').filter({ hasText: 'Export schedule' })
+    await expect(discussion.getByRole('button', { name: words.reply, exact: true })).toBeVisible()
+    await expect(discussion.locator('.meta-after, .thread-mark')).toHaveCount(0)
+    await expect(discussion).not.toContainText('Monday')
+    await drawer.getByRole('tab', { name: words.tab, exact: true }).click()
+    const records = drawer.locator('[data-kind="event"]').filter({ hasText: 'Export schedule' })
+    await expect(records).toHaveCount(3)
+    await expect(records.filter({ hasText: 'Friday' })).toContainText('Kim')
+    await expect(records.filter({ hasText: 'Monday' })).toContainText('Pat')
+    await drawer.getByRole('textbox', { name: words.search, exact: true }).fill('Friday')
+    await expect(records).toHaveCount(1)
+    await expect(records).toContainText('Friday')
+    expect(
+      await drawer.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1)
+  })
 }
 
 async function choose(field: Locator, query: string, label: string) {

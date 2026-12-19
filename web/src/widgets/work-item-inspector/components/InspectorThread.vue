@@ -16,10 +16,7 @@
  * other way stays one, because it is the only copy of what was written.
  *
  * A thread takes its place when it is first seen here and keeps it for as long as the card
- * is open, so a reply arriving moves nothing: the thread says «New reply» instead. The
- * unresolved view hides what is settled, except a thread marked while the view stands,
- * which stays where the reader's hands are until the view changes, and any thread holding
- * words not sent yet.
+ * is open, so a reply arriving moves nothing. The thread says «New reply» instead.
  *
  * A question folding lifts all that stands below it, a report's Make task outcome among it,
  * so a stray press reaches nothing anywhere in the thread.
@@ -29,11 +26,10 @@
  * it has something to hold.
  *
  * Each record of another item's text naming this one stands among the threads by its time as
- * a quiet line (`InspectorMentionLine`), in the whole view only: it is not a thread, so the
- * heading and the filter do not count it and the unresolved view has nothing to keep of it.
+ * a quiet line (`InspectorMentionLine`). The heading counts only threads.
  * Older records than the read brings are said in one line under the list.
  */
-import { computed, nextTick, ref, shallowReactive, shallowRef, watch } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorCommentThread from '@/widgets/work-item-inspector/components/InspectorCommentThread.vue'
@@ -44,21 +40,14 @@ import { mentionLines, olderMentions } from '@/widgets/work-item-inspector/utils
 import {
   amongThreads,
   hasNewReply,
-  isUnresolved,
   keepThreadPlaces,
   threadGroups,
   threadRows,
 } from '@/widgets/work-item-inspector/utils/threadRows.ts'
-import type {
-  ThreadFilter,
-  ThreadPlace,
-  ThreadRow,
-} from '@/widgets/work-item-inspector/utils/threadRows.ts'
+import type { ThreadPlace, ThreadRow } from '@/widgets/work-item-inspector/utils/threadRows.ts'
 import { useAnswerDrafts } from '@/widgets/work-item-inspector/utils/useAnswerDrafts.ts'
 import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import {
-  anchored,
-  entryAnchor,
   provideThreadForms,
   replyAnchor,
   useThreadForms,
@@ -73,33 +62,26 @@ import { isCommentList, requestIdentity } from '@/features/input-requests/utils/
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import EntryAction from '@/shared/ui/EntryAction.vue'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
-import VButton from '@/shared/ui/VButton.vue'
 
-const props = withDefaults(
-  defineProps<{
-    item: WorkItem
-    pending: boolean
-    questions: readonly InputRequestEntry[]
-    suggest: InstanceType<typeof RequestCard>['$props']['suggest']
-    writable: boolean
-    answerReads?: Readonly<Record<string, AnswerRead>>
-    filter?: ThreadFilter
-    questionsPartial?: boolean
-    /** Reads the card again after a write, done once what it shows is the write's. */
-    reread: () => Promise<unknown>
-  }>(),
-  { filter: 'all' },
-)
+const props = defineProps<{
+  item: WorkItem
+  pending: boolean
+  questions: readonly InputRequestEntry[]
+  suggest: InstanceType<typeof RequestCard>['$props']['suggest']
+  writable: boolean
+  answerReads?: Readonly<Record<string, AnswerRead>>
+  questionsPartial?: boolean
+  /** Reads the card again after a write, done once what it shows is the write's. */
+  reread: () => Promise<unknown>
+}>()
 const emit = defineEmits<{
-  'answered': [entry: InputRequestEntry]
-  'condition': [id: string]
-  'refresh': []
-  'select': [commentId: number]
-  'show-all': []
+  answered: [entry: InputRequestEntry]
+  condition: [id: string]
+  refresh: []
+  select: [commentId: number]
 }>()
 const { t, d } = useI18n()
 
@@ -119,7 +101,7 @@ const forms = useThreadForms(
   () => props.reread(),
 )
 provideThreadForms(forms)
-const { hasDraft: holdsWords, held, isOpen, busy: writing, settleFocus, show } = forms
+const { hasDraft: holdsWords, isOpen, busy: writing, settleFocus, show } = forms
 const busy = computed(() => props.pending || writing.value)
 
 /** What has waited while this card is open, which stays where it stood once answered. */
@@ -144,35 +126,11 @@ watch(
 )
 const rows = computed(() => threadRows(groups.value, kept.value, places.value))
 const mentions = computed(() => mentionLines(props.item.mentions ?? []))
-/** The lines of other items' texts naming this one; the unresolved view shows threads only. */
-const shown = computed(() =>
-  props.filter === 'all'
-    ? amongThreads(rows.value, mentions.value, kept.value, places.value)
-    : rows.value.filter((row) => stays(row)),
-)
-const older = computed(() => (props.filter === 'all' ? olderMentions(props.item) : 0))
-const hiddenRows = computed(() => rows.value.filter((row) => !shown.value.includes(row)))
-const hiddenCount = computed(() => hiddenRows.value.length)
-const emptyLine = computed(() =>
-  t(rows.value.length ? 'threads.noneUnresolved' : 'workItem.noDiscussion'),
-)
-function stays(row: ThreadRow) {
-  return (
-    isUnresolved(row, kept.value) ||
-    held.value.has(row.key) ||
-    isOpen(row.key) ||
-    holdsWords(row.key) ||
-    // The task's outcome is what the card's link to the report leads to.
-    (row.kind === 'comment' && row.comment.id === props.item.summary_comment_id)
-  )
-}
-watch(
-  () => props.filter,
-  () => (held.value = new Set()),
-)
+const shown = computed(() => amongThreads(rows.value, mentions.value, kept.value, places.value))
+const older = computed(() => olderMentions(props.item))
 watch(rows, settleFocus, { flush: 'post' })
 
-type CardHandle = { uploading: boolean; reveal?: () => void; takeFocus?: () => void }
+type CardHandle = { uploading: boolean; reveal?: () => void }
 const cards = shallowReactive<Record<string, CardHandle | null>>({})
 // Recovery stores only the words of a finished answer. A pending picture cannot be stashed.
 useDraftSource('answer', () => Object.values(cards).some((card) => card?.uploading))
@@ -186,15 +144,6 @@ function revealQuestion(id?: string) {
   )
   if (first) cards[first.key]?.reveal?.()
 }
-/** What was hidden comes back in place, and the reader lands on the first of it. */
-async function showAll() {
-  const first = hiddenRows.value[0]
-  emit('show-all')
-  await nextTick()
-  if (first?.kind === 'question') cards[first.key]?.takeFocus?.()
-  else if (first?.kind === 'comment') moveFocus(anchored(entryAnchor(first.comment.id)))
-}
-
 function when(value: string | null) {
   if (value === null) return t('workItem.unknownTime')
   const date = new Date(value)
@@ -279,10 +228,8 @@ defineExpose({ revealQuestion })
           <InspectorThreadFlags :flags="tailFlags(row)" />
           <InspectorThreadReplies
             :busy="busy"
-            :can-mark="false"
             :parent="questionParent(row)"
             :replies="row.replies"
-            :root="null"
             :suggest="suggest"
             :thread-key="row.key"
             :when="when"
@@ -338,10 +285,8 @@ defineExpose({ revealQuestion })
       >
         <p class="thread-tail-flag">{{ t('threads.detached') }}</p>
         <InspectorThreadReplies
-          :can-mark="false"
           :parent="null"
           :replies="row.replies"
-          :root="null"
           :thread-key="row.key"
           :when="when"
         />
@@ -350,28 +295,14 @@ defineExpose({ revealQuestion })
   </ol>
   <DataEmptyState
     v-else
-    :title="emptyLine"
+    :title="t('workItem.noDiscussion')"
     inline
   />
   <p
     v-if="older"
-    class="thread-hidden"
+    class="mentions-older"
   >
     {{ t('mentions.older', older) }}
-  </p>
-  <p
-    v-if="hiddenCount"
-    class="thread-hidden"
-  >
-    {{ t('threads.hidden', hiddenCount) }}
-    <VButton
-      class="thread-hidden-show"
-      variant="text"
-      size="inline"
-      flush
-      @click="showAll"
-      >{{ t('threads.showAll') }}</VButton
-    >
   </p>
 </template>
 
@@ -416,17 +347,8 @@ defineExpose({ revealQuestion })
   }
 }
 
-.thread-tail-flag {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-}
-
-.thread-hidden {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
+.thread-tail-flag,
+.mentions-older {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);

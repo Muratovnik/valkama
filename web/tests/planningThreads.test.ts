@@ -1,5 +1,5 @@
 /**
- * The thread forms of the connection contract ("Threads and the resolved mark"),
+ * The thread forms of the connection contract ("Threads"),
  * read through the card's own validator and written through its own calls. The
  * payloads are the contract's examples, so a drift between them and the schemas
  * fails here rather than on a card.
@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { replyInThread, resolveThread } from '@/shared/api/planningApi.ts'
+import { replyInThread } from '@/shared/api/planningApi.ts'
 import { validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 
 import { workItemFixture } from './fixtures/workItem.ts'
@@ -25,7 +25,7 @@ const mark = {
 }
 const row = { report: null, checklist_item_id: null, checklist_item_text: null } as const
 
-const resolvedRoot = {
+const commentRoot = {
   id: 41,
   kind: 'comment',
   author: 'codex',
@@ -35,7 +35,6 @@ const resolvedRoot = {
   ...row,
   reply_to: null,
   reply_to_request: null,
-  resolution: mark,
 }
 const replyToRoot = {
   id: 44,
@@ -47,7 +46,6 @@ const replyToRoot = {
   ...row,
   reply_to: 41,
   reply_to_request: null,
-  resolution: null,
 }
 const replyToQuestion = {
   ...replyToRoot,
@@ -83,10 +81,10 @@ function card(comments: unknown[], events: unknown[] = []) {
 }
 
 describe('a card with threads', () => {
-  it('reads a resolved root, its reply, a reply under a question, a report and the mark events', () => {
+  it('reads a comment root, its reply, a reply under a question, a report and historical events', () => {
     const read = validateWorkItemRecord(
       card(
-        [resolvedRoot, replyToRoot, replyToQuestion, reportRoot],
+        [commentRoot, replyToRoot, replyToQuestion, reportRoot],
         [
           event('comment_resolved', '41: Moved to MAIN-14'),
           event('comment_reopened', '41'),
@@ -100,7 +98,6 @@ describe('a card with threads', () => {
       [null, QUESTION],
       [null, null],
     ])
-    expect(read.comments[0]?.resolution).toEqual(mark)
     expect(read.events.map((entry) => entry.action)).toEqual([
       'comment_resolved',
       'comment_reopened',
@@ -113,13 +110,12 @@ describe('a card with threads', () => {
     ['a reply with a mark', { ...replyToRoot, resolution: mark }],
     ['a reply bound to a step', { ...replyToRoot, checklist_item_id: QUESTION }],
     ['a report as a reply', { ...reportRoot, reply_to: 41 }],
-    ['a mark of two lines', { ...resolvedRoot, resolution: { ...mark, text: 'One\nTwo' } }],
-    ['a mark past 280', { ...resolvedRoot, resolution: { ...mark, text: 'x'.repeat(281) } }],
+    ['the retired root status', { ...commentRoot, resolution: mark }],
   ])('refuses %s', (_, comment) => {
     expect(() => validateWorkItemRecord(card([comment]))).toThrow()
   })
 
-  it.each(['reply_to', 'reply_to_request', 'by_person', 'resolution'])(
+  it.each(['reply_to', 'reply_to_request', 'by_person'])(
     'refuses a comment without %s, so a server that stops sending it is noticed',
     (key) => {
       const comment: Record<string, unknown> = { ...replyToRoot }
@@ -180,24 +176,5 @@ describe('thread writes', () => {
     await expect(replyInThread({ id: 'MAIN-12', body: 'Agreed', reply_to: 41 })).rejects.toThrow(
       /missing field/u,
     )
-  })
-
-  it('marks a root resolved with its decision', async () => {
-    const answer = { work_item: 'MAIN-12', comment_id: 41, resolution: mark }
-    const sent = serve(answer)
-    expect(
-      await resolveThread({ id: 'MAIN-12', comment_id: 41, resolution: 'Moved to MAIN-14' }),
-    ).toEqual(answer)
-    expect(sent()).toEqual({
-      url: '/api/planning/work-item/comment/resolve',
-      body: { author: 'user', id: 'MAIN-12', comment_id: 41, resolution: 'Moved to MAIN-14' },
-    })
-  })
-
-  it('reopens a root and reads that it has no mark', async () => {
-    const sent = serve({ work_item: 'MAIN-12', comment_id: 41, resolution: null })
-    const reopened = await resolveThread({ id: 'MAIN-12', comment_id: 41, reopen: true })
-    expect(reopened.resolution).toBeNull()
-    expect(sent().body).toEqual({ author: 'user', id: 'MAIN-12', comment_id: 41, reopen: true })
   })
 })

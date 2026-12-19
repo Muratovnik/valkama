@@ -546,20 +546,6 @@ class WrittenListTests(Writes, unittest.TestCase):
             self.reply(),
         )
 
-    def test_a_resolved_thread_has_a_phrase_of_its_own(self) -> None:
-        discussed = self.create("Discussed")
-        thread = self.tool("apply_work_item_changes", id=discussed, comment={"body": "A note"})
-        self.prompt()
-        self.tool(
-            "apply_work_item_changes",
-            id=discussed,
-            resolutions=[{"comment_id": thread["applied"]["comment"]["comment_id"]}],
-        )
-        self.assertEqual(
-            f"Done.\n\n---\n*Written to Valkama*\n\n{line(discussed, 'Discussed', ' — discussion resolved')}",
-            self.reply(),
-        )
-
     def test_a_link_made_from_another_item_adds_nothing_to_this_ones_line(self) -> None:
         self.prompt()
         first = self.create("First")

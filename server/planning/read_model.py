@@ -30,6 +30,7 @@ from . import (
     acknowledgements,
     calls,
     deferral,
+    event_detail,
     item_projects,
     item_tree,
     leases,
@@ -533,20 +534,14 @@ def _lapsed(
 
 #: How much of a thread's newest reply its root carries; `thread` reads it whole.
 LAST_REPLY_LIMIT = 500
-#: How many unresolved roots one read answers with. The next page starts after the
-#: last root read rather than at an offset, so a root marked between two pages
-#: moves nothing the reader has yet to see.
-UNRESOLVED_PAGE = 20
-
-
-#: Every comment column, and the sources of the calls that wrote the row and its
-#: resolved mark, which are what the two `by_person` values are read from; and,
+#: Every comment column and the source of the call that wrote the row for `by_person`;
 #: for a comment that waits for a reply, whether one came, worked out only for it:
 #: a later reply in its thread (`r`, through its call `rc`) by a person, or by a
 #: confirmed session other than the one whose call `c` wrote the comment. The
 #: roots below read the same.
-_COMMENT_ROWS = (
-    "SELECT m.*, c.identity_source AS call_source, k.identity_source AS resolved_source,"
+_COMMENT_ROWS_SQL = (
+    "SELECT m.*, c.identity_source AS call_source,"
+    " {ended_wait} AS wait_ended,"
     " CASE WHEN m.awaits_reply = 1 THEN EXISTS (SELECT 1 FROM work_item_comments r"
     " LEFT JOIN execution_events rc ON rc.id = r.call_id WHERE r.id > m.id"
     " AND CASE WHEN m.reply_to_request IS NULL THEN r.reply_to = COALESCE(m.reply_to, m.id)"
@@ -556,12 +551,13 @@ _COMMENT_ROWS = (
     " AND rc.session_id IS NOT c.session_id))) END AS answered"
     " FROM work_item_comments m"
     " LEFT JOIN execution_events c ON c.id = m.call_id"
-    " LEFT JOIN execution_events k ON k.id = m.resolved_call_id"
 )
+_COMMENT_ROWS = _COMMENT_ROWS_SQL.format(ended_wait=event_detail.ENDED_WAIT_SQL.format(row="m"))
 #: The roots of an item with how many replies each has and its newest. A read
 #: closes the inner query with its own filter, order and limit, then `_ROOT_CALLS`.
-_ROOT_ROWS = (
-    "SELECT t.*, c.identity_source AS call_source, k.identity_source AS resolved_source,"
+_ROOT_ROWS_SQL = (
+    "SELECT t.*, c.identity_source AS call_source,"
+    " {ended_wait} AS wait_ended,"
     " CASE WHEN t.awaits_reply = 1 THEN EXISTS (SELECT 1 FROM work_item_comments r"
     " LEFT JOIN execution_events rc ON rc.id = r.call_id WHERE r.reply_to = t.id"
     " AND (rc.identity_source = 'browser' OR (rc.identity_state = 'confirmed'"
@@ -573,10 +569,8 @@ _ROOT_ROWS = (
     "  FROM work_item_comments m WHERE m.work_item_id = ?"
     "  AND m.reply_to IS NULL AND m.reply_to_request IS NULL"
 )
-_ROOT_CALLS = (
-    " ) t LEFT JOIN execution_events c ON c.id = t.call_id"
-    " LEFT JOIN execution_events k ON k.id = t.resolved_call_id"
-)
+_ROOT_ROWS = _ROOT_ROWS_SQL.format(ended_wait=event_detail.ENDED_WAIT_SQL.format(row="t"))
+_ROOT_CALLS = " ) t LEFT JOIN execution_events c ON c.id = t.call_id"
 
 
 def comment_record(row: sqlite3.Row) -> dict:
@@ -585,8 +579,7 @@ def comment_record(row: sqlite3.Row) -> dict:
     A root names no parent; a reply names the comment or the question it stands
     under. `by_person` is true when the interface wrote it, false for any other
     call, and null for a row no call wrote: one older than identity, or the
-    runner's. `resolution` is the resolved mark a root carries, or null: never
-    on a reply, which the store refuses to mark. `mentions` is filled in by
+    runner's. `mentions` is filled in by
     `with_mentions`, which every read passes its comments through. A comment that
     waits for a reply says so, `awaits_reply: true`, with whether another session or
     a person has `answered`; any other carries neither key.
@@ -604,19 +597,13 @@ def comment_record(row: sqlite3.Row) -> dict:
         "reply_to": row["reply_to"],
         "reply_to_request": row["reply_to_request"],
         "by_person": _by_person(row["call_id"], row["call_source"]),
-        "resolution": None
-        if row["resolved_at"] is None
-        else {
-            "at": row["resolved_at"],
-            "by": row["resolved_by"],
-            "by_person": _by_person(row["resolved_call_id"], row["resolved_source"]),
-            "text": row["resolution"],
-        },
         "mentions": [],
     }
     if row["awaits_reply"]:
         record["awaits_reply"] = True
         record["answered"] = bool(row["answered"])
+        if not record["answered"] and row["wait_ended"]:
+            record["wait_ended"] = True
     return record
 
 
@@ -827,19 +814,16 @@ def request_threads(
 
 
 def _thread_counts(conn: sqlite3.Connection, identity: str) -> dict[str, int]:
-    """Every comment row of an item, how many are the roots of threads, and how many of
-    those have no resolved mark."""
+    """The number of comments and how many of them start threads."""
 
     found = conn.execute(
-        "SELECT COUNT(*), COALESCE(SUM(reply_to IS NULL AND reply_to_request IS NULL), 0),"
-        " COALESCE(SUM(reply_to IS NULL AND reply_to_request IS NULL AND resolved_at IS NULL), 0)"
+        "SELECT COUNT(*), COALESCE(SUM(reply_to IS NULL AND reply_to_request IS NULL), 0)"
         " FROM work_item_comments WHERE work_item_id = ?",
         (identity,),
     ).fetchone()
     return {
         "comments_total": int(found[0]),
         "threads_total": int(found[1]),
-        "unresolved_total": int(found[2]),
     }
 
 
@@ -861,24 +845,6 @@ def _newest_threads(conn: sqlite3.Connection, identity: str, limit: int) -> list
             (identity, limit),
         ).fetchall(),
     )
-
-
-def _unresolved_threads(
-    conn: sqlite3.Connection, identity: str, after: int
-) -> tuple[list[dict], bool]:
-    """One page of the roots without the resolved mark after `after`, oldest first.
-
-    Read one past its size, so whether more remain is known rather than guessed.
-    """
-
-    roots = conn.execute(
-        _ROOT_ROWS
-        + "  AND m.resolved_at IS NULL AND m.id > ? ORDER BY m.id LIMIT ?"
-        + _ROOT_CALLS
-        + " ORDER BY t.id",
-        (identity, after, UNRESOLVED_PAGE + 1),
-    ).fetchall()
-    return _with_replies(conn, roots[:UNRESOLVED_PAGE]), len(roots) > UNRESOLVED_PAGE
 
 
 def _with_replies(conn: sqlite3.Connection, roots: list[sqlite3.Row]) -> list[dict]:
@@ -951,7 +917,6 @@ def present(
     comments_after: int = 0,
     threads: int | None = None,
     thread: int | None = None,
-    unresolved: bool = False,
     events: int | None = None,
     page: _Page | None = None,
     settings: participation.Settings | None = None,
@@ -965,8 +930,7 @@ def present(
     row, root or reply, in the order written. `threads` instead keeps the roots
     of that many threads with the newest activity, each carrying how many
     replies it has and the newest one, `thread` one thread whole, named by any
-    of its comments, and `unresolved` one page of the roots without the resolved
-    mark, carrying the same and `truncated`, the next page after `comments_after`.
+    of its comments.
     None given is the whole history, which is what every write answers with and
     what a screen draws from. A list or search supplies the facts loaded by
     `briefs` for the whole page. A write can pass the participation settings
@@ -995,7 +959,7 @@ def present(
     record["links"] = links(conn, identity)
     record["refs"] = refs(conn, identity)
     record["commits"] = commits(conn, identity)
-    record["comments"], shown_threads, more = _cut_comments(
+    record["comments"], shown_threads = _cut_comments(
         conn,
         identity,
         str(record["reference"]),
@@ -1003,10 +967,7 @@ def present(
         comments_after=comments_after,
         threads=threads,
         thread=thread,
-        unresolved=unresolved,
     )
-    if more is not None:
-        record["truncated"] = more
     record["events"] = _events(conn, identity, events, with_comments=bool(record["comments"]))
     if shown_threads is not None or comments is not None or comments_after or events is not None:
         counts = _thread_counts(conn, identity)
@@ -1302,7 +1263,6 @@ OFF_CARD = (
     "comment_count",
     "comments_total",
     "threads_total",
-    "unresolved_total",
     "events_total",
     "history_truncated",
     "truncated",
@@ -1314,7 +1274,7 @@ PART_EVENTS = 10
 #: The most newest events the events part reads when the caller names how many.
 PART_EVENTS_MOST = 1000
 #: How many comments one page of the comments part after a comment id carries. The
-#: next page starts after the last one read, as an unresolved page does, because the
+#: next page starts after the last one read because the
 #: longest discussions do not fit one answer.
 COMMENTS_PAGE = 50
 
@@ -1513,7 +1473,6 @@ def part_counts(
     found = conn.execute(
         "SELECT COUNT(*),"  # noqa: S608 - constant text
         " COALESCE(SUM(reply_to IS NULL AND reply_to_request IS NULL), 0),"
-        " COALESCE(SUM(reply_to IS NULL AND reply_to_request IS NULL AND resolved_at IS NULL), 0),"
         " COALESCE(SUM(length(body) + COALESCE(length(report), 0)), 0),"
         " (SELECT COUNT(*) FROM work_item_events WHERE work_item_id = :id),"
         " (SELECT COALESCE(SUM(length(detail)), 0) FROM work_item_events"
@@ -1532,7 +1491,6 @@ def part_counts(
     (
         comments,
         roots,
-        unresolved,
         said,
         events,
         detail,
@@ -1547,7 +1505,6 @@ def part_counts(
         "comments": {
             "count": comments,
             "threads": roots,
-            "unresolved": unresolved,
             "chars": said,
         },
         "events": {"count": events, "chars": detail},
@@ -1568,14 +1525,12 @@ def comments_part(
     *,
     comments_after: int | None = None,
     thread: int | None = None,
-    unresolved: bool = False,
 ) -> dict:
     """The comments part: the newest threads, or the cut a comment mode names.
 
     Without a mode it is the `PART_THREADS` threads with the newest activity.
     `comments_after` alone is one flat page of `COMMENTS_PAGE` comments after that
-    id, roots and replies in the order written, 0 starting from the first; beside
-    `unresolved` it is where that page of roots starts. `truncated` says the cut
+    id, roots and replies in the order written, 0 starting from the first. `truncated` says the cut
     leaves out what it would have shown with more room: older threads, or a next
     page.
     """
@@ -1583,22 +1538,19 @@ def comments_part(
     identity = str(row["work_item_id"])
     # Any `comments_after`, 0 too, is a page start a thread read cannot take.
     _exclusive(thread=thread, comments_after=comments_after)
-    if comments_after is not None and not unresolved:
+    if comments_after is not None:
         page, follows = _comments_page(conn, identity, comments_after)
         return {"comments": page, **_thread_counts(conn, identity), "truncated": follows}
-    newest = thread is None and comments_after is None and not unresolved
-    found, shown, more = _cut_comments(
+    newest = thread is None and comments_after is None
+    found, shown = _cut_comments(
         conn,
         identity,
         reference(conn, row),
-        comments_after=comments_after or 0,
         threads=PART_THREADS if newest else None,
         thread=thread,
-        unresolved=unresolved,
     )
     counts = _thread_counts(conn, identity)
-    if more is None:
-        more = newest and shown is not None and shown < counts["threads_total"]
+    more = newest and shown is not None and shown < counts["threads_total"]
     return {"comments": found, **counts, "truncated": more}
 
 
@@ -1737,38 +1689,24 @@ def _cut_comments(
     comments_after: int = 0,
     threads: int | None = None,
     thread: int | None = None,
-    unresolved: bool = False,
-) -> tuple[list[dict], int | None, bool | None]:
-    """An item's comments as one cut of them reads, as `present` names the cuts.
+) -> tuple[list[dict], int | None]:
+    """Comments and the thread count, or None for a flat read."""
 
-    Beside them, how many threads the cut shows, or None for a flat read of rows,
-    and whether an unresolved page leaves more after it, or None for any other cut.
-    """
-
-    # A count may narrow `comments_after`; a thread read takes neither. An unresolved
-    # read takes `comments_after` as where its next page starts, and no count.
     after = comments_after or None
-    marks = unresolved or None
     if thread is not None:
         _exclusive(
             thread=thread,
             threads=threads,
             comments=comments,
             comments_after=after,
-            unresolved=marks,
         )
     if threads is not None:
-        _exclusive(threads=threads, comments=comments, comments_after=after, unresolved=marks)
-    if unresolved:
-        _exclusive(unresolved=marks, comments=comments)
+        _exclusive(threads=threads, comments=comments, comments_after=after)
     if thread is not None:
-        return _one_thread(conn, identity, reference_text, thread), 1, None
+        return _one_thread(conn, identity, reference_text, thread), 1
     if threads is not None:
         found = _newest_threads(conn, identity, threads)
-        return found, len(found), None
-    if unresolved:
-        found, more = _unresolved_threads(conn, identity, comments_after)
-        return found, len(found), more
+        return found, len(found)
     flat = with_mentions(
         conn,
         [
@@ -1782,7 +1720,7 @@ def _cut_comments(
             )
         ],
     )
-    return flat, None, None
+    return flat, None
 
 
 _EVENT_ROWS = (

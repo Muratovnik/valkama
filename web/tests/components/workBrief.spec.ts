@@ -36,7 +36,6 @@ function assignment() {
       at: item.updated_at,
       body: 'private discussion',
       by_person: false,
-      resolution: null,
       reply_to: null,
       reply_to_request: null,
     },

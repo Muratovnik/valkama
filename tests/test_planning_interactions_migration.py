@@ -40,16 +40,11 @@ class PlanningInteractionsMigrationTests(unittest.TestCase):
         for index in (
             "work_item_comments_reply_to",
             "work_item_comments_reply_to_request",
-            "work_item_comments_unresolved",
         ):
             self.conn.execute(f"DROP INDEX {index}")
         for column in (
             "reply_to",
             "reply_to_request",
-            "resolved_at",
-            "resolved_by",
-            "resolution",
-            "resolved_call_id",
         ):
             self.conn.execute(f"ALTER TABLE work_item_comments DROP COLUMN {column}")
         self.conn.execute("DROP TABLE work_item_request_answers")

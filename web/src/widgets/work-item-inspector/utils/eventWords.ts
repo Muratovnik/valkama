@@ -63,12 +63,14 @@ function questionWords(detail: string, questions: readonly InputRequestEntry[], 
   return asked ? t('history.question', { question: named(asked.request.title) }) : ''
 }
 
-/** `5436: decision` or `5436`, as a resolved mark writes it. */
-function markWords(detail: string, comments: WorkItem['comments'], t: Translate) {
+/** Older cards record each decision and withdrawal against a comment id. */
+function decisionWords(detail: string, comments: WorkItem['comments'], t: Translate) {
   const [, id, decision] = /^(\d+)(?:: ([\s\S]*))?$/u.exec(detail) ?? []
   if (id === undefined) return detail
   const thread = threadName(comments, Number(id))
-  if (thread === null) return t('history.threadGone')
+  if (thread === null) {
+    return decision ? t('history.pastDecision', { id, decision }) : t('history.threadGone')
+  }
   return decision
     ? t('history.threadDecided', { thread, decision })
     : t('history.thread', { thread })
@@ -203,7 +205,7 @@ export function eventWords(event: RecordedEvent, context: EventContext) {
     }
     case 'comment_resolved':
     case 'comment_reopened': {
-      return markWords(event.detail, comments, t)
+      return decisionWords(event.detail, comments, t)
     }
     case 'linked':
     case 'unlinked': {

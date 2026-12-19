@@ -12,9 +12,7 @@
  *
  * The heading counts what the list holds, one for each entry standing at its top level: a
  * question is one, a reply is part of the entry it answers. It is a bare number, as every
- * section of the card counts. It used to say «20 threads · 18 unresolved»: «thread» named
- * nothing the reader could see when no entry had a reply, and the unresolved count stood
- * again on the filter right under it, which keeps saying it whichever way it is set.
+ * section of the card counts.
  *
  * A person writes comments here, in the shared markdown editor. Work reports are
  * how agents write, through their tools, and the thread shows them. The form
@@ -39,7 +37,6 @@ import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuar
 import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useInspectorMutation.ts'
 import type { StateMove } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 import { useOutcomeDraft } from '@/widgets/work-item-inspector/utils/useOutcomeDraft.ts'
-import { useThreadFilter } from '@/widgets/work-item-inspector/utils/useThreadFilter.ts'
 
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 
@@ -56,7 +53,6 @@ import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
-import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -108,13 +104,7 @@ const waitingMove = computed(() => {
 })
 const outcomeForm = ref<InstanceType<typeof InspectorOutcomeForm> | null>(null)
 const thread = ref<InstanceType<typeof InspectorThread> | null>(null)
-const {
-  chosen: chosenFilter,
-  counts,
-  filter: threadFilter,
-  options: filterOptions,
-} = useThreadFilter(() => threadGroups(props.item.comments, props.questions))
-const headingCount = computed(() => counts.value.threads || '')
+const headingCount = computed(() => threadGroups(props.item.comments, props.questions).length || '')
 
 /** The `@` list of every field here, and the tasks the comment tells when it is sent. */
 const mentions = useCommentMentions(props, note)
@@ -297,14 +287,6 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       :count="headingCount"
     />
     <slot name="executor" />
-    <SegmentedControl
-      v-if="counts.markable"
-      v-model="chosenFilter"
-      class="thread-filter"
-      size="compact"
-      :label="t('threads.filter')"
-      :options="filterOptions"
-    />
     <InspectorOutcomeForm
       v-if="closing || held"
       v-show="showingOutcome"
@@ -425,7 +407,6 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
     </p>
     <InspectorThread
       ref="thread"
-      :filter="threadFilter"
       :item="item"
       :pending="pending"
       :questions="questions"
@@ -438,7 +419,6 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       @condition="emit('condition', $event)"
       @refresh="emit('refresh')"
       @select="select"
-      @show-all="chosenFilter = 'all'"
     />
   </section>
 </template>
@@ -460,10 +440,6 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-.thread-filter {
-  justify-self: start;
 }
 
 .discussion-form {

@@ -36,7 +36,7 @@ stage wakes it, as one on a held item does; the rest waits for a tool call.
 What another agent session wrote is not a person's act, and it is told apart, in
 a block of its own that names the session it came from, and only at `PostToolUse`
 and `UserPromptSubmit`: a comment, a reply, a report, a question and what became of
-it, a transition, a claim, a link, a step, a summary, a thread's mark, a mention.
+it, a transition, a claim, a link, a step, a summary, a mention.
 It reaches the same recipients by the same rules, and beside them a session that
 subscribed to the item (`planning.subscriptions`); a holder that muted the item
 hears none of it while it holds the item, but for the replies to what it asked there
@@ -168,7 +168,6 @@ MOST_TITLE = 80
 #: The most items of one session read in one pass.
 MOST_ITEMS = 200
 #: What reaches the author of a thread or the agent that asked, beside the holders.
-#: A resolved mark is not here: a decision on a line is not addressed to its author.
 ADDRESSED = frozenset({"reply", "question_answered", "question_changed", "question_declined"})
 #: How often other sessions' news may wake one session, watcher wakes and `Stop`
 #: continuations together: past it, what would have woken waits for a tool call.
@@ -1634,7 +1633,7 @@ def _for_recipient(
         if kind == "reply":
             # A reply after this recipient asked in the thread is addressed to it.
             if root not in waits:
-                waits[root] = person_events.awaited(conn, item, entry, session_id, agent_id)
+                waits[root] = person_events.awaited(conn, entry, session_id, agent_id)
             answer = waits[root].get(entry["comment_id"])
         if awaited_only and answer is None:
             continue
@@ -2068,8 +2067,6 @@ def _thread(entry: dict) -> str:
     """Which thread a line is about, and whose: what an orchestrator passes it on by."""
 
     kind = entry["kind"]
-    if kind in ("thread_resolved", "thread_reopened"):
-        return f" on thread #{entry['comment_id']}"
     if kind in ("blocker_closed", "blocker_changed"):
         return f" on {entry['blocker']}, now {entry['state']}"
     if kind == "mentioned" and entry.get("in") == "description":

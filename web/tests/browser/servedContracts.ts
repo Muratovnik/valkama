@@ -20,7 +20,7 @@ import {
 import { validateQuotaAnswer, validateUsageAnswer } from '@/shared/api/analyticsApi.ts'
 import { validateTimelineAnswer } from '@/shared/api/analyticsTimelineApi.ts'
 import { validateWaitsAnswer } from '@/shared/api/analyticsWaitsApi.ts'
-import { validateCommentResolved, validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
+import { validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import { parseContract } from '@/shared/api/contract.ts'
 import type { z } from '@/shared/api/contract.ts'
 import { validateDoctorReport } from '@/shared/api/doctorApi.ts'
@@ -144,7 +144,6 @@ const POST: Record<string, Check> = {
   ),
   '/api/planning/work-item/comment': (body, _query, sent) =>
     isReply(sent) ? validateCommentWritten(body) : body,
-  '/api/planning/work-item/comment/resolve': (body) => validateCommentResolved(body),
   '/api/planning/work-item/pin': (body) => validateLiveFrame(body),
   '/api/execution/attach': (body) => validateAttached(body),
   '/api/alerts/settings': parsed(alertSettingsSchema, 'alerts.settings'),

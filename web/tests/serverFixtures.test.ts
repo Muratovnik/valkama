@@ -337,7 +337,6 @@ describe('the server fixtures', () => {
     const { comments } = card.state.payload.work_item
     expect(comments.some((comment) => comment.reply_to !== null)).toBe(true)
     expect(comments.some((comment) => comment.reply_to_request !== null)).toBe(true)
-    expect(comments.some((comment) => comment.resolution !== null)).toBe(true)
     const { request } = validateInputRequestDetail(read('request-answered.json'))
     expect([request.answer_version, request.history.length]).toEqual([2, 1])
     expect(validateInputRequestDetail(read('request-pending.json')).request.status).toBe('pending')

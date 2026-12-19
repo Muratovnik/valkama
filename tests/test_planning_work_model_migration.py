@@ -91,6 +91,7 @@ STEP_NAMES = [
     "check-receipts",
     "description-versions",
     "mcp-activity",
+    "discussion-history",
 ]
 #: Its postconditions in the order it checks them: a second run, then the fault check, last.
 POSTCONDITION_NAMES = [
@@ -878,7 +879,7 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(
             (True, {"tables": ["usage_run_call_holds"]}), (holds["needed"], holds["result"])
         )
-        self.assertEqual([(34,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        self.assertEqual([(35,)], [tuple(row) for row in self.read("PRAGMA user_version")])
         tables += [
             "usage_run_call_holds",
             "work_item_watches",
@@ -1878,6 +1879,40 @@ REBUILT = [
     ("ended-requests", "work_item_requests"),
     ("refs-without-commits", "work_item_refs"),
 ]
+
+
+class DiscussionHistoryTests(StoreCase):
+    def test_an_old_index_hit_only_in_a_decision_moves_to_history(self) -> None:
+        identity = self.ids["WM-1"]
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.execute(
+                "UPDATE work_items SET title='Violet' WHERE work_item_id=?", (self.ids["WM-2"],)
+            )
+            root = conn.execute(
+                "INSERT INTO work_item_comments(work_item_id, body, resolved_at, resolved_by, resolution)"
+                " VALUES (?, 'Orange','2030-03-04T10:01:00.654321Z','Lee','Violet')",
+                (identity,),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO work_item_events(work_item_id,action,detail,author,created_at)"
+                " VALUES(?,'comment_resolved',?,'Lee','2030-03-04T10:01:00Z')",
+                (identity, f"{root}: Violet"),
+            )
+            with schema17.words_as_2_9():
+                words.bring_current(conn)
+            conn.commit()
+        self.migrate()
+        self.assertEqual(
+            [("comment_resolved", f"{root}: Violet", "Lee")],
+            self.events("WM-1", "comment_resolved"),
+        )
+        for word, reference in (("Violet", "WM-2"), ("Orange", "WM-1")):
+            rows = self.read(
+                "SELECT d.work_item_id FROM work_item_search_rows d JOIN work_item_search"
+                " ON work_item_search.rowid=d.id WHERE work_item_search MATCH ?",
+                (word,),
+            )
+            self.assertEqual([self.ids[reference]], [row[0] for row in rows])
 
 
 class StepOrderTests(StoreCase):

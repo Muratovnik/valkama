@@ -2,7 +2,7 @@
 
 One row per item holds three columns: its title, its description, and `notes` --
 its labels, source, the ids of its projects and its summary, and the text of its
-comments, their decisions and its questions with their current answers.
+comments and its questions with their current answers.
 `search_work_items` matches every word of a query anywhere in that row and ranks
 first the hits whose title holds the most of the words, then by bm25 with the title
 weighing three times the rest. The pick by any word (`any_rows`) reads the title and
@@ -85,7 +85,7 @@ AFTER INSERT ON work_item_comments BEGIN
     UPDATE work_item_search_rows SET stale = 1 WHERE work_item_id = NEW.work_item_id;
 END;
 CREATE TRIGGER IF NOT EXISTS work_item_comments_search_update
-AFTER UPDATE OF work_item_id, body, report, resolution ON work_item_comments BEGIN
+AFTER UPDATE OF work_item_id, body, report ON work_item_comments BEGIN
     UPDATE work_item_search_rows SET stale = 1
     WHERE work_item_id IN (OLD.work_item_id, NEW.work_item_id);
 END;
@@ -178,8 +178,7 @@ SUMMARY = Field("summary", "summary", FIELDS)
 PROJECTS = Group("work_item_projects", "j", (Field("project", "project_id"),))
 BODY = Field("comment", "body")
 REPORT = Field("report", "report", FIELDS)
-DECISION = Field("decision", "resolution")
-COMMENTS = Group("work_item_comments", "c", (BODY, REPORT, DECISION))
+COMMENTS = Group("work_item_comments", "c", (BODY, REPORT))
 #: A question: its prompt, the labels, descriptions and reasons of its fields and
 #: their options, and its current answer's text.
 QUESTIONS = Group(
@@ -263,10 +262,19 @@ def _folded_sql(parts: tuple[Field | Group, ...]) -> str:
     return f"replace(replace({joined}, char(1105), char(1077)), char(1025), char(1045))"
 
 
+def index_columns(*, projects: bool) -> str:
+    """The indexed text before or after the item gains its project list."""
+
+    return ", ".join(
+        _folded_sql(tuple(part for part in parts if projects or part is not PROJECTS))
+        for parts in COLUMNS.values()
+    )
+
+
 #: An item's text as the index holds it, every column folded.
 _REFILL = (
     f"INSERT INTO work_item_search(rowid, {', '.join(COLUMNS)})"  # noqa: S608 - this module's declared names, no value
-    f" SELECT d.id, {', '.join(_folded_sql(parts) for parts in COLUMNS.values())}"
+    f" SELECT d.id, {index_columns(projects=True)}"
     " FROM work_item_search_rows d JOIN work_items i ON i.work_item_id = d.work_item_id"
     " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
     " WHERE d.stale = 1"
@@ -583,7 +591,7 @@ def phrase_clause(conn: sqlite3.Connection, like: str) -> tuple[str, list[str]]:
     (`model.like_pattern`) finds in a text the item is found by, and its parameters.
 
     An attached store an earlier build wrote is read as it is: a table or a column it
-    lacks, such as the projects' or a comment's decision, holds nothing there.
+    lacks, such as the projects table, holds nothing there.
     """
 
     tables = ["work_items", *(part.table for part in _GROUPS)]
@@ -698,18 +706,11 @@ def _entries(group: Group, entries: Iterable[sqlite3.Row]) -> Iterator[tuple[str
 
 
 def _said(comments: Iterator[sqlite3.Row], matcher: Words | Phrase) -> str | None:
-    """A matching body or report takes precedence over even a more recent decision."""
-
-    decision = None
     for comment in comments:
         body, report = _read(comment, BODY), _read(comment, REPORT)
         if matcher.holds(body) or matcher.holds(report):
             return (report if comment["report"] else body)[0]
-        if decision is None:
-            resolution = _read(comment, DECISION)
-            if resolution and resolution[0] and matcher.holds(resolution):
-                decision = resolution[0]
-    return decision
+    return None
 
 
 def page_hits(
@@ -717,8 +718,8 @@ def page_hits(
 ) -> dict[str, dict[str, object]]:
     """Where each item a search found holds the query, as a hit says it.
 
-    `comment_hit` is the newest comment or report holding it, else the newest
-    decision; `question_hit` the prompt of the newest question; `summary_hit` whether
+    `comment_hit` is the newest comment or report holding it;
+    `question_hit` the prompt of the newest question; `summary_hit` whether
     the summary does. An item may hold the words only between them, and then none is
     named. Only the history needed is read, even for items with long ones, and an
     attached store is read as it is, so a missing table or column names nothing.

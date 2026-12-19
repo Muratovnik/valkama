@@ -213,8 +213,7 @@ used, or a `url`. Your own session needs no ref: Valkama records every write's.
 
 **What a person said.** A write's answer carries `from_person` when the owner
 did something on the item in Valkama since an agent last wrote there: a comment,
-an answer, a reply in a thread (`reply`), a resolved mark set or removed
-(`thread_resolved`, `thread_reopened`), a changed answer (`question_changed`), a
+an answer, a reply in a thread (`reply`), a changed answer (`question_changed`), a
 state change, an edit, and a comment on another item that told this one in its
 `mentions` (`mentioned`, with `from`, that item, and `comment_id`; answer in that
 comment's thread). These are a person's words about this item, each whole unless
@@ -231,8 +230,7 @@ a wake-up while you wait. Treat it the same way. A subagent is told about items
 where it holds the claim or a step, so have each subagent claim the step it works
 on. It also hears, even holding nothing there, replies in the threads it started
 and answers to the questions it asked, as does its orchestrator: a line such as
-`reply … in thread #41 of agent <id>` says which executor to pass it to. A resolved
-mark reaches only the holders.
+`reply … in thread #41 of agent <id>` says which executor to pass it to.
 
 What another agent session writes on an item you hold reaches you too: its
 comments, replies, reports, questions, transitions, claims, links and step changes,
@@ -255,9 +253,8 @@ you have news of your own.
 Never read an item again only to see whether something changed: news reaches you.
 Before you end a turn to wait for another agent, ask in a comment with
 `awaits_reply: true`, on its item or naming it in `mentions`: that wakes its
-holder once, and the first reply wakes you once. While the thread is resolved
-it waits for nothing: a reply then wakes nobody, and a reopened, still unanswered
-thread waits again. Never set it for plain information. A blocker of an item you hold closing wakes you too; its other state
+holder once, and the first reply wakes you once. Never set it for plain
+information. A blocker of an item you hold closing wakes you too. Its other state
 changes reach you at your next tool call. Other agents
 wake a session at most 6 times an hour; past that the news waits for your next
 tool call. After three notices on one item in an hour, other agents' news there is
@@ -304,13 +301,6 @@ says. To talk a question over with another session and settle it together, follo
 
 **Waiting for something.** To be woken once when an item reaches a state, a question is answered, a day comes or a process signals, set a `watch`: see [watches](references/watches.md).
 
-**Resolved threads.** The batch's `resolutions` mark a thread's root resolved
-with a one-line decision, and `reopen: true` removes the mark, up to 100 roots in
-one call. Mark a thread only on the owner's decision, and write that decision in
-`resolution`. A reply leaves the mark in place, so reopen the discussion of a
-resolved root by writing a new root that names it. A reply and a question's
-thread take no mark.
-
 **Links.** The batch's `links` take `kind`:
 
 - `blocks` carries readiness: an item that something unfinished blocks is not
@@ -344,8 +334,8 @@ has with its count and size. Read a part by name in
 did what, `claim` for the lease and when it lapses, `links`, `refs`,
 `questions` (its `addressed_open` counts the open requests asked of agent
 sessions), `mentions`, `sessions`, `images`, `subscribers`, and on a goal or
-stage `participants`, the sessions working on it. `unresolved`,
-`thread` and `comments_after` read the comments alone, and `events: <n>` the
+stage `participants`, the sessions working on it. `thread` and
+`comments_after` read the comments alone, and `events: <n>` the
 newest n events. To refresh part of a long description, read `parts: sections`
 for its keys and sizes, then `section` with the keys you need. After a resume or
 a compaction the session start may bring a Valkama note: what you hold, each

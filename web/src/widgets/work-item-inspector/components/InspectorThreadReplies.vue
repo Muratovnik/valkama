@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /**
- * What stands under the root of a thread: its replies, the field for the next one, and
- * the line saying a reply went through and its mark did not.
+ * The replies under a comment or question and the field for the next one.
  *
  * A thread of four or more shows its last two until asked, and the button asks in place;
  * what it opens takes focus, so the reader lands on the first reply they had not seen.
@@ -39,22 +38,17 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    canMark: boolean
     parent: ThreadParent | null
     replies: readonly ThreadComment[]
-    /** The root the mark goes on, when this thread's root can carry one. */
-    root: number | null
     threadKey: string
     /** A write on the card is under way, so nothing can be asked of it yet. */
     busy?: boolean
-    /** The thread is resolved, which ends any wait for a reply in it. */
-    resolved?: boolean
     suggest?: InstanceType<typeof MarkdownEditor>['$props']['suggest']
     /** This card can be written on. A thread with no `parent` still takes no reply. */
     writable?: boolean
     when: (value: string | null) => string
   }>(),
-  { busy: false, resolved: false, suggest: undefined, writable: false },
+  { busy: false, suggest: undefined, writable: false },
 )
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
@@ -65,8 +59,6 @@ const {
   editReply,
   errorAt,
   isOpen,
-  markAgain,
-  marks,
   pending,
   replies: drafts,
   replyIntent,
@@ -74,7 +66,6 @@ const {
   sendReply,
   setReply,
   show,
-  unmarked,
 } = forms
 
 const SHOWN_WHEN_HELD = 2
@@ -91,21 +82,10 @@ const toggleLabel = computed(() =>
     ? t('threads.hideEarlier')
     : t('threads.showMore', props.replies.length - SHOWN_WHEN_HELD),
 )
-const markStatus = computed(() =>
-  props.root === null || props.resolved ? undefined : unmarked.value.get(props.root),
-)
-const markOffered = computed(() => markStatus.value === 'offered')
-const markMessage = computed(() => {
-  if (markOffered.value) return t('threads.markOffered')
-  return markStatus.value === 'unconfirmed' ? t('threads.markUnconfirmed') : t('threads.markFailed')
-})
-const markAction = computed(() =>
-  markOffered.value ? t('threads.markResolved') : t('threads.markAgain'),
-)
 const writing = computed(() => isOpen(props.threadKey, 'reply'))
 const addressed = computed(() => props.replies.find((reply) => reply.id === replyTo.value))
 const canReply = computed(() => props.writable && props.parent !== null)
-const inComment = computed(() => props.root !== null)
+const inComment = computed(() => props.parent !== null && 'reply_to' in props.parent)
 const replyError = computed(
   () => replyIntent.message(props.threadKey) || errorAt(props.threadKey, 'reply'),
 )
@@ -114,10 +94,6 @@ const changed = computed(() => replyIntent.status(props.threadKey) === 'changed'
 const text = computed({
   get: () => drafts.value[props.threadKey] ?? '',
   set: (value) => setReply(props.threadKey, value),
-})
-const mark = computed({
-  get: () => marks.value[props.threadKey] ?? false,
-  set: (value) => (marks.value[props.threadKey] = value),
 })
 
 async function toggleAll() {
@@ -135,22 +111,19 @@ function sessionOf(reply: ThreadComment) {
   return reply.by_person === true ? '' : actorSession(reply.author)
 }
 function waitingOf(reply: ThreadComment) {
-  return waitsForReply(reply, props.resolved) ? t('threads.awaitsReply') : ''
+  return waitsForReply(reply) ? t('threads.awaitsReply') : ''
 }
 function send() {
   if (!props.parent) return
   const target = replyTo.value === null ? props.parent : { reply_to: replyTo.value }
-  sendReply(props.threadKey, target, props.root)
-}
-function retryMark() {
-  if (props.root !== null) markAgain(props.threadKey, props.root)
+  sendReply(props.threadKey, target)
 }
 const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.author_session)
 </script>
 
 <template>
   <div
-    v-if="replies.length || writing || markStatus"
+    v-if="replies.length || writing"
     class="thread-replies"
   >
     <VButton
@@ -224,20 +197,6 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
         />
       </li>
     </ol>
-    <p
-      v-if="markStatus"
-      class="reply-mark-failed"
-      role="alert"
-    >
-      {{ markMessage }}
-      <VButton
-        variant="ghost"
-        size="inline"
-        :disabled="busy || pending"
-        @click="retryMark"
-        >{{ markAction }}</VButton
-      >
-    </p>
     <p v-if="writing && addressed">
       {{ t('threads.replyingTo', { author: authorOf(addressed) }) }}
     </p>
@@ -245,8 +204,6 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
       v-if="writing"
       :ref="forms.composer"
       v-model:text="text"
-      v-model:mark="mark"
-      :can-mark="canMark"
       :changed="changed"
       :recovery="recovery"
       :error="replyError"
@@ -295,16 +252,6 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
 
 .reply-text {
   font: var(--font-editor);
-}
-
-.reply-mark-failed {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  margin: 0;
-  color: var(--color-danger);
-  font: var(--font-detail);
 }
 
 @container drawer (width < 520px) {

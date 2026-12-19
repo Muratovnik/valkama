@@ -3708,36 +3708,32 @@ Where even the name's last word and the start are wider than the head's column, 
 44px icons at 320–370px or two beside a long name at 320px, the start stands on a line of its own
 under the name, from its left edge, and the date under it. A line that says who in a phrase,
 «Answered by agent worker-b» over an answer, is one unit the same way.
-What can be done to an entry stands at the end of that line, as icons in the muted
-ink that always show, since a phone has no pointer to bring them out with (`EntryHead`,
-`EntryAction`): Reply, the mark and its removal, Make task outcome, Change answer, and on the
-line of a mark the fold. They rise to full ink under the pointer and the keys, and carry their
+Entry actions stand at the end of that line (`EntryHead`, `EntryAction`). They
+include Reply, Make task outcome and Change answer. The icons stay visible in
+muted ink even on a phone, where there is no pointer to reveal them. They rise to
+full ink under the pointer and the keys, and carry their
 words in `title` and `aria-label`. An icon is a 28px target with a fine pointer and 44px under
 a finger or on a screen a phone's width, drawn bare either way, so the difference is room
 around the glyph. The words of the line wrap in a column of their own, so no name reaches the
 icons. A comment that asks and still waits for its reply says «· пока без ответа» after the
 time, as plain words of that line and the last of them, not a status chip. They stay beside the time only where the author keeps the lines it has
 without them, and otherwise start the next line without the dot; the time never moves for them.
-They go once another session or a person replies in the thread, or the thread is resolved. Only what shows more of what an entry says keeps its words, because those say how much
+They go once another session or a person replies in the thread. An earlier decision
+that ended the wait stays in History and keeps that prompt off the card. Only what
+shows more of what an entry says keeps its words, because those say how much
 is left. Every entry has the one Reply, because threads are one level deep and an answer to a
 reply joins the same root: it opens the one field under the thread's last reply, focus goes
 into the field, and leaving it brings focus back to the icon pressed. Threads open by their
 latest activity and then hold still: a reply arriving says «New reply» on its thread and moves nothing until the card is opened again, while a new
 thread takes the top. Four replies or more show their last two under a button that opens
-the rest in place. One form stands open at a time, a reply's field or a mark's line, and
-what was written in another thread stays there as a draft the card asks about before
-leaving. A resolved comment or report folds to its mark and the first line of its root, in
-the muted ink and with no sign of success, because the mark says the discussion stopped and
-nothing about whether it went well; it opens with an icon that stays where it is, and it
-stays open while a form is left in it. The heading counts the entries at the top of the
-list as a bare number, a reply being part of its entry; the unresolved count stands once,
-on the filter, whichever way the view is set. The unresolved view hides marked threads and closed questions and says how
-many, and a thread marked in that view stays under the reader's hands until the view
-changes, as a question answered does. A reply whose question could not be read stands on
-its own and says so: not knowing what it answers is no reason to hide what it says.
+the rest in place. One reply field stands open at a time. What was written in
+another thread stays there as a draft the card asks about before leaving. The
+heading counts the entries at the top of the list as a bare number. Replies belong
+to their entries. A reply whose question could not be read stands on its own and
+says so. All threads remain available, including those with decisions in History.
 Where another item's comment, reply, report, outcome or description named this one, its
 discussion shows the record as a quiet line among the threads, by its time and in the order
-the threads take; it is not a thread, so it has no sheet, no Reply, no mark, is not counted
+the threads take; it is not a thread, so it has no sheet, no Reply, is not counted
 and stands only in the whole view. It says where and from which item, «Упомянута в
 комментарии MAIN-12», the number the item's link, as a number in any text is, which opens that
 item, since no address opens a card at a comment; under that, who wrote it and when, as a

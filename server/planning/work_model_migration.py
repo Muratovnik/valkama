@@ -441,7 +441,7 @@ def _tables(conn: sqlite3.Connection) -> list[str]:
     ]
 
 
-def _counts(conn: sqlite3.Connection) -> dict[str, int]:
+def row_counts(conn: sqlite3.Connection) -> dict[str, int]:
     return {
         table: int(conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])  # noqa: S608
         for table in _tables(conn)
@@ -608,7 +608,7 @@ def _read_oracle(conn: sqlite3.Connection, context: Context) -> Mapping[str, Any
     readings of one rule rather than a reading with itself.
     """
 
-    oracle = Oracle(counts=_counts(conn), objects=_objects(conn))
+    oracle = Oracle(counts=row_counts(conn), objects=_objects(conn))
     oracle.request_ids = frozenset(
         str(row[0]) for row in conn.execute("SELECT request_id FROM work_item_requests")
     )
@@ -867,6 +867,35 @@ def _item_projects_file(context: Context) -> Mapping[str, Any]:
     return found
 
 
+_DECISIONS_AND_TEXT = """
+    SELECT i.work_item_id, group_concat(c.resolution, ' '), {fields}
+    FROM work_items i JOIN planning_spaces p ON p.planning_space_id=i.planning_space_id
+    JOIN work_item_comments c ON c.work_item_id=i.work_item_id
+    WHERE c.resolution != '' GROUP BY i.work_item_id
+"""
+
+
+def _retained_hits(conn: sqlite3.Connection, oracle: Oracle) -> None:
+    """Discount only hits explained exclusively by a retiring decision.
+
+    Read the surviving fields from 2.9 itself. A hit also in a comment, title
+    or any other surviving field must still pass the ordinary index check.
+    """
+
+    query = _DECISIONS_AND_TEXT.format(fields=words.index_columns(projects=False))
+    for identity, decisions, *columns in conn.execute(query):
+        retired = words.terms(decisions)
+        kept = words.terms(" ".join(columns))
+        for stem, hits in oracle.search.items():
+            if (
+                hits
+                and identity in hits
+                and any(term.startswith(stem) for term in retired)
+                and not any(term.startswith(stem) for term in kept)
+            ):
+                hits.remove(identity)
+
+
 def _read_item_projects(conn: sqlite3.Connection, context: Context, oracle: Oracle) -> None:
     """The oracle's reading of the projects `item-projects` gives and the labels `labels`
     takes, in Python.
@@ -906,6 +935,7 @@ def _read_item_projects(conn: sqlite3.Connection, context: Context, oracle: Orac
         conn, {project for given in oracle.projects.values() for project, _ in given}
     )
     oracle.search = _search(conn, queries)
+    _retained_hits(conn, oracle)
     for stem in queries:
         oracle.search_added[stem] = sorted(
             identity
@@ -2717,7 +2747,7 @@ def _holds_row_counts(conn: sqlite3.Connection, context: Context) -> Mapping[str
     foreseen; any other table is `fresh-tables`'s."""
 
     oracle = _oracle(context)
-    counts = _counts(conn)
+    counts = row_counts(conn)
     expected = _expected_counts(oracle)
     found = [
         f"{table} holds {counts.get(table)} rows, not {expected[table]}"
@@ -3304,7 +3334,7 @@ def _holds_request_shapes(conn: sqlite3.Connection, context: Context) -> Mapping
 def _holds_fresh_tables(conn: sqlite3.Connection, context: Context) -> Mapping[str, Any]:
     expected = _expected_counts(_oracle(context))
     declared, _triggers = _fresh_structure(context)
-    added = {table: rows for table, rows in _counts(conn).items() if table not in expected}
+    added = {table: rows for table, rows in row_counts(conn).items() if table not in expected}
     found = [
         f"table {table} is not one a fresh store declares"
         for table in added
@@ -3797,5 +3827,6 @@ __all__ = [
     "SECOND_RUN",
     "STEPS",
     "Oracle",
+    "row_counts",
     "store_steps",
 ]

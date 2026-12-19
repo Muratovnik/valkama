@@ -26,6 +26,16 @@ checkouts are therefore distinguishable even at the same version.
   task or comment submission can be checked before retrying; a related task's
   creation and link have separate recovery actions.
 
+### Breaking Changes
+
+- **planning:** Discussion threads no longer have a Resolved status. Earlier
+  decisions and withdrawals remain in card history. Remove `unresolved` and
+  `resolutions` from client calls and stop reading the status and its counts.
+  See the [API changes](docs/connection-contract.md#threads).
+- **store:** Stop all sessions and [migrate to schema 35](docs/guides/store-upgrades.md).
+  For a store at schema 34, run `valkama migrate 3.2`. To go back, restore
+  the verified snapshot and pin the previous build.
+
 ### Features
 
 - **planning:** an agent reads the plan section an item's `source` names in one

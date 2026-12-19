@@ -23,8 +23,10 @@ is complete on its own.
   `tests/test_planning_retired_words.py` that it names no retired word.
 - Preserve supported external MCP handshake and tool schemas. Read
   [ADR 0014](docs/decisions/0014-work-model-breaks-the-planning-schemas.md) before changing
-  either. The sole compatibility exception applies only to the changes it
-  lists for Valkama 3.0. Preserve existing local data through a verified
+  either. The exception for Valkama 3.0 is closed. A separate exception at
+  schema 35 retires only the discussion status fields, calls and notices
+  [listed in the contract](docs/connection-contract.md#threads). Neither
+  exception changes the handshake. Preserve existing local data through a verified
   backup, one forward-only migration, and a tested restore path. A migrated
   store has one runtime schema: never add a dual-read, dual-write, alias, or
   compatibility data layer.
@@ -129,9 +131,9 @@ schema but its own. Installing a commit that raises the store schema therefore
 stops every session at its next open of the store, and a store Valkama 2.9 left
 needs `valkama migrate work-model` once, run with every session stopped; it takes
 the verified recovery point `pre3.0` first. A store Valkama 3.0 left needs
-`valkama migrate 3.1` the same way, after the recovery point `pre3.1`, and one Valkama
-3.1 left, or one from the schema-33 preview, needs `valkama migrate 3.2`, after `pre3.2`. A raise after 3.1.0 appends its
-step to `store.LINE_3_2_STEPS`, which `migrate 3.2` and both earlier commands take.
+`valkama migrate 3.1` the same way, after the recovery point `pre3.1`. Stores at
+schema 30, 33 or 34 need `valkama migrate 3.2` after `pre3.2`. A raise after 3.1.0
+appends its step to `store.LINE_3_2_STEPS`, which `migrate 3.2` and both earlier commands take.
 Treat that install and that command as one migration and give them the same backup
 and rollback. Only the
 managed launcher shim records the current release entry point and interpreter.
