@@ -272,7 +272,7 @@ const ICONS: Record<string, Component> = {
   'kind-improvement': TrendingUp,
   'priority-urgent': ChevronsUp,
   'priority-high': ChevronUp,
-  'priority-low': ChevronDown,
+  'priority-low': ArrowDown,
   'state-cancelled': CircleSlash,
   'waiting': Ban,
   'withheld': Hand,

@@ -38,7 +38,9 @@ export const workItemFacetMessages = {
         other: 'Another client',
       },
       steps: '{done}/{total}',
-      moreLabels: '+{count}',
+      progress: 'Conditions met: {fraction}',
+      moreLabels: '{count} more label | {count} more labels',
+      lessLabels: 'Show fewer',
       filterAdd: 'Filter: {facet} {value}',
       filterRemove: 'Remove from filter: {facet} {value}',
       name: {
@@ -103,7 +105,9 @@ export const workItemFacetMessages = {
         other: 'Другой клиент',
       },
       steps: '{done}/{total}',
-      moreLabels: '+{count}',
+      progress: 'Выполнено условий: {fraction}',
+      moreLabels: 'Ещё {count} метка | Ещё {count} метки | Ещё {count} меток',
+      lessLabels: 'Свернуть',
       filterAdd: 'Фильтр: {facet} {value}',
       filterRemove: 'Убрать из фильтра: {facet} {value}',
       name: {

@@ -22,9 +22,8 @@
  * as the hover text once the line has folded them: a tile shows «⛔ MAIN-12» and
  * says «Ждёт MAIN-12». A hover never repeats the words a mark shows.
  *
- * A pressed mark is out of the Tab order inside a container that is one Tab
- * stop; every other mark, and a pressed one anywhere else, has the default
- * order, which is the attribute being absent.
+ * The focused tile or row adds its labels to the Tab order. A board can
+ * hold hundreds of other label sets, all skipped on the way out.
  *
  * A glyph stands on the middle of the lowercase letters of the line it is on, on
  * every surface, by one rule: it is drawn in a box that is a line of text of its
@@ -39,15 +38,16 @@
  * `drawHead`, and `MarkHead` for a template: the host draws the number, a word or
  * a control of its own, and hands it in; where it stands is the registry's order.
  */
-import { createCommentVNode, h, withDirectives } from 'vue'
+import { createCommentVNode, h, nextTick, withDirectives } from 'vue'
 import type { FunctionalComponent, VNode, VNodeArrayChildren } from 'vue'
 
-import '@/entities/work-item/components/facetMarks.css'
 import type { MarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
+import '@/entities/work-item/components/facetMarks.css'
 import type { FacetMark, FacetSurface } from '@/entities/work-item/utils/facets.ts'
 import { EMPTY_WORK_FILTER, hasToken } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
 import { iconGlyph } from '@/shared/ui/iconGlyph.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
@@ -63,10 +63,15 @@ export interface MarkRun {
   filter?: WorkFilter
   /** Kind, priority and label marks become buttons that filter. */
   filterable?: boolean
-  /** Label chips keep one line: the ones with no room fold into «+N». */
+  /** Label chips keep one line: the ones with no room are counted by the disclosure. */
   fit?: boolean
   /** The run stays on one line: short of room, a mark shows its glyph alone. */
   fold?: boolean
+  labels?: {
+    entered: boolean
+    expanded: boolean
+    toggle: () => void
+  }
   /**
    * A run of one mark that stands in a cell of its own is that mark, with no
    * line around it: a list row has four, and the box around each drew nothing.
@@ -118,8 +123,6 @@ export interface ChipDrawing {
  * own: a tile, a hovered tile and a list row are three grounds, and the control
  * grey the face used to be is the hovered tile's own tone.
  *
- * `tabbable` is false where a container is one Tab stop — a board tile — and the
- * keyboard reaches the same filter through the card and the bar instead.
  */
 export function drawChip(chip: ChipDrawing, extraClass = ''): VNode {
   const face = h('span', { class: 'chip-face one-line' }, chip.label)
@@ -243,6 +246,7 @@ function markHint(
 function markProps(mark: FacetMark, run: MarkRun, whole: string, filters: boolean) {
   const { filter } = mark
   const active = isActive(mark, run)
+  const progress = mark.facet === 'steps' && run.surface === 'tile'
   const name = filters ? run.words.filterName(mark.facet, active, whole) : undefined
   return {
     'key': `${mark.facet}:${mark.value}`,
@@ -251,7 +255,10 @@ function markProps(mark: FacetMark, run: MarkRun, whole: string, filters: boolea
     'data-tone': semanticStatePresentation(mark.tone).tone,
     'data-kind': mark.ink,
     'data-active': active || undefined,
-    'aria-label': name,
+    'role': progress ? 'img' : undefined,
+    'aria-label': progress
+      ? run.words.say({ key: 'workItem.facet.progress', params: { fraction: whole } })
+      : name,
     'tabindex': filters && run.tabbable === false ? -1 : undefined,
     'onClick': filter
       ? (event: MouseEvent) => {
@@ -325,8 +332,7 @@ function drawMark(mark: FacetMark, run: MarkRun): VNode {
  * One word alone in a table cell, a column's priority or holder: the mark is the
  * word, with no box inside the cell. A table works out a column's width from
  * every cell in it, and a box of flex items in a cell made that the dearest thing
- * a list did. The «+N» after a run of labels is the same word: a tile draws it a
- * hundred times, and the box around it held nothing else.
+ * a list did.
  */
 export function drawWordCell([mark]: readonly FacetMark[], run: MarkRun): VNode {
   if (!mark) return createCommentVNode()
@@ -355,13 +361,39 @@ function drawEntry(mark: FacetMark, run: MarkRun): VNode {
           filterable: run.filterable === true,
           label: mark.value,
           onFilter: (label) => run.onFilter?.({ facet: 'labels', value: label }),
-          tabbable: run.tabbable !== false,
+          tabbable: run.labels?.entered ?? run.tabbable !== false,
           words: run.words,
         },
         ' facet-chip',
       ),
       { key },
     )
+  if (mark.facet === 'labels' && run.labels) {
+    const labels = run.labels
+    return h(
+      'button',
+      {
+        'key': 'label-disclosure',
+        'class': 'label-disclosure',
+        'type': 'button',
+        'data-facet': 'labels',
+        'aria-expanded': labels.expanded,
+        'tabindex': labels.entered ? 0 : -1,
+        'onClick': (event: MouseEvent) => {
+          event.stopPropagation()
+          const button = event.currentTarget as HTMLElement
+          const line = button.parentElement
+          const shown = line?.querySelectorAll('.label-chip').length ?? 0
+          labels.toggle()
+          if (!labels.expanded && event.detail === 0)
+            void nextTick(() =>
+              placeFocus(line?.querySelectorAll<HTMLElement>('.label-chip')[shown]),
+            )
+        },
+      },
+      run.words.say(mark.text),
+    )
+  }
   if (mark.facet === 'labels') return drawWordCell([mark], run)
   if (mark.facet === 'state' && !mark.glyph)
     return h(SemanticState, {
@@ -384,7 +416,21 @@ export function drawMarks(marks: readonly FacetMark[], run: MarkRun): VNode {
     ? drawEntry(only, run)
     : h(
         'span',
-        { 'class': runClass(run), 'data-surface': run.surface },
+        {
+          'class': runClass(run),
+          'data-surface': run.surface,
+          'onKeydown': run.labels
+            ? (event: KeyboardEvent) => {
+                if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+                if (event.key !== 'Escape' || !run.labels?.expanded) return
+                event.stopPropagation()
+                event.preventDefault()
+                const line = event.currentTarget as HTMLElement
+                placeFocus(line.querySelector<HTMLElement>('.label-disclosure'))
+                run.labels.toggle()
+              }
+            : undefined,
+        },
         marks.map((mark) => drawEntry(mark, run)),
       )
 }

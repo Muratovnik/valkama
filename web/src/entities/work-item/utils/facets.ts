@@ -74,12 +74,9 @@ export type FacetSubject = Pick<WorkItemBrief, 'kind' | 'priority'> &
 export interface FacetContext {
   /** The board is grouped by goal, so the lane already names the parent. */
   grouped?: boolean
-  /**
-   * How many label chips the surface measured room for on its one line. The
-   * rule's limit still caps it, and one chip always shows, shortened if it
-   * must be, rather than a count standing alone.
-   */
+  /** Whole chips that fit beside the disclosure before it opens. */
   labelRoom?: number
+  labelsExpanded?: boolean
   /**
    * What an agent's session is doing on the item now, as the read model's `live_work` says
    * it; absent or null when no session is at it.
@@ -556,41 +553,35 @@ function holderMark(
   }
 }
 
-/**
- * A chip per label the surface has room for, then one quiet «+N» for the rest
- * (form `word`, no filter), which the surface's own open target explains.
- */
 function labelMarks(item: FacetSubject, rule: FacetRule, context: FacetContext): FacetMark[] {
   const labels = item.labels ?? []
-  const room = context.labelRoom === undefined ? Infinity : Math.max(1, context.labelRoom)
-  const shown = labels.slice(0, Math.min(rule.limit ?? Infinity, room))
-  const rest = labels.length - shown.length
-  const more: FacetMark[] = rest
-    ? [
-        {
-          facet: 'labels',
-          value: `+${rest}`,
-          form: 'word',
-          glyph: null,
-          text: { key: 'workItem.facet.moreLabels', params: { count: rest } },
-          tone: PLAIN,
-          filter: null,
-          quiet: true,
-        },
-      ]
-    : []
-  return shown
-    .map<FacetMark>((label) => ({
-      facet: 'labels',
-      value: label,
-      form: rule.form,
-      glyph: null,
-      text: { literal: label },
-      tone: PLAIN,
-      filter: { facet: 'labels', value: label },
-      quiet: false,
-    }))
-    .concat(more)
+  const room = Math.max(0, context.labelRoom ?? Infinity)
+  const limit = Math.min(rule.limit ?? Infinity, room)
+  const rest = labels.length - limit
+  const expanded = rest > 0 && context.labelsExpanded
+  const shown = expanded ? labels : labels.slice(0, limit)
+  const base = { facet: 'labels', glyph: null, tone: PLAIN } as const
+  const chips = shown.map<FacetMark>((label) => ({
+    ...base,
+    value: label,
+    form: rule.form,
+    text: { literal: label },
+    filter: { facet: 'labels', value: label },
+    quiet: false,
+  }))
+  if (rest <= 0) return chips
+  const text = expanded
+    ? { key: 'workItem.facet.lessLabels' }
+    : { key: 'workItem.facet.moreLabels', params: { count: rest } }
+  chips.push({
+    ...base,
+    value: `+${rest}`,
+    form: 'word',
+    text,
+    filter: null,
+    quiet: true,
+  })
+  return chips
 }
 
 /**

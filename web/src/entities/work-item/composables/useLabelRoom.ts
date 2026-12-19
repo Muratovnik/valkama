@@ -133,8 +133,7 @@ interface LabelLine {
   candidates: () => readonly string[]
   /** The line fits its chips at all; otherwise it is not observed. */
   enabled: () => boolean
-  /** The widest «+N» the line could print, in the words it would print. */
-  more: () => string | undefined
+  more: (remaining: number) => string
   /** How many labels the item has, candidates or not. */
   total: () => number
 }
@@ -168,13 +167,12 @@ function useLabelRoom(
   })
 
   function fit(drawn: ChipMetrics, room: number) {
-    const more = run.more()
     return chipsThatFit({
       chips: run
         .candidates()
         .map((label) => textWidth(label, drawn.font, drawn.figures) + drawn.chrome),
       gap: drawn.gap,
-      more: more === undefined ? 0 : textWidth(more, drawn.font, drawn.figures),
+      more: (remaining) => textWidth(run.more(remaining), drawn.font, drawn.figures),
       line: room,
       total: run.total(),
     })
@@ -206,18 +204,10 @@ export function useLabelFit(line: Ref<HTMLElement | null>, fit: LabelFit) {
           .map((mark) => mark.value)
       : [],
   )
-  /** The widest count the line could print. */
-  const moreSample = computed(() =>
-    fit.enabled()
-      ? facetMarks('labels', fit.surface(), fit.item(), { ...fit.context(), labelRoom: 1 }).find(
-          (mark) => mark.form !== 'chips',
-        )
-      : undefined,
-  )
   return useLabelRoom(line, {
     candidates: () => candidates.value,
     enabled: fit.enabled,
-    more: () => (moreSample.value ? fit.words.say(moreSample.value.text) : undefined),
+    more: (count) => fit.words.say({ key: 'workItem.facet.moreLabels', params: { count } }),
     total: () => fit.item().labels?.length ?? 0,
   })
 }
