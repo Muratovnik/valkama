@@ -831,6 +831,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 .nav-utility {
   display: grid;
   flex: none;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   min-width: 0;
   padding: var(--space-3) var(--space-3) var(--space-4);
@@ -851,9 +852,12 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   gap: var(--space-3);
   justify-content: flex-start;
   width: 100%;
+  text-align: start;
+  white-space: normal;
 }
 
 .nav-help-mark {
+  flex: none;
   width: var(--nav-section-icon-width, 22px);
   text-align: center;
 }
