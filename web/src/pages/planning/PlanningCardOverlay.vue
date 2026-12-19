@@ -25,7 +25,10 @@ import { useI18n } from 'vue-i18n'
 import { useOpenCardModel } from '@/pages/planning/composables/useOpenCardModel.ts'
 import { usePlanningCardTrail } from '@/pages/planning/composables/usePlanningCardTrail.ts'
 import { withBranch, withChain } from '@/pages/planning/composables/usePlanningChainScope.ts'
-import { usePlanningReferenceLinks } from '@/pages/planning/composables/usePlanningReferenceLinks.ts'
+import {
+  showPlanningCard,
+  usePlanningReferenceLinks,
+} from '@/pages/planning/composables/usePlanningReferenceLinks.ts'
 import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
 import type { PlanningCardProps } from '@/pages/planning/PlanningCardPanel.vue'
 import type PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
@@ -50,7 +53,6 @@ import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import {
   inPrimaryStore,
   planningSpaceEntity,
-  planningWorkItemEntity,
   resolvePlanningRouteSelection,
   sameSpace,
 } from '@/shared/api/platformPlanningRefs.ts'
@@ -188,13 +190,7 @@ watch(
 const { openRecord, parent } = useOpenCardModel(model, open)
 
 function show(reference: string | null) {
-  const at = space.value
-  emit(
-    'entity',
-    reference === null || at === undefined
-      ? undefined
-      : planningWorkItemEntity({ space_ref: at, reference }),
-  )
+  showPlanningCard(space.value, reference, writable.value, emit)
 }
 // A retained editor opens a separate tab. Its own history must not point back
 // to itself when the reader returns to it.

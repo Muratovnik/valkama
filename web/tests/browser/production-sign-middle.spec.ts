@@ -307,10 +307,10 @@ for (const locale of ['ru', 'en'] as const) {
       await installBackend(page)
       await serveChain(page, largeChainHere())
       await page.goto(CARD)
-      // The chain has a tab of its own.
+      // The chain stands in Relations.
       await page
         .locator('.drawer')
-        .getByRole('tab', { name: /^(Chain|Цепочка)$/u })
+        .getByRole('tab', { name: /^(Relations|Связи)$/u })
         .click()
       const section = page.locator('.drawer section.chain')
       await expect(section).toBeVisible()

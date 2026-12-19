@@ -7,7 +7,11 @@ import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 import { workItemAddress } from '@/entities/work-item/utils/workItemAddress.ts'
 
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
+import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
+import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
+import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { provideReferenceLinks, referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 
 /**
@@ -65,4 +69,24 @@ export function usePlanningReferenceLinks(
       }),
     }
   })
+}
+
+/** A foreign card keeps its store and names its own space; Back keeps the source tab. */
+export function showPlanningCard(
+  space: PlanningSpaceRef | undefined,
+  reference: string | null,
+  writable: boolean,
+  emit: { (event: 'entity', entity?: EntityRef): void; (event: 'go', route: PlatformRoute): void },
+) {
+  if (space === undefined) return
+  const key = reference === null ? space.space_key : referenceSpaceKey(reference)
+  if (reference !== null && key !== space.space_key) {
+    const target = { reference, space_ref: { ...space, space_key: key }, writable }
+    emit('go', planningTargetRoute(target))
+    return
+  }
+  emit(
+    'entity',
+    reference === null ? undefined : planningWorkItemEntity({ space_ref: space, reference }),
+  )
 }

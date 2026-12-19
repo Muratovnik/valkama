@@ -1,8 +1,4 @@
-/**
- * Where a card's chain stands and when it offers its two scopes: a tab of its own after
- * Overview, offered only where there is a chain, and neither on Overview nor in Relations;
- * and «Goal | Chain» only where the read says the two scopes hold different work.
- */
+/** Relations holds the chain when there is one, with separate scopes only for distinct sets. */
 import { flushPromises } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
@@ -15,7 +11,6 @@ import {
   deferred,
   getButton,
   showChain,
-  showTab,
   workItemFixture,
 } from '../fixtures/workItem.ts'
 import { documentOrder } from '../support/documentOrder.ts'
@@ -115,28 +110,20 @@ describe('a card’s chain', () => {
     expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
   })
 
-  it('has a tab of its own after Overview, and stands neither on Overview nor in Relations', async () => {
+  it('shares Relations with the direct links and evidence', async () => {
     serveChain({ chain: 616, tree: 273 })
     const wrapper = mountInspector(ROOT)
     await flushPromises()
     expect(vi.mocked(fetchWorkItem)).toHaveBeenCalled()
     // Execution is on in this harness; Agents stands only where the item has any.
-    expect(tabNames(wrapper)).toEqual([
-      'Overview',
-      'Chain',
-      'Execution',
-      'Memory',
-      'Relations',
-      'History',
-    ])
+    expect(tabNames(wrapper)).toEqual(['Overview', 'Execution', 'Memory', 'Relations', 'History'])
     expect(wrapper.find('section.chain').exists()).toBe(false)
 
     await showChain(wrapper)
     expect(wrapper.find('section.chain .chain-summary-line').exists()).toBe(true)
 
-    await showTab(wrapper, 'Relations')
     const relations = wrapper.get('.relations')
-    expect(relations.find('section.chain').exists()).toBe(false)
+    expect(relations.find('section.chain').exists()).toBe(true)
     // The related work, then the evidence.
     expect(documentOrder(relations.element, ['.relation-section', '.evidence'])).toEqual([
       '.relation-section',
@@ -144,7 +131,7 @@ describe('a card’s chain', () => {
     ])
   })
 
-  it('offers a leaf the tab once its read finds work, holds it through a refresh, and steps off it once a read finds none', async () => {
+  it('keeps Relations open when a refresh removes the last discovery', async () => {
     const leaf = workItemFixture('Leaf', 1)
     vi.mocked(fetchWorkItem).mockResolvedValue(leaf)
     serve(json(chainResponse(emptyChain())))
@@ -162,18 +149,16 @@ describe('a card’s chain', () => {
     const grown = mountInspector(leaf)
     await showChain(grown)
     expect(grown.find('section.chain').exists()).toBe(true)
-    // While a refresh runs the last answer stands, and so does its tab, on any tab of the card.
-    await showTab(grown, 'Relations')
+    // The last answer stays visible until the refresh completes.
     await grown.setProps({ refreshToken: 1 })
     await flushPromises()
-    expect(tabNames(grown)).toContain('Chain')
+    expect(grown.find('section.chain').exists()).toBe(true)
     refreshed.resolve(json(chainResponse(largeGoalChain())))
     await flushPromises()
-    await showChain(grown)
     await grown.setProps({ refreshToken: 2 })
     await flushPromises()
-    expect(tabNames(grown)).not.toContain('Chain')
-    expect(grown.get('.inspector-tabs [aria-selected="true"]').text()).toBe('Overview')
+    expect(grown.find('section.chain').exists()).toBe(false)
+    expect(grown.get('.inspector-tabs [aria-selected="true"]').text()).toBe('Relations')
   })
 
   it('offers Goal and Chain only where the two scopes hold different work', async () => {

@@ -106,8 +106,8 @@ export async function showTab(wrapper: VueWrapper, name: string) {
   await flushPromises()
 }
 
-/** Open a card's Chain tab, which the card offers once it knows the item has a chain. */
-export const showChain = (wrapper: VueWrapper) => showTab(wrapper, 'Chain')
+/** Read the chain in Relations. */
+export const showChain = (wrapper: VueWrapper) => showTab(wrapper, 'Relations')
 
 export function value(wrapper: VueWrapper, label: string) {
   return (wrapper.get(`textarea[aria-label="${label}"]`).element as HTMLTextAreaElement).value

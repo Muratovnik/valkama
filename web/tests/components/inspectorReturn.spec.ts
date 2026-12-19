@@ -122,14 +122,14 @@ describe('a card reopened by Back', () => {
     expect(focusedReference()).toBe(done?.reference)
   })
 
-  it('comes back to the Chain of a leaf, whose tab waits for the read that offers it', async () => {
+  it('restores a legacy Chain return point in Relations once the leaf has loaded', async () => {
     serveChain()
     const leaf = workItemFixture('Leaf', 1)
     const wrapper = await open(
       { chain: null, opened: 'MAIN-1', reference: leaf.reference, scroll: 0, section: 'chain' },
       leaf,
     )
-    expect(shown(wrapper)).toBe('Chain')
+    expect(shown(wrapper)).toBe('Relations')
     expect(wrapper.find('section.chain .chain-summary-line').exists()).toBe(true)
   })
 

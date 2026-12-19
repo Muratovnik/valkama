@@ -93,7 +93,7 @@ export function useInspectorReturn(options: ReturnOptions) {
    * card's answers are in. It reopened on Overview, a tab away from the chain.
    */
   function openOnChain(scope: ChainScope) {
-    options.section.value = 'chain'
+    options.section.value = 'relations'
     options.scope.value = scope
     const stop = watch(
       options.settled,

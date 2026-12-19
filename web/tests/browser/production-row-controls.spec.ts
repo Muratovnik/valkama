@@ -94,12 +94,12 @@ for (const width of [1280, 390])
       await serve(page, largeChainHere())
       await page.goto(CARD)
       const drawer = page.locator('.drawer')
-      // The chain has a tab of its own.
-      await drawer.getByRole('tab', { name: /^(Chain|Цепочка)$/u }).click()
+      // The chain stands in Relations.
+      await drawer.getByRole('tab', { name: /^(Relations|Связи)$/u }).click()
       await expect(drawer.locator('section.chain .chain-actions')).toBeVisible()
       await expect(drawer).toHaveCSS('transform', 'none')
 
-      // The chain's actions, where its tab has no heading: the scope switch and «На графе»,
+      // The chain's actions: the scope switch and «На графе»,
       // one compact height, the height a heading gives its actions.
       expectOneRow(
         await edges(drawer.locator('section.chain .chain-actions > *')),
