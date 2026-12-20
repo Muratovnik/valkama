@@ -39,6 +39,7 @@ import type { OverviewCard } from '@/pages/analytics/composables/useOverviewWord
 import { usePeriodBefore } from '@/pages/analytics/composables/usePeriodBefore.ts'
 import { useAnewDimmed, usePanelStanding } from '@/pages/analytics/composables/useReadStanding.ts'
 import { useSectionCaveats } from '@/pages/analytics/composables/useSectionCaveats.ts'
+import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { useTopValues } from '@/pages/analytics/composables/useTopValues.ts'
 import type { AccountsRead } from '@/pages/analytics/composables/useUsageRead.ts'
 import type { OwnPeriod, PeriodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
@@ -84,6 +85,18 @@ const emit = defineEmits<{
 }>()
 const measure = defineModel<Measure>('measure', { required: true })
 const { t } = useI18n()
+const words = useSpendingWords()
+const range = ({ from, to }: { from: string; to: string }) =>
+  props.usage.period.step === 'minute'
+    ? words.period(from, to)
+    : `${words.datedClock(from)} – ${words.datedClock(to)}`
+const windows = computed(() => {
+  const { period, comparison } = props.usage
+  const current = range(period)
+  return comparison
+    ? t('analytics.days.windows', { current, previous: range(comparison.period) })
+    : t('analytics.days.current', { current })
+})
 const caveats = useSectionCaveats()
 /** Which projects the figures are of, then the caveats of them, as its heading's «ⓘ» says. */
 const about = computed(() => [props.scope, ...caveats.spending(props.usage)])
@@ -198,6 +211,7 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
       fill
     >
       <template #beside>
+        <span>{{ windows }}</span>
         <SectionScope />
       </template>
       <SpendingTiles
@@ -209,6 +223,7 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
         <SpendingDays
           v-if="chart"
           :accounts="accounts"
+          :filters="filters"
           :before="beforeSteps"
           :by="CHART_BY"
           :scoped-value="projectScoped"

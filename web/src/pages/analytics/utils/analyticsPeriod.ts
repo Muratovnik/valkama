@@ -9,6 +9,13 @@ import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageStep } from '@/shared/api/analyticsApi.ts'
 import { dayFrom, localDay, periodDays, presetStart } from '@/shared/lib/periodDays.ts'
 
+export function isCurrentDay(view: AnalyticsView, now: Date) {
+  return (
+    view.period === 'today' ||
+    (view.period === 'custom' && view.from === view.to && view.from === localDay(now))
+  )
+}
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR

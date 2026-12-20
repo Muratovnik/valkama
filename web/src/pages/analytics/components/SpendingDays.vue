@@ -63,6 +63,7 @@ import { useI18n } from 'vue-i18n'
 
 import ChartSection from '@/pages/analytics/components/ChartSection.vue'
 import { useColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
+import { useDayPairs } from '@/pages/analytics/composables/useDayPairs.ts'
 import { useDayWords } from '@/pages/analytics/composables/useDayWords.ts'
 import { useLineMarks } from '@/pages/analytics/composables/useLineActions.ts'
 import type { BeforeSteps } from '@/pages/analytics/composables/usePeriodBefore.ts'
@@ -77,7 +78,7 @@ import { figureOf, partialCost, spentOf } from '@/pages/analytics/utils/usageFig
 
 import { MEASURES } from '@/shared/api/analyticsAddress.ts'
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
-import type { Usage, UsageDimension } from '@/shared/api/analyticsApi.ts'
+import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import type { PeriodChartProps, PeriodLayer } from '@/shared/ui/chartGeometry.ts'
 import PeriodColumns from '@/shared/ui/PeriodColumns.vue'
 import PeriodColumnsTable from '@/shared/ui/PeriodColumnsTable.vue'
@@ -97,6 +98,7 @@ const props = defineProps<{
   before?: BeforeSteps | null
   /** Whether the drawn chart takes the rest of its host's column, its plot growing into it. */
   fill?: boolean
+  filters?: UsageFilters
   /** Whether the period is live, «Now» or «Today»: its chart opens on the step running. */
   live?: boolean
   /** Why the last press here did not narrow the view, in words; empty otherwise. */
@@ -130,8 +132,7 @@ const titles = computed(() =>
   MEASURES.map((each) => words.stepChartTitle(each, props.by, step.value, props.across)),
 )
 
-/** The steps of the period before, when they were read. */
-const beforeSteps = computed(() => (Array.isArray(props.before) ? props.before : null))
+const { pairs, columns } = useDayPairs(props, words.duration)
 
 /** Whether a read the chart's marks wait on has not brought them: it is under way, or failed. */
 const unreadAs = (read: AccountsRead | BeforeSteps | null | undefined) =>
@@ -151,11 +152,11 @@ const unread = computed(() => {
 
 /** Give the chart, its spoken description and its table the same basis for each sum. */
 function stepFigures(index: number) {
-  const prior = beforeSteps.value?.[index]
+  const prior = pairs.value[index]?.previous
   const before = prior ? spentOf(prior) : null
-  const point = props.usage.series[index]
+  const point = columns.value.series[index]
   const now = point ? spentOf(point) : null
-  const notes: string[] = []
+  const notes = [...(pairs.value[index]?.notes ?? [])]
   if (now && partialCost(props.measure, now))
     notes.push(t('analytics.figures.costExcluded', { tokens: words.unpriced(now) }))
   if (before && partialCost(props.measure, before))
@@ -238,12 +239,14 @@ const said = computed(() => dayWords(props.measure, step.value))
 const chart = computed<PeriodChartProps>(() => ({
   label: title.value,
   series: series.value,
-  columns: dayColumns(props, series.value, props.readAt).map((column, index) => ({
-    ...column,
-    ...words.stepName(column.key, step.value),
-    ...stepFigures(index),
-    ...actionOf(index),
-  })),
+  columns: dayColumns({ ...props, usage: columns.value }, series.value, props.readAt).map(
+    (column, index) => ({
+      ...column,
+      ...words.stepName(column.key, step.value),
+      ...stepFigures(index),
+      ...actionOf(index),
+    }),
+  ),
   formatShare: words.markShare,
   formatPart: words.share,
   marks:

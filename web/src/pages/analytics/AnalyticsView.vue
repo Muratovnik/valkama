@@ -82,6 +82,7 @@ import { useSectionFocus } from '@/pages/analytics/composables/useSectionFocus.t
 import { provideSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { useUsageRead } from '@/pages/analytics/composables/useUsageRead.ts'
+import { isCurrentDay } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import type { OwnPeriod } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import {
@@ -490,11 +491,13 @@ async function refresh() {
 }
 
 /**
- * «Now» and «Today» read themselves again while the page is seen, an interval after the last read
+ * «Now», «Today» and a fixed day still running refresh while visible, an interval after the last read
  * of the view, whatever asked it: a refresh, or a new period or filter. Their period chart opens
  * on the step running (`live`).
  */
-const live = computed(() => view.value.period === 'now' || view.value.period === 'today')
+const live = computed(
+  () => view.value.period === 'now' || isCurrentDay(view.value, read.askedAt.value),
+)
 const liveRefresh = useLiveRefresh({ live: () => live.value, visible, refresh: readAgain })
 watch(
   () => read.askedAt.value,

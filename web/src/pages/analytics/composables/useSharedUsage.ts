@@ -20,7 +20,7 @@
  * An answer already in hand can be taken at once (`peek`), so a part that finds its read answered
  * draws it in the same update as the answer it belongs to, with no wait between.
  */
-import { inject, provide } from 'vue'
+import { inject, provide, toRaw } from 'vue'
 import type { InjectionKey } from 'vue'
 
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
@@ -55,7 +55,9 @@ export interface SharedUsage {
   viewKey: () => string | null
 }
 
-/** A comparison adds the previous period to an otherwise identical current report. */
+const received = new WeakMap<Usage['total'], Date>()
+export const receivedAt = (usage: Usage) => received.get(toRaw(usage.total))
+
 const currentPeriod = (usage: Usage): Usage => ({ ...usage, comparison: null })
 
 /**
@@ -112,7 +114,9 @@ export function createSharedUsage(
           if (request.aborted || !current() || viewKey() !== view) throw error
         }
       }
-      return fetchUsage(query, request)
+      const result = await fetchUsage(query, request)
+      received.set(result.total, new Date())
+      return result
     })
   }
 
