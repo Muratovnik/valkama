@@ -341,8 +341,8 @@ function projectsLine(space: PortfolioSpace): string {
 }
 
 .board-label {
-  font: var(--font-detail);
   color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .space-status {
