@@ -250,15 +250,18 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
   await expect(panel.locator('[data-transcript-entry="one"]')).toContainText('Review labels')
   await expect(panel.locator('[data-transcript-entry="two"]')).toContainText('Review colours')
   await panel.getByRole('button', { name: 'Subagents (2)' }).click()
-  const first = panel.getByRole('button', { name: /Review labels/u })
+  const siblings = panel.getByRole('navigation', { name: 'Subagents (2)', exact: true })
+  const first = siblings.getByRole('button', { name: /Review labels/u })
   await expect(first).toContainText('Check labels')
-  await expect(panel.getByRole('button', { name: /Review colours/u })).toContainText(
+  await expect(siblings.getByRole('button', { name: /Review colours/u })).toContainText(
     'Check colours',
   )
   const root = reads.find((query) => !query.has('progress'))?.get('session_id')
   await first.press('Enter')
   await panel.getByRole('button', { name: 'Subagents (1)' }).click()
-  const nested = panel.getByRole('button', { name: /nested/u })
+  const nested = panel
+    .getByRole('navigation', { name: 'Subagents (1)', exact: true })
+    .getByRole('button', { name: /nested/u })
   await expect(nested).toContainText('No activity recorded')
   await nested.press('Enter')
   await expect(panel.getByText('Nested review complete.')).toBeInViewport()
