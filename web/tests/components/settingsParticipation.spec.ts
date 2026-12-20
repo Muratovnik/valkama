@@ -358,7 +358,7 @@ describe('the launch place', () => {
     const serve = fetchMock.getMockImplementation()
     if (!serve) throw new Error('Missing test server')
     fetchMock.mockImplementation((input, init) =>
-      String(input).startsWith('/api/planning?')
+      typeof input === 'string' && input.startsWith('/api/planning?')
         ? Promise.reject(new Error('offline'))
         : serve(input, init),
     )
