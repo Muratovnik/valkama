@@ -65,6 +65,7 @@ from .planning import service as planning_service
 from .planning import space_window as planning_space_window
 from .planning import views as planning_views
 from .planning.routing import PlanningRouting
+from .planning.stream import PlanningStream
 from .projects import scopes
 from .quota import names as quota_names
 from .quota import poll as quota_poll
@@ -120,6 +121,9 @@ class EventFrames:
             self._last_write = self._clock()
             head = "" if event_id is None else f"id: {event_id}\n"
             return f"{head}data: {payload}\n\n".encode()
+        return self.quiet()
+
+    def quiet(self) -> bytes | None:
         if self._clock() - self._last_write >= self._keepalive_seconds:
             self._last_write = self._clock()
             return b": keep-alive\n\n"
@@ -1911,8 +1915,18 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
                 return chunk is not None
 
+            planning = PlanningStream()
+
+            def refresh(
+                selected: sqlite3.Connection, key: str | None, project: str | None
+            ) -> dict | None:
+                # Attached stores may have an older schema and are reopened on each read.
+                if selected is not conn:
+                    return planning_views.planning_payload(selected, space=key, project=project)
+                return planning.refresh(selected, space=key, project=project)
+
             def push() -> None:
-                nonlocal since
+                nonlocal since, last_read
                 current: object
                 frame: bytes | None
                 if view == "live":
@@ -1923,18 +1937,20 @@ class Handler(BaseHTTPRequestHandler):
                         # the stream is open refuses here and closes the stream.
                         model = PlanningRouting(conn, db_path()).planning_read_model(
                             exact_parameters,
-                            lambda selected, key, project: planning_views.planning_payload(
-                                selected, space=key, project=project
-                            ),
+                            refresh,
                         )
                     else:
-                        model = planning_views.planning_payload(conn, space=board)
-                    revision, text = read_model_text(model)
-                    if since == revision:
-                        frame = frames.held(text, revision)
+                        model = refresh(conn, board, None)
+                    if model is None:
+                        frame = frames.quiet()
                     else:
-                        frame = frames.frame(text, event_id=revision)
-                    since = None
+                        last_read = time.monotonic()
+                        revision, text = read_model_text(model)
+                        if since == revision:
+                            frame = frames.held(text, revision)
+                        else:
+                            frame = frames.frame(text, event_id=revision)
+                        since = None
                 else:
                     if view == "activity":
                         current = planning_views.activity_feed(conn)
@@ -1950,10 +1966,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
 
             try:
+                last_read = time.monotonic()
                 push()
                 agent_news(True)
                 send_live()
-                last_read = time.monotonic()
                 while True:
                     changed = False
                     try:
@@ -1972,7 +1988,10 @@ class Handler(BaseHTTPRequestHandler):
                     pushed = changed or current_version != observed_version or reread
                     if pushed:
                         observed_version = current_version
-                        last_read = time.monotonic()
+                        if view != "planning":
+                            last_read = time.monotonic()
+                        elif reread:
+                            planning = PlanningStream()
                         push()
                     agent_news(pushed)
                     # A read model's frames say when the stream is quiet; `live` has none.

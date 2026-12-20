@@ -48,18 +48,18 @@ class Watchers:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._queues: list[queue.SimpleQueue] = []
+        self._queues: list[queue.Queue[str]] = []
         #: The last reap failure reported, so a fault that repeats every two
         #: seconds is one line rather than a console full of copies.
         self._reported_reap_failure = ""
 
-    def subscribe(self) -> queue.SimpleQueue:
-        stream: queue.SimpleQueue = queue.SimpleQueue()
+    def subscribe(self) -> queue.Queue[str]:
+        stream: queue.Queue[str] = queue.Queue(maxsize=1)
         with self._lock:
             self._queues.append(stream)
         return stream
 
-    def unsubscribe(self, stream: queue.SimpleQueue) -> None:
+    def unsubscribe(self, stream: queue.Queue[str]) -> None:
         with self._lock:
             if stream in self._queues:
                 self._queues.remove(stream)
@@ -68,7 +68,10 @@ class Watchers:
         with self._lock:
             listeners = list(self._queues)
         for stream in listeners:
-            stream.put(message)
+            # A wakeup asks for the latest snapshot. One pending wake covers
+            # every commit until the subscriber takes it, before its next read.
+            with contextlib.suppress(queue.Full):
+                stream.put_nowait(message)
 
     def _report_reap_failure(self, failure: BaseException) -> None:
         """Say a reap cycle failed, once per distinct failure.

@@ -444,11 +444,11 @@ class PlanningRouting:
         with self.store_connection(space_ref) as store:
             yield store, space_ref["space_key"]
 
-    def planning_read_model(
+    def planning_read_model[Result](
         self,
         parameters: Mapping[str, list[str]],
-        loader: Callable[[sqlite3.Connection, str, str | None], dict],
-    ) -> dict:
+        loader: Callable[[sqlite3.Connection, str, str | None], Result],
+    ) -> Result:
         """Read Planning's model of the exactly named space from the store holding it.
 
         Planning owns the model; routing owns which connection may answer. The
