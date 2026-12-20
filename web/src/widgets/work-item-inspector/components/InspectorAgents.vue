@@ -16,7 +16,7 @@
  * The same grouping keeps names and transcript links stable across Agents and Analytics.
  * Only Analytics reads whole sessions. Direct shares and tree shares are separate scopes.
  */
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useIntervalFn, useTimestamp } from '@vueuse/core'
@@ -45,6 +45,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{ agents: readonly WorkItemAgent[]; analytics?: boolean }>()
 
+const expanded = ref(false)
 const { t, d } = useI18n()
 const inspector = injectInspectorUsage()
 const usage = inspector?.read
@@ -184,7 +185,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
       >
         {{ t('workItem.usage.treeScope') }}
       </p>
-      <AgentsUsageSummary />
+      <AgentsUsageSummary v-model:expanded="expanded" />
     </template>
     <InspectorTreeSessions
       :key="String(analytics)"
@@ -200,6 +201,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
       <div
         v-if="group.session"
         class="agent-group-head"
+        :class="{ 'session-summary': analytics }"
       >
         <AgentSessionLink
           :heading="group.heading"
@@ -421,13 +423,12 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 }
 
 /* Separate sessions without interrupting the rows of agents within one session. */
-.agent-group:not(:first-child) {
-  padding-block-start: var(--space-4);
-  border-block-start: 1px solid var(--color-rule);
+.agent-group + .agent-group {
+  margin-block-start: var(--space-3);
 }
 
-.agent-group + .agent-group {
-  margin-block-start: var(--space-4);
+.agent-group + .agent-group:has(.session-summary) {
+  margin-block-start: var(--space-8);
 }
 
 /* Use one set of column widths through the session, run and totals rows. */
@@ -457,8 +458,15 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   min-width: 0;
 }
 
+.session-summary {
+  padding: var(--space-1) var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-2));
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-control);
+}
+
 .agent-share {
-  margin: var(--space-1) 0 0;
+  margin: 0;
   color: var(--color-text-muted);
   font: var(--font-group-heading);
 }

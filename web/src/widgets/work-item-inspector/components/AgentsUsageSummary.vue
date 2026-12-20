@@ -17,7 +17,7 @@
  * A cost nobody reported says so and is never a zero. A read that failed says that it failed,
  * because not knowing is not the same as there being nothing, and offers to read again.
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorCardUsage from '@/widgets/work-item-inspector/components/InspectorCardUsage.vue'
@@ -43,7 +43,7 @@ import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import WhyWords from '@/shared/ui/WhyWords.vue'
 
-const expanded = ref(false)
+const expanded = defineModel<boolean>('expanded', { default: false })
 const { n, t, te } = useI18n()
 const {
   cost,
