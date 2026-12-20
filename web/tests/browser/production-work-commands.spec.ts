@@ -94,6 +94,71 @@ const deferred = {
   is_terminal: false,
 } as const
 
+test('board actions distinguish on-screen marks from all matches and drop a prior filter', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await installBackend(page)
+  const items = Array.from({ length: 40 }, (_, index) =>
+    brief(101 + index, stateOf(0), {
+      title: index < 2 ? 'Priority review' : 'Other',
+      labels: index === 1 ? ['delivery'] : [],
+      revision: 3,
+    }),
+  )
+  await serveSpace(page, items)
+  const writes: Edit[] = []
+  await page.route(EDIT_ROUTE, async (route) => {
+    const body = route.request().postDataJSON() as Edit
+    writes.push(body)
+    await route.fulfill({
+      json: {
+        ...workItem,
+        work_item_id: items[0].work_item_id,
+        reference: items[0].reference,
+        number: items[0].number,
+        labels: ['delivery'],
+        revision: 4,
+      },
+    })
+  })
+  await openBoard(page, { group: 'none', sort: 'reference' })
+  await commands(page, 'Bulk edit tasks…').click()
+  const actions = page.getByRole('region', { name: 'Bulk edit tasks' })
+  const marks = page.getByRole('checkbox', { name: /^Select MAIN-/u })
+  const shown = actions.getByRole('button', { name: /^On screen/u })
+  await expect(shown).toBeEnabled()
+  await shown.click()
+  const selected = page.getByRole('checkbox', { name: /^Select MAIN-/u, checked: true })
+  const count = await selected.count()
+  expect(count).toBeGreaterThan(0)
+  expect(count).toBeLessThan(40)
+  await expect(shown).toHaveText(`On screen (${count})`)
+  for (const mark of await selected.all()) await expect(mark).toBeInViewport({ ratio: 0.99 })
+  await commands(page, 'All matches (40)').click()
+  await expect(actions.getByRole('status')).toContainText('Selected: 40')
+  await page.getByRole('combobox', { name: 'Filter work' }).fill('Priority review')
+  await expect(marks).toHaveCount(2)
+  await expect(actions.getByRole('status')).toContainText('Selection cleared')
+  await expect(selected).toHaveCount(0)
+  await commands(page, 'All matches (2)').click()
+  await commands(page, 'Add label').click()
+  const dialog = page.getByRole('dialog', { name: 'Bulk edit tasks' })
+  await expect(dialog.getByRole('textbox')).toHaveCount(1)
+  await dialog.getByRole('textbox', { name: 'Label', exact: true }).fill('delivery')
+  await commands(page, 'Preview (2)').click()
+  await expect(dialog.getByRole('listitem')).toHaveCount(2)
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'MAIN-102' })).toContainText(
+    'Already set',
+  )
+  expect(writes).toEqual([])
+  await commands(page, 'Apply (1)').click()
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'MAIN-101' })).toContainText('Saved')
+  expect(writes).toEqual([
+    expect.objectContaining({ id: identity(101), expected_revision: 3, add_label: 'delivery' }),
+  ])
+})
+
 for (const words of CASES) {
   test(`an empty board opens shortcut help directly at ${words.width}px in ${words.locale}`, async ({
     page,
@@ -165,8 +230,10 @@ for (const words of CASES) {
     const bulk = commands(page, words.bulk)
     await expect(bulk).toBeInViewport({ ratio: 1 })
     await bulk.click()
-    await expect(page.getByRole('dialog', { name: words.dialog })).toBeVisible()
+    await expect(page.getByRole('region', { name: words.dialog })).toBeInViewport()
+    await expect(bulk).toHaveAttribute('aria-expanded', 'true')
     await page.keyboard.press('Escape')
+    await expect(bulk).toHaveAttribute('aria-expanded', 'false')
     await expect(bulk).toBeFocused()
 
     const fold = page.locator(`[data-column-fold="${deferred.state_id}"][aria-expanded="false"]`)

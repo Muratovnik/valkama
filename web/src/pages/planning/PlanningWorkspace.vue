@@ -17,7 +17,17 @@
  * on any of them reaches it as one token, the bar edits it, and the address
  * keeps it so a reload and Back come back to the same narrowing.
  */
-import { computed, onBeforeUnmount, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  provide,
+  reactive,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useEventListener } from '@vueuse/core'
@@ -38,6 +48,7 @@ import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
+import { tileSelectionKey } from '@/widgets/work-item-views/composables/useTileSelection.ts'
 import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { visitNeighbours } from '@/widgets/work-item-views/utils/listVisit.ts'
 import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
@@ -121,8 +132,33 @@ const cameraMemory: Record<'all' | 'chain', GraphCameraMemory> = { all: {}, chai
 const workspace = ref<HTMLElement | null>(null)
 const keyHelp = ref(false)
 const bulkOpen = ref(false)
+const bulkEdit = useTemplateRef<InstanceType<typeof PlanningBulkEdit>>('bulkEdit')
+const boardPicking = computed(() => bulkOpen.value && stageView.value === 'kanban')
+provide(
+  tileSelectionKey,
+  computed(() => (boardPicking.value ? bulkEdit.value?.tileSelection : undefined)),
+)
+
+async function closeBulk() {
+  const board = boardPicking.value
+  bulkOpen.value = false
+  await nextTick()
+  if (board) bar.value?.focusBulk()
+}
 
 function workspaceShortcut(event: KeyboardEvent) {
+  if (
+    event.key === 'Escape' &&
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    bulkEdit.value?.selectingOnBoard &&
+    !bar.value?.panelOpen
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+    closeBulk()
+    return
+  }
   const command = taskShortcut(event, props.writable)
   if (command === null) return
   event.preventDefault()
@@ -186,6 +222,7 @@ const {
 const offered = (mode: PlanningViewMode) =>
   VIEW_GROUPINGS[mode].includes(props.grouping ?? 'none') ? (props.grouping ?? 'none') : 'none'
 const boardGrouping = computed(() => offered('kanban'))
+const boardFilter = computed(() => (boardPicking.value ? filter.value : undefined))
 const listGrouping = computed(() => offered('list'))
 /** The order the board and the list draw in, which the address keeps (`viewSortRoute`). */
 const sort = computed(() => sortOf(props.routeState))
@@ -321,9 +358,18 @@ const canBulk = computed(() =>
     !props.chainPending,
   ),
 )
-watch([() => props.viewPlace, () => props.project, canBulk], () => {
-  bulkOpen.value = false
-})
+watch(
+  [
+    () => props.viewPlace,
+    () => props.project,
+    () => props.view,
+    () => props.chain?.root.work_item_id,
+    canBulk,
+  ],
+  () => {
+    bulkOpen.value = false
+  },
+)
 const barSort = computed(() => (stageView.value === 'graph' ? null : sort.value))
 /**
  * The space's projects where the list names each row's: a space of several with «All
@@ -484,7 +530,8 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       ref="bar"
       :reveal-target="boardView?.revealTarget"
       :busy="stale"
-      :bulk="bulkAvailable"
+      :bulk="bulkAvailable || boardPicking"
+      :selecting="boardPicking"
       :reading="reading"
       :categories="categories"
       :chain="chipReference"
@@ -505,7 +552,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       :writable="writable"
       @return="returnToSource"
       @reveal="revealFirst"
-      @bulk="bulkOpen = true"
+      @bulk="bulkOpen = !bulkOpen"
       @update:filter="setFilter"
       @create="emit('create')"
       @exit-chain="emit('exit-chain')"
@@ -516,13 +563,6 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
       @view="(mode) => emit('view', mode)"
     />
 
-    <PlanningBulkEdit
-      v-if="bulkOpen && canBulk && spaceRef"
-      :items="bulkItems"
-      :space="spaceRef"
-      @changed="emit('fields-changed')"
-      @close="bulkOpen = false"
-    />
     <PlanningKeyHelp
       :open="keyHelp"
       :writable="writable"
@@ -662,7 +702,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
         :projects="model.planning_space?.projects ?? null"
         :sort="field.sort"
         :live="model.live_work"
-        :writable="writable"
+        :writable="writable && !boardPicking"
         @chain="(reference) => emit('show-chain', reference)"
         @filter="toggleFilter"
         @open="(reference) => emit('open', reference)"
@@ -688,6 +728,17 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
         @sort="setSort"
       />
     </div>
+    <PlanningBulkEdit
+      v-if="bulkOpen && canBulk && spaceRef"
+      ref="bulkEdit"
+      :items="bulkItems"
+      :space="spaceRef"
+      :board-filter="boardFilter"
+      :matches="matchedItems.length"
+      :panel-open="bar?.panelOpen"
+      @changed="emit('fields-changed')"
+      @close="closeBulk"
+    />
   </main>
 </template>
 

@@ -16,7 +16,7 @@ import { createWorkItem } from '@/shared/api/planningApi.ts'
 import { validateReadModel, validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 import { i18n as appI18n, messages } from '@/shared/i18n/index.ts'
 
-import { planningReadModel, workItem } from '../browser/planningFixtures.ts'
+import { planningReadModel, spaceRef, workItem } from '../browser/planningFixtures.ts'
 import { stateOf } from '../fixtures/workItem.ts'
 import { keptOrder } from '../support/listOrder.ts'
 
@@ -89,6 +89,31 @@ beforeEach(() => {
 })
 
 describe('work discovery', () => {
+  it('marks individual tiles only in board selection and leaves the next view clean', async () => {
+    const wrapper = workspace()
+    const checks = () => wrapper.findAll<HTMLInputElement>('[data-board-tile] input[type=checkbox]')
+    try {
+      await wrapper.setProps({ view: 'kanban', spaceRef })
+      expect(checks()).toHaveLength(0)
+      await button(wrapper, 'Bulk edit tasks…').trigger('click')
+      await flushPromises()
+      expect(checks()).toHaveLength(2)
+      await checks()[0].setValue(true)
+      expect(wrapper.text()).toContain('Selected: 1')
+      expect(checks().map((box) => box.element.checked)).toEqual([true, false])
+      expect(wrapper.emitted('open')).toBeUndefined()
+      await wrapper.setProps({ view: 'list' })
+      expect(wrapper.find('section[aria-label="Bulk edit tasks"]').exists()).toBe(false)
+      await wrapper.setProps({ view: 'kanban' })
+      expect(checks()).toHaveLength(0)
+      await button(wrapper, 'Bulk edit tasks…').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('section[aria-label="Bulk edit tasks"]').text()).toContain('Selected: 0')
+      expect(checks().map((box) => box.element.checked)).toEqual([false, false])
+    } finally {
+      wrapper.unmount()
+    }
+  })
   // The list of 1201 rows is long enough to draw only its window, and the test page lays
   // nothing out, so the whole list coming back is read from the count the table says. The
   // longer timeout dates from when every row was drawn, twice, which took 2 s in the suite.
