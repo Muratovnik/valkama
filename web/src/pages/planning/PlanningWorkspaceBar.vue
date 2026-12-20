@@ -333,6 +333,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
             variant="ghost"
             class="workspace-match-action workspace-reveal"
             :aria-description="t('workItem.revealFirst')"
+            data-hint-jump
             @click="emit('reveal')"
           >
             <VIcon

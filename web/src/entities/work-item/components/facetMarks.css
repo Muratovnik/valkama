@@ -128,7 +128,7 @@
   }
 
   .facet-mark.quiet & {
-    color: var(--color-text-tertiary);
+    color: var(--color-facet-quiet, var(--color-text-tertiary));
   }
 
   .facet-mark[data-active] & {

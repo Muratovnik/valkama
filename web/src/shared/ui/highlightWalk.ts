@@ -22,6 +22,21 @@ const MOVING_KEYS = new Set([
 /** Keys held with another, which are no act of their own. */
 const MODIFIERS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
 
+/** Keys that act on what has focus or dismiss a layer, rather than move focus themselves. */
+const ACTING_KEYS = new Set(['Enter', ' ', 'Escape'])
+
+/** Enter and Space on a jump such as "First result" are navigation. The destination
+ * should show its cut words just as it would on an arrow key. Ordinary actions, including
+ * opening a layer and returning from one, still suppress a hint on the new focus. */
+export function movesFocus(event: KeyboardEvent) {
+  return (
+    !ACTING_KEYS.has(event.key) ||
+    (event.key !== 'Escape' &&
+      event.target instanceof Element &&
+      event.target.closest('[data-hint-jump]') !== null)
+  )
+}
+
 /** Where the manager follows the highlight, for the life of its listeners. */
 export interface HighlightWalk {
   /** Hear the highlight of `target`, the element focus is on now, or of none. */

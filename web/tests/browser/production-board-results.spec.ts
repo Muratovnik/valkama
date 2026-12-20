@@ -5,6 +5,7 @@ import { boardSpace } from './boardFixtures.ts'
 import { boardRoute, openBoard, serve as serveLanes } from './boardPage.ts'
 import { requireBackend } from './browserDoubles.ts'
 import { serve } from './columnFoldFixture.ts'
+import { hint } from './hintFramesPage.ts'
 import { identity, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
@@ -79,6 +80,32 @@ for (const width of [390, 1280]) {
     await expect(page.getByText('No work matches this filter.')).toBeVisible()
   })
 }
+
+test('jumping to a filtered card by keyboard reveals its cut title until Escape', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await installBackend(page)
+  await serveLanes(page)
+  const title = `${'Read the entire title of the card '.repeat(8)}including the end`
+  const result = { ...closedExample(), title }
+  requireBackend(page, 'long title').boardItems = () => [result]
+  await openBoard(page, {})
+  const field = page.getByRole('combobox', { name: 'Filter work' })
+  await field.fill('MAIN-421')
+  await field.press('Escape')
+  const jump = page.getByRole('button', { name: 'First · Done' })
+  const opener = page.getByRole('button', { name: /MAIN-421 Read the entire title/u })
+  await jump.click()
+  await expect(opener).toBeFocused()
+  await expect(hint(page)).toHaveCount(0)
+  await jump.press('Enter')
+  await expect(opener).toBeFocused()
+  await expect(hint(page)).toContainText('including the end')
+  await page.keyboard.press('Escape')
+  await expect(hint(page)).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
 
 function closedExample() {
   const item = boardSpace().find((item) => item.reference === 'MAIN-421')

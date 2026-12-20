@@ -12,6 +12,19 @@ import { alignmentGaps, BASELINE_ROOM, FULL_HEAD, measure, openCard } from './ca
 import type { Spec } from './cardHeadPage.ts'
 import { test } from './test.ts'
 
+test('the state, default priority and labels read in the same ink on a card', async ({ page }) => {
+  const drawer = await openCard(page, 'en', 1280, { ...FULL_HEAD, priority: 'medium' })
+  const label = drawer.locator('[data-fact="labels"]').getByText('platform', { exact: true })
+  await expect(label).toBeVisible()
+  const ink = await label.evaluate((node) => getComputedStyle(node).color)
+  await expect(
+    drawer.locator('[data-fact="state"]').getByText('Review', { exact: true }),
+  ).toHaveCSS('color', ink)
+  await expect(
+    drawer.locator('[data-fact="priority"]').getByText('Medium', { exact: true }),
+  ).toHaveCSS('color', ink)
+})
+
 /** The drawn words trimmed to their letters, and which box of theirs cuts those letters. */
 function trimmedWords(page: Page) {
   return page.evaluate(() => {
