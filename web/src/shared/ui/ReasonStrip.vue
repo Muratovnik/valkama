@@ -32,7 +32,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ cancel: []; confirm: [reason: string] }>()
 
-const reason = ref('')
+const reason = defineModel<string>({ default: '' })
 /** A missing reason is said once the press asked for it, and only while it is still missing. */
 const asked = ref(false)
 const error = computed(() => (asked.value && !reason.value.trim() ? props.missing : props.failure))
@@ -62,6 +62,7 @@ function confirm() {
       :disabled="busy"
       @keydown.esc.stop.prevent="emit('cancel')"
     />
+    <slot />
     <ConfirmStrip
       :tone="tone"
       :message="message"

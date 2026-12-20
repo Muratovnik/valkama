@@ -9,7 +9,7 @@ import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import { fetchWorkItem, planningRefusal, updateReviewedField } from '@/shared/api/planningApi.ts'
-import { PRIORITIES } from '@/shared/api/planningModel.ts'
+import { MAX_LABELS, PRIORITIES } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
@@ -37,6 +37,8 @@ const emit = defineEmits<{ changed: []; close: [] }>()
 const { t } = useI18n()
 type Field = 'priority' | 'add_label' | 'remove_label'
 type Outcome =
+  | 'stale'
+  | 'full'
   | 'ready'
   | 'retry'
   | 'saving'
@@ -209,11 +211,32 @@ function editSelection() {
   choosing.value = true
   rows.value = []
 }
+const revisions = computed(
+  () => new Map(props.items.map((item) => [item.work_item_id, item.revision])),
+)
+function stale(item: BulkItem) {
+  const revision = revisions.value.get(item.work_item_id)
+  return revision === undefined || revision > item.revision
+}
+function review(item: BulkItem): Outcome {
+  if (stale(item)) return 'stale'
+  if (unchanged(item)) return 'unchanged'
+  if (field.value === 'add_label' && item.labels.length >= MAX_LABELS) return 'full'
+  return applied.value ? 'retry' : 'ready'
+}
+watch(revisions, () => {
+  for (const row of rows.value) {
+    if (['full', 'ready', 'retry', 'unchanged'].includes(row.outcome) && stale(row.item)) {
+      row.outcome = 'stale'
+      row.message = ''
+    }
+  }
+})
 function preview() {
   if (!value.value || issue.value || !selected.value.length) return
   rows.value = selected.value.map((item) => ({
     item,
-    outcome: unchanged(item) ? 'unchanged' : 'ready',
+    outcome: review(item),
     message: '',
   }))
 }
@@ -226,7 +249,8 @@ function values(item: BulkItem) {
   return field.value === 'priority'
     ? [t(`priority.${item.priority}`), t(`priority.${value.value}`)]
     : [item.labels, afterLabels(item)].map(
-        (labels) => labels.join(', ') || t('workItem.bulk.noLabels'),
+        (labels) =>
+          labels.map((label) => JSON.stringify(label)).join(', ') || t('workItem.bulk.noLabels'),
       )
 }
 function unchanged(item: BulkItem) {
@@ -250,6 +274,7 @@ async function run(retry?: Entry) {
   try {
     for (const row of retry ? [retry] : remaining.value) {
       if (!present || pausing.value) break
+      if (row.outcome === 'stale') continue
       row.message = ''
       row.outcome = 'saving'
       try {
@@ -322,7 +347,7 @@ async function restore(row: Entry) {
 
 /** A retry has its own preview. Reading a newer revision never sends a write. */
 async function refresh(row: Entry) {
-  if (busy.value || (row.outcome !== 'failed' && row.outcome !== 'restoreFailed')) return
+  if (busy.value) return
   busy.value = true
   try {
     const current = await fetchWorkItem(row.item.reference, props.space)
@@ -347,7 +372,7 @@ async function refresh(row: Entry) {
     }
     row.item = current
     row.message = ''
-    row.outcome = unchanged(current) ? 'unchanged' : 'retry'
+    row.outcome = review(current)
     if (row.outcome === 'retry') row.message = t('workItem.bulk.ready')
   } catch (error) {
     row.message = explain(error)
@@ -556,11 +581,15 @@ defineExpose({ tileSelection, selectingOnBoard })
             <span
               ><strong>{{ row.item.reference }}</strong> <span v-work-item-title="row.item.title"
             /></span>
-            <span class="bulk-values">{{ changeText(row.item) }}</span>
             <span
-              v-if="applied || row.outcome === 'unchanged'"
+              v-if="row.outcome !== 'stale' && row.outcome !== 'full'"
+              class="bulk-values"
+              >{{ changeText(row.item) }}</span
+            >
+            <span
+              v-if="applied || row.outcome !== 'ready'"
               role="status"
-              >{{ row.message || t(`workItem.bulk.${row.outcome}`) }}</span
+              >{{ row.message || t(`workItem.bulk.${row.outcome}`, { limit: MAX_LABELS }) }}</span
             >
             <VButton
               v-if="row.outcome === 'saved'"
@@ -570,7 +599,11 @@ defineExpose({ tileSelection, selectingOnBoard })
               >{{ restoreLabel }}</VButton
             >
             <VButton
-              v-if="row.outcome === 'failed' || row.outcome === 'restoreFailed'"
+              v-if="
+                row.outcome === 'stale' ||
+                row.outcome === 'failed' ||
+                row.outcome === 'restoreFailed'
+              "
               size="compact"
               :disabled="busy"
               @click="refresh(row)"
@@ -589,6 +622,7 @@ defineExpose({ tileSelection, selectingOnBoard })
     <template #footer>
       <VButton
         v-if="!choosing && !applied"
+        :disabled="busy"
         @click="editSelection"
         >{{ t('workItem.bulk.back') }}</VButton
       >
@@ -617,7 +651,7 @@ defineExpose({ tileSelection, selectingOnBoard })
         <span class="bulk-summary">{{ t(`workItem.bulk.${field}`) }} · {{ fieldValue }}</span>
         <VButton
           variant="primary"
-          :disabled="!remaining.length"
+          :disabled="busy || !remaining.length"
           @click="run()"
           >{{ t('workItem.bulk.apply', { count: remaining.length }) }}</VButton
         >
@@ -738,5 +772,8 @@ defineExpose({ tileSelection, selectingOnBoard })
 .bulk-values {
   color: var(--color-text-muted);
   font: var(--font-detail);
+}
+.bulk-values {
+  white-space: pre-wrap;
 }
 </style>

@@ -23,6 +23,7 @@ import { injectSpaceLabels } from '@/features/work-item-labels/spaceLabels.ts'
 import LabelChip from '@/entities/work-item/components/LabelChip.vue'
 import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
 
+import { MAX_LABELS } from '@/shared/api/planningModel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
@@ -40,9 +41,6 @@ const emit = defineEmits<{
   /** What the labels should become: one attached, or one taken off. */
   labels: [labels: string[]]
 }>()
-
-/** As many labels as the server keeps on one item. */
-const MAX_LABELS = 32
 
 const { t } = useI18n()
 const labelError = useLabelError()

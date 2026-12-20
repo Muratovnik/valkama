@@ -21,6 +21,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ClosingReport from '@/features/work-item-closing/ClosingReport.vue'
 import { openedUnder } from '@/features/work-item-closing/openedUnder.ts'
 
 import StepChoices from '@/entities/work-item/components/StepChoices.vue'
@@ -44,12 +45,32 @@ const emit = defineEmits<{ close: []; done: [] }>()
 const { t } = useI18n()
 
 /** The summary the owner's confirmation writes, for a goal or a stage that has none. */
-const CONFIRMED = {
-  done: 'Confirmed by the owner: all work under it is closed.',
-  next: 'Nothing: the work under it is closed.',
-}
-
+const summary = computed(() =>
+  props.item.summary
+    ? undefined
+    : {
+        done: t('workItem.closeActions.report.confirmed'),
+        next: t('workItem.closeActions.report.complete'),
+      },
+)
 const ticked = ref<ReadonlySet<string>>(new Set())
+const ticks = computed(
+  () =>
+    new Map(
+      props.item.checklist
+        .filter((step) => ticked.value.has(step.id) && (!step.done || step.by_previous_holder))
+        .map((step) => [
+          step.id,
+          t(
+            step.done
+              ? 'workItem.closeActions.report.again'
+              : 'workItem.closeActions.report.newTick',
+          ),
+        ]),
+    ),
+)
+
+const tickNote = (id: string) => ticks.value.get(id)
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
   () => props.open && props.item.work_item_id,
 )
@@ -163,10 +184,8 @@ async function submit() {
         id: props.item.reference,
         expectedRevision,
         state: props.state,
-        ticks: props.item.checklist
-          .filter((step) => !step.done || step.by_previous_holder)
-          .map((step) => step.id),
-        summary: props.item.summary ? undefined : CONFIRMED,
+        ticks: [...ticks.value.keys()],
+        summary: summary.value,
       }),
     () => emit('done'),
     (failure) => {
@@ -220,10 +239,17 @@ async function submit() {
     >
       <h3 class="confirm-heading">{{ t('workItem.closeActions.confirm.conditions') }}</h3>
       <StepChoices
+        v-slot="{ step }"
         v-model="ticked"
         :steps="item.checklist"
         :disabled="busy || changed"
-      />
+      >
+        <span
+          v-if="tickNote(step.id)"
+          class="confirm-tick"
+          >{{ tickNote(step.id) }}</span
+        >
+      </StepChoices>
       <p
         v-if="unticked"
         :id="hintId"
@@ -265,6 +291,11 @@ async function submit() {
         </li>
       </ul>
     </section>
+    <ClosingReport
+      v-if="!mustClose"
+      :item="item"
+      :summary="summary"
+    />
     <template
       v-if="mustClose"
       #footer
@@ -296,6 +327,11 @@ async function submit() {
 </template>
 
 <style scoped>
+.confirm-tick {
+  display: block;
+  font: var(--font-detail);
+  color: var(--color-text-muted);
+}
 .confirm-part {
   display: grid;
   gap: var(--space-2);

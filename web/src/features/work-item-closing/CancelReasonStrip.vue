@@ -12,7 +12,8 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { cancelSummary } from '@/features/work-item-closing/cancelSummary.ts'
+import { useCancelSummary } from '@/features/work-item-closing/cancelSummary.ts'
+import ClosingReport from '@/features/work-item-closing/ClosingReport.vue'
 
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
@@ -42,6 +43,11 @@ const CONFIRM: Partial<Record<WorkItem['kind'], string>> = {
   stage: 'workItem.closeActions.cancelGoal.titleStage',
 }
 
+const reason = ref('')
+const summary = useCancelSummary(
+  () => props.item,
+  () => reason.value,
+)
 const stateName = useStateName()
 const busy = ref(false)
 const failure = ref('')
@@ -57,7 +63,7 @@ async function confirm(why: string) {
       id: props.item.reference,
       state: props.state.key,
       reason: why,
-      summary: cancelSummary(props.item, why),
+      summary: summary.value,
       expectedRevision,
     })
     emit('done')
@@ -74,6 +80,7 @@ async function confirm(why: string) {
 
 <template>
   <ReasonStrip
+    v-model="reason"
     data-closing="cancel-task"
     tone="danger"
     :label="t('workItem.closeActions.cancelTask.reason')"
@@ -90,5 +97,10 @@ async function confirm(why: string) {
     :cancel-label="t('workItem.closeActions.cancelTask.keep')"
     @confirm="confirm"
     @cancel="emit('close')"
-  />
+  >
+    <ClosingReport
+      :item="item"
+      :summary="summary"
+    />
+  </ReasonStrip>
 </template>
