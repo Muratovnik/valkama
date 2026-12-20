@@ -294,9 +294,7 @@ describe('the Volumes page’s numbers', () => {
   })
 
   it('says «—» for the commits on no card where their list cannot be read for the scope', async () => {
-    const page = mountPage(
-      volumesDouble(() => volumesAnswer({ categories: { active: 1 }, unattached: null })),
-    )
+    const page = mountPage(volumesDouble(() => volumesAnswer({ unattached: null })))
     await flushPromises()
 
     expect(number(page, 'commits').text()).toBe('Commits on no card—')

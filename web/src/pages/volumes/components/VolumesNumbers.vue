@@ -318,6 +318,11 @@ function press(number: VolumesNumber) {
 .volumes-number-press {
   cursor: pointer;
 
+  .volumes-number-label {
+    text-decoration: underline;
+    text-underline-offset: var(--space-half);
+  }
+
   &:hover {
     background: var(--color-surface-hover);
   }

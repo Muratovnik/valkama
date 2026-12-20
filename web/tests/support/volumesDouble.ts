@@ -256,15 +256,16 @@ export function volumesAnswer(input: VolumesInput = {}) {
           categories: outsideCategories(row),
         })),
       },
+      // Calendar days alone do not mean work. Tests with movement supply their own counts.
       flow: {
         days: [
-          { day: '2030-03-09', created: 2, closed: 1, decisions: 1, commits: 0 },
-          { day: '2030-03-10', created: 1, closed: 2, decisions: 0, commits: 3 },
+          { day: '2030-03-09', created: 0, closed: 0, decisions: 0, commits: 0 },
+          { day: '2030-03-10', created: 0, closed: 0, decisions: 0, commits: 0 },
         ],
-        totals: { created: 3, closed: 3, decisions: 1, commits: 3 },
+        totals: { created: 0, closed: 0, decisions: 0, commits: 0 },
         pace: {
-          open: 4,
-          recent: { days: 7, created: 3, closed: 3, trend: 'steady' },
+          open: 0,
+          recent: { days: 7, created: 0, closed: 0, trend: 'steady' },
           series: [],
         },
       },
