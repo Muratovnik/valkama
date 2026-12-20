@@ -111,6 +111,7 @@ const words = {
     history: 'Questions to executors',
     stale: 'The question could not be sent.',
     changed: 'The executor changed.',
+    recipients: ['Draft recipient', 'Current executor'],
     unavailable: 'The executor is unavailable.',
     refresh: 'Refresh card',
     retarget: 'Use current executor',
@@ -127,6 +128,7 @@ const words = {
     history: 'Вопросы исполнителям',
     stale: 'Не удалось отправить вопрос.',
     changed: 'Исполнитель сменился.',
+    recipients: ['Адресат черновика', 'Текущий исполнитель'],
     unavailable: 'Исполнитель недоступен.',
     refresh: 'Обновить карточку',
     retarget: 'Выбрать текущего исполнителя',
@@ -196,6 +198,7 @@ for (const viewport of [
       const backend = await setup(page)
       await page.goto(route)
       const panel = page.getByRole('region', { name: copy.history })
+      const fits = () => panel.evaluate((node) => node.scrollWidth <= node.clientWidth)
       await expect(
         page.locator('.discussion').getByRole('region', { name: copy.history }),
       ).toBeVisible()
@@ -213,9 +216,16 @@ for (const viewport of [
       await expect(draft).toHaveValue(prompt)
       await panel.getByRole('button', { name: copy.refresh }).click()
       await expect(panel.getByRole('button', { name: copy.send })).toBeDisabled()
-      await expect(panel.getByRole('alert')).toContainText(copy.changed)
-      const retarget = panel.getByRole('button', { name: copy.retarget })
-      await retarget.click()
+      const change = panel.getByRole('alert')
+      await expect(change).toContainText(copy.changed)
+      await expect(change.getByRole('term')).toHaveText(copy.recipients)
+      await expect(change.getByRole('definition')).toContainText([first, successor])
+      await expect(draft).toHaveValue(prompt)
+      expect(await fits()).toBe(true)
+      await panel.getByRole('button', { name: copy.retarget }).click()
+      expect(backend.attempts).toHaveLength(1)
+      await expect(change).toHaveCount(0)
+      await expect(draft).toBeFocused()
       await expect(draft).toHaveValue(prompt)
       await expect(panel.getByText(successor, { exact: false })).toBeVisible()
       await panel.getByRole('button', { name: copy.send }).click()
@@ -244,9 +254,7 @@ for (const viewport of [
       await expect(exchange.getByRole('term')).toHaveText(
         locale === 'ru' ? ['Вопрос', 'Ответ', 'Примечание'] : ['Question', 'Answer', 'Note'],
       )
-      expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-        true,
-      )
+      expect(await fits()).toBe(true)
       expect(backend.attempts).toHaveLength(3)
     })
   }

@@ -14,6 +14,7 @@ import type { ExecutorQuestion } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { actorName } from '@/shared/lib/actor.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -29,14 +30,19 @@ const message = (key: string) => t(`workItem.executorQuestions.${key}`)
 const recipient = computed(() => {
   const claim = props.item.claim
   const executor = claim?.executor
-  return props.target.writable &&
-    props.item.open &&
-    claim?.state === 'live' &&
-    executor?.session &&
-    executor.agent === null &&
-    ['headless', 'live'].includes(executor.state)
-    ? executor.session
-    : null
+  if (
+    !props.target.writable ||
+    !props.item.open ||
+    claim?.state !== 'live' ||
+    !executor?.session ||
+    executor.agent !== null ||
+    !['headless', 'live'].includes(executor.state)
+  )
+    return null
+  const { session } = executor
+  const name = actorName(claim.holder)
+  const label = name.includes(session) ? name : [name, session].filter(Boolean).join(' · ')
+  return { session, label }
 })
 
 const to = ref<typeof recipient.value>(null)
@@ -48,14 +54,16 @@ const attempt = ref<ExecutorQuestion | null>(null)
 const sendError = ref('')
 const unavailableAt = ref<string | null>(null)
 const accepted = ref(false)
-const changed = computed(() => to.value !== recipient.value)
+const changed = computed(() => to.value?.session !== recipient.value?.session)
+const replacement = computed(() => (changed.value && !attempt.value ? recipient.value : null))
 const lastSeen = computed(() => props.item.claim?.last_seen ?? null)
 const unavailable = computed(
   () => sendError.value === 'unavailable' && unavailableAt.value === lastSeen.value,
 )
 const blocked = computed(() => changed.value || unavailable.value)
 const refusal = computed(() => {
-  if (changed.value && !attempt.value) return recipient.value ? 'changed' : 'unavailable'
+  if (replacement.value) return 'changed'
+  if (changed.value && !attempt.value) return 'unavailable'
   return unavailable.value || sendError.value !== 'unavailable' ? sendError.value : ''
 })
 const canReview = computed(() => ['refused', 'unavailable'].includes(refusal.value))
@@ -159,7 +167,7 @@ async function send() {
   if (!attempt.value && (blocked.value || !prompt)) return
   const body = attempt.value ?? {
     id: props.item.work_item_id,
-    session: to.value,
+    session: to.value.session,
     expected_revision: props.item.revision,
     request_id: crypto.randomUUID(),
     prompt,
@@ -243,8 +251,11 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
       class="executor-questions-form"
       @submit.prevent="send"
     >
-      <p class="executor-questions-meta">
-        {{ t('workItem.executorQuestions.recipient', { name: to }) }}
+      <p
+        v-if="!replacement"
+        class="executor-questions-meta"
+      >
+        {{ t('workItem.executorQuestions.recipient', { name: to.label }) }}
       </p>
       <VTextInput
         ref="input"
@@ -254,13 +265,22 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         :maxlength="8000"
         :disabled="sendBusy || !!attempt"
       />
-      <p
+      <div
         v-if="refusal"
-        class="executor-questions-meta"
+        class="executor-exchange executor-questions-meta"
         role="alert"
       >
         {{ message(refusal) }}
-      </p>
+        <dl
+          v-if="replacement"
+          class="executor-exchange"
+        >
+          <dt class="executor-exchange-label">{{ message('draftRecipient') }}</dt>
+          <dd class="executor-questions-meta">{{ to.label }}</dd>
+          <dt class="executor-exchange-label">{{ message('currentExecutor') }}</dt>
+          <dd class="executor-questions-meta">{{ replacement.label }}</dd>
+        </dl>
+      </div>
       <div class="executor-questions-actions">
         <VButton
           type="submit"
@@ -269,7 +289,7 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
           >{{ sendLabel }}</VButton
         >
         <VButton
-          v-if="changed && recipient && !attempt"
+          v-if="replacement"
           type="button"
           :disabled="sendBusy"
           @click="compose"
