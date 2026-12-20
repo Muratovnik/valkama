@@ -769,6 +769,9 @@ defineExpose({ close, openFrom, dirty })
 
   <LaunchDialog
     v-if="launchable"
+    :key="running.launchDraft.value"
+    :history-checked="running.historyChecked.value"
+    :history-failed="running.historyStale.value || Boolean(running.error.value)"
     :open="running.launchOpen.value"
     :busy="busy"
     :error="running.launchError.value"
@@ -778,7 +781,7 @@ defineExpose({ close, openFrom, dirty })
     :reference="reference"
     :repo="running.capabilities.value?.repository ?? ''"
     :title="title"
-    @acknowledge-write="running.acknowledgeLaunchUnknown"
+    @acknowledge-write="running.checkLaunch"
     @close="running.launchOpen.value = false"
     @submit="submitLaunch"
   />

@@ -61,7 +61,7 @@ describe('the draft that sent a write', () => {
 
       await title.setValue('First draft')
       await form.trigger('submit')
-      await wrapper.setProps({ open: false })
+      await wrapper.setProps({ open: false, space: 'OTHER' })
       await wrapper.setProps({ open: true })
       await title.setValue('Second draft')
       await form.trigger('submit')
@@ -83,6 +83,27 @@ describe('the draft that sent a write', () => {
       expect(wrapper.emitted('created')).toEqual([[workItem.reference]])
     },
   )
+
+  it('finds the original write on reopen without creating a second task', async () => {
+    vi.mocked(createWorkItem).mockRejectedValueOnce(new Error('Lost response'))
+    const wrapper = mountComposer()
+    await wrapper.get('input').setValue('Check the import')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await wrapper.get('form').trigger('submit')
+    expect(createWorkItem).toHaveBeenCalledTimes(1)
+    const [original] = vi.mocked(createWorkItem).mock.calls[0]
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Check submission')
+      ?.trigger('click')
+    await flushPromises()
+    expect(createWorkItem).toHaveBeenCalledTimes(2)
+    expect(createWorkItem).toHaveBeenLastCalledWith(original, 'check')
+    expect(wrapper.emitted('created')).toEqual([[workItem.reference]])
+  })
 
   it('lets the operator check after the confirmation window expires', async () => {
     vi.useFakeTimers()

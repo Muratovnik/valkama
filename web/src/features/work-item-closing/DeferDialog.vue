@@ -38,22 +38,21 @@ const { t } = useI18n()
 
 const until = ref('')
 const reason = ref('')
-const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
-  () => props.open && props.item.work_item_id,
-)
+const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.item.work_item_id)
 const error = ref('')
 const { today, refreshDay } = useUntilDay()
 const hintId = useId()
 
-// Each open starts from nothing chosen.
+function resetDraft() {
+  until.value = ''
+  reason.value = ''
+  error.value = ''
+}
+watch(() => props.item.work_item_id, resetDraft)
 watch(
-  [() => props.open, () => props.item.work_item_id],
-  ([open]) => {
-    if (!open) return
-    until.value = ''
-    reason.value = ''
-    error.value = ''
-    refreshDay()
+  () => props.open,
+  (open) => {
+    if (open) refreshDay()
   },
   { immediate: true },
 )
@@ -71,7 +70,7 @@ const ownReasons = computed(() => [t('workItem.closeActions.defer.reasonMissing'
 
 async function submit() {
   refreshDay()
-  if (busy.value || unconfirmed.value || blocked.value) return
+  if (!props.open || busy.value || unconfirmed.value || blocked.value) return
   error.value = ''
   await run(
     () =>
@@ -80,7 +79,10 @@ async function submit() {
         until: until.value,
         reason: reason.value.trim(),
       }),
-    () => emit('done'),
+    () => {
+      resetDraft()
+      emit('done')
+    },
     (failure) => {
       error.value = writeFailure(failure, t)
     },

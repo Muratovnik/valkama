@@ -132,6 +132,8 @@ describe('putting work off', () => {
     const wrapper = defer()
     await wrapper.get('input[type="date"]').setValue('2099-01-02')
     await wrapper.get('.defer-reason textarea, .defer-reason input').setValue(' After the release ')
+    await wrapper.setProps({ open: false } as never)
+    await wrapper.setProps({ open: true } as never)
     expect(submitButton(wrapper).attributes('disabled')).toBeUndefined()
     await press(wrapper)
     await flushPromises()
@@ -179,6 +181,8 @@ describe('putting work off', () => {
       until: '2099-01-02 or 3 comments',
       reason: 'Waits for word',
     })
+    await wrapper.get('input[type="date"]').setValue('2099-01-02')
+    await wrapper.get('.defer-reason textarea, .defer-reason input').setValue('Waits for word')
     // The day taken away leaves the count; one comment is said as one.
     await wrapper.get('input[type="date"]').setValue('')
     await count.setValue('1')

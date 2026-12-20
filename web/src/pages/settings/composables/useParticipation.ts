@@ -1,7 +1,7 @@
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useStoredRecord } from '@/pages/settings/composables/useStoredRecord.ts'
+import { useStoredRecord, windowRecords } from '@/pages/settings/composables/useStoredRecord.ts'
 import {
   applyParticipation,
   participationMatches,
@@ -33,6 +33,8 @@ interface Submission {
 
 type ScopeRecord = ReturnType<typeof useStoredRecord<Participation, ParticipationRow, Submission>>
 
+const useRecords = windowRecords<ScopeRecord>()
+
 /** Why a write did not hold: the server's words for a refusal, otherwise the product's. */
 export function useSettingFailureText() {
   const { t } = useI18n()
@@ -57,7 +59,7 @@ export function useSettingFailureText() {
  */
 export function useParticipation(space: () => PlanningSpaceRef | null) {
   const failureText = useSettingFailureText()
-  const records = new Map<string, ScopeRecord>()
+  const records = useRecords()
 
   function scopeRecord(scope: PlanningSpaceRef | null): ScopeRecord {
     function inScope(record: Participation) {

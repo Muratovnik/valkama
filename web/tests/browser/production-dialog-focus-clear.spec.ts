@@ -61,7 +61,7 @@ const WORDS = {
   'ru-RU': {
     open: 'Новая задача',
     create: 'Создать',
-    check: 'Я проверил, разрешить повтор',
+    check: 'Проверить отправку',
     dialog: 'Новая задача',
     title: 'Название',
     description: 'Описание',
@@ -71,7 +71,7 @@ const WORDS = {
   'en-US': {
     open: 'New task',
     create: 'Create',
-    check: 'I checked, allow retry',
+    check: 'Check submission',
     dialog: 'New task',
     title: 'Title',
     description: 'Description',
@@ -114,7 +114,12 @@ async function openComposer(page: Page, width: number, locale: Locale) {
   const { held, release } = holdBack()
   await page.route('**/api/planning/work-items', async (route) => {
     await held
-    await route.fulfill({ status: 503, body: '' })
+    if (route.request().postData()?.includes('"check_intent"'))
+      return route.fulfill({
+        status: 404,
+        json: { error: { code: 'intent_missing', message: 'No record.' } },
+      })
+    return route.fulfill({ status: 503, body: '' })
   })
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   const words = WORDS[locale]

@@ -279,6 +279,9 @@ export const en = {
     },
   },
   launch: {
+    checkHistory: 'Check history',
+    discardDraft: 'Discard this draft',
+    checkFailed: 'The result is unknown. Could not read the attempt history. Check again.',
     title: 'Start an attempt',
     subtitle: 'This starts a new session. To continue an earlier session, open it in the client.',
     client: 'Client',

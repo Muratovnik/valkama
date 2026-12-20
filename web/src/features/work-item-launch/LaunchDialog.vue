@@ -35,6 +35,8 @@ const props = defineProps<{
   reference: string
   repo: string
   title: string
+  historyChecked?: boolean
+  historyFailed?: boolean
   writeUnconfirmed?: boolean
   writing?: boolean
 }>()
@@ -95,12 +97,9 @@ const drivers = computed<readonly ExecutionDriver[]>(() => {
 
 const driver = computed(() => drivers.value.find((entry) => entry.client === client.value) ?? null)
 
-// Opening is what resets the form: a dialog that kept the last attempt's prompt
-// would hand the next work item a task description written for another one.
 watch(
-  [() => props.open, () => props.reference],
-  ([isOpen]) => {
-    if (!isOpen) return
+  () => props.reference,
+  () => {
     refusedLines.value.clear()
     client.value = ''
     role.value = ''
@@ -257,6 +256,11 @@ const submittable = computed(
     !promptError.value,
 )
 
+const writeAction = computed(() =>
+  t(props.historyChecked ? 'launch.discardDraft' : 'launch.checkHistory'),
+)
+const writeWarning = computed(() => (props.historyFailed ? t('launch.checkFailed') : undefined))
+
 function submit() {
   if (!submittable.value) return
   emit('submit', {
@@ -282,6 +286,8 @@ function submit() {
     :busy="busy"
     :writing="writing"
     :write-unconfirmed="writeUnconfirmed"
+    :write-action="writeAction"
+    :write-warning="writeWarning"
     :error="error"
     :title="t('launch.title')"
     :subtitle="t('launch.subtitle')"

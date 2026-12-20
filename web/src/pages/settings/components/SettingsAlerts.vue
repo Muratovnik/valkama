@@ -27,7 +27,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ locale: string }>()
 const { t } = useI18n()
-const { settings, panelState, load, update, failureOf, saveLanguage } = useAlertSettings(
+const { settings, confirmed, panelState, load, update, failureOf, saveLanguage } = useAlertSettings(
   () => props.locale,
 )
 const { readiness, checking, sending, testOutcome, recheck, sendTest } = useAlertChannel()
@@ -88,25 +88,6 @@ function readinessDetail(answer: AlertReadiness): string {
 
 <template>
   <SettingsGroup :title="t('alerts.title')">
-    <template
-      v-if="settings && failureOf('locale')"
-      #note
-    >
-      <FieldError
-        class="settings-alerts-failure"
-        role="alert"
-        >{{ failureOf('locale') }}
-        {{
-          t('alerts.confirmedLanguage', { language: t(`language.${settings.locale}`) })
-        }}</FieldError
-      >
-      <VButton
-        class="settings-alerts-retry"
-        size="compact"
-        @click="saveLanguage"
-        >{{ t('alerts.retryLanguage') }}</VButton
-      >
-    </template>
     <!-- In place of the rows, the panel lies inside the group as a thing of its own: flush
          under the head it took the head's tone and ran into it, and its round corners
          stood out of the group's edge. -->
@@ -121,6 +102,19 @@ function readinessDetail(answer: AlertReadiness): string {
       />
     </div>
     <template v-else>
+      <SettingsRow
+        v-if="confirmed"
+        :label="t('alerts.confirmedLanguage', { language: t(`language.${confirmed.locale}`) })"
+        :failure="failureOf('locale')"
+      >
+        <VButton
+          v-if="failureOf('locale') || confirmed.locale !== locale"
+          class="settings-alerts-retry"
+          size="compact"
+          @click="saveLanguage"
+          >{{ t('alerts.retryLanguage') }}</VButton
+        >
+      </SettingsRow>
       <SettingsRow
         :label="t('alerts.enabled')"
         :hint="t('alerts.enabledHint')"

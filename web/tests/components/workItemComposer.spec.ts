@@ -151,7 +151,7 @@ describe('WorkItemComposer description', () => {
     expect(wrapper.get('input').attributes('maxlength')).toBe('200')
   })
 
-  it('opens again on an empty description in the write view', async () => {
+  it('opens the unfinished description again in the write view', async () => {
     const wrapper = mountComposer()
     await typeDescription(wrapper, 'draft')
     const preview = wrapper
@@ -160,7 +160,7 @@ describe('WorkItemComposer description', () => {
     await preview?.trigger('click')
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
-    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('draft')
   })
 })
 

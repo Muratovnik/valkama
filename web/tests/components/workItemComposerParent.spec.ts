@@ -250,10 +250,11 @@ describe('WorkItemComposer failed write', () => {
     )
   })
 
-  it('clears the reason when the dialog opens again', async () => {
+  it('keeps the uncertain result with the draft on reopen', async () => {
     const wrapper = await failWith(async () => new Response('', { status: 503 }))
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    kept(wrapper)
+    expect(wrapper.get('[role="alert"]').text()).toContain('The result is unknown')
   })
 })

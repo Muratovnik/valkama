@@ -36,6 +36,8 @@ import { test } from './test.ts'
 import {
   eitherUnderTheCount,
   expectPutOff,
+  openDefer,
+  openStateMenu,
   placesIn,
   stayedPut,
   UNTIL_WORDS,
@@ -78,11 +80,6 @@ async function writes(
     await route.fulfill({ status, json })
   })
   return sent
-}
-
-async function openStateMenu(page: Page, drawer: Locator) {
-  await drawer.locator('.card-facts .card-state').first().click()
-  return page.getByRole('listbox')
 }
 
 /** Nothing on the page is wider than the window, and `box` stands inside it. */
@@ -139,10 +136,7 @@ for (const width of [1280, 620, 390]) {
       deferred = true
       return {}
     })
-    await openStateMenu(page, drawer)
-    await page.getByRole('option', { name: 'Later' }).click()
-
-    const dialog = page.getByRole('dialog', { name: 'Put off' })
+    const dialog = await openDefer(page, drawer)
     const press = dialog.locator('button[type="submit"]')
     await expect(press).toBeDisabled()
     await dialog.getByLabel('Until a day').fill('2099-01-02')
@@ -158,6 +152,11 @@ for (const width of [1280, 620, 390]) {
     await why.fill('After the release')
     await expect(press).toBeEnabled()
     stayedPut(await places(), asked)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await openDefer(page, drawer)
+    await expect(why).toHaveValue('After the release')
+    await expect(dialog.getByLabel('Until a day')).toHaveValue('2099-01-02')
     await fitsWindow(page, dialog)
     await page.screenshot(shot(info.outputPath(`dialogs-${width}-defer-date.png`)))
     await press.click()
@@ -188,10 +187,7 @@ for (const width of [1280, 620, 390]) {
       deferred = true
       return {}
     })
-    await openStateMenu(page, drawer)
-    await page.getByRole('option', { name: 'Later' }).click()
-
-    const dialog = page.getByRole('dialog', { name: 'Put off' })
+    const dialog = await openDefer(page, drawer)
     await dialog.getByLabel('Until a day').fill('2099-01-02')
     const before = await untilFields(dialog, UNTIL_WORDS.en)
     await dialog.getByLabel('New comments').fill('3')
@@ -237,9 +233,7 @@ test('a task is put off until a card of its space closes', async ({ page }, info
     }),
   )
   const sent = await writes(page, '/api/planning/work-item/defer')
-  await openStateMenu(page, drawer)
-  await page.getByRole('option', { name: 'Later' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Put off' })
+  const dialog = await openDefer(page, drawer)
   await dialog.getByRole('combobox', { name: 'Until a card closes' }).fill('api')
   await page.getByRole('option', { name: 'MAIN-41 API contract' }).click()
   await dialog.getByLabel('Why it waits').fill('Waits on the contract')
