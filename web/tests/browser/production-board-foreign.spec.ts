@@ -134,10 +134,13 @@ for (const [source, width, closed] of [
       visibleCard(page).getByText('Check the contrast on the second display.'),
     ).toBeVisible()
     expect(reads).toHaveLength(1)
-    await page
-      .locator('[data-workspace-tabs]')
-      .getByRole('button', { name: 'Close SIDE-73', exact: true })
-      .click()
+    const tabs = page.locator('[data-workspace-tabs]')
+    const title = `${details.reference} · …${destination.data_scope_id.slice(-6)}`
+    await expect(tabs.getByRole('tab', { name: title, exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await tabs.getByRole('button', { name: `Close ${title}`, exact: true }).click()
     await expect(link).toBeVisible()
     expect(parsePlatformRoute(page.url())).toEqual(sourceRoute)
   })
