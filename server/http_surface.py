@@ -617,7 +617,7 @@ def _execution_read(call: _Call) -> _Answer | None:
 
 def _analytics_read(call: _Call) -> _Answer | None:
     return analytics_api.handle_get(
-        call.store(), call.path, call.parameters, checkpoint=call.checkpoint
+        call.store(), call.path, call.parameters, checkpoint=call.checkpoint, share_segments=True
     )
 
 

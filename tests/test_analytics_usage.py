@@ -217,6 +217,93 @@ class TotalsTests(UsageStore):
 
 
 class ConcurrencyTests(UsageStore):
+    def test_tiles_share_stretches_but_refilter_and_recheck_after_commits(self) -> None:
+        self.session("one")
+        self.session("two")
+        self.segment("one", 0, HOUR, effort="high", environment="app")
+        self.segment("two", HOUR, 3 * HOUR, effort="low", environment="terminal")
+        reader = store.connect_for_read()
+        self.addCleanup(reader.close)
+        statements: list[str] = []
+        reader.set_trace_callback(statements.append)
+        queries = [
+            usage.query(
+                start=day(0),
+                end=day(1),
+                group_by=[dimension],
+                environment_detail="client" if dimension == "environment" else None,
+            )
+            for dimension in (
+                "seat",
+                "account",
+                "project",
+                "work_item",
+                "executor",
+                "role",
+                "launch_class",
+                "model",
+                "effort",
+                "environment",
+            )
+        ]
+        filtered = usage.query(
+            start=day(0), end=day(1), group_by=["model"], filters={"effort": ["high"]}
+        )
+        expected = [usage.read(self.conn, query) for query in [*queries, filtered]]
+        with (
+            usage._queued(reader, filtered),
+            mock.patch.object(usage, "_parts", wraps=usage._parts) as cuts,
+        ):
+            actual = [
+                usage.read(reader, query, share_segments=True) for query in [*queries, filtered]
+            ]
+            self.assertEqual(expected, actual)
+            self.assertEqual(HOUR, actual[-1]["total"]["agent_seconds"])
+            self.assertEqual(2, cuts.call_count)
+            self.assertEqual(3, sum(sql.startswith("SELECT s.started_at,") for sql in statements))
+
+            with self.conn:
+                self.conn.execute("UPDATE usage_runs SET last_at = ?", (stamp(4 * HOUR),))
+            fresh = usage.read(reader, filtered, share_segments=True)
+            self.assertEqual(stamp(4 * HOUR), fresh["last_event_at"])
+            self.assertEqual(2, cuts.call_count)
+            with self.conn:
+                self.conn.execute("UPDATE usage_segments SET input_tokens = 87 WHERE effort='high'")
+            self.assertEqual(
+                87, usage.read(reader, filtered, share_segments=True)["total"]["tokens"]["input"]
+            )
+            self.assertEqual(3, cuts.call_count)
+        self.assertFalse(usage._PERIODS)
+
+    def test_sharing_excludes_private_snapshots_and_other_stores(self) -> None:
+        self.session("one")
+        self.segment("one", 0, HOUR)
+        query = usage.query(start=day(0), end=day(1), group_by=["role"])
+        path = str(self.root / "other.db")
+        store.connect(path).close()
+        other = sqlite3.connect(path)
+        other.row_factory = sqlite3.Row
+        self.addCleanup(other.close)
+        reader = store.connect_for_read()
+        self.addCleanup(reader.close)
+        with usage._queued(reader, query):
+            self.assertEqual(
+                HOUR, usage.read(reader, query, share_segments=True)["total"]["agent_seconds"]
+            )
+            self.assertEqual([], usage.read(other, query, share_segments=True)["rows"])
+            reader.execute("DELETE FROM usage_segments")
+            self.assertEqual([], usage.read(reader, query, share_segments=True)["rows"])
+            reader.rollback()
+            with self.assertRaisesRegex(RuntimeError, "abandoned"):
+                usage.read(
+                    reader,
+                    query,
+                    share_segments=True,
+                    checkpoint=mock.Mock(side_effect=[None, RuntimeError("abandoned")]),
+                )
+            self.assertFalse(reader.in_transaction)
+        self.assertFalse(usage._PERIODS)
+
     def test_usage_and_last_event_read_one_revision(self) -> None:
         _, item = self.item("Before")
         self.session("s-1")
@@ -227,9 +314,13 @@ class ConcurrencyTests(UsageStore):
         collect = usage._collect
 
         def during_read(
-            conn: sqlite3.Connection, query: usage.UsageQuery, checkpoint: Callable[[], None] | None
+            conn: sqlite3.Connection,
+            query: usage.UsageQuery,
+            checkpoint: Callable[[], None] | None,
+            *,
+            period: usage._Period | None,
         ) -> usage._Pass:
-            found = collect(conn, query, checkpoint)
+            found = collect(conn, query, checkpoint, period=period)
             writer.execute("UPDATE usage_runs SET last_at = ?", (stamp(2 * HOUR),))
             writer.execute("UPDATE work_items SET title = 'After' WHERE work_item_id = ?", (item,))
             writer.commit()
@@ -314,14 +405,17 @@ class ConcurrencyTests(UsageStore):
         answers: list[dict] = []
 
         def held_open(
-            conn: sqlite3.Connection, query: usage.UsageQuery, checkpoint: Callable[[], None] | None
+            conn: sqlite3.Connection,
+            query: usage.UsageQuery,
+            checkpoint: Callable[[], None] | None,
+            period: usage._Period | None,
         ) -> dict:
             if not first_inside.is_set():
                 first_inside.set()
                 first_may_finish.wait(10)
             else:
                 second_inside.set()
-            return work_out(conn, query, checkpoint)
+            return work_out(conn, query, checkpoint, period)
 
         def one() -> None:
             conn = store.connect_for_read()
