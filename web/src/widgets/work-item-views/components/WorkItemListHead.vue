@@ -298,10 +298,11 @@ function choose(value: string) {
    list, which gives way to a level where it stands, at the last bare (`useListFit.ts`). */
 .list-order {
   display: flex;
-  align-items: center;
   gap: var(--space-1);
+  align-items: center;
   font: var(--font-column-head);
 }
+
 .list-sort-choice {
   flex: none;
   min-width: max-content;

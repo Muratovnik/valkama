@@ -414,8 +414,8 @@ defineExpose({ refresh: read.refresh })
 
 @container (width <= 30rem) {
   .volumes-filter {
-    min-inline-size: 0;
     grid-area: 2 / 1 / 3 / 4;
+    min-inline-size: 0;
   }
 
   .volumes-chips {

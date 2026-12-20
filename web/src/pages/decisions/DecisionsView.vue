@@ -193,6 +193,7 @@ defineExpose({ refresh: read.refresh })
     min-inline-size: max-content;
   }
 }
+
 @container (width <= 30rem) {
   .decisions-actions {
     grid-area: 2 / 1 / 3 / -1;
