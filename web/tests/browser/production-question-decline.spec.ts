@@ -359,10 +359,10 @@ for (const [width, height] of [
   }
 }
 
-async function reportUnder(page: Page, options: number) {
+async function reportUnder(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 })
   const opened = await openQuestion(page, [
-    question({ request_id: UPPER, prompt: 'The only question', fields: [choices(options)] }),
+    question({ request_id: UPPER, prompt: 'The only question', fields: [choices(4)] }),
   ])
   opened.backend.item.comments.push({
     id: 901,
@@ -371,7 +371,8 @@ async function reportUnder(page: Page, options: number) {
     author: 'codex',
     at: '2020-01-01T10:00:00Z',
     body: '',
-    report: { done: 'Something done', next: 'Something next' },
+    // The steps action puts the report's outcome under the decline button on a phone.
+    report: { done: 'Something done', next: '- Something next' },
     checklist_item_id: null,
     checklist_item_text: null,
   })
@@ -379,23 +380,23 @@ async function reportUnder(page: Page, options: number) {
   const outcome = opened.drawer.getByRole('button', { name: /outcome/u })
   await expect(outcome).toBeVisible()
   const top = opened.card
-  const { y } = await inReach(decline(top))
-  // The icon stands above the right end of the foot's way out, so a point can lie on both.
-  const box = await outcome.boundingBox()
-  return { ...opened, at: { x: (box?.x ?? 0) + 5, y }, outcome, top }
+  const wayOut = decline(top)
+  const { y } = await inReach(wayOut)
+  const [first, second] = await Promise.all([wayOut.boundingBox(), outcome.boundingBox()])
+  if (!first || !second) throw new Error('Both actions must have a target')
+  const left = Math.max(first.x, second.x)
+  const right = Math.min(first.x + first.width, second.x + second.width)
+  expect(right).toBeGreaterThan(left)
+  return { ...opened, at: { x: (left + right) / 2, y }, outcome, top }
 }
-
-const OUTCOME_OPTIONS = 4
 
 test('a second press lands on nothing in the thread, such as a report rising under it on a phone', async ({
   page,
 }) => {
-  const { at, backend, drawer, outcome, requests, stream, top } = await reportUnder(
-    page,
-    OUTCOME_OPTIONS,
-  )
+  const { at, backend, drawer, outcome, requests, stream, top } = await reportUnder(page)
   expect(await under(page, at)).toContain("Don't answer")
   await press(page, at)
+  await expect(back(top)).toBeFocused()
   // However the question came to fold, the point has not been left.
   requests.settle(UPPER, closedElsewhere)
   await stream.signal('agents')
@@ -408,6 +409,7 @@ test('a second press lands on nothing in the thread, such as a report rising und
     .locator('.drawer-frame-body')
     .evaluate((node, by) => node.scrollBy({ top: by, behavior: 'instant' }), y - at.y)
   await expect.poll(() => under(page, at)).toContain('outcome')
+  await expect(outcome).toBeEnabled()
   await press(page, at, 2)
   await settledWrites(page)
   expect(backend.writes).toEqual([])
